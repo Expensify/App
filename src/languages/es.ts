@@ -30,6 +30,9 @@ const translations: TranslationDeepObject<typeof en> = {
         bills: 'Facturas por pagar',
         markAsPaid: 'Marcar como pagada',
         paymentFailed: 'No pudimos pagar esta factura. Inténtalo de nuevo.',
+        createBill: 'Crear factura por pagar',
+        vendorEmail: 'Correo del proveedor',
+        createFailed: 'No pudimos crear esta factura. Inténtalo de nuevo.',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({
@@ -50,6 +53,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: 'Tu navegador no es compatible con WebGL. Por favor, habilítalo o cambia de navegador.',
         webAssemblyNotSupported: 'WebAssembly no está disponible en tu navegador. Prueba con otro navegador para ver los gráficos.',
         chartFailedToLoad: 'No se pudo cargar el gráfico. Actualiza la página e inténtalo de nuevo.',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `A fecha de: ${dateTime}`,
         dismiss: 'Descartar',
         resizeColumn: ({columnName}: {columnName: string}) => `Redimensionar la columna ${columnName}`,
         resizePanel: 'Redimensionar el panel',
@@ -520,7 +524,6 @@ const translations: TranslationDeepObject<typeof en> = {
         amountDebited: 'Importe debitado',
         amountReimbursed: 'Importe reembolsado',
         opensInNewTab: 'Se abre en una nueva pestaña',
-        dateSegments: {year: 'Año', month: 'Mes', day: 'Día'},
         locked: 'Bloqueado',
         month: 'Monat',
         week: 'Semana',
@@ -598,7 +601,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Gasto siguiente',
         previousReport: 'Informe anterior',
         nextReport: 'Informe siguiente',
-        showCalendar: (fieldName: string) => `Mostrar calendario para ${fieldName}`,
     },
     socials: {
         podcast: 'Síguenos en Podcast',
@@ -3584,6 +3586,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Chatea con Concierge',
             },
             approved: {title: 'Cuenta aprobada', heading: 'Aprobada para pagar en todo el mundo', description: 'Paga a los miembros estén donde estén.'},
+            unsupportedIndustry: {
+                heading: 'Este sector no es compatible',
+                description: 'Nuestro socio de pagos normalmente no admite este sector. Chatea con Concierge y le preguntaremos si es posible hacer una excepción.',
+            },
             rejected: {title: 'Cuenta bancaria rechazada', heading: 'Nuestro socio rechazó tu cuenta bancaria', description: 'Chatea con Concierge para más información.'},
             kycReviewError: {title: 'Problema de verificación', description: 'Algo ha fallado en nuestro proveedor de pagos. Por favor, inténtalo de nuevo.'},
             directDebitRequired: {
@@ -7527,6 +7533,7 @@ ${amount} para ${merchant} - ${date}`,
             assignCardFailedError: 'Error al asignar la tarjeta.',
             unassignCardFailedError: 'Error al desasignar la tarjeta.',
             cardAlreadyAssignedError: 'Esta tarjeta ya está asignada a un usuario en otro espacio de trabajo.',
+            linkFeedFailedError: 'No pudimos vincular este feed de tarjetas a tu espacio de trabajo. Por favor, inténtalo de nuevo.',
             importTransactions: {
                 title: 'Importar transacciones desde archivo',
                 description: 'Por favor, ajusta la configuración de archivo que se aplicará al importar.',
@@ -12580,6 +12587,7 @@ ${reportName}`,
         reason: 'Motivo',
         workingPercentage: 'Porcentaje de trabajo',
         dateRequired: 'La fecha de inicio es obligatoria.',
+        workingPercentageRequired: 'El porcentaje de trabajo es obligatorio.',
         endDateBeforeStart: 'La fecha de finalización no puede ser anterior a la fecha de inicio.',
         invalidTimeFormat: 'Ingresa una hora válida (ej., 14:30).',
         enterANumber: 'Ingresa un número.',
@@ -14398,6 +14406,7 @@ ${reportName}`,
         domainMembers: 'Miembros del dominio',
         members: {
             title: 'Miembros',
+            accountMergeRequestDenied: 'Fusión de cuenta denegada.',
             findMember: 'Buscar miembro',
             addMember: 'Añadir miembro',
             emptyMembers: {

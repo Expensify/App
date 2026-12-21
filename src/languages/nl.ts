@@ -45,9 +45,11 @@ const translations: TranslationDeepObject<typeof en> = {
         bills: 'Te betalen facturen',
         markAsPaid: 'Markeren als betaald',
         paymentFailed: 'We konden deze factuur niet betalen. Probeer het opnieuw.',
+        createBill: 'Te betalen factuur maken',
+        vendorEmail: 'E-mailadres leverancier',
+        createFailed: 'We konden deze factuur niet maken. Probeer het opnieuw.',
     },
     common: {
-        dateSegments: {year: 'Jaar', month: 'Maand', day: 'Dag'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 dag`,
             other: `${count} dagen`,
@@ -580,6 +582,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: 'Je browser ondersteunt WebGL niet. Schakel het in of gebruik een andere browser.',
         webAssemblyNotSupported: 'WebAssembly is niet beschikbaar in je browser. Probeer een andere browser om grafieken te bekijken.',
         chartFailedToLoad: 'De grafiek kon niet worden geladen. Vernieuw de pagina en probeer het opnieuw.',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `Stand per: ${dateTime}`,
         apiKey: 'API-sleutel',
         exportsTo: 'Exporteert naar',
         shareReport: 'Rapport delen',
@@ -614,7 +617,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Volgende uitgave',
         previousReport: 'Vorig rapport',
         nextReport: 'Volgend rapport',
-        showCalendar: (fieldName: string) => `Toon kalender voor ${fieldName}`,
     },
     socials: {
         podcast: 'Volg ons op Podcast',
@@ -3598,6 +3600,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Chatten met Concierge',
             },
             approved: {title: 'Account goedgekeurd', heading: 'Goedgekeurd om wereldwijd te betalen', description: 'Betaal leden, waar ze ook zijn.'},
+            unsupportedIndustry: {
+                heading: 'Deze bedrijfstak wordt niet ondersteund',
+                description: 'Onze betalingspartner ondersteunt deze branche meestal niet. Chat met Concierge en dan vragen wij of een uitzondering mogelijk is.',
+            },
             rejected: {title: 'Bankrekening afgewezen', heading: 'Onze partner heeft je bankrekening afgewezen', description: 'Chat met Concierge voor meer informatie.'},
             kycReviewError: {title: 'Verificatieprobleem', description: 'Er is iets misgegaan bij onze betalingspartner. Probeer het alsjeblieft opnieuw.'},
             directDebitRequired: {
@@ -7551,6 +7557,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             assignCardFailedError: 'Toewijzing van kaart mislukt.',
             unassignCardFailedError: 'Toewijzing van kaart ongedaan maken is mislukt.',
             cardAlreadyAssignedError: 'Deze kaart is al toegewezen aan een gebruiker in een andere werkruimte.',
+            linkFeedFailedError: 'We konden deze kaartfeed niet koppelen aan je werkruimte. Probeer het opnieuw.',
             importTransactions: {
                 title: 'Transacties uit bestand importeren',
                 description: 'Pas de instellingen voor je bestand aan die tijdens het importeren worden toegepast.',
@@ -12620,6 +12627,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         reason: 'Reden',
         workingPercentage: 'Werkpercentage',
         dateRequired: 'Startdatum is verplicht.',
+        workingPercentageRequired: 'Werkpercentage is verplicht.',
         endDateBeforeStart: 'Einddatum kan niet vóór de startdatum liggen.',
         invalidTimeFormat: 'Voer een geldige 24-uurs tijd in (bijv. 14:30).',
         enterANumber: 'Voer een getal in.',
@@ -14050,6 +14058,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         domainMembers: 'Domeinleden',
         members: {
             title: 'Leden',
+            accountMergeRequestDenied: 'Samenvoegen van accounts geweigerd.',
             findMember: 'Lid zoeken',
             addMember: 'Lid toevoegen',
             allMembers: 'Alle leden',

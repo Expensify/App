@@ -116,19 +116,21 @@ describe('BillPaymentButton', () => {
         expect(texts).toEqual(['Pay with business account', 'Mark as paid']);
     });
 
-    it('does not offer an Expensify Card settlement account that is marked inside its account data', async () => {
-        // Given the payer's only business bank account settles Expensify Card spend, marked in accountData
-        const settlementAccount = businessBankAccount['7992'];
+    it.each([
+        ['on the bank account', {isExpensifyCardSettlementAccount: true}],
+        ['inside its account data', {accountData: {...businessBankAccount['7992'].accountData, isExpensifyCardSettlementAccount: true}}],
+    ])('offers a business bank account that is also the Expensify Card settlement account, marked %s', async (_, overrides) => {
+        // Given the payer's only business bank account also settles Expensify Card spend
         await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
             // eslint-disable-next-line @typescript-eslint/naming-convention -- Bank account lists are keyed by bankAccountID
-            '7992': {...settlementAccount, accountData: {...settlementAccount.accountData, isExpensifyCardSettlementAccount: true}},
+            '7992': {...businessBankAccount['7992'], ...overrides},
         });
 
         // When the Pay button renders for a USD bill
         const {texts} = await renderOptions(makeBill(CONST.CURRENCY.USD));
 
-        // Then the settlement account isn't a payment source, so the payer starts adding a business bank account instead
-        expect(texts).toEqual(['Pay with business account', 'Mark as paid']);
+        // Then the payer can pay from it, as they can for expense reports and in Classic
+        expect(texts).toEqual(['Citibank', 'Mark as paid']);
     });
 
     it.each([

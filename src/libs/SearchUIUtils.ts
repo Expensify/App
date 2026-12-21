@@ -2554,13 +2554,14 @@ function getActions(
         isGroupPolicy(policy) &&
         canSubmitReport(report, ownerLogin, policy, allReportTransactions, allViolations, isArchivedOrPendingDeletePolicy(policy), currentUserLogin, currentUserAccountID);
 
-    // Resolving the submit-to route scans the workspace approval rules, so skip it when neither action can apply.
-    const isSubmittedToOwner = canApprove || canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
-    const isAllowedToApproveExpenseReport = isApproverAllowedToApprove(policy, isSubmittedToOwner);
-
-    if (canApprove && isAllowedToApproveExpenseReport) {
+    // canApproveIOU only passes for the report's current approver, so check that the current user may approve their own report.
+    // The submitter's submit-to route can't answer this: a workflow edit can leave the report with its submitter while the route still points elsewhere.
+    if (canApprove && isAllowedToApproveExpenseReportUtils(report, currentUserAccountID, policy)) {
         allActions.push(CONST.SEARCH.ACTION_TYPES.APPROVE);
     }
+
+    // Resolving the submit-to route scans the workspace approval rules, so skip it when Submit can't apply.
+    const isSubmittedToOwner = canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
 
     // We check submit eligibility separately from approve: on Submit workspaces the popover picks
     // the manager, so don't block Submit when the default submit-to route is the owner.

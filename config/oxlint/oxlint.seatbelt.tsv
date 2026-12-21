@@ -69,7 +69,7 @@
 "../../src/components/CountryPicker/CountrySelectorModal.tsx"	"no-restricted-imports"	1
 "../../src/components/CountryPicker/index.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/CurrencyPicker.tsx"	"no-restricted-imports"	1
-"../../src/components/DatePicker/CalendarPicker/index.tsx"	"react-hooks/purity"	1
+"../../src/components/DatePicker/CalendarPicker/index.tsx"	"react-hooks/purity"	2
 "../../src/components/DatePicker/CalendarPicker/MonthPickerModal.tsx"	"no-restricted-imports"	1
 "../../src/components/DatePicker/CalendarPicker/MonthPickerModal.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/components/DatePicker/CalendarPicker/YearPickerModal.tsx"	"no-restricted-imports"	1
@@ -553,7 +553,6 @@
 "../../src/libs/ExpenseRuleUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/fileDownload/DownloadUtils.web.ts"	"no-restricted-syntax"	1
 "../../src/libs/fileDownload/getImageManipulator/index.native.ts"	"@typescript-eslint/no-deprecated/manipulateAsync"	1
-"../../src/libs/fileDownload/getImageManipulator/index.ts"	"@typescript-eslint/no-deprecated/manipulateAsync"	1
 "../../src/libs/fileDownload/heicConverter/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../src/libs/filterArrayByMatch.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/focusComposerWithDelay/index.ts"	"no-restricted-syntax"	1

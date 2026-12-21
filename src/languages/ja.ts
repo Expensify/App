@@ -45,9 +45,11 @@ const translations: TranslationDeepObject<typeof en> = {
         bills: '支払請求書',
         markAsPaid: '支払済みにする',
         paymentFailed: 'この請求書を支払えませんでした。もう一度お試しください。',
+        createBill: '支払請求書を作成',
+        vendorEmail: '取引先のメールアドレス',
+        createFailed: 'この請求書を作成できませんでした。もう一度お試しください。',
     },
     common: {
-        dateSegments: {year: '年', month: '月', day: '日'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 日`,
             other: `${count} 日`,
@@ -579,6 +581,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: 'お使いのブラウザは WebGL に対応していません。有効にするか、別のブラウザに切り替えてください。',
         webAssemblyNotSupported: 'お使いのブラウザでは WebAssembly を利用できません。グラフを表示するには、別のブラウザをお試しください。',
         chartFailedToLoad: 'グラフを読み込めませんでした。ページを再読み込みして、もう一度お試しください。',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `${dateTime} 時点`,
         apiKey: 'API キー',
         exportsTo: 'エクスポート先',
         shareReport: 'レポートを共有',
@@ -613,7 +616,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: '次の経費',
         previousReport: '前のレポート',
         nextReport: '次のレポート',
-        showCalendar: (fieldName: string) => `${fieldName} のカレンダーを表示します`,
     },
     socials: {
         podcast: 'ポッドキャストでフォロー',
@@ -3566,6 +3568,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Concierge とチャットする',
             },
             approved: {title: 'アカウントが承認されました', heading: '世界中で支払い承認済み', description: 'メンバーがどこにいても支払いましょう。'},
+            unsupportedIndustry: {
+                heading: 'この業種には対応していません',
+                description: '当社の決済パートナーは通常、この業種には対応していません。Concierge にチャットでお問い合わせいただければ、例外対応が可能かどうか確認いたします。',
+            },
             rejected: {title: '銀行口座が拒否されました', heading: 'パートナーがあなたの銀行口座を拒否しました', description: '詳しくは Concierge にチャットでお問い合わせください。'},
             kycReviewError: {title: '認証の問題', description: '支払いパートナー側で問題が発生しました。もう一度お試しください。'},
             directDebitRequired: {
@@ -7460,6 +7466,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             assignCardFailedError: 'カードの割り当てに失敗しました。',
             unassignCardFailedError: 'カードの割り当て解除に失敗しました。',
             cardAlreadyAssignedError: 'このカードは、別のワークスペースのユーザーにすでに割り当てられています。',
+            linkFeedFailedError: 'このカードフィードをワークスペースにリンクできませんでした。もう一度お試しください。',
             importTransactions: {
                 title: 'ファイルから取引をインポート',
                 description: 'インポート時に適用されるファイルの設定を調整してください。',
@@ -12452,6 +12459,7 @@ ${reportName}`,
         reason: '理由',
         workingPercentage: '稼働率',
         dateRequired: '開始日が必要です。',
+        workingPercentageRequired: '稼働率が必要です。',
         endDateBeforeStart: '終了日は開始日より前にはできません。',
         invalidTimeFormat: '有効な24時間表記の時刻を入力してください（例: 14:30）。',
         enterANumber: '数字を入力してください。',
@@ -13870,6 +13878,7 @@ ${reportName}`,
         domainMembers: 'ドメインメンバー',
         members: {
             title: 'メンバー',
+            accountMergeRequestDenied: 'アカウントの統合は拒否されました。',
             findMember: 'メンバーを検索',
             addMember: 'メンバーを追加',
             allMembers: 'すべてのメンバー',

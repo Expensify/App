@@ -1584,9 +1584,9 @@ function getShortFormattedMonthForSearch(year: number, month: number, dateFnsLoc
  * Formats a Search date range with `Intl`'s range format, so each language orders the dates and joins them its own way,
  * and parts the two dates share (such as the month or year) are written once.
  */
-function formatSearchDateRange(start: Date, end: Date, dateFnsLocale: DateFnsLocale | undefined, shouldIncludeYear: boolean): string {
+function formatSearchDateRange(start: Date, end: Date, dateFnsLocale: DateFnsLocale | undefined, shouldIncludeYear: boolean, yearFormat: 'numeric' | '2-digit' = 'numeric'): string {
     // Hermes lacks `formatRange`, so native apps get it from polyfillDateTimeFormatRange.
-    return getDateTimeFormatter(dateFnsLocale, {year: shouldIncludeYear ? 'numeric' : undefined, month: 'short', day: 'numeric', timeZone: 'UTC'}).formatRange(
+    return getDateTimeFormatter(dateFnsLocale, {year: shouldIncludeYear ? yearFormat : undefined, month: 'short', day: 'numeric', timeZone: 'UTC'}).formatRange(
         toUTCWallClockDate(start),
         toUTCWallClockDate(end),
     );
@@ -1607,16 +1607,15 @@ function getFormattedDateRangeForSearch(startDate: string, endDate: string, date
     return formatSearchDateRange(start, end, dateFnsLocale, !shouldOmitYear);
 }
 
-/** Returns a compact date range, e.g. "Sep 1 - 7, ’25". */
+/** Returns a localized date range with an optional two-digit year. */
 function getShortFormattedDateRangeForSearch(startDate: string, endDate: string, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
     const start = parse(startDate, 'yyyy-MM-dd', new Date());
     const end = parse(endDate, 'yyyy-MM-dd', new Date());
-    if (!isSameYear(start, end)) {
-        return `${format(start, 'MMM d, ’yy', {locale: dateFnsLocale})} - ${format(end, 'MMM d, ’yy', {locale: dateFnsLocale})}`;
+    if (!isValid(start) || !isValid(end)) {
+        return '';
     }
-    const yearSuffix = shouldShowYear ? ', ’yy' : '';
-    const formattedEnd = format(end, isSameMonth(start, end) ? `d${yearSuffix}` : `MMM d${yearSuffix}`, {locale: dateFnsLocale});
-    return `${format(start, 'MMM d', {locale: dateFnsLocale})} - ${formattedEnd}`;
+    // Cross-year ranges need both years even when the caller omits years from the other chart labels.
+    return formatSearchDateRange(start, end, dateFnsLocale, shouldShowYear || !isSameYear(start, end), '2-digit');
 }
 
 /** Returns the start and end dates of a year in the format yyyy-MM-dd, or undefined when the year doesn't name a real year. */

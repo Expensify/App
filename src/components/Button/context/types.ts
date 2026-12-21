@@ -1,8 +1,8 @@
 import type {ButtonVariant} from '@styles/utils/types';
 
 import type CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {GestureResponderEvent} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 /** State published by the parent `Button` for its child primitives (Text/Icon/KeyboardShortcut/...) to consume via `useButtonState`. */
@@ -26,7 +26,7 @@ type ButtonStateContextValue = {
 /** Actions published by the parent `Button`, consumed via `useButtonActions` */
 type ButtonActionsContextValue = {
     /** The Button's press handler. `ButtonKeyboardShortcut` fires it when Enter is pressed. */
-    onPress: (event?: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+    onPress: (event?: PressEvent) => void | Promise<void>;
 };
 
 export type {ButtonStateContextValue, ButtonActionsContextValue};
