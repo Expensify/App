@@ -15,6 +15,7 @@ import {deepEqual} from 'fast-equals';
 
 import type {TransactionDetails} from './ReportUtils';
 
+import {isNameOnlyAttendee, normalizeAttendeeName} from './AttendeeUtils';
 import {getDecodedLeafCategoryName} from './CategoryUtils';
 import {convertToBackendAmount} from './CurrencyUtils';
 import DistanceRequestUtils from './DistanceRequestUtils';
@@ -311,11 +312,14 @@ function getMergeableDataAndConflictFields(
         }
 
         if (field === 'attendees') {
-            const targetAttendeeLogins = ((targetValue as Attendee[] | undefined)?.map((attendee) => attendee.email) ?? []).filter((login): login is string => !!login).sort(localeCompare);
-            const sourceAttendeeLogins = ((sourceValue as Attendee[] | undefined)?.map((attendee) => attendee.email) ?? []).filter((login): login is string => !!login).sort(localeCompare);
+            // Guests use their normalized name as identity, separately from members even when a name matches an email.
+            const getAttendeeKey = (attendee: Attendee) => (isNameOnlyAttendee(attendee) ? `name:${normalizeAttendeeName(attendee.displayName).toLowerCase()}` : `email:${attendee.email}`);
+            // Compare exact identities, since locale collation can consider distinct names such as "Guest 1" and "Guest 01" equal.
+            const targetAttendeeKeys = ((targetValue as Attendee[] | undefined)?.map(getAttendeeKey) ?? []).sort();
+            const sourceAttendeeKeys = ((sourceValue as Attendee[] | undefined)?.map(getAttendeeKey) ?? []).sort();
 
             // An expense with no attendees has nothing to choose between, so the other side's attendees are kept
-            if (isTargetValueEmpty || isSourceValueEmpty || deepEqual(targetAttendeeLogins, sourceAttendeeLogins)) {
+            if (isTargetValueEmpty || isSourceValueEmpty || deepEqual(targetAttendeeKeys, sourceAttendeeKeys)) {
                 mergeableData[field] = isTargetValueEmpty ? sourceValue : targetValue;
             } else {
                 conflictFields.push(field);
