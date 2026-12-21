@@ -1,8 +1,9 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
+import {SPEND_STAT_GRID_ROW_BREAK_TEST_ID} from '@pages/home/YourSpendSection/const';
 import SpendStatGrid from '@pages/home/YourSpendSection/SpendStatGrid';
 
-import React from 'react';
+import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
 jest.mock('@hooks/useResponsiveLayout', () => ({
@@ -12,11 +13,20 @@ jest.mock('@hooks/useResponsiveLayout', () => ({
 
 const CARD_IDS = ['c1', 'c2', 'c3'];
 
+const mountCounts = new Map<string, number>();
+
+function CountedCard({id}: {id: string}) {
+    useEffect(() => {
+        mountCounts.set(id, (mountCounts.get(id) ?? 0) + 1);
+    }, [id]);
+    return <View testID={id} />;
+}
+
 function renderThreeCards() {
     const cards = CARD_IDS.map((id) => (
-        <View
+        <CountedCard
             key={id}
-            testID={id}
+            id={id}
         />
     ));
     render(
@@ -40,11 +50,25 @@ function getRowTexts() {
         .getByTestId('grid-parent')
         .findAll((node) => typeof node.type === 'string' && typeof node.props.onLayout === 'function')
         .at(0);
-    const rows = grid?.children ?? [];
-    return rows.map((row) => (typeof row === 'string' ? [] : CARD_IDS.filter((id) => row.findAll((node) => node.props.testID === id).length > 0)));
+    const rows: string[][] = [[]];
+    for (const cell of grid?.children ?? []) {
+        if (typeof cell === 'string') {
+            continue;
+        }
+        if (cell.props.testID === SPEND_STAT_GRID_ROW_BREAK_TEST_ID) {
+            rows.push([]);
+            continue;
+        }
+        rows.at(-1)?.push(...CARD_IDS.filter((id) => cell.findAll((node) => node.props.testID === id).length > 0));
+    }
+    return rows;
 }
 
 describe('SpendStatGrid', () => {
+    beforeEach(() => {
+        mountCounts.clear();
+    });
+
     it('keeps three cards in one row when the column is wide enough', () => {
         // Given three cards on a wide screen
         const grid = renderThreeCards();
@@ -80,5 +104,18 @@ describe('SpendStatGrid', () => {
 
         // Then the grid shows, already in its final layout
         expect(grid).not.toHaveStyle({opacity: 0});
+    });
+
+    it('keeps every stat mounted when a resize regroups the rows', () => {
+        // Given three cards laid out in one row
+        const grid = renderThreeCards();
+        fireEvent(grid, 'layout', {nativeEvent: {layout: {width: 430, height: 100, x: 0, y: 0}}});
+
+        // When the column narrows so the third card moves to a row of its own
+        fireEvent(grid, 'layout', {nativeEvent: {layout: {width: 272, height: 100, x: 0, y: 0}}});
+
+        // Then no card remounts, so its card image does not blink while the window is resized
+        expect(getRowTexts()).toEqual([['c1', 'c2'], ['c3']]);
+        expect(Object.fromEntries(mountCounts)).toEqual({c1: 1, c2: 1, c3: 1});
     });
 });

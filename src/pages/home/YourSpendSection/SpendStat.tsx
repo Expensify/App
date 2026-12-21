@@ -7,7 +7,7 @@ import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import Skeleton from '@components/Skeleton';
 import ItemListSkeletonView from '@components/Skeletons/ItemListSkeletonView';
 import {BAR_HEIGHT} from '@components/Skeletons/SkeletonTextLine';
-import Text from '@components/Text';
+import TextWithTooltip from '@components/TextWithTooltip';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -20,7 +20,8 @@ import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ReactNode} from 'react';
 
-import React from 'react';
+import {useFocusEffect} from '@react-navigation/native';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 const SKELETON_LABEL_WIDTH = 100;
@@ -42,6 +43,11 @@ type SpendStatRootProps = WithRequiredSentryLabel & {
 
 function SpendStatRoot({accessibilityLabel, onPress, testID, sentryLabel, onFocus, onBlur, children}: SpendStatRootProps) {
     const styles = useThemeStyles();
+    const [isHovered, setIsHovered] = useState(false);
+
+    // Pressing a stat leaves Home without a mouseleave, so the pressable's own hover state would keep the fill
+    // after navigating back. The fill follows this state instead, which is cleared when Home loses focus.
+    useFocusEffect(() => () => setIsHovered(false));
 
     return (
         <PressableWithFeedback
@@ -53,8 +59,9 @@ function SpendStatRoot({accessibilityLabel, onPress, testID, sentryLabel, onFocu
             accessibilityLabel={accessibilityLabel}
             sentryLabel={sentryLabel}
             hoverDimmingValue={1}
-            style={[styles.p3, styles.br2, styles.gap1]}
-            hoverStyle={styles.hoveredComponentBG}
+            onHoverIn={() => setIsHovered(true)}
+            onHoverOut={() => setIsHovered(false)}
+            style={[styles.p3, styles.br2, styles.gap1, isHovered && styles.hoveredComponentBG]}
             // Focus returns to the stat after navigating back from a mouse click, so the fill is kept for keyboard focus only.
             focusStyle={() => (getHadTabNavigation() ? styles.hoveredComponentBG : undefined)}
         >
@@ -76,13 +83,12 @@ function SpendStatLabel({text, children}: SpendStatLabelProps) {
     return (
         <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1Half]}>
             {children}
-            <Text
+            <TextWithTooltip
+                text={text}
+                shouldShowTooltip
                 variant="label"
                 style={[styles.textSupporting, styles.flexShrink1]}
-                numberOfLines={1}
-            >
-                {text}
-            </Text>
+            />
         </View>
     );
 }
@@ -108,13 +114,12 @@ function SpendStatAmount({text, isStale = false, children}: SpendStatAmountProps
     // The amount never shrinks, so the bar after it gives up its width first in a narrow cell.
     return (
         <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
-            <Text
+            <TextWithTooltip
+                text={text}
+                shouldShowTooltip
                 variant="h2"
                 style={[styles.flexShrink0, isStale && styles.offlineFeedbackPending]}
-                numberOfLines={1}
-            >
-                {text}
-            </Text>
+            />
             {children}
         </View>
     );
