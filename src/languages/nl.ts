@@ -7803,6 +7803,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                         title: 'Synchroniseer codering met Expensify Travel',
                         subtitle: 'Push de categorieën, tags en rapportvelden van deze workspace naar Expensify Travel zodat reizigers ze bij het boeken invullen.',
                     },
+                    autoEnableNewMembers: {title: 'Reizen automatisch inschakelen voor nieuwe leden', subtitle: 'Iedereen die lid wordt van deze werkruimte kan direct reizen boeken.'},
                 },
                 members: {
                     offDescription: 'Kan geen reis boeken',
@@ -7811,6 +7812,8 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                     changeTravelAccess: 'Reistoegang wijzigen',
                     turnOnTravel: 'Reizen inschakelen',
                     turnOffTravel: 'Reizen uitschakelen',
+                    manageMembers: 'Leden beheren',
+                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `Kan reizen boeken: ${enabledCount} van ${totalCount}`,
                 },
                 travelBilling: {
                     travelBookingSection: {
@@ -11812,6 +11815,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 : `heeft de goedkeuringsworkflow voor ${member} gewijzigd zodat rapporten boven ${previousLimit} niet meer worden doorgestuurd`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `heeft de goedkeuringsworkflow voor ${member} gewijzigd om rapporten boven ${limit} door te sturen (voorheen ${previousLimit})`,
+        updatedTravelAutoEnableNewMembers: ({enabled}: {enabled: boolean}) =>
+            enabled ? 'heeft reisboeking ingeschakeld voor nieuwe leden' : 'heeft reisboekingen voor nieuwe leden uitgeschakeld',
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `heeft reisboekingen ingeschakeld voor ${displayName}` : `heeft reisreserveringen uitgezet voor ${displayName}`,
         setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `heeft reisboeking uitgeschakeld voor ${memberNames}`,
