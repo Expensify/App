@@ -1,8 +1,6 @@
 /**
- * A small bar showing how much of an Expensify Card's limit is spent, with the remaining limit in its tooltip.
+ * A small bar showing how much of an Expensify Card's limit is spent. The card stat shows the remaining limit in a tooltip over it.
  */
-import Tooltip from '@components/Tooltip';
-
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -17,13 +15,11 @@ type RemainingLimitBarProps = {
     /** Fraction of the limit that has been spent. Values past 1 mean the limit is exceeded. */
     spentFraction: number;
 
-    tooltipText: string;
-
-    /** Lets the stat anchor the same tooltip on the bar when it gets keyboard focus */
+    /** Lets the stat anchor its remaining-limit tooltip on the bar */
     ref?: Ref<HostInstance>;
 };
 
-function RemainingLimitBar({spentFraction, tooltipText, ref}: RemainingLimitBarProps) {
+function RemainingLimitBar({spentFraction, ref}: RemainingLimitBarProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const theme = useTheme();
@@ -32,18 +28,16 @@ function RemainingLimitBar({spentFraction, tooltipText, ref}: RemainingLimitBarP
     const fillColor = spentFraction >= 1 ? theme.danger : theme.success;
 
     return (
-        <Tooltip text={tooltipText}>
+        <View
+            ref={ref}
+            testID="remaining-limit-bar"
+            style={styles.homeSpendLimitBarTrack}
+        >
             <View
-                ref={ref}
-                testID="remaining-limit-bar"
-                style={styles.homeSpendLimitBarTrack}
-            >
-                <View
-                    testID="remaining-limit-bar-fill"
-                    style={[styles.h100, StyleUtils.getWidthStyle(`${clamped * 100}%`), StyleUtils.getBackgroundColorStyle(fillColor)]}
-                />
-            </View>
-        </Tooltip>
+                testID="remaining-limit-bar-fill"
+                style={[styles.h100, StyleUtils.getWidthStyle(`${clamped * 100}%`), StyleUtils.getBackgroundColorStyle(fillColor)]}
+            />
+        </View>
     );
 }
 

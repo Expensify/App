@@ -82,48 +82,58 @@ function CardStat({cardRow}: CardStatProps) {
     const remainingLimitText =
         cardRow.remainingLimit !== undefined ? translate('homePage.yourSpend.remainingLimit', {amount: convertToDisplayString(cardRow.remainingLimit, cardRow.limitCurrency)}) : undefined;
 
-    // The bar's own tooltip opens on hover only, so keyboard focus on the stat opens the same text over the bar.
+    // The bar is too small to hover reliably, so hovering or keyboard-focusing anywhere on the stat opens its tooltip over the bar.
     return (
         <GenericTooltip text={remainingLimitText}>
-            {({showTooltip, hideTooltip, updateTargetBounds}) => (
-                <>
-                    <FocusTooltipScreenBlurHandler hideTooltip={hideTooltip} />
-                    <SpendStat.Root
-                        testID={`your-spend-card-row-${cardRow.cardID}`}
-                        sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.SPEND_CARD_ROW}
-                        accessibilityLabel={[label, amount, remainingLimitText].filter(Boolean).join(', ')}
-                        onPress={() => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: cardRow.query, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}))}
-                        onFocus={() => {
-                            if (!getHadTabNavigation() || !limitBarRef.current) {
-                                return;
-                            }
-                            getTooltipCoordinates(limitBarRef.current, (bounds) => {
-                                updateTargetBounds(bounds);
-                                showTooltip();
-                            });
-                        }}
-                        onBlur={hideTooltip}
-                    >
-                        <SpendStat.Label text={label}>
-                            <CardFeedIcon
-                                isExpensifyCardFeed={isExpensifyCard}
-                                selectedFeed={selectedFeed}
-                                iconProps={iconProps}
-                                isSmall
-                            />
-                        </SpendStat.Label>
-                        <SpendStat.Amount text={amount}>
-                            {cardRow.spentFraction !== undefined && !!remainingLimitText && (
-                                <RemainingLimitBar
-                                    ref={limitBarRef}
-                                    spentFraction={cardRow.spentFraction}
-                                    tooltipText={remainingLimitText}
+            {({showTooltip, hideTooltip, updateTargetBounds}) => {
+                const showLimitTooltip = () => {
+                    if (!limitBarRef.current) {
+                        return;
+                    }
+                    getTooltipCoordinates(limitBarRef.current, (bounds) => {
+                        updateTargetBounds(bounds);
+                        showTooltip();
+                    });
+                };
+
+                return (
+                    <>
+                        <FocusTooltipScreenBlurHandler hideTooltip={hideTooltip} />
+                        <SpendStat.Root
+                            testID={`your-spend-card-row-${cardRow.cardID}`}
+                            sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.SPEND_CARD_ROW}
+                            accessibilityLabel={[label, amount, remainingLimitText].filter(Boolean).join(', ')}
+                            onPress={() => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: cardRow.query, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}))}
+                            onFocus={() => {
+                                if (!getHadTabNavigation()) {
+                                    return;
+                                }
+                                showLimitTooltip();
+                            }}
+                            onBlur={hideTooltip}
+                            onHoverIn={showLimitTooltip}
+                            onHoverOut={hideTooltip}
+                        >
+                            <SpendStat.Label text={label}>
+                                <CardFeedIcon
+                                    isExpensifyCardFeed={isExpensifyCard}
+                                    selectedFeed={selectedFeed}
+                                    iconProps={iconProps}
+                                    isSmall
                                 />
-                            )}
-                        </SpendStat.Amount>
-                    </SpendStat.Root>
-                </>
-            )}
+                            </SpendStat.Label>
+                            <SpendStat.Amount text={amount}>
+                                {cardRow.spentFraction !== undefined && !!remainingLimitText && (
+                                    <RemainingLimitBar
+                                        ref={limitBarRef}
+                                        spentFraction={cardRow.spentFraction}
+                                    />
+                                )}
+                            </SpendStat.Amount>
+                        </SpendStat.Root>
+                    </>
+                );
+            }}
         </GenericTooltip>
     );
 }
