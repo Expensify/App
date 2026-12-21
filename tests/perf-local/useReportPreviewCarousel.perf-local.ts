@@ -60,10 +60,21 @@ function buildExpenses(count: number) {
             ];
         }
     }
+    // Shuffled the same way every run, since a report's expenses don't arrive in date order
+    for (let index = transactions.length - 1; index > 0; index--) {
+        const swapIndex = (index * 7) % (index + 1);
+        [transactions[index], transactions[swapIndex]] = [transactions[swapIndex], transactions[index]];
+    }
     return {transactions, transactionViolations};
 }
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1, login: 'carousel@test.com'}));
+
+// The app's localeCompare, so a revision that sorts with it pays for the collator as it does in the app
+jest.mock('@hooks/useLocalize', () => {
+    const collator = jest.requireActual<{default: (locale: string) => Intl.Collator}>('@libs/CollatorUtils').default('en');
+    return () => ({translate: (key: string) => key, localeCompare: (first: string, second: string) => collator.compare(first, second)});
+});
 
 describe('useReportPreviewCarousel', () => {
     beforeAll(async () => {
