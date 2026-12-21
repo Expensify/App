@@ -27,7 +27,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import {getAllNonDeletedTransactions, shouldDisplayReportTableView, shouldWaitForTransactions as shouldWaitForTransactionsUtil} from '@libs/MoneyRequestReportUtils';
 import navigationRef from '@libs/Navigation/navigationRef';
-import {isArchivedOrPendingDeletePolicy, isPolicyAccessible} from '@libs/PolicyUtils';
+import {canCreateExpensesOnPolicy, isArchivedOrPendingDeletePolicy, isPolicyAccessible} from '@libs/PolicyUtils';
 import {getFilteredReportActionsForReportView, getOneTransactionThreadReportAction, getTransactionThreadReportIDFromAction} from '@libs/ReportActionsUtils';
 import {getReportOfflinePendingActionAndErrors, isArchivedReport, isReportTransactionThread} from '@libs/ReportUtils';
 import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
@@ -216,9 +216,9 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
     const shouldShowEmptyActionsSkeleton = reportActions.length === 0;
     const shouldShowAppLoadSkeleton = !!report && isAppLoadPending;
     const expense = visibleTransactions.at(0);
-    // Only use the live expense when this visit created its thread in the owner’s workspace.
+    // Only show the submitter's own draft early while this visit creates its thread.
     const initialThreadID = useInitial(transactionThreadReportID);
-    const isNewThreadInOwnedWorkspace = useOnyxState(
+    const canShowNewDraftThread = useOnyxState(
         (state) => {
             if (
                 !isReportLoadPending ||
@@ -238,16 +238,16 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
             const session = state[ONYXKEYS.SESSION];
             return (
                 session?.accountID === report.ownerAccountID &&
-                policy?.ownerAccountID === report.ownerAccountID &&
                 !isArchivedOrPendingDeletePolicy(policy) &&
                 isPolicyAccessible(policy, session.email ?? '') &&
+                canCreateExpensesOnPolicy(policy, session.email) &&
                 !isArchivedReport(state[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${transactionThreadReportID}`])
             );
         },
         {shouldUseLiveData: true},
     );
     const isEligibleDraft =
-        isNewThreadInOwnedWorkspace &&
+        canShowNewDraftThread &&
         !!report &&
         report.reportID === reportIDFromRoute &&
         !reportPendingAction &&

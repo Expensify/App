@@ -36,6 +36,7 @@ import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const REPORT_ID = '777';
+const MEMBER_EMAIL = 'member@example.com';
 
 jest.mock('@hooks/useRunAfterTransitions', () => (ready: boolean) => ready);
 jest.mock('@hooks/useNetwork', () => jest.fn());
@@ -209,9 +210,13 @@ describe('MoneyRequestReportView', () => {
 
     it.each([
         ['complete cached expense', {}, true],
-        ['different workspace owner', {}, false],
-        ['archived workspace', {}, false],
-        ['lost access', {}, false],
+        ['regular employee opening their own report', {}, true, {ownerAccountID: 2, role: CONST.POLICY.ROLE.USER}],
+        ['non-owner admin opening their own report', {}, true, {ownerAccountID: 2}],
+        ['member with approval-only access', {}, false, {ownerAccountID: 2, type: CONST.POLICY.TYPE.CORPORATE, role: CONST.POLICY.ROLE.APPROVE_ONLY}],
+        ['membership recorded only in the employee list', {}, true, {ownerAccountID: 2, role: undefined, employeeList: {[MEMBER_EMAIL]: {role: CONST.POLICY.ROLE.USER}}}],
+        ['pending workspace deletion', {}, false, {ownerAccountID: 2, role: CONST.POLICY.ROLE.USER, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}],
+        ['archived workspace', {}, false, {archivedDate: '2026-01-01'}],
+        ['lost access', {}, false, {role: undefined}],
         ['different viewer', {}, false],
         ['failed thread', {}, false],
         ['existing thread', {}, false],
@@ -226,21 +231,21 @@ describe('MoneyRequestReportView', () => {
         ['receipt', {receipt: {receiptID: 42}}, false],
         ['split', {comment: {source: CONST.IOU.TYPE.SPLIT}}, false],
         ['managed card', {managedCard: true}, false],
-    ] as const)('checks eligibility before opening a draft with a %s', async (scenario, overrides, expected) => {
-        // Given a first visit to a draft while its parent report is loading
+    ] as const)('checks early draft display for %s', async (scenario, overrides, expected, policyOverrides: Partial<OnyxTypes.Policy> = {}) => {
+        // Given a first visit while the report is loading and the workspace role is available locally
         mockUseIsReportLoadPending.mockReturnValue(true);
         const action = jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportAction');
         const linked = createMock<OnyxTypes.ReportAction<'IOU'>>({childReportID: 'thread-1', reportActionID: 'iou-1'});
         action.mockReturnValue(scenario === 'existing thread' ? linked : createMock<OnyxTypes.ReportAction<'IOU'>>({reportActionID: 'iou-1'}));
-        await Onyx.set(ONYXKEYS.SESSION, {accountID: scenario === 'different viewer' ? 2 : 1});
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: scenario === 'different viewer' ? 2 : 1, email: MEMBER_EMAIL});
         await Onyx.set(
             `${ONYXKEYS.COLLECTION.POLICY}policy`,
             createMock<OnyxTypes.Policy>({
                 id: 'policy',
                 type: CONST.POLICY.TYPE.TEAM,
-                role: scenario === 'lost access' ? undefined : CONST.POLICY.ROLE.ADMIN,
-                archivedDate: scenario === 'archived workspace' ? '2026-01-01' : undefined,
-                ownerAccountID: scenario === 'different workspace owner' ? 2 : 1,
+                role: CONST.POLICY.ROLE.ADMIN,
+                ownerAccountID: 1,
+                ...policyOverrides,
             }),
         );
         const expense = createMock<OnyxTypes.Transaction>({transactionID: '1', reportID: REPORT_ID, merchant: 'Taxi', currency: 'USD', amount: 100, ...overrides});
@@ -265,8 +270,9 @@ describe('MoneyRequestReportView', () => {
             });
         });
 
-        // Then only a complete, synced expense can use the early path
+        // Then only the submitter with expense access can see their complete, synced expense early
         expect(mockReportActionsListBody.mock.calls.at(-1)?.at(0)?.canShowCachedExpense).toBe(expected);
+        view.unmount();
     });
 
     it('passes report pending state to transaction readiness', () => {
