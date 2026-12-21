@@ -1,7 +1,6 @@
 import type {CurrencyListActionsContextType} from '@components/CurrencyListContextProvider';
 import type {ExpensifyIconName} from '@components/Icon/ExpensifyIconLoader';
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
-import type {MenuItemWithLink} from '@components/MenuItemList';
 import type {TextInputFilterContentProps} from '@components/Search/FilterComponents/AdvancedFilters/TextInputFilterContent';
 import type {ListFilterContentProps} from '@components/Search/FilterComponents/ListFilterContent';
 import type {MultiSelectItem} from '@components/Search/FilterComponents/MultiSelect';
@@ -87,7 +86,6 @@ import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import FILTER_KEYS, {AMOUNT_FILTER_KEYS, DATE_FILTER_KEYS, TEXT_FILTER_KEYS} from '@src/types/form/SearchAdvancedFiltersForm';
 import type {HasFilterValues, SearchAdvancedFiltersKey} from '@src/types/form/SearchAdvancedFiltersForm';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 import type SearchResults from '@src/types/onyx/SearchResults';
 import type {
     ListItemDataType,
@@ -712,13 +710,6 @@ type SelectedGroupValueFilter = {kind: 'value'; key: QueryFilterKey; value: stri
 type SelectedGroupDateRangeFilter = {kind: 'dateRange'; dateRange: SearchDateRange};
 
 type SelectedGroupFilterEntry = SelectedGroupValueFilter | SelectedGroupDateRangeFilter;
-
-type SavedSearchMenuItem = MenuItemWithLink & {
-    key: string;
-    hash: string;
-    query: string;
-    styles?: Array<ViewStyle | TextStyle>;
-};
 
 type SearchTypeMenuSection = {
     translationPath: TranslationPaths;
@@ -2556,13 +2547,14 @@ function getActions(
         isGroupPolicy(policy) &&
         canSubmitReport(report, ownerLogin, policy, allReportTransactions, allViolations, isArchivedOrPendingDeletePolicy(policy), currentUserLogin, currentUserAccountID);
 
-    // Resolving the submit-to route scans the workspace approval rules, so skip it when neither action can apply.
-    const isSubmittedToOwner = canApprove || canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
-    const isAllowedToApproveExpenseReport = isApproverAllowedToApprove(policy, isSubmittedToOwner);
-
-    if (canApprove && isAllowedToApproveExpenseReport) {
+    // canApproveIOU only passes for the report's current approver, so check that the current user may approve their own report.
+    // The submitter's submit-to route can't answer this: a workflow edit can leave the report with its submitter while the route still points elsewhere.
+    if (canApprove && isAllowedToApproveExpenseReportUtils(report, currentUserAccountID, policy)) {
         allActions.push(CONST.SEARCH.ACTION_TYPES.APPROVE);
     }
+
+    // Resolving the submit-to route scans the workspace approval rules, so skip it when Submit can't apply.
+    const isSubmittedToOwner = canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
 
     // We check submit eligibility separately from approve: on Submit workspaces the popover picks
     // the manager, so don't block Submit when the default submit-to route is the owner.
@@ -6145,21 +6137,6 @@ function getSavedSearchIconName(query: string | undefined): SavedSearchIconName 
     return SAVED_SEARCH_TYPE_TO_ICON_NAME[type] ?? SAVED_SEARCH_FALLBACK_ICON_NAME;
 }
 
-function createBaseSavedSearchMenuItem(item: SaveSearchItem, key: string, index: number, title: string, isFocused: boolean): SavedSearchMenuItem {
-    return {
-        key,
-        title,
-        hash: key,
-        query: item.query,
-        shouldShowRightComponent: true,
-        focused: isFocused,
-        pendingAction: item.pendingAction,
-        disabled: item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-        shouldIconUseAutoWidthStyle: true,
-        shouldUseNativeHoverEvents: true,
-    };
-}
-
 /**
  * Whether to show the empty state or not
  */
@@ -9127,7 +9104,6 @@ export {
     formatBadgeText,
     getSectionBadgeText,
     getItemBadgeText,
-    createBaseSavedSearchMenuItem,
     getSavedSearchIconName,
     SAVED_SEARCH_FALLBACK_ICON_NAME,
     SAVED_SEARCH_ICON_NAMES,
@@ -9219,15 +9195,4 @@ export {
     SKIPPED_SEARCH_FILTERS,
     SEARCH_TYPE_MENU_ICON_NAMES,
 };
-export type {
-    SavedSearchMenuItem,
-    SearchTypeMenuSection,
-    SearchTypeMenuItem,
-    SearchDateModifier,
-    SearchDateModifierLower,
-    SearchGroupKey,
-    GroupBySection,
-    SearchFilter,
-    SearchDateRange,
-    SelectedGroupValueFilter,
-};
+export type {SearchTypeMenuSection, SearchTypeMenuItem, SearchDateModifier, SearchDateModifierLower, SearchGroupKey, GroupBySection, SearchFilter, SearchDateRange, SelectedGroupValueFilter};
