@@ -27118,6 +27118,22 @@ describe('ReportUtils', () => {
             expect(result).toBe('Expense Report 2025-01-15');
         });
 
+        it('getReportPreviewMessageForCopy should return the report preview child report name when there is no report', () => {
+            // Given a report preview whose expense report isn't loaded
+            const reportAction: ReportAction = {
+                ...LHNTestUtils.getFakeReportAction(),
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                childReportName: 'Child Report Name',
+                childMoneyRequestCount: 0,
+            };
+
+            // When the report preview message is built for copying
+            const result = getReportPreviewMessageForCopy({reportOrID: undefined, iouReportAction: reportAction, originalReportAction: reportAction, derivedReportName: undefined});
+
+            // Then it is the report name stored on the report preview
+            expect(result).toBe('Child Report Name');
+        });
+
         it('getReportPreviewMessageForCopy should use the report name from the reportAttributes param', async () => {
             const report = LHNTestUtils.getFakeReport();
             report.reportName = 'Stale Report Name';

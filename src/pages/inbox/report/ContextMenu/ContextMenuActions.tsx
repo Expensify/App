@@ -1268,7 +1268,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (isReportPreviewAction) {
                     const iouReportID = getIOUReportIDFromReportActionPreview(reportAction);
                     const displayMessage = getReportPreviewMessageForCopy({
-                        reportOrID: iouReportID,
+                        reportOrID: childReport,
                         iouReportAction: reportAction,
                         derivedReportName: iouReportID ? reportAttributes?.[iouReportID]?.reportName : undefined,
                     });
