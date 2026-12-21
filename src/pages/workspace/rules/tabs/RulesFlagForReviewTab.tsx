@@ -6,6 +6,7 @@ import WorkspaceFlagForReviewTable from '@components/Tables/WorkspaceFlagForRevi
 import TextLink from '@components/TextLink';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useExpenseDefaultConditionNames from '@hooks/useExpenseDefaultConditionNames';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
@@ -54,13 +55,17 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
     const policy = usePolicy(policyID);
     const {areRulesLoading, haveRulesLoaded, hasRulesFetchFailed, retryRulesFetch} = useRulesPrefetch(policyID);
     const [flagRules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: createFlagForReviewRulesSelector(policyID)});
+    const hasCardConditions = Object.values(flagRules ?? {}).some(({matchingConditions}) => matchingConditions.some(({left}) => left === CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID));
+    const conditionNames = useExpenseDefaultConditionNames(policy, hasCardConditions);
 
     const flagForReviewTableData = getFlagForReviewTableData({
         policyID,
+        policy,
         policyCategories,
         flagRules,
         translate,
         convertToDisplayString,
+        conditionNames,
         isOffline,
         onNavigate: Navigation.navigate,
     });

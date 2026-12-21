@@ -6,7 +6,7 @@
  */
 import {getExpenseDefaultRuleCount, hasExpenseDefaultRuleErrors} from '@libs/ExpenseDefaultRuleUtils';
 import type {CategoryFlagLimits, FlagForReviewConditions} from '@libs/FlagForReviewRulesUtils';
-import {getFlagForReviewConditions} from '@libs/FlagForReviewRulesUtils';
+import {getFlagCategoryLimit, getFlagForReviewConditions} from '@libs/FlagForReviewRulesUtils';
 import {filterRulesForPolicy} from '@libs/RuleUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -35,8 +35,10 @@ function getCategoryFlagLimitsForPolicy(rules: OnyxCollection<Rule>, policyID: s
     const byRuleKey: CategoryFlagLimits['byRuleKey'] = {};
     const migrationRuleKey = policyCategory?.maxExpenseAmountMigrationID ? `${ONYXKEYS.COLLECTION.RULE}${policyCategory.maxExpenseAmountMigrationID}` : undefined;
     for (const [ruleKey, rule] of Object.entries(filterRulesForPolicy(rules, policyID))) {
-        const {categoryName, merchant, limit} = getFlagForReviewConditions(rule ?? undefined) ?? {};
-        if (!categoryName || merchant || !limit) {
+        const conditions = getFlagForReviewConditions(rule ?? undefined);
+        const categoryName = conditions?.categoryName;
+        const limit = getFlagCategoryLimit(conditions);
+        if (!categoryName || !limit) {
             continue;
         }
         if (policyCategory && categoryName !== policyCategory.name && ruleKey !== migrationRuleKey) {

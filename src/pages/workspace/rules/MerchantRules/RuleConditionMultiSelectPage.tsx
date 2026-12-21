@@ -6,11 +6,11 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import SelectionList from '@components/SelectionList';
 import MultiSelectListItem from '@components/SelectionList/ListItem/MultiSelectListItem';
+import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import type {ListItem} from '@components/SelectionList/types';
 
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useSearchResults from '@hooks/useSearchResults';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -23,7 +23,6 @@ import tokenizedSearch from '@libs/tokenizedSearch';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import type {Icon} from '@src/types/onyx/OnyxCommon';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
@@ -32,9 +31,6 @@ import React from 'react';
 import {View} from 'react-native';
 
 import useRuleConditionSelection from './useRuleConditionSelection';
-
-/** The fields of a rule that match on a list of values, which are the ones this page can pick for */
-type RuleConditionListField = 'cardsToMatch' | 'currenciesToMatch' | 'merchantTypesToMatch' | 'submittersToMatch' | 'taxRatesToMatch';
 
 type RuleConditionItem = {
     /** What the rule stores, such as a card ID or a currency code */
@@ -57,8 +53,11 @@ type RuleConditionListItem = ListItem & {
 };
 
 type RuleConditionMultiSelectPageProps = {
-    /** The form field the picked values are read from */
-    field: RuleConditionListField;
+    /** Pass null when a previous selection cannot transfer and the user must pick again. */
+    draftValues?: string[] | null;
+
+    /** Use radio buttons and an explicit Any option. */
+    isSingleSelection?: boolean;
 
     title: string;
 
@@ -96,6 +95,8 @@ type RuleConditionMultiSelectPageProps = {
     isLoading?: boolean;
 };
 
+const ANY_RULE_CONDITION = 'any';
+
 /**
  * The picker every list condition of a rule opens, which only differs by the values it lists and where it saves.
  *
@@ -103,7 +104,8 @@ type RuleConditionMultiSelectPageProps = {
  * rule matches on and the only way to take it off, so such a value is added back rather than left out.
  */
 function RuleConditionMultiSelectPage({
-    field,
+    draftValues,
+    isSingleSelection,
     title,
     testID,
     sentryLabel,
@@ -120,9 +122,17 @@ function RuleConditionMultiSelectPage({
     const {translate, localeCompare} = useLocalize();
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
 
-    const [form] = useOnyx(ONYXKEYS.FORMS.MERCHANT_RULE_FORM);
-
-    const {selectedValues, initialSelectedValues, toggleValue, toggleAll} = useRuleConditionSelection(form?.[field] ?? [], resolveValue);
+    let initialValues = draftValues ?? [];
+    if (isSingleSelection) {
+        if (initialValues.length > 1) {
+            // Picking a budget must never silently keep one of several previous matches.
+            initialValues = [];
+        } else if (initialValues.length === 0 && draftValues !== null) {
+            initialValues = [ANY_RULE_CONDITION];
+        }
+    }
+    const {selectedValues, initialSelectedValues, toggleValue, toggleAll} = useRuleConditionSelection(initialValues, resolveValue, isSingleSelection);
+    const selectedValueSet = new Set(selectedValues);
 
     const listItems: RuleConditionListItem[] = items.map(({value, text, alternateText, searchableText, icons}) => ({
         keyForList: value,
@@ -131,12 +141,16 @@ function RuleConditionMultiSelectPage({
         searchableText,
         icons,
         value,
-        isSelected: selectedValues.includes(value),
+        isSelected: selectedValueSet.has(value),
     }));
 
     const listedValues = new Set(listItems.map((item) => item.value));
+    if (isSingleSelection) {
+        listedValues.add(ANY_RULE_CONDITION);
+    }
+    const hasUnavailableSelection = isSingleSelection && selectedValues.some((value) => !listedValues.has(value) && !draftValues?.includes(value));
     for (const value of selectedValues) {
-        if (listedValues.has(value)) {
+        if (listedValues.has(value) || (isSingleSelection && !draftValues?.includes(value))) {
             continue;
         }
         listItems.push({keyForList: value, text: value, ...getFallbackItem?.(value), value, isSelected: true});
@@ -152,9 +166,12 @@ function RuleConditionMultiSelectPage({
         initialSelectedValues,
     );
 
-    // A value the workspace no longer has is listed only while it is ticked, so clearing one shrinks the list. The
-    // search box is shown whatever the list holds, so the default threshold would clear the query under the admin.
+    // Keep the query when clearing a saved value removes its row.
     const [inputValue, setInputValue, filteredItems] = useSearchResults(sortedItems, filterItem, undefined, undefined, 0);
+    const anyItem = {keyForList: ANY_RULE_CONDITION, value: ANY_RULE_CONDITION, text: translate('common.any'), isSelected: selectedValueSet.has(ANY_RULE_CONDITION)};
+    const selectableItems = isSingleSelection ? [anyItem, ...filteredItems] : filteredItems;
+    const isLoadingOptions = !!isLoading && listItems.length === 0;
+    const isSaveDisabled = isLoadingOptions || (isSingleSelection && (selectedValues.length !== 1 || hasUnavailableSelection));
 
     const toggleItem = (item: RuleConditionListItem) => toggleValue(item.value);
     const toggleSelectAll = () => toggleAll(filteredItems.map((item) => item.value));
@@ -162,9 +179,13 @@ function RuleConditionMultiSelectPage({
     const goBackToRule = () => Navigation.goBack(backToRoute);
 
     // Clearing every value leaves the rule matching on whatever its other conditions are.
-    const handleSave = () => {
+    const saveSelection = () => {
+        if (isSaveDisabled) {
+            return;
+        }
+        const values = isSingleSelection ? selectedValues.filter((value) => value !== ANY_RULE_CONDITION) : selectedValues;
         const save = () => {
-            onSave(selectedValues);
+            onSave(values);
             Navigation.goBack(backToRoute, {shouldSkipFocusRestore: true});
         };
         if (!confirmSave) {
@@ -172,7 +193,7 @@ function RuleConditionMultiSelectPage({
             return;
         }
         // The press handler stays synchronous, because the Save button spins for as long as it is given a promise.
-        confirmSave(selectedValues).then((isConfirmed) => {
+        confirmSave(values).then((isConfirmed) => {
             if (!isConfirmed) {
                 return;
             }
@@ -192,15 +213,16 @@ function RuleConditionMultiSelectPage({
                 onBackButtonPress={goBackToRule}
             />
             <SelectionList
-                canSelectMultiple
+                canSelectMultiple={!isSingleSelection}
+                shouldSingleExecuteRowSelect={isSingleSelection}
                 shouldUpdateFocusedIndex
-                ListItem={MultiSelectListItem}
-                data={filteredItems}
+                ListItem={isSingleSelection ? SingleSelectListItem : MultiSelectListItem}
+                data={isLoadingOptions ? [] : selectableItems}
                 selectedItems={selectedValues}
                 shouldPreventDefaultFocusOnSelectRow={!canUseTouchScreen()}
                 onSelectRow={toggleItem}
                 onSelectionButtonPress={toggleItem}
-                onSelectAll={filteredItems.length > 0 ? toggleSelectAll : undefined}
+                onSelectAll={!isSingleSelection && filteredItems.length > 0 ? toggleSelectAll : undefined}
                 textInputOptions={{
                     value: inputValue,
                     label: translate('common.search'),
@@ -233,8 +255,10 @@ function RuleConditionMultiSelectPage({
                     <FormAlertWithSubmitButton
                         sentryLabel={sentryLabel}
                         buttonText={translate('common.save')}
-                        isAlertVisible={false}
-                        onSubmit={handleSave}
+                        isAlertVisible={hasUnavailableSelection}
+                        message={hasUnavailableSelection ? translate('common.error.fieldRequired') : undefined}
+                        isDisabled={isSaveDisabled}
+                        onSubmit={saveSelection}
                         enabledWhenOffline
                         containerStyles={[styles.flexReset, styles.flexGrow0, styles.flexShrink0, styles.flexBasisAuto]}
                     />

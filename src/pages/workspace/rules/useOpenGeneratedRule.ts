@@ -3,6 +3,7 @@
  */
 import useDefaultFundID from '@hooks/useDefaultFundID';
 import useOnyx from '@hooks/useOnyx';
+import usePolicy from '@hooks/usePolicy';
 
 import {setDraftFlagForReviewRule, setDraftMerchantRule, setDraftRequireFieldsRule, setDraftSpendRule} from '@libs/actions/User';
 import {filterInactiveCards} from '@libs/CardUtils';
@@ -17,6 +18,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
 function useOpenGeneratedRule(policyID: string) {
+    const policy = usePolicy(policyID);
     const domainAccountID = useDefaultFundID(policyID);
     const [expensifyCardSettings] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${domainAccountID}`);
     const [cardsList] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${domainAccountID}_${CONST.EXPENSIFY_CARD.BANK}`, {selector: filterInactiveCards});
@@ -30,7 +32,7 @@ function useOpenGeneratedRule(policyID: string) {
                 Navigation.navigate(ROUTES.RULES_REQUIRE_FIELDS_RULE_NEW.getRoute(policyID));
                 break;
             case CONST.GENERATED_RULE.RULE_TYPE.FLAG_FOR_REVIEW:
-                setDraftFlagForReviewRule(getDescribedFlagForReviewDraft(policyID, values));
+                setDraftFlagForReviewRule(getDescribedFlagForReviewDraft(policyID, policy?.outputCurrency ?? CONST.CURRENCY.USD, values));
                 Navigation.navigate(ROUTES.RULES_FLAG_FOR_REVIEW_RULE_NEW.getRoute(policyID));
                 break;
             case CONST.GENERATED_RULE.RULE_TYPE.RESTRICT_CARD_SPEND:

@@ -5,7 +5,6 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import useWorkspaceMembers from '@hooks/useWorkspaceMembers';
 
-import {updateDraftMerchantRule} from '@libs/actions/User';
 import {getSubmitterConditionName} from '@libs/MerchantTypeRulesUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -21,7 +20,8 @@ import React from 'react';
 import type {RuleConditionItem} from './RuleConditionMultiSelectPage';
 
 import RuleConditionMultiSelectPage from './RuleConditionMultiSelectPage';
-import useMerchantRuleRoute from './useMerchantRuleRoute';
+import useRuleConditionDraft from './useRuleConditionDraft';
+import withFlagRuleConditionAccess from './withFlagRuleConditionAccess';
 
 type AddSubmitterToMatchPageProps = PlatformStackScreenProps<
     SettingsNavigatorParamList,
@@ -30,7 +30,12 @@ type AddSubmitterToMatchPageProps = PlatformStackScreenProps<
 
 function AddSubmitterToMatchPage({route}: AddSubmitterToMatchPageProps) {
     const {policyID, ruleID} = route.params;
-    const {backToRoute} = useMerchantRuleRoute(DYNAMIC_ROUTES.RULES_SUBMITTER_TO_MATCH_FROM_EXPENSE.path, policyID, ruleID);
+    const {backToRoute, form, updateDraft} = useRuleConditionDraft(
+        DYNAMIC_ROUTES.RULES_SUBMITTER_TO_MATCH_FROM_EXPENSE.path,
+        policyID,
+        ruleID,
+        'flagCondition' in route.params ? route.params.flagCondition : undefined,
+    );
     const {translate, formatPhoneNumber} = useLocalize();
     const policy = usePolicy(policyID);
     const members = useWorkspaceMembers(policy);
@@ -77,16 +82,17 @@ function AddSubmitterToMatchPage({route}: AddSubmitterToMatchPageProps) {
 
     return (
         <RuleConditionMultiSelectPage
-            field="submittersToMatch"
+            draftValues={form?.submittersToMatch}
+            isSingleSelection={!!form && 'dailyBudgetToMatch' in form && !!form.dailyBudgetToMatch}
             title={translate('common.submitter')}
             testID="AddSubmitterToMatchPage"
             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.MERCHANT_RULE_SUBMITTER_TO_MATCH_SAVE}
             backToRoute={backToRoute}
             items={submitterItems}
-            onSave={(submittersToMatch) => updateDraftMerchantRule({submittersToMatch})}
+            onSave={(submittersToMatch) => updateDraft({submittersToMatch})}
             getFallbackItem={getSubmitterFallbackItem}
         />
     );
 }
 
-export default AddSubmitterToMatchPage;
+export default withFlagRuleConditionAccess(AddSubmitterToMatchPage);
