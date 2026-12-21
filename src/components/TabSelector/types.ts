@@ -101,6 +101,9 @@ type TabSelectorBaseProps<K extends string = string> = {
     /** Additional styles for each tab button. */
     tabButtonStyles?: StyleProp<ViewStyle>;
 
+    /** Overrides the theme's standard color for inactive tab icons. */
+    inactiveIconColor?: string;
+
     /** Whether to fade the edges that have more tabs to scroll to. The fades are positioned against the parent view. */
     shouldShowScrollFade?: boolean;
 
@@ -122,6 +125,8 @@ type TabSelectorItemProps = WithRequiredSentryLabel & {
 
     /** Icon to display on tab */
     icon?: IconAsset;
+
+    inactiveIconColor?: string;
 
     title?: string;
 

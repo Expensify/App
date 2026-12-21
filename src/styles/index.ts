@@ -5372,6 +5372,10 @@ const staticStyles = (theme: ThemeColors) =>
             scrollMarginInline: variables.tabSelectorScrollMarginInline,
         },
 
+        tabSelectorLabel: {
+            maxWidth: variables.tabSelectorMaxTabLabelWidth,
+        },
+
         // Rows are spaced by each card's top margin so the zero-height fillers add no space. The negative margin cancels the first row's.
         connectionsGrid: {
             flexDirection: 'row',

@@ -2,8 +2,6 @@ import Text from '@components/Text';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import variables from '@styles/variables';
-
 import type {StyleProp, TextStyle} from 'react-native';
 
 import React from 'react';
@@ -22,13 +20,16 @@ type TabLabelProps = {
     /** Whether an icon is present - used to conditionally apply margin */
     hasIcon?: boolean;
 
+    /** Lets the label truncate when its tab is too narrow to fit the full text. */
+    shouldShrink?: boolean;
+
     textStyle?: StyleProp<TextStyle>;
 };
 
-function TabLabel({title = '', activeOpacity = 0, inactiveOpacity = 1, hasIcon = false, textStyle}: TabLabelProps) {
+function TabLabel({title = '', activeOpacity = 0, inactiveOpacity = 1, hasIcon = false, shouldShrink = false, textStyle}: TabLabelProps) {
     const styles = useThemeStyles();
     return (
-        <View style={{maxWidth: variables.tabSelectorMaxTabLabelWidth}}>
+        <View style={[styles.tabSelectorLabel, shouldShrink && styles.flexShrink1]}>
             <Animated.View style={[{opacity: activeOpacity}]}>
                 <Text
                     numberOfLines={1}
