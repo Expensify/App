@@ -143,24 +143,41 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         onNavigationCallBack: () => Navigation.goBack(),
     });
 
-    // A denial's successData writes this marker, and it is client-local to the submitter, so a marker here always means this client denied the request. On mount it may hold a denial confirmed while the page was away.
+    // Request IDs this page instance denied and is awaiting confirmation for. In-memory, so it never crosses tabs: only the tab that clicked Deny reacts to the shared marker.
+    const submittedDenials = useRef(new Set<string>());
     const hasConsumedInitialDenyMarkers = useRef(false);
 
-    // Toast each confirmed denial once, then clear its marker so it can't replay. Markers already present on the first run are from a confirmation that landed while away, so consume them silently.
+    // The denial's successData writes a marker that Onyx syncs across tabs. Only the tab that submitted the denial toasts and clears it, so a second open tab can neither steal the confirmation nor clear the marker before this tab reads it. A marker already present on the first run is from a denial confirmed while this page was away, so consume it silently.
     useEffect(() => {
-        const shouldToast = hasConsumedInitialDenyMarkers.current;
+        const isInitialRun = !hasConsumedInitialDenyMarkers.current;
         hasConsumedInitialDenyMarkers.current = true;
         for (const [requestID, isConfirmed] of Object.entries(mergeRequestDenySuccess ?? {})) {
             if (!isConfirmed) {
                 continue;
             }
-            clearDomainAccountMergeRequestDenySuccess(domainAccountID, requestID);
-            if (!shouldToast) {
+            // Clear a stale marker left on mount, since the tab that submitted it is gone; otherwise leave it for the submitting tab.
+            if (!submittedDenials.current.has(requestID)) {
+                if (isInitialRun) {
+                    clearDomainAccountMergeRequestDenySuccess(domainAccountID, requestID);
+                }
                 continue;
             }
+            submittedDenials.current.delete(requestID);
+            clearDomainAccountMergeRequestDenySuccess(domainAccountID, requestID);
             Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT, icon: icons.Close});
         }
     }, [mergeRequestDenySuccess, domainAccountID, translate, icons]);
+
+    const accountMergeRequestErrors = domainErrors?.accountMergeRequestErrors;
+    // A failed denial never yields a success marker, so stop awaiting its toast once its retryable error shows, or its id would linger in the set until the page unmounts.
+    useEffect(() => {
+        for (const requestID of submittedDenials.current) {
+            if (!getLatestError(accountMergeRequestErrors?.[requestID]?.errors)) {
+                continue;
+            }
+            submittedDenials.current.delete(requestID);
+        }
+    }, [accountMergeRequestErrors]);
 
     // Account details land with the OpenDomainPage response, so block the page until every request has its source details rather than flashing "Hidden". Gated behind the merge-accounts beta.
     const hasRequestMissingDetails = Object.values(mergeRequestsToReview ?? {}).some((request) => !!request && !personalDetails?.[request.sourceAccountID]);
@@ -179,7 +196,8 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         // Deselect the request so its soon-to-be-disabled checkbox cannot linger in the selection and block the members' bulk actions.
         const rowKey = getMergeRequestRowKey(requestID);
         setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.includes(rowKey) ? prevSelectedMembers.filter((key) => key !== rowKey) : prevSelectedMembers));
-        // The confirmation toast fires from the successData marker, not here, so it reflects the real server outcome.
+        // The confirmation toast fires from the successData marker, not here, so it reflects the real server outcome; track the submission so only this tab toasts it.
+        submittedDenials.current.add(requestID);
         denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingDenials.delete(submissionKey));
     };
 
