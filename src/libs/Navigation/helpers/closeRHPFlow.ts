@@ -8,9 +8,9 @@ import type {NavigationContainerRef} from '@react-navigation/native';
 import {StackActions} from '@react-navigation/native';
 
 /**
- * Closes the last RHP flow, if there is only one, closes the entire RHP.
+ * Closes the given number of RHP screens, if there are no more than that, closes the entire RHP.
  */
-export default function closeRHPFlow(navigationRef: NavigationContainerRef<RootNavigatorParamList>) {
+export default function closeRHPFlow(navigationRef: NavigationContainerRef<RootNavigatorParamList>, screenCount = 1) {
     if (!navigationRef.isReady()) {
         return;
     }
@@ -24,10 +24,12 @@ export default function closeRHPFlow(navigationRef: NavigationContainerRef<RootN
     }
 
     let target = state.key;
+    let popCount = 1;
 
-    const hasMoreThanOneRoute = lastRoute?.state?.routes?.length && lastRoute.state.routes.length > 1;
-    if (lastRoute?.state?.key && hasMoreThanOneRoute) {
+    const hasMoreRoutesThanScreenCount = lastRoute?.state?.routes?.length && lastRoute.state.routes.length > screenCount;
+    if (lastRoute?.state?.key && hasMoreRoutesThanScreenCount) {
         target = lastRoute.state.key;
+        popCount = screenCount;
     }
-    navigationRef.dispatch({...StackActions.pop(), target});
+    navigationRef.dispatch({...StackActions.pop(popCount), target});
 }

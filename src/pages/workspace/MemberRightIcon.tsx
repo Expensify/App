@@ -30,6 +30,7 @@ export default function MemberRightIcon({role, owner, login, badgeStyles}: Membe
         role === CONST.POLICY.ROLE.AUDITOR ||
         role === CONST.POLICY.ROLE.GUEST ||
         role === CONST.POLICY.ROLE.CARD_ADMIN ||
+        role === CONST.POLICY.ROLE.INTEGRATION_ADMIN ||
         role === CONST.POLICY.ROLE.PEOPLE_ADMIN ||
         role === CONST.POLICY.ROLE.PAYMENTS_ADMIN ||
         role === CONST.POLICY.ROLE.TRAVEL_ADMIN ||

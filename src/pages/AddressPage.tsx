@@ -7,6 +7,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getAddressPartChange from '@libs/AddressUtils';
 import {getCountryCode} from '@libs/CountryUtils';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import Navigation from '@libs/Navigation/Navigation';
@@ -19,6 +20,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/HomeAddressForm';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
+import type {ReactNode} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {useEffect, useState} from 'react';
@@ -39,9 +41,11 @@ type AddressPageProps = ForwardedFSClassProps & {
     shouldRequireZip?: boolean;
 
     defaultCountry?: Country;
+    /** Custom address inputs, rendered inside the form's address context and privacy mask. */
+    children?: ReactNode;
 } & BackToParams;
 
-function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo, defaultCountry, shouldRequireZip, forwardedFSClass}: AddressPageProps) {
+function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo, defaultCountry, shouldRequireZip, children, forwardedFSClass}: AddressPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
@@ -67,12 +71,12 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
     }, [address?.state, address?.country, address?.city, address?.zip]);
 
     const handleAddressChange = (value: unknown, key: unknown) => {
-        const addressPart = value as string;
-        const addressPartKey = key as keyof Address;
-
-        if (addressPartKey !== INPUT_IDS.COUNTRY && addressPartKey !== INPUT_IDS.STATE && addressPartKey !== INPUT_IDS.CITY && addressPartKey !== INPUT_IDS.ZIP_POST_CODE) {
+        const addressPartChange = getAddressPartChange(value, key);
+        if (!addressPartChange) {
             return;
         }
+        const {key: addressPartKey, value: addressPart} = addressPartChange;
+
         if (addressPartKey === INPUT_IDS.COUNTRY && addressPart !== currentCountry) {
             setCurrentCountry(getCountryCode(addressPart) ?? '');
             setState('');
@@ -123,7 +127,9 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
                         zip={zipcode}
                         shouldRequireZip={shouldRequireZip}
                         forwardedFSClass={forwardedFSClass}
-                    />
+                    >
+                        {children}
+                    </AddressForm>
                 )}
             </DelegateNoAccessWrapper>
         </ScreenWrapper>

@@ -4,29 +4,33 @@ import type {Errors} from './OnyxCommon';
 
 /** Summary of the period and the item's average over the previous periods */
 type InsightsDetailsSummary = {
-    /** Spend in the period, in the group currency's smallest unit */
+    /** Spend in the period, in the group currency's smallest unit. On Compliance, the number of violations instead. */
     total: number;
 
+    /** Expenses in the period. On Compliance, the expenses with at least one violation. */
     count: number;
 
     /**
      * The item's percentage of all spend in the period.
      * On Spend over time, the period's percentage of all spend in the Date range instead.
+     * On Compliance, the violation rate: flagged expenses as a percentage of all the item's expenses.
+     * Missing on Compliance when the backend lacks full data on which expenses were on the report.
      */
-    shareOfTotal: number;
+    shareOfTotal?: number;
 
-    /** Spend per complete period before the summarized one, or null when there's no history to average */
+    /** Total per complete period before the summarized one, or null when there's no history to average */
     average: number | null;
 
     /** Number of complete periods the average covers, up to a year's worth */
     averagePeriodCount: number;
 };
 
-/** One period of an item's recent spend, identified by fields that depend on the panel's period */
+/** One period of an item's recent spend or violations, identified by fields that depend on the panel's period */
 type InsightsDetailsHistoryPeriod = {
-    /** Spend in the period, in the group currency's smallest unit */
+    /** Spend in the period, in the group currency's smallest unit. On Compliance, the number of violations instead. */
     total: number;
 
+    /** Expenses in the period. On Compliance, the expenses with at least one violation. */
     count: number;
 } & ({year: number; month: number} | {year: number; quarter: number} | {year: number} | {week: string} | {day: string});
 
@@ -50,7 +54,7 @@ type InsightsDetailsBiggestChange<TGroupBy extends InsightsBiggestChangesGroupBy
 type InsightsDetails = {
     summary?: InsightsDetailsSummary;
 
-    /** The item's spend in the summarized period and the ones before it, newest first */
+    /** The item's spend or violations in the summarized period and the ones before it, newest first */
     recentHistory?: InsightsDetailsHistoryPeriod[];
 
     /** Items with the largest change from their own average, largest first, keyed by grouping */

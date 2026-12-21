@@ -24,9 +24,20 @@ type SearchSelectAllMenuProps = {
     totalItems: number;
     shouldShowTextButton: boolean;
     onAllCheckboxPress: () => void;
+
+    /** Renders the select-all checkbox, e.g. TableCheckbox in a table header so it reacts across the header's full height */
+    CheckboxComponent?: typeof Checkbox;
 };
 
-function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItemsLength, totalItems, shouldShowTextButton, onAllCheckboxPress}: SearchSelectAllMenuProps) {
+function SearchSelectAllMenu({
+    isSelectAllChecked,
+    isIndeterminate,
+    selectedItemsLength,
+    totalItems,
+    shouldShowTextButton,
+    onAllCheckboxPress,
+    CheckboxComponent = Checkbox,
+}: SearchSelectAllMenuProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Checkmark', 'CheckSquare']);
@@ -104,7 +115,7 @@ function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItems
                 }}
                 enableEdgeToEdgeBottomSafeAreaPadding
             />
-            <Checkbox
+            <CheckboxComponent
                 ref={selectAllAnchorRef}
                 accessibilityLabel={translate('accessibilityHints.selectAllItems')}
                 isChecked={isSelectAllChecked}
@@ -112,6 +123,7 @@ function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItems
                 onPress={handleSelectAllPress}
                 disabled={totalItems === 0}
                 containerStyle={styles.m0}
+                style={styles.br1}
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.SELECT_ALL_CHECKBOX}
             />
             {shouldShowTextButton && (

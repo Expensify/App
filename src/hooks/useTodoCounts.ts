@@ -34,6 +34,22 @@ function areReportIDListsEqual(a: string[], b: string[]): boolean {
 
 const TODO_KEYS = [CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.SEARCH_KEYS.EXPORT] as const;
 
+type TodoReports = {
+    reportsToSubmit: Report[];
+    reportsToApprove: Report[];
+    reportsToPay: Report[];
+    reportsToExport: Report[];
+};
+
+function getTodoCounts({reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport}: TodoReports): TodoCounts {
+    return {
+        [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: reportsToSubmit.length,
+        [CONST.SEARCH.SEARCH_KEYS.APPROVE]: reportsToApprove.length,
+        [CONST.SEARCH.SEARCH_KEYS.PAY]: reportsToPay.length,
+        [CONST.SEARCH.SEARCH_KEYS.EXPORT]: reportsToExport.length,
+    };
+}
+
 /**
  * Computes live to-do report counts and each bucket's report IDs, in the order its Spend search lists them.
  * Runs the to-do classification on demand from live Onyx data, only while a consumer is mounted, replacing the
@@ -59,12 +75,7 @@ function useTodoCounts(enabled = true, shouldExcludeEmptySubmitReports = false):
         ? reportsToSubmit.filter((report) => !isEmptySubmitReport(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report.reportID, transactionsByReportID))
         : reportsToSubmit;
 
-    const counts: TodoCounts = {
-        [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: submitReports.length,
-        [CONST.SEARCH.SEARCH_KEYS.APPROVE]: reportsToApprove.length,
-        [CONST.SEARCH.SEARCH_KEYS.PAY]: reportsToPay.length,
-        [CONST.SEARCH.SEARCH_KEYS.EXPORT]: reportsToExport.length,
-    };
+    const counts = getTodoCounts({reportsToSubmit: submitReports, reportsToApprove, reportsToPay, reportsToExport});
 
     const reportIDs: TodoReportIDs = {
         [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: getSortedReportIDs(submitReports),
@@ -89,4 +100,5 @@ function useTodoCounts(enabled = true, shouldExcludeEmptySubmitReports = false):
 }
 
 export default useTodoCounts;
+export {getTodoCounts, TODO_KEYS};
 export type {TodoCounts};

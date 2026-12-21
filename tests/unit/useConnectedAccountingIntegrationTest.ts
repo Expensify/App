@@ -1,5 +1,7 @@
 import {renderHook} from '@testing-library/react-native';
 
+import type * as AccountingUtils from '@libs/AccountingUtils';
+
 import useConnectedAccountingIntegration from '@pages/workspace/accounting/useConnectedAccountingIntegration';
 
 import CONST from '@src/CONST';
@@ -39,6 +41,7 @@ jest.mock('@hooks/usePolicyFeatureWriteAccess', () => () => ({canWrite: mockCanW
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@hooks/useWorkspaceAccountID', () => () => undefined);
 jest.mock('@libs/AccountingUtils', () => ({
+    ...jest.requireActual<typeof AccountingUtils>('@libs/AccountingUtils'),
     getQBORefreshTokenExpiryDate: () => undefined,
     getQBORefreshTokenExpiryStatus: () => undefined,
 }));
@@ -151,6 +154,18 @@ const digitsPolicy: Policy = {
     connections: {
         [CONST.POLICY.CONNECTIONS.NAME.DIGITS]: {
             data: {company: {id: 'company-1', name: DIGITS_COMPANY_NAME, currency: CONST.CURRENCY.USD}},
+        },
+    } as Policy['connections'],
+};
+
+const COUNT_WORKSPACE_NAME = 'Test Business';
+
+const countPolicy: Policy = {
+    ...policy,
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The hook only reads the connected COUNT workspace, so the rest of the connection is left out.
+    connections: {
+        [CONST.POLICY.CONNECTIONS.NAME.COUNT]: {
+            data: {workspace: {id: 'workspace-1', name: COUNT_WORKSPACE_NAME, currency: CONST.CURRENCY.USD, country: 'US'}},
         },
     } as Policy['connections'],
 };
@@ -543,14 +558,14 @@ describe('useConnectedAccountingIntegration', () => {
             mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.COUNT;
         });
 
-        it('should show none of the Import, Export and Advanced rows', () => {
-            // Given a workspace connected to COUNT, whose Import, Export and Advanced pages all come in later releases
+        it('should show the Import and Export rows but not the Advanced row', () => {
+            // Given a workspace connected to COUNT, whose Advanced page comes in a later release
 
             // When the connected integration's settings rows are built
             const titles = getSettingsMenuItemTitles(policy);
 
-            // Then no row shows, so admins never open a page that doesn't exist yet
-            expect(titles).toEqual([]);
+            // Then Import and Export show, and Advanced stays hidden so admins never open a page that doesn't exist yet
+            expect(titles).toEqual(['workspace.accounting.import', 'workspace.accounting.export']);
         });
 
         it('should say Reconnect when the COUNT sign-in has expired', () => {
@@ -563,6 +578,51 @@ describe('useConnectedAccountingIntegration', () => {
 
             // Then the item says Reconnect, because the admin signs in to COUNT again instead of typing credentials
             expect(text).toBe('workspace.accounting.reconnect');
+        });
+
+        it('should offer only Sync now and Disconnect in the three-dot menu while the connection works', () => {
+            // Given a working COUNT connection
+
+            // When the overflow menu is built
+            const {result} = renderHook(() => useConnectedAccountingIntegration(countPolicy));
+            const texts = result.current.overflowMenu.map((item) => item.text);
+
+            // Then the admin can sync or disconnect, and there are no credentials to enter because COUNT signs in with OAuth
+            expect(texts).toEqual(['workspace.accounting.syncNow', 'workspace.accounting.disconnect']);
+        });
+
+        it('should show the connected COUNT workspace in a read-only Workspace row', () => {
+            // Given a workspace connected to COUNT whose sync saved the COUNT workspace the admin signed in to
+
+            // When the connected integration's settings rows are built
+            const entityRow = getEntityRow(countPolicy);
+
+            // Then the row names the COUNT workspace and can't be pressed, because a COUNT sign-in covers exactly one COUNT workspace and there is nothing to switch to
+            expect(entityRow?.title).toBe(COUNT_WORKSPACE_NAME);
+            expect(entityRow?.description).toBe('workspace.count.workspace');
+            expect(entityRow?.onPress).toBeUndefined();
+        });
+
+        it('should leave out the Workspace row until the first sync saves the COUNT workspace', () => {
+            // Given a workspace connected to COUNT whose first sync hasn't saved the COUNT workspace yet
+
+            // When the connected integration's settings rows are built
+            const descriptions = getSettingsMenuItemDescriptions(policy);
+
+            // Then there is no Workspace row, so the card never shows a row with an empty name
+            expect(descriptions).not.toContain('workspace.count.workspace');
+        });
+
+        it('should drop the Workspace row when the last sync failed with an authentication error', () => {
+            // Given a workspace connected to COUNT whose last sync failed because the COUNT access was revoked
+            mockSynchronizationError = 'Authentication failed';
+            mockIsAuthenticationError = true;
+
+            // When the connected integration's settings rows are built
+            const descriptions = getSettingsMenuItemDescriptions(countPolicy);
+
+            // Then the Workspace row is hidden like other connectors' rows, since the admin has to sign in to COUNT again first
+            expect(descriptions).not.toContain('workspace.count.workspace');
         });
     });
 
