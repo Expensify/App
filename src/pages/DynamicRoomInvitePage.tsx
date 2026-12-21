@@ -17,8 +17,8 @@ import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails, usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePersonalDetailSearchSelector from '@hooks/usePersonalDetailSearchSelector';
 import usePressLoading from '@hooks/usePressLoading';
-import {useReportName} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import {useReportName} from '@hooks/useReportNames';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {inviteToRoom, inviteToRoomAction, searchUserInServer} from '@libs/actions/Report';

@@ -4,7 +4,10 @@ import {SearchQueryContext} from '@components/Search/SearchContext';
 import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 import type {SearchQueryContextValue} from '@components/Search/types';
 
-import useReportAttributes, {useDerivedIsEmptyReport, useReportName, useReportNames, useReportStatus} from '@hooks/useReportAttributes';
+import useReportAttributes from '@hooks/useReportAttributes';
+import {useIsReportEmpty} from '@hooks/useReportEmptiness';
+import {useReportName, useReportNames} from '@hooks/useReportNames';
+import useReportStatus from '@hooks/useReportStatus';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -222,7 +225,7 @@ describe('useReportAttributes', () => {
 
     it('should flip isEmpty when the first message lands in a report', async () => {
         // Given a DM without any message
-        const {result} = renderHook(() => useDerivedIsEmptyReport(DM_ID));
+        const {result} = renderHook(() => useIsReportEmpty(DM_ID));
         await waitForBatchedUpdatesWithAct();
         expect(result.current).toBe(true);
 

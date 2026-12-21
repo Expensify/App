@@ -1,5 +1,5 @@
 import useOnyx from '@hooks/useOnyx';
-import {useReportNames} from '@hooks/useReportAttributes';
+import {useReportNames} from '@hooks/useReportNames';
 
 import {getReportName} from '@libs/ReportNameUtils';
 import type {SearchFilter} from '@libs/SearchUIUtils';
