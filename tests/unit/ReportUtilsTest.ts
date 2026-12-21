@@ -94,6 +94,7 @@ import {
     canRequestMoney,
     canSeeDefaultRoom,
     canUserPerformWriteAction,
+    chatIncludesChronosWithID,
     didCurrentUserPlaceHoldOnReportExpense,
     doesReportBelongToWorkspace,
     doReportsHaveMatchingReportFieldValues,
@@ -7203,6 +7204,39 @@ describe('ReportUtils', () => {
                 // Then the thread should be disabled
                 expect(isThreadDisabled).toBeTruthy();
             });
+        });
+    });
+
+    describe('chatIncludesChronosWithID', () => {
+        it('returns true for a report that has Chronos as a participant', () => {
+            // Given a chat between the current user and Chronos
+            const report: Report = {
+                ...createRandomReport(1),
+                participants: buildParticipantsFromAccountIDs([currentUserAccountID, CONST.ACCOUNT_ID.CHRONOS]),
+            };
+
+            // When the report is checked for Chronos
+            // Then it includes Chronos
+            expect(chatIncludesChronosWithID(report)).toBe(true);
+        });
+
+        it('returns false for a report that does not have Chronos as a participant', () => {
+            // Given a chat between the current user and another user
+            const report: Report = {
+                ...createRandomReport(1),
+                participants: buildParticipantsFromAccountIDs([currentUserAccountID, 1]),
+            };
+
+            // When the report is checked for Chronos
+            // Then it does not include Chronos
+            expect(chatIncludesChronosWithID(report)).toBe(false);
+        });
+
+        it('returns false when there is no report', () => {
+            // Given no report, as when the report hasn't loaded yet
+            // When it is checked for Chronos
+            // Then it does not include Chronos
+            expect(chatIncludesChronosWithID(undefined)).toBe(false);
         });
     });
 

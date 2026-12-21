@@ -288,7 +288,7 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         const displayAsGroup =
             !isAfterCollapsedRun &&
             !shouldKeepBillPayActorHeader(reportAction, previousReportAction, reportStable, isInvoiceLinkedToBill) &&
-            !isConsecutiveChronosAutomaticTimerAction(visibleReportActions, canonicalIndex, chatIncludesChronosWithID(reportAction?.reportID), isOffline) &&
+            !isConsecutiveChronosAutomaticTimerAction(visibleReportActions, canonicalIndex, chatIncludesChronosWithID(report), isOffline) &&
             hasNextActionMadeBySameActor(visibleReportActions, canonicalIndex, isOffline);
         const shouldDisableContextMenuForConciergeDraft = isDraftPendingCompletion && draftReportActionID === reportAction.reportActionID;
         const isNewestReportAction = indexWithinReportActions === displayReportActions.length - 1;
