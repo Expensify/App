@@ -30,6 +30,7 @@ import getSecretInputFSClass from '@libs/Fullstory/getSecretInputFSClass';
 import {scrollToRight} from '@libs/InputUtils';
 import isInputAutoFilled from '@libs/isInputAutoFilled';
 
+import formSpacingStyles from '@styles/formSpacingStyles';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -111,12 +112,7 @@ function BaseTextInput({
     const InputComponent = InputComponentMap.get(type) ?? RNTextInput;
     // Explicit autofill hints identify fields that should still offer saved user details, even with an email keyboard.
     const isAutofillRequested =
-        inputProps.autoComplete === 'email' ||
-        inputProps.autoComplete === 'username' ||
-        inputProps.autoCompleteType === 'email' ||
-        inputProps.autoCompleteType === 'username' ||
-        inputProps.textContentType === 'emailAddress' ||
-        inputProps.textContentType === 'username';
+        inputProps.autoComplete === 'email' || inputProps.autoComplete === 'username' || inputProps.textContentType === 'emailAddress' || inputProps.textContentType === 'username';
     const shouldSuppressPasswordManager =
         shouldIgnorePasswordManager ?? (!isAutofillRequested && (inputProps.inputMode === CONST.INPUT_MODE.EMAIL || inputProps.keyboardType === 'email-address'));
     const isMarkdownEnabled = type === 'markdown';
@@ -665,6 +661,7 @@ function BaseTextInput({
                         isError={!!errorText}
                         message={inputHelpText}
                         shouldRenderMessageAsHTML={!errorText && shouldRenderHintAsHTML}
+                        style={formSpacingStyles.fieldMessage}
                     />
                 )}
             </View>

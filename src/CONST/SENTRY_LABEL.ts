@@ -211,6 +211,9 @@ const SENTRY_LABEL = {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingRejected-ChatWithConcierge',
         GOT_IT: 'WiseOnboardingRejected-GotIt',
     },
+    WISE_ONBOARDING_UNSUPPORTED_INDUSTRY: {
+        CHAT_WITH_CONCIERGE: 'WiseOnboardingUnsupportedIndustry-ChatWithConcierge',
+    },
     WISE_ONBOARDING_APPROVED: {
         DONE: 'WiseOnboardingApproved-Done',
     },
@@ -1073,6 +1076,7 @@ const SENTRY_LABEL = {
         ACTIVE_FILTER_CHIP: 'Table-ActiveFilterChip',
         SEARCH_INPUT: 'Table-SearchInput',
         SORT_ORDER_FIELD: 'Table-SortOrderField',
+        RESET_DISPLAY_BUTTON: 'Table-ResetDisplayButton',
         COLUMN_RESIZE_HANDLE: 'Table-ColumnResizeHandle',
     },
     RESIZE_HANDLE: {
@@ -1823,6 +1827,7 @@ const SENTRY_LABEL = {
     IOU_REQUEST_STEP: {
         DISTANCE_MAP_NEXT_BUTTON: 'IOURequestStep-DistanceMapNextButton',
         CATEGORY_ADD_CATEGORY: 'IOURequestStep-CategoryAddCategory',
+        VENDOR_ADD_VENDOR: 'IOURequestStep-VendorAddVendor',
         SUBRATE_DELETE: 'IOURequestStep-SubrateDelete',
         DISTANCE_MANUAL_NEXT_BUTTON: 'IOURequestStep-DistanceManualNextButton',
         DISTANCE_ODOMETER_NEXT_BUTTON: 'IOURequestStep-DistanceOdometerNextButton',
@@ -2246,6 +2251,7 @@ const SENTRY_LABEL = {
             EDIT_ENABLE_SWITCH: 'WorkspaceTaxes-EditEnableSwitch',
         },
         VENDORS: {
+            ADD_VENDOR_BUTTON: 'WorkspaceVendors-AddVendorButton',
             ROW_ENABLE_SWITCH: 'WorkspaceVendors-RowEnableSwitch',
             ROW_ACCOUNTING_EXPORT_SETTINGS_LINK: 'WorkspaceVendors-RowAccountingExportSettingsLink',
             BULK_ACTIONS: {
@@ -2384,6 +2390,7 @@ const SENTRY_LABEL = {
                 TRAVEL_BILLING_CREDIT_CARD_ACCOUNT: 'WorkspaceAccountingQBO-TravelBillingCreditCardAccount',
                 INVITE_EMPLOYEES_SWITCH: 'WorkspaceAccountingQBO-InviteEmployeesSwitch',
                 AUTO_CREATE_VENDOR_SWITCH: 'WorkspaceAccountingQBO-AutoCreateVendorSwitch',
+                CAN_CREATE_VENDORS_SWITCH: 'WorkspaceAccountingQBO-CanCreateVendorsSwitch',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingQBO-SyncReimbursedReportsSwitch',
                 CHART_OF_ACCOUNTS_IMPORT_SWITCH: 'WorkspaceAccountingQBO-ChartOfAccountsImportSwitch',
                 ENABLE_NEW_CATEGORIES_SWITCH: 'WorkspaceAccountingQBO-EnableNewCategoriesSwitch',
