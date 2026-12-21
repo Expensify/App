@@ -8,8 +8,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-
-import type {GestureResponderEvent} from 'react-native';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import React from 'react';
 
@@ -21,7 +20,7 @@ type SubBackButtonProps = {
     text?: string;
     testID?: string;
     /** Call `event.preventDefault()` to gate exiting the sub. */
-    onPress?: (event: GestureResponderEvent | KeyboardEvent | undefined) => void;
+    onPress?: (event: PressEvent | undefined) => void;
 };
 
 /** For non-`MenuItem` shapes, call `useSubBackButton()` directly. */
@@ -39,7 +38,7 @@ function SubBackButton({text, testID, onPress: consumerOnPress}: SubBackButtonPr
         return null;
     }
 
-    const handlePress = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const handlePress = (event: PressEvent | undefined) => {
         consumerOnPress?.(event);
         if (event?.defaultPrevented) {
             return;

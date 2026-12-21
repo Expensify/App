@@ -137,7 +137,7 @@ function DomainInitialPage({route}: DomainInitialPageProps) {
                         */}
                         {domainMenuItems.map((item) => {
                             const isItemFocused = !!(item.screenName && activeRoute?.startsWith(item.screenName));
-                            const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle} = getFlatNavRowProps(isItemFocused);
+                            const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle, pressedStyle} = getFlatNavRowProps(isItemFocused);
                             return (
                                 <HighlightableMenuItem
                                     sentryLabel={item.sentryLabel}
@@ -150,6 +150,7 @@ function DomainInitialPage({route}: DomainInitialPageProps) {
                                     brickRoadIndicator={item.brickRoadIndicator}
                                     wrapperStyle={[menuItemWrapperStyle, selectedStyle]}
                                     hoveredStyle={hoveredStyle}
+                                    pressedStyle={pressedStyle}
                                     shouldShowBasicTitle={shouldShowBasicTitle}
                                     titleStyle={titleStyle}
                                     hoveredTitleStyle={hoveredTitleStyle}
