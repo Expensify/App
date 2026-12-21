@@ -2703,20 +2703,20 @@ describe('actions/IOU/BulkEdit', () => {
                     reportID: threadReportID,
                     actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
                     created: '2099-01-01 12:00:00.000',
-                    message: [{type: 'COMMENT', html: 'hello', text: 'hello'}],
+                    message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'hello', text: 'hello'}],
                 },
                 whisperedExpense: {
                     reportActionID: 'whisperedExpense',
                     reportID: threadReportID,
                     actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                     created: '2099-01-01 12:05:00.000',
-                    message: [{type: 'COMMENT', html: 'expense', text: 'expense', whisperedTo: [RORY_ACCOUNT_ID]}],
+                    message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'expense', text: 'expense', whisperedTo: [RORY_ACCOUNT_ID]}],
                 },
             });
             await waitForBatchedUpdates();
 
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
-            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             // When a given account changes the expense's merchant

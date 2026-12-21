@@ -341,14 +341,14 @@ describe('updateMoneyRequestVendor', () => {
                     reportID: TRANSACTION_THREAD_REPORT_ID,
                     actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
                     created: '2099-01-01 12:00:00.000',
-                    message: [{type: 'COMMENT', html: 'hello', text: 'hello'}],
+                    message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'hello', text: 'hello'}],
                 },
                 whisperedExpense: {
                     reportActionID: 'whisperedExpense',
                     reportID: TRANSACTION_THREAD_REPORT_ID,
                     actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                     created: '2099-01-01 12:05:00.000',
-                    message: [{type: 'COMMENT', html: 'expense', text: 'expense', whisperedTo: [CURRENT_USER_ACCOUNT_ID]}],
+                    message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'expense', text: 'expense', whisperedTo: [CURRENT_USER_ACCOUNT_ID]}],
                 },
             });
             await waitForBatchedUpdates();
