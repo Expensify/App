@@ -3,10 +3,15 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import useConfirmModal from '@hooks/useConfirmModal';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
+import type * as ModalActionsLib from '@libs/actions/Modal';
+import {archivePolicy} from '@libs/actions/Policy/Policy';
+import type * as PolicyActions from '@libs/actions/Policy/Policy';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {WorkspaceNavigatorParamList} from '@libs/Navigation/types';
 
@@ -17,9 +22,10 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
 import {PortalProvider} from '@gorhom/portal';
-import {NavigationContainer} from '@react-navigation/native';
+import {createNavigationContainerRef, NavigationContainer} from '@react-navigation/native';
 import Onyx from 'react-native-onyx';
 
+import {getOnyxData} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@hooks/useResponsiveLayout', () => {
@@ -27,17 +33,38 @@ jest.mock('@hooks/useResponsiveLayout', () => {
     return {__esModule: true, default: jest.fn(actual.default)};
 });
 
+jest.mock('@hooks/useConfirmModal', () => {
+    const actual = jest.requireActual<{default: typeof useConfirmModal}>('@hooks/useConfirmModal');
+    return {__esModule: true, default: jest.fn(actual.default)};
+});
+
+// The dropdown runs the picked action once its menu has closed, which the test renderer never animates.
+jest.mock('@libs/actions/Modal', () => ({
+    ...jest.requireActual<typeof ModalActionsLib>('@libs/actions/Modal'),
+    close: jest.fn((onModalClose?: () => void) => onModalClose?.()),
+}));
+
+jest.mock('@libs/actions/Policy/Policy', () => ({
+    ...jest.requireActual<typeof PolicyActions>('@libs/actions/Policy/Policy'),
+    archivePolicy: jest.fn(),
+}));
+
 const Stack = createPlatformStackNavigator<WorkspaceNavigatorParamList>();
+const navigationRef = createNavigationContainerRef<WorkspaceNavigatorParamList>();
 
 const renderPage = (initialRouteName: typeof SCREENS.WORKSPACES_LIST = SCREENS.WORKSPACES_LIST) => {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
             <PortalProvider>
-                <NavigationContainer>
+                <NavigationContainer ref={navigationRef}>
                     <Stack.Navigator initialRouteName={initialRouteName}>
                         <Stack.Screen
                             name={SCREENS.WORKSPACES_LIST}
                             component={WorkspacesListPage}
+                        />
+                        <Stack.Screen
+                            name={SCREENS.DOMAINS_LIST}
+                            component={() => null}
                         />
                     </Stack.Navigator>
                 </NavigationContainer>
@@ -59,6 +86,7 @@ describe('WorkspaceListPage', () => {
         });
         jest.clearAllMocks();
         jest.mocked(useResponsiveLayout).mockImplementation(jest.requireActual<{default: typeof useResponsiveLayout}>('@hooks/useResponsiveLayout').default);
+        jest.mocked(useConfirmModal).mockImplementation(jest.requireActual<{default: typeof useConfirmModal}>('@hooks/useConfirmModal').default);
     });
 
     it('should not show new workspace button when the restrict creation policy in the group domain is enabled and the restricting group is under the sharedNVP key', async () => {
@@ -323,5 +351,159 @@ describe('WorkspaceListPage', () => {
 
         // Then the filter is hidden, because only Admins, Auditors and Submit Editors can access archived workspaces
         expect(screen.queryByLabelText('Filters')).not.toBeOnTheScreen();
+    });
+
+    describe('narrow layout selection mode', () => {
+        const TEST_ACCOUNT_ID = 1;
+
+        const mockNarrowLayout = () => {
+            jest.mocked(useResponsiveLayout).mockReturnValue({
+                shouldUseNarrowLayout: true,
+                isSmallScreenWidth: true,
+                isInNarrowPaneModal: false,
+                isExtraSmallScreenHeight: false,
+                isMediumScreenWidth: false,
+                isLargeScreenWidth: false,
+                isExtraLargeScreenWidth: false,
+                isExtraSmallScreenWidth: false,
+                isSmallScreen: true,
+                onboardingIsMediumOrLargerScreenWidth: false,
+                isInLandscapeMode: false,
+            });
+        };
+
+        const setOwnedWorkspace = (policyID: string, name: string) =>
+            Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+                id: policyID,
+                name,
+                role: CONST.POLICY.ROLE.ADMIN,
+                type: CONST.POLICY.TYPE.TEAM,
+                owner: 'test@domain.com',
+                ownerAccountID: TEST_ACCOUNT_ID,
+            });
+
+        const getIsSelectionModeEnabled = async () => {
+            let isEnabled: boolean | undefined;
+            await getOnyxData({
+                key: ONYXKEYS.RAM_ONLY_MOBILE_SELECTION_MODE,
+                callback: (value) => {
+                    isEnabled = value;
+                },
+            });
+            return !!isEnabled;
+        };
+
+        // The page turns off a selection mode it finds already on when it mounts, so it is turned on after the first render.
+        const selectFirstRow = async () => {
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.RAM_ONLY_MOBILE_SELECTION_MODE, true);
+            });
+            const checkbox = screen.getAllByLabelText('Select').at(0);
+            if (!checkbox) {
+                throw new Error('No selectable row');
+            }
+            fireEvent.press(checkbox);
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        const archiveSelectedWorkspace = async () => {
+            fireEvent.press(screen.getByText('1 selected'));
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Archive'), {nativeEvent: {}});
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        const mockConfirmedModal = () => {
+            const actualUseConfirmModal = jest.requireActual<{default: typeof useConfirmModal}>('@hooks/useConfirmModal').default;
+            jest.mocked(useConfirmModal).mockImplementation(() => ({...actualUseConfirmModal(), showConfirmModal: jest.fn().mockResolvedValue({action: ModalActions.CONFIRM})}));
+        };
+
+        beforeEach(async () => {
+            mockNarrowLayout();
+            await Onyx.set(ONYXKEYS.SESSION, {email: 'test@domain.com', accountID: TEST_ACCOUNT_ID});
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [TEST_ACCOUNT_ID]: {login: 'test@domain.com', accountID: TEST_ACCOUNT_ID, displayName: 'test@domain.com'},
+            });
+        });
+
+        it('should turn selection mode off when leaving the workspaces list', async () => {
+            // Given a workspace selected in selection mode
+            await setOwnedWorkspace('policy-a', 'Workspace A');
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+            await selectFirstRow();
+
+            // When the user leaves the list, for example to another tab
+            act(() => navigationRef.navigate(SCREENS.DOMAINS_LIST));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then selection mode is off, because it is app wide and would otherwise show on the next screen
+            expect(await getIsSelectionModeEnabled()).toBe(false);
+        });
+
+        it('should turn selection mode off when returning to the list with nothing selected', async () => {
+            // Given the user left the workspaces list
+            await setOwnedWorkspace('policy-a', 'Workspace A');
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+            act(() => navigationRef.navigate(SCREENS.DOMAINS_LIST));
+            await waitForBatchedUpdatesWithAct();
+
+            // Given another screen turned selection mode on and didn't turn it off, like an iOS swipe back from Categories
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.RAM_ONLY_MOBILE_SELECTION_MODE, true);
+            });
+
+            // Then the workspaces list in the background leaves it alone, because it may belong to the focused screen
+            expect(await getIsSelectionModeEnabled()).toBe(true);
+
+            // When the user returns to the workspaces list
+            act(() => navigationRef.goBack());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then selection mode is off, because no workspace is selected
+            expect(await getIsSelectionModeEnabled()).toBe(false);
+            expect(screen.queryByText('Select multiple')).not.toBeOnTheScreen();
+        });
+
+        it('should turn selection mode off after archiving the last active workspace', async () => {
+            // Given the archive beta and a single active workspace selected in selection mode
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.ARCHIVE_POLICIES]);
+            await setOwnedWorkspace('policy-a', 'Workspace A');
+            mockConfirmedModal();
+
+            // Given archiving hides the workspace right away while it stays in the table data, as the real action does optimistically
+            jest.mocked(archivePolicy).mockImplementation(({policyID}) => {
+                Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {archivedDate: '2026-12-21 00:00:00.000'});
+            });
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+            await selectFirstRow();
+
+            // When the user archives it
+            await archiveSelectedWorkspace();
+
+            // Then selection mode is off, because there is no workspace left to select
+            expect(archivePolicy).toHaveBeenCalledTimes(1);
+            expect(await getIsSelectionModeEnabled()).toBe(false);
+        });
+
+        it('should keep selection mode on after archiving a workspace while others are still active', async () => {
+            // Given the archive beta and two active workspaces, one selected in selection mode
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.ARCHIVE_POLICIES]);
+            await setOwnedWorkspace('policy-a', 'Workspace A');
+            await setOwnedWorkspace('policy-b', 'Workspace B');
+            mockConfirmedModal();
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+            await selectFirstRow();
+
+            // When the user archives the selected workspace
+            await archiveSelectedWorkspace();
+
+            // Then selection mode stays on, because the other workspace can still be selected
+            expect(archivePolicy).toHaveBeenCalledTimes(1);
+            expect(await getIsSelectionModeEnabled()).toBe(true);
+        });
     });
 });

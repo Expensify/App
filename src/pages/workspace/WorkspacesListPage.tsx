@@ -26,6 +26,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
+import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchBackPress from '@hooks/useSearchBackPress';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -131,7 +132,22 @@ function WorkspacesListPage() {
     const [selectedPolicyIDs, setSelectedPolicyIDs] = useState<string[]>([]);
     const clearSelection = () => setSelectedPolicyIDs([]);
 
-    useCleanupSelectedOptions(clearSelection);
+    const exitSelectionMode = () => {
+        clearSelection();
+        turnOffMobileSelectionMode();
+    };
+
+    // Selection mode is app wide, so leaving it on would carry it over to the next tab.
+    useCleanupSelectedOptions(exitSelectionMode);
+
+    // Another screen can leave selection mode on, for example when an iOS swipe back skips its back button.
+    const wasFocused = usePrevious(isFocused);
+    useEffect(() => {
+        if (!isFocused || wasFocused || !isMobileSelectionModeEnabled || selectedPolicyIDs.length > 0) {
+            return;
+        }
+        turnOffMobileSelectionMode();
+    }, [isFocused, wasFocused, isMobileSelectionModeEnabled, selectedPolicyIDs.length]);
 
     // Narrow subscription keeping the owner name/avatar columns reactive without re-rendering the page
     // when anything else in the personal details list changes.
@@ -490,8 +506,13 @@ function WorkspacesListPage() {
 
     const isNarrowSelectionMode = shouldUseNarrowLayout && isMobileSelectionModeEnabled;
 
-    const exitSelectionMode = () => {
+    // Archived workspaces stay in the table data while the default view hides them, so the table can't tell the list is empty.
+    const handleArchiveConfirm = (archivedPolicyIDs: string[]) => {
         clearSelection();
+        const hasActiveWorkspaceLeft = workspaceRows.some((row) => !row.isArchived && !row.disabled && !archivedPolicyIDs.includes(row.policyID));
+        if (!isMobileSelectionModeEnabled || hasActiveWorkspaceLeft) {
+            return;
+        }
         turnOffMobileSelectionMode();
     };
 
@@ -540,14 +561,14 @@ function WorkspacesListPage() {
                         key={policyIDToArchive}
                         policyID={policyIDToArchive}
                         onDismiss={() => setPolicyIDToArchive(undefined)}
-                        onConfirm={clearSelection}
+                        onConfirm={() => handleArchiveConfirm([policyIDToArchive])}
                     />
                 )}
                 {!!policyIDsToArchive && (
                     <BulkArchiveWorkspacesFlow
                         selectedRows={selectedRows}
                         policyIDs={policyIDsToArchive}
-                        onConfirm={clearSelection}
+                        onConfirm={() => handleArchiveConfirm(policyIDsToArchive)}
                         onDismiss={() => setPolicyIDsToArchive(undefined)}
                     />
                 )}
