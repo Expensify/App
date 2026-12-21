@@ -7,6 +7,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import useImportPersonalPlaidAccounts from '@hooks/useImportPersonalPlaidAccounts';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useShouldConfirmMultiplePersonalCards from '@hooks/useShouldConfirmMultiplePersonalCards';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getLatestErrorMessage} from '@libs/ErrorUtils';
@@ -39,7 +40,10 @@ function BankConnection() {
     const bankName = addNewCard?.data?.plaidConnectedFeed ?? selectedBank;
     const plaidToken = addNewCard?.data?.publicToken;
     const isPlaid = !!plaidToken;
-    const url = getPersonalCardBankConnection(bankName);
+    const shouldConfirmMultipleCards = useShouldConfirmMultiplePersonalCards();
+    const url = getPersonalCardBankConnection(bankName, shouldConfirmMultipleCards);
+    const hasPendingImport = !!addNewCard?.pendingImport;
+    const isImportingPendingCards = !!addNewCard?.data?.isImportingPendingCards;
     const [isConnectionCompleted, setConnectionCompleted] = useState(false);
     const headerTitle = translate('workspace.companyCards.addCards');
     const onImportPlaidAccounts = useImportPersonalPlaidAccounts();
@@ -50,7 +54,7 @@ function BankConnection() {
     const renderLoading = () => <LoadingIndicator />;
 
     const handleBackButtonPress = () => {
-        setAddNewPersonalCardStepAndData({step: CONST.PERSONAL_CARDS.STEP.SELECT_BANK});
+        setAddNewPersonalCardStepAndData({step: CONST.PERSONAL_CARDS.STEP.SELECT_BANK, data: {isImportingPendingCards: false}});
     };
 
     useEffect(() => {
@@ -65,12 +69,17 @@ function BankConnection() {
         if (newCard && !isNewCardError) {
             setAddNewPersonalCardStepAndData({
                 step: CONST.PERSONAL_CARDS.STEP.SUCCESS,
+                data: {isImportingPendingCards: false},
             });
+        }
+        if (hasPendingImport) {
+            setAddNewPersonalCardStepAndData({step: CONST.PERSONAL_CARDS.STEP.MULTIPLE_CARDS_WARNING});
+            return;
         }
         if (isPlaid) {
             onImportPlaidAccounts();
         }
-    }, [url, isPlaid, onImportPlaidAccounts, newCard, isNewCardError]);
+    }, [url, isPlaid, onImportPlaidAccounts, newCard, isNewCardError, hasPendingImport]);
 
     const checkIfConnectionCompleted = (navState: WebViewNavigation) => {
         if (!navState.url.includes(ROUTES.BANK_CONNECTION_COMPLETE)) {
@@ -91,7 +100,7 @@ function BankConnection() {
                 onBackButtonPress={handleBackButtonPress}
             />
             <FullPageOfflineBlockingView addBottomSafeAreaPadding>
-                {!!url && !isConnectionCompleted && !isPlaid && !isNewCardError && (
+                {!!url && !isConnectionCompleted && !isPlaid && !isImportingPendingCards && !isNewCardError && (
                     <WebView
                         ref={webViewRef}
                         source={{
@@ -107,7 +116,7 @@ function BankConnection() {
                         renderLoading={renderLoading}
                     />
                 )}
-                {(isConnectionCompleted || isPlaid) && !isNewCardError && (
+                {(isConnectionCompleted || isPlaid || isImportingPendingCards) && !isNewCardError && (
                     <ActivityIndicator
                         size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
                         style={styles.flex1}

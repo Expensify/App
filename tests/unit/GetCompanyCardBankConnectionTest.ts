@@ -55,4 +55,17 @@ describe('getCompanyCardBankConnection', () => {
         expect(parsedURL.searchParams.has('domainAccountID')).toBe(false);
         expect(parsedURL.searchParams.has('isCorporate')).toBe(false);
     });
+
+    it('asks the backend to hold a personal connection with several cards only when requested', () => {
+        // Given a workspace admin who should confirm several cards, and a user who shouldn't
+        const bankName = CONST.PERSONAL_CARDS.BANKS.CHASE;
+
+        // When the personal connection URLs are generated
+        const confirmURL = new URL(getPersonalCardBankConnection(bankName, true) ?? '');
+        const defaultURL = new URL(getPersonalCardBankConnection(bankName) ?? '');
+
+        // Then only the admin's URL carries the flag the backend reads before creating cards
+        expect(confirmURL.searchParams.get('shouldConfirmMultipleCards')).toBe('true');
+        expect(defaultURL.searchParams.has('shouldConfirmMultipleCards')).toBe(false);
+    });
 });

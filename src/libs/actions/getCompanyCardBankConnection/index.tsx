@@ -19,6 +19,7 @@ type PersonalCardBankConnection = {
     authToken: string;
     isNewDot: string;
     scrapeMinDate: string;
+    shouldConfirmMultipleCards?: string;
 };
 
 function getCompanyCardBankConnection(policyID?: string, bankName?: string | null, feed?: CompanyCardFeedWithDomainID) {
@@ -60,7 +61,10 @@ function getCompanyCardBankConnection(policyID?: string, bankName?: string | nul
     return `${commandURL}partners/banks/${bank}/oauth_callback.php?${new URLSearchParams(queryParams).toString()}`;
 }
 
-function getPersonalCardBankConnection(bankName?: string | null) {
+/**
+ * @param shouldConfirmMultipleCards - asks the backend to hold a connection that would add several cards until the user confirms the multiple cards warning
+ */
+function getPersonalCardBankConnection(bankName?: string | null, shouldConfirmMultipleCards = false) {
     const bankConnection = getObjectKeys(CONST.PERSONAL_CARDS.BANKS).find((key) => CONST.PERSONAL_CARDS.BANKS[key] === bankName);
 
     if (!bankName || !bankConnection) {
@@ -71,6 +75,7 @@ function getPersonalCardBankConnection(bankName?: string | null) {
         authToken: authToken ?? '',
         isNewDot: 'true',
         scrapeMinDate: '',
+        ...(shouldConfirmMultipleCards ? {shouldConfirmMultipleCards: 'true'} : {}),
     };
     const bank = hasKey(CONST.PERSONAL_CARDS.BANK_CONNECTIONS, bankConnection) ? CONST.PERSONAL_CARDS.BANK_CONNECTIONS[bankConnection] : undefined;
 
