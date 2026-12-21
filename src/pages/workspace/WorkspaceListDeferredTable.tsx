@@ -23,7 +23,7 @@ import React, {useEffect, useRef, useState} from 'react';
 
 type WorkspaceListDeferredTableProps = Omit<WorkspaceListTableProps, 'ref'>;
 
-function WorkspaceListDeferredTable({workspaces, headerComponent, onDeleteWorkspace, onArchiveWorkspace, pendingDeletePolicyID}: WorkspaceListDeferredTableProps) {
+function WorkspaceListDeferredTable({workspaces, headerComponent, selectedKeys, onRowSelectionChange, bulkActionOptions}: WorkspaceListDeferredTableProps) {
     const tableRef = useRef<TableHandle<WorkspaceRowData, WorkspaceTableColumnKey, string>>(null);
     const [isTableReady, setIsTableReady] = useState(false);
     const isFocused = useIsFocused();
@@ -90,9 +90,9 @@ function WorkspaceListDeferredTable({workspaces, headerComponent, onDeleteWorksp
             ref={tableRef}
             workspaces={workspaces}
             headerComponent={headerComponent}
-            onDeleteWorkspace={onDeleteWorkspace}
-            onArchiveWorkspace={onArchiveWorkspace}
-            pendingDeletePolicyID={pendingDeletePolicyID}
+            selectedKeys={selectedKeys}
+            onRowSelectionChange={onRowSelectionChange}
+            bulkActionOptions={bulkActionOptions}
         />
     );
 }

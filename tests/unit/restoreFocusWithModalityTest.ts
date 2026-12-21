@@ -13,7 +13,7 @@ jest.mock('@libs/sharedTrapStack', () => ({
 }));
 
 const mockTrapStack = require<{default: MockTrap[]}>('@libs/sharedTrapStack').default;
-const restoreFocusWithModality = require<{default: (el: HTMLElement, options?: {preventScroll?: boolean}) => void}>('@libs/restoreFocusWithModality').default;
+const restoreFocusWithModality = require<{default: (el: HTMLElement, options?: {preventScroll?: boolean}) => void}>('@libs/restoreFocusWithModality.web').default;
 
 function pushMockTrap({paused = false}: {paused?: boolean} = {}): MockTrap {
     const trap: MockTrap = {paused, pause: jest.fn(), unpause: jest.fn()};

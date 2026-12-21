@@ -1,5 +1,6 @@
 /**
  * Loads the lazy tab chunks at idle priority once the app is loaded. Its own component, so the Onyx read re-renders only this.
+ * Web only, because native renders TabNavigator.native.tsx, which has no lazy chunks to load.
  */
 import useOnyx from '@hooks/useOnyx';
 

@@ -40,8 +40,7 @@ import {
     mergeProhibitedViolations,
     shouldShowAttendees,
     shouldShowViolation,
-    showHeldExpensesBlockModal,
-    showPendingCardTransactionsBlockModal,
+    showSubmitBlockModal,
 } from '@libs/TransactionUtils';
 import {syncCustomUnitOutOfPolicyViolation} from '@libs/Violations/ViolationsUtils';
 
@@ -165,10 +164,9 @@ function TransactionListItemInner({
     const snapshotChatReport = chatReportID ? snapshotData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] : undefined;
     const chatReport = parentChatReport ?? snapshotChatReport;
     const [chatReportActions] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(chatReport?.reportID ?? chatReportID)}`);
-    const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateEmail, delegateAccountID} =
-        useReportPaymentContext({
-            chatReportPolicyID: chatReport?.policyID,
-        });
+    const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateAccountID} = useReportPaymentContext({
+        chatReportPolicyID: chatReport?.policyID,
+    });
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
@@ -272,8 +270,7 @@ function TransactionListItemInner({
             ownerBillingGracePeriodEnd,
             onUndelete: () => onUndelete?.(transactionItem),
             openReportSubmitToPopover,
-            onPendingCardTransactionsBlock: () => showPendingCardTransactionsBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy),
-            onAllHeldExpensesBlock: () => showHeldExpensesBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
             confirmSubmitReportViolations,
             // Transaction rows cannot approve reports; do not initialize a report approval hook for each row.
             confirmApproveReportViolations: () => undefined,
@@ -284,7 +281,6 @@ function TransactionListItemInner({
             chatReportPolicy,
             searchData: currentSearchResults?.data,
             chatReportActions,
-            delegateEmail,
             delegateAccountID,
             isTrackIntentUser,
             allViolations,

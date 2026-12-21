@@ -29,7 +29,10 @@ import INPUT_IDS from '@src/types/form/RulesMaxExpenseAmountForm';
 import React from 'react';
 import {View} from 'react-native';
 
-type RulesMaxExpenseAmountPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_MAX_EXPENSE_AMOUNT>;
+type RulesMaxExpenseAmountPageProps = PlatformStackScreenProps<
+    SettingsNavigatorParamList,
+    typeof SCREENS.WORKSPACE.RULES_MAX_EXPENSE_AMOUNT | typeof SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_MAX_EXPENSE_AMOUNT
+>;
 
 function RulesMaxExpenseAmountPage({
     route: {

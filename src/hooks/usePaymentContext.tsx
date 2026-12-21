@@ -2,7 +2,6 @@ import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {delegateEmailSelector} from '@src/selectors/Account';
 import {hasSeenTourSelector} from '@src/selectors/Onboarding';
 import type {BankAccountList, IntroSelected, Policy, Report} from '@src/types/onyx';
 
@@ -37,7 +36,6 @@ type PaymentContextValue = {
     activePolicyID: string | undefined;
     activePolicy: OnyxEntry<Policy>;
     defaultWorkspaceName: string;
-    delegateEmail: string | undefined;
     delegateAccountID: number | undefined;
     readSearchActionInputs: () => Promise<SearchActionInputs>;
 };
@@ -62,7 +60,6 @@ function usePaymentContextValues(): PaymentContextValue {
     const lastWorkspaceNumber = useLastWorkspaceNumber();
     const {isBetaEnabled} = usePermissions();
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
     const delegateAccountID = useDelegateAccountID();
     const activePolicy = usePolicy(activePolicyID);
 
@@ -90,7 +87,6 @@ function usePaymentContextValues(): PaymentContextValue {
         activePolicyID,
         activePolicy,
         defaultWorkspaceName,
-        delegateEmail,
         delegateAccountID,
         readSearchActionInputs,
     };

@@ -18,6 +18,7 @@ import {View} from 'react-native';
 const MAX_ROWS = 12;
 const BAR_HEIGHT = 8;
 const AVATAR_GAP = 12;
+const CHECKBOX_GAP = 12;
 const NARROW_ROW_HEIGHT = 72;
 const COLUMN_HEADER_HEIGHT = 36;
 const NAME_BAR_WIDTH = 120;
@@ -49,7 +50,10 @@ function WorkspaceListTableSkeleton({rowCount}: WorkspaceListTableSkeletonProps)
     const rowHeight = isNarrowTable ? NARROW_ROW_HEIGHT : variables.tableRowHeight;
     const avatarSize = isNarrowTable ? variables.avatarSizeMedium : variables.avatarSizeSmall;
     const padding = isNarrowTable ? variables.tableRowPaddingVerticalCompact : variables.tableRowPaddingHorizontal;
-    const textX = padding + avatarSize + AVATAR_GAP;
+    // The table only hides its checkboxes on the narrow layout, so the medium width rows have them too.
+    const hasCheckboxColumn = !shouldUseNarrowLayout;
+    const avatarX = padding + (hasCheckboxColumn ? variables.tableCheckboxColumnWidth + CHECKBOX_GAP : 0);
+    const textX = avatarX + avatarSize + AVATAR_GAP;
     const barY = (rowHeight - BAR_HEIGHT) / 2;
     const searchBar = isNarrowTable ? SEARCH_BAR.narrow : SEARCH_BAR.wide;
 
@@ -84,8 +88,17 @@ function WorkspaceListTableSkeleton({rowCount}: WorkspaceListTableSkeletonProps)
                 itemContainerStyle={styles.borderBottom}
                 renderSkeletonItem={() => (
                     <>
+                        {hasCheckboxColumn && (
+                            <Skeleton.Rect
+                                x={padding}
+                                y={(rowHeight - variables.checkboxSize) / 2}
+                                width={variables.checkboxSize}
+                                height={variables.checkboxSize}
+                                borderRadius={variables.componentBorderRadiusSmall}
+                            />
+                        )}
                         <Skeleton.Rect
-                            x={padding}
+                            x={avatarX}
                             y={(rowHeight - avatarSize) / 2}
                             width={avatarSize}
                             height={avatarSize}
