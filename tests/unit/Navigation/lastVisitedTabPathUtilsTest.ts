@@ -1,9 +1,9 @@
-import type * as LastVisitedTabPathUtils from '@libs/Navigation/helpers/lastVisitedTabPathUtils/index.ts';
+import type * as LastVisitedTabPathUtils from '@libs/Navigation/helpers/lastVisitedTabPathUtils/index.web.ts';
 
 import CONST from '@src/CONST';
 
 // The React Native preset resolves index.native.ts first, so the web implementation is loaded by its path
-const {clearSessionStorage} = jest.requireActual<typeof LastVisitedTabPathUtils>('@libs/Navigation/helpers/lastVisitedTabPathUtils/index.ts');
+const {clearSessionStorage} = jest.requireActual<typeof LastVisitedTabPathUtils>('@libs/Navigation/helpers/lastVisitedTabPathUtils/index.web.ts');
 
 describe('lastVisitedTabPathUtils', () => {
     beforeEach(() => {
