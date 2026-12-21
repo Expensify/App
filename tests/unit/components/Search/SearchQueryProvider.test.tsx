@@ -210,6 +210,22 @@ describe('SearchQueryProvider actions', () => {
     });
 });
 
+describe('Search query actions without a provider', () => {
+    it('reports no search key, so a component rendered outside the provider can still call the actions', () => {
+        // Given a component that reads the actions outside SearchQueryProvider, where only the context default is available
+        const {result} = renderHook(() => useContext(SearchQueryActionsContext));
+
+        // When it asks for a search key and resets the query, as a chart press or a filter change does
+        const currentSearchKey = result.current.getCurrentSearchKey();
+        const searchKeyForQuery = result.current.getSearchKeyForQuery(buildSearchQueryJSON(buildSearchQueryString()));
+
+        // Then there is no key to add to a link, and nothing throws, because no search is current outside the provider
+        expect(currentSearchKey).toBeUndefined();
+        expect(searchKeyForQuery).toBeUndefined();
+        expect(() => result.current.setShouldResetSearchQuery(true)).not.toThrow();
+    });
+});
+
 describe('SearchQueryProvider account-scoped retention', () => {
     beforeEach(() => {
         mockAccountID = 1;
