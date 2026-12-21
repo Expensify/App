@@ -241,7 +241,13 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
             origin: vendor.origin,
             errors: vendor.errors ?? undefined,
             pendingAction: vendor.pendingAction,
-            action: () => Navigation.navigate(ROUTES.WORKSPACE_VENDOR_DETAILS.getRoute(policyID, vendor.vendorKey)),
+            action: () => {
+                // Pending optimistic vendors do not have a confirmed external ID yet, so avoid opening a details URL that disappears on sync.
+                if (isOptimisticVendorID(vendor.vendorKey)) {
+                    return;
+                }
+                Navigation.navigate(ROUTES.WORKSPACE_VENDOR_DETAILS.getRoute(policyID, vendor.vendorKey));
+            },
             onToggleEnabled: (enabled: boolean) => handleVendorToggle(enabled, vendor.vendorKey),
             dismissError: () => clearVendorErrors(policyID, vendor.vendorKey),
         };

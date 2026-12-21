@@ -86,7 +86,6 @@ function createPolicyVendor({
             | typeof ONYXKEYS.COLLECTION.TRANSACTION_DRAFT
             | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
             | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
-            | typeof ONYXKEYS.COLLECTION.REPORT
         >
     > = [
         {
@@ -123,7 +122,6 @@ function createPolicyVendor({
             | typeof ONYXKEYS.COLLECTION.TRANSACTION_DRAFT
             | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
             | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
-            | typeof ONYXKEYS.COLLECTION.REPORT
         >
     > = [
         {
