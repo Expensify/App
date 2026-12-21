@@ -586,11 +586,10 @@ function useSelectedTransactionsActions({
 
         const {isExpenseSplit} = getOriginalTransactionWithSplitInfo(firstTransaction, originalTransaction);
         const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
-        const hasMultipleSplits = getChildTransactions(allTransactions, firstTransaction?.comment?.originalTransactionID).length > 1;
         const canSplitTransaction =
             selectedTransactionsList.length === 1 &&
             report &&
-            !(isExpenseSplit && hasMultipleSplits) &&
+            !(isExpenseSplit && getChildTransactions(allTransactions, firstTransaction?.comment?.originalTransactionID).length > 1) &&
             isSplitAction({
                 report,
                 reportTransactions: [firstTransaction],
