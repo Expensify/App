@@ -663,13 +663,13 @@ describe('SubmitDetailsPage', () => {
     });
 
     it('cleans up a pre-inserted destination route before goBack when opening the participant picker', async () => {
-        // Given the destination report is not topmost and is pre-inserted behind the Share flow
+        // Given Expenses pre-inserted behind the Share flow
         jest.mocked(Navigation.getTopmostReportId).mockReturnValue(undefined);
 
         renderSubmitDetailsPage();
         await waitForBatchedUpdatesWithAct();
 
-        expect(Navigation.preInsertFullscreenUnderRHP).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(SHARED_REPORT_ID));
+        expect(Navigation.preInsertFullscreenUnderRHP).toHaveBeenCalledWith(EXPENSES_ROUTE);
 
         // When the user opens the participant picker
         fireEvent.press(screen.getByTestId('mock-participant-picker-button'));
