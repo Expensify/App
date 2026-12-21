@@ -35,8 +35,7 @@ import {buildSearchQueryJSON, normalizeDatePresetsInQuery} from '@libs/SearchQue
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {ExportTemplate, Policy, Report, SearchTagFilterItem, SearchUserFiltersState} from '@src/types/onyx';
-import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {ExportTemplate, Policy, Report, ReportTransactionsAndViolationsByReportID, SearchTagFilterItem, SearchUserFiltersState} from '@src/types/onyx';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
@@ -407,10 +406,67 @@ describe('SearchActions', () => {
             appendSpy.mockRestore();
         });
 
+        it('forwards the settlement export mode, entry IDs and feed scope in the direct CSV form payload', () => {
+            // Given a settlement export scoped to a single feed
+            const appendSpy = jest.spyOn(FormData.prototype, 'append');
+
+            // When it is exported directly to CSV
+            exportSearchItemsToCSV(
+                {
+                    jsonQuery: '{}',
+                    reportIDList: [],
+                    transactionIDList: [],
+                    isBasicExport: false,
+                    exportColumnLabels: '{}',
+                    exportName: 'Expensify Card Settlements',
+                    exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS,
+                    entryIDs: [123, 456],
+                    feedCountry: 'US',
+                    policyID: 'policy1',
+                },
+                jest.fn(),
+                translateForTest,
+                undefined,
+            );
+
+            // Then the form payload carries the settlement mode, entry IDs and feed scope
+            expect(appendSpy).toHaveBeenCalledWith('exportMode', CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS);
+            expect(appendSpy).toHaveBeenCalledWith('entryIDs', '123,456');
+            expect(appendSpy).toHaveBeenCalledWith('feedCountry', 'US');
+            expect(appendSpy).toHaveBeenCalledWith('policyID', 'policy1');
+            appendSpy.mockRestore();
+        });
+
+        it('does not add the settlement fields to a normal direct CSV export', () => {
+            // Given a normal basic export with no settlement fields
+            const appendSpy = jest.spyOn(FormData.prototype, 'append');
+
+            // When it is exported directly to CSV
+            exportSearchItemsToCSV(
+                {
+                    jsonQuery: '{}',
+                    reportIDList: [],
+                    transactionIDList: ['tx1'],
+                    isBasicExport: true,
+                    exportColumnLabels: '{}',
+                    exportName: 'Basic export',
+                },
+                jest.fn(),
+                translateForTest,
+                undefined,
+            );
+
+            // Then no settlement-only fields are appended to the form payload
+            const appendedKeys = appendSpy.mock.calls.map((call) => call.at(0));
+            expect(appendedKeys).not.toContain('exportMode');
+            expect(appendedKeys).not.toContain('entryIDs');
+            appendSpy.mockRestore();
+        });
+
         it('includes the report in reportIDList when all of its transactions are selected', () => {
             const appendSpy = jest.spyOn(FormData.prototype, 'append');
             const transaction = {...createRandomTransaction(1), transactionID: 'tx1', reportID: 'report1'};
-            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue = {
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {
                 report1: {transactions: {[transaction.transactionID]: transaction}, violations: {}},
             };
 
@@ -436,7 +492,7 @@ describe('SearchActions', () => {
             const appendSpy = jest.spyOn(FormData.prototype, 'append');
             const includedTransaction = {...createRandomTransaction(1), transactionID: 'tx1', reportID: 'report1'};
             const excludedTransaction = {...createRandomTransaction(2), transactionID: 'tx2', reportID: 'report1'};
-            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue = {
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {
                 report1: {
                     transactions: {[includedTransaction.transactionID]: includedTransaction, [excludedTransaction.transactionID]: excludedTransaction},
                     violations: {},
@@ -469,7 +525,7 @@ describe('SearchActions', () => {
         const chatReportID = 'chat1';
         const baseReport: Report = {...createRandomReport(1), reportID, chatReportID, transactionCount: 2};
 
-        function reject(allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue | undefined) {
+        function reject(allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined) {
             return rejectMoneyRequestsOnSearch({
                 hash: 123,
                 selectedTransactions: {tx1: {reportID}},
@@ -496,7 +552,7 @@ describe('SearchActions', () => {
                 reportID,
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
             };
-            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue = {
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {
                 [reportID]: {transactions: {[pendingDeleteTransaction.transactionID]: pendingDeleteTransaction}, violations: {}},
             };
 

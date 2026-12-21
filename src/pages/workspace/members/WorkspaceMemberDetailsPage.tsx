@@ -29,6 +29,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useEnvironment from '@hooks/useEnvironment';
 import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useIsSupportalSession from '@hooks/useIsSupportalSession';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -48,7 +49,7 @@ import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setPolicyPreventSelfApproval} from '@libs/actions/Policy/Policy';
-import {clearApprovalWorkflow, saveApprovalWorkflowsOnApproversRemoval, setApprovalWorkflow} from '@libs/actions/Workflow';
+import {clearApprovalWorkflow, clearMemberApproverError, saveApprovalWorkflowsOnApproversRemoval, setApprovalWorkflow} from '@libs/actions/Workflow';
 import {isRuleBotEnforcingRules} from '@libs/AgentRulesUtils';
 import {getAllCardsForWorkspace, getCardFeedIcon, getCardFeedWithDomainID, getPlaidInstitutionIconUrl, lastFourNumbersFromCardName, maskCardNumber} from '@libs/CardUtils';
 import {getEnabledCategoriesCount, getMemberVisibleCategoryNames} from '@libs/CategoryUtils';
@@ -107,7 +108,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {authTokenTypeSelector} from '@src/selectors/Session';
-import type {CompanyCardFeed, CompanyCardFeedWithDomainID, Card as MemberCard, PersonalDetails, Report} from '@src/types/onyx';
+import type {CompanyCardFeedWithDomainID, Card as MemberCard, PersonalDetails, Report} from '@src/types/onyx';
+import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -119,7 +121,34 @@ import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
+import MemberTagVisibilityFields from './memberDetails/MemberTagVisibilityFields';
+
 type WorkspaceMemberDetailsPageProps = Omit<WithPolicyAndFullscreenLoadingProps, 'route'> & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBER_DETAILS>;
+
+type MemberDisplayNameFieldProps = {
+    policy: WorkspaceMemberDetailsPageProps['policy'];
+    currentUserLogin: string;
+    hasDisplayNameSet: boolean;
+    displayName: string;
+    pendingAction?: PendingAction;
+};
+
+function MemberDisplayNameField({policy, currentUserLogin, hasDisplayNameSet, displayName, pendingAction}: MemberDisplayNameFieldProps) {
+    const {translate} = useLocalize();
+    const canSetDisplayName = !hasDisplayNameSet && isPolicyAdmin(policy, currentUserLogin);
+
+    return (
+        <OfflineWithFeedback pendingAction={pendingAction}>
+            <MenuItemField
+                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_DISPLAY_NAME}
+                name={translate('displayNamePage.headerTitle')}
+                value={hasDisplayNameSet ? displayName : ''}
+                onPress={canSetDisplayName ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path)) : undefined}
+                testID="member-display-name-menu-item"
+            />
+        </OfflineWithFeedback>
+    );
+}
 
 function isNameValuePairsObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -166,7 +195,7 @@ function AssignedCardRow({card, onSelect}: AssignedCardRowProps) {
                         />
                     ) : (
                         <Icon
-                            src={getCardFeedIcon(card.bank as CompanyCardFeed, illustrations, companyCardFeedIcons)}
+                            src={getCardFeedIcon(card.bank, illustrations, companyCardFeedIcons)}
                             width={variables.cardIconWidth}
                             height={variables.cardIconHeight}
                             additionalStyles={styles.cardIcon}
@@ -192,6 +221,7 @@ const createMemberChatReportIDSelector = (memberAccountID: number, currentUserAc
 function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageProps) {
     const [personalDetails] = useAllPersonalDetails();
     const policyID = route.params.policyID;
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(policyID);
     const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
 
     const icons = useMemoizedLazyExpensifyIcons(['CommentBubbles', 'Exit', 'History', 'RemoveMembers', 'Transfer']);
@@ -233,7 +263,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const memberWorkArrangement = getEffectiveWorkArrangement(member?.hasOfficeWorkArrangement, policy?.commuterExclusions?.isOfficeWorkArrangement);
     const memberOfficeLocation = getMemberOfficeLocation(getAssignableOfficeLocations(policy, translate, localeCompare), member?.officeID);
     const prevMember = usePrevious(member);
-    const details = memberPersonalDetails ?? ({} as PersonalDetails);
+    const details: Partial<PersonalDetails> = memberPersonalDetails ?? {};
     const fallbackIcon = details.fallbackIcon ?? '';
     const memberAvatarSource = details.avatar ?? (memberLogin ? getDefaultAvatarURL({accountID, accountEmail: addSMSDomainIfPhoneNumber(memberLogin)}) : undefined);
     const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: details, translate, formatPhoneNumber});
@@ -245,6 +275,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const canWriteMembers = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MEMBERS);
     const {canWrite: canWriteCategories} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.CATEGORIES);
+    const {canWrite: canWriteTags} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAGS);
     const canChangeOfficeLocation = shouldShowOfficeLocation && canWriteMembers;
     const shouldShowTravelSettings = isWorkspaceProvisionedForTravel(policy?.travelSettings) && isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS);
 
@@ -267,7 +298,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const policyOwnerDisplayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: ownerDetails, translate, formatPhoneNumber}) ?? policy?.owner ?? '';
     const {cardList: assignableCards, ...workspaceCards} = getAllCardsForWorkspace(workspaceAccountID, cardList, cardFeeds, expensifyCardSettings);
     const isSMSLogin = Str.isSMSLogin(memberLogin);
-    const phoneNumber = getPhoneNumber(details);
+    const phoneNumber = getPhoneNumber(memberPersonalDetails);
     const memberLoginToCopy = isSMSLogin ? formatPhoneNumber(phoneNumber ?? '') : memberLogin;
     const isReimburser = isPolicyReimburser(policy, memberLogin);
     const isExpensifyCardholder = hasActiveExpensifyCard(policy, memberLogin);
@@ -286,11 +317,11 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             visibleCategoriesCount === enabledCategoriesCount ? translate('workspace.people.allCategories') : translate('workspace.people.categoriesCount', {count: visibleCategoriesCount});
     }
     const canEditCategoryVisibility = canWriteMembers && canWriteCategories && !!memberPersonalDetails?.accountID;
+    const shouldShowTagVisibility = isBetaEnabled(CONST.BETAS.TAG_VISIBILITY) && isControlPolicy(policy) && !!policy?.areTagsEnabled;
+    const canEditTagVisibility = canWriteMembers && canWriteTags && !!memberPersonalDetails?.accountID;
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
     const isCustomAgent = !!details.isCustomAgent;
-    const hasDisplayNameSet = !!details.firstName || !!details.lastName;
-    const canSetDisplayName = !hasDisplayNameSet && isPolicyAdmin(policy, currentUserLogin);
     const shouldShowLocalTime = shouldShowLocalTimeUtil({accountID, timezone: details.timezone, isCustomAgent, isValidated: !!details.validated});
 
     // Like ProfilePage, your own row only offers Message when your self DM already exists, so we never optimistically create one
@@ -319,7 +350,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const isApprovalsEnabled = areApprovalsEnabled(policy);
     // An HR or recruiting integration in a read-only approval mode owns the workflows, so the editor rejects manual
     // edits. Keep the row visible for reference but inert, the same way the Workflows tab disables its own actions.
-    const shouldAllowApproverEdit = canWriteMembers && !isApprovalWorkflowLockedByIntegration(policy);
+    const shouldAllowApproverEdit = canWriteMembers && !isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules);
 
     // A Dynamic External Workflow set to hide people takes the whole approval configuration off screen rather than
     // disabling it, so the row follows the Workflows tab and disappears instead of pointing at a Not Found editor.
@@ -327,42 +358,28 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const approverLabel = getFirstApproverLabel((memberApprovalWorkflow?.approvers.length ?? 0) > 1, translate, toLocaleOrdinalWithWords);
 
     const openMemberApprovalWorkflow = () => {
-        // Discard stale onyx edits or the Edit page's resume check would surface a prior abandoned session.
-        clearApprovalWorkflow();
-
-        // A member who approves their own expenses still has a workflow, so open it rather than offering to build a
-        // second one. The row names them as their own approver, and a blank create page would contradict that.
-        if (memberFirstApprover?.email) {
-            if (hasApprovalWorkflowForks(memberApprovalWorkflow)) {
-                Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_FORK.getRoute(policyID, memberFirstApprover.email));
-                return;
-            }
-
-            // The editor matches the member ahead of the approver, against workflows that are not filtered down to the
-            // enforced ones. A downgrade leaves a member on an inert workflow while the row already shows the default
-            // approver they submit to, so naming the member there would open a workflow the workspace no longer runs.
-            const memberWorkflow = approvalWorkflows.find((workflow) => workflow.members.some((workflowMember) => workflowMember.email === memberLogin));
-            const isMemberOnTheWorkflowShown = memberWorkflow?.approvers.at(0)?.email === memberFirstApprover.email;
-
-            Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policyID, memberFirstApprover.email, isMemberOnTheWorkflowShown ? memberLogin : undefined));
+        if (memberFirstApprover?.email && hasApprovalWorkflowForks(memberApprovalWorkflow)) {
+            clearApprovalWorkflow();
+            Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_FORK.getRoute(policyID, memberFirstApprover.email));
             return;
         }
 
-        // Seed the draft before the plan gates so the create page already has it when an upgrade lands there.
-        // This entry point goes straight to the create page, skipping the Expenses from and Approver steps that turn
-        // `isInitialFlow` off, and Expenses from discards the draft on the way out while that flag is still set.
+        const workflowMember = {email: memberLogin, displayName, avatar: details?.avatar};
+        // The opening screen previews the enforced chain, without editing the shared source workflow.
         setApprovalWorkflow({
             ...INITIAL_APPROVAL_WORKFLOW,
+            action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+            approvers: memberApprovalWorkflow?.approvers ?? [],
+            originalApprovers: memberApprovalWorkflow?.approvers ?? [],
             isInitialFlow: false,
-            members: [{email: memberLogin, displayName, avatar: details?.avatar}],
+            members: [workflowMember],
             availableMembers,
             usedApproverEmails,
+            memberWorkflow: {policyID, member: workflowMember, isConfirmed: false},
         });
 
-        // Creating a workflow is plan-gated, the same way adding one from the Workflows tab is. The `approvals`
-        // upgrade is the only one that fits, since the create page this returns to runs on Control alone.
-        const backTo = ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policyID);
-        if (!isControlPolicy(policy)) {
+        const backTo = ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policyID, memberFirstApprover?.email ?? memberLogin, undefined, memberLogin);
+        if (!memberFirstApprover?.email && !isControlPolicy(policy)) {
             Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias, backTo));
             return;
         }
@@ -553,6 +570,16 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         return <NotFoundPage />;
     }
 
+    // Compute labels before JSX so React Compiler can cache the field rows.
+    const officeLocationTitle = translate('workspace.people.officeLocation');
+    const workArrangementTitle = translate('workspace.people.workArrangement');
+    const officeLocationValue =
+        shouldShowOfficeLocation && memberOfficeLocation
+            ? translate('workspace.people.officeLocationWithAddress', {name: memberOfficeLocation.name, address: memberOfficeLocation.address})
+            : '';
+    const shouldShowWorkArrangement = policy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE && isWorkArrangementBetaEnabled;
+    const workArrangementValue = shouldShowWorkArrangement ? getWorkArrangementLabel(translate, memberWorkArrangement) : '';
+
     return (
         <AccessOrNotFoundWrapper
             policyID={policyID}
@@ -633,15 +660,13 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                             >
                                 <MenuItem.Copy value={memberLoginToCopy} />
                             </MenuItemField>
-                            <OfflineWithFeedback pendingAction={details.pendingFields?.displayName}>
-                                <MenuItemField
-                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_DISPLAY_NAME}
-                                    name={translate('displayNamePage.headerTitle')}
-                                    value={hasDisplayNameSet ? displayName : ''}
-                                    onPress={canSetDisplayName ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path)) : undefined}
-                                    testID="member-display-name-menu-item"
-                                />
-                            </OfflineWithFeedback>
+                            <MemberDisplayNameField
+                                policy={policy}
+                                currentUserLogin={currentUserLogin}
+                                hasDisplayNameSet={!!details.firstName || !!details.lastName}
+                                displayName={displayName}
+                                pendingAction={details.pendingFields?.displayName}
+                            />
                             {shouldShowLocalTime && !!details.timezone && <AutoUpdateTime timezone={details.timezone} />}
                             <MenuItem.Root
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_ROLE}
@@ -689,8 +714,23 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     />
                                 </OfflineWithFeedback>
                             )}
+                            {shouldShowTagVisibility && (
+                                <MemberTagVisibilityFields
+                                    policyID={policyID}
+                                    policy={policy}
+                                    memberLogin={memberLogin}
+                                    accountID={accountID}
+                                    member={member}
+                                    canEdit={canEditTagVisibility}
+                                />
+                            )}
                             {isApprovalsEnabled && !shouldHideApprovalWorkflows && (
-                                <OfflineWithFeedback pendingAction={approverPendingActionByMemberEmail[memberLogin]}>
+                                <OfflineWithFeedback
+                                    pendingAction={approverPendingActionByMemberEmail[memberLogin]}
+                                    errors={member?.errorFields?.submitsTo}
+                                    errorRowStyles={styles.ph5}
+                                    onClose={() => clearMemberApproverError(policyID, memberLogin, shouldUseApprovalWorkflowRules ? rulesCollection : undefined)}
+                                >
                                     <MenuItem.Root
                                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_APPROVER}
                                         onPress={shouldAllowApproverEdit ? openMemberApprovalWorkflow : undefined}
@@ -721,17 +761,13 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                             {shouldShowOfficeLocation && (
                                 <MenuItemField
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_OFFICE_LOCATION}
-                                    name={translate('workspace.people.officeLocation')}
+                                    name={officeLocationTitle}
                                     onPress={canChangeOfficeLocation ? () => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_OFFICE_LOCATION.getRoute(policyID, accountID)) : undefined}
                                     testID="member-office-location-menu-item"
-                                    value={
-                                        memberOfficeLocation
-                                            ? translate('workspace.people.officeLocationWithAddress', {name: memberOfficeLocation.name, address: memberOfficeLocation.address})
-                                            : ''
-                                    }
+                                    value={officeLocationValue}
                                 />
                             )}
-                            {policy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE && isWorkArrangementBetaEnabled && (
+                            {shouldShowWorkArrangement && (
                                 <MenuItem.Root
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_WORK_ARRANGEMENT}
                                     testID="member-work-arrangement-menu-item"
@@ -742,8 +778,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     }
                                 >
                                     <MenuItemField.Row
-                                        name={translate('workspace.people.workArrangement')}
-                                        value={getWorkArrangementLabel(translate, memberWorkArrangement)}
+                                        name={workArrangementTitle}
+                                        value={workArrangementValue}
                                     >
                                         {canWriteMembers && <MenuItem.Chevron />}
                                     </MenuItemField.Row>
