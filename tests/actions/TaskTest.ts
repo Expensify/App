@@ -2082,11 +2082,17 @@ describe('actions/Task', () => {
                 return taskRow && typeof taskRow === 'object' && 'pendingAction' in taskRow ? taskRow.pendingAction : undefined;
             };
 
-            // When the whisper's target deletes the task, the task still has an action they can see, so its row is kept and updated
-            expect(await deleteAsAndReadTaskRowPendingAction(WHISPER_TARGET_ACCOUNT_ID)).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            // When the whisper's target deletes the task
+            const targetTaskRowPendingAction = await deleteAsAndReadTaskRowPendingAction(WHISPER_TARGET_ACCOUNT_ID);
 
-            // When anyone else deletes it, the task has no action they can see, so its row is deleted
-            expect(await deleteAsAndReadTaskRowPendingAction(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            // Then the task row is kept and updated, because the task still has an action they can see
+            expect(targetTaskRowPendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // When anyone else deletes the task
+            const otherTaskRowPendingAction = await deleteAsAndReadTaskRowPendingAction(WHISPER_TARGET_ACCOUNT_ID + 1);
+
+            // Then the task row is deleted, because the task has no action they can see
+            expect(otherTaskRowPendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
         });
     });
 
