@@ -43,6 +43,8 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceSubmitted: ({receiver}) => `wysłano tę fakturę do ${receiver}`,
         bill: 'Rachunek',
         bills: 'Rachunki',
+        payBills: ({count}) => ({one: 'Opłać 1 rachunek', few: `Opłać ${count} rachunki`, many: `Opłać ${count} rachunków`, other: `Opłać ${count} rachunku`}),
+        approveBills: ({count}) => ({one: 'Zatwierdź 1 rachunek', few: `Zatwierdź ${count} rachunki`, many: `Zatwierdź ${count} rachunków`, other: `Zatwierdź ${count} rachunku`}),
         markAsPaid: 'Oznacz jako opłacone',
         paymentFailed: 'Nie udało się opłacić tego rachunku. Spróbuj ponownie.',
         createBill: 'Utwórz rachunek',

@@ -43,6 +43,8 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceSubmitted: ({receiver}) => `heeft deze factuur verzonden naar ${receiver}`,
         bill: 'Te betalen factuur',
         bills: 'Te betalen facturen',
+        payBills: ({count}) => ({one: '1 factuur betalen', other: `${count} facturen betalen`}),
+        approveBills: ({count}) => ({one: '1 factuur goedkeuren', other: `${count} facturen goedkeuren`}),
         markAsPaid: 'Markeren als betaald',
         paymentFailed: 'We konden deze factuur niet betalen. Probeer het opnieuw.',
         createBill: 'Te betalen factuur maken',

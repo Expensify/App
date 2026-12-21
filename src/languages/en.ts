@@ -51,6 +51,8 @@ const translations = {
         invoiceSubmitted: ({receiver}: {receiver: string}) => `sent this invoice to ${receiver}`,
         bill: 'Bill',
         bills: 'Bills',
+        payBills: ({count}: {count: number}) => ({one: 'Pay 1 bill', other: `Pay ${count} bills`}),
+        approveBills: ({count}: {count: number}) => ({one: 'Approve 1 bill', other: `Approve ${count} bills`}),
         markAsPaid: 'Mark as paid',
         paymentFailed: 'We couldn’t pay this bill. Please try again.',
         createBill: 'Create bill',

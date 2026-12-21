@@ -43,6 +43,8 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceSubmitted: ({receiver}) => `この請求書を ${receiver} に送信しました`,
         bill: '支払請求書',
         bills: '支払請求書',
+        payBills: ({count}) => ({one: '1件の請求書を支払う', other: `${count}件の請求書を支払う`}),
+        approveBills: ({count}) => ({one: '1件の請求書を承認', other: `${count}件の請求書を承認`}),
         markAsPaid: '支払済みにする',
         paymentFailed: 'この請求書を支払えませんでした。もう一度お試しください。',
         createBill: '支払請求書を作成',

@@ -43,6 +43,8 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceSubmitted: ({receiver}) => `将此发票发送给 ${receiver}`,
         bill: '账单',
         bills: '账单',
+        payBills: ({count}) => ({one: '支付 1 笔账单', other: `支付 ${count} 笔账单`}),
+        approveBills: ({count}) => ({one: '批准 1 笔账单', other: `批准 ${count} 笔账单`}),
         markAsPaid: '标记为已支付',
         paymentFailed: '无法支付此账单。请重试。',
         createBill: '创建账单',

@@ -39,6 +39,8 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceSubmitted: ({receiver}) => `έστειλε αυτό το τιμολόγιο στον ${receiver}`,
         bill: 'Λογαριασμός',
         bills: 'Λογαριασμοί',
+        payBills: ({count}) => ({one: 'Πληρωμή 1 λογαριασμού', other: `Πληρωμή ${count} λογαριασμών`}),
+        approveBills: ({count}) => ({one: 'Έγκριση 1 λογαριασμού', other: `Έγκριση ${count} λογαριασμών`}),
         markAsPaid: 'Σήμανση ως πληρωμένο',
         paymentFailed: 'Δεν μπορέσαμε να πληρώσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
         createBill: 'Δημιουργία λογαριασμού',

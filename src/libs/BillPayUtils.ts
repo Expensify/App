@@ -4,8 +4,10 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {OnyxStateView} from 'react-native-onyx';
 
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
+
 import {isBillReport} from './BillUtils';
-import {canApproveBill, canPayBill} from './ReportUtils';
+import {canApproveBill, canPayBill, isProcessingReport} from './ReportUtils';
 
 type BillPayCounts = {
     /** Whether the user has any bill, which shows the Bills section in the Spend menu */
@@ -31,16 +33,24 @@ function getBillPayCounts(state: OnyxStateView): BillPayCounts {
     let hasBills = false;
     let billsToApprove = 0;
     let billsToPay = 0;
+    let transactionsByReportID: ReturnType<typeof getReportTransactionsAndViolationsIndex>;
+    let didReadTransactions = false;
     for (const report of Object.values(state[ONYXKEYS.COLLECTION.REPORT] ?? {})) {
         if (!report || !isBillReport(report)) {
             continue;
         }
         hasBills = true;
         const policy = state[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
-        const reportMetadata = state[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${report.reportID}`];
-        const reportTransactions = Object.values(state[ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS]?.[report.reportID]?.transactions ?? {});
-        if (canApproveBill(report, policy, reportMetadata, accountID, reportTransactions)) {
-            billsToApprove++;
+        if (report.managerID === accountID && isProcessingReport(report)) {
+            if (!didReadTransactions) {
+                transactionsByReportID = getReportTransactionsAndViolationsIndex(state[ONYXKEYS.COLLECTION.TRANSACTION], undefined);
+                didReadTransactions = true;
+            }
+            const reportMetadata = state[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${report.reportID}`];
+            const reportTransactions = Object.values(transactionsByReportID?.[report.reportID]?.transactions ?? {});
+            if (canApproveBill(report, policy, reportMetadata, accountID, reportTransactions)) {
+                billsToApprove++;
+            }
         }
         if (canPayBill(report, policy, login)) {
             billsToPay++;
