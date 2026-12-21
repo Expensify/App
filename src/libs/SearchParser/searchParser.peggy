@@ -347,6 +347,7 @@ key "key"
       / withdrawalType
       / withdrawalStatus
       / paidStatus
+      / approvalChange
       / withdrawalID
       / submitted
       / anyApproval
