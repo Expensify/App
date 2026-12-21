@@ -6,7 +6,7 @@ import {isParticipantP2P} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {isGroupPolicy} from '@libs/PolicyUtils';
-import {findSelfDMReportID, generateReportID, getReportOrDraftReport, isInvoiceRoomWithID} from '@libs/ReportUtils';
+import {findSelfDMReportID, generateReportID, getReportOrDraftReport} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {getCreated, isDistanceRequest, isManualDistanceRequest, isOdometerDistanceRequest} from '@libs/TransactionUtils';
 
@@ -26,6 +26,7 @@ import type {IOUAction, IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {lastWorkspaceNumberSelector} from '@src/selectors/Policy';
+import {invoiceRoomReportIDsSelector} from '@src/selectors/Report';
 import type {Policy, Transaction} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import KeyboardUtils from '@src/utils/keyboard';
@@ -93,6 +94,7 @@ function useParticipantSubmission({
     const selfDMReportID = findSelfDMReportID();
     const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`);
     const [reportDrafts] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT);
+    const [invoiceRoomReportIDs] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: invoiceRoomReportIDsSelector});
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
@@ -340,7 +342,7 @@ function useParticipantSubmission({
         // When a participant is selected, the reportID needs to be saved because that's the reportID that will be used in the confirmation step.
         // We use || to be sure that if the first participant doesn't have a reportID, we generate a new one.
         if (isInvoice) {
-            selectedReportID.current = firstParticipantReportID && isInvoiceRoomWithID(firstParticipantReportID) ? firstParticipantReportID : generateReportID();
+            selectedReportID.current = firstParticipantReportID && invoiceRoomReportIDs?.[firstParticipantReportID] ? firstParticipantReportID : generateReportID();
         } else {
             selectedReportID.current = firstParticipantReportID || generateReportID();
         }

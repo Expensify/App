@@ -1,6 +1,13 @@
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {createMoveExpenseReportNVPSelector, getReportHasParentAccess, getStableReportSelector, policyChatRoomsSelector, policyExpenseChatSelector} from '@src/selectors/Report';
+import {
+    createMoveExpenseReportNVPSelector,
+    getReportHasParentAccess,
+    getStableReportSelector,
+    invoiceRoomReportIDsSelector,
+    policyChatRoomsSelector,
+    policyExpenseChatSelector,
+} from '@src/selectors/Report';
 import type {Report} from '@src/types/onyx';
 
 describe('policyChatRoomsSelector', () => {
@@ -249,5 +256,29 @@ describe('getReportHasParentAccess', () => {
         // Then it returns undefined, which ParentNavigationSubtitle treats as having access
         expect(getReportHasParentAccess(undefined)).toBeUndefined();
         expect(getReportHasParentAccess(reportWithoutFlag)).toBeUndefined();
+    });
+});
+
+describe('invoiceRoomReportIDsSelector', () => {
+    const INVOICE_ROOM_REPORT_ID = '1';
+
+    it('returns the IDs of the invoice rooms only', () => {
+        // Given an invoice room, a workspace chat and an expense report
+        const reports = {
+            [`${ONYXKEYS.COLLECTION.REPORT}${INVOICE_ROOM_REPORT_ID}`]: {reportID: INVOICE_ROOM_REPORT_ID, type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.INVOICE} as Report,
+            [`${ONYXKEYS.COLLECTION.REPORT}2`]: {reportID: '2', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT} as Report,
+            [`${ONYXKEYS.COLLECTION.REPORT}3`]: {reportID: '3', type: CONST.REPORT.TYPE.EXPENSE} as Report,
+        };
+
+        // When the invoice room IDs are selected
+        // Then only the invoice room is in the result
+        expect(invoiceRoomReportIDsSelector(reports)).toEqual({[INVOICE_ROOM_REPORT_ID]: true});
+    });
+
+    it('returns an empty map when there are no reports', () => {
+        // Given no reports, as before they load
+        // When the invoice room IDs are selected
+        // Then the result is empty
+        expect(invoiceRoomReportIDsSelector(undefined)).toEqual({});
     });
 });

@@ -13,7 +13,7 @@ import {createDraftWorkspace} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Transaction} from '@src/types/onyx';
+import type {Policy, Report, Transaction} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -46,6 +46,7 @@ jest.mock('@src/utils/keyboard', () => ({
 // `mock`-prefixed so the jest.mock factories below may close over them.
 let mockPolicies: OnyxCollection<Policy> = {};
 let mockDraftTransactions: Transaction[] = [];
+let mockReports: OnyxCollection<Report> = {};
 let mockIsRestrictedPolicyCreation = false;
 const mockShowRestrictedPolicyCreationModal = jest.fn();
 
@@ -57,7 +58,13 @@ jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({getC
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({__esModule: true, default: () => ({accountID: 1, email: 'test@example.com', localCurrencyCode: 'USD'})}));
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({translate: (key: string) => key})}));
 jest.mock('@hooks/useMappedPolicies', () => ({__esModule: true, default: () => [mockPolicies]}));
-jest.mock('@hooks/useOnyx', () => ({__esModule: true, default: () => [undefined]}));
+// The report collection is only read through a selector, so it is the one read that returns data.
+jest.mock('@hooks/useOnyx', () => ({
+    __esModule: true,
+    default: (key: string, options?: {selector?: (reports: OnyxCollection<Report>) => unknown}) => [
+        key === jest.requireActual<{default: typeof ONYXKEYS}>('@src/ONYXKEYS').default.COLLECTION.REPORT ? options?.selector?.(mockReports) : undefined,
+    ],
+}));
 jest.mock('@hooks/useOptimisticDraftTransactions', () => ({__esModule: true, default: () => [mockDraftTransactions]}));
 jest.mock('@hooks/usePersonalPolicy', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/usePolicyForMovingExpenses', () => ({__esModule: true, default: () => ({policyForMovingExpenses: undefined})}));
@@ -393,5 +400,61 @@ describe('useParticipantSubmission restricted workspace creation', () => {
         // Then a draft workspace is created so the expense has somewhere to go
         expect(createDraftWorkspace).toHaveBeenCalledTimes(1);
         expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('useParticipantSubmission invoice report', () => {
+    const INVOICE_ROOM_REPORT_ID = 'INV1';
+    const INVOICE_SENDER: Participant = {policyID: 'P1', isSender: true, selected: false, iouType: CONST.IOU.TYPE.INVOICE};
+
+    beforeEach(() => {
+        mockGoBack.mockClear();
+        mockFindSelfDMReportID.mockReturnValue(undefined);
+        mockReports = {
+            [`${ONYXKEYS.COLLECTION.REPORT}${INVOICE_ROOM_REPORT_ID}`]: {reportID: INVOICE_ROOM_REPORT_ID, type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.INVOICE},
+            [`${ONYXKEYS.COLLECTION.REPORT}R2`]: {reportID: 'R2', type: CONST.REPORT.TYPE.CHAT},
+        };
+    });
+
+    afterEach(() => {
+        mockReports = {};
+    });
+
+    function getConfirmationReportID(): string | undefined {
+        const confirmationRoute = mockGoBack.mock.calls.at(0)?.[0];
+        return confirmationRoute?.split('?').at(0)?.split('/').at(4);
+    }
+
+    it('sends the invoice to the picked invoice room', () => {
+        // Given an invoice whose picked receiver is an existing invoice room
+        const {result} = renderSubmission({iouType: CONST.IOU.TYPE.INVOICE, action: CONST.IOU.ACTION.CREATE, isMovingTransactionFromTrackExpense: false, participants: []});
+        const invoiceRoom: Participant = {reportID: INVOICE_ROOM_REPORT_ID, selected: true, iouType: CONST.IOU.TYPE.INVOICE};
+
+        // When the receiver is picked and the user moves on to confirmation
+        act(() => {
+            result.current.addParticipant([invoiceRoom, INVOICE_SENDER]);
+            result.current.goToNextStep(undefined, [invoiceRoom, INVOICE_SENDER]);
+        });
+
+        // Then the confirmation page uses the invoice room's report
+        expect(getConfirmationReportID()).toBe(INVOICE_ROOM_REPORT_ID);
+    });
+
+    it('starts a new report when the picked receiver is not an invoice room', () => {
+        // Given an invoice whose picked receiver has a chat that is not an invoice room
+        const {result} = renderSubmission({iouType: CONST.IOU.TYPE.INVOICE, action: CONST.IOU.ACTION.CREATE, isMovingTransactionFromTrackExpense: false, participants: []});
+        const receiver: Participant = {accountID: 2, login: 'recipient@example.com', reportID: 'R2', selected: true, iouType: CONST.IOU.TYPE.INVOICE};
+
+        // When the receiver is picked and the user moves on to confirmation
+        act(() => {
+            result.current.addParticipant([receiver, INVOICE_SENDER]);
+            result.current.goToNextStep(undefined, [receiver, INVOICE_SENDER]);
+        });
+
+        // Then the confirmation page uses a new report instead of the receiver's chat or the starting report
+        const confirmationReportID = getConfirmationReportID();
+        expect(confirmationReportID).toBeTruthy();
+        expect(confirmationReportID).not.toBe('R2');
+        expect(confirmationReportID).not.toBe('R1');
     });
 });

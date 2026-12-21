@@ -1703,14 +1703,6 @@ function isInvoiceRoom(report: OnyxEntry<Report>): boolean {
     return getChatType(report) === CONST.REPORT.CHAT_TYPE.INVOICE;
 }
 
-function isInvoiceRoomWithID(reportID?: string): boolean {
-    if (!reportID) {
-        return false;
-    }
-    const report = getReport(reportID, deprecatedAllReports);
-    return isInvoiceRoom(report);
-}
-
 /**
  * Checks if a report is a completed task report.
  */
@@ -17294,7 +17286,6 @@ export {
     isValidReportIDFromPath,
     isWorkspaceMemberLeavingWorkspaceRoom,
     isInvoiceRoom,
-    isInvoiceRoomWithID,
     isInvoiceReport,
     isOpenInvoiceReport,
     isReportTransactionThread,
