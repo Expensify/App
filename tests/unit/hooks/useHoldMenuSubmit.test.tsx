@@ -206,7 +206,7 @@ describe('useHoldMenuSubmit', () => {
     });
 
     it.each([
-        {who: 'approver', effect: 'approves', params: APPROVAL, full: false, keysRead: [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED, ONYXKEYS.ACCOUNT], action: approveMoneyRequest},
+        {who: 'approver', effect: 'approves', params: APPROVAL, full: false, keysRead: [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED, ONYXKEYS.NVP_INTRO_SELECTED], action: approveMoneyRequest},
         {who: 'payer', effect: 'pays', params: PAYMENT, full: true, keysRead: [ONYXKEYS.BANK_ACCOUNT_LIST, ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED], action: payMoneyRequest},
     ])('reads Onyx when the $who picks an option, but $effect only once the menu has hidden', async ({params, full, keysRead, action}) => {
         // Given the hold menu of an approval or a payment, which takes a moment to hide once an option is picked

@@ -433,6 +433,7 @@ function handleMoneyRequestStepDistanceNavigation({
                         participants,
                         currentUserLogin: currentUserLogin ?? '',
                         currentUserAccountID,
+                        currentUserPersonalDetails,
                         iouType,
                         existingTransaction: transaction,
                         transactionParams: {

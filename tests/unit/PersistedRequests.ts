@@ -440,6 +440,7 @@ describe('PersistedRequests requests finished in another tab', () => {
     };
 
     let finishedRequests: AnyRequest[] = [];
+    let queuedAgainFlags: boolean[] = [];
 
     beforeEach(async () => {
         await registerAsFollowerTab();
@@ -447,7 +448,11 @@ describe('PersistedRequests requests finished in another tab', () => {
         await waitForBatchedUpdates();
         PersistedRequests.resetPendingWritesForTest();
         finishedRequests = [];
-        PersistedRequests.onOngoingRequestFinishedByOtherTab((finishedRequest) => finishedRequests.push(finishedRequest));
+        queuedAgainFlags = [];
+        PersistedRequests.onOngoingRequestFinishedByOtherTab((finishedRequest, wasQueuedAgain) => {
+            finishedRequests.push(finishedRequest);
+            queuedAgainFlags.push(wasQueuedAgain);
+        });
     });
 
     it('reports a request the leader tab finished', async () => {
@@ -461,9 +466,10 @@ describe('PersistedRequests requests finished in another tab', () => {
 
         // Then this tab is told, because the leader applied the response only in its own memory
         expect(finishedRequests.map((r) => r.requestIndex)).toEqual([60]);
+        expect(queuedAgainFlags).toEqual([false]);
     });
 
-    it('does not report a request the leader put back in the queue', async () => {
+    it('reports a request the leader put back in the queue as queued again', async () => {
         // Given the leader tab is sending an OpenReport
         await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, openReportRequest);
         await waitForBatchedUpdates();
@@ -475,8 +481,9 @@ describe('PersistedRequests requests finished in another tab', () => {
         });
         await waitForBatchedUpdates();
 
-        // Then nothing is reported, because the request hasn't finished yet
-        expect(finishedRequests).toHaveLength(0);
+        // Then it is reported as queued again, because if its retries run out the leader drops it without clearing the ongoing request again
+        expect(finishedRequests.map((r) => r.requestIndex)).toEqual([60]);
+        expect(queuedAgainFlags).toEqual([true]);
     });
 
     it('does not report its own request when another tab takes over', async () => {

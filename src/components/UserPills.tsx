@@ -59,7 +59,7 @@ function UserPills({users, maxVisible = DEFAULT_MAX_VISIBLE, onShowAllPress, sho
                 const hasRealAccountID = user.accountID !== undefined && user.accountID !== CONST.DEFAULT_NUMBER_ID;
                 return (
                     <UserPill
-                        key={hasRealAccountID ? user.accountID : (user.email ?? user.displayName)}
+                        key={hasRealAccountID ? user.accountID : user.email || user.displayName}
                         avatar={user.avatar}
                         displayName={user.displayName}
                         accountID={user.accountID}
