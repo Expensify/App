@@ -43,7 +43,10 @@ function AmountFix({fix, data, draft, onDraftChange, onInputFocus}: ViolationFix
 
     // An expense report stores amounts with the opposite sign and allows negative ones, so a refund shows and stays negative.
     const isFromExpenseReport = isExpenseReport(data.expenseReport);
-    const amount = draft.amount ?? getAmount(data.transaction, isFromExpenseReport);
+    const savedAmount = getAmount(data.transaction, isFromExpenseReport);
+    const amount = draft.amount ?? savedAmount;
+    // A picked currency sends the amount along without changing it, so the violation stays until the amount itself changes or a reason is given.
+    const shouldShowViolation = amount === savedAmount && !draft.reason?.trim();
     const isOverLimit = fix.type === VIOLATION_FIX_TYPE.AMOUNT;
     // The receipt's amount stays in `amount`, while the user's edit is in `modifiedAmount`.
     const scannedAmount = fix.type === VIOLATION_FIX_TYPE.SCANNED_AMOUNT && data.transaction ? getAmount({amount: data.transaction.amount}, isFromExpenseReport) : undefined;
@@ -82,7 +85,7 @@ function AmountFix({fix, data, draft, onDraftChange, onInputFocus}: ViolationFix
                     value={convertToFrontendAmountAsString(amount, decimals)}
                     decimals={decimals}
                     allowNegative={isFromExpenseReport}
-                    errorText={draft.amount === undefined && !draft.reason?.trim() ? messages.join('\n') : undefined}
+                    errorText={shouldShowViolation ? messages.join('\n') : undefined}
                     errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
                     onInputChange={saveAmount}
                 >
