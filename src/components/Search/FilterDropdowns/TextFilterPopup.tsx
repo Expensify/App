@@ -1,8 +1,10 @@
 import {shouldTextFilterGrow} from '@components/Search/FilterComponents/AdvancedFilters/TextInputFilterContent';
 import NegatableFilter from '@components/Search/FilterComponents/NegatableFilter';
+import useFilterPopupFocusWithoutPan from '@components/Search/hooks/useFilterPopupFocusWithoutPan';
 import useTextFilterValidation from '@components/Search/hooks/useTextFilterValidation';
 import type {ReportFieldTextKey, SearchTextFilterKeys} from '@components/Search/types';
 import TextInput from '@components/TextInput';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -43,6 +45,9 @@ function TextFilterPopup({baseFilterKey, values, label, updateFilterForm, closeO
     // On native, a hardware Enter in the growing input reaches both its submit handler and the popup's Enter shortcut, so apply only once.
     const hasAppliedRef = useRef(false);
 
+    const inputRef = useRef<BaseTextInputRef>(null);
+    useFilterPopupFocusWithoutPan(inputRef);
+
     const applyChanges = () => {
         if (error || hasAppliedRef.current) {
             return;
@@ -65,6 +70,7 @@ function TextFilterPopup({baseFilterKey, values, label, updateFilterForm, closeO
                 onNegationChange={setIsNegated}
             >
                 <TextInput
+                    ref={inputRef}
                     placeholder={label}
                     value={value}
                     errorText={error}

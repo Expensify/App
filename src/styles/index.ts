@@ -2209,11 +2209,6 @@ const staticStyles = (theme: ThemeColors) =>
             borderRadius: variables.componentBorderRadiusXLarge,
         },
 
-        // The More menu card grows out of the More item, which ends the bar, and shrinks back into it.
-        moreMenuCardTransformOrigin: {
-            transformOrigin: 'bottom right',
-        },
-
         floatingButtonGlass: {
             borderRadius: variables.componentBorderRadiusCircle,
         },
@@ -5308,13 +5303,6 @@ const staticStyles = (theme: ThemeColors) =>
             margin: 'auto',
         },
 
-        splashScreenHider: {
-            backgroundColor: theme.splashBG,
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 20,
-        },
-
         headerEnvBadge: {
             height: 12,
             paddingLeft: 4,
@@ -7573,6 +7561,13 @@ const dynamicStyles = (theme: ThemeColors) =>
                 borderRadius: variables.componentBorderRadiusCard,
                 backgroundColor: theme.componentBG,
                 boxShadow: theme.shadow,
+            }) satisfies ViewStyle,
+
+        // The More menu card grows out of the More item and shrinks back into it. More ends a horizontal bar on the right and a
+        // vertical bar at the bottom, so the card grows from its bottom left corner only when the vertical bar is on the left.
+        moreMenuCardTransformOrigin: (isMoreItemOnLeft: boolean) =>
+            ({
+                transformOrigin: isMoreItemOnLeft ? 'bottom left' : 'bottom right',
             }) satisfies ViewStyle,
 
         // A row's corners sit inside the card's at the card's padding, so they share the card's curve.
