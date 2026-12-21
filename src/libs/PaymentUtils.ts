@@ -405,9 +405,9 @@ function getSkippedABAReportsMessages(skippedReportIDs: ExportDownload['skippedR
     if (missingDepositAccountReportIDs.length) {
         messages.push({message: translate('iou.submittersMissingABADepositAccount'), reportIDs: missingDepositAccountReportIDs});
     }
-    const nothingToPayReportIDs = getReportIDs(CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY);
-    if (nothingToPayReportIDs.length) {
-        messages.push({message: translate('iou.reportsWithNothingToPayViaABA'), reportIDs: nothingToPayReportIDs});
+    const noAmountToPayReportIDs = getReportIDs(CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY);
+    if (noAmountToPayReportIDs.length) {
+        messages.push({message: translate('iou.reportsWithNothingToPayViaABA'), reportIDs: noAmountToPayReportIDs});
     }
     // Fall back to a generic message if there are skipped reports where we don't have the reason in App yet
     const unknownReasonReportIDs = Object.keys(skippedReportIDs ?? {})
