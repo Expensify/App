@@ -2763,6 +2763,7 @@ const translations: TranslationDeepObject<typeof en> = {
         whatsAppHelpText: 'Du kannst auch eine Telefonnummer über WhatsApp verbinden, um Belege zu senden und Warnungen zu erhalten.',
         sendCodeViaWhatsApp: 'Code über WhatsApp senden',
         whatsAppDisclosure: 'Wir senden deinen Bestätigungscode und Warnungen statt per SMS über WhatsApp an diese Nummer. Du kannst jederzeit zurückwechseln.',
+        whatsAppOnlyDisclosure: 'Bestätigungscodes und Warnungen für dieses Land werden über WhatsApp gesendet.',
         switchToWhatsApp: 'Zu WhatsApp wechseln',
         switchToSMS: 'Zu SMS wechseln',
         goBackContactMethods: 'Zurück zu den Kontaktmethoden',

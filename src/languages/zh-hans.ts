@@ -2650,6 +2650,7 @@ const translations: TranslationDeepObject<typeof en> = {
         whatsAppHelpText: '你也可以通过 WhatsApp 关联手机号，用于发送收据和接收提醒。',
         sendCodeViaWhatsApp: '通过 WhatsApp 发送验证码',
         whatsAppDisclosure: '我们将通过 WhatsApp 而非短信向此号码发送验证码和提醒。你可以随时切换回来。',
+        whatsAppOnlyDisclosure: '此国家/地区的验证码和提醒将通过 WhatsApp 发送。',
         switchToWhatsApp: '切换至 WhatsApp',
         switchToSMS: '切换至短信',
         goBackContactMethods: '返回联系方式',

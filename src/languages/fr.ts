@@ -2764,6 +2764,7 @@ const translations: TranslationDeepObject<typeof en> = {
         whatsAppHelpText: 'Vous pouvez également connecter un numéro de téléphone via WhatsApp pour envoyer des reçus et recevoir des alertes.',
         sendCodeViaWhatsApp: 'Envoyer le code via WhatsApp',
         whatsAppDisclosure: 'Nous enverrons votre code de vérification et vos alertes à ce numéro sur WhatsApp plutôt que par SMS. Vous pouvez revenir en arrière à tout moment.',
+        whatsAppOnlyDisclosure: 'Les codes de vérification et les alertes pour ce pays sont envoyés via WhatsApp.',
         switchToWhatsApp: 'Passer à WhatsApp',
         switchToSMS: 'Passer aux SMS',
         goBackContactMethods: 'Revenir aux méthodes de contact',

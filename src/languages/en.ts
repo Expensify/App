@@ -2914,6 +2914,7 @@ const translations = {
         whatsAppHelpText: 'You can also connect a phone number via WhatsApp to send receipts and receive alerts.',
         sendCodeViaWhatsApp: 'Send code via WhatsApp',
         whatsAppDisclosure: "We'll send your verification code and alerts to this number on WhatsApp instead of SMS. You can switch back anytime.",
+        whatsAppOnlyDisclosure: 'Verification codes and alerts for this country are sent via WhatsApp.',
         switchToWhatsApp: 'Switch to WhatsApp',
         switchToSMS: 'Switch to SMS',
         goBackContactMethods: 'Go back to contact methods',

@@ -19,7 +19,7 @@ import {addErrorMessage, getLatestErrorField} from '@libs/ErrorUtils';
 import {getPhoneLogin, validateNumber} from '@libs/LoginUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
+import {addSMSDomainIfPhoneNumber, isSMSSupportedPhoneNumber} from '@libs/PhoneNumber';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
 
 import {addNewContactMethod, clearContactMethod, clearUnvalidatedNewContactMethodAction, setServerErrorsOnForm, updateIsVerifiedValidateActionCode} from '@userActions/User';
@@ -35,13 +35,15 @@ import {Str} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
+type WhatsAppDeliveryMode = 'none' | 'optional' | 'required';
+
 function DynamicNewContactMethodPage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
     const isAlertContactMethodEnabled = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS);
     const loginInputRef = useRef<AnimatedTextInputRef>(null);
-    const [isValidPhoneNumber, setIsValidPhoneNumber] = useState(false);
+    const [whatsAppDeliveryMode, setWhatsAppDeliveryMode] = useState<WhatsAppDeliveryMode>('none');
     const [sendViaWhatsApp, setSendViaWhatsApp] = useState(false);
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
@@ -79,9 +81,15 @@ function DynamicNewContactMethodPage() {
     }, [loginList]);
 
     const updateWhatsAppAvailability = (value: unknown) => {
-        const isPhone = typeof value === 'string' && !!validateNumber(getPhoneLogin(value, countryCode));
-        setIsValidPhoneNumber(isPhone);
-        if (!isPhone) {
+        const validatedPhone = typeof value === 'string' ? validateNumber(getPhoneLogin(value, countryCode)) : '';
+        if (!validatedPhone) {
+            setWhatsAppDeliveryMode('none');
+            setSendViaWhatsApp(false);
+            return;
+        }
+        const isSMSSupported = isSMSSupportedPhoneNumber(validatedPhone);
+        setWhatsAppDeliveryMode(isSMSSupported ? 'optional' : 'required');
+        if (!isSMSSupported) {
             setSendViaWhatsApp(false);
         }
     };
@@ -90,7 +98,8 @@ function DynamicNewContactMethodPage() {
         const phoneLogin = getPhoneLogin(values.phoneOrEmail, countryCode);
         const validateIfNumber = validateNumber(phoneLogin);
         const submitDetail = (validateIfNumber || values.phoneOrEmail).trim().toLowerCase();
-        const shouldSendViaWhatsApp = isAlertContactMethodEnabled && !!validateIfNumber && sendViaWhatsApp;
+        const isWhatsAppOnlyPhone = !!validateIfNumber && !isSMSSupportedPhoneNumber(validateIfNumber);
+        const shouldSendViaWhatsApp = isAlertContactMethodEnabled && !!validateIfNumber && (isWhatsAppOnlyPhone || sendViaWhatsApp);
         addNewContactMethod(submitDetail, pendingContactAction?.validateActionCode ?? '', shouldSendViaWhatsApp);
     };
 
@@ -173,7 +182,7 @@ function DynamicNewContactMethodPage() {
                             enterKeyHint="done"
                             onValueChange={updateWhatsAppAvailability}
                         />
-                        {isAlertContactMethodEnabled && isValidPhoneNumber && (
+                        {isAlertContactMethodEnabled && whatsAppDeliveryMode === 'optional' && (
                             <View style={styles.mt4}>
                                 <CheckboxWithLabel
                                     accessibilityLabel={translate('contacts.sendCodeViaWhatsApp')}
@@ -183,6 +192,9 @@ function DynamicNewContactMethodPage() {
                                 />
                                 <Text style={[styles.textLabelSupporting, styles.mt2]}>{translate('contacts.whatsAppDisclosure')}</Text>
                             </View>
+                        )}
+                        {isAlertContactMethodEnabled && whatsAppDeliveryMode === 'required' && (
+                            <Text style={[styles.textLabelSupporting, styles.mt4]}>{translate('contacts.whatsAppOnlyDisclosure')}</Text>
                         )}
                     </View>
                 </FormProvider>

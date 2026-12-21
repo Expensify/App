@@ -2735,6 +2735,7 @@ const translations: TranslationDeepObject<typeof en> = {
         whatsAppHelpText: 'También puedes conectar un número de teléfono a través de WhatsApp para enviar recibos y recibir alertas.',
         sendCodeViaWhatsApp: 'Enviar código por WhatsApp',
         whatsAppDisclosure: 'Enviaremos tu código de verificación y alertas a este número por WhatsApp en lugar de SMS. Puedes volver a cambiar en cualquier momento.',
+        whatsAppOnlyDisclosure: 'Los códigos de verificación y las alertas para este país se envían por WhatsApp.',
         switchToWhatsApp: 'Cambiar a WhatsApp',
         switchToSMS: 'Cambiar a SMS',
         goBackContactMethods: 'Volver a métodos de contacto',

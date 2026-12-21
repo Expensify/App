@@ -274,14 +274,16 @@ describe('DynamicContactMethodsPage', () => {
         expect(screen.getByText(new RegExp(whatsAppHelpText))).toBeOnTheScreen();
     });
 
-    it('shows the WhatsApp badge on verified WhatsApp phones and toggles Switch to WhatsApp / Switch to SMS from the menu', async () => {
-        // Given a beta user with a default email, a verified WhatsApp phone, a verified SMS phone, and an unvalidated WhatsApp phone
+    it('shows the WhatsApp badge on verified WhatsApp/non-US phones and only offers Switch to WhatsApp / Switch to SMS on US phones', async () => {
+        // Given a beta user with a default email, a verified US WhatsApp phone, a verified US SMS phone, a verified non-US phone, and an unvalidated phone
         const defaultEmail = 'default@example.com';
-        const whatsAppE164 = '+16475551234';
-        const smsE164 = '+14155550199';
-        const unvalidatedE164 = '+12125550142';
-        const whatsAppPhone = `${whatsAppE164}${CONST.SMS.DOMAIN}`;
-        const smsPhone = `${smsE164}${CONST.SMS.DOMAIN}`;
+        const usWhatsAppE164 = '+12125550142';
+        const usSmsE164 = '+14155550199';
+        const nonUsE164 = '+16475551234';
+        const unvalidatedE164 = '+16505550100';
+        const usWhatsAppPhone = `${usWhatsAppE164}${CONST.SMS.DOMAIN}`;
+        const usSmsPhone = `${usSmsE164}${CONST.SMS.DOMAIN}`;
+        const nonUsPhone = `${nonUsE164}${CONST.SMS.DOMAIN}`;
         const unvalidatedPhone = `${unvalidatedE164}${CONST.SMS.DOMAIN}`;
         const toggleSpy = jest.spyOn(UserActions, 'setContactMethodWhatsAppPreference').mockImplementation(jest.fn());
 
@@ -289,11 +291,12 @@ describe('DynamicContactMethodsPage', () => {
         await Onyx.merge(ONYXKEYS.SESSION, {email: defaultEmail});
         await Onyx.merge(ONYXKEYS.LOGINS, {
             [`1_${defaultEmail}`]: {partnerID: 1, partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
-            [`1_${whatsAppPhone}`]: {partnerID: 1, partnerUserID: whatsAppPhone, validatedDate: '2024-01-02'},
-            [`1_${smsPhone}`]: {partnerID: 1, partnerUserID: smsPhone, validatedDate: '2024-01-03'},
+            [`1_${usWhatsAppPhone}`]: {partnerID: 1, partnerUserID: usWhatsAppPhone, validatedDate: '2024-01-02'},
+            [`1_${usSmsPhone}`]: {partnerID: 1, partnerUserID: usSmsPhone, validatedDate: '2024-01-03'},
+            [`1_${nonUsPhone}`]: {partnerID: 1, partnerUserID: nonUsPhone, validatedDate: '2024-01-04'},
             [`1_${unvalidatedPhone}`]: {partnerID: 1, partnerUserID: unvalidatedPhone, validatedDate: ''},
         });
-        await Onyx.merge(ONYXKEYS.NVP_WHATSAPP_PHONES, {[whatsAppE164]: true, [unvalidatedE164]: true});
+        await Onyx.merge(ONYXKEYS.NVP_WHATSAPP_PHONES, {[usWhatsAppE164]: true, [unvalidatedE164]: true});
         await waitForBatchedUpdates();
 
         try {
@@ -301,13 +304,22 @@ describe('DynamicContactMethodsPage', () => {
             renderPage();
             await waitForBatchedUpdatesWithAct();
 
-            // Then only the WhatsApp-enabled verified phone displays the WhatsApp badge
-            expect(screen.getAllByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp'))).toHaveLength(1);
+            // Then both the verified US WhatsApp phone and the verified non-US phone display the WhatsApp badge, while US SMS and unvalidated rows do not
+            expect(screen.getAllByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp'))).toHaveLength(2);
 
-            // When opening each verified phone row's menu and pressing its channel switch item
+            // When opening the verified non-US phone row's menu first
             const moreButtons = screen.getAllByLabelText(translate(CONST.LOCALES.EN, 'common.more'));
-            expect(moreButtons).toHaveLength(2);
+            expect(moreButtons).toHaveLength(3);
 
+            fireEvent.press(moreButtons[2], {nativeEvent: {}});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the menu opens without Switch to SMS or Switch to WhatsApp
+            expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.useForAlerts'))).toBeOnTheScreen();
+            expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.switchToSMS'))).toBeNull();
+            expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.switchToWhatsApp'))).toBeNull();
+
+            // When opening each verified US phone row's menu and pressing its channel switch item
             fireEvent.press(moreButtons[0], {nativeEvent: {}});
             await waitForBatchedUpdatesWithAct();
             fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.switchToSMS')), {nativeEvent: {}});
@@ -318,9 +330,10 @@ describe('DynamicContactMethodsPage', () => {
             fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.switchToWhatsApp')), {nativeEvent: {}});
             await waitForBatchedUpdatesWithAct();
 
-            // Then each menu action invokes setContactMethodWhatsAppPreference with the expected target state
-            expect(toggleSpy).toHaveBeenNthCalledWith(1, whatsAppPhone, false);
-            expect(toggleSpy).toHaveBeenNthCalledWith(2, smsPhone, true);
+            // Then the US menu actions invoke setContactMethodWhatsAppPreference with the expected target state
+            expect(toggleSpy).toHaveBeenCalledTimes(2);
+            expect(toggleSpy).toHaveBeenNthCalledWith(1, usWhatsAppPhone, false);
+            expect(toggleSpy).toHaveBeenNthCalledWith(2, usSmsPhone, true);
         } finally {
             toggleSpy.mockRestore();
         }

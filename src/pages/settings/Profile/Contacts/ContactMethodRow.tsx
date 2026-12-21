@@ -24,6 +24,7 @@ import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
+import {isSMSSupportedPhoneNumber} from '@libs/PhoneNumber';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
 import type {ContactMethodListOption} from '@libs/UserUtils';
 
@@ -118,10 +119,12 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
 
     const {partnerUserID, menuItemTitle, description, indicator, pendingAction, isDefault, isAlert, isValidated} = contactMethod;
     const isPhone = Str.isSMSLogin(partnerUserID);
+    const isSMSSupportedPhone = isPhone && isSMSSupportedPhoneNumber(partnerUserID);
     const e164Phone = isPhone ? Str.removeSMSDomain(partnerUserID) : '';
-    const [isWhatsApp = false] = useOnyx(ONYXKEYS.NVP_WHATSAPP_PHONES, {
+    const [isWhatsAppEnabled = false] = useOnyx(ONYXKEYS.NVP_WHATSAPP_PHONES, {
         selector: (whatsAppPhones) => (isPhone ? !!whatsAppPhones?.[e164Phone] : false),
     });
+    const isWhatsApp = isPhone && (!isSMSSupportedPhone || isWhatsAppEnabled);
 
     const openDetails = () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHOD_DETAILS.getRoute(partnerUserID)));
 
@@ -223,7 +226,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
             onSelected: setAsAlertContactMethod,
         });
     }
-    if (isPhone) {
+    if (isSMSSupportedPhone) {
         menuItems.push({
             icon: isWhatsApp ? icons.Phone : icons.ChatBubble,
             text: translate(isWhatsApp ? 'contacts.switchToSMS' : 'contacts.switchToWhatsApp'),
