@@ -61,5 +61,4 @@ function useAllReportNames(enabled = true): ReportNamesDerivedValue | undefined 
     return useOnyxState((state) => (enabled ? getReportNames(state) : undefined), {selectorEquality: (a, b) => a === b, shouldUseLiveData: true});
 }
 
-export default useReportNames;
 export {useAllReportNames, useReportName, useReportNameEntries, useReportNames};
