@@ -84,20 +84,24 @@ describe('useReportPreviewCarousel', () => {
     });
 
     it('shows expenses with an RBR first, then the rest from oldest to newest', () => {
-        // Given a report whose newest expense is on hold, which shows an RBR, and whose other expenses have every required field
-        const transactions = TRANSACTIONS.map((transaction) => ({
-            ...transaction,
-            amount: 1000,
-            merchant: 'Coffee shop',
-            comment: transaction.transactionID === NEW_TRANSACTION_ID ? {hold: 'true'} : {},
-        }));
+        // Given a report, listed newest first, whose newest expense is on hold and whose second oldest has a violation, which both show an RBR
+        const base = {reportID: 'report', amount: 1000, merchant: 'Coffee shop'};
+        const transactions = [
+            createMock<Transaction>({...base, transactionID: 'held', created: '2026-09-04', comment: {hold: 'true'}}),
+            createMock<Transaction>({...base, transactionID: 'clean3', created: '2026-09-03', comment: {}}),
+            createMock<Transaction>({...base, transactionID: 'violation', created: '2026-09-02', comment: {}}),
+            createMock<Transaction>({...base, transactionID: 'clean1', created: '2026-09-01', comment: {}}),
+        ];
+        const transactionViolations = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}violation`]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true}],
+        };
 
         // When the carousel orders the report's expenses
         const {result} = renderHook(
             () =>
                 useReportPreviewCarousel({
                     transactions,
-                    transactionViolations: undefined,
+                    transactionViolations,
                     iouReport: undefined,
                     policy: undefined,
                     shouldShowAccessPlaceHolder: false,
@@ -108,8 +112,8 @@ describe('useReportPreviewCarousel', () => {
             {wrapper: ({children}: {children: ReactNode}) => <Chat isInitiallyVisible>{children}</Chat>},
         );
 
-        // Then the held expense comes first, so the user sees what needs fixing before the others
-        expect(result.current.carouselTransactions.map(({transactionID}) => transactionID)).toEqual([NEW_TRANSACTION_ID, '1', '2']);
+        // Then the expenses with an RBR come first, so the user sees what needs fixing before the others, and each group goes from oldest to newest
+        expect(result.current.carouselTransactions.map(({transactionID}) => transactionID)).toEqual(['violation', 'held', 'clean1', 'clean3']);
     });
 
     it('scrolls to a new expense once the scroll delay passes when the chat can be seen', () => {
