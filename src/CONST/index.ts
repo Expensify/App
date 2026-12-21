@@ -871,6 +871,7 @@ const CONST = {
         // and the translated AM/PM marker only made a wrong convention read as deliberate. Greek keeps its
         // 12-hour clock and its own `μ.μ.` marker. `p` is a date-fns extension, and still needs `{locale}`.
         LOCAL_TIME_FORMAT: 'p',
+        LOCAL_DATE_TIME_FORMAT: 'PPp',
         YEAR_MONTH_FORMAT: 'yyyyMM',
         // `LLLL` is the standalone month, not `MMMM`. Greek and Polish inflect the month name when it accompanies
         // a day, so `stycznia` means "of January". A month shown on its own, like a picker list or a statement
@@ -1939,11 +1940,6 @@ const CONST = {
             shortcutKey: 'Backspace',
             modifiers: [],
         },
-        DELETE: {
-            descriptionKey: null,
-            shortcutKey: 'Delete',
-            modifiers: [],
-        },
         SPACE: {
             descriptionKey: null,
             shortcutKey: 'Space',
@@ -3003,6 +2999,7 @@ const CONST = {
         EXPENSE: 'expense',
         TRACK_DISTANCE: 'track-distance',
         CREATE_REPORT: 'create-report',
+        CREATE_BILL: 'create-bill',
         NEW_CHAT: 'new-chat',
         INVOICE: 'invoice',
         TRAVEL: 'travel',
@@ -8212,6 +8209,7 @@ const CONST = {
     COPYABLE_TEXT_ELEMENT: 'copyable-text',
     COPYABLE_ROW_ELEMENT: 'copyable-row',
     COPYABLE_ROW_CONTINUATION_ELEMENT: 'copyable-row-continuation',
+    SELECTION_SCRAPER_LIST_ITEM_ELEMENT: 'selection-scraper-list-item',
     MODERATION: {
         MODERATOR_DECISION_PENDING: 'pending',
         MODERATOR_DECISION_PENDING_HIDE: 'pendingHide',

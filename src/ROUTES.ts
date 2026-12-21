@@ -2602,6 +2602,7 @@ const ROUTES = {
     // This route renders the list of reports.
     INBOX: 'inbox',
     HOME: 'home',
+    CREATE_BILL: 'create-bill',
 
     WORKSPACES_LIST: {
         route: 'workspaces',
