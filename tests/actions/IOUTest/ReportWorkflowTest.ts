@@ -5068,6 +5068,7 @@ describe('actions/IOU/ReportWorkflow', () => {
         const teamPolicy: Policy = {
             ...createRandomPolicy(Number(teamPolicyID), CONST.POLICY.TYPE.TEAM),
             id: teamPolicyID,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
         };
 
         const createSubmittedExpenseReport = (policyID = submitPolicyID): Report => ({
