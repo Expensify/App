@@ -288,6 +288,7 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /**
          * Accounts that have approved the report in the current approval round.
+         * Only sends on SUBMITTED expense reports.
          */
         approvedAccountIDs?: number[];
 
