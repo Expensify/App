@@ -1,5 +1,8 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
+import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
+import {getAuthToken} from '@libs/Network/NetworkStore';
+
 import CONST from '@src/CONST';
 
 import type {PhotoIdentifier} from '@react-native-camera-roll/camera-roll';
@@ -56,6 +59,7 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
+        headers: getAPIAuthorizationHeader(url, getAuthToken()),
     };
 
     return fetch(url, fetchOptions)
@@ -116,7 +120,7 @@ function downloadVideo(fileUrl: string, fileName: string): Promise<PhotoIdentifi
         // Because CameraRoll doesn't allow direct downloads of video with remote URIs, we first download to the cache, then copy to photo lib and unlink the temporary file.
         downloadFile(fileUrl, fileName, RNFetchBlob.fs.dirs.CacheDir)
             .then((attachment) => {
-                tempPathUri = attachment.data as string | null;
+                tempPathUri = attachment.path();
                 if (!tempPathUri) {
                     throw new Error('Error downloading video');
                 }

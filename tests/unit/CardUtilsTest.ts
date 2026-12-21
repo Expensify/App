@@ -80,6 +80,7 @@ import {
     shouldShowExpensifyCardFixedLimitType,
     isBrokenConnectionPastDismissThreshold,
     isCardAlreadyAssigned,
+    isCompanyCardFeedLinkedToPolicy,
     isCardConnectionBroken,
     isCardFrozen,
     isLastScrapePastDismissThreshold,
@@ -101,6 +102,7 @@ import {
     lastFourNumbersFromCardName,
     maskCardNumber,
     shouldShowPhoneNumberStep,
+    getIssueNewCardDataFromCard,
     getIssueNewCardShippingStepCount,
     getIssueNewCardStartStepIndex,
     shouldShowShippingAddressStep,
@@ -112,6 +114,7 @@ import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
+import type {SpendRuleForm} from '@src/types/form';
 import type {
     BankAccountList,
     Card,
@@ -1514,6 +1517,63 @@ describe('CardUtils', () => {
         });
     });
 
+    describe('isCompanyCardFeedLinkedToPolicy', () => {
+        const policyID = 'AC219997F3A68E22';
+
+        it('Should be true when the policy is one of the linked policies', () => {
+            // Given a feed linked to another policy and to this one
+            const feedData = {linkedPolicyIDs: ['963D181914ADD963', policyID]};
+
+            // When checking whether the feed is linked to this policy
+            const isLinked = isCompanyCardFeedLinkedToPolicy(feedData, policyID);
+
+            // Then it is, so the server will let this policy assign cards from it
+            expect(isLinked).toBe(true);
+        });
+
+        it('Should be true when a linked policy differs only in case', () => {
+            // Given a feed whose linked policy ID was saved in lower case, which the server still matches
+            const feedData = {linkedPolicyIDs: [policyID.toLowerCase()]};
+
+            // When checking whether the feed is linked to this policy
+            const isLinked = isCompanyCardFeedLinkedToPolicy(feedData, policyID);
+
+            // Then it is, matching the server's case-insensitive check
+            expect(isLinked).toBe(true);
+        });
+
+        it('Should be true when the policy is only the preferred policy', () => {
+            // Given a feed with no linked policies whose preferred policy is this one, which the server also accepts
+            const feedData = {preferredPolicy: policyID};
+
+            // When checking whether the feed is linked to this policy
+            const isLinked = isCompanyCardFeedLinkedToPolicy(feedData, policyID);
+
+            // Then it is
+            expect(isLinked).toBe(true);
+        });
+
+        it('Should be false when the feed names neither a linked nor a preferred policy for it', () => {
+            // Given a feed with an empty preferred policy and no linked policies, like a commercial feed added to a domain
+            const feedData = {preferredPolicy: '', linkedPolicyIDs: ['']};
+
+            // When checking whether the feed is linked to this policy
+            const isLinked = isCompanyCardFeedLinkedToPolicy(feedData, policyID);
+
+            // Then it isn't, so the server would refuse to assign cards from it to this policy
+            expect(isLinked).toBe(false);
+        });
+
+        it('Should be false when there is no feed data', () => {
+            // Given no feed data, such as before the feeds load
+            // When checking whether the feed is linked to this policy
+            const isLinked = isCompanyCardFeedLinkedToPolicy(undefined, policyID);
+
+            // Then it isn't
+            expect(isLinked).toBe(false);
+        });
+    });
+
     describe('getCustomOrFormattedFeedName', () => {
         beforeAll(() => {
             IntlStore.load(CONST.LOCALES.EN);
@@ -1540,12 +1600,7 @@ describe('CardUtils', () => {
 
         it('Should return feed key name for unknown feed', () => {
             const companyCardNickname = '';
-            const feedName = getCustomOrFormattedFeedName(
-                translateLocal,
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- This test deliberately exercises the runtime fallback for an unrecognized feed key.
-                unknownFeed as Parameters<typeof getCustomOrFormattedFeedName>[1],
-                companyCardNickname,
-            );
+            const feedName = getCustomOrFormattedFeedName(translateLocal, unknownFeed, companyCardNickname);
             expect(feedName).toBe(unknownFeed);
         });
 
@@ -1674,8 +1729,7 @@ describe('CardUtils', () => {
         it.each(specialCommercialFeedCases)('Should distinguish special commercial feed %s as %s', (feed, expectedFeedName) => {
             // Given a backend feed key that may share a prefix with another commercial feed
             // When its default title is derived using the most specific prefix
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Exercise backend variants and unknown suffixes outside the frontend feed union.
-            const feedName = getDefaultCommercialFeedDisplayName(feed as Parameters<typeof getDefaultCommercialFeedDisplayName>[0]);
+            const feedName = getDefaultCommercialFeedDisplayName(feed);
             // Then the provider, variant, and slot remain distinguishable
             expect(feedName).toBe(expectedFeedName);
         });
@@ -1888,15 +1942,13 @@ describe('CardUtils', () => {
 
         it('Should return a valid name if a CSV imported feed variation was provided', () => {
             const feed = `cards_10101_${CONST.COMPANY_CARD.FEED_BANK_NAME.CSV}666`;
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Imported CSV feed keys include runtime prefixes that the production parameter type does not model.
-            const feedName = getBankName(feed as Parameters<typeof getBankName>[0]);
+            const feedName = getBankName(feed);
             expect(feedName).toBe('CSV');
         });
 
         it('Should return empty string if invalid feed was provided', () => {
             const feed = 'vvcf';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- This malformed value intentionally exercises the function's runtime fallback.
-            const feedName = getBankName(feed as Parameters<typeof getBankName>[0]);
+            const feedName = getBankName(feed);
             expect(feedName).toBe('');
         });
 
@@ -1915,8 +1967,7 @@ describe('CardUtils', () => {
 
         it('Should match longest prefix first (e.g. AMEX_1205 before AMEX)', () => {
             const feedWithAmex1205Prefix = `${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX_1205}something`;
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Runtime feed suffixes are accepted but are not modeled by the production parameter type.
-            const feedName = getBankName(feedWithAmex1205Prefix as Parameters<typeof getBankName>[0]);
+            const feedName = getBankName(feedWithAmex1205Prefix);
             expect(feedName).toBe('American Express');
         });
 
@@ -3025,7 +3076,7 @@ describe('CardUtils', () => {
             expect(description).toBe(CONST.EXPENSIFY_CARD.BANK);
         });
 
-        it('should return Travel invoicing for travel invoicing cards', () => {
+        it('should return Consolidated Travel Billing for travel billing cards', () => {
             const card: Card = {
                 accountID: 18439984,
                 bank: CONST.EXPENSIFY_CARD.BANK,
@@ -3064,7 +3115,7 @@ describe('CardUtils', () => {
     });
 
     describe('getCardDescriptionForSearchTable', () => {
-        it('should return Travel invoicing for travel invoicing cards when translate is provided', () => {
+        it('should return Consolidated Travel Billing for travel billing cards when translate is provided', () => {
             const card: Card = {
                 accountID: 18439984,
                 bank: CONST.EXPENSIFY_CARD.BANK,
@@ -3860,7 +3911,7 @@ describe('CardUtils', () => {
     describe('getCompanyCardDescription', () => {
         const mockTranslate: LocalizedTranslate = (key, ...parameters) => {
             if (key === 'cardTransactions.travelBilling' && parameters.length === 0) {
-                return 'Travel invoicing';
+                return 'Consolidated Travel Billing';
             }
             return key;
         };
@@ -3901,7 +3952,7 @@ describe('CardUtils', () => {
             expect(description).toBe('Test');
         });
 
-        it('should return "Travel invoicing" for a travel card', () => {
+        it('should return "Consolidated Travel Billing" for a travel card', () => {
             const travelCardList = createMock<CardList>({
                 '99999': {
                     cardID: 99999,
@@ -3912,12 +3963,12 @@ describe('CardUtils', () => {
                 },
             });
             const description = getCompanyCardDescription(mockTranslate, 'Expensify Card - 6909', 99999, travelCardList);
-            expect(description).toBe('Travel invoicing');
+            expect(description).toBe('Consolidated Travel Billing');
         });
 
-        it("should return 'Travel invoicing' for another member's travel card that isn't in the viewer's card list", () => {
+        it("should return 'Consolidated Travel Billing' for another member's travel card that isn't in the viewer's card list", () => {
             const description = getCompanyCardDescription(mockTranslate, 'Expensify Card - 6909', 99999, undefined, CONST.TRAVEL.PROGRAM_TRAVEL_US);
-            expect(description).toBe('Travel invoicing');
+            expect(description).toBe('Consolidated Travel Billing');
         });
     });
 
@@ -5056,6 +5107,90 @@ describe('shouldShowShippingAddressStep', () => {
         // Then neither gets the shipping address step
         expect(shouldShowShippingAddressStep(virtualCard)).toBe(false);
         expect(shouldShowShippingAddressStep(ukEuCard)).toBe(false);
+    });
+});
+
+describe('getIssueNewCardDataFromCard', () => {
+    const physicalCard: Card = {
+        cardID: 1234,
+        state: CONST.EXPENSIFY_CARD.STATE.OPEN,
+        bank: CONST.EXPENSIFY_CARD.BANK,
+        availableSpend: 160000,
+        domainName: 'expensify-policy1234.exfy',
+        lastFourPAN: '4321',
+        lastUpdated: '',
+        fraud: 'none',
+        nameValuePairs: {
+            cardTitle: "Alice's card",
+            limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART,
+            unapprovedExpenseLimit: 200000,
+            isVirtual: false,
+        },
+    };
+
+    it('copies the limit, limit type and name, and keeps a physical card physical', () => {
+        // Given a physical card without a spend rule
+        // When the admin replaces it
+        const data = getIssueNewCardDataFromCard(physicalCard, 'alice@example.com', CONST.CURRENCY.USD, undefined, undefined);
+
+        // Then the new card gets the same details for the same cardholder, with no spend rule
+        expect(data).toMatchObject({
+            assigneeEmail: 'alice@example.com',
+            currency: CONST.CURRENCY.USD,
+            cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL,
+            limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART,
+            limit: 200000,
+            cardTitle: "Alice's card",
+            spendRuleEnabled: false,
+        });
+        expect(data.validFrom).toBeUndefined();
+        expect(data.spendRuleID).toBeUndefined();
+    });
+
+    it('copies the expiration dates of a virtual card and the spend rule it uses', () => {
+        // Given a virtual card valid for December and January in Los Angeles, saved in UTC, with a spend rule
+        const virtualCard: Card = {
+            ...physicalCard,
+            nameValuePairs: {...physicalCard.nameValuePairs, isVirtual: true, validFrom: '2026-12-01 08:00:00', validThru: '2027-02-01 07:59:59'},
+        };
+
+        const spendRule: SpendRuleForm = {
+            cardIDs: ['1234'],
+            restrictionAction: CONST.SPEND_RULES.ACTION.BLOCK,
+            merchantNames: [],
+            merchantMatchTypes: [],
+            categories: [],
+            currencies: [],
+            maxAmount: '100',
+        };
+
+        // When the admin replaces it
+        const data = getIssueNewCardDataFromCard(virtualCard, 'alice@example.com', CONST.CURRENCY.USD, spendRule, 'America/Los_Angeles');
+
+        // Then the new card is virtual, gets the same calendar dates the issue card flow expects, and gets the rule as a new one because the old rule has no active card left
+        expect(data).toMatchObject({
+            cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL,
+            validFrom: '2026-12-01',
+            validThru: '2027-01-31',
+            spendRuleEnabled: true,
+            spendRuleOption: CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.CREATE_NEW,
+            spendRuleValue: {restrictionAction: CONST.SPEND_RULES.ACTION.BLOCK, maxAmount: '100'},
+        });
+        expect(data.spendRuleValue).not.toHaveProperty('cardIDs');
+    });
+
+    it('copies the expiration dates in UTC when the cardholder has no timezone', () => {
+        // Given a virtual card issued to a cardholder with no timezone, so the issue card flow saved its dates in UTC
+        const virtualCard: Card = {
+            ...physicalCard,
+            nameValuePairs: {...physicalCard.nameValuePairs, isVirtual: true, validFrom: '2026-12-01 00:00:00', validThru: '2027-01-31 23:59:59'},
+        };
+
+        // When the admin replaces it
+        const data = getIssueNewCardDataFromCard(virtualCard, 'alice@example.com', CONST.CURRENCY.USD, undefined, undefined);
+
+        // Then the new card keeps the same dates, so it isn't issued without them
+        expect(data).toMatchObject({validFrom: '2026-12-01', validThru: '2027-01-31'});
     });
 });
 

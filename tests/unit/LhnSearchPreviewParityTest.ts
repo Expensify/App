@@ -23,7 +23,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
-import getOnyxValue from '../utils/getOnyxValue';
+import readReportAttributes from '../utils/readReportAttributes';
 import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, localeCompare, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -325,7 +325,7 @@ async function computeBothSurfaces({
     }
 
     const sortedData = renderHook(() => useSortedReportActionsData()).result.current;
-    const reportAttributesValue = await getOnyxValue(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES);
+    const reportAttributesValue = await readReportAttributes();
     const reportAttributesDerived = reportAttributesValue?.reports;
 
     const canWrite = canUserPerformWriteAction(report, isReportArchived);

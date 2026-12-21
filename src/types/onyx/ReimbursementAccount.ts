@@ -378,7 +378,6 @@ type ReimbursementAccount = OnyxCommon.OnyxValueWithOfflineFeedback<{
 
 export default ReimbursementAccount;
 export type {
-    Corpay,
     WiseBusinessOnboarding,
     WiseSourceOfWealthEntry,
     BankAccountStep,
