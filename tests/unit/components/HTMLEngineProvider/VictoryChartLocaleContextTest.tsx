@@ -54,7 +54,7 @@ jest.mock('react-native-skia', () => ({
 
 jest.mock('@native-html/render', () => ({useAmbientTRenderEngine: () => ({})}));
 jest.mock('@hooks/useCurrentTimezone', () => () => 'America/Los_Angeles');
-jest.mock('@components/Charts/context/ChartFontsContext', () => ({useChartTypefaces: () => ({})}));
+jest.mock('@components/Charts/context/ChartFontsContext', () => ({useChartTypefaces: () => ({}), useChartFallbackTypefaces: () => undefined}));
 jest.mock('@components/Charts/utils/getChartSkiaTypeface', () => () => null);
 jest.mock('@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/context/VictoryChartContext', () => {
     const {createContext} = jest.requireActual<typeof React>('react');

@@ -67,6 +67,20 @@ describe('victory-chart-renderer CLI', () => {
         }
     });
 
+    test.each(['2026年6月5日 11:47 時点', '截至 2026年6月5日 上午 11:47', '截至 2026年6月5日 下午 11:47'])('renders mixed-script timestamp through real web Skia: %s', (timestamp) => {
+        // Given a chart with a localized timestamp requiring both brand and supplemental fonts
+        const chartXML = readFileSync(join(fixturesDir, 'monthly-spend.xml'), 'utf8').replace('As of: May 6, 12:49 PM PT', timestamp);
+        const actualPath = join(isolatedRunDir, `${timestamp}.png`);
+
+        // When the compiled renderer draws the label using the real web Skia implementation
+        const result = runBinary(chartXML, actualPath);
+
+        // Then glyph fallback renders successfully without unsupported font-manager lookups
+        expect(result.stderr).toBe('');
+        expect(result.status).toBe(0);
+        expect(existsSync(actualPath)).toBe(true);
+    });
+
     describe('validation errors', () => {
         test('rejects missing dimensions overlay', () => {
             const xmlPath = join(fixturesDir, 'missing-dimensions-overlay.xml');
