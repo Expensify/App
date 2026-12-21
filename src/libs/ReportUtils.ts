@@ -15988,6 +15988,8 @@ function getChatListItemReportName(
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     personalDetailsList: OnyxEntry<PersonalDetailsList>,
     derivedReportName: string | undefined,
+    /** The live Onyx copy of `report` (not the Search snapshot), whose stored name is used when there is no derived name */
+    liveReport: OnyxEntry<Report>,
 ): string {
     const {translate, formatPhoneNumber} = Localize;
     const reportForHeader = getReportForHeader(report, parentReport);
@@ -16007,7 +16009,7 @@ function getChatListItemReportName(
     }
 
     if (report?.reportID) {
-        return getReportName(getReport(report.reportID, deprecatedAllReports), derivedReportName);
+        return getReportName(liveReport, derivedReportName);
     }
 
     return getReportName(report, derivedReportName);

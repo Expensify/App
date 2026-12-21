@@ -32839,18 +32839,17 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                conciergeReport,
             );
             expect(result).toBe(CONST.CONCIERGE_DISPLAY_NAME);
         });
 
-        it('should not return CONCIERGE_DISPLAY_NAME when conciergeReportID does not match report ID', async () => {
+        it('should not return CONCIERGE_DISPLAY_NAME when conciergeReportID does not match report ID', () => {
             const regularReport: Report = {
                 reportID: 'regular-report-456',
                 type: CONST.REPORT.TYPE.CHAT,
                 reportName: 'Regular Chat',
             };
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${regularReport.reportID}`, regularReport);
-            await waitForBatchedUpdates();
 
             const action = {...createRandomReportAction(2)};
             const result = getChatListItemReportName(
@@ -32863,6 +32862,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                regularReport,
             );
             expect(result).not.toBe(CONST.CONCIERGE_DISPLAY_NAME);
         });
@@ -32883,6 +32883,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                conciergeReport,
             );
             expect(result).toBe('Custom Action Name');
         });
@@ -32903,6 +32904,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                conciergeReport,
             );
             expect(result).toBe(CONST.CONCIERGE_DISPLAY_NAME);
         });
@@ -32934,6 +32936,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                invoiceReport,
             );
 
             expect(result).toBe('PayerOwesMarker');
@@ -32964,6 +32967,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                invoiceReport,
             );
 
             expect(result).toBe('Invoice #42');
@@ -32995,6 +32999,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                invoiceReport,
             );
 
             // When Search names the invoice
@@ -33002,13 +33007,11 @@ describe('ReportUtils', () => {
             expect(name).toBe('Office chairs for March');
         });
 
-        it('should pass derivedReportName to getReportName when falling through to default path', async () => {
+        it('should pass derivedReportName to getReportName when falling through to default path', () => {
             const chatReport: Report = {
                 reportID: 'chat-report-999',
                 type: CONST.REPORT.TYPE.CHAT,
             };
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport);
-            await waitForBatchedUpdates();
 
             const action = {...createRandomReportAction(7)};
             const derivedName = 'Derived Report Name';
@@ -33023,6 +33026,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 derivedName,
+                chatReport,
             );
             const resultWithoutDerived = getChatListItemReportName(
                 action,
@@ -33034,10 +33038,64 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                chatReport,
             );
 
             expect(resultWithDerived).toBe(derivedName);
             expect(resultWithDerived).not.toBe(resultWithoutDerived);
+        });
+
+        it('should return the stored name of the live report when there is no derived name', () => {
+            // Given a Search snapshot report whose live report has since been renamed
+            const snapshotReport: Report = {
+                reportID: 'chat-report-1001',
+                type: CONST.REPORT.TYPE.CHAT,
+                reportName: 'Old name',
+            };
+            const liveReport: Report = {...snapshotReport, reportName: 'New name'};
+
+            // When Search names the report before its report attributes are computed
+            const result = getChatListItemReportName(
+                {...createRandomReportAction(11)},
+                snapshotReport,
+                undefined,
+                undefined,
+                [],
+                {translate: translateLocal, formatPhoneNumber},
+                convertToDisplayString,
+                undefined,
+                undefined,
+                liveReport,
+            );
+
+            // Then it shows the live name
+            expect(result).toBe('New name');
+        });
+
+        it('should return empty string when the live report is not loaded and there is no derived name', () => {
+            // Given a Search snapshot report that isn't loaded outside the snapshot
+            const snapshotReport: Report = {
+                reportID: 'chat-report-1002',
+                type: CONST.REPORT.TYPE.CHAT,
+                reportName: 'Snapshot name',
+            };
+
+            // When Search names the report before its report attributes are computed
+            const result = getChatListItemReportName(
+                {...createRandomReportAction(12)},
+                snapshotReport,
+                undefined,
+                undefined,
+                [],
+                {translate: translateLocal, formatPhoneNumber},
+                convertToDisplayString,
+                undefined,
+                undefined,
+                undefined,
+            );
+
+            // Then it has no name to show
+            expect(result).toBe('');
         });
 
         it('should return empty string when report is undefined even with derivedReportName', () => {
@@ -33053,6 +33111,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 'Derived Name',
+                undefined,
             );
             expect(result).toBe('');
         });
@@ -33095,6 +33154,7 @@ describe('ReportUtils', () => {
                     convertToDisplayString,
                     participantsPersonalDetails,
                     undefined,
+                    invoiceReport,
                 );
 
                 // Then it shows the stored name instead of the payer and amount, so it matches the name in the LHN and the report header
@@ -33127,6 +33187,7 @@ describe('ReportUtils', () => {
                     convertToDisplayString,
                     participantsPersonalDetails,
                     undefined,
+                    invoiceReport,
                 );
 
                 // Then the computed name has the payer from the invoice room, because a parentReportID must not override a valid chatReportID
@@ -33154,6 +33215,7 @@ describe('ReportUtils', () => {
                     convertToDisplayString,
                     participantsPersonalDetails,
                     undefined,
+                    invoiceReport,
                 );
 
                 // Then the computed name still has the payer, because the invoice room is found through parentReportID
@@ -33169,7 +33231,18 @@ describe('ReportUtils', () => {
                 };
 
                 const action = {...createRandomReportAction(9)};
-                getChatListItemReportName(action, invoiceReport, invoiceRoom, undefined, [], {translate: translateLocal, formatPhoneNumber}, convertToDisplayString, undefined, undefined);
+                getChatListItemReportName(
+                    action,
+                    invoiceReport,
+                    invoiceRoom,
+                    undefined,
+                    [],
+                    {translate: translateLocal, formatPhoneNumber},
+                    convertToDisplayString,
+                    undefined,
+                    undefined,
+                    invoiceReport,
+                );
 
                 expect(invoiceReport.chatReportID).toBeUndefined();
             });
@@ -33207,6 +33280,7 @@ describe('ReportUtils', () => {
                     convertToDisplayString,
                     undefined,
                     undefined,
+                    invoiceThread,
                 );
 
                 // Then it shows the stored name of the parent invoice, like the invoice itself

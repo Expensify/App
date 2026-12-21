@@ -23,6 +23,9 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
 import {View} from 'react-native';
+// Use the original useOnyx hook to get the real-time data from Onyx and not from the snapshot
+// eslint-disable-next-line no-restricted-imports
+import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 type SearchActionHeaderProps = {
     action: ReportAction;
@@ -54,6 +57,8 @@ function SearchActionHeaderContent({action, report, isWhisper, onPress, children
     const linkedTransactions = Object.values(reportTransactionsCollection ?? {}).filter((transaction): transaction is Transaction => !!transaction);
 
     const derivedReportName = useReportName(report?.reportID);
+    // This header only renders on Search, where `report` can be the snapshot copy, so the live report is read for its stored name
+    const [liveReport] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.reportID)}`);
     const reportName = getChatListItemReportName(
         action,
         report,
@@ -64,6 +69,7 @@ function SearchActionHeaderContent({action, report, isWhisper, onPress, children
         convertToDisplayString,
         personalDetailsList,
         derivedReportName,
+        liveReport,
     );
 
     return (
