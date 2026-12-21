@@ -23,6 +23,7 @@ import type {InsightsChartSpec, InsightsRankedItems} from '@pages/Insights/dashb
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
 import {getExclusionItemKey} from '@pages/Insights/insightsExclusions';
 import {buildChartSnapshotQueryJSON} from '@pages/Insights/insightsQueries';
+import {countRankedRows, shouldListSlowestFirst} from '@pages/Insights/insightsSortOrders';
 import useInsightsExclusions from '@pages/Insights/useInsightsExclusions';
 import useInsightsFilters from '@pages/Insights/useInsightsFilters';
 
@@ -64,8 +65,15 @@ function useInsightsExcludeItems({dashboardID, chart, selectedItemKeys, initialS
     const savedExcludedItemKeys = useInsightsExclusions(chart.graphKey);
     const queryJSON = chart.groupBy ? buildChartSnapshotQueryJSON(dashboardID, chart, filters, undefined, savedExcludedItemKeys) : undefined;
     const [snapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON?.hash}`);
-    // Every item the snapshot holds, not only the ones the chart shows, so an item can be excluded before it moves up
-    const rankedItems = useGroupedItems(snapshot && {...snapshot, data: {...snapshot.data, ...snapshot.excludedGroups}}, queryJSON && {...queryJSON, limit: undefined});
+    // Counted from the data alone, since passing the query to a function would stop React Compiler caching it
+    const rankedRowCount = snapshot?.data ? countRankedRows(snapshot.data) : undefined;
+    // Every item the snapshot holds, so an item can be excluded before it moves up, listed in the order the chart shows
+    const listQueryJSON = queryJSON && {
+        ...queryJSON,
+        limit: undefined,
+        sortOrder: shouldListSlowestFirst(chart, rankedRowCount) ? CONST.SEARCH.SORT_ORDER.DESC : queryJSON.sortOrder,
+    };
+    const rankedItems = useGroupedItems(snapshot && {...snapshot, data: {...snapshot.data, ...snapshot.excludedGroups}}, listQueryJSON);
     const isPeople = PEOPLE_RANKED_ITEMS.has(chart.rankedItems);
     const itemsWithData = (rankedItems ?? []).filter((item) => item.count > 0 && hasChartedValue(item, chart.metric));
     const keysWithData = new Set(itemsWithData.map(getExclusionItemKey));

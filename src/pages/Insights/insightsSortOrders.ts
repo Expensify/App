@@ -31,12 +31,8 @@ function getSelectedSortOrders(searchFilters: OnyxEntry<SearchFilters>, charts: 
     return sortOrders;
 }
 
-/** Counts the items a duration ranking's snapshot holds with a time to rank them by, before the chart cuts them to its limit. Returns nothing until the snapshot loads. */
-function getRankedRowCount(snapshot: OnyxEntry<SearchResults>, queryJSON: Readonly<SearchQueryJSON> | undefined): number | undefined {
-    if (!isSearchDataLoaded(snapshot, queryJSON)) {
-        return undefined;
-    }
-    const data = snapshot?.data;
+/** Counts the items of a duration ranking's snapshot data with a time to rank them by, before the chart cuts them to its limit. */
+function countRankedRows(data: SearchResults['data'] | undefined): number {
     if (!data) {
         return 0;
     }
@@ -48,4 +44,17 @@ function getRankedRowCount(snapshot: OnyxEntry<SearchResults>, queryJSON: Readon
         }).length;
 }
 
-export {getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey, isSortOrder};
+/** Counts the items a duration ranking's snapshot holds with a time to rank them by, before the chart cuts them to its limit. Returns nothing until the snapshot loads. */
+function getRankedRowCount(snapshot: OnyxEntry<SearchResults>, queryJSON: Readonly<SearchQueryJSON> | undefined): number | undefined {
+    if (!isSearchDataLoaded(snapshot, queryJSON)) {
+        return undefined;
+    }
+    return countRankedRows(snapshot?.data);
+}
+
+/** With no more items than the chart shows, fastest first would list the same items and the selector is hidden, so they go slowest first. */
+function shouldListSlowestFirst(chart: InsightsChartSpec, rankedRowCount: number | undefined): boolean {
+    return !!chart.hasSortOrderControl && chart.sortOrder === CONST.SEARCH.SORT_ORDER.ASC && (rankedRowCount ?? Infinity) <= (chart.limit ?? 0);
+}
+
+export {countRankedRows, getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey, isSortOrder, shouldListSlowestFirst};

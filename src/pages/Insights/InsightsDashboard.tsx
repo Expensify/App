@@ -84,7 +84,7 @@ import {getExclusionsByGraph} from './insightsExclusions';
 import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
 import {applyHandledByStage, getHandledByStage} from './insightsHandledByStage';
 import buildInsightsJsonQuery from './insightsQueries';
-import {getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey} from './insightsSortOrders';
+import {getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey, shouldListSlowestFirst} from './insightsSortOrders';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
 import {getSavedViolationStages, getViolationStageSearchKey} from './insightsViolationStages';
@@ -631,14 +631,12 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         const headlineSummary = insightsResponseID && snapshot?.insightsResponseID === insightsResponseID ? currentGraph?.headlineSummary : undefined;
         const {chart, queryJSON, previousPeriodQueryJSON} = chartQuery;
         const rankedRowCount = getRankedRowCount(snapshot, queryJSON);
-        // With no more items than the chart shows, the fastest-first snapshot holds every item, so they are listed slowest first like the default
-        const shouldListSlowestFirst = !!chart.hasSortOrderControl && chart.sortOrder === CONST.SEARCH.SORT_ORDER.ASC && (rankedRowCount ?? Infinity) <= (chart.limit ?? 0);
         // With no more items than the chart shows, both orders list the same ones. Until the picked order's data loads, the selector stays so the pick can be undone.
         const shouldShowSortOrderControl =
             !!chart.hasSortOrderControl && !!chart.sortOrder && (rankedRowCount === undefined ? !!sortOrders?.[chart.graphKey] : rankedRowCount > (chart.limit ?? 0));
         return {
             ...chartQuery,
-            ...(shouldListSlowestFirst && {
+            ...(shouldListSlowestFirst(chart, rankedRowCount) && {
                 queryJSON: queryJSON && {...queryJSON, sortOrder: CONST.SEARCH.SORT_ORDER.DESC},
                 previousPeriodQueryJSON: previousPeriodQueryJSON && {...previousPeriodQueryJSON, sortOrder: CONST.SEARCH.SORT_ORDER.DESC},
             }),
