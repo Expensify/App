@@ -18,7 +18,7 @@ type GroupCheckboxArgs = {
     groupCount: number | undefined;
 
     /** The violation a violation group holds its expenses by, which finds the selected expenses it holds but hasn't loaded. Undefined for any other group. */
-    violation?: string;
+    violation: string | undefined;
 };
 
 /** What a group's checkbox shows. Every surface that draws one reads it from here, so they cannot disagree. */

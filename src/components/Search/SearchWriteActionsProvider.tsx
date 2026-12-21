@@ -414,7 +414,9 @@ function useReconcileSelectionWithData({
                     // A row picked on its own outranks an exclusion covering the group it sits in, so re-checking one child
                     // of an excluded group holds. A report is not a group in that sense: an expense moving into an excluded
                     // report takes its destination's state, which is the same rule the source-report check above states.
-                    const isExcluded = (isExpenseReportType || !isSelected) && (isParentGroupExcluded || isDirectlyExcluded);
+                    // Where groups share expenses, a group excluded from Select all also leaves out the expenses it holds that load under another group
+                    const isHeldByExcludedGroup = areAllMatchingItemsSelected && !!getSharedGroupKeys?.(transactionItem).some((groupKey) => Object.hasOwn(excludedTransactions, groupKey));
+                    const isExcluded = (isExpenseReportType || !isSelected) && (isParentGroupExcluded || isDirectlyExcluded || isHeldByExcludedGroup);
                     // A group selection is not written out to a row being deleted, which the header click leaves out as well.
                     const isReachedByGroupSelection =
                         propagateSelectionToAllRows || (isWritingOutGroupSelection && !isTransactionPendingDelete(transactionItem) && !uncheckedRowsOfGroup?.[listKey]);
@@ -423,7 +425,9 @@ function useReconcileSelectionWithData({
 
                     // Include transaction if: already individually selected, part of select-all, or group-level propagation (expense report / empty group expanded)
                     const shouldInclude = !isExcluded && (isSelected || areAllMatchingItemsSelected || isReachedByGroupSelection || !!holdingGroupKey);
-                    if (!shouldInclude && !isDirectlyExcluded && !(isExpenseReportType && isParentGroupExcluded)) {
+                    // Its row needs an exclusion of its own, or it would read checked in the group listing it
+                    const isExclusionInferred = !isDirectlyExcluded && ((isExpenseReportType && isParentGroupExcluded) || (isExcluded && isHeldByExcludedGroup));
+                    if (!shouldInclude && !isDirectlyExcluded && !isExclusionInferred) {
                         if (uncheckedRowKeys.has(listKey)) {
                             refreshedUncheckedRows.set(listKey, buildBaseEntry(transactionItem));
                         }
@@ -505,7 +509,7 @@ function useReconcileSelectionWithData({
                     };
                     liveSelectionEntries.set(listKey, liveSelectionEntry);
                     liveSelectionEntries.set(transactionItem.transactionID, liveSelectionEntry);
-                    if (isExpenseReportType && isParentGroupExcluded && !isDirectlyExcluded) {
+                    if (isExclusionInferred) {
                         inferredExcludedTransactions[listKey] = liveSelectionEntry;
                     }
                     if (shouldInclude) {

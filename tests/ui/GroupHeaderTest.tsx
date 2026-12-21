@@ -49,6 +49,7 @@ jest.mock('@components/Search/SearchList/ListItem/WithdrawalIDListItemHeader', (
 const checkboxState = () => ({isSelectAllChecked: capturedSubHeader.current?.isSelectAllChecked, isIndeterminate: capturedSubHeader.current?.isIndeterminate});
 
 const GROUP_KEY = 'Advertising';
+const GROUP_EXPENSE_KEY = 'expense1';
 
 const children: TransactionListItemType[] = [buildTransactionRow(1, '1'), buildTransactionRow(2, '2'), buildTransactionRow(3, '3')];
 
@@ -120,7 +121,7 @@ const baseActions = {
 /** Wide enough that the sub-header's column widths never exceed it, so no horizontal scroller is involved here. */
 const WINDOW_WIDTH = 1500;
 
-function renderGroupHeader(rows: TransactionListItemType[], selection: SelectedTransactions, onCheckboxPress = jest.fn(), groupState?: GroupState) {
+function renderGroupHeader(rows: TransactionListItemType[], selection: SelectedTransactions, onCheckboxPress = jest.fn(), groupState?: GroupState, violation?: string) {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
             <ScreenWrapperStatusContext value={{didScreenTransitionEnd: true, isSafeAreaTopPaddingApplied: false, isSafeAreaBottomPaddingApplied: false}}>
@@ -129,7 +130,7 @@ function renderGroupHeader(rows: TransactionListItemType[], selection: SelectedT
                     actions={baseActions}
                 >
                     <GroupHeader
-                        item={buildHeaderItem(rows, groupState)}
+                        item={{...buildHeaderItem(rows, groupState), ...(violation ? {violation} : {})}}
                         groupBy={CONST.SEARCH.GROUP_BY.CATEGORY}
                         searchType={CONST.SEARCH.DATA_TYPES.EXPENSE}
                         canSelectMultiple
@@ -214,6 +215,20 @@ describe('GroupHeader', () => {
     it('answers from its own key while it carries no rows, since there is nothing else to ask', () => {
         renderGroupHeader([], select(GROUP_KEY));
         expect(checkboxState()).toEqual({isSelectAllChecked: true, isIndeterminate: false});
+    });
+
+    it('reads partly checked while collapsed when an expense its violation holds was checked under another group', () => {
+        // Given a collapsed violation group, and an expense with that violation checked elsewhere
+        const selectedExpense = {
+            ...select(GROUP_EXPENSE_KEY)[GROUP_EXPENSE_KEY],
+            transaction: buildTransactionRow(1, GROUP_EXPENSE_KEY, {violationNames: [CONST.VIOLATIONS.MISSING_CATEGORY]}),
+        };
+
+        // When its header is drawn
+        renderGroupHeader([], {[GROUP_EXPENSE_KEY]: selectedExpense}, jest.fn(), {isExpanded: false, count: 2, hasMoreTransactions: undefined}, CONST.VIOLATIONS.MISSING_CATEGORY);
+
+        // Then it reads partly checked, since the group holds that expense
+        expect(checkboxState()).toEqual({isSelectAllChecked: false, isIndeterminate: true});
     });
 
     it('hands the toggle the rows it carries, so a header deselect can reach them', () => {

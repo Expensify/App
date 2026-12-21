@@ -22,6 +22,7 @@ import {canGroupsShareExpenses, isGroupEntry} from '@libs/SearchUIUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
+import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ValueOf} from 'type-fest';
 
@@ -105,6 +106,32 @@ function getSharedGroupUnion(
     };
 }
 
+/**
+ * The same union for the groups excluded from Select all, so an expense two of them share comes off the search's figures once. Its loose expenses are
+ * the excluded ones none of those groups hold. Undefined outside Select all, or when fewer than two groups are excluded.
+ */
+function getExcludedGroupUnion(
+    queryJSON: SearchQueryJSON | undefined,
+    excludedTransactions: SelectedTransactions,
+    searchData: SearchResultDataType | undefined,
+    areAllMatchingItemsSelected: boolean,
+): SharedGroupUnion | undefined {
+    if (!areAllMatchingItemsSelected) {
+        return undefined;
+    }
+    // A row excluded on its own can still list the groups it was checked through, which are not excluded ones
+    const exclusions = Object.fromEntries(
+        Object.entries(excludedTransactions).map(([key, transaction]) => {
+            if (isGroupEntry(key)) {
+                return [key, transaction];
+            }
+            const {isSelectedViaGroup, otherGroupChecks, ...row} = transaction;
+            return [key, row];
+        }),
+    );
+    return getSharedGroupUnion(queryJSON, exclusions, searchData, false);
+}
+
 /** How many expenses the selection holds, from the server's count for the union: the expenses checked on its own are added, and the ones unchecked out of the groups taken off. */
 function getSharedGroupUnionCount(answerCount: number, sharedGroupUnion: SharedGroupUnion): number {
     return Math.max(answerCount + sharedGroupUnion.looseEntries.length - sharedGroupUnion.uncheckedEntries.length, 0);
@@ -128,6 +155,9 @@ type SharedGroupUnionState = {
     /** The selected groups and loose expenses, or undefined when the selection needs no union */
     sharedGroupUnion: SharedGroupUnion | undefined;
 
+    /** The groups excluded from Select all and the loose exclusions, or undefined when they need no union */
+    excludedGroupUnion: SharedGroupUnion | undefined;
+
     /** The currency the union is asked and read in: the footer's, else the search's, else the groups' own */
     currency: string | undefined;
 
@@ -140,14 +170,17 @@ type SharedGroupUnionState = {
 
 /** The union of the selected violation groups and the server's answer for it, which the footer asks for and the selection bar reads. */
 function useSharedGroupUnion(): SharedGroupUnionState {
-    const {selectedTransactions, areAllMatchingItemsSelected} = useSearchSelectionContext();
+    const {selectedTransactions, excludedTransactions = getEmptyObject<SelectedTransactions>(), areAllMatchingItemsSelected} = useSearchSelectionContext();
     const {currentSearchResults} = useSearchResultsContext();
     const {currentSearchQueryJSON} = useSearchQueryContext();
     const {isOffline} = useNetwork();
 
     const sharedGroupUnion = getSharedGroupUnion(currentSearchQueryJSON, selectedTransactions, currentSearchResults?.data, areAllMatchingItemsSelected);
-    const hash = sharedGroupUnion?.unionQueryJSON.hash;
-    const currency = getFooterSelectionFromQuery(currentSearchQueryJSON).footerCurrency ?? currentSearchResults?.search?.currency ?? sharedGroupUnion?.currency;
+    const excludedGroupUnion = getExcludedGroupUnion(currentSearchQueryJSON, excludedTransactions, currentSearchResults?.data, areAllMatchingItemsSelected);
+    // Only one of the two exists, since Select all decides which
+    const union = sharedGroupUnion ?? excludedGroupUnion;
+    const hash = union?.unionQueryJSON.hash;
+    const currency = getFooterSelectionFromQuery(currentSearchQueryJSON).footerCurrency ?? currentSearchResults?.search?.currency ?? union?.currency;
     // The failure is read under the union's own hash, since every other request in the currency clears the currency's failure when it starts
     const [conversion] = useOnyx(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
         selector: (footerConversion) =>
@@ -156,7 +189,7 @@ function useSharedGroupUnion(): SharedGroupUnionState {
 
     const answer = conversion?.answer ?? undefined;
     let status: SharedGroupUnionStatus | undefined;
-    if (sharedGroupUnion) {
+    if (union) {
         if (answer) {
             status = SHARED_GROUP_UNION_STATUS.ANSWERED;
         } else if (isOffline || conversion?.hasFailed) {
@@ -166,8 +199,8 @@ function useSharedGroupUnion(): SharedGroupUnionState {
         }
     }
 
-    return {sharedGroupUnion, currency, answer, status};
+    return {sharedGroupUnion, excludedGroupUnion, currency, answer, status};
 }
 
 export default useSharedGroupUnion;
-export {getSharedGroupUnion, getSharedGroupUnionCount, SHARED_GROUP_UNION_STATUS};
+export {getSharedGroupUnion, getExcludedGroupUnion, getSharedGroupUnionCount, SHARED_GROUP_UNION_STATUS};

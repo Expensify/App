@@ -642,12 +642,25 @@ function getUncheckedRowKeysInOnyx(selectedTransactions: SelectedTransactions, t
 
 /**
  * Rows checked again inside a group excluded whole from Select all. The group's exclusion still takes them off with the rest of the group,
- * so a count or a total adds them back.
+ * so a count or a total adds them back. Where groups share expenses, the row can be stored under another group than the excluded one that holds it.
  */
-function getRowsCheckedInExcludedGroups(selectedTransactions: SelectedTransactions, excludedTransactions: SelectedTransactions): SelectedTransactions {
+function getRowsCheckedInExcludedGroups(
+    selectedTransactions: SelectedTransactions,
+    excludedTransactions: SelectedTransactions,
+    doGroupsShareExpenses: boolean,
+    searchData: SearchResultDataType | undefined,
+): SelectedTransactions {
     const rows: SelectedTransactions = {};
+    if (!Object.keys(excludedTransactions).some(isGroupEntry)) {
+        return rows;
+    }
+    const getSharedGroupKeys = getSharedGroupKeysLookup(doGroupsShareExpenses, searchData);
     for (const [key, transaction] of Object.entries(selectedTransactions)) {
-        if (!isGroupEntry(key) && transaction.isSelected && !!transaction.groupKey && isGroupEntry(transaction.groupKey) && Object.hasOwn(excludedTransactions, transaction.groupKey)) {
+        if (isGroupEntry(key) || !transaction.isSelected) {
+            continue;
+        }
+        const holdingGroupKeys = [...(getSharedGroupKeys?.(transaction.transaction) ?? []), ...(transaction.groupKey && isGroupEntry(transaction.groupKey) ? [transaction.groupKey] : [])];
+        if (holdingGroupKeys.some((groupKey) => Object.hasOwn(excludedTransactions, groupKey))) {
             rows[key] = transaction;
         }
     }

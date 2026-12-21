@@ -107,7 +107,7 @@ function SharedGroupsWrapper({children}: {children: React.ReactNode}) {
                 filteredData={groups}
                 renderedData={groups}
                 totalSelectableItemsCount={3}
-                searchResults={createMock<SearchResults>({data})}
+                searchResults={createMock<SearchResults>({data, search: {isLoading: false}})}
                 searchHash={1}
                 transactions={onyxTransactions}
                 isMobileSelectionModeEnabled={false}
@@ -791,6 +791,34 @@ describe('Selecting violation groups that share an expense', () => {
         // Then nothing is excluded, so X is checked again with the rest
         expect(result.current.excludedTransactions).toEqual({});
         expect(result.current.selectedTransactions.X?.isSelected).toBe(true);
+    });
+
+    it('leaves an expense of a group excluded from Select all unchecked when it loads under another group', async () => {
+        // Given every matching expense selected, then Missing category's header unchecked while both groups are collapsed
+        buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
+        const {result, rerender} = renderSelection();
+        await act(async () => {
+            result.current.toggleAll();
+            result.current.selectAllMatchingItems(true);
+            await waitForBatchedUpdatesWithAct();
+        });
+        await toggleGroup(result, missingCategoryGroup);
+
+        // When Receipt required is expanded, listing X, which Missing category holds too
+        buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true});
+        rerender({});
+        await act(async () => waitForBatchedUpdatesWithAct());
+
+        // Then X stays unchecked, so expanding a group neither checks it nor adds it back to the count
+        expect(result.current.selectedTransactions.X).toBeUndefined();
+        expect(Object.keys(result.current.excludedTransactions).sort()).toEqual(['X', MISSING_CATEGORY_KEY].sort());
+
+        // When the results are read again
+        rerender({});
+        await act(async () => waitForBatchedUpdatesWithAct());
+
+        // Then it is still unchecked
+        expect(result.current.selectedTransactions.X).toBeUndefined();
     });
 
     it('shows a collapsed group partly checked after Select all matching once an expense it holds is excluded under another group', async () => {
