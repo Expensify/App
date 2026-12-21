@@ -1,8 +1,7 @@
 import type {GestureResponderEvent} from 'react-native';
 
-/** Native has no DOM, so a web-only type is `never`. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- T is unused on native; the signature matches the web WebElement<T>
-type WebElement<T> = never;
+/** Native has no DOM, so a web-only type is `never`. The conditional only uses `T` so the signature matches the web `WebElement<T>`. */
+type WebElement<T> = T extends unknown ? never : never;
 
 /** On native, `onPress` only receives touch events. */
 type PressEvent = GestureResponderEvent;
