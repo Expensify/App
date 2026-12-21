@@ -13,6 +13,7 @@ import ReceiptStatusPill from './ReceiptStatusPill';
 
 const GUIDANCE_MESSAGES = {
     [AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT]: 'receipt.autoCapturePointAtReceipt',
+    [AUTO_CAPTURE_GUIDANCE.MOVE_BACK]: 'receipt.autoCaptureMoveBack',
     [AUTO_CAPTURE_GUIDANCE.MOVE_CLOSER]: 'receipt.autoCaptureMoveCloser',
     [AUTO_CAPTURE_GUIDANCE.HOLD_STEADY]: 'receipt.autoCaptureHoldSteady',
 } as const satisfies Record<AutoCaptureGuidance, TranslationPaths>;
@@ -23,18 +24,26 @@ type AutoCaptureGuidancePillProps = {
 
     /** Whether auto-capture is about to take the photo */
     isPending: boolean;
+
+    /** Whether a receipt was just taken and auto-capture waits for it to leave the frame before it takes another */
+    isWaitingForNewReceipt?: boolean;
 };
 
-function AutoCaptureGuidancePill({guidance, isPending}: AutoCaptureGuidancePillProps) {
+function AutoCaptureGuidancePill({guidance, isPending, isWaitingForNewReceipt = false}: AutoCaptureGuidancePillProps) {
     const {translate} = useLocalize();
-    const hint = !isPending && guidance ? translate(GUIDANCE_MESSAGES[guidance]) : '';
+    let hint = '';
+    if (isWaitingForNewReceipt) {
+        hint = translate('receipt.autoCaptureMoveAway');
+    } else if (!isPending && guidance) {
+        hint = translate(GUIDANCE_MESSAGES[guidance]);
+    }
 
     // The pill's live region is Android only, so the hints are read out through the announcement API on both platforms. Each
     // one is read once, when it replaces the last, and a hint only changes after it has held for a moment, so moving the
     // phone doesn't make the screen reader talk over itself.
     useAccessibilityAnnouncement(hint, !!hint, {shouldAnnounceOnNative: true});
 
-    if (!isPending && !guidance) {
+    if (!hint && !isPending) {
         return null;
     }
 

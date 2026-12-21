@@ -1678,6 +1678,8 @@ const translations: TranslationDeepObject<typeof en> = {
         autoCaptureHoldStill: 'Ne bougez pas, capture du reçu en cours',
         autoCapturePointAtReceipt: 'Pointez l’appareil photo vers un reçu',
         autoCaptureMoveCloser: 'Rapprochez-vous',
+        autoCaptureMoveBack: 'Reculez pour cadrer tout le reçu',
+        autoCaptureMoveAway: 'Éloignez l’appareil photo pour scanner à nouveau',
         autoCaptureHoldSteady: 'Tenez l’appareil stable',
         shutter: 'Prendre une photo',
         gallery: 'Galerie',

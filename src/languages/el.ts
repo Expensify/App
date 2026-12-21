@@ -1712,6 +1712,8 @@ const translations: TranslationDeepObject<typeof en> = {
         autoCaptureHoldStill: 'Κρατήστε σταθερά, γίνεται λήψη της απόδειξης',
         autoCapturePointAtReceipt: 'Στρέψτε την κάμερα σε μια απόδειξη',
         autoCaptureMoveCloser: 'Πλησιάστε',
+        autoCaptureMoveBack: 'Απομακρυνθείτε για να χωρέσει ολόκληρη η απόδειξη',
+        autoCaptureMoveAway: 'Απομακρύνετε την κάμερα για νέα σάρωση',
         autoCaptureHoldSteady: 'Κρατήστε σταθερά',
         shutter: 'Τραβήξτε φωτογραφία',
         gallery: 'Συλλογή',

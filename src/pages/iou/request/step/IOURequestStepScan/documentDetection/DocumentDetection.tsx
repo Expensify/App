@@ -25,12 +25,15 @@ type DocumentDetectionProps = Pick<UseAutoCaptureParams, 'cameraRef' | 'canAutoC
     /** Takes the photo, with the outline shown at that moment and whether it is hidden as moving, as the shutter does */
     onAutoCapture: (edge: DocumentEdge | null, isOutlineHidden: boolean) => void;
 
+    /** Called once no receipt has been in view for a while, so the next receipt in view is one the user pointed the camera at */
+    onReceiptOutOfView?: () => void;
+
     /** Renders the camera with the detection's frame output and outline values */
     children: (detection: DocumentEdgeDetection) => ReactNode;
 };
 
 /** Runs receipt edge detection and auto-capture only where it is rendered, so cameras without it don't create the frame output's worklet runtime. */
-function DocumentDetection({cameraRef, isEnabled, canAutoCapture, canFocus, getMsSinceFocusTap, waitForFocusTap, onAutoCapture, children}: DocumentDetectionProps) {
+function DocumentDetection({cameraRef, isEnabled, canAutoCapture, canFocus, getMsSinceFocusTap, waitForFocusTap, onAutoCapture, onReceiptOutOfView, children}: DocumentDetectionProps) {
     const {gate, updateGate} = useAutoCaptureGate();
     const [autoCaptureGuidance, setAutoCaptureGuidance] = useState<AutoCaptureGuidance | null>(null);
     const detection = useDocumentEdgeDetection({
@@ -39,6 +42,7 @@ function DocumentDetection({cameraRef, isEnabled, canAutoCapture, canFocus, getM
         canAutoCapture,
         onAutoCaptureGateChange: updateGate,
         onAutoCaptureGuidanceChange: setAutoCaptureGuidance,
+        onReceiptOutOfView,
     });
     const {isPending: isAutoCapturePending, isStretchUsed} = useAutoCapture({
         gate,

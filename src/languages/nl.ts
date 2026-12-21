@@ -1669,6 +1669,8 @@ const translations: TranslationDeepObject<typeof en> = {
         autoCaptureHoldStill: 'Stilhouden, bon wordt vastgelegd',
         autoCapturePointAtReceipt: 'Richt de camera op een bon',
         autoCaptureMoveCloser: 'Ga dichterbij',
+        autoCaptureMoveBack: 'Ga verder weg zodat de hele bon in beeld is',
+        autoCaptureMoveAway: 'Beweeg de camera weg om opnieuw te scannen',
         autoCaptureHoldSteady: 'Houd stabiel',
         shutter: 'Foto maken',
         gallery: 'Galerij',

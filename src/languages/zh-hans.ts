@@ -1613,6 +1613,8 @@ const translations: TranslationDeepObject<typeof en> = {
         autoCaptureHoldStill: '请保持不动，正在拍摄收据',
         autoCapturePointAtReceipt: '将相机对准收据',
         autoCaptureMoveCloser: '靠近一些',
+        autoCaptureMoveBack: '请后退，让整张收据进入画面',
+        autoCaptureMoveAway: '请将相机移开后再重新扫描',
         autoCaptureHoldSteady: '请保持稳定',
         shutter: '拍照',
         gallery: '图库',

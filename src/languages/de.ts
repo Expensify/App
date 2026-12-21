@@ -1676,6 +1676,8 @@ const translations: TranslationDeepObject<typeof en> = {
         autoCaptureHoldStill: 'Stillhalten, Beleg wird aufgenommen',
         autoCapturePointAtReceipt: 'Richte die Kamera auf einen Beleg',
         autoCaptureMoveCloser: 'Näher heran',
+        autoCaptureMoveBack: 'Weiter weg, damit der ganze Beleg zu sehen ist',
+        autoCaptureMoveAway: 'Kamera wegbewegen, um erneut zu scannen',
         autoCaptureHoldSteady: 'Ruhig halten',
         shutter: 'Foto aufnehmen',
         gallery: 'Galerie',

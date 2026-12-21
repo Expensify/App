@@ -1827,6 +1827,8 @@ const translations = {
         autoCaptureHoldStill: 'Hold still, capturing receipt',
         autoCapturePointAtReceipt: 'Point the camera at a receipt',
         autoCaptureMoveCloser: 'Move closer',
+        autoCaptureMoveBack: 'Move back to fit the whole receipt',
+        autoCaptureMoveAway: 'Move the camera away to scan again',
         autoCaptureHoldSteady: 'Hold steady',
         shutter: 'Take photo',
         gallery: 'Gallery',

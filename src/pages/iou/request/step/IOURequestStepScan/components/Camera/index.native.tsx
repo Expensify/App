@@ -95,12 +95,17 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     // Ref for double-tap protection (doesn't trigger re-render)
     const isCapturingPhoto = useRef(false);
 
+    // Whether the receipt left the frame while a photo was being taken. The out-of-view call comes once per absence, so a
+    // capture that fails and keeps the user on this screen re-arms auto-capture from this instead of waiting for another one.
+    const didReceiptLeaveDuringCapture = useRef(false);
+
     // Numbers each capture, and holds the one still wanted, so a capture the user went back from is deleted when it finishes.
     const captureCount = useRef(0);
     const wantedCaptureID = useRef(0);
 
     const onFocusStart = () => {
         isCapturingPhoto.current = false;
+        didReceiptLeaveDuringCapture.current = false;
     };
 
     const onFocusCleanup = () => {
@@ -152,8 +157,8 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     // The strip's arrow saves the pages taken so far, so it waits for a page photo that is still being saved
     const [isSavingPage, setIsSavingPage] = useState(false);
 
-    // Take one receipt per visit to Receipt enhancements. Without this, going back from the confirmation page with the
-    // receipt still in view would take it again.
+    // After a capture, auto-capture waits for the receipt to leave the frame. Without this, going back from the confirmation
+    // page with the receipt still in view would take it again.
     const [hasCapturedReceipt, setHasCapturedReceipt] = useState(false);
     if (hasCapturedReceipt && !shouldDetectDocument) {
         setHasCapturedReceipt(false);
@@ -330,6 +335,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
         });
 
         isCapturingPhoto.current = true;
+        didReceiptLeaveDuringCapture.current = false;
         captureCount.current += 1;
         const captureID = captureCount.current;
         wantedCaptureID.current = captureID;
@@ -461,6 +467,10 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                 if (isScreenFocused) {
                     showCameraAlert();
                 }
+                if (isScreenFocused && didReceiptLeaveDuringCapture.current) {
+                    didReceiptLeaveDuringCapture.current = false;
+                    setHasCapturedReceipt(false);
+                }
                 discardPendingPhoto();
             });
 
@@ -500,7 +510,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     // Auto-capture only looks at a live preview with nothing else going on, so it never fires over a capture in progress,
     // the captured-receipt card, the gallery picker or a prompt. Taking a receipt's extra pages is continuous like Multi-scan, where a
     // photo the user did not ask for would add a page they then have to delete.
-    const canAutoCapture =
+    const isCameraIdle =
         shouldDetectDocument &&
         !isContinuousCapture &&
         isScanScreenFocused &&
@@ -511,8 +521,24 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
         !isProcessingReceipt &&
         !isDiscardingCapture &&
         !didCapturePhoto &&
-        !hasCapturedReceipt &&
         !capturedReceipt;
+    const canAutoCapture = isCameraIdle && !hasCapturedReceipt;
+    const isWaitingForNewReceipt = isCameraIdle && hasCapturedReceipt;
+
+    // Once no receipt is in view, the next one in view is one the user put there, so auto-capture can take it, even if it is
+    // the same receipt taken again. While the photo is still being taken, the out-of-view call is remembered instead, and a
+    // failed capture applies it. The ref, unlike the state set when the photo is taken, is current even before the screen
+    // renders again.
+    const rearmAutoCapture = () => {
+        if (!isScanScreenFocused) {
+            return;
+        }
+        if (isCapturingPhoto.current) {
+            didReceiptLeaveDuringCapture.current = true;
+            return;
+        }
+        setHasCapturedReceipt(false);
+    };
 
     // Wait for camera permission status to render
     if (cameraPermissionStatus == null) {
@@ -589,10 +615,11 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                                                         onHide={hideReceiptEnhancementToast}
                                                     />
                                                 )}
-                                                {(!isReceiptEnhancementToastVisible || detection.isAutoCapturePending) && canAutoCapture && (
+                                                {(!isReceiptEnhancementToastVisible || detection.isAutoCapturePending) && isCameraIdle && (
                                                     <AutoCaptureGuidancePill
                                                         guidance={detection.autoCaptureGuidance}
                                                         isPending={detection.isAutoCapturePending}
+                                                        isWaitingForNewReceipt={isWaitingForNewReceipt}
                                                     />
                                                 )}
                                             </>
@@ -672,6 +699,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
             getMsSinceFocusTap={getMsSinceFocusTap}
             waitForFocusTap={waitForFocusTap}
             onAutoCapture={(edge, isOutlineHidden) => capturePhoto(edge, isOutlineHidden, CONST.TELEMETRY.CAPTURE_TRIGGER.AUTO)}
+            onReceiptOutOfView={rearmAutoCapture}
         >
             {renderCamera}
         </DocumentDetection>

@@ -1662,6 +1662,8 @@ const translations: TranslationDeepObject<typeof en> = {
         autoCaptureHoldStill: 'No te muevas, capturando el recibo',
         autoCapturePointAtReceipt: 'Apunta la cámara a un recibo',
         autoCaptureMoveCloser: 'Acércate más',
+        autoCaptureMoveBack: 'Aléjate para que se vea todo el recibo',
+        autoCaptureMoveAway: 'Aparta la cámara para escanear de nuevo',
         autoCaptureHoldSteady: 'Mantén el teléfono firme',
         shutter: 'Hacer foto',
         gallery: 'Galería',

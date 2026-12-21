@@ -1763,6 +1763,8 @@ const translations: TranslationDeepObject<typeof en> = {
         autoCaptureHoldStill: 'Nie ruszaj się, trwa zapisywanie paragonu',
         autoCapturePointAtReceipt: 'Skieruj aparat na paragon',
         autoCaptureMoveCloser: 'Podejdź bliżej',
+        autoCaptureMoveBack: 'Odsuń się, aby zmieścić cały paragon',
+        autoCaptureMoveAway: 'Odsuń aparat, aby zeskanować ponownie',
         autoCaptureHoldSteady: 'Trzymaj stabilnie',
         shutter: 'Zrób zdjęcie',
         gallery: 'Galeria',

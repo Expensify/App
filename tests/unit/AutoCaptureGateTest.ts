@@ -1,14 +1,24 @@
 import {
     AUTO_CAPTURE_GUIDANCE,
     AUTO_CAPTURE_PHASE,
+    doesQuadOverlapArea,
     getNextAutoCaptureGate,
     getNextAutoCaptureGuidanceState,
+    getNextReceiptPresence,
     getQuadArea,
     getVisiblePreviewArea,
     IDLE_AUTO_CAPTURE_GATE,
     INITIAL_AUTO_CAPTURE_GUIDANCE_STATE,
+    INITIAL_RECEIPT_PRESENCE,
+    RECEIPT_OUT_OF_VIEW_MS,
 } from '@pages/iou/request/step/IOURequestStepScan/documentDetection/autoCaptureGate';
-import type {AutoCaptureGate, AutoCaptureSample} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/autoCaptureGate';
+import type {
+    AutoCaptureGate,
+    AutoCaptureGuidance,
+    AutoCaptureGuidanceState,
+    AutoCaptureSample,
+    ReceiptPresence,
+} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/autoCaptureGate';
 import type DocumentQuad from '@pages/iou/request/step/IOURequestStepScan/documentDetection/types';
 
 const VIEW_WIDTH = 400;
@@ -91,6 +101,36 @@ describe('getVisiblePreviewArea', () => {
 
         // Then all of it counts, so the gate behaves as before the container was known
         expect(area).toEqual(FULL_PREVIEW);
+    });
+});
+
+describe('doesQuadOverlapArea', () => {
+    it('finds a receipt with only part of it on screen', () => {
+        // Given a receipt shifted left so two of its corners are past the left edge of the preview
+        const corners = shiftCorners(VIEW_CORNERS, -300, 0);
+
+        // When it is checked against the visible part of the preview
+        const isVisible = doesQuadOverlapArea(corners, FULL_PREVIEW);
+
+        // Then it counts, since the user can still see part of it
+        expect(isVisible).toBe(true);
+    });
+
+    it('does not find a receipt wholly in the strip a portrait preview cuts off', () => {
+        // Given a 600-wide preview showing only its middle 400 points, and a receipt in the first 90 points
+        const visibleArea = getVisiblePreviewArea(600, 800, 400, 800);
+        const corners: DocumentQuad = [
+            {x: 10, y: 200},
+            {x: 90, y: 200},
+            {x: 90, y: 400},
+            {x: 10, y: 400},
+        ];
+
+        // When it is checked against the visible part
+        const isVisible = doesQuadOverlapArea(corners, visibleArea);
+
+        // Then it doesn't count, so a receipt the user has moved off screen lets auto-capture come back
+        expect(isVisible).toBe(false);
     });
 });
 
@@ -227,9 +267,64 @@ describe('getNextAutoCaptureGate', () => {
         // When the gate sees it
         const gate = getNextAutoCaptureGate(IDLE_AUTO_CAPTURE_GATE, cutOff);
 
-        // Then nothing is pending, since a cut-off receipt would be captured incomplete, and the user is asked to point the
-        // camera at the receipt
+        // Then nothing is pending, since a cut-off receipt would be captured incomplete, and the user is asked to move back
+        // rather than to find a receipt that is already outlined
         expect(gate.phase).toBe(AUTO_CAPTURE_PHASE.IDLE);
+        expect(gate.guidance).toBe(AUTO_CAPTURE_GUIDANCE.MOVE_BACK);
+    });
+
+    it('asks the user to move back when a skipped shape has a corner off screen', () => {
+        // Given a receipt brought so close that a corner leaves the screen, which makes the outline skip its odd new shape
+        const cutOffSkipped = makeSample(0, {
+            viewCorners: [
+                {x: -40, y: 160},
+                {x: 320, y: 160},
+                {x: 320, y: 640},
+                {x: 80, y: 640},
+            ],
+            isShapeSkipped: true,
+        });
+
+        // When the gate sees it
+        const gate = getNextAutoCaptureGate(IDLE_AUTO_CAPTURE_GATE, cutOffSkipped);
+
+        // Then nothing is pending, and the user is asked to move back instead of to find a receipt that is outlined
+        expect(gate.phase).toBe(AUTO_CAPTURE_PHASE.IDLE);
+        expect(gate.guidance).toBe(AUTO_CAPTURE_GUIDANCE.MOVE_BACK);
+    });
+
+    it('keeps the hint but restarts the hold on a skipped shape that is fully on screen', () => {
+        // Given a receipt held still long enough to be pending
+        const pending = runDetections([makeSample(0), makeSample(300)]);
+
+        // When the outline skips the next shape as unlikely
+        const gate = getNextAutoCaptureGate(pending, makeSample(400, {isShapeSkipped: true}));
+
+        // Then the hint still asks to hold steady, since a receipt is in view, but the hold starts over, so an unlikely shape
+        // is never photographed
+        expect(pending.phase).toBe(AUTO_CAPTURE_PHASE.PENDING);
+        expect(gate.phase).toBe(AUTO_CAPTURE_PHASE.IDLE);
+        expect(gate.anchor).toBeNull();
+        expect(gate.guidance).toBe(AUTO_CAPTURE_GUIDANCE.HOLD_STEADY);
+    });
+
+    it('asks for a receipt when a shape lies wholly outside the visible part of the preview', () => {
+        // Given a preview cut to its middle by its container, and a shape found only in the part that is cut off
+        const visibleArea = {x: 0, y: 100, width: VIEW_WIDTH, height: 600};
+        const hiddenShape = makeSample(0, {
+            viewCorners: [
+                {x: 80, y: 10},
+                {x: 320, y: 10},
+                {x: 320, y: 90},
+                {x: 80, y: 90},
+            ],
+            visibleArea,
+        });
+
+        // When the gate sees it
+        const gate = getNextAutoCaptureGate(IDLE_AUTO_CAPTURE_GATE, hiddenShape);
+
+        // Then the user is asked to point the camera at a receipt, not to move back from one they can't see
         expect(gate.guidance).toBe(AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT);
     });
 
@@ -289,7 +384,7 @@ describe('auto-capture guidance', () => {
 describe('getNextAutoCaptureGuidanceState', () => {
     it('switches the shown hint only once the new one has held for 400 ms', () => {
         // Given a shown hint to point at a receipt, then a receipt that asks to move closer from 1000 ms on
-        const pointing = {shown: AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT, candidate: AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT, candidateSince: 0};
+        const pointing = {shown: AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT, candidate: AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT, candidateSince: 0, divergedSince: null};
         const started = getNextAutoCaptureGuidanceState(pointing, AUTO_CAPTURE_GUIDANCE.MOVE_CLOSER, 1000);
 
         // When the same hint is seen 300 ms and then 400 ms later
@@ -314,6 +409,40 @@ describe('getNextAutoCaptureGuidanceState', () => {
 
         // Then the hint stays the same, since neither reading held long enough to replace it
         expect(state.shown).toBe(AUTO_CAPTURE_GUIDANCE.HOLD_STEADY);
+    });
+
+    it('replaces a hint that no reading matches any more, even when the new readings flip back and forth', () => {
+        // Given a shown hint to point at a receipt, then a receipt near the size limit, read as too small and fine in turn
+        // every 100 ms
+        const pointing = {shown: AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT, candidate: AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT, candidateSince: 0, divergedSince: null};
+        const readings = [AUTO_CAPTURE_GUIDANCE.MOVE_CLOSER, AUTO_CAPTURE_GUIDANCE.HOLD_STEADY];
+        let state: AutoCaptureGuidanceState = pointing;
+        const shownOverTime: Array<AutoCaptureGuidance | null> = [];
+
+        // When half a second of those readings comes in
+        for (let index = 0; index <= 5; index++) {
+            state = getNextAutoCaptureGuidanceState(state, readings.at(index % 2) ?? AUTO_CAPTURE_GUIDANCE.MOVE_CLOSER, 1000 + index * 100);
+            shownOverTime.push(state.shown);
+        }
+
+        // Then the old hint stays for 400 ms, and is then replaced by the latest reading instead of staying up while the receipt
+        // is outlined
+        expect(shownOverTime.slice(0, 4)).toEqual(Array(4).fill(AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT));
+        expect(shownOverTime.at(4)).toBe(AUTO_CAPTURE_GUIDANCE.MOVE_CLOSER);
+    });
+
+    it('shows no first hint while the readings flip back and forth', () => {
+        // Given a camera that has just opened on a receipt near the size limit, read as too small and fine in turn
+        let state = INITIAL_AUTO_CAPTURE_GUIDANCE_STATE;
+        const readings = [AUTO_CAPTURE_GUIDANCE.MOVE_CLOSER, AUTO_CAPTURE_GUIDANCE.HOLD_STEADY];
+
+        // When a second of those readings comes in
+        for (let index = 0; index <= 10; index++) {
+            state = getNextAutoCaptureGuidanceState(state, readings.at(index % 2) ?? AUTO_CAPTURE_GUIDANCE.MOVE_CLOSER, index * 100);
+        }
+
+        // Then no hint shows, since the rule that replaces a lapsed hint only applies once a hint is on screen
+        expect(state.shown).toBeNull();
     });
 
     it('shows no hint until the first one has held', () => {
@@ -341,12 +470,99 @@ describe('getNextAutoCaptureGuidanceState', () => {
 
     it('returns the same state when nothing changes', () => {
         // Given a settled hint
-        const settled = {shown: AUTO_CAPTURE_GUIDANCE.HOLD_STEADY, candidate: AUTO_CAPTURE_GUIDANCE.HOLD_STEADY, candidateSince: 0};
+        const settled = {shown: AUTO_CAPTURE_GUIDANCE.HOLD_STEADY, candidate: AUTO_CAPTURE_GUIDANCE.HOLD_STEADY, candidateSince: 0, divergedSince: null};
 
         // When the same hint is seen again
         const next = getNextAutoCaptureGuidanceState(settled, AUTO_CAPTURE_GUIDANCE.HOLD_STEADY, 500);
 
         // Then the state object is kept, so the frame thread writes nothing and the screen doesn't render
         expect(next).toBe(settled);
+    });
+});
+
+/** Feeds detections 100 ms apart from startAt up to and including endAt, as a running camera does */
+function runPresence(presence: ReceiptPresence, hasReceipt: boolean, startAt: number, endAt: number): ReceiptPresence {
+    let next = presence;
+    for (let detectedAt = startAt; detectedAt <= endAt; detectedAt += 100) {
+        next = getNextReceiptPresence(next, hasReceipt, detectedAt);
+    }
+    return next;
+}
+
+describe('getNextReceiptPresence', () => {
+    it('counts the receipt as gone once no receipt has been found for the whole wait', () => {
+        // Given a receipt last found at 1000 ms
+        const seen = getNextReceiptPresence(INITIAL_RECEIPT_PRESENCE, true, 1000);
+
+        // When detections without a receipt come in up to just before the end of the wait, then one at the end
+        const early = runPresence(seen, false, 1100, 1000 + RECEIPT_OUT_OF_VIEW_MS - 100);
+        const gone = getNextReceiptPresence(early, false, 1000 + RECEIPT_OUT_OF_VIEW_MS);
+
+        // Then the receipt counts as gone only at the end, so the camera can let auto-capture take the next one
+        expect(early.isOutOfView).toBe(false);
+        expect(gone.isOutOfView).toBe(true);
+    });
+
+    it('keeps the receipt in view when the detector misses it now and then', () => {
+        // Given a receipt that never moves, which the detector misses in four detections out of five
+        let presence = getNextReceiptPresence(INITIAL_RECEIPT_PRESENCE, true, 0);
+
+        // When three seconds of those detections come in
+        for (let index = 1; index <= 30; index++) {
+            presence = getNextReceiptPresence(presence, index % 5 === 0, index * 100);
+        }
+
+        // Then the receipt never counts as gone, so auto-capture can't take the same receipt again
+        expect(presence.isOutOfView).toBe(false);
+    });
+
+    it('starts the wait from the first detection after a reset', () => {
+        // Given presence reset on screen focus, with the camera already pointing away from any receipt
+        const first = getNextReceiptPresence(INITIAL_RECEIPT_PRESENCE, false, 5000);
+
+        // When detections without a receipt continue for the whole wait from there
+        const gone = runPresence(first, false, 5100, 5000 + RECEIPT_OUT_OF_VIEW_MS);
+
+        // Then the receipt counts as gone only after a full wait on this screen, not at once from a stale timestamp
+        expect(first.isOutOfView).toBe(false);
+        expect(gone.isOutOfView).toBe(true);
+    });
+
+    it('stays gone once no receipt has been found for the whole wait', () => {
+        // Given a receipt that already counts as gone
+        const gone = runPresence(INITIAL_RECEIPT_PRESENCE, false, 0, RECEIPT_OUT_OF_VIEW_MS);
+
+        // When more detections without a receipt come in
+        const next = getNextReceiptPresence(gone, false, RECEIPT_OUT_OF_VIEW_MS + 100);
+
+        // Then it still counts as gone, so the frame thread, which calls back only when it turns gone, calls back once
+        expect(gone.isOutOfView).toBe(true);
+        expect(next.isOutOfView).toBe(true);
+    });
+
+    it('still counts the receipt as gone on a device whose every frame takes longer than a pause', () => {
+        // Given a receipt last found at 0 ms on a slow device that analyses a frame only every 600 ms
+        let presence = getNextReceiptPresence(INITIAL_RECEIPT_PRESENCE, true, 0);
+
+        // When five seconds of those frames come in without a receipt
+        for (let detectedAt = 600; detectedAt <= 5000; detectedAt += 600) {
+            presence = getNextReceiptPresence(presence, false, detectedAt);
+        }
+
+        // Then the receipt counts as gone, since each slow frame still counts for part of its gap, so auto-capture comes back
+        expect(presence.isOutOfView).toBe(true);
+    });
+
+    it('leaves most of a pause in the frames out of the wait', () => {
+        // Given a receipt last found at 1000 ms, then no frames for three seconds while the gallery picker was open
+        const seen = getNextReceiptPresence(INITIAL_RECEIPT_PRESENCE, true, 1000);
+
+        // When the first two frames after the camera restarts find no receipt, as a dark first frame often doesn't
+        const afterGap = getNextReceiptPresence(seen, false, 4000);
+        const laterMiss = getNextReceiptPresence(afterGap, false, 4100);
+
+        // Then the receipt doesn't count as gone, since only a short part of the pause counts toward the wait
+        expect(afterGap.isOutOfView).toBe(false);
+        expect(laterMiss.isOutOfView).toBe(false);
     });
 });

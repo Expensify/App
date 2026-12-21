@@ -30,6 +30,15 @@ const SETTLE_DURATION_MS = 200;
 // detection or two, would otherwise switch the hint several times a second.
 const GUIDANCE_SETTLE_MS = 400;
 
+// With no receipt found for this long, the receipt counts as having left the frame. The detector can lose a receipt that
+// never moved for about a second, which must not let auto-capture take that receipt again.
+const RECEIPT_OUT_OF_VIEW_MS = 2000;
+
+// Frames further apart than this mean the camera stopped for a while, as it does behind the gallery picker or with the app
+// in the background. Only this much of the gap counts toward the wait, since nothing was seen while the frames were stopped,
+// but a slow device whose every frame takes longer still reaches the end of the wait.
+const MAX_FRAME_GAP_MS = 500;
+
 const AUTO_CAPTURE_PHASE = {
     /** No receipt, or one that is cut off, too small, moving or only just stopped */
     IDLE: 'idle',
@@ -45,8 +54,11 @@ type AutoCapturePhase = (typeof AUTO_CAPTURE_PHASE)[keyof typeof AUTO_CAPTURE_PH
 
 /** What the user has to do next for auto-capture to take the photo, shown as a hint over the viewfinder */
 const AUTO_CAPTURE_GUIDANCE = {
-    /** No receipt, or one with a corner off screen */
+    /** No receipt in view */
     POINT_AT_RECEIPT: 'pointAtReceipt',
+
+    /** A receipt with a corner off screen, usually because it is too close */
+    MOVE_BACK: 'moveBack',
 
     /** The receipt is too small in the frame */
     MOVE_CLOSER: 'moveCloser',
@@ -65,6 +77,9 @@ type AutoCaptureGuidanceState = {
     candidate: AutoCaptureGuidance | null;
 
     candidateSince: number;
+
+    /** When the readings stopped matching the shown hint, null while they still match it */
+    divergedSince: number | null;
 };
 
 type AutoCaptureGate = {
@@ -98,7 +113,26 @@ type AutoCaptureSample = {
     visibleArea: PreviewArea;
 
     detectedAt: number;
+
+    /** Whether the outline skipped this shape as unlikely, as happens for a few detections when a corner leaves the screen */
+    isShapeSkipped?: boolean;
 };
+
+type ReceiptPresence = {
+    /**
+     * When the detector last found a receipt, or when the stretch without one began, moved on by any time the camera was
+     * paused. Null until the first detection after a reset
+     */
+    lastSeenAt: number | null;
+
+    /** Whether no receipt has been found for RECEIPT_OUT_OF_VIEW_MS */
+    isOutOfView: boolean;
+
+    /** When the latest detection ran, null until the first detection after a reset */
+    checkedAt: number | null;
+};
+
+const INITIAL_RECEIPT_PRESENCE: ReceiptPresence = {lastSeenAt: null, isOutOfView: false, checkedAt: null};
 
 const IDLE_AUTO_CAPTURE_GATE: AutoCaptureGate = {phase: AUTO_CAPTURE_PHASE.IDLE, guidance: AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT, anchor: null, steadySince: 0};
 
@@ -106,6 +140,7 @@ const INITIAL_AUTO_CAPTURE_GUIDANCE_STATE: AutoCaptureGuidanceState = {
     shown: null,
     candidate: null,
     candidateSince: 0,
+    divergedSince: null,
 };
 
 function getQuadArea(corners: DocumentQuad): number {
@@ -134,6 +169,23 @@ function getVisiblePreviewArea(previewWidth: number, previewHeight: number, cont
     const width = containerWidth > 0 ? Math.min(previewWidth, containerWidth) : previewWidth;
     const height = containerHeight > 0 ? Math.min(previewHeight, containerHeight) : previewHeight;
     return {x: (previewWidth - width) / 2, y: (previewHeight - height) / 2, width, height};
+}
+
+/** Whether any part of the quad's bounding box is inside the area, so the user can see at least some of the shape */
+function doesQuadOverlapArea(corners: DocumentQuad, area: PreviewArea): boolean {
+    'worklet';
+
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    for (const corner of corners) {
+        left = Math.min(left, corner.x);
+        top = Math.min(top, corner.y);
+        right = Math.max(right, corner.x);
+        bottom = Math.max(bottom, corner.y);
+    }
+    return right > area.x && left < area.x + area.width && bottom > area.y && top < area.y + area.height;
 }
 
 function areCornersOnScreen(corners: DocumentQuad, area: PreviewArea): boolean {
@@ -186,8 +238,20 @@ function getQuadCentre(corners: DocumentQuad): QuadPoint {
 function getNextAutoCaptureGate(gate: AutoCaptureGate, sample: AutoCaptureSample | null): AutoCaptureGate {
     'worklet';
 
-    if (!sample || sample.viewCorners.length !== 4 || sample.visibleArea.width <= 0 || sample.visibleArea.height <= 0 || !areCornersOnScreen(sample.viewCorners, sample.visibleArea)) {
+    if (!sample || sample.viewCorners.length !== 4 || sample.visibleArea.width <= 0 || sample.visibleArea.height <= 0) {
         return IDLE_AUTO_CAPTURE_GATE;
+    }
+    if (!areCornersOnScreen(sample.viewCorners, sample.visibleArea)) {
+        // A shape wholly in the part of the camera frame that the preview's container cuts off is one the user can't see,
+        // so asking them to move back from it would make no sense.
+        const isPartlyVisible = doesQuadOverlapArea(sample.viewCorners, sample.visibleArea);
+        return isPartlyVisible ? {...IDLE_AUTO_CAPTURE_GATE, guidance: AUTO_CAPTURE_GUIDANCE.MOVE_BACK} : IDLE_AUTO_CAPTURE_GATE;
+    }
+    // A skipped shape is too unlikely to take a photo of, but it is still a receipt in view, so the gate keeps its last
+    // reading instead of asking the user to find one. After a miss that reading is Point, so a receipt that comes into view
+    // as an unlikely shape keeps the Point hint until a likely shape is found.
+    if (sample.isShapeSkipped) {
+        return {...IDLE_AUTO_CAPTURE_GATE, guidance: gate.guidance};
     }
     if (getQuadArea(sample.frameCorners) < MIN_FRAME_AREA_SHARE) {
         return {...IDLE_AUTO_CAPTURE_GATE, guidance: AUTO_CAPTURE_GUIDANCE.MOVE_CLOSER};
@@ -212,20 +276,47 @@ function getNextAutoCaptureGate(gate: AutoCaptureGate, sample: AutoCaptureSample
     return {phase, guidance, anchor: gate.anchor, steadySince: gate.steadySince};
 }
 
-/** Moves the shown hint on by one detection, switching it only once the new one has held for GUIDANCE_SETTLE_MS. */
+/**
+ * Moves the shown hint on by one detection. A new hint replaces the shown one once it has held for GUIDANCE_SETTLE_MS, or,
+ * when a hint is already shown, once no reading has matched the shown one for that long. Without the second rule, a receipt
+ * near the size limit, read as too small and fine in turn, would leave an old hint such as pointing at a receipt on screen.
+ */
 function getNextAutoCaptureGuidanceState(state: AutoCaptureGuidanceState, guidance: AutoCaptureGuidance, detectedAt: number): AutoCaptureGuidanceState {
     'worklet';
 
     if (guidance === state.shown) {
-        return state.candidate === guidance ? state : {shown: guidance, candidate: guidance, candidateSince: detectedAt};
+        return state.candidate === guidance && state.divergedSince === null ? state : {shown: guidance, candidate: guidance, candidateSince: detectedAt, divergedSince: null};
     }
-    if (guidance !== state.candidate) {
-        return {shown: state.shown, candidate: guidance, candidateSince: detectedAt};
+    const isNewCandidate = guidance !== state.candidate;
+    const candidateSince = isNewCandidate ? detectedAt : state.candidateSince;
+    const divergedSince = state.divergedSince ?? detectedAt;
+    const hasCandidateHeld = detectedAt - candidateSince >= GUIDANCE_SETTLE_MS;
+    const hasShownHintLapsed = state.shown !== null && detectedAt - divergedSince >= GUIDANCE_SETTLE_MS;
+    if (hasCandidateHeld || hasShownHintLapsed) {
+        return {shown: guidance, candidate: guidance, candidateSince, divergedSince: null};
     }
-    if (detectedAt - state.candidateSince >= GUIDANCE_SETTLE_MS) {
-        return {shown: guidance, candidate: guidance, candidateSince: state.candidateSince};
+    // Nothing new to record, so the same object comes back and the frame thread writes nothing.
+    if (!isNewCandidate && state.divergedSince !== null) {
+        return state;
     }
-    return state;
+    return {shown: state.shown, candidate: guidance, candidateSince, divergedSince};
+}
+
+/**
+ * Moves the receipt's presence on by one detection. The caller counts any shape the user can see, even one the outline skipped
+ * or one with a corner off screen, so only detections with no receipt in view for RECEIPT_OUT_OF_VIEW_MS count as the receipt
+ * being gone.
+ */
+function getNextReceiptPresence(presence: ReceiptPresence, hasReceipt: boolean, detectedAt: number): ReceiptPresence {
+    'worklet';
+
+    if (hasReceipt || presence.lastSeenAt === null) {
+        return {lastSeenAt: detectedAt, isOutOfView: false, checkedAt: detectedAt};
+    }
+    // Moving lastSeenAt on by the part of the gap that doesn't count leaves the paused time out of the wait.
+    const pausedMs = presence.checkedAt === null ? 0 : Math.max(0, detectedAt - presence.checkedAt - MAX_FRAME_GAP_MS);
+    const lastSeenAt = presence.lastSeenAt + pausedMs;
+    return {lastSeenAt, isOutOfView: presence.isOutOfView || detectedAt - lastSeenAt >= RECEIPT_OUT_OF_VIEW_MS, checkedAt: detectedAt};
 }
 
 export {
@@ -233,10 +324,14 @@ export {
     AUTO_CAPTURE_PHASE,
     IDLE_AUTO_CAPTURE_GATE,
     INITIAL_AUTO_CAPTURE_GUIDANCE_STATE,
+    INITIAL_RECEIPT_PRESENCE,
+    RECEIPT_OUT_OF_VIEW_MS,
+    doesQuadOverlapArea,
     getNextAutoCaptureGate,
     getNextAutoCaptureGuidanceState,
+    getNextReceiptPresence,
     getQuadArea,
     getQuadCentre,
     getVisiblePreviewArea,
 };
-export type {AutoCaptureGate, AutoCaptureGuidance, AutoCaptureGuidanceState, AutoCapturePhase, AutoCaptureSample};
+export type {AutoCaptureGate, AutoCaptureGuidance, AutoCaptureGuidanceState, AutoCapturePhase, AutoCaptureSample, ReceiptPresence};

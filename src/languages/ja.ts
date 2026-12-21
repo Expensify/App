@@ -1654,6 +1654,8 @@ const translations: TranslationDeepObject<typeof en> = {
         autoCaptureHoldStill: 'そのまま動かさないでください。レシートを撮影しています',
         autoCapturePointAtReceipt: 'カメラをレシートに向けてください',
         autoCaptureMoveCloser: 'もっと近づけてください',
+        autoCaptureMoveBack: 'レシート全体が入るように離れてください',
+        autoCaptureMoveAway: 'もう一度スキャンするには、カメラをいったん離してください',
         autoCaptureHoldSteady: 'カメラを安定させてください',
         shutter: '写真を撮る',
         gallery: 'ギャラリー',
