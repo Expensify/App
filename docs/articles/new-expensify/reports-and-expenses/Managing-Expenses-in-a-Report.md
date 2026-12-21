@@ -243,7 +243,10 @@ You may be filtered into a different workspace or be using a mismatched search t
 
   - The report has no expenses.
   - The report is already submitted.
-  - Expenses are still SmartScanning or pending Expensify Card transactions.
+  - A receipt is still being SmartScanned.
+  - Every transaction on the report is a pending card transaction.
+
+[Learn why a report with pending card transactions can't be submitted](/articles/new-expensify/reports-and-expenses/Create-and-Submit-Reports#why-cant-i-submit-a-report-with-pending-card-transactions).
 
 ## Why can’t I move, edit, or delete expenses in a report?
 
