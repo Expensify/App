@@ -393,8 +393,6 @@ describe('useMemoizedLazyExpensifyIcons', () => {
             return undefined;
         });
         mockChunk.AVAILABLE_EXPENSIFY_ICONS = ['AddReaction', 'Apple'];
-        mockChunk.AddReaction = mockAsset;
-        mockChunk.Apple = mockAsset;
 
         mockGetExpensifyIconsChunk.mockReturnValue(mockChunk);
 
@@ -451,8 +449,6 @@ describe('useMemoizedLazyIllustrations', () => {
             return undefined;
         });
         mockChunk.AVAILABLE_ILLUSTRATIONS = ['Building', 'Tag'];
-        mockChunk.Building = mockAsset;
-        mockChunk.Tag = mockAsset;
 
         mockGetIllustrationsChunk.mockReturnValue(mockChunk);
 

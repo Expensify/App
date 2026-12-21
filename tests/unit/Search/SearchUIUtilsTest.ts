@@ -100,6 +100,7 @@ jest.mock('@userActions/Search', () => ({
 jest.mock('@hooks/useCardFeedsForDisplay', () => jest.fn(() => ({defaultCardFeed: null, cardFeedsByPolicy: {}})));
 
 const adminAccountID = 18439984;
+const COMPACT_DATE_RANGE_FORMATTER = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: '2-digit', timeZone: 'UTC'});
 const adminEmail = 'admin@policy.com';
 const receiverAccountID = 18439985;
 const receiverEmail = 'receiver@policy.com';
@@ -975,6 +976,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         isTaxAmountColumnWide: false,
         tag: '',
         reportManagerLogin: adminEmail,
+        reportOwnerLogin: adminEmail,
         to: emptyPersonalDetails,
         transactionID: '1',
         receipt: undefined,
@@ -1042,6 +1044,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         isTaxAmountColumnWide: false,
         tag: '',
         reportManagerLogin: adminEmail,
+        reportOwnerLogin: adminEmail,
         to: {
             accountID: 18439984,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1106,6 +1109,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
             login: 'admin@policy.com',
         },
         reportManagerLogin: approverEmail,
+        reportOwnerLogin: adminEmail,
         to: {
             accountID: 1111111,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1179,6 +1183,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
             login: 'admin@policy.com',
         },
         reportManagerLogin: approverEmail,
+        reportOwnerLogin: adminEmail,
         to: {
             accountID: 1111111,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1344,6 +1349,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 isTaxAmountColumnWide: false,
                 tag: '',
                 reportManagerLogin: adminEmail,
+                reportOwnerLogin: adminEmail,
                 to: emptyPersonalDetails,
                 transactionID: '1',
                 receipt: undefined,
@@ -1492,6 +1498,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 isTaxAmountColumnWide: false,
                 tag: '',
                 reportManagerLogin: adminEmail,
+                reportOwnerLogin: adminEmail,
                 to: {
                     accountID: 18439984,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1631,6 +1638,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                     login: 'admin@policy.com',
                 },
                 reportManagerLogin: approverEmail,
+                reportOwnerLogin: adminEmail,
                 to: {
                     accountID: 1111111,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1703,6 +1711,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                     login: 'admin@policy.com',
                 },
                 reportManagerLogin: approverEmail,
+                reportOwnerLogin: adminEmail,
                 to: {
                     accountID: 1111111,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -3417,7 +3426,7 @@ describe('SearchUIUtils', () => {
             expect(distanceTransaction).toBeDefined();
             expect(distanceTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
 
-            const expectedPropertyCount = 62;
+            const expectedPropertyCount = 63;
             expect(Object.keys(distanceTransaction ?? {}).length).toBe(expectedPropertyCount);
         });
 
@@ -3460,7 +3469,7 @@ describe('SearchUIUtils', () => {
             expect(distanceTransaction).toBeDefined();
             expect(distanceTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
 
-            const expectedPropertyCount = 61;
+            const expectedPropertyCount = 62;
             expect(Object.keys(distanceTransaction ?? {}).length).toBe(expectedPropertyCount);
         });
 
@@ -4711,7 +4720,7 @@ describe('SearchUIUtils', () => {
                 total: 100,
                 groupedBy: CONST.SEARCH.GROUP_BY.DAY,
                 formattedDay: 'September 15, 2026',
-                shortFormattedDay: 'Sep 15, ’26',
+                shortFormattedDay: 'Sep 15, 26',
                 lineChartFormattedDay: 'Sep 15',
                 transactions: [],
                 transactionsQueryJSON: undefined,
@@ -4735,7 +4744,7 @@ describe('SearchUIUtils', () => {
                     total: 250,
                     groupedBy: CONST.SEARCH.GROUP_BY.MONTH,
                     formattedMonth: 'January 2026',
-                    shortFormattedMonth: 'Jan ’26',
+                    shortFormattedMonth: 'Jan 26',
                     sortKey: 202601,
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -4749,7 +4758,7 @@ describe('SearchUIUtils', () => {
                     total: 75,
                     groupedBy: CONST.SEARCH.GROUP_BY.MONTH,
                     formattedMonth: 'December 2025',
-                    shortFormattedMonth: 'Dec ’25',
+                    shortFormattedMonth: 'Dec 25',
                     sortKey: 202512,
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -4945,7 +4954,7 @@ describe('SearchUIUtils', () => {
             );
 
             // Then the short labels show only the date range, without the year
-            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 25 - 31', 'Feb 1 - 7']);
+            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 25\u2009–\u200931', 'Feb 1\u2009–\u20097']);
         });
 
         it('should leave the year out of short week labels when the date filter trims the first week to the new year', () => {
@@ -4982,7 +4991,7 @@ describe('SearchUIUtils', () => {
             );
 
             // Then the December days don't count, so no label shows the year
-            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 1 - 3', 'Jan 4 - 10']);
+            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 1\u2009–\u20093', 'Jan 4\u2009–\u200910']);
         });
 
         it('should calculate sortKey correctly for month groups', () => {
@@ -5019,7 +5028,7 @@ describe('SearchUIUtils', () => {
                 total: 250,
                 groupedBy: CONST.SEARCH.GROUP_BY.MONTH,
                 formattedMonth: 'January 2026',
-                shortFormattedMonth: 'Jan ’26',
+                shortFormattedMonth: 'Jan 26',
                 sortKey: 202601,
                 transactions: [],
                 transactionsQueryJSON: undefined,
@@ -5037,7 +5046,7 @@ describe('SearchUIUtils', () => {
                 total: 250,
                 groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                 formattedWeek: 'Jan 25\u2009–\u200931, 2026',
-                shortFormattedWeek: 'Jan 25 - 31, ’26',
+                shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2026-01-25T00:00:00Z'), new Date('2026-01-31T00:00:00Z')),
                 lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2026-01-25', undefined, new Date().getFullYear() !== 2026),
                 transactions: [],
                 transactionsQueryJSON: undefined,
@@ -5699,7 +5708,7 @@ describe('SearchUIUtils', () => {
                     total: 250,
                     groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                     formattedWeek: 'Jan 25\u2009–\u200931, 2026',
-                    shortFormattedWeek: 'Jan 25 - 31, ’26',
+                    shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2026-01-25T00:00:00Z'), new Date('2026-01-31T00:00:00Z')),
                     lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2026-01-25', undefined, new Date().getFullYear() !== 2026),
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -5712,7 +5721,7 @@ describe('SearchUIUtils', () => {
                     total: 75,
                     groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                     formattedWeek: 'Dec 21\u2009–\u200927, 2025',
-                    shortFormattedWeek: 'Dec 21 - 27, ’25',
+                    shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2025-12-21T00:00:00Z'), new Date('2025-12-27T00:00:00Z')),
                     lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2025-12-21', undefined, new Date().getFullYear() !== 2025),
                     transactions: [],
                     transactionsQueryJSON: undefined,

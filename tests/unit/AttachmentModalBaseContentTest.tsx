@@ -9,12 +9,15 @@ import type {ButtonProps} from '@components/Button';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import Text from '@components/Text';
 
+import useOnyx from '@hooks/useOnyx';
+
 import getPlatform from '@libs/getPlatform';
 
 import AttachmentModalBaseContent from '@pages/media/AttachmentModalScreen/AttachmentModalBaseContent';
 import type {AttachmentContentProps, AttachmentModalBaseContentProps} from '@pages/media/AttachmentModalScreen/AttachmentModalBaseContent/types';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
 
@@ -74,6 +77,8 @@ function renderAttachmentModal(props: AttachmentModalBaseContentProps = {}) {
 describe('AttachmentModalBaseContent files', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        // clearAllMocks keeps implementations, so a test that stubs an Onyx value must not leak it into the next one
+        jest.mocked(useOnyx).mockImplementation(() => [undefined, {status: 'loaded'}]);
         jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
     });
 
@@ -216,5 +221,18 @@ describe('AttachmentModalBaseContent files', () => {
         // Then neither route confirms a blocked send
         expect(onConfirm).not.toHaveBeenCalled();
         expect(jest.mocked(HeaderWithBackButton)).toHaveBeenCalled();
+    });
+
+    it('shows the header download spinner while the video player menu downloads the same chat attachment', () => {
+        // Given a chat video whose download was started from the video player menu, which stores it in Onyx
+        const source = 'https://www.expensify.com/chat-attachments/123/w_abc.mp4';
+        const downloadKey = `${ONYXKEYS.COLLECTION.DOWNLOAD}123_w_abc.mp4`;
+        jest.mocked(useOnyx).mockImplementation((key) => [key === downloadKey ? {isDownloading: true} : undefined, {status: 'loaded'}]);
+
+        // When the attachment screen shows that video
+        renderAttachmentModal({source});
+
+        // Then its header Download button shows a spinner too
+        expect(jest.mocked(HeaderWithBackButton).mock.calls.at(-1)?.[0].isDownloading).toBe(true);
     });
 });
