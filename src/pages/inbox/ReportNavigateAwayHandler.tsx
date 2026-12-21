@@ -30,6 +30,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused, useRoute} from '@react-navigation/native';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
+import {reportPendingDeletionFieldsSelector} from '@selectors/Report';
 import {useEffect, useEffectEvent, useRef} from 'react';
 
 import useReportWasDeleted from './hooks/useReportWasDeleted';
@@ -101,7 +102,7 @@ function ReportNavigateAwayHandler() {
     } = useReportWasDeleted(reportIDFromRoute, report, isOptimisticDelete, userLeavingStatus);
     const previousReportWasDeleted = usePrevious(reportWasDeleted);
     // The parent is kept from when the report was still there, so it is known after the report is removed.
-    const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(deletedReportParentID)}`);
+    const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(deletedReportParentID)}`, {selector: reportPendingDeletionFieldsSelector});
 
     // Track whether the current route is an own workspace chat. A vacation delegate split sends
     // a temporary Onyx SET that wipes the report; by the time effects fire, report is undefined
