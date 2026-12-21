@@ -127,7 +127,8 @@ describe('WiseKYCReviewPage', () => {
     });
 
     it("shows the direct-debit page when the status underneath still waits on the KYC form's answers", async () => {
-        // Given the KYC form returned to the status page, which opened the direct-debit page before Wise moved the review on, and a KYC link that arrived late
+        // Given the KYC form returned to the status page before Wise moved the review on, so the status still waits on the form's answers, and a KYC link that arrived late
+        // When the status page opens the direct-debit page
         await renderPage(true, BANK_ACCOUNT_ID, CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED);
 
         // Then the screen shows the direct-debit page the status page opened, not the form the status still asks for
