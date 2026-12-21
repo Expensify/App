@@ -42,9 +42,12 @@ import SCREENS from '@src/SCREENS';
 import type {Card, Policy} from '@src/types/onyx';
 import type {CompanyAddress, OfficeLocation} from '@src/types/onyx/Policy';
 
+import type {ReactNode} from 'react';
+
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
+import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -649,6 +652,14 @@ describe('WorkspaceMemberDetailsPage', () => {
     });
 
     describe('Removing a member with an Expensify Card', () => {
+        // The prompt is rendered on its own, so the test reads what the admin sees, in the order they see it
+        const getPromptTexts = (prompt: ReactNode) => {
+            const {unmount} = render(<View>{prompt}</View>);
+            const texts = screen.getAllByText(/./).map((text) => String(text.props.children));
+            unmount();
+            return texts;
+        };
+
         const openRemoveModal = async (
             flags: {hasBlockingExpensifyCardExpenses?: boolean; hasExpensifyCardToDeactivateOnRemoval?: boolean},
             action: typeof ModalActions.CONFIRM | typeof ModalActions.CLOSE,
@@ -656,7 +667,7 @@ describe('WorkspaceMemberDetailsPage', () => {
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {employeeList: {[invitedEmail]: flags}});
             });
-            const showConfirmModal = jest.fn(() => Promise.resolve({action}));
+            const showConfirmModal = jest.fn<Promise<{action: typeof action}>, [{prompt?: ReactNode}]>(() => Promise.resolve({action}));
             jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
             const removeMembersSpy = jest.spyOn(MemberActions, 'removeMembers').mockImplementation(() => {});
             const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
@@ -676,10 +687,31 @@ describe('WorkspaceMemberDetailsPage', () => {
                 expect.objectContaining({
                     buttonVariant: CONST.BUTTON_VARIANT.DANGER,
                     title: TestHelper.translateLocal('workspace.people.removeMemberWithNameTitle', {memberName: 'Invited User'}),
-                    prompt: TestHelper.translateLocal('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: 'Invited User'}),
                 }),
             );
+            expect(getPromptTexts(showConfirmModal.mock.calls.at(0)?.at(0)?.prompt)).toEqual([
+                TestHelper.translateLocal('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: 'Invited User'}),
+            ]);
             expect(removeMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedEmail], {[invitedEmail]: invitedAccountID});
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('says who replaces an approver under the warning that their card will be deactivated', async () => {
+            // Given the member approves for the workspace, and removing them deactivates their Expensify Card
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {approver: invitedEmail});
+            });
+
+            // When the admin removes them
+            const {showConfirmModal, unmount} = await openRemoveModal({hasExpensifyCardToDeactivateOnRemoval: true}, ModalActions.CLOSE);
+
+            // Then the card warning comes first, followed by the notice that the owner replaces them as approver
+            expect(getPromptTexts(showConfirmModal.mock.calls.at(0)?.at(0)?.prompt)).toEqual([
+                TestHelper.translateLocal('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: 'Invited User'}),
+                TestHelper.translateLocal('workspace.people.removeMemberPromptApprover', 'Invited User', 'Owner User'),
+            ]);
 
             unmount();
             await waitForBatchedUpdatesWithAct();

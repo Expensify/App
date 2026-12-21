@@ -17,6 +17,7 @@ import PlaidCardFeedIcon from '@components/PlaidCardFeedIcon';
 import {PromotedActions} from '@components/PromotedActionsBar';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
+import BulkActionConfirmationPrompt from '@components/Tables/WorkspaceListTable/BulkActionConfirmationPrompt';
 import LeaveWorkspaceFlow from '@components/Tables/WorkspaceListTable/LeaveWorkspaceFlow';
 import Text from '@components/Text';
 import UserPill from '@components/UserPill';
@@ -112,6 +113,7 @@ import {authTokenTypeSelector} from '@src/selectors/Session';
 import type {CompanyCardFeedWithDomainID, Card as MemberCard, PersonalDetails, Report} from '@src/types/onyx';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 
+import type {ReactNode} from 'react';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -427,7 +429,23 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     ];
     const isUserExporter = exporters.includes(details.login);
 
-    let confirmModalPrompt = translate('workspace.people.removeMembersWarningPrompt', displayName, policyOwnerDisplayName);
+    // Says who takes over from the member as technical contact, exporter or approver. It's shown under the Expensify Card warning when there is one.
+    let ownerReplacementNotice: string | undefined;
+    if (isTechnicalContact) {
+        ownerReplacementNotice = translate('workspace.people.removeMemberPromptTechContact', {
+            memberName: displayName,
+            workspaceOwner: policyOwnerDisplayName,
+        });
+    } else if (isUserExporter) {
+        ownerReplacementNotice = translate('workspace.people.removeMemberPromptExporter', {
+            memberName: displayName,
+            workspaceOwner: policyOwnerDisplayName,
+        });
+    } else if (isApprover) {
+        ownerReplacementNotice = translate('workspace.people.removeMemberPromptApprover', displayName, policyOwnerDisplayName);
+    }
+
+    let confirmModalPrompt: ReactNode = ownerReplacementNotice ?? translate('workspace.people.removeMemberPrompt', displayName);
     let confirmModalTitle = translate('workspace.people.removeMemberTitle');
 
     if (isReimburser) {
@@ -435,24 +453,14 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             memberName: displayName,
         });
     } else if (willDeactivateExpensifyCard && !hasBlockingCardExpenses) {
-        // Losing a card can't be undone, so its warning comes before the notices below, which only say who takes over.
+        // Losing a card can't be undone, so its warning comes first, followed by the notice of who takes over.
         // The server refuses to remove a member with blocking card expenses, so their card isn't deactivated and there's nothing to warn about.
         confirmModalTitle = translate('workspace.people.removeMemberWithNameTitle', {memberName: displayName});
-        confirmModalPrompt = translate('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: displayName});
-    } else if (isTechnicalContact) {
-        confirmModalPrompt = translate('workspace.people.removeMemberPromptTechContact', {
-            memberName: displayName,
-            workspaceOwner: policyOwnerDisplayName,
-        });
-    } else if (isUserExporter) {
-        confirmModalPrompt = translate('workspace.people.removeMemberPromptExporter', {
-            memberName: displayName,
-            workspaceOwner: policyOwnerDisplayName,
-        });
-    } else if (!isApprover) {
-        confirmModalPrompt = translate('workspace.people.removeMemberPrompt', displayName);
-    } else if (isApprover) {
-        confirmModalPrompt = translate('workspace.people.removeMemberPromptApprover', displayName, policyOwnerDisplayName);
+        confirmModalPrompt = (
+            <BulkActionConfirmationPrompt message={translate('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: displayName})}>
+                {!!ownerReplacementNotice && <Text style={styles.mt3}>{ownerReplacementNotice}</Text>}
+            </BulkActionConfirmationPrompt>
+        );
     }
 
     useEffect(() => {
