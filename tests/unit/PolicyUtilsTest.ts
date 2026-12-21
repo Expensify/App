@@ -76,7 +76,7 @@ import {
     getVendorEmptyState,
     getVendorRuleDisplayValue,
     getPolicyApproverLogins,
-    hasActiveExpensifyCard,
+    hasBlockingExpensifyCardExpenses,
     getPolicyBrickRoadIndicatorStatus,
     getPolicyByCustomUnitID,
     getPolicyForAssignedCard,
@@ -173,6 +173,7 @@ import {
     sortVendors,
     sortWorkspacesBySelected,
     tryNavigateToSubmitWorkspaceUpgrade,
+    willRemovalDeactivateExpensifyCard,
 } from '@libs/PolicyUtils';
 import {getUKFuelRateTaxErrors, getUKFuelRatesWithInvalidTax, shouldShowUKFuelRateTaxError} from '@libs/PolicyUtils/errors';
 import {getApprovalChain, isWorkspaceEligibleForReportChange} from '@libs/ReportUtils';
@@ -6748,53 +6749,75 @@ describe('PolicyUtils', () => {
             });
         });
 
-        describe('hasActiveExpensifyCard', () => {
+        describe.each([
+            ['hasBlockingExpensifyCardExpenses', hasBlockingExpensifyCardExpenses, 'hasBlockingExpensifyCardExpenses'],
+            ['willRemovalDeactivateExpensifyCard', willRemovalDeactivateExpensifyCard, 'hasExpensifyCardToDeactivateOnRemoval'],
+        ] as const)('%s', (_name, isFlagged, flag) => {
             it('returns false when policy is undefined', () => {
-                expect(hasActiveExpensifyCard(undefined, 'cardholder@test.com')).toBe(false);
+                // Given no policy, as before the workspace loads
+                // When the member is checked
+                // Then nothing blocks or warns about the removal
+                expect(isFlagged(undefined, 'cardholder@test.com')).toBe(false);
             });
 
-            it('returns true when the backend flags the member as holding an active Expensify Card', () => {
+            it('returns true when the backend flags the member', () => {
+                // Given the backend set the flag on the member's employeeList entry
                 const policy: Policy = {
                     ...createRandomPolicy(0),
                     employeeList: {
-                        'cardholder@test.com': {email: 'cardholder@test.com', hasActiveExpensifyCard: true},
+                        'cardholder@test.com': {email: 'cardholder@test.com', [flag]: true},
                     },
                 };
-                expect(hasActiveExpensifyCard(policy, 'cardholder@test.com')).toBe(true);
+
+                // When the member is checked
+                // Then the flag is read from their entry
+                expect(isFlagged(policy, 'cardholder@test.com')).toBe(true);
             });
 
             it('returns false when the flag is false or missing', () => {
+                // Given one member the backend flagged false and one it didn't flag at all, like members without an Expensify Card
                 const policy: Policy = {
                     ...createRandomPolicy(0),
                     employeeList: {
-                        'former-cardholder@test.com': {email: 'former-cardholder@test.com', hasActiveExpensifyCard: false},
+                        'former-cardholder@test.com': {email: 'former-cardholder@test.com', [flag]: false},
                         'employee@test.com': {email: 'employee@test.com'},
                     },
                 };
-                expect(hasActiveExpensifyCard(policy, 'former-cardholder@test.com')).toBe(false);
-                expect(hasActiveExpensifyCard(policy, 'employee@test.com')).toBe(false);
+
+                // When either member is checked
+                // Then neither is flagged
+                expect(isFlagged(policy, 'former-cardholder@test.com')).toBe(false);
+                expect(isFlagged(policy, 'employee@test.com')).toBe(false);
             });
 
             it('returns false when the member is not in the employeeList', () => {
+                // Given another member is flagged
                 const policy: Policy = {
                     ...createRandomPolicy(0),
                     employeeList: {
-                        'cardholder@test.com': {email: 'cardholder@test.com', hasActiveExpensifyCard: true},
+                        'cardholder@test.com': {email: 'cardholder@test.com', [flag]: true},
                     },
                 };
-                expect(hasActiveExpensifyCard(policy, 'someone-else@test.com')).toBe(false);
+
+                // When a login that isn't on the workspace is checked
+                // Then the other member's flag doesn't apply to it
+                expect(isFlagged(policy, 'someone-else@test.com')).toBe(false);
             });
 
             it('returns true when the secondary login is checked and the backend flags its paired primary login', () => {
+                // Given a member invited with a secondary login, whose flag the backend set on their primary login
                 const policy: Policy = {
                     ...createRandomPolicy(0),
                     primaryLoginsInvited: {'secondary@test.com': 'primary@test.com'},
                     employeeList: {
                         'secondary@test.com': {email: 'secondary@test.com'},
-                        'primary@test.com': {email: 'primary@test.com', hasActiveExpensifyCard: true},
+                        'primary@test.com': {email: 'primary@test.com', [flag]: true},
                     },
                 };
-                expect(hasActiveExpensifyCard(policy, 'secondary@test.com')).toBe(true);
+
+                // When the secondary login is checked
+                // Then the primary login's flag applies, since both are the same member
+                expect(isFlagged(policy, 'secondary@test.com')).toBe(true);
             });
         });
 

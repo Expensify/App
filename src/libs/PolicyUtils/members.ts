@@ -80,10 +80,23 @@ function isPolicyMemberWithoutPendingDelete(currentUserLogin: string | undefined
     return !!policyEmployee && policyEmployee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 }
 
-/** Check if the passed employee holds an active Expensify Card on the policy, as reported by the backend in the policy's employeeList */
-function hasActiveExpensifyCard(policy: OnyxEntry<Policy>, employeeLogin: string) {
+/**
+ * Reads a removal flag the backend sets in the policy's employeeList. A member invited with a secondary login can have the flag
+ * on their primary login's entry instead, since the backend keys members by their primary login.
+ */
+function isEmployeeRemovalFlagSet(policy: OnyxEntry<Policy>, employeeLogin: string, flag: 'hasBlockingExpensifyCardExpenses' | 'hasExpensifyCardToDeactivateOnRemoval') {
     const primaryLogin = policy?.primaryLoginsInvited?.[employeeLogin];
-    return !!policy?.employeeList?.[employeeLogin]?.hasActiveExpensifyCard || (!!primaryLogin && !!policy?.employeeList?.[primaryLogin]?.hasActiveExpensifyCard);
+    return !!policy?.employeeList?.[employeeLogin]?.[flag] || (!!primaryLogin && !!policy?.employeeList?.[primaryLogin]?.[flag]);
+}
+
+/** Check if the employee's unreported or draft Expensify Card expenses in the policy block removing them from it */
+function hasBlockingExpensifyCardExpenses(policy: OnyxEntry<Policy>, employeeLogin: string) {
+    return isEmployeeRemovalFlagSet(policy, employeeLogin, 'hasBlockingExpensifyCardExpenses');
+}
+
+/** Check if removing the employee from the policy deactivates one of their Expensify Cards */
+function willRemovalDeactivateExpensifyCard(policy: OnyxEntry<Policy>, employeeLogin: string) {
+    return isEmployeeRemovalFlagSet(policy, employeeLogin, 'hasExpensifyCardToDeactivateOnRemoval');
 }
 
 /**
@@ -390,7 +403,8 @@ export {
     isMemberInHomeAndOfficeWorkspace,
     getEligibleBankAccountShareRecipientEmails,
     isPolicyMemberWithoutPendingDelete,
-    hasActiveExpensifyCard,
+    hasBlockingExpensifyCardExpenses,
+    willRemovalDeactivateExpensifyCard,
 };
 
 export type {MemberEmailsToAccountIDs};
