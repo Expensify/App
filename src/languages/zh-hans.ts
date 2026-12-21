@@ -3470,6 +3470,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: '与 Concierge 聊天',
             },
             approved: {title: '账户已批准', heading: '获批可在全球范围内支付', description: '无论成员身在何处，都能支付给他们。'},
+            unsupportedIndustry: {heading: '不支持该行业', description: '我们的支付合作伙伴通常不支持该行业。请与 Concierge 聊天，我们会询问是否可以例外处理。'},
             rejected: {title: '银行账户已被拒绝', heading: '我们的合作伙伴拒绝了你的银行账户', description: '与 Concierge 聊天以获取更多信息。'},
             kycReviewError: {title: '验证问题', description: '我们的支付合作方出现问题。请重试。'},
             directDebitRequired: {
