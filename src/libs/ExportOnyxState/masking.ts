@@ -48,6 +48,8 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     // Report attributes the app no longer stores, kept only until the migration deletes them
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
     ONYXKEYS.LEGACY_REPORT_ATTRIBUTES,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
+    ONYXKEYS.LEGACY_ONE_ON_ONE_CHAT_REPORT_IDS,
 ]);
 
 // Insights explanations cached by older app versions can contain private spending details.
