@@ -52,13 +52,16 @@ import {
     getLowerCount,
     getOtherGroupChecksExcept,
     getOtherGroupChecksField,
+    getRowsLeavingGroupClaims,
+    getSearchGroupCountByKey,
     getSharedGroupKeysLookup,
-    getRemainingSearchGroupCount,
     getSelectableRows,
     getSelectedRowKeysByGroupKey,
     getUncheckedRowsOfGroupEntries,
+    hasUnloadedGroupRows,
     isGroupSelected,
     isRowChecked,
+    isRowToggledWithinGroupClaim,
     mapEmptyReportToSelectedEntry,
     mapTransactionItemToSelectedEntry,
     prepareTransactionsList,
@@ -237,6 +240,9 @@ function useReconcileSelectionWithData({
         const newTransactionList: SelectedTransactions = {};
         const inferredExcludedTransactions: SelectedTransactions = {};
         const liveSelectionEntries = new Map<string, SelectedTransactionInfo>();
+        // Rows excluded from a header check, refreshed as listed, and the ones now listed under another group
+        const refreshedGroupClaimExclusions: SelectedTransactions = {};
+        const movedGroupClaimExclusionKeys = new Set<string>();
         const presentGroupKeys = new Set<string>();
         // Neither pass that keeps rows the list does not show keeps one that left its group.
         const hiddenRowKeys = getHiddenGroupRowKeys(filteredData);
@@ -357,15 +363,21 @@ function useReconcileSelectionWithData({
                 const getRowSelection = (transaction: TransactionListItemType) =>
                     (transaction.keyForList ? selectedTransactions[transaction.keyForList] : undefined) ?? selectedTransactions[transaction.transactionID];
                 const groupClaim = !isExpenseReportType && reportKey && isGroupEntry(reportKey) ? groupClaims.get(reportKey) : undefined;
+                // Without Select all, an exclusion applies only in the group the row was unchecked in
+                const getRowExclusion = (transaction: TransactionListItemType) => {
+                    const exclusion = excludedTransactions[transaction.keyForList ?? transaction.transactionID] ?? excludedTransactions[transaction.transactionID];
+                    return areAllMatchingItemsSelected || exclusion?.groupKey === reportKey ? exclusion : undefined;
+                };
                 const groupCount = reportKey ? resolveGroupCount(transactionGroup, searchResultsData, reportKey) : undefined;
                 const loadedSelectableCount = transactionGroup.transactions.filter((transaction) => !isTransactionPendingDelete(transaction)).length;
-                const remainingGroupCount = getRemainingSearchGroupCount(groupCount, transactionGroup.transactions.length, loadedSelectableCount) ?? 0;
-                const hasUnloadedRows = remainingGroupCount > loadedSelectableCount;
+                const hasUnloadedRows = hasUnloadedGroupRows(groupCount, transactionGroup.transactions);
                 // Once a claim covers every row, a later row is one it does not hold, which stays unchecked and ends the claim.
                 const hasClaimCoveredGroup = !!groupClaim?.isEntireGroupSelected;
                 // Kept rows can be stale, so a partly loaded group keeps its coverage from the count it was covered at, not from its rows.
                 const priorCoveredGroupCount = reportKey ? getCoveredGroupCount(selectedTransactions, selectedRowKeysByGroupKey.get(reportKey) ?? []) : undefined;
-                const hasUnselectedRow = () => transactionGroup.transactions.some((transaction) => !isTransactionPendingDelete(transaction) && !getRowSelection(transaction));
+                // An excluded row was unchecked by the user, so it did not join the group
+                const hasUnselectedRow = () =>
+                    transactionGroup.transactions.some((transaction) => !isTransactionPendingDelete(transaction) && !getRowSelection(transaction) && !getRowExclusion(transaction));
                 const groupByCount = reportKey ? getGroupByCount(transactionGroup, searchResultsData, reportKey) : undefined;
                 // A group checked while collapsed keeps its count on its own entry, which a refresh lowers while the rows' claims keep the count they were made at
                 const claimedGroupCount = getLowerCount(groupClaim?.claimedGroupCount, reportKey ? selectedTransactions[reportKey]?.claimedGroupCount : undefined);
@@ -399,7 +411,10 @@ function useReconcileSelectionWithData({
 
                 for (const transactionItem of transactionGroup.transactions) {
                     const listKey = transactionItem.keyForList ?? transactionItem.transactionID;
-                    const directExclusion = excludedTransactions[listKey] ?? excludedTransactions[transactionItem.transactionID];
+                    const directExclusion = getRowExclusion(transactionItem);
+                    if (!directExclusion && Object.hasOwn(excludedTransactions, listKey)) {
+                        movedGroupClaimExclusionKeys.add(listKey);
+                    }
                     // A report exclusion belongs to the report where it was created. If the transaction moves to a
                     // selected report, it must inherit that destination report's selection instead of carrying the
                     // source report's exclusion with it.
@@ -436,6 +451,12 @@ function useReconcileSelectionWithData({
                     const hasMovedGroup = !isExpenseReportType && !isStoredUnderOtherGroup && !!reportKey && !!previousSelection?.groupKey && previousSelection.groupKey !== reportKey;
 
                     const baseEntry = buildBaseEntry(transactionItem);
+                    if (!areAllMatchingItemsSelected && directExclusion) {
+                        const {leftAtGroupCount, ...exclusion} = directExclusion;
+                        // The group's count holds a row pending delete until its search runs again. Any other listed row never left.
+                        const deletedAtGroupCount = isTransactionPendingDelete(transactionItem) ? getLowerCount(leftAtGroupCount ?? groupClaim?.claimedGroupCount, groupByCount) : undefined;
+                        refreshedGroupClaimExclusions[listKey] = {...exclusion, ...baseEntry, ...(deletedAtGroupCount === undefined ? {} : {leftAtGroupCount: deletedAtGroupCount})};
+                    }
 
                     const isEntrySelected = !isExcluded && (areAllMatchingItemsSelected || !!previousSelection?.isSelected || isReachedByGroupSelection || !!holdingGroupKey);
                     if (holdingGroupKey && shouldInclude) {
@@ -697,6 +718,36 @@ function useReconcileSelectionWithData({
             if (!deepEqual(nextExcludedTransactions, excludedTransactions)) {
                 reconciledExcludedTransactions = nextExcludedTransactions;
             }
+        } else if (shouldReconcileExcludedTransactions && !areAllMatchingItemsSelected && !isEmptyObject(excludedTransactions)) {
+            // The group-by count holds a deleted or hidden row until its search runs again, so the row stays excluded until the count falls
+            const nextExcludedTransactions: SelectedTransactions = {};
+            let groupClaims: ReturnType<typeof getGroupClaims> | undefined;
+            for (const [key, excludedTransaction] of Object.entries(excludedTransactions)) {
+                const refreshedExclusion = refreshedGroupClaimExclusions[key];
+                if (refreshedExclusion) {
+                    nextExcludedTransactions[key] = refreshedExclusion;
+                    continue;
+                }
+                if (movedGroupClaimExclusionKeys.has(key)) {
+                    continue;
+                }
+                const {groupKey} = excludedTransaction;
+                let {leftAtGroupCount} = excludedTransaction;
+                if (leftAtGroupCount === undefined && !!groupKey && isGroupEntry(groupKey) && hiddenRowKeys.has(key)) {
+                    if (!groupClaims) {
+                        groupClaims = getGroupClaims(selectedTransactions);
+                    }
+                    leftAtGroupCount = groupClaims.get(groupKey)?.claimedGroupCount;
+                }
+                const groupByCount = getSearchGroupCountByKey(searchResultsData, groupKey);
+                if (leftAtGroupCount !== undefined && groupByCount !== undefined && groupByCount < leftAtGroupCount) {
+                    continue;
+                }
+                nextExcludedTransactions[key] = leftAtGroupCount === undefined ? excludedTransaction : {...excludedTransaction, leftAtGroupCount};
+            }
+            if (!deepEqual(nextExcludedTransactions, excludedTransactions)) {
+                reconciledExcludedTransactions = nextExcludedTransactions;
+            }
         }
 
         const isSelectionUnchanged = deepEqual(newTransactionList, selectedTransactions);
@@ -876,6 +927,9 @@ function SearchWriteActionsProvider({
         getSharedGroupKeys,
     });
 
+    // Only an Expense search reconciles exclusions, and one exclusion can't cover every group that shares an expense
+    const canRowsLeaveGroupClaims = () => hasValidGroupBy && !doGroupsShareExpenses && type === CONST.SEARCH.DATA_TYPES.EXPENSE && !getAreAllMatchingItemsSelected();
+
     /**
      * Recounts the coverage of groups whose header claims a click ended. A group whose rows still read as wholly selected after one of its
      * expenses was unchecked would be hidden by a delete of those rows, though the unchecked expense is still in it.
@@ -914,10 +968,16 @@ function SearchWriteActionsProvider({
     const applyShiftRangeBatch = (batch: ShiftRangeBatch<SearchData[number]>) => {
         // Read at the gesture, not in the updater: the batch has to land on the rows the range was computed from.
         const lookups = readGroupLookups();
-        applySelection((selectedTransactions, {areAllMatchingItemsSelected}) => applyShiftRangeBatchToSelection(batch, selectedTransactions, areAllMatchingItemsSelected, lookups), {
-            ...commitOptions,
-            data: filteredData,
-        });
+        const excludedFromGroupClaims = canRowsLeaveGroupClaims() ? getRowsLeavingGroupClaims(batch, getSelectedTransactions(), lookups) : undefined;
+        applySelection(
+            (selectedTransactions, {excludedTransactions, areAllMatchingItemsSelected}) =>
+                applyShiftRangeBatchToSelection(batch, selectedTransactions, areAllMatchingItemsSelected, lookups, excludedTransactions, excludedFromGroupClaims),
+            {
+                ...commitOptions,
+                data: filteredData,
+                excludedFromGroupClaims,
+            },
+        );
     };
 
     // The same predicate the checkbox renders from, so a range reaches exactly the rows the user sees checked.
@@ -969,6 +1029,45 @@ function SearchWriteActionsProvider({
 
     const seedGroup = (groupKey: string) => rangeApi.seedRangeFromSelection((childKey) => groupKeyByChildKeyRef.current.get(childKey) === groupKey);
 
+    /** Unchecks or rechecks a row while its group's header check stays on the other rows. Returns false for an ordinary click. */
+    const toggleRowWithinGroupClaim = (item: TransactionListItemType, itemTransactions: TransactionListItemType[] | undefined, lookups: ReturnType<typeof readGroupLookups>): boolean => {
+        if (!canRowsLeaveGroupClaims() || !isGroupedItemArray(filteredData)) {
+            return false;
+        }
+        const selectedTransactions = getSelectedTransactions();
+        const excludedTransactions = getExcludedTransactions();
+        const groupKey = selectedTransactions[item.keyForList]?.groupKey ?? excludedTransactions[item.keyForList]?.groupKey;
+        // A row clicked under another group than the one it is stored with has moved, so the click is an ordinary one
+        if (!groupKey || !isGroupEntry(groupKey) || (!!item.selectionGroupKey && item.selectionGroupKey !== groupKey)) {
+            return false;
+        }
+        const parentGroup = filteredData.find((group) => group.keyForList === groupKey);
+        const loadedRows = itemTransactions ?? parentGroup?.transactions ?? [];
+        const groupCount = lookups.getGroupCount(groupKey, parentGroup);
+        if (!isRowToggledWithinGroupClaim({rowKey: item.keyForList, groupKey, groupCount, loadedRows, selectedTransactions, excludedTransactions})) {
+            return false;
+        }
+        const stampGroup = (selection: SelectedTransactions) => stampGroupCoverageFlags({selectedTransactions: selection, groupKey, groupCount, loadedRows});
+        const rowEntry = selectedTransactions[item.keyForList];
+        if (rowEntry?.isSelected) {
+            applySelection(
+                (currentSelection) => {
+                    const remainingSelection = {...currentSelection};
+                    delete remainingSelection[item.keyForList];
+                    return stampGroup(remainingSelection);
+                },
+                {...commitOptions, excludedFromGroupClaims: {[item.keyForList]: rowEntry}},
+            );
+            return true;
+        }
+        applySelection((currentSelection) => {
+            const claimedGroupCount = getGroupClaims(currentSelection).get(groupKey)?.claimedGroupCount;
+            const [key, entry] = buildHeaderCheckedEntry(item, groupKey, getClaimedGroupCountField(claimedGroupCount));
+            return stampGroup({...currentSelection, [key]: entry});
+        }, commitOptions);
+        return true;
+    };
+
     const toggle: SearchRowSelectionActionsValue['toggle'] = (item, itemTransactions, shiftKey) => {
         if (isReportActionListItemType(item) || isTaskListItemType(item) || isTripListItemType(item)) {
             return;
@@ -1005,6 +1104,9 @@ function SearchWriteActionsProvider({
                 return;
             }
             const lookups = readGroupLookups();
+            if (toggleRowWithinGroupClaim(item, itemTransactions, lookups)) {
+                return;
+            }
             applySelection((selectedTransactions, {areAllMatchingItemsSelected}) => {
                 // A group checked while collapsed whose rows then loaded only in part keeps its entry, which checks its rows, so a click on one of them only
                 // takes it out of, or puts it back in, the groups' entries. Writing the rows out would drop the group's rows that haven't loaded.

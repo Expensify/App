@@ -39,11 +39,14 @@ import BulkDuplicateHandler from './BulkDuplicateHandler';
 import BulkDuplicateReportHandler from './BulkDuplicateReportHandler';
 import useSharedGroupUnion, {getSharedGroupUnionCount, SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
 import {useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
-import {getCheckedGroupCount, getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
+import {getCheckedGroupCount, getExcludedRowCount, getRowsCheckedInExcludedGroups, getRowsExcludedFromGroupClaims, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
 
 type SearchBulkActionsButtonProps = {
     queryJSON: SearchQueryJSON;
 };
+
+// A default made during render would stop the compiler from caching the selection's count
+const EMPTY_SELECTED_TRANSACTIONS = getEmptyObject<SelectedTransactions>();
 
 function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     const styles = useThemeStyles();
@@ -51,7 +54,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {selectedTransactions, excludedTransactions = getEmptyObject<SelectedTransactions>(), selectedReports, areAllMatchingItemsSelected} = useSearchSelectionContext();
+    const {selectedTransactions, excludedTransactions = EMPTY_SELECTED_TRANSACTIONS, selectedReports, areAllMatchingItemsSelected} = useSearchSelectionContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {currentSearchResults} = useSearchResultsContext();
     const kycWallRef = useContext(KYCWallContext);
@@ -128,14 +131,17 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     // With no answer coming, the bar says how many groups are selected rather than a count it can't know.
     const shouldShowSelectedGroupCount = sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.UNAVAILABLE;
     const isSharedGroupCountLoading = sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.LOADING;
-    const {selectedItemsCount, excludedItemsCount} = {
-        selectedItemsCount:
-            sharedGroupUnion && sharedGroupAnswer
-                ? getSharedGroupUnionCount(sharedGroupAnswer.count, sharedGroupUnion)
-                : getItemsCount(mergeRowsIntoPartlyLoadedGroups(selectedTransactions, searchData, areAllMatchingItemsSelected), 1),
-        // Excluded items come off the server count, which only sums expenses, so a cash back row takes nothing off.
-        excludedItemsCount: getItemsCount(excludedTransactions, 0) - getItemsCount(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions), 0),
-    };
+    let selectedItemsCount: number;
+    if (sharedGroupUnion && sharedGroupAnswer) {
+        selectedItemsCount = getSharedGroupUnionCount(sharedGroupAnswer.count, sharedGroupUnion);
+    } else {
+        const mergedSelection = mergeRowsIntoPartlyLoadedGroups(selectedTransactions, searchData, areAllMatchingItemsSelected);
+        // A group's entry counts every expense in it, so the rows unchecked inside it come off
+        const rowsExcludedFromGroupClaims = getRowsExcludedFromGroupClaims(mergedSelection, excludedTransactions, areAllMatchingItemsSelected);
+        selectedItemsCount = getItemsCount(mergedSelection, 1) - getExcludedRowCount(rowsExcludedFromGroupClaims, searchData);
+    }
+    // Excluded items come off the server count, which only sums expenses, so a cash back row takes nothing off.
+    const excludedItemsCount = getItemsCount(excludedTransactions, 0) - getItemsCount(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions), 0);
 
     const payBulkSelectedItem = (subItem: PopoverMenuItem, triggerKYCFlow: (kycParams: ContinueActionParams) => void) =>
         handleBulkPayItemSelected({

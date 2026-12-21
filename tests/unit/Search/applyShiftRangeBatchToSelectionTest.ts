@@ -1,5 +1,5 @@
 import type {SearchListItem, TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
-import {applyShiftRangeBatchToSelection, mapEmptyReportToSelectedEntry, mapTransactionItemToSelectedEntry} from '@components/Search/selectionBuilders';
+import {applyShiftRangeBatchToSelection, getRowsLeavingGroupClaims, mapEmptyReportToSelectedEntry, mapTransactionItemToSelectedEntry} from '@components/Search/selectionBuilders';
 import type {SelectedTransactionInfo, SelectedTransactions} from '@components/Search/types';
 
 import type {ShiftRangeBatch} from '@libs/shiftRangeSelection';
@@ -357,6 +357,51 @@ describe('applyShiftRangeBatchToSelection', () => {
         // Then the re-covered row stops claiming the group, because the group is no longer whole
         expect(updated.c2).toBeUndefined();
         expect(updated.c1?.isSelectedViaGroup).toBe(false);
+    });
+
+    describe('giving back rows of a group whose header check still stands for rows not loaded yet', () => {
+        const groupKey = `${CONST.SEARCH.GROUP_PREFIX}A`;
+        const first = makeChild(1, 'c1');
+        const second = makeChild(2, 'c2');
+        const third = makeChild(3, 'c3');
+
+        // A group of five with three rows loaded, checked through its header
+        const loadedRows = [first, second, third];
+        const selection: SelectedTransactions = Object.fromEntries(
+            loadedRows.map((row) => [row.keyForList, {...buildEntry(row)[1], groupKey, isSelectedViaGroup: true, claimedGroupCount: 5}]),
+        );
+        const lookups = {
+            ...lookupsFor(new Map(loadedRows.map((row) => [row.keyForList, groupKey])), new Map([[groupKey, loadedRows]])),
+            getGroupCount: () => 5,
+        };
+
+        it('keeps the check when the range never reached some of the rows it holds, even when the last one is given back', () => {
+            // Given a range that started on the second row, reached the third, then shrank back, so it never touched the first
+            const batch = batchOf([second], [third]);
+
+            // When the batch is applied
+            const leavingRows = getRowsLeavingGroupClaims(batch, selection, lookups);
+            const updated = applyShiftRangeBatchToSelection(batch, selection, false, lookups, {}, leavingRows);
+
+            // Then only the third row leaves the check, which still covers the rows not loaded yet at the count it was made at
+            expect(Object.keys(leavingRows)).toEqual(['c3']);
+            expect(Object.keys(updated)).toEqual(['c1', 'c2']);
+            expect(updated.c1?.isSelectedViaGroup).toBe(true);
+            expect(updated.c2?.claimedGroupCount).toBe(5);
+        });
+
+        it('ends the check when the range started in another group, covered every loaded row and then shrank off them', () => {
+            // Given such a range, which gives back every row the check holds
+            const batch = batchOf([], loadedRows);
+
+            // When the batch is applied
+            const leavingRows = getRowsLeavingGroupClaims(batch, selection, lookups);
+            const updated = applyShiftRangeBatchToSelection(batch, selection, false, lookups, {}, leavingRows);
+
+            // Then nothing of the group stays selected, since the rows not loaded yet would otherwise stay selected with none of the rows on screen
+            expect(leavingRows).toEqual({});
+            expect(updated).toEqual({});
+        });
     });
 
     it('keeps the claim when the range takes the whole group, since nothing was left behind', () => {
