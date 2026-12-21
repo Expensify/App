@@ -1,15 +1,14 @@
 import {act, renderHook} from '@testing-library/react-native';
 
-import useBillPayCounts, {useHasBills} from '@hooks/useBillPayCounts';
+import useBillSearchVisibility from '@hooks/useBillSearchVisibility';
 import usePermissions from '@hooks/usePermissions';
 
 import {createTypeMenuSections} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, Transaction} from '@src/types/onyx';
+import type {Policy, Report} from '@src/types/onyx';
 
-import {resetReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -20,7 +19,10 @@ jest.mock('@hooks/usePermissions', () => jest.fn());
 const mockUsePermissions = jest.mocked(usePermissions);
 
 const accountID = 123;
+const otherAccountID = 456;
 const email = 'payer@example.com';
+const otherEmail = 'other@example.com';
+
 const policy: Policy = createMock<Policy>({
     id: 'billPolicy',
     name: 'Bills',
@@ -34,6 +36,7 @@ const policy: Policy = createMock<Policy>({
     approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
     outputCurrency: CONST.CURRENCY.USD,
 });
+
 const billToApprove: Report = {
     reportID: '100',
     type: CONST.REPORT.TYPE.BILL,
@@ -45,20 +48,8 @@ const billToApprove: Report = {
     stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
     statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
 };
-const billToPay: Report = {...billToApprove, reportID: '101', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+const approvedBill: Report = {...billToApprove, reportID: '101', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
 const expenseReportToApprove: Report = {...billToApprove, reportID: '102', type: CONST.REPORT.TYPE.EXPENSE};
-
-function createTransaction(report: Report): Transaction {
-    return createMock<Transaction>({
-        transactionID: `${report.reportID}1`,
-        reportID: report.reportID,
-        amount: -125,
-        currency: CONST.CURRENCY.USD,
-        merchant: 'Vendor',
-        created: '2026-11-01',
-        reimbursable: true,
-    });
-}
 
 function mockBillPayBeta(isEnabled: boolean) {
     mockUsePermissions.mockReturnValue({
@@ -67,22 +58,18 @@ function mockBillPayBeta(isEnabled: boolean) {
     });
 }
 
-async function setReports(reports: Report[]) {
+async function setReports(reports: Report[], policyOverride: Policy = policy) {
     const reportCollection: Record<`${typeof ONYXKEYS.COLLECTION.REPORT}${string}`, Report> = {};
-    const transactionCollection: Record<`${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}`, Transaction> = {};
     for (const report of reports) {
-        const transaction = createTransaction(report);
         reportCollection[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`] = report;
-        transactionCollection[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`] = transaction;
     }
     await Onyx.set(ONYXKEYS.SESSION, {accountID, email});
-    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyOverride.id}`, policyOverride);
     await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, reportCollection);
-    await Onyx.mergeCollection(ONYXKEYS.COLLECTION.TRANSACTION, transactionCollection);
     await waitForBatchedUpdatesWithAct();
 }
 
-function getTypeMenuSections(hasBills: boolean, policies: Record<string, Policy>) {
+function getTypeMenuSections(hasBills: boolean, policies: Record<string, Policy>, hasBillAwaitingApproval = false) {
     return createTypeMenuSections({
         currentUserEmail: email,
         currentUserAccountID: accountID,
@@ -95,11 +82,12 @@ function getTypeMenuSections(hasBills: boolean, policies: Record<string, Policy>
         draftTransactionIDs: [],
         isTrackIntentUser: false,
         hasBills,
+        hasBillAwaitingApproval,
         session: undefined,
     });
 }
 
-describe('useBillPayCounts', () => {
+describe('useBillSearchVisibility', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
     });
@@ -108,35 +96,48 @@ describe('useBillPayCounts', () => {
         await act(async () => {
             await Onyx.clear();
         });
-        resetReportTransactionsAndViolationsIndex();
     });
 
-    it('counts the bills the user can approve and pay', async () => {
-        // Given a user with the beta, a bill waiting on their approval, an approved bill they can pay, and an expense report to approve
+    it('detects bills and bills awaiting the current user approval', async () => {
+        // Given a user with the beta, a submitted bill managed by them, an approved bill, and an expense report
         mockBillPayBeta(true);
-        await setReports([billToApprove, billToPay, expenseReportToApprove]);
+        await setReports([billToApprove, approvedBill, expenseReportToApprove]);
 
-        // When the hook counts the bills
-        const {result} = renderHook(() => useBillPayCounts());
+        // When the hook reads the reports
+        const {result} = renderHook(() => useBillSearchVisibility());
         await waitForBatchedUpdatesWithAct();
 
-        // Then it counts each bill once and leaves out the expense report, because Spend > Bills lists only bills
-        expect(result.current).toEqual({hasBills: true, billsToApprove: 1, billsToPay: 1});
-        expect(renderHook(() => useHasBills()).result.current).toBe(true);
+        // Then it reports both hasBills and hasBillAwaitingApproval
+        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: true});
     });
 
-    it('does not count a bill the user cannot pay', async () => {
-        // Given a user with the beta and an approved bill on a policy with payments turned off
+    it('reports hasBillAwaitingApproval as false when no submitted bill awaits the user on an approval enabled policy', async () => {
+        // Given a user with the beta and bills that are already approved or managed by someone else
         mockBillPayBeta(true);
-        await setReports([billToPay]);
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO});
+        const billForOtherApprover: Report = {...billToApprove, reportID: '103', managerID: otherAccountID};
+        await setReports([approvedBill, billForOtherApprover]);
 
-        // When the hook counts the bills
-        const {result} = renderHook(() => useBillPayCounts());
+        // When the hook reads the reports
+        const {result} = renderHook(() => useBillSearchVisibility());
         await waitForBatchedUpdatesWithAct();
 
-        // Then the user still has bills, but none to pay, because main's canPayBill needs payments turned on
-        expect(result.current).toEqual({hasBills: true, billsToApprove: 0, billsToPay: 0});
+        // Then the user has bills, but none awaiting their approval
+        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: false});
+
+        // When a bill is managed by the user on a policy with approvals turned off
+        await setReports([billToApprove], {...policy, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+
+        // Then hasBillAwaitingApproval stays false because approvals are turned off
+        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: false});
+
+        // When a bill is managed by the user on an archived policy or a policy pending deletion
+        await setReports([billToApprove], {...policy, archivedDate: '2026-01-01'});
+        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: false});
+
+        await setReports([billToApprove], {...policy, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+
+        // Then hasBillAwaitingApproval stays false because archived and deleted policies block approval
+        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: false});
     });
 
     it('reports no bills when the user has none', async () => {
@@ -144,27 +145,25 @@ describe('useBillPayCounts', () => {
         mockBillPayBeta(true);
         await setReports([expenseReportToApprove]);
 
-        // When the hook counts the bills
-        const {result} = renderHook(() => useBillPayCounts());
+        // When the hook reads the reports
+        const {result} = renderHook(() => useBillSearchVisibility());
         await waitForBatchedUpdatesWithAct();
 
         // Then the user has no bills, so Spend hides the Bills section
-        expect(result.current).toEqual({hasBills: false, billsToApprove: 0, billsToPay: 0});
-        expect(renderHook(() => useHasBills()).result.current).toBe(false);
+        expect(result.current).toEqual({hasBills: false, hasBillAwaitingApproval: false});
     });
 
     it('reports no bills without the newDotBillPay beta', async () => {
-        // Given a user without the beta who has bills to approve and pay
+        // Given a user without the beta who has a submitted bill to approve
         mockBillPayBeta(false);
-        await setReports([billToApprove, billToPay]);
+        await setReports([billToApprove]);
 
-        // When the hook counts the bills
-        const {result} = renderHook(() => useBillPayCounts());
+        // When the hook reads the reports
+        const {result} = renderHook(() => useBillSearchVisibility());
         await waitForBatchedUpdatesWithAct();
 
         // Then it reports no bills, because bills stay hidden from users without the beta
-        expect(result.current).toEqual({hasBills: false, billsToApprove: 0, billsToPay: 0});
-        expect(renderHook(() => useHasBills()).result.current).toBe(false);
+        expect(result.current).toEqual({hasBills: false, hasBillAwaitingApproval: false});
     });
 
     it('stays idle on report writes while unfocused and computes once watching starts', async () => {
@@ -175,7 +174,7 @@ describe('useBillPayCounts', () => {
         const {result, rerender} = renderHook(
             ({shouldWatch}: {shouldWatch: boolean}) => {
                 renderCount++;
-                return useHasBills(shouldWatch, true);
+                return useBillSearchVisibility(shouldWatch, true);
             },
             {initialProps: {shouldWatch: false}},
         );
@@ -188,16 +187,16 @@ describe('useBillPayCounts', () => {
             await waitForBatchedUpdatesWithAct();
         });
 
-        // Then the hook stays at false and does not re-render for background report writes
-        expect(result.current).toBe(false);
+        // Then the hook stays at no bills and does not re-render for background report writes
+        expect(result.current).toEqual({hasBills: false, hasBillAwaitingApproval: false});
         expect(renderCount).toBe(renderCountAfterMount);
 
         // When the screen gains focus and starts watching
         rerender({shouldWatch: true});
         await waitForBatchedUpdatesWithAct();
 
-        // Then it scans the reports in that render pass and returns true
-        expect(result.current).toBe(true);
+        // Then it scans the reports in that render pass and returns the live visibility flags
+        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: true});
     });
 
     it('keeps the last bill state and stops re-rendering after going unfocused', async () => {
@@ -208,12 +207,12 @@ describe('useBillPayCounts', () => {
         const {result, rerender} = renderHook(
             ({shouldWatch}: {shouldWatch: boolean}) => {
                 renderCount++;
-                return useHasBills(shouldWatch, true);
+                return useBillSearchVisibility(shouldWatch, true);
             },
             {initialProps: {shouldWatch: true}},
         );
         await waitForBatchedUpdatesWithAct();
-        expect(result.current).toBe(true);
+        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: true});
 
         // When the screen loses focus and reports change in the background
         rerender({shouldWatch: false});
@@ -226,7 +225,7 @@ describe('useBillPayCounts', () => {
         });
 
         // Then the hook keeps the last value and ignores background report writes
-        expect(result.current).toBe(true);
+        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: true});
         expect(renderCount).toBe(renderCountWhenIdle);
     });
 
@@ -238,14 +237,14 @@ describe('useBillPayCounts', () => {
         const {result, rerender} = renderHook(
             ({shouldWatch}: {shouldWatch: boolean}) => {
                 renderCount++;
-                return useHasBills(shouldWatch);
+                return useBillSearchVisibility(shouldWatch);
             },
             {initialProps: {shouldWatch: false}},
         );
         await waitForBatchedUpdatesWithAct();
 
-        // Then the initial unfocused mount computes the current bill state once
-        expect(result.current).toBe(true);
+        // Then the initial unfocused mount computes the current bill visibility once
+        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: true});
 
         // When the bill is removed while the screen stays unfocused
         const renderCountWhenFrozen = renderCount;
@@ -255,7 +254,7 @@ describe('useBillPayCounts', () => {
         });
 
         // Then the hook keeps the frozen value and ignores background report writes
-        expect(result.current).toBe(true);
+        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: true});
         expect(renderCount).toBe(renderCountWhenFrozen);
 
         // When the screen gains focus and starts watching
@@ -263,13 +262,13 @@ describe('useBillPayCounts', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then it scans the reports again and reflects the removed bill
-        expect(result.current).toBe(false);
+        expect(result.current).toEqual({hasBills: false, hasBillAwaitingApproval: false});
     });
 });
 
 describe('Spend > Bills', () => {
-    it('lists Bills, Needs approval and Ready to pay for a payer with bills', () => {
-        // Given a user with bills who pays for a policy with payments turned on
+    it('lists Bills, Needs approval and Ready to pay for an approver and payer with bills', () => {
+        // Given a user with bills who approves and pays for a policy with approvals and payments turned on
         // When the Spend menu builds its sections
         const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy}).find((section) => section.translationPath === 'billPay.bills');
 
@@ -279,7 +278,7 @@ describe('Spend > Bills', () => {
 
     it('lists Ready to pay for a policy admin who is not the designated reimburser', () => {
         // Given a policy admin with bills on a policy whose designated reimburser is another member
-        const policyWithOtherReimburser: Policy = {...policy, reimburser: 'other@example.com'};
+        const policyWithOtherReimburser: Policy = {...policy, reimburser: otherEmail};
 
         // When the Spend menu builds its sections
         const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policyWithOtherReimburser}).find(
@@ -290,20 +289,46 @@ describe('Spend > Bills', () => {
         expect(billsSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
     });
 
-    it('lists Ready to pay for a payments admin who is not the designated reimburser', () => {
-        // Given a payments admin with bills on a policy whose designated reimburser is another member
-        const paymentsAdminPolicy: Policy = {...policy, role: CONST.POLICY.ROLE.PAYMENTS_ADMIN, reimburser: 'other@example.com'};
+    it('lists Ready to pay without Needs approval for a payments admin who cannot approve bills', () => {
+        // Given a payments admin with bills who is neither the policy approver nor the designated reimburser and has no bill awaiting approval
+        const paymentsAdminPolicy: Policy = {...policy, role: CONST.POLICY.ROLE.PAYMENTS_ADMIN, approver: otherEmail, reimburser: otherEmail};
 
         // When the Spend menu builds its sections
         const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: paymentsAdminPolicy}).find((section) => section.translationPath === 'billPay.bills');
 
-        // Then Ready to pay still shows because payments admins can pay bills when payments are turned on
-        expect(billsSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
+        // Then Ready to pay shows because payments admins can pay bills, and Needs approval stays hidden
+        expect(billsSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
+    });
+
+    it('lists Needs approval when a bill awaits the user outside the policy approval workflow', () => {
+        // Given a user who is not in the policy approval workflow but has a submitted bill awaiting their approval
+        const nonApproverPolicy: Policy = {...policy, role: CONST.POLICY.ROLE.USER, approver: otherEmail, reimburser: otherEmail};
+
+        // When the Spend menu builds its sections with hasBillAwaitingApproval set to true
+        const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: nonApproverPolicy}, true).find(
+            (section) => section.translationPath === 'billPay.bills',
+        );
+
+        // Then Needs approval shows so the user can approve the bill assigned to them
+        expect(billsSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]);
+    });
+
+    it('leaves out Needs approval when approvals are turned off on the policy', () => {
+        // Given a user with bills on a policy whose approval mode is optional
+        const policyWithoutApprovals: Policy = {...policy, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL};
+
+        // When the Spend menu builds its sections
+        const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policyWithoutApprovals}).find(
+            (section) => section.translationPath === 'billPay.bills',
+        );
+
+        // Then Needs approval is hidden because bills on that policy cannot be approved
+        expect(billsSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
     });
 
     it('leaves out Ready to pay for a regular member who is not the designated reimburser', () => {
         // Given a regular policy member with bills on a policy whose designated reimburser is another member
-        const memberPolicy: Policy = {...policy, role: CONST.POLICY.ROLE.USER, reimburser: 'other@example.com'};
+        const memberPolicy: Policy = {...policy, role: CONST.POLICY.ROLE.USER, reimburser: otherEmail};
 
         // When the Spend menu builds its sections
         const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: memberPolicy}).find((section) => section.translationPath === 'billPay.bills');
@@ -322,7 +347,7 @@ describe('Spend > Bills', () => {
         );
 
         // Then Ready to pay is hidden because personal policies are not paid group policies
-        expect(billsSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]);
+        expect(billsSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.BILLS]);
     });
 
     it('leaves out Ready to pay when payments are turned off', () => {

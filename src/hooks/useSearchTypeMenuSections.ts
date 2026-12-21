@@ -18,7 +18,7 @@ import {defaultExpensifyCardSelector} from '@selectors/Card';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import {useEffect, useState} from 'react';
 
-import {useHasBills} from './useBillPayCounts';
+import useBillSearchVisibility from './useBillSearchVisibility';
 import useCardFeedsForDisplay from './useCardFeedsForDisplay';
 import useCreateEmptyReportConfirmation from './useCreateEmptyReportConfirmation';
 import useHasReportAwaitingApproval from './useHasReportAwaitingApproval';
@@ -107,7 +107,7 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
     const shouldWatchForApprovals = isScreenFocused || (shouldWatchApprovalsWhileUnfocused && !isApproveSuggestedByPolicies(allPolicies, currentUserLoginAndAccountID?.email));
     const hasReportAwaitingApproval = useHasReportAwaitingApproval(shouldWatchForApprovals, shouldStayIdleWhileUnfocused);
     const {shouldShowRejectedSuggestion, shouldShowHeldSuggestion} = useRejectedAndHeldSearchVisibility(isScreenFocused);
-    const hasBills = useHasBills(isScreenFocused, shouldStayIdleWhileUnfocused);
+    const {hasBills, hasBillAwaitingApproval} = useBillSearchVisibility(isScreenFocused, shouldStayIdleWhileUnfocused);
     const [pendingReportCreation, setPendingReportCreation] = useState<{policyID: string; policyName?: string; onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void} | null>(
         null,
     );
@@ -151,6 +151,7 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
         shouldShowRejectedSuggestion,
         shouldShowHeldSuggestion,
         hasBills,
+        hasBillAwaitingApproval,
         policyCategories: allPolicyCategories,
         session: currentUserLoginAndAccountID,
     });

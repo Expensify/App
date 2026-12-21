@@ -896,9 +896,11 @@ function getSuggestedSearchesVisibility(
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>,
     shouldShowRejectedSuggestion = false,
     shouldShowHeldSuggestion = false,
+    hasBillAwaitingApproval = false,
 ): {visibility: Record<ValueOf<typeof CONST.SEARCH.SEARCH_KEYS>, boolean>; hasEligibleGroupPolicies: boolean; shouldShowExpensifyCard: boolean} {
     let shouldShowSubmitSuggestion = false;
     let shouldShowPaySuggestion = false;
+    let shouldShowBillsApproveSuggestion = hasBillAwaitingApproval;
     let shouldShowBillsPaySuggestion = false;
     let shouldShowApproveSuggestion = hasReportAwaitingApproval;
     let shouldShowExportSuggestion = false;
@@ -971,7 +973,11 @@ function getSuggestedSearchesVisibility(
         shouldShowSubmitSuggestion ||= isEligibleForSubmitSuggestion;
         shouldShowPaySuggestion ||= isEligibleForPaySuggestion;
         shouldShowBillsPaySuggestion ||= isEligibleForBillsPaySuggestion;
-        shouldShowApproveSuggestion ||= isPolicyEligibleForApproveSuggestion(policy, currentUserEmail);
+        if (!shouldShowApproveSuggestion || !shouldShowBillsApproveSuggestion) {
+            const isPolicyApproveEligible = isPolicyEligibleForApproveSuggestion(policy, currentUserEmail);
+            shouldShowBillsApproveSuggestion ||= isPolicyApproveEligible;
+            shouldShowApproveSuggestion ||= isPolicyApproveEligible;
+        }
         shouldShowExportSuggestion ||= isEligibleForExportSuggestion;
         shouldShowStatementsSuggestion ||= isEligibleForStatementsSuggestion;
         shouldShowUnapprovedCashSuggestion ||= isEligibleForUnapprovedCashSuggestion;
@@ -999,7 +1005,7 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.BILLS]: false,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: false,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: shouldShowBillsApproveSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: shouldShowBillsPaySuggestion,
             [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
@@ -5856,6 +5862,7 @@ type TypeMenuSectionsParams = {
     shouldShowRejectedSuggestion?: boolean;
     shouldShowHeldSuggestion?: boolean;
     hasBills?: boolean;
+    hasBillAwaitingApproval?: boolean;
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>;
     session: OnyxEntry<OnyxTypes.Session>;
 };
@@ -5877,6 +5884,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         shouldShowRejectedSuggestion = false,
         shouldShowHeldSuggestion = false,
         hasBills = false,
+        hasBillAwaitingApproval = false,
         policyCategories,
         session,
     } = params;
@@ -5896,6 +5904,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         policyCategories,
         shouldShowRejectedSuggestion,
         shouldShowHeldSuggestion,
+        hasBillAwaitingApproval,
     );
     const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard, activeExpensifyCardFeedID);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
@@ -5975,7 +5984,12 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
     }
 
     if (hasBills) {
-        const billMenuItems = [suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS], suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]];
+        const billMenuItems = [suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS]];
+
+        // Needs approval shows only when the user is in an approval workflow or has a bill awaiting their approval
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]) {
+            billMenuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]);
+        }
 
         // Ready to pay uses bill payer eligibility, which includes policy admins and payments admins when payments are turned on
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]) {
