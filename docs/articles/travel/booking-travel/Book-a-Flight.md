@@ -70,10 +70,9 @@ Yes — but it depends on your fare and the airline’s policy. If changes are m
 
 To modify or cancel a booking:
 1. In Expensify, select **➕ Create**, then select **Book travel**.
-1. In Expensify, select **➕ Create** and choose **Book travel**.
 2. In the window that opens, select **Trips**.
-3. Find your trip and select it
-4. Locate the booking within the trip you wish to change and click **Modify or Cancel**.
+3. Find your trip and select it.
+4. Locate the booking within the trip you wish to change and select **Modify or Cancel**.
 
 
 ## Where can I view my trip itinerary?
