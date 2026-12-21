@@ -11,7 +11,7 @@ const usePageRefresh: UsePageRefresh = () => {
     const {resetBoundary} = useErrorBoundary();
 
     return (isChunkLoadError?: boolean) => {
-        const lastRefreshTimestamp = JSON.parse(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.LAST_REFRESH_TIMESTAMP) ?? 'null') as string;
+        const lastRefreshTimestamp = sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.LAST_REFRESH_TIMESTAMP);
 
         if (!isChunkLoadError && (lastRefreshTimestamp === null || differenceInMilliseconds(Date.now(), Number(lastRefreshTimestamp)) > CONST.ERROR_WINDOW_RELOAD_TIMEOUT)) {
             resetBoundary();

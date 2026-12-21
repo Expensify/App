@@ -1,3 +1,4 @@
+import {getErrorMessage} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 
 import CONST from '@src/CONST';
@@ -14,7 +15,7 @@ const clearAuthImagesCache = async () => {
     try {
         await caches.delete(CONST.CACHE_NAME.AUTH_IMAGES);
     } catch (error) {
-        Log.alert('[AuthImageCache] Error clearing auth image cache:', {message: (error as Error).message});
+        Log.alert('[AuthImageCache] Error clearing auth image cache:', {message: getErrorMessage(error)});
     }
 };
 

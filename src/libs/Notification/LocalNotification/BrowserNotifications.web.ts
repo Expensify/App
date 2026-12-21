@@ -29,7 +29,7 @@ import Onyx from 'react-native-onyx';
 
 import type {LocalNotificationClickHandler, LocalNotificationData, LocalNotificationModifiedExpensePushParams} from './types';
 
-const notificationCache: Record<string, Notification> = {};
+const notificationCache: Record<string, {notification: Notification; data: LocalNotificationData}> = {};
 
 // The browser-notification pipeline is driven by Pusher events outside React, so there is no component to inject the
 // currency formatter from CurrencyListContextProvider. Subscribe to the currency list here and mirror the provider's
@@ -114,7 +114,7 @@ function push(
 
             // We cache these notifications so that we can clear them later
             const notificationID = Str.guid();
-            notificationCache[notificationID] = notification;
+            notificationCache[notificationID] = {notification, data};
             if (!silent) {
                 playSound(SOUNDS.RECEIVE);
             }
@@ -243,11 +243,11 @@ export default {
     /**
      * Clears all open notifications where shouldClearNotification returns true
      *
-     * @param shouldClearNotification a function that receives notification.data and returns true/false if the notification should be cleared
+     * @param shouldClearNotification a function that receives the cached notification data and returns true/false if the notification should be cleared
      */
     clearNotifications(shouldClearNotification: (notificationData: LocalNotificationData) => boolean) {
-        for (const notification of Object.values(notificationCache)) {
-            if (!shouldClearNotification(notification.data as LocalNotificationData)) {
+        for (const {notification, data} of Object.values(notificationCache)) {
+            if (!shouldClearNotification(data)) {
                 continue;
             }
             notification.close();

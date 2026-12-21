@@ -1,14 +1,25 @@
-import isNativeOAuthCallbackURL from '@libs/Navigation/linkingConfig/isNativeOAuthCallbackURL';
+import isNativeAuthCallbackURL from '@libs/Navigation/linkingConfig/isNativeAuthCallbackURL';
 
 import CONST from '@src/CONST';
 
-describe('isNativeOAuthCallbackURL', () => {
+describe('isNativeAuthCallbackURL', () => {
+    it('leaves native SAML callbacks to the auth session', () => {
+        // Given a code returned to the app after SAML sign-in
+        const url = 'https://new.expensify.com/saml/native-callback?code=example&state=example';
+
+        // When navigation checks the URL
+        const result = isNativeAuthCallbackURL(url);
+
+        // Then it skips React Navigation so the active auth session can handle it
+        expect(result).toBe(true);
+    });
+
     it('matches the native callback path on any host, with or without a query string', () => {
         // Given the claimed native callback path on the production host with OAuth query params
         const url = `https://new.expensify.com${CONST.CLOUDFLARE_ACCESS.NATIVE_OAUTH_CALLBACK_PATH}?code=abc&state=xyz`;
 
         // When the URL is checked
-        const result = isNativeOAuthCallbackURL(url);
+        const result = isNativeAuthCallbackURL(url);
 
         // Then it is recognized as the native callback
         expect(result).toBe(true);
@@ -19,7 +30,7 @@ describe('isNativeOAuthCallbackURL', () => {
         const url = 'https://new.expensify.com/oauth/callback?code=abc';
 
         // When the URL is checked
-        const result = isNativeOAuthCallbackURL(url);
+        const result = isNativeAuthCallbackURL(url);
 
         // Then it is left for normal routing
         expect(result).toBe(false);
@@ -30,7 +41,7 @@ describe('isNativeOAuthCallbackURL', () => {
         const url = `https://new.expensify.com/r/123${CONST.CLOUDFLARE_ACCESS.NATIVE_OAUTH_CALLBACK_PATH}`;
 
         // When the URL is checked
-        const result = isNativeOAuthCallbackURL(url);
+        const result = isNativeAuthCallbackURL(url);
 
         // Then it is not treated as the callback
         expect(result).toBe(false);
@@ -41,7 +52,7 @@ describe('isNativeOAuthCallbackURL', () => {
         const url = CONST.CLOUDFLARE_ACCESS.NATIVE_OAUTH_CALLBACK_PATH;
 
         // When the URL is checked
-        const result = isNativeOAuthCallbackURL(url);
+        const result = isNativeAuthCallbackURL(url);
 
         // Then parsing fails safely
         expect(result).toBe(false);
