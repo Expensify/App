@@ -1,6 +1,7 @@
 import {AmountCurrencyPickerButton} from '@components/AmountActionButtons';
 
 import AmountFormFieldComponent from './AmountFormField';
+import AmountFormFieldCurrencyPicker from './primitives/AmountFormFieldCurrencyPicker';
 import AmountFormFieldInput from './primitives/AmountFormFieldInput';
 import AmountFormFieldSignFlipButton from './primitives/AmountFormFieldSignFlipButton';
 
@@ -37,6 +38,9 @@ const AmountFormField = Object.assign(AmountFormFieldComponent, {
 
     /** Toggles the sign of the value. Renders only on touch screens, when the root allows negative values. */
     SignFlipButton: AmountFormFieldSignFlipButton,
+
+    /** The currency button and the currency list it opens, for a field that keeps the picked currency itself. */
+    CurrencyPicker: AmountFormFieldCurrencyPicker,
 
     /** Renders an amount input using the standard text input component. */
     Input: AmountFormFieldInput,

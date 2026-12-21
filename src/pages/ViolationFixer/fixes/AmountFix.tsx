@@ -12,7 +12,6 @@ import {getBackendAmountFromInput} from '@libs/MoneyRequestUtils';
 import {isExpenseReport} from '@libs/ReportUtils';
 import {getAmount, getCurrency, isDistanceRequest, isExpenseUnreported} from '@libs/TransactionUtils';
 
-import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepCurrencyModal';
 import {VIOLATION_FIX_TYPE} from '@pages/ViolationFixer/getViolationFixes';
 
 import CONST from '@src/CONST';
@@ -41,8 +40,7 @@ function AmountFix({fix, data, draft, onDraftChange, onInputFocus}: ViolationFix
     const decimals = getCurrencyDecimals(currency);
     // An unreported distance expense takes its currency from the rate, as on the expense view.
     const isCurrencyEditable = !(isDistanceRequest(data.transaction) && isExpenseUnreported(data.transaction));
-    const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
-    const currencyButtonRef = useRef<ComponentRef<typeof View>>(null);
+
     // An expense report stores amounts with the opposite sign and allows negative ones, so a refund shows and stays negative.
     const isFromExpenseReport = isExpenseReport(data.expenseReport);
     const amount = draft.amount ?? getAmount(data.transaction, isFromExpenseReport);
@@ -63,7 +61,6 @@ function AmountFix({fix, data, draft, onDraftChange, onInputFocus}: ViolationFix
 
     // The amount goes along with the new currency, rounded to the decimals that currency has.
     const updateCurrency = (newCurrency: string) => {
-        setIsCurrencyPickerVisible(false);
         if (newCurrency === currency) {
             return;
         }
@@ -79,14 +76,6 @@ function AmountFix({fix, data, draft, onDraftChange, onInputFocus}: ViolationFix
 
     return (
         <ExpenseFieldContainer>
-            <IOURequestStepCurrencyModal
-                isPickerVisible={isCurrencyPickerVisible}
-                hidePickerModal={() => setIsCurrencyPickerVisible(false)}
-                headerText={translate('common.selectCurrency')}
-                value={currency}
-                onInputChange={updateCurrency}
-                launcherRef={currencyButtonRef}
-            />
             <View ref={amountContainerRef}>
                 <AmountFormField
                     key={amountFieldKey}
@@ -106,11 +95,9 @@ function AmountFix({fix, data, draft, onDraftChange, onInputFocus}: ViolationFix
                     >
                         <AmountFormField.SignFlipButton shouldUseBorderlessStyle />
                         {isCurrencyEditable && (
-                            <AmountFormField.CurrencyPickerButton
-                                ref={currencyButtonRef}
+                            <AmountFormField.CurrencyPicker
                                 currency={currency}
-                                onPress={() => setIsCurrencyPickerVisible(true)}
-                                shouldUseBorderlessStyle
+                                onCurrencyChange={updateCurrency}
                             />
                         )}
                     </AmountFormField.Input>

@@ -16,16 +16,13 @@ import useUpdateTransactionAmount from '@hooks/useUpdateTransactionAmount';
 import {getLocalizedCurrencySymbol} from '@libs/CurrencyUtils';
 import {getBackendAmountFromInput, isValidMoneyRequestAmount, stripDecimalsFromAmount, validateAmount} from '@libs/MoneyRequestUtils';
 
-import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepCurrencyModal';
-
 import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
-import type {ComponentRef} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import React, {useRef, useState} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 import useCenterFocusedField from './useCenterFocusedField';
@@ -98,10 +95,8 @@ function AmountInputField({
     const {translate, preferredLocale} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {updateAmount} = useUpdateTransactionAmount({transaction, updateParams, duplicates, policy, policyCategories});
-    const currencyButtonRef = useRef<ComponentRef<typeof View>>(null);
     const {fieldRef, centerField} = useCenterFocusedField();
 
-    const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
     // A currency is saved along with the amount, and a placeholder has none to save it with, so a currency picked for
     // one is held here until an amount is typed.
     const [pickedCurrency, setPickedCurrency] = useState<string>();
@@ -119,7 +114,6 @@ function AmountInputField({
     });
 
     const updateCurrency = (newCurrency: string) => {
-        setIsCurrencyPickerVisible(false);
         if (newCurrency === shownCurrency) {
             return;
         }
@@ -137,59 +131,47 @@ function AmountInputField({
     };
 
     return (
-        <>
-            <IOURequestStepCurrencyModal
-                isPickerVisible={isCurrencyPickerVisible}
-                hidePickerModal={() => setIsCurrencyPickerVisible(false)}
-                headerText={translate('common.selectCurrency')}
-                value={shownCurrency}
-                onInputChange={updateCurrency}
-                launcherRef={currencyButtonRef}
-            />
-            <View
-                ref={fieldRef}
-                style={[styles.mh4, styles.mv2]}
+        <View
+            ref={fieldRef}
+            style={[styles.mh4, styles.mv2]}
+        >
+            <AmountFormField
+                key={inputKey}
+                value={inputValue}
+                decimals={decimals}
+                errorText={inputError || errorText}
+                onInputChange={applyTypedAmount}
+                allowNegative={allowNegative}
             >
-                <AmountFormField
-                    key={inputKey}
-                    value={inputValue}
-                    decimals={decimals}
-                    errorText={inputError || errorText}
-                    onInputChange={applyTypedAmount}
-                    allowNegative={allowNegative}
+                <AmountFormField.Input
+                    ref={inputRef}
+                    label={label}
+                    prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, shownCurrency) ?? ''}
+                    onFocus={() => {
+                        startEditing();
+                        centerField();
+                    }}
+                    onBlur={saveTypedAmount}
+                    onSubmitEditing={blurInput}
+                    sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.AMOUNT_FIELD}
                 >
-                    <AmountFormField.Input
-                        ref={inputRef}
-                        label={label}
-                        prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, shownCurrency) ?? ''}
-                        onFocus={() => {
-                            startEditing();
-                            centerField();
-                        }}
-                        onBlur={saveTypedAmount}
-                        onSubmitEditing={blurInput}
-                        sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.AMOUNT_FIELD}
-                    >
-                        <AmountFormField.SignFlipButton shouldUseBorderlessStyle />
-                        {isCurrencyEditable && (
-                            <AmountFormField.CurrencyPickerButton
-                                ref={currencyButtonRef}
-                                currency={shownCurrency}
-                                onPress={() => setIsCurrencyPickerVisible(true)}
-                                shouldUseBorderlessStyle
-                            />
-                        )}
-                    </AmountFormField.Input>
-                </AmountFormField>
-                {!!hintText && (
-                    <FormHelpMessage
-                        isError={false}
-                        shouldShowRedDotIndicator={false}
-                        message={hintText}
-                    />
-                )}
-            </View>
-        </>
+                    <AmountFormField.SignFlipButton shouldUseBorderlessStyle />
+                    {isCurrencyEditable && (
+                        <AmountFormField.CurrencyPicker
+                            currency={shownCurrency}
+                            onCurrencyChange={updateCurrency}
+                        />
+                    )}
+                </AmountFormField.Input>
+            </AmountFormField>
+            {!!hintText && (
+                <FormHelpMessage
+                    isError={false}
+                    shouldShowRedDotIndicator={false}
+                    message={hintText}
+                />
+            )}
+        </View>
     );
 }
 

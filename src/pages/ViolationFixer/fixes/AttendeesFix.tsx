@@ -1,15 +1,13 @@
 import AttendeePickerModal from '@components/AttendeePicker/AttendeePickerModal';
+import AttendeePills from '@components/AttendeePills';
 import DropdownField from '@components/DropdownField';
 import FSClassView from '@components/FSClassView';
 import ExpenseFieldContainer from '@components/MoneyRequestConfirmationList/sections/ExpenseFieldContainer';
 import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
-import UserPills from '@components/UserPills';
 
 import useLocalize from '@hooks/useLocalize';
-import {usePersonalDetailsForLogins} from '@hooks/usePersonalDetails';
 import useReportOwnerAsAttendee from '@hooks/useReportOwnerAsAttendee';
 
-import {enrichAndSortAttendees, getAttendeeLogins} from '@libs/AttendeeUtils';
 import {getAmount, getAttendees, getAttendeesListDisplayString, getCurrency} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -47,8 +45,6 @@ function AttendeesFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
     const initialAttendees = draft.attendees ?? getAttendees(data.transaction, reportOwnerAsAttendee);
     // The selection being picked, dropped unless the user applies it.
     const [pickedAttendees, setPickedAttendees] = useState<Attendee[]>();
-    const [attendeePersonalDetails] = usePersonalDetailsForLogins(getAttendeeLogins(attendees));
-    const sortedAttendees = enrichAndSortAttendees(attendees, attendeePersonalDetails, localeCompare) ?? [];
     const attendeeNames = getAttendeesListDisplayString(attendees, formatPhoneNumber, localeCompare);
     const draftAttendees = draft.attendees;
     const isFixed =
@@ -60,19 +56,8 @@ function AttendeesFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
             <ExpenseFieldContainer>
                 <DropdownField
                     name={translate('iou.attendees')}
-                    valueComponent={
-                        sortedAttendees.length > 0 ? (
-                            <UserPills
-                                users={sortedAttendees.map((attendee) => ({
-                                    avatar: attendee.avatarUrl,
-                                    displayName: attendee.displayName ?? attendee.email ?? '',
-                                    accountID: attendee.accountID,
-                                    email: attendee.email,
-                                }))}
-                            />
-                        ) : undefined
-                    }
-                    hasValueComponent={sortedAttendees.length > 0}
+                    valueComponent={attendees.length > 0 ? <AttendeePills attendees={attendees} /> : undefined}
+                    hasValueComponent={attendees.length > 0}
                     accessibilityLabel={`${translate('iou.attendees')}, ${attendeeNames}`}
                     errorText={isFixed ? undefined : messages.join('\n')}
                     errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
