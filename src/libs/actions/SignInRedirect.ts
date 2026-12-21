@@ -16,7 +16,7 @@ import AppIntents from '@expensify/react-native-app-intents';
 import {isDelegateSessionSelector, isSupportalSessionSelector} from '@selectors/Session';
 import Onyx from 'react-native-onyx';
 
-import {clearCloudflareSession} from './CloudflareSession';
+import clearCloudflareSession from './clearCloudflareSession';
 import {signOutFromOldDotAndRestartSignIn} from './HybridApp';
 import {getAllIncludingOngoing as getAllPersistedRequestsIncludingOngoing} from './PersistedRequests';
 
