@@ -4115,6 +4115,15 @@ const ROUTES = {
             return `workspaces/${policyID}/vendors` as const;
         },
     },
+    WORKSPACE_VENDOR_CREATE: {
+        route: 'workspaces/:policyID/vendors/new',
+        getRoute: (policyID: string | undefined) => {
+            if (!policyID) {
+                Log.warn('Invalid policyID is used to build the WORKSPACE_VENDOR_CREATE route');
+            }
+            return `workspaces/${policyID}/vendors/new` as const;
+        },
+    },
     WORKSPACE_VENDOR_DETAILS: {
         route: 'workspaces/:policyID/vendors/:vendorID',
         getRoute: (policyID: string, vendorID: string) => `workspaces/${policyID}/vendors/${encodeURIComponent(vendorID)}` as const,

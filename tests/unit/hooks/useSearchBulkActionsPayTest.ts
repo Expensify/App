@@ -14,6 +14,7 @@ import {followGlobalReimbursementsBulkPay} from '@libs/actions/GlobalReimburseme
 import {payInvoice, payMoneyRequest} from '@libs/actions/IOU/PayMoneyRequest';
 import type * as PayMoneyRequestActions from '@libs/actions/IOU/PayMoneyRequest';
 import {openPaymentMethods} from '@libs/actions/PaymentMethods';
+import {moveIOUReportToPolicy} from '@libs/actions/Report';
 import {getLastPolicyPaymentMethod, queueBulkPayReports} from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
 import {getWiseQuote} from '@libs/actions/Wise';
@@ -437,6 +438,27 @@ describe('useSearchBulkActions - Pay option', () => {
         // payment method, and only Mark as paid can be queued offline
         expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'common.youAppearToBeOffline', prompt: 'common.offlinePrompt'}));
         expect(payMoneyRequest).not.toHaveBeenCalled();
+    });
+
+    it('moves an IOU report to the paying workspace once when several of its expenses are selected', async () => {
+        // Given two selected expenses of the same IOU report, paid through workspace policy1
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1', type: CONST.REPORT.TYPE.IOU, chatReportID: '2'});
+        mockSelectedTransactions = {tx1: makeSelectedTransaction(), tx2: makeSelectedTransaction()};
+        // The last payment method of an IOU paid through a workspace is that workspace's ID
+        await Onyx.merge(ONYXKEYS.NVP_LAST_PAYMENT_METHOD, {policy1: 'policy1'});
+        jest.mocked(getLastPolicyPaymentMethod).mockImplementation(jest.requireActual<typeof SearchActions>('@libs/actions/Search').getLastPolicyPaymentMethod);
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(getPayOptionFromResult(result.current.headerButtonsOptions)).toBeDefined();
+        });
+
+        // When the user selects bulk Pay
+        await act(async () => {
+            await getPayOptionFromResult(result.current.headerButtonsOptions)?.onSelected?.();
+        });
+
+        // Then the report moves once, because a second move fails and its rollback would undo the first
+        expect(moveIOUReportToPolicy).toHaveBeenCalledTimes(1);
     });
 
     it('queues a server-side bulk payment instead of paying per report when all matching items are selected', async () => {
@@ -1293,11 +1315,12 @@ describe('useSearchBulkActions - bulk pay Wise quote', () => {
 });
 
 describe('useSearchBulkActions - pay via ABA', () => {
+    const ABA_BANK_ACCOUNT_ID = 1;
     const ABAPolicy = {
         id: 'policy1',
         role: CONST.POLICY.ROLE.ADMIN,
         outputCurrency: CONST.CURRENCY.AUD,
-        reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN}}},
+        reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: ABA_BANK_ACCOUNT_ID, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}}},
     };
 
     beforeAll(() => {
@@ -1318,6 +1341,9 @@ describe('useSearchBulkActions - pay via ABA', () => {
 
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@example.com'});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, ABAPolicy);
+        await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {
+            [ABA_BANK_ACCOUNT_ID]: {accountData: {bankAccountID: ABA_BANK_ACCOUNT_ID, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}},
+        });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1', type: CONST.REPORT.TYPE.EXPENSE, chatReportID: 'chat1', policyID: 'policy1'});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}3`, {reportID: '3', type: CONST.REPORT.TYPE.EXPENSE, chatReportID: 'chat3', policyID: 'policy1'});
     });
