@@ -8411,8 +8411,8 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                 genericAdd: 'Ocorreu um problema ao adicionar este membro do workspace',
                 cannotRemove: 'Você não pode remover a si mesmo nem o proprietário do workspace',
                 genericRemove: 'Houve um problema ao remover esse membro do workspace',
-                removeBlockedByExpensifyCardExpenses:
-                    'Este membro não foi removido porque tem despesas do Cartão Expensify sem relatório ou em rascunho neste workspace. Adicione essas despesas a um relatório, envie-o e tente novamente.',
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `Você não pode remover ${email} enquanto essa pessoa tiver despesas do Cartão Expensify sem relatório ou em rascunho neste workspace. Adicione essas despesas a um relatório, envie-o e tente novamente.`,
             },
             makeApproveOnly: () => ({
                 one: 'Tornar somente de aprovação',
@@ -8437,10 +8437,6 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
             removeMembersPromptExpensifyCardDeactivation: 'Os membros abaixo terão seus Cartões Expensify desativados.',
             removeMembersPromptExpensifyCardDeactivationWithOthers:
                 'Os membros abaixo terão seus Cartões Expensify desativados. Os demais não têm Cartões Expensify ou os mantêm por meio de outro workspace.',
-            removeMembersPromptExpensifyCardExpenses: ({memberName}: {memberName: string}) => ({
-                one: `Você não pode remover ${memberName} enquanto essa pessoa tiver despesas do Cartão Expensify sem relatório ou em rascunho neste workspace. Adicione essas despesas a um relatório, envie-o e tente novamente.`,
-                other: 'Você não pode remover esses membros enquanto eles tiverem despesas do Cartão Expensify sem relatório ou em rascunho neste workspace. Adicione essas despesas a relatórios, envie-os e tente novamente.',
-            }),
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `Se você remover ${memberName} deste workspace, nós o substituiremos como exportador preferencial por ${workspaceOwner}, o dono do workspace.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

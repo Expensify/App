@@ -9364,8 +9364,8 @@ const translations = {
                 genericAdd: 'There was a problem adding this workspace member',
                 cannotRemove: "You can't remove yourself or the workspace owner",
                 genericRemove: 'There was a problem removing that workspace member',
-                removeBlockedByExpensifyCardExpenses:
-                    "This member wasn't removed because they have unreported or draft Expensify Card expenses in this workspace. Add those expenses to a report and submit it, then try again.",
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `You cannot remove ${email} while they have unreported or draft Expensify Card expenses in this workspace. Add those expenses to a report and submit it, then try again.`,
             },
             makeApproveOnly: () => ({
                 one: 'Make approve only',
@@ -9412,10 +9412,6 @@ const translations = {
             removeMembersPromptExpensifyCardDeactivation: 'The members below will have their Expensify Cards deactivated.',
             removeMembersPromptExpensifyCardDeactivationWithOthers:
                 "The members below will have their Expensify Cards deactivated. The others don't have Expensify Cards, or keep them through another workspace.",
-            removeMembersPromptExpensifyCardExpenses: ({memberName}: {memberName: string}) => ({
-                one: `You can't remove ${memberName} while they have unreported or draft Expensify Card expenses in this workspace. Add those expenses to a report and submit it, then try again.`,
-                other: "You can't remove these members while they have unreported or draft Expensify Card expenses in this workspace. Add those expenses to reports and submit them, then try again.",
-            }),
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `If you remove ${memberName} from this workspace, we'll replace them as the preferred exporter with ${workspaceOwner}, the workspace owner.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

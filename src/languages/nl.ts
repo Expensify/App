@@ -8401,8 +8401,8 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 genericAdd: 'Er is een probleem opgetreden bij het toevoegen van dit werkruimtelid',
                 cannotRemove: 'Je kunt jezelf of de eigenaar van de werkruimte niet verwijderen',
                 genericRemove: 'Er is een probleem opgetreden bij het verwijderen van dat werkpleklid',
-                removeBlockedByExpensifyCardExpenses:
-                    'Dit lid is niet verwijderd omdat diegene niet-gerapporteerde of concept-uitgaven met de Expensify Kaart in deze werkruimte heeft. Voeg die uitgaven toe aan een rapport, dien het in en probeer het opnieuw.',
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `Je kunt ${email} niet verwijderen zolang diegene niet-gerapporteerde of concept-uitgaven met de Expensify Kaart in deze werkruimte heeft. Voeg die uitgaven toe aan een rapport, dien het in en probeer het opnieuw.`,
             },
             makeApproveOnly: () => ({
                 one: 'Alleen goedkeuren maken',
@@ -8428,10 +8428,6 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             removeMembersPromptExpensifyCardDeactivation: 'De Expensify Kaarten van de onderstaande leden worden gedeactiveerd.',
             removeMembersPromptExpensifyCardDeactivationWithOthers:
                 'De Expensify Kaarten van de onderstaande leden worden gedeactiveerd. De anderen hebben geen Expensify Kaart of behouden die via een andere werkruimte.',
-            removeMembersPromptExpensifyCardExpenses: ({memberName}: {memberName: string}) => ({
-                one: `Je kunt ${memberName} niet verwijderen zolang diegene niet-gerapporteerde of concept-uitgaven met de Expensify Kaart in deze werkruimte heeft. Voeg die uitgaven toe aan een rapport, dien het in en probeer het opnieuw.`,
-                other: 'Je kunt deze leden niet verwijderen zolang ze niet-gerapporteerde of concept-uitgaven met de Expensify Kaart in deze werkruimte hebben. Voeg die uitgaven toe aan rapporten, dien ze in en probeer het opnieuw.',
-            }),
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `Als je ${memberName} uit deze werkruimte verwijdert, vervangen we hen als de voorkeursexporteur door ${workspaceOwner}, de eigenaar van de werkruimte.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

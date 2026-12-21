@@ -8489,8 +8489,8 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 genericAdd: 'Un problème est survenu lors de l’ajout de ce membre de l’espace de travail',
                 cannotRemove: 'Vous ne pouvez pas vous supprimer vous-même ni supprimer le responsable de l’espace de travail',
                 genericRemove: 'Un problème est survenu lors de la suppression de ce membre de l’espace de travail',
-                removeBlockedByExpensifyCardExpenses:
-                    'Ce membre n’a pas été supprimé, car iel a des dépenses de Carte Expensify non déclarées ou en brouillon dans cet espace de travail. Ajoutez ces dépenses à une note de frais, soumettez-la, puis réessayez.',
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `Vous ne pouvez pas supprimer ${email} tant qu’iel a des dépenses de Carte Expensify non déclarées ou en brouillon dans cet espace de travail. Ajoutez ces dépenses à une note de frais, soumettez-la, puis réessayez.`,
             },
             makeApproveOnly: () => ({
                 one: 'Définir en approbation uniquement',
@@ -8515,10 +8515,6 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
             removeMembersPromptExpensifyCardDeactivation: 'Les Cartes Expensify des membres ci-dessous seront désactivées.',
             removeMembersPromptExpensifyCardDeactivationWithOthers:
                 'Les Cartes Expensify des membres ci-dessous seront désactivées. Les autres n’ont pas de Carte Expensify ou la conservent via un autre espace de travail.',
-            removeMembersPromptExpensifyCardExpenses: ({memberName}: {memberName: string}) => ({
-                one: `Vous ne pouvez pas supprimer ${memberName} tant qu’iel a des dépenses de Carte Expensify non déclarées ou en brouillon dans cet espace de travail. Ajoutez ces dépenses à une note de frais, soumettez-la, puis réessayez.`,
-                other: 'Vous ne pouvez pas supprimer ces membres tant qu’iels ont des dépenses de Carte Expensify non déclarées ou en brouillon dans cet espace de travail. Ajoutez ces dépenses à des notes de frais, soumettez-les, puis réessayez.',
-            }),
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `Si vous retirez ${memberName} de cet espace de travail, nous le remplacerons en tant qu’exportateur préféré par ${workspaceOwner}, le responsable de l’espace de travail.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

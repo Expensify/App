@@ -8490,8 +8490,8 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 genericAdd: 'Wystąpił problem z dodaniem tego członka przestrzeni roboczej',
                 cannotRemove: 'Nie możesz usunąć siebie ani właściciela przestrzeni roboczej',
                 genericRemove: 'Wystąpił problem z usunięciem tego członka przestrzeni roboczej',
-                removeBlockedByExpensifyCardExpenses:
-                    'Ten członek nie został usunięty, ponieważ ma niezgłoszone lub robocze wydatki z Karty Expensify w tym workspace. Dodaj te wydatki do raportu, prześlij go i spróbuj ponownie.',
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `Nie możesz usunąć użytkownika ${email}, dopóki ma niezgłoszone lub robocze wydatki z Karty Expensify w tym workspace. Dodaj te wydatki do raportu, prześlij go i spróbuj ponownie.`,
             },
             makeApproveOnly: () => ({
                 one: 'Ustaw jako tylko zatwierdzanie',
@@ -8518,12 +8518,6 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
             removeMembersPromptExpensifyCardDeactivation: 'Karty Expensify poniższych członków zostaną dezaktywowane.',
             removeMembersPromptExpensifyCardDeactivationWithOthers:
                 'Karty Expensify poniższych członków zostaną dezaktywowane. Pozostali nie mają Kart Expensify lub zachowują je dzięki innemu workspace.',
-            removeMembersPromptExpensifyCardExpenses: ({memberName}: {memberName: string}) => ({
-                one: `Nie możesz usunąć użytkownika ${memberName}, dopóki ma niezgłoszone lub robocze wydatki z Karty Expensify w tym workspace. Dodaj te wydatki do raportu, prześlij go i spróbuj ponownie.`,
-                few: 'Nie możesz usunąć tych członków, dopóki mają niezgłoszone lub robocze wydatki z Karty Expensify w tym workspace. Dodaj te wydatki do raportów, prześlij je i spróbuj ponownie.',
-                many: 'Nie możesz usunąć tych członków, dopóki mają niezgłoszone lub robocze wydatki z Karty Expensify w tym workspace. Dodaj te wydatki do raportów, prześlij je i spróbuj ponownie.',
-                other: 'Nie możesz usunąć tych członków, dopóki mają niezgłoszone lub robocze wydatki z Karty Expensify w tym workspace. Dodaj te wydatki do raportów, prześlij je i spróbuj ponownie.',
-            }),
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `Jeśli usuniesz ${memberName} z tej przestrzeni roboczej, zastąpimy go jako preferowanego eksportującego użytkownikiem ${workspaceOwner}, właścicielem przestrzeni roboczej.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

@@ -8410,8 +8410,8 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 genericAdd: "Si è verificato un problema nell'aggiungere questo membro dello spazio di lavoro",
                 cannotRemove: 'Non puoi rimuovere te stessə o il proprietario dello spazio di lavoro',
                 genericRemove: 'Si è verificato un problema durante la rimozione di quel membro dello spazio di lavoro',
-                removeBlockedByExpensifyCardExpenses:
-                    'Questo membro non è stato rimosso perché ha spese della Carta Expensify non incluse in un report o in bozza in questo spazio di lavoro. Aggiungi queste spese a un report, invialo e riprova.',
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `Non puoi rimuovere ${email} finché ha spese della Carta Expensify non incluse in un report o in bozza in questo spazio di lavoro. Aggiungi queste spese a un report, invialo e riprova.`,
             },
             makeApproveOnly: () => ({
                 one: 'Imposta come solo approvazione',
@@ -8437,10 +8437,6 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
             removeMembersPromptExpensifyCardDeactivation: 'Le Carte Expensify dei membri qui sotto verranno disattivate.',
             removeMembersPromptExpensifyCardDeactivationWithOthers:
                 'Le Carte Expensify dei membri qui sotto verranno disattivate. Gli altri non hanno Carte Expensify oppure le mantengono tramite un altro spazio di lavoro.',
-            removeMembersPromptExpensifyCardExpenses: ({memberName}: {memberName: string}) => ({
-                one: `Non puoi rimuovere ${memberName} finché ha spese della Carta Expensify non incluse in un report o in bozza in questo spazio di lavoro. Aggiungi queste spese a un report, invialo e riprova.`,
-                other: 'Non puoi rimuovere questi membri finché hanno spese della Carta Expensify non incluse in un report o in bozza in questo spazio di lavoro. Aggiungi queste spese ai report, inviali e riprova.',
-            }),
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `Se rimuovi ${memberName} da questo spazio di lavoro, lo sostituiremo come esportatore preferito con ${workspaceOwner}, il proprietario dello spazio di lavoro.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

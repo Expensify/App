@@ -8302,8 +8302,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 genericAdd: 'このワークスペースメンバーを追加する際に問題が発生しました',
                 cannotRemove: '自分自身またはワークスペースのオーナーを削除することはできません',
                 genericRemove: 'そのワークスペースメンバーを削除する際に問題が発生しました',
-                removeBlockedByExpensifyCardExpenses:
-                    'このメンバーには、このワークスペースにレポート未追加または下書きのExpensify カード経費があるため、削除されませんでした。これらの経費をレポートに追加して提出してから、もう一度お試しください。',
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `${email}さんには、このワークスペースにレポート未追加または下書きのExpensify カード経費があるため、削除できません。これらの経費をレポートに追加して提出してから、もう一度お試しください。`,
             },
             makeApproveOnly: () => ({
                 one: '承認のみに設定',
@@ -8329,10 +8329,6 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             removeMembersPromptExpensifyCardDeactivation: '以下のメンバーのExpensify カードは無効化されます。',
             removeMembersPromptExpensifyCardDeactivationWithOthers:
                 '以下のメンバーのExpensify カードは無効化されます。その他のメンバーはExpensify カードを持っていないか、別のワークスペースを通じてカードを保持します。',
-            removeMembersPromptExpensifyCardExpenses: ({memberName}: {memberName: string}) => ({
-                one: `${memberName}さんには、このワークスペースにレポート未追加または下書きのExpensify カード経費があるため、削除できません。これらの経費をレポートに追加して提出してから、もう一度お試しください。`,
-                other: 'これらのメンバーには、このワークスペースにレポート未追加または下書きのExpensify カード経費があるため、削除できません。これらの経費をレポートに追加して提出してから、もう一度お試しください。',
-            }),
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `このワークスペースから${memberName}さんを削除すると、優先エクスポーターはワークスペースのオーナーである${workspaceOwner}さんに置き換えられます。`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

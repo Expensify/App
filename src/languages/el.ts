@@ -8579,8 +8579,8 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 genericAdd: 'Παρουσιάστηκε πρόβλημα κατά την προσθήκη αυτού του μέλους χώρου εργασίας',
                 cannotRemove: 'Δεν μπορείτε να αφαιρέσετε τον εαυτό σας ή τον ιδιοκτήτη του χώρου εργασίας',
                 genericRemove: 'Προέκυψε πρόβλημα κατά την αφαίρεση αυτού του μέλους του χώρου εργασίας',
-                removeBlockedByExpensifyCardExpenses:
-                    'Αυτό το μέλος δεν αφαιρέθηκε επειδή έχει έξοδα Κάρτας Expensify χωρίς αναφορά ή σε πρόχειρο σε αυτόν τον χώρο εργασίας. Προσθέστε αυτά τα έξοδα σε μια αναφορά, υποβάλετέ την και δοκιμάστε ξανά.',
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `Δεν μπορείτε να αφαιρέσετε τον/την ${email} όσο έχει έξοδα Κάρτας Expensify χωρίς αναφορά ή σε πρόχειρο σε αυτόν τον χώρο εργασίας. Προσθέστε αυτά τα έξοδα σε μια αναφορά, υποβάλετέ την και δοκιμάστε ξανά.`,
             },
             makeApproveOnly: () => ({
                 one: 'Ορισμός ως μόνο έγκριση',
@@ -8624,10 +8624,6 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             removeMembersPromptExpensifyCardDeactivation: 'Οι Κάρτες Expensify των παρακάτω μελών θα απενεργοποιηθούν.',
             removeMembersPromptExpensifyCardDeactivationWithOthers:
                 'Οι Κάρτες Expensify των παρακάτω μελών θα απενεργοποιηθούν. Τα υπόλοιπα μέλη δεν έχουν Κάρτες Expensify ή τις διατηρούν μέσω άλλου χώρου εργασίας.',
-            removeMembersPromptExpensifyCardExpenses: ({memberName}: {memberName: string}) => ({
-                one: `Δεν μπορείτε να αφαιρέσετε τον/την ${memberName} όσο έχει έξοδα Κάρτας Expensify χωρίς αναφορά ή σε πρόχειρο σε αυτόν τον χώρο εργασίας. Προσθέστε αυτά τα έξοδα σε μια αναφορά, υποβάλετέ την και δοκιμάστε ξανά.`,
-                other: 'Δεν μπορείτε να αφαιρέσετε αυτά τα μέλη όσο έχουν έξοδα Κάρτας Expensify χωρίς αναφορά ή σε πρόχειρο σε αυτόν τον χώρο εργασίας. Προσθέστε αυτά τα έξοδα σε αναφορές, υποβάλετέ τες και δοκιμάστε ξανά.',
-            }),
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `Αν αφαιρέσετε τον/την ${memberName} από αυτόν τον χώρο εργασίας, θα τον/την αντικαταστήσουμε ως προτιμώμενο εξαγωγέα με τον/την ${workspaceOwner}, τον/την κάτοχο του χώρου εργασίας.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

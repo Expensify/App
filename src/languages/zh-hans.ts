@@ -8090,7 +8090,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 genericAdd: '添加此工作区成员时出现问题',
                 cannotRemove: '你无法将自己或工作区所有者移除',
                 genericRemove: '移除该工作区成员时出现问题',
-                removeBlockedByExpensifyCardExpenses: '由于该成员在此工作区中有未报告或草稿状态的 Expensify 卡费用，因此未将其移除。请将这些费用添加到报告并提交，然后重试。',
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `${email} 在此工作区中有未报告或草稿状态的 Expensify 卡费用，因此无法将其移除。请将这些费用添加到报告并提交，然后重试。`,
             },
             makeApproveOnly: () => ({
                 one: '设为仅审批',
@@ -8111,10 +8112,6 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             removeMemberPromptExpensifyCardDeactivation: ({memberName}: {memberName: string}) => `将 ${memberName} 从此工作区移除后，其 Expensify 卡将被停用。`,
             removeMembersPromptExpensifyCardDeactivation: '以下成员的 Expensify 卡将被停用。',
             removeMembersPromptExpensifyCardDeactivationWithOthers: '以下成员的 Expensify 卡将被停用。其他成员没有 Expensify 卡，或可通过其他工作区保留其卡片。',
-            removeMembersPromptExpensifyCardExpenses: ({memberName}: {memberName: string}) => ({
-                one: `${memberName} 在此工作区中有未报告或草稿状态的 Expensify 卡费用，因此无法将其移除。请将这些费用添加到报告并提交，然后重试。`,
-                other: '这些成员在此工作区中有未报告或草稿状态的 Expensify 卡费用，因此无法将其移除。请将这些费用添加到报告并提交，然后重试。',
-            }),
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `如果您将 ${memberName} 从此工作区中移除，我们会将其首选导出人替换为工作区所有者 ${workspaceOwner}。`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

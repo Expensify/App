@@ -8393,8 +8393,8 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 genericAdd: 'Ha ocurrido un problema al añadir el miembro al espacio de trabajo',
                 cannotRemove: 'No puedes eliminarte ni a ti mismo ni al dueño del espacio de trabajo',
                 genericRemove: 'Ha ocurrido un problema al eliminar al miembro del espacio de trabajo',
-                removeBlockedByExpensifyCardExpenses:
-                    'No se eliminó a este miembro porque tiene gastos de la Tarjeta Expensify sin informe o en borrador en este espacio de trabajo. Añade esos gastos a un informe, envíalo y vuelve a intentarlo.',
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `No puedes eliminar a ${email} mientras tenga gastos de la Tarjeta Expensify sin informe o en borrador en este espacio de trabajo. Añade esos gastos a un informe, envíalo y vuelve a intentarlo.`,
             },
             makeApproveOnly: () => ({
                 one: 'Convertir en solo aprobación',
@@ -8429,10 +8429,6 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
             removeMembersPromptExpensifyCardDeactivation: 'Se desactivarán las Tarjetas Expensify de los miembros que aparecen a continuación.',
             removeMembersPromptExpensifyCardDeactivationWithOthers:
                 'Se desactivarán las Tarjetas Expensify de los miembros que aparecen a continuación. Los demás no tienen Tarjetas Expensify o las conservan a través de otro espacio de trabajo.',
-            removeMembersPromptExpensifyCardExpenses: ({memberName}: {memberName: string}) => ({
-                one: `No puedes eliminar a ${memberName} mientras tenga gastos de la Tarjeta Expensify sin informe o en borrador en este espacio de trabajo. Añade esos gastos a un informe, envíalo y vuelve a intentarlo.`,
-                other: 'No puedes eliminar a estos miembros mientras tengan gastos de la Tarjeta Expensify sin informe o en borrador en este espacio de trabajo. Añade esos gastos a informes, envíalos y vuelve a intentarlo.',
-            }),
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `Si eliminas a ${memberName} de este espacio de trabajo, lo reemplazaremos como el exportador preferido por ${workspaceOwner}, el propietario del espacio de trabajo.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
