@@ -7,6 +7,8 @@
 import type {TupleToUnion, ValueOf} from 'type-fest';
 import type {UpperCaseCharacters} from 'type-fest/source/internal';
 
+import {SafeString} from 'expensify-common';
+
 import type {SearchFilterKey, SearchQueryString, UserFriendlyKey} from './components/Search/types';
 import type CONST from './CONST';
 import type {EnablePaymentsPageType, EnablePaymentsSubPageType, IOUAction, IOURequestType, IOUType, OdometerImageType} from './CONST';
@@ -23,6 +25,7 @@ import type {
     DualEntrySettlementStreamAccountSetting,
     DualEntrySettlementStreamCurrency,
     PolicyReportFieldType,
+    RilletSettlementStreamCurrency,
     SageIntacctMappingName,
 } from './types/onyx/Policy';
 import type {CustomFieldType} from './types/onyx/PolicyEmployee';
@@ -129,6 +132,7 @@ const DYNAMIC_ROUTES = {
             SCREENS.SETTINGS.TROUBLESHOOT,
             SCREENS.TEST_TOOLS_MODAL.ROOT,
             SCREENS.SETTINGS.ADD_BANK_ACCOUNT,
+            SCREENS.SETTINGS.AGENTS.DYNAMIC_ADD,
             SCREENS.SETTINGS.PROFILE.DYNAMIC_CONTACT_METHODS,
             SCREENS.WORKSPACE.COMPANY_CARDS,
             SCREENS.WORKSPACE.COMPANY_CARDS_SELECT_FEED,
@@ -277,9 +281,9 @@ const DYNAMIC_ROUTES = {
     WISE_ONBOARDING_STATUS: {
         path: 'status',
         entryScreens: [SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_GLOBAL_REIMBURSEMENTS_INTRO],
-        // Wise's redirect after its KYC form adds the form's outcome as `status`
-        getRoute: (kycReviewFormStatus: string) => getUrlWithParams('status', {status: kycReviewFormStatus}),
-        queryParams: ['status'],
+        // Wise's redirect after its hosted pages adds the outcome as `status`, and after the direct-debit page also the instrument's ID as `paymentInstrumentId`
+        getRoute: (embeddedFlowStatus: string, paymentInstrumentID?: string) => getUrlWithParams('status', {status: embeddedFlowStatus, paymentInstrumentId: paymentInstrumentID}),
+        queryParams: ['status', 'paymentInstrumentId'],
     },
     BANK_ACCOUNT_LINK_PLAID: {
         path: ':bankAccountID/link-plaid',
@@ -298,7 +302,24 @@ const DYNAMIC_ROUTES = {
     },
     CARD_AUTHENTICATION: {
         path: 'card-authentication',
-        entryScreens: [SCREENS.SETTINGS.SUBSCRIPTION.ROOT, SCREENS.SETTINGS.SUBSCRIPTION.DYNAMIC_ADD_PAYMENT_CARD, SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_CHECK],
+        entryScreens: [
+            SCREENS.SETTINGS.SUBSCRIPTION.ROOT,
+            SCREENS.SETTINGS.SUBSCRIPTION.DYNAMIC_ADD_PAYMENT_CARD,
+            SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_CHECK,
+            SCREENS.DOMAIN.DYNAMIC_PAYMENT_CARD,
+        ],
+    },
+    DOMAIN_PAYMENT_CARD: {
+        path: 'payment-card',
+        entryScreens: [SCREENS.DOMAIN.ADMINS_SETTINGS, SCREENS.DOMAIN.ADD_PRIMARY_CONTACT],
+        getRoute: (flow: ValueOf<typeof CONST.DOMAIN.PAYMENT_CARD_FLOW>) => getUrlWithParams('payment-card', {flow}),
+        queryParams: ['flow'],
+    },
+    DOMAIN_PAYMENT_CARD_SUCCESS: {
+        path: 'payment-card-success',
+        entryScreens: [SCREENS.DOMAIN.ADMINS_SETTINGS, SCREENS.DOMAIN.ADD_PRIMARY_CONTACT],
+        getRoute: (flow: ValueOf<typeof CONST.DOMAIN.PAYMENT_CARD_FLOW>) => getUrlWithParams('payment-card-success', {flow}),
+        queryParams: ['flow'],
     },
     OWNER_SELECTOR: {
         path: 'owner-selector',
@@ -342,7 +363,12 @@ const DYNAMIC_ROUTES = {
     },
     PAYMENT_CARD_CURRENCY_SELECTOR: {
         path: 'payment-card-currency',
-        entryScreens: [SCREENS.SETTINGS.SUBSCRIPTION.CHANGE_BILLING_CURRENCY, SCREENS.SETTINGS.SUBSCRIPTION.DYNAMIC_ADD_PAYMENT_CARD, SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_CHECK],
+        entryScreens: [
+            SCREENS.SETTINGS.SUBSCRIPTION.CHANGE_BILLING_CURRENCY,
+            SCREENS.SETTINGS.SUBSCRIPTION.DYNAMIC_ADD_PAYMENT_CARD,
+            SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_CHECK,
+            SCREENS.DOMAIN.DYNAMIC_PAYMENT_CARD,
+        ],
     },
     REPORT_SETTINGS_NAME: {
         path: 'settings/name',
@@ -1600,6 +1626,10 @@ const DYNAMIC_ROUTES = {
         entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.MEMBER_DETAILS],
         getRoute: (cardID: string) => `card-details/${cardID}` as const,
     },
+    WORKSPACE_EXPENSIFY_CARD_DEACTIVATED: {
+        path: 'card-deactivated',
+        entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.MEMBER_DETAILS],
+    },
     WORKSPACE_MEMBER_DISPLAY_NAME: {
         path: 'display-name',
         entryScreens: [SCREENS.WORKSPACE.MEMBER_DETAILS],
@@ -1692,7 +1722,12 @@ const DYNAMIC_ROUTES = {
     },
     WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW: {
         path: 'issue-new',
-        entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.EXPENSIFY_CARD_BANK_ACCOUNT, SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_SELECT_FEED],
+        entryScreens: [
+            SCREENS.WORKSPACE.EXPENSIFY_CARD,
+            SCREENS.WORKSPACE.EXPENSIFY_CARD_BANK_ACCOUNT,
+            SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_SELECT_FEED,
+            SCREENS.WORKSPACE.MEMBER_DETAILS,
+        ],
     },
     KEYBOARD_SHORTCUTS: {
         path: 'keyboard-shortcuts',
@@ -1705,6 +1740,31 @@ const DYNAMIC_ROUTES = {
     ADD_PAYMENT_CARD: {
         path: 'add-payment-card',
         entryScreens: ['*'],
+    },
+    INSIGHTS_RULES_REQUIRE_RECEIPTS: {
+        path: 'rules/require-receipts/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/require-receipts/${policyID}` as const,
+    },
+    INSIGHTS_RULES_MAX_EXPENSE_AMOUNT: {
+        path: 'rules/max-expense-amount/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/max-expense-amount/${policyID}` as const,
+    },
+    INSIGHTS_RULES_MAX_EXPENSE_AGE: {
+        path: 'rules/max-expense-age/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/max-expense-age/${policyID}` as const,
+    },
+    INSIGHTS_RULES_PROHIBITED_EXPENSES: {
+        path: 'rules/prohibited/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/prohibited/${policyID}` as const,
+    },
+    INSIGHTS_RULES_REQUIRE_FIELDS: {
+        path: 'rules/require-fields/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/require-fields/${policyID}` as const,
     },
     PERSONAL_CARD_DETAILS: {
         path: 'personal-card/:cardID',
@@ -1973,6 +2033,11 @@ const DYNAMIC_ROUTES = {
             }
             return `trip-details/${reportID}/${transactionID}/${pnr}/${sequenceIndex}` as const;
         },
+    },
+    TRAVEL_BOOKING_REJECT: {
+        path: 'reject-booking/:reportID/:pnrID',
+        entryScreens: [SCREENS.REPORT, SCREENS.RIGHT_MODAL.SEARCH_REPORT],
+        getRoute: (reportID: string, pnrID: string) => `reject-booking/${reportID}/${pnrID}` as const,
     },
     TRAVEL_TRIP_SUMMARY: {
         path: 'trip-summary/:reportID/:transactionID',
@@ -2537,6 +2602,7 @@ const ROUTES = {
     // This route renders the list of reports.
     INBOX: 'inbox',
     HOME: 'home',
+    CREATE_BILL: 'create-bill',
 
     WORKSPACES_LIST: {
         route: 'workspaces',
@@ -2556,6 +2622,7 @@ const ROUTES = {
         },
     },
     SEARCH_SAVE: 'search/save',
+    SEARCH_SAVED: 'search/saved',
     SEARCH_SAVED_SEARCH_RENAME: {
         route: 'search/saved-search/rename/:id',
         getRoute: (id: string) => `search/saved-search/rename/${id}` as const,
@@ -2566,7 +2633,8 @@ const ROUTES = {
     SEARCH_ADVANCED_FILTERS_CONTENT: {
         route: 'search/filters/:filterKey',
         getRoute: (filterKey: SearchFilterKey | UserFriendlyKey, applyDirectly?: boolean) => {
-            const baseRoute = `search/filters/${filterKey}` as const;
+            // One template for every filter key, because a member per key pushes the Route union past the compiler's size limit (TS2590)
+            const baseRoute: `search/filters/${string}` = `search/filters/${filterKey}`;
             return applyDirectly ? (`${baseRoute}?applyDirectly=true` as const) : baseRoute;
         },
     },
@@ -3731,12 +3799,17 @@ const ROUTES = {
     },
     WORKSPACE_WORKFLOWS_APPROVALS_EDIT: {
         route: 'workspaces/:policyID/workflows/approvals/:firstApproverEmail/edit',
-        getRoute: (policyID: string, firstApproverEmail: string, memberEmail?: string) =>
-            `workspaces/${policyID}/workflows/approvals/${encodeURIComponent(firstApproverEmail)}/edit${memberEmail ? `?memberEmail=${encodeURIComponent(memberEmail)}` : ''}` as const,
+        getRoute: (policyID: string, firstApproverEmail: string, memberEmail?: string, memberToMove?: string) => {
+            const query = [memberEmail ? `memberEmail=${encodeURIComponent(memberEmail)}` : '', memberToMove ? `memberToMove=${encodeURIComponent(memberToMove)}` : '']
+                .filter(Boolean)
+                .join('&');
+            return `workspaces/${policyID}/workflows/approvals/${encodeURIComponent(firstApproverEmail)}/edit${query ? `?${query}` : ''}` as const;
+        },
     },
     WORKSPACE_WORKFLOWS_APPROVALS_APPROVER: {
         route: 'workspaces/:policyID/workflows/approvals/approver',
-        getRoute: (policyID: string, approverIndex: number) => `workspaces/${policyID}/workflows/approvals/approver?approverIndex=${approverIndex}` as const,
+        getRoute: (policyID: string, approverIndex: number, chooserApproverEmail?: string) =>
+            `workspaces/${policyID}/workflows/approvals/approver?approverIndex=${approverIndex}${chooserApproverEmail ? `&chooserApproverEmail=${encodeURIComponent(chooserApproverEmail)}` : ''}` as const,
     },
     WORKSPACE_WORKFLOWS_APPROVALS_APPROVER_CHANGE: {
         route: 'workspaces/:policyID/workflows/approvals/approver-change',
@@ -4020,7 +4093,8 @@ const ROUTES = {
                 Log.warn('Invalid policyID is used to build the WORKSPACE_ACCOUNTING_CARD_RECONCILIATION route');
             }
 
-            return `workspaces/${policyID}/accounting/${connection as string}/card-reconciliation` as const;
+            // String() keeps the resulting template literal type simple and avoids TS2590 union complexity errors; the text is the same for every connection name and for undefined.
+            return `workspaces/${policyID}/accounting/${String(connection)}/card-reconciliation` as const;
         },
     },
     WORKSPACE_CATEGORIES: {
@@ -4214,6 +4288,10 @@ const ROUTES = {
     WORKSPACE_MEMBER_DETAILS_CATEGORY_VISIBILITY: {
         route: 'workspaces/:policyID/members/:accountID/category-visibility',
         getRoute: (policyID: string, accountID: number) => `workspaces/${policyID}/members/${accountID}/category-visibility` as const,
+    },
+    WORKSPACE_MEMBER_DETAILS_TAG_VISIBILITY: {
+        route: 'workspaces/:policyID/members/:accountID/tag-visibility/:orderWeight',
+        getRoute: (policyID: string, accountID: number, orderWeight: number) => `workspaces/${policyID}/members/${accountID}/tag-visibility/${orderWeight}` as const,
     },
     WORKSPACE_MEMBER_WORK_ARRANGEMENT: {
         route: 'workspaces/:policyID/members/:accountID/work-arrangement',
@@ -5758,6 +5836,10 @@ const ROUTES = {
         route: 'workspaces/:policyID/accounting/rillet/advanced/expensify-card-settlement-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/rillet/advanced/expensify-card-settlement-account` as const,
     },
+    POLICY_ACCOUNTING_RILLET_SETTLEMENT_STREAM_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/rillet/advanced/settlement-stream/:currency',
+        getRoute: (policyID: string, currency: RilletSettlementStreamCurrency) => `workspaces/${policyID}/accounting/rillet/advanced/settlement-stream/${currency}` as const,
+    },
     POLICY_ACCOUNTING_RILLET_TRAVEL_BILLING_SETTLEMENT_ACCOUNT: {
         route: 'workspaces/:policyID/accounting/rillet/advanced/travel-billing-settlement-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/rillet/advanced/travel-billing-settlement-account` as const,
@@ -6050,6 +6132,26 @@ const ROUTES = {
     POLICY_ACCOUNTING_COUNT_IMPORT: {
         route: 'workspaces/:policyID/accounting/count/import',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/import` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_EXPORT: {
+        route: 'workspaces/:policyID/accounting/count/export',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/export` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_PREFERRED_EXPORTER: {
+        route: 'workspaces/:policyID/accounting/count/export/preferred-exporter',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/export/preferred-exporter` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_VENDOR_BILL_DATE: {
+        route: 'workspaces/:policyID/accounting/count/export/vendor-bill-date',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/export/vendor-bill-date` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_DEFAULT_COMPANY_CARD_VENDOR: {
+        route: 'workspaces/:policyID/accounting/count/export/default-company-card-vendor',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/export/default-company-card-vendor` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_COMPANY_CARD_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/count/export/company-card-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/export/company-card-account` as const,
     },
     POLICY_ACCOUNTING_BUSINESS_CENTRAL_COMPANY_SELECTOR: {
         route: 'workspaces/:policyID/accounting/business-central/company-selector',
@@ -6461,7 +6563,7 @@ function getAttachmentModalScreenRoute(url: AttachmentRoutes, params?: ReportAtt
 
     const {source, attachmentID, type, reportID, reportActionID, accountID, isAuthTokenRequired, originalFileName, attachmentLink} = params;
 
-    const sourceParam = `?source=${encodeURIComponent(source as string)}`;
+    const sourceParam = `?source=${encodeURIComponent(SafeString(source))}`;
     const attachmentIDParam = attachmentID ? `&attachmentID=${attachmentID}` : '';
     const typeParam = type ? `&type=${type as string}` : '';
     const reportIDParam = reportID ? `&reportID=${reportID}` : '';

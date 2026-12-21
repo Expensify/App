@@ -1,6 +1,7 @@
 import useCardFeedsForDisplay from '@hooks/useCardFeedsForDisplay';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLoadSearchCategoryData from '@hooks/useLoadSearchCategoryData';
+import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePreviousDefined from '@hooks/usePreviousDefined';
@@ -73,7 +74,7 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
     useLoadSearchCategoryData({shouldLoad: shouldLoadCategoryData});
 
     const {defaultCardFeed, activeExpensifyCardFeedID} = useCardFeedsForDisplay();
-    const [defaultExpensifyCardID] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: (card) => defaultExpensifyCardSelector(card)?.id});
+    const defaultExpensifyCardID = useNonPersonalAndWorkspaceCardList((card) => defaultExpensifyCardSelector(card)?.id);
     const [suggestedSearchesFlags] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies) => {
             const {visibility, shouldShowExpensifyCard: shouldShowCard} = getSuggestedSearchesVisibility(email, {}, policies, undefined);
@@ -96,7 +97,8 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
         // so prune only once OpenSearchPage (all workspaces with members) has returned. Pruning later is safe: a key that no longer exists is re-derived from the query.
         suggestedSearches = omitSuggestedSearches(allSuggestedSearches, new Set([CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]));
     }
-    // Without both betas Missing receipt stays keyless, so its last query and column widths are not stored under a search the user doesn't have
+    // Without both betas the Exceptions and Audit searches stay keyless, so their last query and column widths are not stored
+    // under a search the user doesn't have
     if (isFlatNavEnabled === false || isBetaEnabledOrUnknown(CONST.BETAS.ACCOUNTING_WORKFLOWS) === false) {
         suggestedSearches = omitSuggestedSearches(suggestedSearches, ACCOUNTING_WORKFLOWS_SEARCH_KEYS);
     }
