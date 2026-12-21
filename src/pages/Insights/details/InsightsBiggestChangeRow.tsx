@@ -85,9 +85,13 @@ function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGrou
     };
 
     return (
-        <InsightsDetailsRankedRow
-            icon={
-                accountID === undefined ? (
+        <InsightsDetailsRankedRow.Container
+            accessibilityLabel={[title, amount, differenceLabel, percentage].filter(Boolean).join(', ')}
+            onPress={openItem}
+            sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_BIGGEST_CHANGE}
+        >
+            <InsightsDetailsRankedRow.Icon>
+                {accountID === undefined ? (
                     <Icon
                         src={groupBy === CONST.SEARCH.GROUP_BY.MERCHANT ? icons.Basket : icons.Folder}
                         fill={theme.icon}
@@ -100,14 +104,12 @@ function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGrou
                         source={member?.avatar}
                         accountID={accountID}
                     />
-                )
-            }
-            title={title ?? ''}
-            subtitle={amount}
-            accessibilityLabel={[title, amount, differenceLabel, percentage].filter(Boolean).join(', ')}
-            onPress={openItem}
-            sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_BIGGEST_CHANGE}
-        >
+                )}
+            </InsightsDetailsRankedRow.Icon>
+            <InsightsDetailsRankedRow.Name
+                title={title ?? ''}
+                subtitle={amount}
+            />
             <View style={[styles.alignItemsEnd, styles.gap1]}>
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1]}>
                     {difference !== 0 && (
@@ -129,7 +131,7 @@ function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGrou
                     </Text>
                 )}
             </View>
-        </InsightsDetailsRankedRow>
+        </InsightsDetailsRankedRow.Container>
     );
 }
 

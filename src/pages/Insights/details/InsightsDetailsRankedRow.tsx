@@ -14,22 +14,14 @@ import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 import React from 'react';
 import {View} from 'react-native';
 
-type InsightsDetailsRankedRowProps = WithRequiredSentryLabel & {
-    /** Avatar or icon shown before the name */
-    icon?: React.ReactNode;
-
-    title: string;
-    subtitle: string;
+type InsightsDetailsRankedRowContainerProps = WithRequiredSentryLabel & {
     accessibilityLabel: string;
     onPress: () => void;
-
-    /** Values on the right */
     children: React.ReactNode;
 };
 
-function InsightsDetailsRankedRow({icon, title, subtitle, accessibilityLabel, onPress, sentryLabel, children}: InsightsDetailsRankedRowProps) {
+function InsightsDetailsRankedRowContainer({accessibilityLabel, onPress, sentryLabel, children}: InsightsDetailsRankedRowContainerProps) {
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
 
     return (
         <PressableWithFeedback
@@ -40,33 +32,61 @@ function InsightsDetailsRankedRow({icon, title, subtitle, accessibilityLabel, on
             style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph4, styles.pv3]}
             hoverStyle={styles.hoveredComponentBG}
         >
-            {!!icon && (
-                <View
-                    style={[
-                        StyleUtils.getWidthAndHeightStyle(variables.insightsDetailsRowIconFrameWidth, variables.insightsDetailsRowIconFrameHeight),
-                        styles.alignItemsCenter,
-                        styles.justifyContentCenter,
-                    ]}
-                >
-                    {icon}
-                </View>
-            )}
-            <View style={[styles.flex1, styles.mnw0, styles.gap1]}>
-                <TextWithTooltip
-                    text={title}
-                    numberOfLines={1}
-                    shouldShowTooltip
-                />
-                <Text
-                    variant="label"
-                    style={styles.textSupporting}
-                >
-                    {subtitle}
-                </Text>
-            </View>
             {children}
         </PressableWithFeedback>
     );
 }
+
+type InsightsDetailsRankedRowIconProps = {
+    children: React.ReactNode;
+};
+
+function InsightsDetailsRankedRowIcon({children}: InsightsDetailsRankedRowIconProps) {
+    const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
+
+    return (
+        <View
+            style={[
+                StyleUtils.getWidthAndHeightStyle(variables.insightsDetailsRowIconFrameWidth, variables.insightsDetailsRowIconFrameHeight),
+                styles.alignItemsCenter,
+                styles.justifyContentCenter,
+            ]}
+        >
+            {children}
+        </View>
+    );
+}
+
+type InsightsDetailsRankedRowNameProps = {
+    title: string;
+    subtitle: string;
+};
+
+function InsightsDetailsRankedRowName({title, subtitle}: InsightsDetailsRankedRowNameProps) {
+    const styles = useThemeStyles();
+
+    return (
+        <View style={[styles.flex1, styles.mnw0, styles.gap1]}>
+            <TextWithTooltip
+                text={title}
+                numberOfLines={1}
+                shouldShowTooltip
+            />
+            <Text
+                variant="label"
+                style={styles.textSupporting}
+            >
+                {subtitle}
+            </Text>
+        </View>
+    );
+}
+
+const InsightsDetailsRankedRow = {
+    Container: InsightsDetailsRankedRowContainer,
+    Icon: InsightsDetailsRankedRowIcon,
+    Name: InsightsDetailsRankedRowName,
+};
 
 export default InsightsDetailsRankedRow;

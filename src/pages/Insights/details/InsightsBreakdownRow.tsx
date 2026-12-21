@@ -55,24 +55,26 @@ function InsightsBreakdownRow({item, groupBy, asOfDate, violationStage}: Insight
     };
 
     return (
-        <InsightsDetailsRankedRow
-            icon={
-                accountID !== undefined && (
+        <InsightsDetailsRankedRow.Container
+            accessibilityLabel={[title, count, share].filter(Boolean).join(', ')}
+            onPress={openItem}
+            sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_BREAKDOWN_ITEM}
+        >
+            {accountID !== undefined && (
+                <InsightsDetailsRankedRow.Icon>
                     <UserAvatar
                         size={CONST.AVATAR_SIZE.SMALL}
                         source={member?.avatar}
                         accountID={accountID}
                     />
-                )
-            }
-            title={title ?? ''}
-            subtitle={count}
-            accessibilityLabel={[title, count, share].filter(Boolean).join(', ')}
-            onPress={openItem}
-            sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_BREAKDOWN_ITEM}
-        >
+                </InsightsDetailsRankedRow.Icon>
+            )}
+            <InsightsDetailsRankedRow.Name
+                title={title ?? ''}
+                subtitle={count}
+            />
             <Text>{share}</Text>
-        </InsightsDetailsRankedRow>
+        </InsightsDetailsRankedRow.Container>
     );
 }
 
