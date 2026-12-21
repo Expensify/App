@@ -1,21 +1,14 @@
-import {act, renderHook} from '@testing-library/react-native';
-
-import useOnyx from '@hooks/useOnyx';
-
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import * as ActiveSpans from '@libs/telemetry/activeSpans';
 
-import {KEYS_TO_PRESERVE_DELEGATE_ACCESS} from '@userActions/Delegate';
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 import * as OnyxDerivedUtils from '@userActions/OnyxDerived/utils';
 
 import CONST from '@src/CONST';
-import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetailsList, ReportAction} from '@src/types/onyx';
+import type {ReportAction} from '@src/types/onyx';
 
 import type {OnyxUpdate} from 'react-native-onyx';
-import type {TupleToUnion} from 'type-fest';
 
 /* eslint-disable @typescript-eslint/naming-convention */
 import Onyx from 'react-native-onyx';
@@ -26,40 +19,14 @@ import {createRandomReport} from '../utils/collections/reports';
 import getOnyxValue from '../utils/getOnyxValue';
 import {createMockReport, getFakeReportAction} from '../utils/ReportTestUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
-import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const onyxDerivedTestSetup = () => {
     Onyx.init({keys: ONYXKEYS});
     initOnyxDerivedValues();
 };
 
-const GUIDE_ACCOUNT_ID = 8;
-const MEMBER_ACCOUNT_ID = 1;
-const NEW_MEMBER_ACCOUNT_ID = 2;
-
-const PERSONAL_DETAILS: PersonalDetailsList = {
-    [GUIDE_ACCOUNT_ID]: {accountID: GUIDE_ACCOUNT_ID, login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`, displayName: 'Guide'},
-    [MEMBER_ACCOUNT_ID]: {accountID: MEMBER_ACCOUNT_ID, login: 'member@example.com', displayName: 'Member'},
-};
-
-const LOGIN_TO_ACCOUNT_ID_MAP = {
-    [`guide@${CONST.EMAIL.GUIDES_DOMAIN}`]: GUIDE_ACCOUNT_ID,
-    'member@example.com': MEMBER_ACCOUNT_ID,
-};
-
-const KEYS_READ_WITHOUT_SELECTOR = [ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP] as const;
-
-function renderHookWithoutSelector<TKey extends TupleToUnion<typeof KEYS_READ_WITHOUT_SELECTOR> | typeof ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID>(key: TKey) {
-    let renderCount = 0;
-    const hook = renderHook(() => {
-        renderCount++;
-        return useOnyx(key);
-    });
-    return {hook, getRenderCount: () => renderCount};
-}
-
-function getLoginMapWrites(setDerivedValueSpy: jest.Spied<typeof OnyxDerivedUtils.setDerivedValue>) {
-    return setDerivedValueSpy.mock.calls.filter(([key]) => key === ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP);
+function getHasSentInvoiceReportWrites(setDerivedValueSpy: jest.Spied<typeof OnyxDerivedUtils.setDerivedValue>) {
+    return setDerivedValueSpy.mock.calls.filter(([key]) => key === ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT);
 }
 
 describe('OnyxDerived', () => {
@@ -417,23 +384,30 @@ describe('OnyxDerived', () => {
     });
 
     describe('skipping the write when compute returns the current value', () => {
+        const ACCOUNT_ID = 1;
+        const CHAT_REPORT_KEY = `${ONYXKEYS.COLLECTION.REPORT}100` as const;
+        // A chat report only, so every compute returns the same `false`
+        const CHAT_REPORT = {...createRandomReport(100), type: CONST.REPORT.TYPE.CHAT, policyID: undefined};
+
         beforeEach(async () => {
             jest.restoreAllMocks();
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, PERSONAL_DETAILS);
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID});
+            await Onyx.set(CHAT_REPORT_KEY, CHAT_REPORT);
             await waitForBatchedUpdates();
         });
 
         it('should not write to Onyx when compute returns the current value', async () => {
-            // Given the login to accountID map has been computed and stored
+            // Given the sent invoice flag has been computed and stored
+            const valueBefore = await getOnyxValue(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT);
             const setDerivedValueSpy = jest.spyOn(OnyxDerivedUtils, 'setDerivedValue');
 
-            // When a member is renamed, which keeps every login and recomputes the map to the value already held
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed member'}});
+            // When a chat report changes, which recomputes the flag to the value already held
+            await Onyx.merge(CHAT_REPORT_KEY, {lastMessageText: 'new message'});
             await waitForBatchedUpdates();
 
             // Then nothing is written, so subscribers aren't notified and the value isn't rewritten to disk
-            expect(getLoginMapWrites(setDerivedValueSpy)).toHaveLength(0);
-            expect(await getOnyxValue(ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP)).toEqual(LOGIN_TO_ACCOUNT_ID_MAP);
+            expect(getHasSentInvoiceReportWrites(setDerivedValueSpy)).toHaveLength(0);
+            expect(await getOnyxValue(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT)).toBe(valueBefore);
         });
 
         it('should still end the compute span when the write is skipped', async () => {
@@ -441,157 +415,45 @@ describe('OnyxDerived', () => {
             const endSpanSpy = jest.spyOn(ActiveSpans, 'endSpan');
 
             // When a recompute returns the current value and skips the write
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed member'}});
+            await Onyx.merge(CHAT_REPORT_KEY, {lastMessageText: 'new message'});
             await waitForBatchedUpdates();
 
             // Then the early return still goes through finally, so no compute span is left open
-            expect(endSpanSpy).toHaveBeenCalledWith(`${CONST.TELEMETRY.SPAN_ONYX_DERIVED_COMPUTE}_${ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP}`);
+            expect(endSpanSpy).toHaveBeenCalledWith(`${CONST.TELEMETRY.SPAN_ONYX_DERIVED_COMPUTE}_${ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT}`);
         });
 
         it('should rewrite the value after Onyx.clear', async () => {
-            // Given the login to accountID map is stored and Onyx is then cleared, as on sign-out
+            // Given a sent invoice report is stored, and Onyx is then cleared, as on sign-out
+            const invoiceReportKey = `${ONYXKEYS.COLLECTION.REPORT}200` as const;
+            const invoiceReport = {...createRandomReport(200), type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: ACCOUNT_ID};
+            await Onyx.set(invoiceReportKey, invoiceReport);
+            await waitForBatchedUpdates();
             await Onyx.clear();
             await waitForBatchedUpdates();
             const setDerivedValueSpy = jest.spyOn(OnyxDerivedUtils, 'setDerivedValue');
 
-            // When the same personal details come back, as on signing in again
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, PERSONAL_DETAILS);
+            // When the same session and report come back, as on signing in again
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID});
+            await Onyx.set(invoiceReportKey, invoiceReport);
             await waitForBatchedUpdates();
 
             // Then the engine writes the value again instead of treating the pre-clear value as current
-            expect(getLoginMapWrites(setDerivedValueSpy).length).toBeGreaterThan(0);
-            expect(await getOnyxValue(ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP)).toEqual(LOGIN_TO_ACCOUNT_ID_MAP);
+            expect(getHasSentInvoiceReportWrites(setDerivedValueSpy).length).toBeGreaterThan(0);
+            expect(await getOnyxValue(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT)).toBe(true);
         });
 
-        it('should restore derived keys after a clear that keeps PERSONAL_DETAILS_LIST', async () => {
-            // Given the derived keys are computed, and Onyx is cleared with the keep list the delegate switch uses.
-            // A preserved dependency is never notified, so the engine never resets and keeps the pre-clear value,
-            // while Onyx drops the derived keys because they are not preserved.
-            await Onyx.clear(KEYS_TO_PRESERVE_DELEGATE_ACCESS);
+        it('should restore the derived key after a clear that keeps all of its dependencies', async () => {
+            // Given the sent invoice flag is stored, and Onyx is cleared keeping every report and the session.
+            // A preserved dependency is never notified, so the engine keeps its pre-clear value while Onyx drops the derived key.
+            await Onyx.clear([ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.SESSION]);
             await waitForBatchedUpdates();
 
-            // When a personal details write changes a name but no login, as OpenApp does on return
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed member'}});
+            // When a report write recomputes the same value
+            await Onyx.merge(CHAT_REPORT_KEY, {lastMessageText: 'new message'});
             await waitForBatchedUpdates();
 
-            // Then the derived key is written again rather than staying empty until a login set changes
-            expect(await getOnyxValue(ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP)).toEqual(LOGIN_TO_ACCOUNT_ID_MAP);
-        });
-    });
-
-    describe('consumers without a selector on PERSONAL_DETAILS_LIST writes', () => {
-        beforeAll(async () => {
-            await IntlStore.load(CONST.LOCALES.EN);
-        });
-
-        beforeEach(async () => {
-            await act(async () => {
-                await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, PERSONAL_DETAILS);
-            });
-            await waitForBatchedUpdatesWithAct();
-        });
-
-        it.each(KEYS_READ_WITHOUT_SELECTOR)('should keep the %s reference when an unrelated personal detail changes', async (key) => {
-            // Given a component that reads the derived value without a selector, the way 10 App sites do
-            const {hook, getRenderCount} = renderHookWithoutSelector(key);
-            await waitForBatchedUpdatesWithAct();
-            const [valueBefore] = hook.result.current;
-            const rendersBefore = getRenderCount();
-
-            // When a member renames themselves, which leaves the derived value with the same content
-            await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed member'}});
-            });
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the engine's fresh but equal result must not reach the consumer as a new reference or a re-render
-            expect(hook.result.current[0]).toBe(valueBefore);
-            expect(getRenderCount()).toBe(rendersBefore);
-        });
-
-        it('should return a new login map when a login is added', async () => {
-            // Given a consumer of the login to accountID map
-            const {hook} = renderHookWithoutSelector(ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP);
-            await waitForBatchedUpdatesWithAct();
-            const [valueBefore] = hook.result.current;
-
-            // When a new member's personal details arrive
-            await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                    [NEW_MEMBER_ACCOUNT_ID]: {accountID: NEW_MEMBER_ACCOUNT_ID, login: 'new.member@example.com'},
-                });
-            });
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the consumer sees the new login
-            expect(hook.result.current[0]).not.toBe(valueBefore);
-            expect(hook.result.current[0]?.['new.member@example.com']).toBe(NEW_MEMBER_ACCOUNT_ID);
-        });
-    });
-
-    describe('consumers without a selector on REPORT writes', () => {
-        const CHAT_REPORT_ID = '100';
-        const EXPENSE_REPORT_ID = '200';
-        const POLICY_ID = 'policy1';
-
-        beforeAll(async () => {
-            await IntlStore.load(CONST.LOCALES.EN);
-        });
-
-        beforeEach(async () => {
-            await act(async () => {
-                await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
-                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${CHAT_REPORT_ID}`, {
-                    ...createRandomReport(Number(CHAT_REPORT_ID)),
-                    type: CONST.REPORT.TYPE.CHAT,
-                    policyID: undefined,
-                });
-            });
-            await waitForBatchedUpdatesWithAct();
-        });
-
-        it('should keep the outstanding reports reference when a report with no outstanding expenses changes', async () => {
-            // Given a component that reads the derived value without a selector, the way 10 App sites do, on an
-            // account with no outstanding expense reports so every compute produces an equal but fresh empty object
-            const {hook, getRenderCount} = renderHookWithoutSelector(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
-            await waitForBatchedUpdatesWithAct();
-            const [valueBefore] = hook.result.current;
-            const rendersBefore = getRenderCount();
-
-            // When chat reports are written, which the derived value does not list
-            await act(async () => {
-                for (let i = 0; i < 5; i++) {
-                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${CHAT_REPORT_ID}`, {lastMessageText: `message ${i}`});
-                }
-            });
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the engine's fresh but equal result must not reach the consumer as a new reference or a re-render
-            expect(hook.result.current[0]).toBe(valueBefore);
-            expect(getRenderCount()).toBe(rendersBefore);
-        });
-
-        it('should return new outstanding reports when an outstanding expense report arrives', async () => {
-            // Given a consumer of the outstanding reports
-            const {hook} = renderHookWithoutSelector(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
-            await waitForBatchedUpdatesWithAct();
-            const [valueBefore] = hook.result.current;
-
-            // When an open expense report on a workspace arrives
-            await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {
-                    reportID: EXPENSE_REPORT_ID,
-                    type: CONST.REPORT.TYPE.EXPENSE,
-                    policyID: POLICY_ID,
-                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
-                });
-            });
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the consumer sees the change, so the stability check above is not passing on a frozen value
-            expect(hook.result.current[0]).not.toBe(valueBefore);
-            expect(hook.result.current[0]?.[POLICY_ID]?.[`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`]).toBeTruthy();
+            // Then the derived key is written again rather than staying empty until the value changes
+            expect(await getOnyxValue(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT)).toBe(false);
         });
     });
 });

@@ -85,6 +85,7 @@ type UseAutocompleteSuggestionsParams = {
 const SYNTAX_ROOT_KEY_VALUES = new Set<string>(Object.values(CONST.SEARCH.SYNTAX_ROOT_KEYS));
 
 const DATA_TYPE_VALUES = Object.values(CONST.SEARCH.DATA_TYPES);
+const DATA_TYPE_BY_VALUE = new Map<string, SearchDataTypes>(DATA_TYPE_VALUES.map((dataType) => [dataType, dataType]));
 // Insights-only group-bys aren't suggested because Search can't group by them
 const GROUP_BY_FRIENDLY_VALUES = Object.values(CONST.SEARCH.GROUP_BY)
     .filter(isGroupBySupportedBySearch)
@@ -208,10 +209,12 @@ function useAutocompleteSuggestions({
 
     // The search parser applies repeated `type:` filters in order, so the last one decides the query type.
     const typeFilter = parsedQuery?.ranges?.findLast((range) => range.key === CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE);
-    const currentType = (typeFilter?.value ?? CONST.SEARCH.DATA_TYPES.EXPENSE) as SearchDataTypes;
+    const rawType = typeFilter?.value ?? CONST.SEARCH.DATA_TYPES.EXPENSE;
+    // Syntax checks ignore case. Suggestion lookups keep the parser's exact spelling to preserve mixed-case results.
+    const currentType = DATA_TYPE_BY_VALUE.get(rawType);
     const shouldReturnTripRooms = currentType === CONST.SEARCH.DATA_TYPES.TRIP && isTravelApprovalBetaEnabled;
 
-    const isCategorySupported = !typeFilter || isSyntaxFilterSupported(CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, currentType, shouldReturnTripRooms);
+    const isCategorySupported = !typeFilter || isSyntaxFilterSupported(CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, rawType, shouldReturnTripRooms);
     const shouldLoadCategoryData =
         isCategorySupported && (autocompleteKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY || ranges.some((range) => range.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY));
     useLoadSearchCategoryData({shouldLoad: shouldLoadCategoryData});
@@ -223,7 +226,7 @@ function useAutocompleteSuggestions({
 
     // Only suppress unsupported filter suggestions when an explicit `type:` is present (bare filters like `in:` still suggest),
     // and allow root keys since `isSyntaxFilterSupported` only validates filter keys.
-    if (typeFilter && !SYNTAX_ROOT_KEY_VALUES.has(autocompleteKey) && !isSyntaxFilterSupported(autocompleteKey, currentType, shouldReturnTripRooms)) {
+    if (typeFilter && !SYNTAX_ROOT_KEY_VALUES.has(autocompleteKey) && !isSyntaxFilterSupported(autocompleteKey, rawType, shouldReturnTripRooms)) {
         return getEmptyArray<AutocompleteItemData>();
     }
 
@@ -360,7 +363,7 @@ function useAutocompleteSuggestions({
         }
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.IN: {
             // `in:` only works for types that support it (chat, task). A bare `in:` with no explicit type resolves to `type:chat`, so keep suggesting in that case.
-            if (typeFilter && !isFilterSupported(CONST.SEARCH.SYNTAX_FILTER_KEYS.IN, currentType)) {
+            if (typeFilter && (!currentType || !isFilterSupported(CONST.SEARCH.SYNTAX_FILTER_KEYS.IN, currentType))) {
                 return getEmptyArray<AutocompleteItemData>();
             }
 
@@ -702,9 +705,11 @@ function useAutocompleteSuggestions({
         }
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.HAS: {
             // Use {} while policies load so every has: option does not flash before the collection arrives.
-            const hasAutocompleteList = getHasOptions(translate, currentType, {
-                policies: policies ?? {},
-            });
+            const hasAutocompleteList = currentType
+                ? getHasOptions(translate, currentType, {
+                      policies: policies ?? {},
+                  })
+                : [];
             const filteredHasValues = hasAutocompleteList.filter((hasValue) => {
                 return hasValue.value.toLowerCase().includes(autocompleteValue.toLowerCase()) && !alreadyAutocompletedKeys.has(hasValue.value.toLowerCase());
             });
