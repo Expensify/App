@@ -18,7 +18,8 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
-import type {ReactNode} from 'react';
+import type {ReactNode, RefObject} from 'react';
+import type {HostInstance} from 'react-native';
 
 import {useFocusEffect} from '@react-navigation/native';
 import React, {useState} from 'react';
@@ -45,10 +46,13 @@ type SpendStatRootProps = WithRequiredSentryLabel & {
 
     onHoverOut?: () => void;
 
+    /** Lets the caller measure the whole stat, e.g. to anchor a tooltip on it */
+    ref?: RefObject<HostInstance | null>;
+
     children: ReactNode;
 };
 
-function SpendStatRoot({accessibilityLabel, onPress, testID, sentryLabel, onFocus, onBlur, onHoverIn, onHoverOut, children}: SpendStatRootProps) {
+function SpendStatRoot({accessibilityLabel, onPress, testID, sentryLabel, onFocus, onBlur, onHoverIn, onHoverOut, ref, children}: SpendStatRootProps) {
     const styles = useThemeStyles();
     const [isHovered, setIsHovered] = useState(false);
 
@@ -58,6 +62,7 @@ function SpendStatRoot({accessibilityLabel, onPress, testID, sentryLabel, onFocu
 
     return (
         <PressableWithFeedback
+            ref={ref}
             testID={testID}
             onPress={onPress}
             onFocus={onFocus}

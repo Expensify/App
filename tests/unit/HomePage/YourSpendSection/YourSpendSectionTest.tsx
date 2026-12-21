@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import TextWithTooltip from '@components/TextWithTooltip';
+import {getTooltipCoordinates} from '@components/Tooltip/EducationalTooltip/measureTooltipCoordinate';
 import GenericTooltip from '@components/Tooltip/GenericTooltip';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -18,9 +19,11 @@ import ROUTES from '@src/ROUTES';
 import type {CardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 
 import type * as NativeNavigation from '@react-navigation/native';
+import type {Ref} from 'react';
 // eslint-disable-next-line no-restricted-imports
-import type {Pressable as RNPressable, Text as RNText, View as RNView} from 'react-native';
+import type {HostInstance, LayoutRectangle, Pressable as RNPressable, Text as RNText, View as RNView} from 'react-native';
 
+import {PortalProvider} from '@gorhom/portal';
 import React from 'react';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -90,11 +93,21 @@ jest.mock('@components/CardFeedIcon', () => {
 // Mock `RemainingLimitBar` so tests can assert which stats carry it.
 jest.mock('@pages/home/YourSpendSection/RemainingLimitBar', () => {
     const {View} = jest.requireActual<{View: typeof RNView}>('react-native');
-    function MockRemainingLimitBar() {
-        return <View testID="remaining-limit-bar" />;
+    function MockRemainingLimitBar({ref}: {ref?: Ref<HostInstance>}) {
+        return (
+            <View
+                ref={ref}
+                testID="remaining-limit-bar"
+            />
+        );
     }
     return MockRemainingLimitBar;
 });
+
+// Jest has no layout, so tests supply the bounds the limit bar and the stat measure.
+jest.mock('@components/Tooltip/EducationalTooltip/measureTooltipCoordinate', () => ({
+    getTooltipCoordinates: jest.fn(),
+}));
 
 // Spied on so tests can drive the hover a truncated text reports on web and read what the limit tooltip is told.
 jest.mock('@components/TextWithTooltip', () => {
@@ -412,6 +425,37 @@ describe('YourSpendSection - Company spend', () => {
             // Then the limit tooltip is back, since hovering anywhere else on the stat opens it
             expect(isLimitTooltipRendered()).toBe(true);
         }
+    });
+
+    it.each([
+        {barWidth: 48, anchor: 'bar'},
+        {barWidth: 0, anchor: 'stat'},
+    ])('anchors the limit tooltip on the $anchor when the bar is $barWidth wide', ({barWidth, anchor}) => {
+        // Given an Expensify Card with a limit, whose bar measures the given width and whose stat is wider
+        const barBounds = {x: 100, y: 20, width: barWidth, height: 4};
+        const statBounds = {x: 0, y: 0, width: 140, height: 60};
+        const measuredBounds: LayoutRectangle[] = [];
+        jest.mocked(getTooltipCoordinates).mockImplementation((_target, callback) => {
+            // The bar is always measured first, and the stat only when the bar turns out too narrow
+            const bounds = measuredBounds.length === 0 ? barBounds : statBounds;
+            measuredBounds.push(bounds);
+            callback(bounds);
+        });
+        mockHook({cardRows: [expensifyCardRow()]});
+        // The open tooltip renders through a portal
+        render(
+            <PortalProvider>
+                <YourSpendSection />
+            </PortalProvider>,
+        );
+
+        // When the pointer enters the stat
+        fireEvent(screen.getByTestId('your-spend-card-row-1'), 'hoverIn');
+
+        // Then the tooltip is anchored on the last bounds measured, which is the stat only for a collapsed bar,
+        // because a tooltip over a collapsed bar would sit at the stat's edge and cover the label
+        expect(measuredBounds.at(-1)).toBe(anchor === 'bar' ? barBounds : statBounds);
+        expect(measuredBounds).toHaveLength(anchor === 'bar' ? 1 : 2);
     });
 
     it('labels Expensify Cards and other cards differently', () => {
