@@ -8267,7 +8267,7 @@ const plainStyles = (theme: ThemeColors) =>
 
         insightsRankingTableChangeColumn: {
             width: variables.w96,
-            alignItems: 'flex-end',
+            alignItems: 'flex-start',
         } satisfies ViewStyle,
 
         insightsDetailsError: {
