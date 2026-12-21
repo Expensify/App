@@ -11,7 +11,7 @@ import useDefaultFundID from './useDefaultFundID';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
-import {useAllPersonalDetails} from './usePersonalDetails';
+import {usePersonalDetailsByIDs} from './usePersonalDetails';
 
 export default function useExpensifyCardRules(policyID: string) {
     const {isOffline} = useNetwork();
@@ -19,9 +19,11 @@ export default function useExpensifyCardRules(policyID: string) {
     const {translate, localeCompare, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
 
-    const [personalDetails] = useAllPersonalDetails();
     const [expensifyCardSettings] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${defaultFundID}`);
     const [cardsList] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${defaultFundID}_${CONST.EXPENSIFY_CARD.BANK}`, {selector: filterInactiveCards});
+    // Only the owners of the workspace cards are read, so writes to anyone else's profile skip this hook
+    const {cardList, ...workspaceCards} = cardsList ?? {};
+    const [personalDetails] = usePersonalDetailsByIDs(Object.values(workspaceCards).map((card) => card.accountID));
 
     const cardRuleValues = Object.entries(expensifyCardSettings?.cardRules ?? {});
     const isLoadingCardRules = !isOffline && (!expensifyCardSettings || expensifyCardSettings.isLoading) && !expensifyCardSettings?.hasOnceLoaded;
