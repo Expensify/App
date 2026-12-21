@@ -9,8 +9,6 @@ import type {CardFeedWithDomainID} from './CardFeeds';
 import type {Errors} from './OnyxCommon';
 import type Report from './Report';
 import type Rule from './Rule';
-import type Transaction from './Transaction';
-import type TransactionViolations from './TransactionViolation';
 
 /**
  * The attributes of a report.
@@ -69,25 +67,6 @@ type ReportAttributesDerivedValue = {
      */
     locale: string | null;
 };
-
-/**
- * The transactions and violations of a report.
- */
-type ReportTransactionsAndViolations = {
-    /**
-     * The transactions of the report.
-     */
-    transactions: Record<string, Transaction>;
-    /**
-     * The violations of the report.
-     */
-    violations: Record<string, TransactionViolations>;
-};
-
-/**
- * The derived value for report transactions.
- */
-type ReportTransactionsAndViolationsDerivedValue = Record<string, ReportTransactionsAndViolations>;
 
 /**
  * The derived value for report outstanding reports.
@@ -206,11 +185,6 @@ type CardFeedErrors = {
 type CardFeedErrorsDerivedValue = CardFeedErrors;
 
 /**
- * The derived value for merged non-personal and workspace card feeds.
- */
-type NonPersonalAndWorkspaceCardListDerivedValue = CardList;
-
-/**
  * The derived value for sorted report actions, last report actions, and cached transaction thread report IDs.
  */
 type SortedReportActionsDerivedValue = {
@@ -226,14 +200,6 @@ type SortedReportActionsDerivedValue = {
  * The derived value for merged personal and workspace card feeds.
  */
 type PersonalAndWorkspaceCardListDerivedValue = CardList;
-
-/**
- * The derived value mapping each user's login (lowercased) to their accountID.
- *
- * Replaces the imperative `emailToPersonalDetailsCache` login lookup that was built via `Onyx.connect`
- * in `PersonalDetailsUtils` (see issue #66391). Keys are lowercased since logins/emails are case-insensitive.
- */
-type LoginToAccountIDMapDerivedValue = Record<string, number>;
 
 /**
  * Counters that move when spend data changes, used by the Home cards to know a refetch is owed.
@@ -258,16 +224,12 @@ export type {
     ReportAttributes,
     ReportAttributesDerivedValue,
     ReportNamesDerivedValue,
-    ReportTransactionsAndViolationsDerivedValue,
-    ReportTransactionsAndViolations,
     OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
-    NonPersonalAndWorkspaceCardListDerivedValue,
     PersonalAndWorkspaceCardListDerivedValue,
     CardFeedErrorsDerivedValue,
-    LoginToAccountIDMapDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     CardFeedErrorsObject,
