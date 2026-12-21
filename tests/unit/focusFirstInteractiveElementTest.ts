@@ -8,7 +8,7 @@
 
 const {focusFirstInteractiveElement} = require<{
     focusFirstInteractiveElement: (container: HTMLElement | null) => boolean;
-}>('../../src/hooks/useDialogContainerFocus/index.ts');
+}>('../../src/hooks/useDialogContainerFocus/index.web.ts');
 const {resetCycle: resetArbiter, tryClaim: arbiterClaim, Priorities: arbiterPriorities} = require<{
     resetCycle: () => void;
     tryClaim: (priority: 1 | 2 | 3) => boolean;

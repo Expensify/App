@@ -3,7 +3,6 @@ import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/
 import type {PaymentMethodType} from '@components/KYCWall/types';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
-import {useAllReportsTransactionsAndViolations} from '@components/OnyxListItemProvider';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useOpenSearchReportSubmitToPopover} from '@components/ReportSubmitToPopoverAnchor';
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
@@ -13,13 +12,13 @@ import {
     getRowsCheckedInExcludedGroups,
     getTemplateGroupExportQuery,
     getUngroupedTemplateExportQuery,
+    getUncheckedRowsOfGroupEntries,
     mergeRowsIntoPartlyLoadedGroups,
     TEMPLATE_EXPORTABLE_GROUP_BYS,
 } from '@components/Search/selectionBuilders';
 import type {BulkPaySelectionData, PaymentData, SearchColumnType, SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
 import {getAccountingIntegrationDisplayName, getExportLabelForConnection, isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
-import {getExpensifyCardStatementPDF} from '@libs/actions/CompanyCards';
 import {exportReceiptsToZip, exportReportsToPDF} from '@libs/actions/Export';
 import {followGlobalReimbursementsBulkPay} from '@libs/actions/GlobalReimbursementsBulkPay';
 import {unholdRequest} from '@libs/actions/IOU/Hold';
@@ -47,6 +46,7 @@ import {
     getSearchPayOnyxData,
     getTotalFormattedAmount,
     isCurrencySupportWalletBulkPay,
+    isStandardIOUPaymentType,
     queueBulkApproveReports,
     queueBulkDeleteExpenses,
     queueBulkDeleteReports,
@@ -65,9 +65,10 @@ import {getWiseQuote} from '@libs/actions/Wise';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 import {getBankAccountIDForPayment, shouldConfirmWiseQuoteBeforePaying, shouldGetWiseQuote} from '@libs/BankAccountUtils';
 import {isSelectedReportBankPayBlocked} from '@libs/BulkPaySkippedReportsUtils';
+import {formatSearchFeedLabel} from '@libs/CardUtils';
 import {getConnectionCompanyID} from '@libs/CopyPolicySettingsUtils';
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
-import {getExpensifyCardStatementParamsFromFeed, getExpensifyCardStatementSelection} from '@libs/ExpensifyCardStatementUtils';
+import {getExpensifyCardStatementSelection} from '@libs/ExpensifyCardStatementUtils';
 import formatReportNamesAsBulletList from '@libs/formatReportNamesAsBulletList';
 import Log from '@libs/Log';
 import {getTransactionsAndReportsFromSearch} from '@libs/MergeTransactionUtils';
@@ -79,6 +80,7 @@ import {canPayOffline} from '@libs/PaymentUtils';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {canAccessPolicyBankAccount} from '@libs/PolicyPaymentUtils';
 import {canCreateReportOnPolicy, canPayViaABA, getConnectedIntegration, hasDynamicExternalWorkflow, isAdminOfCardEnabledPolicy, isSubmitPolicy} from '@libs/PolicyUtils';
+import {getLastComputedReportAttributes} from '@libs/ReportAttributesCache';
 import {getReportName} from '@libs/ReportNameUtils';
 import {getReportAccountingExportActions, isMergeActionForSelectedTransactions} from '@libs/ReportSecondaryActionUtils';
 import {
@@ -90,7 +92,6 @@ import {
     getIntegrationIcon,
     INTEGRATION_ICON_NAMES,
     getReportOrDraftReport,
-    hasOnlyHeldExpenses,
     hasViolations as hasViolationsReportUtils,
     isAllowedToApproveExpenseReport,
     isArchivedReport,
@@ -107,6 +108,7 @@ import {
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
 import {getExportableColumns} from '@libs/SearchColumnsUtils';
+import {isReportEntry} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getAllMatchingReportQuery, getFilterFromQuery, isDefaultExpensesQuery, queryHasViolationFilter, serializeQueryJSONForBackend, getValidGroupBy} from '@libs/SearchQueryUtils';
 import refreshSearchAfterReportAction from '@libs/SearchRefreshUtils';
@@ -116,6 +118,7 @@ import {
     canPolicyAdminChangeApprover,
     getAllMatchingExpenseActionQuery,
     getAllMatchingExportQueryAndExclusions,
+    getChatReportForBulkPay,
     getColumnsToShow,
     getExportCurrencyColumn,
     getSearchColumnTranslationKey,
@@ -134,9 +137,9 @@ import {
     getDeleteConfirmationPrompt,
     getDeleteExpenseTitle,
     getOriginalTransactionWithSplitInfo,
+    getSubmitBlockReason,
     getTransactionViolations,
     hasCustomUnitOutOfPolicyViolation,
-    hasOnlyPendingCardTransactions,
     hasReceipt as hasReceiptTransactionUtils,
     hasTransactionBeenRejected,
     isDeletedTransaction,
@@ -163,9 +166,9 @@ import ROUTES from '@src/ROUTES';
 import {columnsSelector} from '@src/selectors/AdvancedSearchFiltersForm';
 import {doesPersonalDetailExistSelector} from '@src/selectors/PersonalDetails';
 import type {BillingGraceEndPeriod, ExportTemplate, Policy, Report, ReportAction, ReportNameValuePairs, SearchResults, Transaction, TransactionViolations} from '@src/types/onyx';
-import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 import {getEmptyObject, isEmptyObject} from '@src/types/utils/EmptyObject';
+import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -173,11 +176,13 @@ import type {ValueOf} from 'type-fest';
 /* eslint-disable react-hooks/refs -- Refs in this hook are used inside callbacks that capture stable references; the lint rule flags false positives for these patterns */
 import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {policyExpenseChatSelector} from '@selectors/Report';
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import {useCallback, useEffect, useMemo, useRef} from 'react';
 import Onyx from 'react-native-onyx';
 
 import type {RejectModalAction} from './useHoldRejectEducationalModal';
 
+import useAllReportsTransactionsAndViolations from './useAllReportsTransactionsAndViolations';
 import useAllTransactions from './useAllTransactions';
 import useBulkPayOptions from './useBulkPayOptions';
 import useBulkUnapproveAction from './useBulkUnapproveAction';
@@ -189,8 +194,9 @@ import useDecisionModal from './useDecisionModal';
 import useDefaultExpensePolicy from './useDefaultExpensePolicy';
 import useDelegateAccountID from './useDelegateAccountID';
 import useDeleteTransactions from './useDeleteTransactions';
+import useDownloadErrorModals from './useDownloadErrorModals';
 import useDuplicateTransactionsAndViolations from './useDuplicateTransactionsAndViolations';
-import useExpensifyCardStatementPDFDownloadModal from './useExpensifyCardStatementPDFDownloadModal';
+import useExpensifyCardStatementExport from './useExpensifyCardStatementExport';
 import useHoldRejectEducationalModal from './useHoldRejectEducationalModal';
 import useHoldSubmitterEducationalModal from './useHoldSubmitterEducationalModal';
 import useIsVendorColumnAvailable from './useIsVendorColumnAvailable';
@@ -228,9 +234,9 @@ type UseSearchBulkActionsParams = {
 function getReportsFromSearchData(searchData: SearchResults['data'] | undefined): Report[] {
     return searchData
         ? Object.keys(searchData)
-              .filter((key) => key.startsWith(ONYXKEYS.COLLECTION.REPORT))
-              .map((key) => searchData[key as keyof typeof searchData] as Report)
-              .filter((report): report is Report => report != null && 'reportID' in report)
+              .filter(isReportEntry)
+              .map((key) => searchData[key])
+              .filter((report) => report != null && 'reportID' in report)
         : [];
 }
 
@@ -280,6 +286,13 @@ function getGroupExportScope(queryJSON: SearchQueryJSON | undefined, selectedTra
     };
 }
 
+/** The expenses unchecked out of the selected groups checked while collapsed, which a group's filter would still match. */
+function getUncheckedTransactionIDs(selectedTransactions: SelectedTransactions): string[] {
+    return Object.values(getUncheckedRowsOfGroupEntries(selectedTransactions))
+        .map((transaction) => transaction.transaction?.transactionID)
+        .filter((transactionID): transactionID is string => !!transactionID);
+}
+
 /**
  * The violation names the search's own `violation:` filter allows.
  *
@@ -292,7 +305,11 @@ function getSearchViolationNames(queryJSON: SearchQueryJSON): string[] {
         .flatMap((filter) => filter.filters.filter((item) => item.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO).map((item) => String(item.value)));
 }
 
-type CSVExportQueryJSON = Omit<SearchQueryJSON, 'columns'> & {columns: SearchColumnType[]; searchKey: SearchKey | undefined};
+type CSVExportQueryJSON = Omit<SearchQueryJSON, 'columns'> & {
+    columns: SearchColumnType[];
+    searchKey: SearchKey | undefined;
+    feedLabelTranslations?: Record<'personal' | 'deleted' | 'travel' | 'default', string>;
+};
 
 /**
  * The query an action on whole reports, such as Pay or Mark as exported, sends under Select all, or undefined when the unchecked rows cannot be left out of it.
@@ -315,7 +332,7 @@ type ShouldShowBulkDuplicateParams = {
     defaultExpensePolicyID: string | undefined;
     activePolicyExpenseChat: Report | undefined;
     typeExpenseReport: boolean;
-    searchData: Record<string, unknown> | undefined;
+    searchData: SearchResults['data'] | undefined;
 };
 
 function areIncludedSubmitPolicyTransactions(selectedTransactions: SelectedTransactions, selectedReports: SelectedReports[], allPolicies: OnyxCollection<Policy>): boolean {
@@ -376,12 +393,7 @@ function shouldShowBulkDuplicateOption({
         return false;
     }
 
-    const searchReports = searchData
-        ? Object.keys(searchData)
-              .filter((key) => key.startsWith(ONYXKEYS.COLLECTION.REPORT))
-              .map((key) => searchData[key] as Report)
-              .filter((report): report is Report => report != null && 'reportID' in report)
-        : [];
+    const searchReports = getReportsFromSearchData(searchData);
 
     const allTransactionsForDuplicate = getAllTransactionsForDuplicate({selectedTransactionsKeys, selectedTransactions, allTransactions});
 
@@ -407,7 +419,7 @@ function shouldShowBulkDuplicateOption({
             return false;
         }
 
-        const report = reportID ? ((searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] as Report | undefined) ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]) : undefined;
+        const report = reportID ? (searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]) : undefined;
 
         if (isPerDiemRequest(transaction)) {
             const policyID = report?.policyID;
@@ -421,9 +433,7 @@ function shouldShowBulkDuplicateOption({
                 return false;
             }
             const chatReportID = report?.chatReportID ?? report?.parentReportID;
-            const chatReport = chatReportID
-                ? ((searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] as Report | undefined) ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`])
-                : undefined;
+            const chatReport = chatReportID ? (searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`]) : undefined;
             const reportNVP = allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`];
             const chatReportNVP = chatReportID ? allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReportID}`] : undefined;
             if (isArchivedReport(reportNVP) || isArchivedReport(chatReportNVP) || (activePolicyExpenseChat && chatReport && (isDM(chatReport) || isSelfDM(chatReport)))) {
@@ -433,20 +443,6 @@ function shouldShowBulkDuplicateOption({
 
         return true;
     });
-}
-
-function getChatReportForBulkPay(
-    iouReport: Report,
-    chatReportID: string | undefined,
-    searchData: SearchResultDataType | undefined,
-    allReports: OnyxCollection<Report> | undefined,
-): OnyxEntry<Report> {
-    const resolvedChatReportID = chatReportID ?? iouReport.chatReportID ?? iouReport.parentReportID;
-    if (!resolvedChatReportID) {
-        return undefined;
-    }
-
-    return getReportFromSearchSnapshot(resolvedChatReportID, searchData, allReports) ?? getReportOrDraftReport({reportID: resolvedChatReportID});
 }
 
 /**
@@ -479,7 +475,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {accountID, email, login: currentUserLogin, localCurrencyCode} = currentUserPersonalDetails;
     const delegateAccountID = useDelegateAccountID();
-    const {activePolicyID, activePolicy, defaultWorkspaceName, delegateEmail} = usePaymentContext();
+    const {activePolicyID, activePolicy, defaultWorkspaceName} = usePaymentContext();
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
@@ -536,22 +532,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     });
     const {showWiseQuoteCarouselModal} = useWiseQuoteConfirmModal();
     const {showDecisionModal} = useDecisionModal();
-
-    const showOfflineModal = useCallback(() => {
-        showDecisionModal({
-            title: translate('common.youAppearToBeOffline'),
-            prompt: translate('common.offlinePrompt'),
-            secondOptionText: translate('common.buttonConfirm'),
-        });
-    }, [showDecisionModal, translate]);
-
-    const showDownloadErrorModal = useCallback(() => {
-        showDecisionModal({
-            title: translate('common.downloadFailedTitle'),
-            prompt: translate('common.downloadFailedDescription'),
-            secondOptionText: translate('common.buttonConfirm'),
-        });
-    }, [showDecisionModal, translate]);
+    const {showOfflineModal, showDownloadErrorModal} = useDownloadErrorModals();
 
     const showEmptyReportsDownloadErrorModal = useCallback(
         (count: number) => {
@@ -564,17 +545,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         [showDecisionModal, translate],
     );
 
-    const showExpensifyCardStatementMultiFeedAlert = useCallback(() => {
-        showDecisionModal({
-            title: translate('search.expensifyCardStatementPDF.title'),
-            prompt: translate('search.expensifyCardStatementPDF.oneFeedAtATime'),
-            secondOptionText: translate('common.buttonConfirm'),
-        });
-    }, [showDecisionModal, translate]);
-
     const openSearchReportSubmitToPopover = useOpenSearchReportSubmitToPopover();
     const {showReportPDFDownloadModal} = useReportPDFDownloadModal();
-    const {showExpensifyCardStatementPDFDownloadModal, closeExpensifyCardStatementPDFDownloadModal} = useExpensifyCardStatementPDFDownloadModal();
 
     const [dismissedRejectUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION);
     const [dismissedHoldUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION);
@@ -796,12 +768,13 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         bankAccountList,
     });
 
-    // Since ABA files pay from one workspace's withdrawal account, we only show it if all the reports are from one workspace.
-    // Selecting all items is not supported for now, it will be added in the second release.
+    // An ABA file pays from one workspace's withdrawal account, so reports from several workspaces can't be paid together.
+    // We still show the option so that we can display an error message.
     const bulkPayPolicy = payScopedPolicyIDs.length === 1 ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${payScopedPolicyIDs.at(0)}`] : undefined;
-    const shouldShowPayViaABAOption = !areAllMatchingItemsSelected && canPayViaABA(bulkPayPolicy, isBetaEnabled(CONST.BETAS.PAY_VIA_ABA));
+    const isPayViaABABetaEnabled = isBetaEnabled(CONST.BETAS.PAY_VIA_ABA);
+    const shouldShowPayViaABAOption = payScopedPolicyIDs.some((policyID) => canPayViaABA(policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`], isPayViaABABetaEnabled));
     const hasSelectedBulkPayReport = !!selectedBulkPayReportID;
-    const {payReportsViaABA} = usePayViaABA();
+    const {payReportsViaABA, payAllMatchingReportsViaABA, showDifferentWorkspacesError} = usePayViaABA();
 
     // The bulk pay menus have no hook for when they open, so the payment methods are loaded when the selection is made instead
     useEffect(() => {
@@ -862,89 +835,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         [queryJSON, currentSearchResults?.data, selectedTransactions],
     );
 
-    // PopoverMenu snapshots its items, so onSelected can run detached from the current render. Read the
-    // latest selection from a ref so the request reflects what is selected now, not what was when the menu
-    // was built.
-    const expensifyCardStatementSelectionRef = useRef(expensifyCardStatementSelection);
-    expensifyCardStatementSelectionRef.current = expensifyCardStatementSelection;
-
-    // Identifies the most recent statement export. A request's failure handler only acts while it is still
-    // the latest, so an older export that the user has since replaced cannot close the newer one's modal.
-    const expensifyCardStatementRequestIDRef = useRef(0);
-
-    const exportExpensifyCardStatementPDF = useCallback(() => {
-        if (isOffline) {
-            showOfflineModal();
-            return;
-        }
-
-        const selection = expensifyCardStatementSelectionRef.current;
-        if (!selection) {
-            return;
-        }
-
-        if (selection.hasMultipleFeeds) {
-            showExpensifyCardStatementMultiFeedAlert();
-            return;
-        }
-
-        const feed = selection.feeds.at(0);
-        if (!feed) {
-            return;
-        }
-
-        const statementParams = getExpensifyCardStatementParamsFromFeed(feed);
-        const {entryIDs} = statementParams;
-        const requestID = ++expensifyCardStatementRequestIDRef.current;
-
-        // Only surface the failure while this is still the latest export, so a superseded request can't close a newer modal.
-        const showStatementError = () => {
-            if (requestID !== expensifyCardStatementRequestIDRef.current) {
-                return;
-            }
-            closeExpensifyCardStatementPDFDownloadModal();
-            showDownloadErrorModal();
-        };
-
-        showExpensifyCardStatementPDFDownloadModal({statementParams}).then(() => {
-            // The modal is gone, so retire this request: a response that lands later must not reopen it, since a
-            // show call with the same id after close pushes a new modal instead of updating the old one.
-            if (requestID === expensifyCardStatementRequestIDRef.current) {
-                expensifyCardStatementRequestIDRef.current++;
-            }
-
-            // The promise resolves once the modal has finished hiding, so the selection clears after the flow is
-            // done, like the other bulk actions.
-            clearSelectedTransactions();
-        });
-        getExpensifyCardStatementPDF(statementParams.policyID, statementParams.feedCountry, entryIDs)
-            ?.then((response) => {
-                const statementKey = response?.statementKey;
-                if (typeof statementKey !== 'string' || statementKey.length === 0) {
-                    // Without a statementKey the modal can never resolve to a downloadable file, so surface the error
-                    // instead of leaving it stuck on the loading state.
-                    showStatementError();
-                    return;
-                }
-
-                // Sync the modal to the server's cache key, but only while this is still the latest export. The
-                // entryIDs alone are not enough: a cancel + re-scope + re-export of the same settlement can produce
-                // a stale earlier response with matching entryIDs but a different scope, so gate on the request id.
-                if (requestID !== expensifyCardStatementRequestIDRef.current) {
-                    return;
-                }
-                showExpensifyCardStatementPDFDownloadModal({statementParams: {...statementParams, statementKey}});
-            })
-            .catch(showStatementError);
-    }, [
-        isOffline,
-        showOfflineModal,
-        showExpensifyCardStatementMultiFeedAlert,
-        showDownloadErrorModal,
-        showExpensifyCardStatementPDFDownloadModal,
-        closeExpensifyCardStatementPDFDownloadModal,
-        clearSelectedTransactions,
-    ]);
+    const {exportExpensifyCardStatementPDF, exportExpensifyCardSettlementsCSV} = useExpensifyCardStatementExport({queryJSON, expensifyCardStatementSelection});
     const firstTransactionID = selectedTransactionsKeys.at(0);
     const firstTransaction =
         (firstTransactionID ? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstTransactionID}`] : undefined) ??
@@ -1126,6 +1017,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
             const exportableColumns = getExportableColumns(columnsToExport);
             const exportableGroupColumns = getExportableColumns(groupColumnsToExport);
+            const shouldTranslateFeed = exportableColumns.includes(CONST.SEARCH.TABLE_COLUMNS.FEED) || exportableGroupColumns.includes(CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED);
 
             const exportColumnLabels: Partial<Record<SearchColumnType | ValueOf<typeof CONST.SEARCH.EXPORT_CURRENCY_COLUMNS>, string>> = {};
             for (const column of [...exportableColumns, ...exportableGroupColumns]) {
@@ -1147,6 +1039,15 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                       // so an ungrouped export sends the same payload it always did.
                       groupColumns: groupBy ? exportableGroupColumns : undefined,
                       searchKey: currentSearchKey,
+                      feedLabelTranslations: shouldTranslateFeed
+                          ? {
+                                personal: formatSearchFeedLabel(translate, {type: 'personal'}),
+                                deleted: formatSearchFeedLabel(translate, {type: 'deleted'}),
+                                travel: formatSearchFeedLabel(translate, {type: 'travel'}),
+                                // Auth substitutes the feed name when it builds the CSV.
+                                default: formatSearchFeedLabel(translate, {type: 'default', name: '{feedName}'}),
+                            }
+                          : undefined,
                   }
                 : undefined;
             const jsonQuery = queryToExport ? serializeQueryJSONForBackend(queryToExport) : (JSON.stringify(queryJSONToExport) ?? '');
@@ -1214,11 +1115,14 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             }
             const exportParameters = getCSVExportParameters(isBasicExport, queryJSONToExport);
             const searchViolationNameList = isGroupExport && transactionIDList.length > 0 && queryJSON?.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION ? getSearchViolationNames(queryJSON) : [];
+            // The groups' filter still matches the expenses unchecked out of the groups checked while collapsed, so they are left out by ID
+            const excludedTransactionIDList = isGroupExport ? getUncheckedTransactionIDs(selectedTransactions) : [];
             await exportSearchItemsToCSV(
                 {
                     jsonQuery: exportParameters.jsonQuery,
                     reportIDList: isGroupExport ? [] : reportIDList,
                     transactionIDList,
+                    excludedTransactionIDList,
                     isBasicExport: exportParameters.isBasicExport,
                     exportColumnLabels: exportParameters.exportColumnLabels,
                     exportName,
@@ -1366,7 +1270,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         amountOwed,
                         ownerBillingGracePeriodEnd,
                         ownerLogin: getLoginByAccountID(expenseReport.ownerAccountID, personalDetails),
-                        delegateEmail,
                         delegateAccountID,
                         full: true,
                         additionalOnyxData: getSearchApproveOnyxData(hash, reportID, currentSearchKey),
@@ -1416,7 +1319,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         allReportNameValuePairs,
         allTransactionViolations,
         isBetaEnabled,
-        delegateEmail,
         currentSearchKey,
         isTrackIntentUser,
         personalDetails,
@@ -1659,10 +1561,20 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 return;
             }
 
+            const isABAPayment = additionalData?.paymentMethod === CONST.PAYMENT_METHODS.ABA;
+            if (isABAPayment && payScopedPolicyIDs.length > 1) {
+                showDifferentWorkspacesError();
+                return;
+            }
             if (areAllMatchingItemsSelected) {
                 const allMatchingQuery = queryJSON ? getAllMatchingReportActionQuery(queryJSON, excludedTransactions, isExpenseReportType) : undefined;
                 if (!allMatchingQuery) {
                     Log.info('[BulkPay] Dropping bulk pay: the unchecked expenses cannot be left out of the matching reports');
+                    return;
+                }
+                if (isABAPayment) {
+                    payAllMatchingReportsViaABA(serializeQueryJSONForBackend(allMatchingQuery), bulkPayPolicy);
+                    clearSelectedTransactions();
                     return;
                 }
                 queueBulkPayReports(
@@ -1675,7 +1587,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             }
 
             // A report with nothing owed can only be marked as paid, so a bank payment leaves it out and lists it for the user once the rest are paid
-            const isABAPayment = additionalData?.paymentMethod === CONST.PAYMENT_METHODS.ABA;
             const bankPaySkippedReports = getSkippedReportsForPayment({paymentMethod, isABAPayment, bankAccountID: expenseReportBankAccountID});
             const bankPaySkippedReportsByID = bankPaySkippedReports.skippedReportsByID;
             if (bankPaySkippedReports.isEveryReportSkipped) {
@@ -1684,13 +1595,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 return;
             }
 
-            const [conciergeReportID, introSelected, onboarding, reportAttributes] = await Onyx.multiGet([
-                ONYXKEYS.CONCIERGE_REPORT_ID,
-                ONYXKEYS.NVP_INTRO_SELECTED,
-                ONYXKEYS.NVP_ONBOARDING,
-                ONYXKEYS.DERIVED.REPORT_ATTRIBUTES,
-            ]);
-            const showBankPaySkippedReports = () => bankPaySkippedReports.showSkippedReports(reportAttributes);
+            const [conciergeReportID, introSelected, onboarding] = await Onyx.multiGet([ONYXKEYS.CONCIERGE_REPORT_ID, ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.NVP_ONBOARDING]);
+            const showBankPaySkippedReports = () => bankPaySkippedReports.showSkippedReports(getLastComputedReportAttributes());
             const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
             const isSelfTourViewed = hasSeenTourSelector(onboarding);
             const activeRoute = Navigation.getActiveRoute();
@@ -1744,7 +1650,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     );
                     return;
                 }
-                const isPolicyPaymentMethod = !Object.values(CONST.IOU.PAYMENT_TYPE).includes(lastPolicyPaymentMethod as ValueOf<typeof CONST.IOU.PAYMENT_TYPE>);
+                const isPolicyPaymentMethod = !isStandardIOUPaymentType(lastPolicyPaymentMethod);
                 if (isPolicyPaymentMethod && isIOUReport) {
                     const adminPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${lastPolicyPaymentMethod}`];
                     if (!adminPolicy) {
@@ -1857,7 +1763,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 }
 
                 const {paymentType: resolvedPaymentType, paymentPolicyID, payPolicy: workspacePayPolicy, methodID: workspaceMethodID} = resolvedPayment;
-                const paymentItem = {
+                const paymentItem: PaymentData = {
                     reportID: item.reportID,
                     amount: item.amount,
                     paymentType: resolvedPaymentType,
@@ -1872,7 +1778,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     ...(isExpenseReportUtil(item.reportID) && resolvedPaymentType === CONST.IOU.PAYMENT_TYPE.VBBA && expenseReportBankAccountID != null
                         ? {bankAccountID: expenseReportBankAccountID}
                         : {}),
-                } as PaymentData;
+                };
 
                 const chatReportPolicy = getPolicyFromSearchSnapshot(chatReport.policyID, searchData, policies);
                 const reportPolicy = workspacePayPolicy ?? getPolicyFromSearchSnapshot(item.policyID, searchData, policies);
@@ -2002,7 +1908,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         },
                         pendingReportNames,
                         skippedReportNames: [...reportNamesNeedingGlobalReimbursements.values()],
-                        nothingOwedReportNames: bankPaySkippedReports.getSkippedReportNames(reportAttributes),
+                        nothingOwedReportNames: bankPaySkippedReports.getSkippedReportNames(getLastComputedReportAttributes()),
                         hasPaidReports: hasPaidInvoices || (!shouldWaitForResponses && expensePayments.length > 0),
                     });
                 }
@@ -2091,6 +1997,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             amountOwed,
             policies,
             bulkPayPolicy,
+            payScopedPolicyIDs.length,
             showDelegateNoAccessModal,
             allReports,
             allReportActions,
@@ -2118,6 +2025,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             rules,
             translate,
             payReportsViaABA,
+            payAllMatchingReportsViaABA,
+            showDifferentWorkspacesError,
         ],
     );
 
@@ -2302,7 +2211,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
     const {headerButtonsOptions, dropdownButtonsOptions} = useMemo(() => {
         if ((selectedTransactionsKeys.length === 0 && !((isExpenseType || isExpenseReportType) && areAllMatchingItemsSelected)) || !hash) {
-            const noOptions = CONST.EMPTY_ARRAY as unknown as Array<DropdownOption<SearchHeaderOptionValue>>;
+            const noOptions = getEmptyArray<DropdownOption<SearchHeaderOptionValue>>();
             return {headerButtonsOptions: noOptions, dropdownButtonsOptions: noOptions};
         }
 
@@ -2339,7 +2248,10 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 doAllSelectedItemsBelongToCADPolicies,
                 hasCardEnabledAdminPolicy,
             );
-            const shouldHideTemplateExports = (isExpenseType || isExpenseReportType) && areAllMatchingItemsSelected && Object.keys(excludedTransactions).length > 0;
+            // A template export can't leave expenses out, which Select all with unchecked expenses and a group with expenses unchecked out of it both need
+            const shouldHideTemplateExports =
+                ((isExpenseType || isExpenseReportType) && areAllMatchingItemsSelected && Object.keys(excludedTransactions).length > 0) ||
+                getUncheckedTransactionIDs(selectedTransactions).length > 0;
             const availableCustomTemplates = shouldHideTemplateExports
                 ? customTemplates.filter((template) => template.templateName === CONST.REPORT.EXPORT_OPTIONS.DOWNLOAD_CSV)
                 : customTemplates;
@@ -2670,6 +2582,21 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 });
             }
 
+            // The settlement CSV is a strict whole-settlement export, offered only for an explicit selection of eligible settlements.
+            if (expensifyCardStatementSelection && !areAllMatchingItemsSelected) {
+                exportOptions.push({
+                    text: translate('export.expensifyCardSettlements'),
+                    value: CONST.SEARCH.BULK_ACTION_TYPES.EXPORT,
+                    sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_EXPORT_MENU.EXPENSIFY_CARD_SETTLEMENTS,
+                    icon: expensifyIcons.Table,
+                    onSelected: () => {
+                        exportExpensifyCardSettlementsCSV();
+                    },
+                    shouldCloseModalOnSelect: true,
+                    shouldCallAfterModalHide: true,
+                });
+            }
+
             if (!allSelectedAreDeleted && canExportGroupWithTemplates) {
                 // Builds a single export sub-menu item for a template. `isDefaultTemplate` picks the icon and `addSeparatorBefore` draws the divider at the top of each group.
                 const buildExportOption = (template: ExportTemplate, isDefaultTemplate: boolean, addSeparatorBefore: boolean): ExportMenuItem => {
@@ -2872,7 +2799,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
                 const blockedReportIDs = new Set<string>();
                 for (const [reportID, reportTransactions] of transactionsByReportID) {
-                    if (hasOnlyPendingCardTransactions(reportTransactions) || hasOnlyHeldExpenses(reportTransactions)) {
+                    const isCardStatementReport = isCardStatementReportSelector(searchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]);
+                    if (getSubmitBlockReason(reportTransactions, isCardStatementReport)) {
                         blockedReportIDs.add(reportID);
                     }
                 }
@@ -2917,6 +2845,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                                         getCurrencyDecimals,
                                         rules,
                                         personalDetailsByLogins: getPersonalDetailsByLogin(),
+                                        delegateAccountID,
                                         currentSearchKey,
                                         managerEmail,
                                         managerAccountID,
@@ -2971,6 +2900,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                                 getCurrencyDecimals,
                                 rules,
                                 personalDetailsByLogins: getPersonalDetailsByLogin(),
+                                delegateAccountID,
                                 shouldResolveAcknowledgedViolations: shouldResolveViolations,
                             });
                         } else {
@@ -3388,16 +3318,14 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             options.push(unapproveButtonOption);
         }
 
-        const hasNoRejectedTransaction = selectedTransactionsKeys.every(
-            (id) => !hasTransactionBeenRejected(allTransactionViolations?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS + id] ?? []),
-        );
-
+        // On the Reports view Reject rejects whole reports, so like Unapprove every selected expense must belong to a selected report and every report must be rejectable.
         const shouldShowRejectOption =
-            queryJSON?.type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT &&
             !isOffline &&
-            selectedTransactionsKeys.length > 0 &&
-            selectedTransactionsKeys.every((id) => selectedTransactions[id].canReject) &&
-            hasNoRejectedTransaction;
+            (isExpenseReportType
+                ? areSelectedTransactionsIncludedInReports && selectedReports.length > 0 && selectedReports.every((report) => report.canReject)
+                : selectedTransactionsKeys.length > 0 &&
+                  selectedTransactionsKeys.every((id) => selectedTransactions[id].canReject) &&
+                  selectedTransactionsKeys.every((id) => !hasTransactionBeenRejected(allTransactionViolations?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS + id] ?? [])));
 
         if (shouldShowRejectOption) {
             options.push(rejectOption);
@@ -3808,6 +3736,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         defaultExpensePolicy,
         expensifyCardStatementSelection,
         exportExpensifyCardStatementPDF,
+        exportExpensifyCardSettlementsCSV,
         personalDetails,
         selfDMReportID,
         splitEffectivePolicy,

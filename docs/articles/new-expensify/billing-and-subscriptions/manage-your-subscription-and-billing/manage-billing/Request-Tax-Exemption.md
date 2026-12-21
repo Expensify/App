@@ -27,15 +27,13 @@ Your documentation should include your VAT number (or RUT if your organization i
 ## How to request tax exemption
 
 1. Go to **Account** > **Subscription**.
-2. Select **Subscription settings**.
-3. Click **Tax exempt status**.
+2. In **Your plan**, select **More (⋮)**.
+3. Select **Request tax exempt status**.
 4. A chat with Concierge will open automatically. Tell Concierge that your organization is tax-exempt and attach a PDF of your tax-exempt documentation.
-
-![The Subscription settings page with the "Tax exempt status" option highlighted]({{site.url}}/assets/images/ExpensiHelp-Request-Tax-Exemption.png){:width="100%"}
 
 ## What happens after you request tax exemption
 
-Expensify reviews your documentation and contacts you if additional information is required. Once your request has been processed, Concierge will send you a message to confirm your account has tax exempt status.
+Expensify reviews your documentation and contacts you if additional information is required. Once your request has been processed, Concierge will send you a message to confirm your account has tax exempt status. For help with the review, select **Account > Help > Talk to a human**.
 
 After your request is approved, sales tax will no longer be applied to future Expensify subscription billings. 
 
@@ -47,8 +45,8 @@ Review can take up to 5 business days. Sales tax may continue to apply to bills 
 
 ## What happens to bills that included tax before my exemption was approved?
 
-If you were charged sales tax before your tax-exempt status was approved, contact Concierge or your Account Manager to request a refund of the tax amount.
+If you were charged sales tax before your tax-exempt status was approved, select **Account > Help > Talk to a human** to request a refund of the tax amount. If you have an assigned account manager, you can contact them directly instead.
 
 ## How do I remove tax exempt status?
 
-If your organization is no longer tax-exempt, contact Concierge or your Account Manager and request that your tax-exempt status be removed. After the change is processed, sales tax will be applied to future subscription invoices, where applicable.
+If your organization is no longer tax-exempt, select **Account > Help > Talk to a human** to request removal of your tax-exempt status, or contact your assigned account manager if you have one. After the change is processed, sales tax will be applied to future subscription invoices, where applicable.

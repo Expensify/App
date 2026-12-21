@@ -170,10 +170,21 @@ function formatMessageElementList<E extends MessageElementBase>(elements: readon
 }
 
 /**
+ * Translates a path built at runtime (from a route, a URL or saved data) when it names a plain-text phrase in the current locale.
+ * Any other path is returned as is, which is the text translate() shows in production for a missing phrase.
+ */
+function translatePlainTextOrKey(path: string, localeTranslate: (phrase: TranslationPaths) => string): string {
+    if (!IntlStore.hasTranslation(path) || typeof IntlStore.get(path) !== 'string') {
+        return path;
+    }
+    return localeTranslate(path);
+}
+
+/**
  * Returns the user device's preferred language.
  */
 function getDevicePreferredLocale(): Locale {
     return RNLocalize.findBestLanguageTag(Object.values(CONST.LOCALES))?.languageTag ?? CONST.LOCALES.DEFAULT;
 }
 
-export {translate, translateLocal, formatList, formatMessageElementList, getDevicePreferredLocale};
+export {translate, translateLocal, formatList, formatMessageElementList, getDevicePreferredLocale, translatePlainTextOrKey};

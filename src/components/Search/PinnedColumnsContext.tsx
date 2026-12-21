@@ -1,4 +1,5 @@
 /** Pinned Spend columns and how rows group them. */
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {PinnedColumns, PinnedColumnSide} from '@libs/SearchPinnedColumnsUtils';
@@ -15,7 +16,7 @@ import React, {createContext, useContext} from 'react';
 
 import type {SearchColumnType} from './types';
 
-import {getPinnedEndLineStyle, getPinnedGroupFlexStyle, getPinnedLineStyle} from './pinnedCellStyles';
+import {getPinnedEndLineStyle, getPinnedGroupFlexStyle, getPinnedLineStyle, PINNED_GROUP_TRAILING_INSET} from './pinnedCellStyles';
 import {useIsListScrollingBothAxes} from './primitives/ListScrollAxesContext';
 import {useSearchColumnStyles} from './SearchColumnWidthsContext';
 
@@ -53,10 +54,14 @@ function usePinnedColumns(): PinnedColumns {
 }
 
 /** Pins stick to the nearest scroller, so they hold only in a two-axis list. */
+function getShouldHoldPins(sidePinned: SearchColumnType[], isListScrollingBothAxes: boolean): boolean {
+    return sidePinned.length > 0 && isListScrollingBothAxes;
+}
+
 function useShouldHoldPins(side: PinnedColumnSide): boolean {
     const pinnedColumns = usePinnedColumns();
     const isListScrollingBothAxes = useIsListScrollingBothAxes();
-    return pinnedColumns[side].length > 0 && isListScrollingBothAxes;
+    return getShouldHoldPins(pinnedColumns[side], isListScrollingBothAxes);
 }
 
 /** Either group holds, so the row has to be as wide as its cells for the groups to stick inside it. */
@@ -64,6 +69,17 @@ function useShouldHoldAnyPins(): boolean {
     const shouldHoldLeftPins = useShouldHoldPins(CONST.SEARCH.PINNED_COLUMN_SIDE.LEFT);
     const shouldHoldRightPins = useShouldHoldPins(CONST.SEARCH.PINNED_COLUMN_SIDE.RIGHT);
     return shouldHoldLeftPins || shouldHoldRightPins;
+}
+
+/**
+ * Width the left pinned group adds to a row past its columns and gaps, 0 while left pins don't hold. The table's width math counts
+ * it, so pinning doesn't push the last column out of the row.
+ *
+ * @param isListScrollingBothAxes Whether the list scrolls both ways. Passed in by callers above the list, where the context isn't set yet.
+ */
+function usePinnedGroupTrailingInset(isListScrollingBothAxes: boolean): number {
+    const {left: leftPinned} = usePinnedColumns();
+    return getShouldHoldPins(leftPinned, isListScrollingBothAxes) ? PINNED_GROUP_TRAILING_INSET : 0;
 }
 
 type PinnedColumnSplitOptions<Column> = {
@@ -158,7 +174,7 @@ function usePinnedColumnSplit<Column>({columns, getColumnName, edgeInset, hasChe
     return {
         pinnedColumns,
         otherColumns,
-        pinnedGroupFlexStyle: pinnedColumns.length ? getGroupFlexStyle(pinnedColumns, leftLeadingParts, []) : undefined,
+        pinnedGroupFlexStyle: pinnedColumns.length ? getGroupFlexStyle(pinnedColumns, leftLeadingParts, [PINNED_GROUP_TRAILING_INSET]) : undefined,
         rightPinnedColumns,
         rightPinnedGroupFlexStyle: rightPinnedColumns.length ? getGroupFlexStyle(rightPinnedColumns, [], [variables.searchTableColumnGap, variables.iconSizeNormal, edgeInset]) : undefined,
     };
@@ -168,11 +184,12 @@ function usePinnedColumnSplit<Column>({columns, getColumnName, edgeInset, hasChe
  * Error line style while left pins hold, else `undefined`. Ends at the left group's edge with its border.
  *
  * @param rowPaddingHorizontal Row padding, the same `edgeInset` the row's group covers.
+ * @param isSelected Row is selected, so the line's right border uses `borderSelected`, like the group's, and stays visible on the selected background.
  */
-function usePinnedLineStyle(rowPaddingHorizontal: number): ViewStyle | undefined {
-    const styles = useThemeStyles();
+function usePinnedLineStyle(rowPaddingHorizontal: number, isSelected?: boolean): ViewStyle | undefined {
+    const StyleUtils = useStyleUtils();
     const shouldHoldPins = useShouldHoldPins(CONST.SEARCH.PINNED_COLUMN_SIDE.LEFT);
-    return shouldHoldPins ? {...getPinnedLineStyle(rowPaddingHorizontal), ...styles.borderRight} : undefined;
+    return shouldHoldPins ? {...getPinnedLineStyle(rowPaddingHorizontal), ...StyleUtils.getSelectedBorderRightStyle(isSelected)} : undefined;
 }
 
 /**
@@ -208,6 +225,7 @@ export {
     usePinnedEndLineStyle,
     usePinnedGroupBackground,
     usePinnedHeaderLeading,
+    usePinnedGroupTrailingInset,
     usePinnedLineStyle,
     useShouldHoldAnyPins,
     useShouldHoldPins,

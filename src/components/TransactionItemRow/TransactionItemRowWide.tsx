@@ -1,4 +1,3 @@
-import Checkbox from '@components/Checkbox';
 import Icon from '@components/Icon';
 import {useSession} from '@components/OnyxListItemProvider';
 import {PressableWithFeedback} from '@components/Pressable';
@@ -9,6 +8,7 @@ import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContex
 import DeferredActionCell from '@components/Search/SearchList/ListItem/ActionCell/DeferredActionCell';
 import AttendeesCell from '@components/Search/SearchList/ListItem/AttendeesCell';
 import DateCell from '@components/Search/SearchList/ListItem/DateCell';
+import EditableDateCell from '@components/Search/SearchList/ListItem/EditableDateCell';
 import ExportedIconCell from '@components/Search/SearchList/ListItem/ExportedIconCell';
 import StatusCell from '@components/Search/SearchList/ListItem/StatusCell';
 import TextCell from '@components/Search/SearchList/ListItem/TextCell';
@@ -17,6 +17,7 @@ import UserInfoCell from '@components/Search/SearchList/ListItem/UserInfoCell';
 import WorkspaceCell from '@components/Search/SearchList/ListItem/WorkspaceCell';
 import YesNoCell from '@components/Search/SearchList/ListItem/YesNoCell';
 import type {SearchColumnType} from '@components/Search/types';
+import TableCheckbox from '@components/Table/TableCheckbox';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -26,6 +27,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {formatSearchFeedLabel} from '@libs/CardUtils';
 import getBase62ReportID from '@libs/getBase62ReportID';
 import {getVendorDisplayName} from '@libs/PolicyUtils';
 import {getReportName} from '@libs/ReportNameUtils';
@@ -166,7 +168,7 @@ function TransactionItemRowWide({
     const getSearchColumnStyles = useSearchColumnStyles();
     // The row's `ph3` padding, which the pinned group covers and the error line starts after.
     const rowPaddingHorizontal = styles.ph3.paddingHorizontal;
-    const pinnedLineStyle = usePinnedLineStyle(rowPaddingHorizontal);
+    const pinnedLineStyle = usePinnedLineStyle(rowPaddingHorizontal, isSelected);
     const pinnedEndLineStyle = usePinnedEndLineStyle(rowPaddingHorizontal);
     const theme = useTheme();
     const [hasFilterValues] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: searchHasFilterSelector});
@@ -282,7 +284,7 @@ function TransactionItemRowWide({
                         key={column}
                         style={[columnStyle]}
                     >
-                        <TextCell text={transactionItem.formattedViolations ?? getViolationsForTransaction(reportActions, transactionItem.transactionID, hasFilterValues, translate)} />
+                        <TextCell text={transactionItem.formattedViolations ?? getViolationsForTransaction(transactionItem, hasFilterValues, translate)} />
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE:
@@ -308,7 +310,7 @@ function TransactionItemRowWide({
                         key={column}
                         style={[columnStyle, styles.editableCellColumn]}
                     >
-                        <DateCell
+                        <EditableDateCell
                             canEdit={canEditDate}
                             date={createdAt}
                             onSave={onEditDate}
@@ -535,6 +537,15 @@ function TransactionItemRowWide({
                         style={[columnStyle]}
                     >
                         <TextCell text={cardName} />
+                    </View>
+                );
+            case CONST.SEARCH.TABLE_COLUMNS.FEED:
+                return (
+                    <View
+                        key={column}
+                        style={columnStyle}
+                    >
+                        <TextCell text={formatSearchFeedLabel(translate, transactionItem.feedLabel, transactionItem.feedName)} />
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.ATTENDEES:
@@ -825,18 +836,17 @@ function TransactionItemRowWide({
                 <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3, fullHeightMainRowStyle]}>
                     <PinnedGroup
                         edgeInset={rowPaddingHorizontal}
+                        isSelected={isSelected}
                         style={[styles.alignItemsCenter, pinnedGroupFlexStyle]}
                     >
                         {!shouldShowRadioButton && (
-                            <Checkbox
+                            <TableCheckbox
                                 disabled={isDisabled}
                                 onPress={(event) => {
                                     onCheckboxPress(transactionItem.transactionID, getShiftKeyFromEvent(event));
                                 }}
                                 accessibilityLabel={selectionAccessibilityLabel}
                                 isChecked={isSelected}
-                                containerStyle={styles.m0}
-                                wrapperStyle={styles.justifyContentCenter}
                                 sentryLabel={checkboxSentryLabel}
                             />
                         )}

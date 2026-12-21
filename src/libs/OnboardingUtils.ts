@@ -2,6 +2,7 @@ import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import type {OnboardingInvite} from '@src/CONST';
 import type {IntroSelected, OnboardingPurpose, Policy} from '@src/types/onyx';
+import type {JoinablePolicy} from '@src/types/onyx/JoinablePolicies';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -76,6 +77,18 @@ function getJoinWorkspaceMessage({joinWorkspaceMessages, onboardingPolicyID, onb
     return joinWorkspaceMessages.empty;
 }
 
+/** Onboarding posts no Concierge message of its own when the server sends the Submit welcome instead. */
+const EMPTY_ONBOARDING_MESSAGE: OnboardingMessage = {message: '', tasks: []};
+
+/**
+ * Returns true when joining this workspace from onboarding adds the user to a Submit workspace right away.
+ * The server posts the Submit welcome in the member's Concierge DM, so onboarding sends no message of its own and lands on Concierge.
+ * Asking to join adds nobody until an admin approves, so it keeps the generic onboarding.
+ */
+function isAutoJoinSubmitPolicy(policy: OnyxEntry<JoinablePolicy>): boolean {
+    return !!policy?.automaticJoiningEnabled && policy.policyType === CONST.POLICY.TYPE.SUBMIT;
+}
+
 /**
  * Sessions that never open onboarding, whatever the account: test builds, supportal and copilot sessions, a single NewDot entry from OldDot,
  * and the first HybridApp transition. The onboarding guard and AuthScreens share it, so AuthScreens never sends OpenApp to decide
@@ -86,4 +99,12 @@ function isOnboardingSkippedForSession({isSupportalSession, isActingAsDelegate, 
     return CONFIG.SKIP_ONBOARDING || isSupportalSession || isActingAsDelegate || isSingleNewDotEntry || isFirstTimeHybridAppTransition;
 }
 
-export {getJoinWorkspaceMessage, isOnboardingSkippedForSession, isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding, isTrackOnboardingChoice};
+export {
+    EMPTY_ONBOARDING_MESSAGE,
+    getJoinWorkspaceMessage,
+    isAutoJoinSubmitPolicy,
+    isOnboardingSkippedForSession,
+    isSupportedInviteOnboardingChoice,
+    isSupportedPendingInviteOnboarding,
+    isTrackOnboardingChoice,
+};

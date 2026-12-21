@@ -9,6 +9,9 @@ type PinnedGroupProps = React.PropsWithChildren<{
     /** Edge the group holds to. Defaults to the left. */
     side?: PinnedColumnSide;
 
+    /** When the row is selected, the border uses `borderSelected` so it doesn't blend into the row's background. */
+    isSelected?: boolean;
+
     /** Used only while pins hold, and never on native. */
     style?: StyleProp<ViewStyle>;
 }>;

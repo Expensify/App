@@ -1,4 +1,5 @@
 /** Holds the checkbox and left-pinned columns, or the right-pinned columns, still while other columns scroll beneath. */
+import {getPinnedGroupEdgeStyle} from '@components/Search/pinnedCellStyles';
 import {
     PINNED_END_EDGE_OPACITY_VARIABLE,
     PINNED_END_GROUP_DATA_SET,
@@ -17,7 +18,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
-import type {StyleProp, ViewStyle} from 'react-native';
+import type {ViewStyle} from 'react-native';
 
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -46,7 +47,7 @@ function getPinnedShadowStyle(shadow: string, transition: string | undefined, is
     };
 }
 
-function PinnedGroup({edgeInset, side = CONST.SEARCH.PINNED_COLUMN_SIDE.LEFT, style, children}: PinnedGroupProps) {
+function PinnedGroup({edgeInset, side = CONST.SEARCH.PINNED_COLUMN_SIDE.LEFT, isSelected, style, children}: PinnedGroupProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const theme = useTheme();
@@ -59,8 +60,8 @@ function PinnedGroup({edgeInset, side = CONST.SEARCH.PINNED_COLUMN_SIDE.LEFT, st
 
     const isEndGroup = side === CONST.SEARCH.PINNED_COLUMN_SIDE.RIGHT;
 
-    // Covers the row's padding at the group's edge, so nothing shows past the row's end.
-    const edgeStyle: StyleProp<ViewStyle> = isEndGroup ? {marginRight: -edgeInset, paddingRight: edgeInset} : {marginLeft: -edgeInset, paddingLeft: edgeInset};
+    // Covers the row's padding at the group's edge, so nothing shows past the row's end. The left group also keeps a gap after its last column.
+    const edgeStyle: ViewStyle = isEndGroup ? {marginRight: -edgeInset, paddingRight: edgeInset} : getPinnedGroupEdgeStyle(edgeInset);
 
     return (
         <View
@@ -74,10 +75,10 @@ function PinnedGroup({edgeInset, side = CONST.SEARCH.PINNED_COLUMN_SIDE.LEFT, st
             ]}
             dataSet={isEndGroup ? PINNED_END_GROUP_DATA_SET : PINNED_GROUP_DATA_SET}
         >
-            {/* Border on the side facing the scrolling columns, shown as soon as a column is pinned. Before the cells, so a pinned column's resize line draws over it. */}
+            {/* Border on the side facing the scrolling columns, shown as soon as a column is pinned. The left group's sits in the gap the group covers, clear of the last pinned column's content. Before the cells, so a pinned column's resize line draws over it. */}
             <View
                 aria-hidden
-                style={[StyleSheet.absoluteFill, styles.pointerEventsNone, isEndGroup ? styles.borderLeft : styles.borderRight]}
+                style={[StyleSheet.absoluteFill, styles.pointerEventsNone, isEndGroup ? styles.borderLeft : StyleUtils.getSelectedBorderRightStyle(isSelected)]}
             />
             {children}
             <div
