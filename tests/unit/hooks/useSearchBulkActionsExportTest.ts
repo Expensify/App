@@ -137,12 +137,15 @@ jest.mock('@hooks/useLocalize', () => {
     return {
         __esModule: true,
         default: () => ({
-            translate: (key: string) => {
+            translate: (key: string, name?: string) => {
                 if (key === 'workspace.accounting.qbo') {
                     return actualCONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.quickbooksOnline;
                 }
                 if (key === 'workspace.accounting.intuitEnterpriseSuite') {
                     return actualCONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE;
+                }
+                if (key === 'workspace.companyCards.feedName') {
+                    return `Cards: ${name}`;
                 }
                 return key;
             },
@@ -246,7 +249,7 @@ jest.mock('@libs/SearchUIUtils', () => {
         getSelectedGroupFilterEntry: jest.fn(),
         isGroupEntry: (key: string) => key.startsWith(actualCONSTForSearchUIUtils.SEARCH.GROUP_PREFIX),
         navigateToSearchRHP: jest.fn(),
-        getSearchColumnTranslationKey: jest.fn((column: string) => column),
+        getSearchColumnLabel: jest.fn((column: string) => column),
         getExportCurrencyColumn,
         canChangeWorkspaceOfSearchReport,
         canPolicyAdminChangeApprover,
@@ -594,6 +597,31 @@ describe('useSearchBulkActions - export options', () => {
 
     afterEach(async () => {
         await Onyx.clear();
+    });
+
+    it.each([
+        {selectAll: false, exportAction: exportSearchItemsToCSV},
+        {selectAll: true, exportAction: queueExportSearchItemsToCSV},
+    ])('sends feed label translations for Current view (select all: $selectAll)', async ({selectAll, exportAction}) => {
+        // Given an Expenses selection with Feed visible.
+        const queryJSON = buildSearchQueryJSON('type:expense');
+        await Onyx.merge(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {columns: [CONST.SEARCH.TABLE_COLUMNS.FEED]});
+        mockSelectedTransactions = {tx1: makeSelectedTransaction()};
+        mockAreAllMatchingItemsSelected = selectAll;
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the user exports Current view.
+        await waitFor(() => {
+            expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+        });
+        getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+
+        // Then the direct and queued exports both send the label format used by the table.
+        const mockExportAction = jest.mocked(exportAction);
+        await waitFor(() => expect(mockExportAction).toHaveBeenCalled());
+        const query: unknown = JSON.parse(mockExportAction.mock.calls.at(-1)?.[0]?.jsonQuery ?? '{}');
+        expect(query).toHaveProperty('columns', expect.arrayContaining([CONST.SEARCH.TABLE_COLUMNS.FEED]));
+        expect(query).toHaveProperty('feedLabelTranslations.default', 'Cards: {feedName}');
     });
 
     it('offers the integration export options when the report is only in the search snapshot (fresh load)', async () => {
@@ -2603,6 +2631,30 @@ describe('useSearchBulkActions - export options', () => {
         expect(JSON.parse(parameters?.jsonQuery ?? '{}')).toHaveProperty('groupBy', CONST.SEARCH.GROUP_BY.CATEGORY);
     });
 
+    it('sends feed label translations when only card groups show Feed', async () => {
+        // Given a card group selection with Feed visible only on the group rows.
+        await Onyx.merge(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {columns: [CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED, CONST.SEARCH.TABLE_COLUMNS.MERCHANT]});
+        mockAreAllMatchingItemsSelected = true;
+        mockSelectedTransactions = {tx1: makeSelectedTransaction()};
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: cardGroupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentViewGroupsOnly')).toBeDefined();
+        });
+
+        // When the user exports just the group summaries.
+        getExportOptionByText(result.current.headerButtonsOptions, 'export.currentViewGroupsOnly')?.onSelected?.();
+
+        // Then Auth gets the label format even without an expense Feed column.
+        await waitFor(() => {
+            expect(queueExportSearchItemsToCSV).toHaveBeenCalledWith(expect.objectContaining({isGroupsOnly: true}));
+        });
+        const parameters = jest.mocked(queueExportSearchItemsToCSV).mock.calls.at(-1)?.at(0);
+        const query: unknown = JSON.parse(parameters?.jsonQuery ?? '{}');
+        expect(query).toHaveProperty('groupColumns', expect.arrayContaining([CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED]));
+        expect(query).not.toHaveProperty('columns', expect.arrayContaining([CONST.SEARCH.TABLE_COLUMNS.FEED]));
+        expect(query).toHaveProperty('feedLabelTranslations.default', 'Cards: {feedName}');
+    });
+
     it('keeps the Export entry as a submenu for grouped exports alongside other actions', async () => {
         // Given deleted expenses in a grouped search, where Undelete sits alongside Export.
         mockSelectedTransactions = {
@@ -2686,7 +2738,7 @@ describe('useSearchBulkActions - export options', () => {
         expect(expectedColumns).toContain(CONST.SEARCH.TABLE_COLUMNS.FROM);
         expect(query).toEqual(expect.objectContaining({columns: expectedColumns, groupColumns: expectedGroupColumns}));
 
-        // translate and the column translation key are both mocked as the identity here, so every column
+        // translate and the column label are both mocked as the identity here, so every column
         // carries a label of its own name - what matters is that a label is sent for each one. The amount and the
         // group total are exported as plain numbers, so the currency columns that follow them get labels too.
         expect(columnLabels).toEqual({
