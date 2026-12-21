@@ -18,8 +18,8 @@ type SelectionListViewportProps<TItem extends ListItem> = {
     /** The query that produced the displayed sections. */
     searchQuery?: string;
     initiallyFocusedItemKey?: string;
-    loading?: ReactElement;
-    empty?: ReactElement;
+    /** Content to display when there are no rows. */
+    children?: ReactElement;
     style?: SelectionListStyle;
     shouldAddBottomSafeAreaPadding?: boolean;
     titleNumberOfLines?: number;
@@ -31,8 +31,7 @@ function SelectionListViewport<TItem extends ListItem>({
     onSelectRow,
     searchQuery,
     initiallyFocusedItemKey,
-    loading,
-    empty,
+    children,
     style,
     shouldAddBottomSafeAreaPadding,
     titleNumberOfLines,
@@ -47,7 +46,7 @@ function SelectionListViewport<TItem extends ListItem>({
                 searchValueForFocusSync={searchQuery}
                 onSelectRow={onSelectRow}
                 initiallyFocusedItemKey={initiallyFocusedItemKey}
-                listEmptyContent={loading ?? empty}
+                listEmptyContent={children}
                 style={style}
                 addBottomSafeAreaPadding={shouldAddBottomSafeAreaPadding}
                 titleNumberOfLines={titleNumberOfLines}

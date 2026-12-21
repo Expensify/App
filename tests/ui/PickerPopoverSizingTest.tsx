@@ -81,9 +81,9 @@ jest.mock('@components/SelectionList/SelectionListWithSections', () => {
             />
         ),
         SearchStatus: () => null,
-        Viewport: ({sections, loading}: SelectionListViewportProps<ListItem>) => (
+        Viewport: ({sections, children}: SelectionListViewportProps<ListItem>) => (
             <>
-                {loading}
+                {children}
                 {sections.flatMap(({sectionIndex, data}) => data.map(({keyForList, text}) => <MockText key={`${sectionIndex}-${keyForList}`}>{text}</MockText>))}
             </>
         ),

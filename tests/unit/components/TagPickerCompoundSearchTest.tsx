@@ -404,7 +404,7 @@ describe('TagPicker', () => {
             />,
         );
         await waitForBatchedUpdatesWithAct();
-        expect(mockListCommit.mock.lastCall?.[0].loading).toBeDefined();
+        expect(mockListCommit.mock.lastCall?.[0].children).toBeDefined();
         mockListCommit.mockClear();
 
         // When the policy tags arrive in Onyx.
@@ -416,7 +416,7 @@ describe('TagPicker', () => {
         });
 
         // Then the first non-loading commit already contains a real policy tag.
-        const firstLoadedList = mockListCommit.mock.calls.find(([props]) => !props.loading)?.[0];
+        const firstLoadedList = mockListCommit.mock.calls.find(([props]) => !props.children)?.[0];
         expect(firstLoadedList?.sections.flatMap(({data}) => data.map(({keyForList}) => keyForList))).toContain('Finance');
     });
 });

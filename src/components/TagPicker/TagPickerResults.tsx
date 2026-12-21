@@ -79,12 +79,13 @@ function TagPickerResults({model, searchQuery, onSelectTag, unfilteredSections, 
                 rowComponent={SingleSelectListItem}
                 style={{sectionTitleStyles: styles.mt5}}
                 searchQuery={searchQuery}
-                loading={isLoading ? <OptionsListSkeletonView /> : undefined}
                 initiallyFocusedItemKey={selectedOptionKey}
                 onSelectRow={onSelectTag}
                 shouldAddBottomSafeAreaPadding={shouldAddBottomSafeAreaPadding}
                 titleNumberOfLines={CONST.TRANSACTION_TAG_AND_CATEGORY_PICKER_MAX_TITLE_LINES}
-            />
+            >
+                {isLoading ? <OptionsListSkeletonView /> : undefined}
+            </SelectionListWithSections.Viewport>
         </>
     );
 }
