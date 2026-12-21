@@ -42,9 +42,11 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `a créé cette facture au nom de ${sender}`,
         invoiceSubmitted: ({receiver}) => `a envoyé cette facture à ${receiver}`,
         paymentFailed: 'Nous n’avons pas pu payer cette facture. Veuillez réessayer.',
+        createBill: 'Créer une facture à payer',
+        vendorEmail: 'E-mail du fournisseur',
+        createFailed: 'Nous n’avons pas pu créer cette facture. Veuillez réessayer.',
     },
     common: {
-        dateSegments: {year: 'Année', month: 'Mois', day: 'Jour'},
         durationDays: ({count}: {count: number}) => ({
             one: `${count} jour`,
             other: `${count} jours`,
@@ -612,7 +614,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Dépense suivante',
         previousReport: 'Note de frais précédente',
         nextReport: 'Note de frais suivante',
-        showCalendar: (fieldName: string) => `Afficher le calendrier pour ${fieldName}`,
     },
     socials: {
         podcast: 'Suivez-nous sur Podcast',
@@ -1518,6 +1519,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Créer',
             lessThanHours: (formattedHours: string) => `<${formattedHours} heures`,
         },
+        copyChartImage: 'Copier comme image',
+        copyChartImageError: 'Impossible de copier l’image. Veuillez réessayer.',
+        chartImageCopied: 'Image copiée',
     },
     allSettingsScreen: {
         subscription: 'Abonnement',
@@ -7615,6 +7619,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             assignCardFailedError: 'L’assignation de la carte a échoué.',
             unassignCardFailedError: 'L’annulation de l’assignation de la carte a échoué.',
             cardAlreadyAssignedError: 'Cette carte est déjà assignée à un utilisateur dans un autre espace de travail.',
+            linkFeedFailedError: 'Nous n’avons pas pu lier ce flux de cartes à votre espace de travail. Veuillez réessayer.',
             importTransactions: {
                 title: 'Importer des transactions depuis un fichier',
                 description: 'Veuillez ajuster les paramètres de votre fichier qui seront appliqués lors de l’importation.',
@@ -8641,6 +8646,11 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 deactivateConfirmation: 'La désactivation de cette carte entraînera le refus de toutes les futures transactions et est irréversible.',
             },
             searchRules: 'Rechercher une règle de dépense',
+            deactivatedCard: {
+                title: 'Carte désactivée',
+                heading: 'Carte désactivée. En émettre une nouvelle ?',
+                description: 'La carte a été désactivée avec succès. Voulez-vous émettre une nouvelle carte pour ce membre ?',
+            },
         },
         accounting: {
             settings: 'paramètres',
@@ -14169,6 +14179,7 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         domainMembers: 'Membres du domaine',
         members: {
             title: 'Membres',
+            accountMergeRequestDenied: 'Fusion de compte refusée.',
             findMember: 'Trouver un membre',
             addMember: 'Ajouter un membre',
             allMembers: 'Tous les membres',

@@ -42,9 +42,11 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `utworzono tę fakturę w imieniu ${sender}`,
         invoiceSubmitted: ({receiver}) => `wysłano tę fakturę do ${receiver}`,
         paymentFailed: 'Nie udało się opłacić tego rachunku. Spróbuj ponownie.',
+        createBill: 'Utwórz rachunek',
+        vendorEmail: 'E-mail dostawcy',
+        createFailed: 'Nie udało się utworzyć tego rachunku. Spróbuj ponownie.',
     },
     common: {
-        dateSegments: {year: 'Rok', month: 'Miesiąc', day: 'Dzień'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 dzień`,
             other: `${count} dni`,
@@ -622,7 +624,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Następny wydatek',
         previousReport: 'Poprzedni raport',
         nextReport: 'Następny raport',
-        showCalendar: (fieldName: string) => `Pokaż kalendarz dla pola ${fieldName}`,
     },
     socials: {
         podcast: 'Śledź nas na Podcast',
@@ -1593,6 +1594,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Utwórz',
             lessThanHours: (formattedHours: string) => `<${formattedHours} godz.`,
         },
+        copyChartImage: 'Kopiuj jako obraz',
+        copyChartImageError: 'Nie udało się skopiować obrazu. Spróbuj ponownie.',
+        chartImageCopied: 'Skopiowano obraz',
     },
     allSettingsScreen: {
         subscription: 'Subskrypcja',
@@ -7631,6 +7635,7 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             assignCardFailedError: 'Przypisanie karty nie powiodło się.',
             unassignCardFailedError: 'Odłączenie karty nie powiodło się.',
             cardAlreadyAssignedError: 'Ta karta jest już przypisana do użytkownika w innej przestrzeni roboczej.',
+            linkFeedFailedError: 'Nie udało się połączyć tego źródła kart z Twoją przestrzenią roboczą. Spróbuj ponownie.',
             importTransactions: {
                 title: 'Importuj transakcje z pliku',
                 description: 'Dostosuj ustawienia dla swojego pliku, które zostaną zastosowane podczas importu.',
@@ -8644,6 +8649,11 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 deactivateConfirmation: 'Dezaktywacja tej karty spowoduje odrzucenie wszystkich przyszłych transakcji i nie będzie można jej cofnąć.',
             },
             searchRules: 'Znajdź regułę wydatków',
+            deactivatedCard: {
+                title: 'Karta dezaktywowana',
+                heading: 'Karta dezaktywowana. Wydać nową?',
+                description: 'Karta została pomyślnie dezaktywowana. Czy chcesz wydać temu członkowi nową kartę?',
+            },
         },
         accounting: {
             settings: 'ustawienia',
@@ -14164,6 +14174,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         domainMembers: 'Członkowie domeny',
         members: {
             title: 'Członkowie',
+            accountMergeRequestDenied: 'Scalenie konta odrzucone.',
             findMember: 'Znajdź członka',
             addMember: 'Dodaj członka',
             allMembers: 'Wszyscy członkowie',

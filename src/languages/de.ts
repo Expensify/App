@@ -42,9 +42,11 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `hat diese Rechnung im Namen von ${sender} erstellt`,
         invoiceSubmitted: ({receiver}) => `hat diese Rechnung an ${receiver} gesendet`,
         paymentFailed: 'Diese Rechnung konnte nicht bezahlt werden. Bitte versuche es erneut.',
+        createBill: 'Eingangsrechnung erstellen',
+        vendorEmail: 'E-Mail des Lieferanten',
+        createFailed: 'Diese Rechnung konnte nicht erstellt werden. Bitte versuche es erneut.',
     },
     common: {
-        dateSegments: {year: 'Jahr', month: 'Monat', day: 'Tag'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 Tag`,
             other: `${count} Tage`,
@@ -614,7 +616,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Nächste Ausgabe',
         previousReport: 'Vorheriger Bericht',
         nextReport: 'Nächster Bericht',
-        showCalendar: (fieldName: string) => `Kalender für ${fieldName} anzeigen`,
     },
     socials: {
         podcast: 'Folgen Sie uns auf Podcast',
@@ -1516,6 +1517,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Erstellen',
             lessThanHours: (formattedHours: string) => `<${formattedHours} Stunden`,
         },
+        copyChartImage: 'Als Bild kopieren',
+        copyChartImageError: 'Bild konnte nicht kopiert werden. Bitte versuchen Sie es erneut.',
+        chartImageCopied: 'Bild kopiert',
     },
     allSettingsScreen: {
         subscription: 'Abonnement',
@@ -7613,6 +7617,7 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             assignCardFailedError: 'Kartenzuweisung fehlgeschlagen.',
             unassignCardFailedError: 'Kartenaufhebung fehlgeschlagen.',
             cardAlreadyAssignedError: 'Diese Karte ist bereits einem Nutzenden in einem anderen Workspace zugeordnet.',
+            linkFeedFailedError: 'Wir konnten diesen Kartenfeed nicht mit deinem Workspace verknüpfen. Bitte versuche es erneut.',
             importTransactions: {
                 title: 'Transaktionen aus Datei importieren',
                 description: 'Bitte passe die Einstellungen für deine Datei an, die beim Import angewendet werden.',
@@ -8627,6 +8632,11 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 deactivateConfirmation: 'Wenn du diese Karte deaktivierst, werden alle zukünftigen Transaktionen abgelehnt und dies kann nicht rückgängig gemacht werden.',
             },
             searchRules: 'Ausgaberegel finden',
+            deactivatedCard: {
+                title: 'Karte deaktiviert',
+                heading: 'Karte deaktiviert. Neue Karte ausstellen?',
+                description: 'Die Karte wurde erfolgreich deaktiviert. Möchten Sie diesem Mitglied eine neue Karte ausstellen?',
+            },
         },
         accounting: {
             settings: 'Einstellungen',
@@ -14141,6 +14151,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         domainMembers: 'Domänenmitglieder',
         members: {
             title: 'Mitglieder',
+            accountMergeRequestDenied: 'Kontenzusammenführung abgelehnt.',
             findMember: 'Mitglied finden',
             addMember: 'Mitglied hinzufügen',
             allMembers: 'Alle Mitglieder',

@@ -42,9 +42,11 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `heeft deze factuur aangemaakt namens ${sender}`,
         invoiceSubmitted: ({receiver}) => `heeft deze factuur verzonden naar ${receiver}`,
         paymentFailed: 'We konden deze factuur niet betalen. Probeer het opnieuw.',
+        createBill: 'Te betalen factuur maken',
+        vendorEmail: 'E-mailadres leverancier',
+        createFailed: 'We konden deze factuur niet maken. Probeer het opnieuw.',
     },
     common: {
-        dateSegments: {year: 'Jaar', month: 'Maand', day: 'Dag'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 dag`,
             other: `${count} dagen`,
@@ -611,7 +613,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Volgende uitgave',
         previousReport: 'Vorig rapport',
         nextReport: 'Volgend rapport',
-        showCalendar: (fieldName: string) => `Toon kalender voor ${fieldName}`,
     },
     socials: {
         podcast: 'Volg ons op Podcast',
@@ -1512,6 +1513,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Aanmaken',
             lessThanHours: (formattedHours: string) => `<${formattedHours} uur`,
         },
+        copyChartImage: 'Kopiëren als afbeelding',
+        copyChartImageError: 'De afbeelding kon niet worden gekopieerd. Probeer het opnieuw.',
+        chartImageCopied: 'Afbeelding gekopieerd',
     },
     allSettingsScreen: {
         subscription: 'Abonnement',
@@ -7545,6 +7549,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             assignCardFailedError: 'Toewijzing van kaart mislukt.',
             unassignCardFailedError: 'Toewijzing van kaart ongedaan maken is mislukt.',
             cardAlreadyAssignedError: 'Deze kaart is al toegewezen aan een gebruiker in een andere werkruimte.',
+            linkFeedFailedError: 'We konden deze kaartfeed niet koppelen aan je werkruimte. Probeer het opnieuw.',
             importTransactions: {
                 title: 'Transacties uit bestand importeren',
                 description: 'Pas de instellingen voor je bestand aan die tijdens het importeren worden toegepast.',
@@ -8550,6 +8555,11 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 deactivateConfirmation: 'Als je deze kaart deactiveert, worden alle toekomstige transacties geweigerd en dit kan niet ongedaan worden gemaakt.',
             },
             searchRules: 'Uitgavenregel zoeken',
+            deactivatedCard: {
+                title: 'Kaart gedeactiveerd',
+                heading: 'Kaart gedeactiveerd. Wil je een nieuwe uitgeven?',
+                description: 'De kaart is succesvol gedeactiveerd. Wil je een nieuwe kaart aan dit lid uitgeven?',
+            },
         },
         accounting: {
             settings: 'instellingen',
@@ -14039,6 +14049,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         domainMembers: 'Domeinleden',
         members: {
             title: 'Leden',
+            accountMergeRequestDenied: 'Samenvoegen van accounts geweigerd.',
             findMember: 'Lid zoeken',
             addMember: 'Lid toevoegen',
             allMembers: 'Alle leden',
