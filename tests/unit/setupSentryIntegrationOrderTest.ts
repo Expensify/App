@@ -18,6 +18,7 @@ jest.mock('@libs/telemetry/integrations', () => ({
     classCallCheckNoiseFilterIntegration: {name: 'ClassCallCheckNoiseFilter'},
     googleTranslateRecursionNoiseFilterIntegration: {name: 'GoogleTranslateRecursionNoiseFilter'},
     canvasKitNoiseFilterIntegration: {name: 'CanvasKitNoiseFilter'},
+    urlCredentialFilterIntegration: {name: 'URLCredentialFilter'},
 }));
 
 jest.mock('@sentry/react-native', () => ({
@@ -37,13 +38,13 @@ describe('setupSentry integration order', () => {
         jest.clearAllMocks();
     });
 
-    it('registers the CanvasKit rejection filter', () => {
-        // Given the web CanvasKit filter export
+    it.each(['CanvasKitNoiseFilter', 'URLCredentialFilter'])('registers %s', (filterName) => {
+        // Given a filter exported from the integrations module
         // When Sentry initializes
         const names = initIntegrationNames();
 
         // Then the filter participates in event processing
-        expect(names).toContain('CanvasKitNoiseFilter');
+        expect(names).toContain(filterName);
     });
 
     it.each(['ClassCallCheckNoiseFilter', 'GoogleTranslateRecursionNoiseFilter'])('registers thirdPartyErrorFilter before %s, whose predicate reads its tag', (filterName) => {

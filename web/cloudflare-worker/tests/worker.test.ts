@@ -171,8 +171,9 @@ describe('staging worker', () => {
         // When the chunk is requested
         const response = await server.fetch('/main-ffffffffffffffff.bundle.js');
 
-        // Then it gets a 404, so the client's ChunkLoadError recovery runs instead of parsing HTML as JavaScript
+        // Then it gets an uncached 404, so the client's ChunkLoadError recovery runs instead of parsing HTML as JavaScript
         assert.equal(response.status, 404);
+        assert.equal(response.headers.get('Cache-Control'), 'no-store');
         assert.doesNotMatch(response.headers.get('Content-Type') ?? '', /text\/html/);
         assertSecurityHeaders(response);
     });

@@ -1,5 +1,4 @@
 import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
-import withViewportOffsetTop from '@components/withViewportOffsetTop';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import useKeyboardState from '@hooks/useKeyboardState';
@@ -9,6 +8,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import getModalKeyboardPadding from '@libs/getModalKeyboardPadding';
@@ -42,7 +42,6 @@ type ButtonComponentProps = {
 };
 
 type FilterPopupButtonProps = {
-    viewportOffsetTop: number;
     wrapperStyle?: StyleProp<ViewStyle>;
     popoverWidth?: number;
     popoverAnchorAlignment?: AnchorAlignment;
@@ -54,6 +53,9 @@ type FilterPopupButtonProps = {
 
     /** Called once the popover has finished opening */
     onModalShow?: () => void;
+
+    /** Restores focus to the button after the popover closes. */
+    shouldReturnFocus?: boolean;
 };
 
 const ANCHOR_ORIGIN = {
@@ -62,7 +64,6 @@ const ANCHOR_ORIGIN = {
 };
 
 function FilterPopupButton({
-    viewportOffsetTop,
     popoverWidth,
     wrapperStyle,
     popoverAnchorAlignment: popoverAnchorAlignmentProp,
@@ -70,6 +71,7 @@ function FilterPopupButton({
     renderButton,
     onLandscapePress,
     onModalShow,
+    shouldReturnFocus,
 }: FilterPopupButtonProps) {
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to distinguish RHP and narrow layout
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
@@ -88,6 +90,7 @@ function FilterPopupButton({
     const shouldPadForKeyboard = isSmallScreenWidth && !isTablet();
     const {height: keyboardOffset} = useReanimatedKeyboardAnimation();
     const {windowHeight} = useWindowDimensions();
+    const viewportOffsetTop = useViewportOffsetTop();
     const modalWindowHeight = Dimensions.get('window').height;
     const keyboardRoomStyle = useAnimatedStyle(() => ({
         paddingBottom: getModalKeyboardPadding({
@@ -171,6 +174,7 @@ function FilterPopupButton({
                     anchorAlignment={popoverAnchorAlignment}
                     restoreFocusType={CONST.MODAL.RESTORE_FOCUS_TYPE.DELETE}
                     shouldEnableNewFocusManagement
+                    shouldReturnFocus={shouldReturnFocus}
                     shouldMeasureAnchorPositionFromTop={false}
                     outerStyle={{...StyleUtils.getOuterModalStyle(windowHeight, viewportOffsetTop), ...containerStyles}}
                     // This must be false because we dont want the modal to close if we open the RHP for selections
@@ -194,4 +198,4 @@ function FilterPopupButton({
 }
 
 export type {PopoverComponentProps, ButtonComponentProps, FilterPopupButtonProps};
-export default withViewportOffsetTop(FilterPopupButton);
+export default FilterPopupButton;
