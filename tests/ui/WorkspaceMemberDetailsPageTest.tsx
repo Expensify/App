@@ -364,6 +364,30 @@ describe('WorkspaceMemberDetailsPage', () => {
         return unmount;
     };
 
+    it.each([true, false])('shows a tag visibility row per tag list only with the tag visibility beta: %s', async (betaEnabled) => {
+        // Given a Control workspace with tags, which has one independent tag list
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, betaEnabled ? [CONST.BETAS.TAG_VISIBILITY] : []);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {areTagsEnabled: true});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy.id}`, {
+                Department: {name: 'Department', orderWeight: 0, required: false, tags: {Sales: {name: 'Sales', enabled: true}}},
+            });
+        });
+
+        // When the admin opens a member's details
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the Department visibility row only shows when the beta is on
+        if (betaEnabled) {
+            expect(await screen.findByTestId('member-tag-visibility-menu-item-0')).toBeOnTheScreen();
+        } else {
+            expect(screen.queryByTestId('member-tag-visibility-menu-item-0')).not.toBeOnTheScreen();
+        }
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('shows the work arrangement item for home and office workspaces when the beta is enabled', async () => {
         // Given a home and office workspace and the work arrangement beta is enabled
         const unmount = await setupWorkArrangement({method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE});
