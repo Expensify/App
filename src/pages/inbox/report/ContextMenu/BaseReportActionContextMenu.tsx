@@ -289,7 +289,7 @@ function BaseReportActionContextMenu({
         !isArchivedNonExpenseReport(transactionThreadReportID ? childReport : parentReport, transactionThreadReportID ? isChildReportArchived : isParentReportArchived);
 
     const isArchivedRoom = isArchivedNonExpenseReport(originalReport, isOriginalReportArchived);
-    const isChronosReport = chatIncludesChronosWithID(originalReportID);
+    const isChronosReport = chatIncludesChronosWithID(originalReport);
     const isPinnedChat = !!report?.isPinned;
     const derivedIsEmptyReport = useDerivedIsEmptyReport(reportID);
     const isUnreadChat = isUnread(report, lhnOneTransactionThreadReport, isOriginalReportArchived, derivedIsEmptyReport);
