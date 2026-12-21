@@ -191,7 +191,9 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
         }
 
         const percentage = values[INPUT_IDS.WORKING_PERCENTAGE]?.replaceAll('%', '').trim();
-        if (percentage && !/^\d+(\.\d+)?$/.test(replaceCommasWithPeriod(percentage))) {
+        if (!percentage) {
+            addErrorMessage(errors, INPUT_IDS.WORKING_PERCENTAGE, translate('chronos.workingPercentageRequired'));
+        } else if (!/^\d+(\.\d+)?$/.test(replaceCommasWithPeriod(percentage))) {
             addErrorMessage(errors, INPUT_IDS.WORKING_PERCENTAGE, translate('chronos.enterANumber'));
         }
 
