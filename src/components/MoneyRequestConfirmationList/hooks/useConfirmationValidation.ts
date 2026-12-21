@@ -37,7 +37,7 @@ type UseConfirmationValidationResult = {
     /** Returns the first check that blocks confirmation, `{errorKey: null}` when none does, or null when validation can't run yet */
     validate: (paymentType?: PaymentMethodType) => ValidationResult | null;
 
-    /** The errors the amount, merchant, date, tax amount and attendees fields would show now. `validate` blocks on the same map. */
+    /** The errors the per diem destination, amount, merchant, date, tax amount and attendees fields would show now. `validate` blocks on the same map. */
     fieldErrors: ConfirmationFieldErrors;
 
     /** The first other receipt of a multi-scan with a field error. It is only looked for once the receipt on screen has none, since that one is fixed first. */
@@ -145,7 +145,7 @@ type UseConfirmationValidationParams = {
  * Runs the set of pure validation checks for the Money Request confirmation
  * flow and returns a translation key describing the first failure, a field
  * error signal when a field that shows its own error blocks, or a success
- * signal. The amount, merchant, date, tax amount and attendees checks come from
+ * signal. The per diem destination, amount, merchant, date, tax amount and attendees checks come from
  * `getConfirmationFieldErrors`, whose map is returned too so those fields render
  * exactly the errors that block confirmation.
  *
@@ -204,6 +204,7 @@ function useConfirmationValidation({
         isMerchantRequired,
         isDistanceRequest,
         isTimeRequest,
+        isPerDiemRequest,
         currentUserAccountID: currentUserPersonalDetails.accountID,
         policy,
         policyCategories,
@@ -260,11 +261,6 @@ function useConfirmationValidation({
 
         if (shouldShowTax && !!transaction?.taxCode && !hasTaxRateWithMatchingValue(policy, transaction)) {
             return {errorKey: 'violations.taxOutOfPolicy'};
-        }
-
-        // The per diem form now opens before a destination is picked, so a missing one is flagged inline on its row.
-        if (isPerDiemRequest && !transaction?.comment?.customUnit?.customUnitRateID) {
-            return {errorKey: 'common.error.fieldRequired'};
         }
 
         if (isPerDiemRequest && (transaction?.comment?.customUnit?.subRates ?? []).length === 0) {

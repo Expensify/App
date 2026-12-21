@@ -97,6 +97,10 @@ import {getAllPersonalDetails, getAllReportActionsFromIOU, getAllReportNameValue
 import {buildNewTransactionFlagForReportTable, wasReportShowingRowsWhenActionBegan} from './PendingNewTransactions';
 import {getSearchOnyxUpdate} from './SearchUpdate';
 
+// These edits cannot affect any report formula token. Every caller passes `comment` as the description text. All other
+// keys must still recalculate, including distance inputs and merchant changes that can make a partial transaction complete.
+const NON_FORMULA_TRANSACTION_FIELDS = new Set<string>(['category', 'tag', 'comment', 'billable', 'attendees', 'taxAmount', 'taxCode', 'taxValue'] satisfies Array<keyof TransactionChanges>);
+
 type OneOnOneIOUReport = OnyxTypes.Report | undefined | null;
 
 type BuildOnyxDataForMoneyRequestKeys =
@@ -1482,7 +1486,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.iouReportID}`] ?? null;
 
         if (!iouReport && isPolicyExpenseChat) {
-            iouReport = getNewestOutstandingReportForUser(chatReport.policyID, payeeAccountID, rules, personalDetails, getAllReportNameValuePairs(), allReports);
+            iouReport = getNewestOutstandingReportForUser(chatReport.policyID, payeeAccountID, payeeEmail, rules, personalDetails, getAllReportNameValuePairs(), allReports);
         }
     }
 
@@ -1999,8 +2003,10 @@ function getUpdatedMoneyRequestReportData(
             }
             updatedMoneyRequestReport.unheldReimbursableTotal = nextUnheldReimbursableTotal;
         }
-        // Skip when total is indeterminate — formula would bake the stale total into the title.
-        if (transactionChanges && !isTotalIndeterminate) {
+
+        // Preserve the server's formatting when no formula input changed, and avoid baking an indeterminate total into the title.
+        const hasFormulaInputChanges = transactionChanges && Object.keys(transactionChanges).some((key) => !NON_FORMULA_TRANSACTION_FIELDS.has(key));
+        if (hasFormulaInputChanges && !isTotalIndeterminate) {
             const optimisticTransactions = {...additionalTransactionsForFormula};
             if (updatedTransaction?.transactionID) {
                 optimisticTransactions[updatedTransaction.transactionID] = updatedTransaction;
