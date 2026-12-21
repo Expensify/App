@@ -42,6 +42,14 @@
 - PR Introducing Patch: https://github.com/Expensify/App/pull/107026
 - Note: This is the upstream commit applied to 7.22.1. Drop this patch when core is upgraded to 7.25.1 or later.
 
+### [@react-navigation+core+7.22.1+005+lazy-path-matchers.patch](@react-navigation+core+7.22.1+005+lazy-path-matchers.patch)
+
+- Reason: The first `getStateFromPath` call of a session builds the regex of every screen in the linking config (`getConfigResources` calls `createConfigItem` for every route), even though matching only tries the routes whose static segments fit the URL (see the 004 patch above). Hermes compiles a regex when it's created, so on a cold start this happens while `NavigationRoot` computes its initial state and took ~780 ms of the Home render on a low-end Android phone (Hermes sampling profile). This patch builds a route's `regex` and `params` in `ensureMatcher` the first time the route passes the static segment check, and caches parsed path parts per path and escaped static segments per segment. The regexes and the route order are unchanged, so the parsed states are the same (checked on ~5,000 paths generated from our linking config).
+- Upstream PR/issue: N/A. Core 7.25.2 still builds every regex up front.
+- E/App issue: N/A
+- PR Introducing Patch: N/A
+- Note: Must be applied after the 004 patch, which adds `parts` to each route config. If core is upgraded, port this patch or propose it upstream.
+
 ### [@react-navigation+native+7.4.1+001+initial.patch](@react-navigation+native+7.4.1+001+initial.patch)
 
 - Reason: Allows us to use some more advanced navigation actions without messing up the browser history
