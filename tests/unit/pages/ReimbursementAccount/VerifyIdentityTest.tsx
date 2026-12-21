@@ -67,8 +67,8 @@ const completeOnfido = async (goToNextStep: () => void) => {
     if (!reportOnfidoSuccess) {
         throw new Error('VerifyIdentity must pass its success handler to Onfido');
     }
-    await act(async () => {
-        await reportOnfidoSuccess(ONFIDO_DATA);
+    act(() => {
+        reportOnfidoSuccess(ONFIDO_DATA);
     });
     await waitForBatchedUpdatesWithAct();
 };
@@ -122,8 +122,8 @@ describe('VerifyIdentity Onfido success', () => {
             await Onyx.merge(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {achData: {bankAccountID: BANK_ACCOUNT_ID + 1, policyID: `${POLICY_ID}-other`}});
             await Onyx.set(ONYXKEYS.ONFIDO_APPLICANT_ID, `${REQUESTOR_ONFIDO_ID}-other`);
         });
-        await act(async () => {
-            await loadedStepOnfidoSuccess(ONFIDO_DATA);
+        act(() => {
+            loadedStepOnfidoSuccess(ONFIDO_DATA);
         });
         await waitForBatchedUpdatesWithAct();
 

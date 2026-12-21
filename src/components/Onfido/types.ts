@@ -36,7 +36,7 @@ type OnfidoProps = {
     onUserExit: (isUserInitiated?: boolean) => void;
 
     /** Called when the user is totally done with Onfido */
-    onSuccess: (data: OnfidoData) => void | Promise<void>;
+    onSuccess: (data: OnfidoData) => void;
 
     /** Called when Onfido throws an error */
     onError: (error?: string) => void;
