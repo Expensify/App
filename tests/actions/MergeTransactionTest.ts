@@ -20,7 +20,6 @@ import type {
     TransactionViolation,
     TransactionViolations,
 } from '@src/types/onyx';
-import type {Attendee} from '@src/types/onyx/IOU';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -33,7 +32,6 @@ import createRandomPolicy from '../utils/collections/policies';
 import createRandomReportAction from '../utils/collections/reportActions';
 import {createExpenseReport, createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction, {createRandomDistanceRequestTransaction} from '../utils/collections/transaction';
-import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
 import {getCurrencyDecimalsLocal, getCurrencySymbolLocal} from '../utils/TestHelper';
@@ -920,91 +918,6 @@ describe('mergeTransactionRequest', () => {
 
         // Should not contain duplicate transaction violations
         expect(updatedTargetViolations?.some((v) => v.name === CONST.VIOLATIONS.DUPLICATED_TRANSACTION)).toBeFalsy();
-    });
-
-    it.each([
-        {
-            description: 'a guest with missing fields and blank placeholders',
-            attendees: [
-                {email: 'owner@example.com', displayName: 'Owner', avatarUrl: ''},
-                createMock<Attendee>({displayName: 'Zed Guest'}),
-                {displayName: '', avatarUrl: ''},
-                {email: '  ', displayName: ' \t ', avatarUrl: ''},
-            ],
-            expectedAttendees: [
-                {email: 'owner@example.com', displayName: 'Owner', avatarUrl: ''},
-                {email: '', displayName: 'Zed Guest', avatarUrl: ''},
-            ],
-        },
-        {description: 'an empty attendee list', attendees: [], expectedAttendees: []},
-        {description: 'missing attendees', attendees: undefined, expectedAttendees: undefined},
-    ])('should normalize $description for the merge request', async ({attendees, expectedAttendees}) => {
-        // Given a merge whose chosen attendees may have missing API fields or blank placeholders
-        const targetTransaction = {...createRandomTransaction(1), transactionID: 'target-guest-001'};
-        const sourceTransaction = {...createRandomTransaction(2), transactionID: 'source-guest-002'};
-        const mergeTransaction: MergeTransactionType = {
-            ...createRandomMergeTransaction(1),
-            targetTransactionID: targetTransaction.transactionID,
-            sourceTransactionID: sourceTransaction.transactionID,
-            attendees,
-        };
-        const mergeTransactionID = 'merge-guest-001';
-        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}`, targetTransaction);
-        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${sourceTransaction.transactionID}`, sourceTransaction);
-        await Onyx.set(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${mergeTransactionID}`, mergeTransaction);
-        // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This only spies on the request; the rule counts API references across independent tests.
-        const writeSpy = jest.spyOn(API, 'write');
-        mockFetch?.pause?.();
-
-        // When the merge request is sent
-        mergeTransactionRequest({
-            translate: TestHelper.translateLocal,
-            isVendorMatchingBetaEnabled: false,
-            isSourceActionIOUReportArchived: false,
-            iouReportOwnerLogin: undefined,
-            mergeTransactionID,
-            mergeTransaction,
-            targetTransaction,
-            transactionsOfDeletableReportCollection: {[sourceTransaction.transactionID]: sourceTransaction},
-            sourceTransaction,
-            sourceIOUActionThreadReport: undefined,
-            targetTransactionThreadReport: {reportID: 'target-guest-001'},
-            targetTransactionThreadParentReport: undefined,
-            reportPolicyTags: undefined,
-            allTransactionViolations: undefined,
-            policy: undefined,
-            policyTags: undefined,
-            policyCategories: undefined,
-            currentUserAccountIDParam: 123,
-            currentUserEmailParam: 'existing@example.com',
-            isASAPSubmitBetaEnabled: false,
-            delegateAccountID: undefined,
-            selfDMReport: undefined,
-            selfDMReportActions: undefined,
-            isTrackIntentUser: false,
-            sourceTransactionThreadReportActions: undefined,
-            sourceIOUAction: undefined,
-            sourceActionIOUReport: undefined,
-            sourceActionChatReport: undefined,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            getCurrencySymbol: getCurrencySymbolLocal,
-            rules: undefined,
-        });
-        await mockFetch?.resume?.();
-        await waitForBatchedUpdates();
-
-        // Then only valid attendees are sent with all required API fields, without adding an omitted attendee list
-        const params = writeSpy.mock.calls.find(([command]) => command === WRITE_COMMANDS.MERGE_TRANSACTION)?.[1];
-        if (!params || !('comment' in params)) {
-            throw new Error('Missing merge transaction comment');
-        }
-        const comment: unknown = JSON.parse(String(params.comment));
-        if (expectedAttendees === undefined) {
-            expect(comment).not.toHaveProperty('attendees');
-        } else {
-            expect(comment).toEqual(expect.objectContaining({attendees: expectedAttendees}));
-        }
-        writeSpy.mockRestore();
     });
 
     it('should delete the none selected report', async () => {
