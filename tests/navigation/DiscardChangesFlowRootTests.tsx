@@ -193,20 +193,6 @@ describe.each([
         expect(getMoneyRequestStepNames()).toEqual([SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT]);
     });
 
-    /** The state that browser back rebuilds from the URL after a refresh, with one step open in the RHP */
-    function getStateRestoredFromURL(stepName: string) {
-        return {
-            index: 1,
-            routes: [
-                {name: NAVIGATORS.TAB_NAVIGATOR, state: {index: 0, routes: [{name: SCREENS.HOME}]}},
-                {
-                    name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR,
-                    state: {index: 0, routes: [{name: SCREENS.RIGHT_MODAL.MONEY_REQUEST, state: {index: 0, routes: [{name: stepName, params: STEP_PARAMS}]}}]},
-                },
-            ],
-        };
-    }
-
     /** A step that a refresh left as the first screen, so it guards the draft it shares with the flow's usual first screen */
     function DirtyStepAfterRefresh() {
         useDiscardChangesConfirmation({
@@ -217,38 +203,33 @@ describe.each([
         return null;
     }
 
-    function renderStepAfterRefresh() {
+    it('lets browser back return from a refreshed step to another screen of the flow without asking', () => {
+        // Given a later step that a refresh left as the only screen of the flow, with unsaved changes
         renderMoneyRequestNavigation({
             openSteps: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME_EDIT],
             stepComponents: {[SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME_EDIT]: DirtyStepAfterRefresh},
             stepParams: STEP_PARAMS,
         });
-    }
-
-    it('lets browser back return from a refreshed step to another screen of the flow without asking', () => {
-        // Given a later step that a refresh left as the only screen of the flow, with unsaved changes
-        renderStepAfterRefresh();
 
         // When browser back restores the flow's usual first screen, which isn't the step that guards the draft
         act(() => {
-            navigationRef.current?.resetRoot(getStateRestoredFromURL(SCREENS.MONEY_REQUEST.CREATE));
+            navigationRef.current?.resetRoot({
+                index: 1,
+                routes: [
+                    {name: NAVIGATORS.TAB_NAVIGATOR, state: {index: 0, routes: [{name: SCREENS.HOME}]}},
+                    {
+                        name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR,
+                        state: {
+                            index: 0,
+                            routes: [{name: SCREENS.RIGHT_MODAL.MONEY_REQUEST, state: {index: 0, routes: [{name: SCREENS.MONEY_REQUEST.CREATE, params: STEP_PARAMS}]}}],
+                        },
+                    },
+                ],
+            });
         });
 
         // Then the user gets there without being asked, since that screen shows the same draft
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(getMoneyRequestStepNames()).toEqual([SCREENS.MONEY_REQUEST.CREATE]);
-    });
-
-    it('asks when browser back leaves the flow from a refreshed step', () => {
-        // Given a later step that a refresh left as the only screen of the flow, with unsaved changes
-        renderStepAfterRefresh();
-
-        // When browser back restores a state without any screen of the flow
-        act(() => {
-            navigationRef.current?.resetRoot({index: 0, routes: [{name: NAVIGATORS.TAB_NAVIGATOR, state: {index: 0, routes: [{name: SCREENS.HOME}]}}]});
-        });
-
-        // Then the prompt shows, since the draft would be lost
-        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
     });
 });

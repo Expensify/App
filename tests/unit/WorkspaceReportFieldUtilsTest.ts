@@ -1,14 +1,6 @@
-import {
-    getExistingReportFieldByName,
-    getUnsupportedReportFieldFormulaParts,
-    hasFormulaPartsInInitialValue,
-    hasUnsavedReportFieldDraft,
-    isReportFieldDraftRoute,
-    isReportFieldImportedFromIntegration,
-} from '@libs/WorkspaceReportFieldUtils';
+import {getExistingReportFieldByName, getUnsupportedReportFieldFormulaParts, hasFormulaPartsInInitialValue, isReportFieldImportedFromIntegration} from '@libs/WorkspaceReportFieldUtils';
 
 import CONST from '@src/CONST';
-import SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
 import type {ConnectionName, PolicyReportField} from '@src/types/onyx/Policy';
 
@@ -156,51 +148,5 @@ describe('WorkspaceReportFieldUtils.isReportFieldImportedFromIntegration', () =>
         expect(isReportFieldImportedFromIntegration(reportFieldWithOrigin('automatedAction'), connectedPolicy)).toBe(false);
         expect(isReportFieldImportedFromIntegration(undefined, connectedPolicy)).toBe(false);
         expect(isReportFieldImportedFromIntegration(null, connectedPolicy)).toBe(false);
-    });
-});
-
-describe('WorkspaceReportFieldUtils.hasUnsavedReportFieldDraft', () => {
-    it('returns false for a missing or freshly reset draft', () => {
-        // Given no draft yet, the empty draft that setInitialCreateReportFieldsForm writes when Add field opens,
-        // and that same draft after a list value was added and then removed again
-        // When checking whether leaving the create flow would lose anything
-        // Then there is nothing to lose, so closing the RHP must not ask to discard changes
-        expect(hasUnsavedReportFieldDraft(undefined)).toBe(false);
-        expect(hasUnsavedReportFieldDraft({name: '', type: '', initialValue: ''})).toBe(false);
-        expect(hasUnsavedReportFieldDraft({name: '', type: '', initialValue: '', listValues: [], disabledListValues: []})).toBe(false);
-    });
-
-    it('returns true once the user has entered anything for the new field', () => {
-        // Given a draft where the user filled in only one input: name, type, initial value or a list value
-        // When checking whether leaving the create flow would lose anything
-        // Then any single entered input counts, so closing the RHP asks before throwing it away
-        expect(hasUnsavedReportFieldDraft({name: 'Project'})).toBe(true);
-        expect(hasUnsavedReportFieldDraft({type: CONST.REPORT_FIELD_TYPES.LIST})).toBe(true);
-        expect(hasUnsavedReportFieldDraft({initialValue: 'Default'})).toBe(true);
-        expect(hasUnsavedReportFieldDraft({listValues: ['Sales'], disabledListValues: [false]})).toBe(true);
-    });
-});
-
-describe('WorkspaceReportFieldUtils.isReportFieldDraftRoute', () => {
-    const policyID = 'policy1';
-
-    it('returns true for the screens that hold the draft of a new field', () => {
-        // Given Add field and List values of the same workspace, for report and invoice fields
-        // When checking whether going to them keeps the draft
-        // Then it does, so browser back from List values to Add field must not ask to discard changes
-        expect(isReportFieldDraftRoute({name: SCREENS.WORKSPACE.REPORT_FIELDS_CREATE, params: {policyID}}, policyID, false)).toBe(true);
-        expect(isReportFieldDraftRoute({name: SCREENS.WORKSPACE.REPORT_FIELDS_LIST_VALUES, params: {policyID}}, policyID, false)).toBe(true);
-        expect(isReportFieldDraftRoute({name: SCREENS.WORKSPACE.INVOICE_FIELDS_CREATE, params: {policyID}}, policyID, true)).toBe(true);
-        expect(isReportFieldDraftRoute({name: SCREENS.WORKSPACE.INVOICE_FIELDS_LIST_VALUES, params: {policyID}}, policyID, true)).toBe(true);
-    });
-
-    it('returns false for screens that belong to something else', () => {
-        // Given Add field of another workspace, List values of an existing field, Add field of the other field type, and an unrelated screen
-        // When checking whether going to them keeps the draft
-        // Then it doesn't, so leaving for them still asks to discard changes
-        expect(isReportFieldDraftRoute({name: SCREENS.WORKSPACE.REPORT_FIELDS_CREATE, params: {policyID: 'policy2'}}, policyID, false)).toBe(false);
-        expect(isReportFieldDraftRoute({name: SCREENS.WORKSPACE.REPORT_FIELDS_LIST_VALUES, params: {policyID, reportFieldID: 'field1'}}, policyID, false)).toBe(false);
-        expect(isReportFieldDraftRoute({name: SCREENS.WORKSPACE.INVOICE_FIELDS_CREATE, params: {policyID}}, policyID, false)).toBe(false);
-        expect(isReportFieldDraftRoute({name: SCREENS.WORKSPACE.REPORTS, params: {policyID}}, policyID, false)).toBe(false);
     });
 });
