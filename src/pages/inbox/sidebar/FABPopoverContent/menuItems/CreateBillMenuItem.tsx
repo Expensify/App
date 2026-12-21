@@ -1,3 +1,5 @@
+import MenuItem from '@components/MenuItem';
+
 /** This item stays hidden until the current user's domain has a technical contact who can receive the bill. */
 import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -7,6 +9,7 @@ import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import Navigation from '@libs/Navigation/Navigation';
 
 import FABFocusableMenuItem from '@pages/inbox/sidebar/FABPopoverContent/FABFocusableMenuItem';
+import FABMenuItemIcon from '@pages/inbox/sidebar/FABPopoverContent/FABMenuItemIcon';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -31,11 +34,16 @@ function CreateBillMenuItem() {
             sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.CREATE_BILL}
             itemId={CONST.FAB_MENU_ITEM_IDS.CREATE_BILL}
             isVisible={!!billReceiverEmail}
-            icon={icons.InvoiceGeneric}
-            title={translate('billPay.createBill')}
             onPress={openCreateBill}
             shouldPassMenuHidden
-        />
+        >
+            <MenuItem.Leading>
+                <FABMenuItemIcon src={icons.InvoiceGeneric} />
+            </MenuItem.Leading>
+            <MenuItem.Content>
+                <MenuItem.Title>{translate('billPay.createBill')}</MenuItem.Title>
+            </MenuItem.Content>
+        </FABFocusableMenuItem>
     );
 }
 

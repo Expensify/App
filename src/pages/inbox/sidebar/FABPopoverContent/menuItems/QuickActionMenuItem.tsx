@@ -1,4 +1,5 @@
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+import MenuItem from '@components/MenuItem';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -8,7 +9,6 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import {useReportNames} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
-import useThemeStyles from '@hooks/useThemeStyles';
 
 import {startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
 import {navigateToQuickAction} from '@libs/actions/QuickActionNavigation';
@@ -23,6 +23,7 @@ import {canCreateRequest, getDisplayNameForParticipant, getIcons, getWorkspaceCh
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
 import FABFocusableMenuItem from '@pages/inbox/sidebar/FABPopoverContent/FABFocusableMenuItem';
+import FABMenuItemIcon from '@pages/inbox/sidebar/FABPopoverContent/FABMenuItemIcon';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -38,6 +39,8 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import QuickActionAvatar from './QuickActionAvatar';
+
 const ITEM_ID = CONST.FAB_MENU_ITEM_IDS.QUICK_ACTION;
 
 type QuickActionMenuItemProps = {
@@ -45,7 +48,6 @@ type QuickActionMenuItemProps = {
 };
 
 function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
-    const styles = useThemeStyles();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {translate, formatPhoneNumber} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['CalendarSolid', 'ReceiptScan', 'Car', 'Task', 'Clock', 'MoneyCircle', 'Coins', 'Receipt', 'Cash', 'Transfer']);
@@ -157,22 +159,9 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
                 sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.QUICK_ACTION}
                 itemId={ITEM_ID}
                 isVisible={isVisible}
-                pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.QUICK_ACTION}
+                testID={CONST.SENTRY_LABEL.FAB_MENU.QUICK_ACTION}
                 label={translate('quickAction.header')}
-                labelStyle={[styles.pt3, styles.pb2]}
-                isLabelHoverable={false}
-                numberOfLinesDescription={1}
-                tooltipAnchorAlignment={{
-                    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.BOTTOM,
-                    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
-                }}
-                shouldTeleportPortalToModalLayer
-                icon={getQuickActionIcon(icons, quickAction?.action)}
                 quickActionName={quickAction.action}
-                title={quickActionTitle}
-                rightIconAccountID={quickActionAvatars.at(0)?.id ?? CONST.DEFAULT_NUMBER_ID}
-                description={quickActionSubtitle}
-                rightIconReportID={quickActionReport?.reportID}
                 onPress={async (menuHidden) => {
                     const [session, lastDistanceExpenseType, draftTransactions, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, quickActionReportPolicy] =
                         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a useOnyx POLICY read that never used the Search snapshot, since the FAB menu mounts outside SearchScopeProvider
@@ -211,29 +200,33 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
                     }, session);
                 }}
                 shouldPassMenuHidden
-            />
+            >
+                <MenuItem.Leading>
+                    <FABMenuItemIcon src={getQuickActionIcon(icons, quickAction.action)} />
+                </MenuItem.Leading>
+                <MenuItem.Content>
+                    <MenuItem.Title>{quickActionTitle}</MenuItem.Title>
+                    {!!quickActionSubtitle && <MenuItem.Description numberOfLines={1}>{quickActionSubtitle}</MenuItem.Description>}
+                </MenuItem.Content>
+                <MenuItem.Trailing>
+                    <QuickActionAvatar
+                        accountID={Number(quickActionAvatars.at(0)?.id ?? CONST.DEFAULT_NUMBER_ID)}
+                        reportID={quickActionReport.reportID}
+                    />
+                </MenuItem.Trailing>
+            </FABFocusableMenuItem>
         );
     }
+
+    const policyChatDescription = getReportName(policyChatForActivePolicy, derivedPolicyChatReportName);
 
     return (
         <FABFocusableMenuItem
             sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.QUICK_ACTION}
             itemId={ITEM_ID}
             isVisible={isVisible}
-            pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.QUICK_ACTION}
+            testID={CONST.SENTRY_LABEL.FAB_MENU.QUICK_ACTION}
             label={translate('quickAction.header')}
-            labelStyle={[styles.pt3, styles.pb2]}
-            isLabelHoverable={false}
-            numberOfLinesDescription={1}
-            tooltipAnchorAlignment={{
-                vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.BOTTOM,
-                horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
-            }}
-            shouldTeleportPortalToModalLayer
-            icon={icons.ReceiptScan}
-            title={translate('quickAction.scanReceipt')}
-            description={getReportName(policyChatForActivePolicy, derivedPolicyChatReportName)}
-            rightIconReportID={policyChatForActivePolicy?.reportID}
             onPress={async (menuHidden) => {
                 const [session, draftTransactions, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed] = await Onyx.multiGet([
                     ONYXKEYS.SESSION,
@@ -265,7 +258,20 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
                 }, session);
             }}
             shouldPassMenuHidden
-        />
+        >
+            <MenuItem.Leading>
+                <FABMenuItemIcon src={icons.ReceiptScan} />
+            </MenuItem.Leading>
+            <MenuItem.Content>
+                <MenuItem.Title>{translate('quickAction.scanReceipt')}</MenuItem.Title>
+                {!!policyChatDescription && <MenuItem.Description numberOfLines={1}>{policyChatDescription}</MenuItem.Description>}
+            </MenuItem.Content>
+            {!!policyChatForActivePolicy?.reportID && (
+                <MenuItem.Trailing>
+                    <QuickActionAvatar reportID={policyChatForActivePolicy.reportID} />
+                </MenuItem.Trailing>
+            )}
+        </FABFocusableMenuItem>
     );
 }
 

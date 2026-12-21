@@ -1,3 +1,5 @@
+import MenuItem from '@components/MenuItem';
+
 import useCreateReport from '@hooks/useCreateReport';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -14,6 +16,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import isOnSearchMoneyRequestReportPage from '@navigation/helpers/isOnSearchMoneyRequestReportPage';
 
 import FABFocusableMenuItem from '@pages/inbox/sidebar/FABPopoverContent/FABFocusableMenuItem';
+import FABMenuItemIcon from '@pages/inbox/sidebar/FABPopoverContent/FABMenuItemIcon';
 
 import {clearLastSearchParams} from '@userActions/ReportNavigation';
 
@@ -81,12 +84,17 @@ function CreateReportMenuItem() {
         <FABFocusableMenuItem
             sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.CREATE_REPORT}
             itemId={ITEM_ID}
-            pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.CREATE_REPORT}
-            icon={icons.Document}
-            title={translate('report.newReport.createReport')}
+            testID={CONST.SENTRY_LABEL.FAB_MENU.CREATE_REPORT}
             onPress={createReport}
             shouldPassMenuHidden
-        />
+        >
+            <MenuItem.Leading>
+                <FABMenuItemIcon src={icons.Document} />
+            </MenuItem.Leading>
+            <MenuItem.Content>
+                <MenuItem.Title>{translate('report.newReport.createReport')}</MenuItem.Title>
+            </MenuItem.Content>
+        </FABFocusableMenuItem>
     );
 }
 
