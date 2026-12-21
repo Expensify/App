@@ -66,7 +66,7 @@ function WorkspaceVendorsTableRow({item, rowIndex, policyID, connectedIntegratio
 
     return (
         <Table.Row
-            interactive={!item.disabled}
+            interactive
             rowIndex={rowIndex}
             disabled={item.disabled}
             accessibilityLabel={accessibilityLabel}
