@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention */
+import {isArchivedPolicy} from '@libs/PolicyUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
@@ -17,6 +18,7 @@ import {
     isAdminForPolicyByIDSelector,
     lastWorkspaceNumberSelector,
     policyNameSelector,
+    reportPreviewPolicySelector,
 } from '@src/selectors/Policy';
 import type {Policy} from '@src/types/onyx';
 
@@ -25,6 +27,17 @@ import {translateLocal} from 'tests/utils/TestHelper';
 import createMock from '../utils/createMock';
 
 const buildPolicy = (policy: Partial<Policy>): Policy => createMock<Policy>(policy);
+
+it('keeps a workspace with a pending bulk archive read-only in report previews', () => {
+    // Given a workspace awaiting the bulk archive result
+    const policy = buildPolicy({isPendingBulkArchive: true});
+
+    // When a report preview selects its policy
+    const previewPolicy = reportPreviewPolicySelector(policy);
+
+    // Then the preview treats the workspace as archived before the date arrives
+    expect(isArchivedPolicy(previewPolicy)).toBe(true);
+});
 
 describe('lastWorkspaceNumberSelector', () => {
     const email = 'jdoe@expensify.com';

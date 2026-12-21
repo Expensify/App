@@ -158,6 +158,26 @@ describe('OnyxUpdatesTest', () => {
         expect((await getOnyxValue(pendingKey))?.isPendingBulkArchive).toBe(true);
     });
 
+    it('uses the active policy from a snapshot when archive result history is unavailable', async () => {
+        // Given a pending archive whose rejection can no longer be replayed
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}1` as const;
+        await Onyx.merge(policyKey, {id: '1', isPendingBulkArchive: true});
+
+        // When an incremental reconnect falls back to the policy snapshot without a previous update ID
+        await OnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            lastUpdateID: 200,
+            request: {command: SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP, data: {updateIDFrom: 100}},
+            response: {
+                jsonCode: 200,
+                onyxData: [{key: ONYXKEYS.COLLECTION.POLICY, onyxMethod: Onyx.METHOD.MERGE_COLLECTION, value: {[policyKey]: {id: '1'}}}],
+            },
+        });
+
+        // Then the workspace returns to Active instead of staying hidden indefinitely
+        expect((await getOnyxValue(policyKey))?.isPendingBulkArchive).toBeFalsy();
+    });
+
     describe('pagination data', () => {
         const reportID = '1';
         const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;

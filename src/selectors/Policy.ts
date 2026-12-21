@@ -492,6 +492,7 @@ type ReportPreviewPolicy = Pick<
     | 'outputCurrency'
     | 'pendingAction'
     | 'archivedDate'
+    | 'isPendingBulkArchive'
     | 'approvalMode'
     | 'approver'
     | 'employeeList'
@@ -534,6 +535,7 @@ const reportPreviewPolicySelector = (policy: OnyxEntry<Policy>): ReportPreviewPo
         outputCurrency: policy.outputCurrency,
         pendingAction: policy.pendingAction,
         archivedDate: policy.archivedDate,
+        isPendingBulkArchive: policy.isPendingBulkArchive,
         approvalMode: policy.approvalMode,
         approver: policy.approver,
         employeeList: policy.employeeList,

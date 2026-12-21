@@ -84,26 +84,26 @@ function getUpdatesWithSignInFlowReset(updates: AnyOnyxUpdate[] | undefined): An
     return [...updates, getResetSignInFlowUpdate()];
 }
 
-function getCompletedBulkArchivePolicy(value: unknown) {
+function getCompletedBulkArchivePolicy(value: unknown, isHistoryFallback = false) {
     if (!isRecord(value)) {
         return;
     }
 
     // Reconnect can replay an active workspace before the worker sends the archive date or an error.
     const isArchived = typeof value.archivedDate === 'string' && value.archivedDate.length > 0;
-    if (isArchived || (value.pendingAction === null && isRecord(value.errors))) {
+    if (isHistoryFallback || isArchived || (value.pendingAction === null && isRecord(value.errors))) {
         return {...value, isPendingBulkArchive: null};
     }
 }
 
-function getCompletedBulkArchivePolicies(value: unknown) {
+function getCompletedBulkArchivePolicies(value: unknown, isHistoryFallback: boolean) {
     if (!isRecord(value)) {
         return;
     }
 
     let reconciledPolicies: Record<string, unknown> | undefined;
     for (const [key, policy] of Object.entries(value)) {
-        const reconciledPolicy = getCompletedBulkArchivePolicy(policy);
+        const reconciledPolicy = getCompletedBulkArchivePolicy(policy, isHistoryFallback);
         if (!reconciledPolicy) {
             continue;
         }
@@ -113,7 +113,7 @@ function getCompletedBulkArchivePolicies(value: unknown) {
     return reconciledPolicies;
 }
 
-function reconcileBulkArchiveUpdates(updates: AnyOnyxUpdate[]): AnyOnyxUpdate[] {
+function reconcileBulkArchiveUpdates(updates: AnyOnyxUpdate[], isHistoryFallback = false): AnyOnyxUpdate[] {
     let reconciledUpdates: AnyOnyxUpdate[] | undefined;
     for (const [index, update] of updates.entries()) {
         const key: unknown = update.key;
@@ -122,7 +122,7 @@ function reconcileBulkArchiveUpdates(updates: AnyOnyxUpdate[]): AnyOnyxUpdate[] 
         }
 
         // Full reconnects can send the archive date as part of a policy collection update.
-        const value = key === ONYXKEYS.COLLECTION.POLICY ? getCompletedBulkArchivePolicies(update.value) : getCompletedBulkArchivePolicy(update.value);
+        const value = key === ONYXKEYS.COLLECTION.POLICY ? getCompletedBulkArchivePolicies(update.value, isHistoryFallback) : getCompletedBulkArchivePolicy(update.value);
         if (!value) {
             continue;
         }
@@ -194,6 +194,10 @@ function getRequestUpdates<TKey extends OnyxKey>(request: Request<TKey>, respons
     return [...reconcileFailureDataWithServerErrors(request.command, request.failureData, response.onyxData), ...finallyData];
 }
 
+function isCatchUpRequest<TKey extends OnyxKey>(request: Request<TKey> | undefined): boolean {
+    return request?.command === SIDE_EFFECT_REQUEST_COMMANDS.GET_MISSING_ONYX_MESSAGES || (request?.command === SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP && !!request.data?.updateIDFrom);
+}
+
 function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
     request: Request<TKey>,
     response: Response<TKey>,
@@ -215,7 +219,9 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
     // in successData/failureData until after the component has received and API data.
     const onyxDataWithSignInFlowReset = getUpdatesWithSignInFlowReset(response.onyxData);
     const serverUpdates = onyxDataWithSignInFlowReset ?? response.onyxData;
-    const onyxData = serverUpdates && reconcileBulkArchiveUpdates(serverUpdates);
+    // If the server could not replay missed updates, its policy snapshot replaces pending results that may have been lost.
+    const isHistoryFallback = isCatchUpRequest(request) && !Number(response.previousUpdateID);
+    const onyxData = serverUpdates && reconcileBulkArchiveUpdates(serverUpdates, isHistoryFallback);
 
     // Search, GetInsights and GetInsightsDetails write their results and their request's data to the same snapshots, so one update renders and stores them once
     if (SINGLE_UPDATE_COMMANDS.has(request.command) && !onyxDataWithSignInFlowReset && !response.paginationOnyxData) {
@@ -321,9 +327,8 @@ function apply<TKey extends OnyxKey>({lastUpdateID, type, request, response, upd
 function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, request, response, updates}: OnyxUpdatesFromServer<TKey>): Promise<void | Response<TKey>> | undefined {
     Log.info(`[OnyxUpdateManager] Applying update type: ${type} with lastUpdateID: ${lastUpdateID}`, false, {command: request?.command});
 
-    const isCatchUpRequest =
-        request?.command === SIDE_EFFECT_REQUEST_COMMANDS.GET_MISSING_ONYX_MESSAGES || (request?.command === SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP && !!request?.data?.updateIDFrom);
-    const effectiveLastUpdateID = isCatchUpRequest ? (lastUpdateIDAppliedToClient ?? 0) : getEffectiveLastUpdateID();
+    const isCatchUp = isCatchUpRequest(request);
+    const effectiveLastUpdateID = isCatchUp ? (lastUpdateIDAppliedToClient ?? 0) : getEffectiveLastUpdateID();
     const isUpdateOld = lastUpdateID && effectiveLastUpdateID && Number(lastUpdateID) <= effectiveLastUpdateID;
     const isOpenAppRequest = request?.command === WRITE_COMMANDS.OPEN_APP;
     const isFullReconnectRequest = request?.command === SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP && !request?.data?.updateIDFrom;
@@ -362,7 +367,7 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
                     const doesResponseCoverFromWatermark =
                         isFullReconnectRequest ||
                         isOpenAppRequest ||
-                        (isCatchUpRequest
+                        (isCatchUp
                             ? Number(request?.data?.updateIDFrom ?? 0) <= getPersistedLastUpdateID()
                             : Number(previousUpdateID) > 0 && Number(previousUpdateID) <= getPersistedLastUpdateID());
 
@@ -421,11 +426,11 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
     if (type === CONST.ONYX_UPDATE_TYPES.HTTPS && request && response) {
         // A catch-up response newer than the staged WRITE updates joins them in the queue, so the deferred flush applies
         // them in server order instead of rewinding keys the catch-up already moved forward.
-        const shouldQueueBehindStagedWrites = isCatchUpRequest && !isQueuedOnyxUpdatesEmpty() && Number(lastUpdateID) >= lastUpdateIDPendingWriteFlush;
+        const shouldQueueBehindStagedWrites = isCatchUp && !isQueuedOnyxUpdatesEmpty() && Number(lastUpdateID) >= lastUpdateIDPendingWriteFlush;
         const shouldQueueUpdates = request.data?.apiRequestType === CONST.API_REQUEST_TYPE.WRITE || shouldQueueBehindStagedWrites;
         const applyPromise = applyHTTPSOnyxUpdates(request, response, Number(lastUpdateID), shouldQueueUpdates).then((appliedResponse) => {
             // Reconnects deliver the server changes this client missed, so they tell Search about them like Pusher would.
-            if (isCatchUpRequest || isFullReconnectRequest) {
+            if (isCatchUp || isFullReconnectRequest) {
                 notifySearchOfTransactionWrites(response.onyxData);
             }
             return appliedResponse;

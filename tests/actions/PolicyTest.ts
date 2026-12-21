@@ -10914,7 +10914,7 @@ describe('actions/Policy', () => {
 
         it('restores the archived workspaces with an error when the request fails', async () => {
             // Given a workspace the user owns
-            const policy = {...createRandomPolicy(6), id: 'bulkArchiveFail', archivedDate: undefined};
+            const policy = {...createRandomPolicy(6, CONST.POLICY.TYPE.TEAM), owner: ESH_EMAIL, role: CONST.POLICY.ROLE.ADMIN};
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
 
             // When archiving it fails
