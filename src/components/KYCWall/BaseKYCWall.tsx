@@ -9,6 +9,7 @@ import useParentReportAction from '@hooks/useParentReportAction';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportTransactions from '@hooks/useReportTransactions';
+import useReportTransactionViolations from '@hooks/useReportTransactionViolations';
 import useSubmitterWorkspaceChatActions from '@hooks/useSubmitterWorkspaceChatActions';
 
 import {openPersonalBankAccountSetupView, setPersonalBankAccountContinueKYCOnSuccess} from '@libs/actions/BankAccounts';
@@ -42,8 +43,10 @@ import type {ComponentRef} from 'react';
 import type {EventSubscription, View} from 'react-native';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
+import {moneyRequestActionsSelector} from '@selectors/ReportAction';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {Dimensions} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {AnchorPosition, ContinueActionParams, DomRect, KYCWallProps, PaymentMethod} from './types';
 
@@ -89,9 +92,10 @@ function KYCWall({
     const [doesSubmitterPersonalDetailExist] = usePersonalDetail(ownerAccountID, doesPersonalDetailExist);
 
     const {translate} = useLocalize();
+    const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const {isBetaEnabled} = usePermissions();
     const isMismatchedReimbursementCurrencyBetaEnabled = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY);
-    const {getCurrencyDecimals} = useCurrencyListActions();
+    const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const currentUserDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const currentUserAccountID = currentUserDetails.accountID;
@@ -99,6 +103,8 @@ function KYCWall({
     const localCurrency = currentUserDetails.localCurrencyCode ?? CONST.CURRENCY.USD;
     const reportPreviewAction = useParentReportAction(iouReport);
     const reportTransactions = useReportTransactions(iouReport?.reportID);
+    const [reportTransactionViolations] = useReportTransactionViolations(reportTransactions);
+    const [iouReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport?.reportID}`, {selector: moneyRequestActionsSelector});
     const submitterWorkspaceChatActions = useSubmitterWorkspaceChatActions(isIOUReport(iouReport) ? ownerAccountID : undefined);
     const anchorRef = useRef<ComponentRef<typeof View>>(null);
     const transferBalanceButtonRef = useRef<unknown>(null);
@@ -153,7 +159,7 @@ function KYCWall({
     }, [getAnchorPosition]);
 
     const selectPaymentMethod = useCallback(
-        (paymentMethod?: string, policy?: Policy, personalBankAccountOnSuccessFallbackRoute?: Route) => {
+        async (paymentMethod?: string, policy?: Policy, personalBankAccountOnSuccessFallbackRoute?: Route) => {
             const canLinkExistingBusinessBankAccount =
                 getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true, undefined, isMismatchedReimbursementCurrencyBetaEnabled).length > 0;
 
@@ -174,6 +180,20 @@ function KYCWall({
                 if (iouReport && isIOUReport(iouReport)) {
                     const adminPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policy?.id}`];
                     if (adminPolicy) {
+                        // The workspace is only known once it's chosen, so its categories and tags are read here for the expense violations.
+                        const [policyCategories, policyTagList] = await Onyx.multiGet([
+                            `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${adminPolicy.id}`,
+                            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${adminPolicy.id}`,
+                        ]);
+                        const expenseData = {
+                            policyCategories,
+                            policyTagList,
+                            transactionViolations: reportTransactionViolations,
+                            reportActions: iouReportActions,
+                            getCurrencySymbol,
+                            getCurrencyDecimals,
+                            isVendorMatchingBetaEnabled,
+                        };
                         const inviteResult = moveIOUReportToPolicyAndInviteSubmitter(
                             iouReport,
                             adminPolicy,
@@ -182,8 +202,8 @@ function KYCWall({
                             currentUserAccountID,
                             employeeLogin,
                             doesSubmitterPersonalDetailExist ?? false,
-                            getCurrencyDecimals,
                             rules,
+                            expenseData,
                             reportTransactions,
                         );
                         if (inviteResult?.policyExpenseChatReportID) {
@@ -194,19 +214,29 @@ function KYCWall({
                                 }
                                 Navigation.navigate(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: adminPolicy.id}));
                             });
-                        } else {
-                            const moveResult = moveIOUReportToPolicy(iouReport, adminPolicy, reportPreviewAction, getCurrencyDecimals, rules, true, reportTransactions);
-                            savePreferredPaymentMethod(iouReport.policyID, adminPolicy.id, CONST.LAST_PAYMENT_METHOD.IOU, lastPaymentMethod?.[adminPolicy.id]);
+                            return;
+                        }
+                        const moveResult = moveIOUReportToPolicy(
+                            iouReport,
+                            adminPolicy,
+                            reportPreviewAction,
+                            currentUserAccountID,
+                            employeeLogin,
+                            rules,
+                            expenseData,
+                            true,
+                            reportTransactions,
+                        );
+                        savePreferredPaymentMethod(iouReport.policyID, adminPolicy.id, CONST.LAST_PAYMENT_METHOD.IOU, lastPaymentMethod?.[adminPolicy.id]);
 
-                            if (moveResult?.policyExpenseChatReportID && !moveResult.useTemporaryOptimisticExpenseChatReportID) {
-                                setNavigationActionToMicrotaskQueue(() => {
-                                    Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(moveResult.policyExpenseChatReportID));
-                                    if (adminPolicy?.achAccount?.bankAccountID) {
-                                        return;
-                                    }
-                                    Navigation.navigate(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: adminPolicy.id}));
-                                });
-                            }
+                        if (moveResult?.policyExpenseChatReportID && !moveResult.useTemporaryOptimisticExpenseChatReportID) {
+                            setNavigationActionToMicrotaskQueue(() => {
+                                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(moveResult.policyExpenseChatReportID));
+                                if (adminPolicy?.achAccount?.bankAccountID) {
+                                    return;
+                                }
+                                Navigation.navigate(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: adminPolicy.id}));
+                            });
                         }
                         return;
                     }
@@ -332,6 +362,10 @@ function KYCWall({
             conciergeChat,
             localCurrency,
             getCurrencyDecimals,
+            getCurrencySymbol,
+            isVendorMatchingBetaEnabled,
+            reportTransactionViolations,
+            iouReportActions,
             delegateAccountID,
             rules,
             isMismatchedReimbursementCurrencyBetaEnabled,
