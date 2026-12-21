@@ -31,11 +31,13 @@ const DRAFT_TRANSACTION_ID = '55';
 const report: Report = {...createRandomReport(1), reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE};
 const draftTransaction: Transaction = {...createRandomTransaction(2), transactionID: DRAFT_TRANSACTION_ID, amount: 100, currency: CONST.CURRENCY.USD};
 
-let mockCapturedDropdownOptions: Array<{value: string; onSelected?: (menuHidden?: Promise<void>) => void | Promise<void>}> = [];
+type CapturedDropdownOption = {value: string; shouldPassMenuHidden?: boolean; onSelected?: (menuHidden?: Promise<void>) => void | Promise<void>};
+
+let mockCapturedDropdownOptions: CapturedDropdownOption[] = [];
 
 jest.mock('@components/ButtonWithDropdownMenu', () => ({
     __esModule: true,
-    default: (props: {options: Array<{value: string; onSelected?: (menuHidden?: Promise<void>) => void | Promise<void>}>}) => {
+    default: (props: {options: CapturedDropdownOption[]}) => {
         mockCapturedDropdownOptions = props.options;
         return null;
     },
@@ -109,7 +111,11 @@ describe('SearchMoneyRequestReportEmptyState', () => {
         expect(startMoneyRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.SUBMIT, REPORT_ID, [DRAFT_TRANSACTION_ID]);
     });
 
-    it('waits for the add expense menu to finish closing before it starts a new expense', async () => {
+    it.each([
+        {optionName: 'Create expense', value: CONST.REPORT.ADD_EXPENSE_OPTIONS.CREATE_NEW_EXPENSE, action: startMoneyRequest},
+        {optionName: 'Track distance', value: CONST.REPORT.ADD_EXPENSE_OPTIONS.TRACK_DISTANCE_EXPENSE, action: startDistanceRequest},
+        {optionName: 'Add existing expense', value: CONST.REPORT.ADD_EXPENSE_OPTIONS.ADD_EXISTING_EXPENSE, action: openUnreportedExpense},
+    ])('waits for the add expense menu to finish closing before $optionName opens its flow', async ({value, action}) => {
         // Given the add expense menu is still closing, so its menuHidden promise has not resolved yet
         let resolveMenuHidden: () => void = () => {};
         const menuHidden = new Promise<void>((resolve) => {
@@ -117,18 +123,19 @@ describe('SearchMoneyRequestReportEmptyState', () => {
         });
         renderEmptyState();
         await waitForBatchedUpdatesWithAct();
-        const option = mockCapturedDropdownOptions.find((dropdownOption) => dropdownOption.value === CONST.REPORT.ADD_EXPENSE_OPTIONS.CREATE_NEW_EXPENSE);
+        const option = mockCapturedDropdownOptions.find((dropdownOption) => dropdownOption.value === value);
         expect(option).toBeDefined();
 
-        // When Create expense is picked while the menu is still closing
+        // When the option is picked, and the menu runs it at the press with its hide promise
+        expect(option?.shouldPassMenuHidden).toBe(true);
         let selection: Promise<void> | void;
         await act(async () => {
             selection = option?.onSelected?.(menuHidden);
             await waitForBatchedUpdatesWithAct();
         });
 
-        // Then nothing navigates yet, because opening a page during the close animation is what menuHidden guards against
-        expect(startMoneyRequest).not.toHaveBeenCalled();
+        // Then its flow doesn't open yet, because opening a page during the close animation is what menuHidden guards against
+        expect(action).not.toHaveBeenCalled();
 
         // When the menu finishes closing
         await act(async () => {
@@ -137,8 +144,8 @@ describe('SearchMoneyRequestReportEmptyState', () => {
             await waitForBatchedUpdatesWithAct();
         });
 
-        // Then the new expense flow starts
-        expect(startMoneyRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.SUBMIT, REPORT_ID, []);
+        // Then the flow opens
+        expect(action).toHaveBeenCalledTimes(1);
     });
 
     it('starts a distance expense with the stored draft IDs and last distance type when Track distance is picked', async () => {
