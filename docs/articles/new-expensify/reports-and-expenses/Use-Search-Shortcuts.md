@@ -19,7 +19,7 @@ All members can use search shortcuts, but what you see depends on your role:
 
  - **Submitters:** See **Drafts** when reports are ready to submit
  - **Approvers:** See **Needs approval** when reports require review
- - **Authorized payer:** See **Ready to pay** when reports are approved and reimbursements are enabled. If no authorized payer is set, workspace admins see it. Other workspace admins and payments admins can still pay approved reports by opening them directly.
+ - **Authorized payer:** See **Ready to pay** when reports are approved and reimbursements are enabled. If no authorized payer is set, workspace admins see it. Other workspace admins and payments admins can still pay approved reports by opening them directly. [Learn how to set an authorized payer](/articles/new-expensify/workspaces/Workspace-Workflows#how-payments-work).
 
 ---
 
