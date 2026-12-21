@@ -186,7 +186,7 @@ function BaseTextInput({
         setIsFocused(false);
     };
 
-    const onPress = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const onPress = (event?: GestureResponderEvent) => {
         if (!!inputProps.disabled || !event) {
             return;
         }

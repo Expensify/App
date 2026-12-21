@@ -8,7 +8,7 @@ import React, {createContext, useContext, useLayoutEffect, useRef, useState, use
 type LabelEntry = {id: number; text: string};
 
 type DialogLabelData = {
-    containerRef: React.RefObject<ComponentRef<typeof View> | null>;
+    containerRef: React.RefObject<ComponentRef<typeof View> | HTMLElement | null>;
     isInsideDialog: boolean;
     /**
      * Accessible name for the dialog — applied as a React `aria-label` prop (not via DOM setAttribute).
@@ -51,11 +51,11 @@ function DialogLabelProvider({children, containerNode, hasDialogSemantics: hasDi
     const nextIdRef = useRef(0);
     const labelStackRef = useRef<LabelEntry[]>([]);
     const initialFocusClaimedRef = useRef(false);
-    const containerRef = useRef<ComponentRef<typeof View> | null>(null);
+    const containerRef = useRef<ComponentRef<typeof View> | HTMLElement | null>(null);
     const [activeLabel, setActiveLabel] = useState<string | undefined>();
 
     useLayoutEffect(() => {
-        containerRef.current = (containerNode as ComponentRef<typeof View> | null) ?? null;
+        containerRef.current = containerNode ?? null;
     }, [containerNode]);
 
     const hasDialogSemanticsFromDom = useSyncExternalStore(

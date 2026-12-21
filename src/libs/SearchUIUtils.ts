@@ -1,7 +1,6 @@
 import type {CurrencyListActionsContextType} from '@components/CurrencyListContextProvider';
 import type {ExpensifyIconName} from '@components/Icon/ExpensifyIconLoader';
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
-import type {MenuItemWithLink} from '@components/MenuItemList';
 import type {TextInputFilterContentProps} from '@components/Search/FilterComponents/AdvancedFilters/TextInputFilterContent';
 import type {ListFilterContentProps} from '@components/Search/FilterComponents/ListFilterContent';
 import type {MultiSelectItem} from '@components/Search/FilterComponents/MultiSelect';
@@ -87,7 +86,6 @@ import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import FILTER_KEYS, {AMOUNT_FILTER_KEYS, DATE_FILTER_KEYS, TEXT_FILTER_KEYS} from '@src/types/form/SearchAdvancedFiltersForm';
 import type {HasFilterValues, SearchAdvancedFiltersKey} from '@src/types/form/SearchAdvancedFiltersForm';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 import type SearchResults from '@src/types/onyx/SearchResults';
 import type {
     ListItemDataType,
@@ -125,6 +123,7 @@ import {deepEqual} from 'fast-equals';
 
 import type {TransactionPreviewData} from './actions/Search';
 import type {CardFeedForDisplay} from './CardFeedUtils';
+import type {ReportFieldColumnNames} from './SearchColumnsUtils';
 import type {ReportKey, SearchKey} from './SearchKeyUtils';
 import type {SearchTypeMenuItem} from './SearchSuggestionUtils';
 
@@ -135,9 +134,10 @@ import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOpti
 import {convertAttendeesToArray} from './AttendeeUtils';
 import {isBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
-import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard} from './CardUtils';
+import {formatSearchFeedLabel, getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
 import getCollator from './CollatorUtils';
+import {isViolationEntry} from './CollectionUtils';
 import {convertToBackendAmount} from './CurrencyUtils';
 import DateUtils from './DateUtils';
 import formatTagParentPath from './formatTagParentPath';
@@ -236,7 +236,15 @@ import {
     shouldReportShowSubscript,
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
-import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
+import {
+    getCustomColumns,
+    getReportFieldNameFromKey,
+    getSortByForColumn,
+    groupByRequiredColumns,
+    isColumnAvailableForViolationFilter,
+    isCustomColumn,
+    isReportFieldColumn,
+} from './SearchColumnsUtils';
 import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
@@ -372,6 +380,7 @@ type GetTransactionSectionsParams = {
     isAttendeesEnabledForMovingPolicy?: boolean;
     optimisticTransactionID?: string;
     cardList?: OnyxEntry<OnyxTypes.CardList>;
+    cardFeeds?: OnyxCollection<OnyxTypes.CardFeeds>;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
 };
 
@@ -564,6 +573,7 @@ const taskStatusActionMapping: Record<string, TaskStatusPredicate> = {
 const nonSortableColumns = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
     CONST.SEARCH.TABLE_COLUMNS.TYPE,
+    CONST.SEARCH.TABLE_COLUMNS.FEED,
     CONST.SEARCH.TABLE_COLUMNS.ACTION,
     CONST.SEARCH.TABLE_COLUMNS.IN,
     CONST.SEARCH.TABLE_COLUMNS.AVATAR,
@@ -697,8 +707,6 @@ type TransactionKey = `${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}`;
 
 type ReportActionKey = `${typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS}${string}`;
 
-type ViolationKey = `${typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${string}`;
-
 type SearchGroupKey = `${typeof CONST.SEARCH.GROUP_PREFIX}${string}`;
 
 /** Inclusive yyyy-MM-dd bounds */
@@ -711,13 +719,6 @@ type SelectedGroupValueFilter = {kind: 'value'; key: QueryFilterKey; value: stri
 type SelectedGroupDateRangeFilter = {kind: 'dateRange'; dateRange: SearchDateRange};
 
 type SelectedGroupFilterEntry = SelectedGroupValueFilter | SelectedGroupDateRangeFilter;
-
-type SavedSearchMenuItem = MenuItemWithLink & {
-    key: string;
-    hash: string;
-    query: string;
-    styles?: Array<ViewStyle | TextStyle>;
-};
 
 type SearchTypeMenuSection = {
     translationPath: TranslationPaths;
@@ -1068,10 +1069,6 @@ function getTransactionItemCommonFormattedProperties(
  */
 function isGroupEntry(key: string): key is SearchGroupKey {
     return key.startsWith(CONST.SEARCH.GROUP_PREFIX);
-}
-
-function isViolationEntry(key: string): key is ViolationKey {
-    return key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
 }
 
 /**
@@ -2078,6 +2075,7 @@ function getTransactionsSections({
     isAttendeesEnabledForMovingPolicy,
     optimisticTransactionID,
     cardList,
+    cardFeeds,
     onyxPersonalDetailsList,
 }: GetTransactionSectionsParams): [TransactionListItemType[], number, boolean] {
     const {
@@ -2135,15 +2133,8 @@ function getTransactionsSections({
             const reportAction = moneyRequestReportActionsByTransactionID.get(transactionItem.transactionID);
             const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
             const shouldShowBlankTo = !report || isOpenExpenseReport(report);
-            const transactionViolations = getTransactionViolations(
-                transactionItem,
-                allViolations,
-                currentUserEmail,
-                currentAccountID,
-                report,
-                getLoginByAccountID(report?.ownerAccountID, data.personalDetailsList),
-                policy,
-            );
+            const reportOwnerLogin = getLoginByAccountID(report?.ownerAccountID, mergedPersonalDetails);
+            const transactionViolations = getTransactionViolations(transactionItem, allViolations, currentUserEmail, currentAccountID, report, reportOwnerLogin, policy);
             // Use Map.get() for faster lookups with default values
             // The holder of the card an expense was charged to is its canonical owner, so check it first.
             // Fall back to the IOU action and report owner for expenses without a loaded card.
@@ -2184,6 +2175,7 @@ function getTransactionsSections({
 
             const transactionSection: TransactionListItemType = {
                 ...transactionItem,
+                ...(transactionItem.feedLabel ? {feedLabel: getSearchFeedLabelWithLiveNickname(transactionItem.feedLabel, transactionItem.bank, cardFeeds)} : {}),
                 ...(transactionPendingAction ? {pendingAction: transactionPendingAction} : {}),
                 ...(transactionAttendees.length > 0
                     ? {
@@ -2204,6 +2196,7 @@ function getTransactionsSections({
                 from,
                 to,
                 reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
+                reportOwnerLogin,
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
@@ -2563,13 +2556,14 @@ function getActions(
         isGroupPolicy(policy) &&
         canSubmitReport(report, ownerLogin, policy, allReportTransactions, allViolations, isArchivedOrPendingDeletePolicy(policy), currentUserLogin, currentUserAccountID);
 
-    // Resolving the submit-to route scans the workspace approval rules, so skip it when neither action can apply.
-    const isSubmittedToOwner = canApprove || canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
-    const isAllowedToApproveExpenseReport = isApproverAllowedToApprove(policy, isSubmittedToOwner);
-
-    if (canApprove && isAllowedToApproveExpenseReport) {
+    // canApproveIOU only passes for the report's current approver, so check that the current user may approve their own report.
+    // The submitter's submit-to route can't answer this: a workflow edit can leave the report with its submitter while the route still points elsewhere.
+    if (canApprove && isAllowedToApproveExpenseReportUtils(report, currentUserAccountID, policy)) {
         allActions.push(CONST.SEARCH.ACTION_TYPES.APPROVE);
     }
+
+    // Resolving the submit-to route scans the workspace approval rules, so skip it when Submit can't apply.
+    const isSubmittedToOwner = canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
 
     // We check submit eligibility separately from approve: on Submit workspaces the popover picks
     // the manager, so don't block Submit when the default submit-to route is the owner.
@@ -3372,15 +3366,8 @@ function getReportSections({
             const report = getSearchRowReport(data, transactionItem.reportID);
             const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
             const shouldShowBlankTo = !report || isOpenExpenseReport(report);
-            const transactionViolations = getTransactionViolations(
-                transactionItem,
-                allViolations,
-                currentUserEmail,
-                currentAccountID,
-                report,
-                getLoginByAccountID(report?.ownerAccountID, data.personalDetailsList),
-                policy,
-            );
+            const reportOwnerLogin = getLoginByAccountID(report?.ownerAccountID, mergedPersonalDetails);
+            const transactionViolations = getTransactionViolations(transactionItem, allViolations, currentUserEmail, currentAccountID, report, reportOwnerLogin, policy);
             const actions = getLiveOrSnapshotReportActions(reportActions, data, transactionItem.reportID);
             const from = reportAction?.actorAccountID ? (mergedPersonalDetails?.[reportAction.actorAccountID] ?? emptyPersonalDetails) : emptyPersonalDetails;
             const to = getToFieldValueForTransaction(transactionItem, report, mergedPersonalDetails, reportAction);
@@ -3423,6 +3410,7 @@ function getReportSections({
                 from,
                 to,
                 reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
+                reportOwnerLogin,
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
@@ -3919,6 +3907,22 @@ function formattedCardNameWithDotAndLastFour(formattedCardName: string, lastFour
     return `${formattedCardName} ${CONST.DOT_SEPARATOR} ${lastFour}`;
 }
 
+function getSearchFeedLabelWithLiveNickname(
+    label: SearchTransaction['feedLabel'],
+    bank: string | undefined,
+    cardFeeds: OnyxCollection<OnyxTypes.CardFeeds> | undefined,
+): SearchTransaction['feedLabel'] {
+    if (!bank || (label?.type !== 'default' && label?.type !== 'literal') || !label.ownerAccountID) {
+        return label;
+    }
+
+    const nicknames: Readonly<Record<string, string | undefined>> | undefined =
+        cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${label.ownerAccountID}`]?.settings?.companyCardNicknames;
+    const nickname = nicknames?.[bank.toLowerCase()] || nicknames?.[bank];
+    // Even when the nickname matches the default name, it should render without the "cards" suffix.
+    return typeof nickname === 'string' && nickname && (label.type === 'default' || nickname !== label.name) ? {...label, type: 'literal', name: nickname} : label;
+}
+
 /**
  * @private
  * Organizes data into List Sections grouped by card for display, for the TransactionGroupListItemType of Search Results.
@@ -3953,7 +3957,7 @@ function getCardSections(
             const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
 
             let formattedCardName: string | undefined;
-            if (cardGroup.feedCountry === CONST.TRAVEL.PROGRAM_TRAVEL_US) {
+            if (isTravelCardTransaction(cardGroup.feedCountry, card)) {
                 formattedCardName = translate('cardTransactions.travelBilling');
             } else {
                 // Personal-card renames live in the per-viewer NVP. For company cards, cardTitle is the authoritative
@@ -3981,6 +3985,18 @@ function getCardSections(
                     formattedCardName = formattedCardNameWithDotAndLastFour(formattedCardName, cardGroup.lastFourPAN);
                 }
             }
+
+            let formattedFeedName: string;
+            if (cardGroup.feedLabel !== undefined) {
+                formattedFeedName = formatSearchFeedLabel(translate, getSearchFeedLabelWithLiveNickname(cardGroup.feedLabel, cardGroup.bank, cardFeeds));
+            } else {
+                const companyCardNicknames: Readonly<Record<string, string | undefined>> | undefined = card?.fundID
+                    ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames
+                    : undefined;
+                formattedFeedName = isPersonal
+                    ? translate('cardTransactions.personalCard')
+                    : getFeedNameForDisplay(translate, cardGroup.bank, cardFeeds, companyCardNicknames?.[cardGroup.bank], true, cardGroup.feedCountry);
+            }
             cardSections[key] = {
                 groupedBy: CONST.SEARCH.GROUP_BY.CARD,
                 transactions: [],
@@ -3988,16 +4004,7 @@ function getCardSections(
                 ...personalDetails,
                 ...cardGroup,
                 formattedCardName,
-                formattedFeedName: isPersonal
-                    ? translate('cardTransactions.personalCard')
-                    : getFeedNameForDisplay(
-                          translate,
-                          cardGroup.bank,
-                          cardFeeds,
-                          card?.fundID ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames?.[card.bank] : undefined,
-                          true,
-                          cardGroup?.feedCountry,
-                      ),
+                formattedFeedName,
                 keyForList: key,
             };
         }
@@ -4556,6 +4563,7 @@ function getSections({
         isAttendeesEnabledForMovingPolicy,
         optimisticTransactionID,
         cardList,
+        cardFeeds,
         onyxPersonalDetailsList,
     });
 }
@@ -5090,6 +5098,10 @@ function getSortedReportData(
         });
     }
 
+    if (isReportFieldColumn(sortBy)) {
+        return data.sort((a, b) => compareValues(a.reportFieldValues?.[sortBy], b.reportFieldValues?.[sortBy], sortOrder, sortBy, localeCompare));
+    }
+
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.DECLINED) {
         return data.sort((a, b) => {
             // Ranked as 'yes'/'no' to match the backend, with a report that never got the field ranked as not rejected.
@@ -5509,8 +5521,9 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.filters.groupBy.violation';
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_WITHDRAWN:
             return 'search.filters.withdrawn';
+        case CONST.SEARCH.TABLE_COLUMNS.FEED:
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED:
-            return 'search.filters.feed';
+            return CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY;
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_CATEGORY:
             return 'common.category';
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_MERCHANT:
@@ -5535,6 +5548,27 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             // This should never happen, but TypeScript requires a default case
             return 'common.expenses' as TranslationPaths;
     }
+}
+
+/**
+ * Returns the label a column shows under. A report field column is labelled with its field's name. A field no workspace of the
+ * user's still has gets a name rebuilt from its column key, the way its filter is described.
+ */
+function getSearchColumnLabel(
+    column: SearchSortBy,
+    translate: LocalizedTranslate,
+    reportFieldColumnNames: ReportFieldColumnNames | undefined,
+    type?: SearchDataTypes,
+    shouldReturnTripRooms = false,
+): string {
+    if (!isReportFieldColumn(column)) {
+        return translate(getSearchColumnTranslationKey(column, type, shouldReturnTripRooms));
+    }
+    const columnName = reportFieldColumnNames?.[column];
+    if (columnName) {
+        return columnName;
+    }
+    return getReportFieldNameFromKey(column.slice(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX.length));
 }
 
 function isColumnSortable(column: SearchColumnType) {
@@ -6137,21 +6171,6 @@ function getSavedSearchIconName(query: string | undefined): SavedSearchIconName 
     return SAVED_SEARCH_TYPE_TO_ICON_NAME[type] ?? SAVED_SEARCH_FALLBACK_ICON_NAME;
 }
 
-function createBaseSavedSearchMenuItem(item: SaveSearchItem, key: string, index: number, title: string, isFocused: boolean): SavedSearchMenuItem {
-    return {
-        key,
-        title,
-        hash: key,
-        query: item.query,
-        shouldShowRightComponent: true,
-        focused: isFocused,
-        pendingAction: item.pendingAction,
-        disabled: item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-        shouldIconUseAutoWidthStyle: true,
-        shouldUseNativeHoverEvents: true,
-    };
-}
-
 /**
  * Whether to show the empty state or not
  */
@@ -6347,11 +6366,11 @@ function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<
     return shouldHideInvoiceOption ? typeOptions.filter((typeOption) => typeOption.value !== CONST.SEARCH.DATA_TYPES.INVOICE) : typeOptions;
 }
 
-function getSortByOptions(columns: SearchColumnType[], translate: LocalizedTranslate, type?: SearchDataTypes) {
+function getSortByOptions(columns: SearchColumnType[], translate: LocalizedTranslate, type?: SearchDataTypes, reportFieldColumnNames?: ReportFieldColumnNames) {
     const sortableColumns: Array<SingleSelectItem<SearchSortBy>> = [];
     for (const column of columns) {
         if (isColumnSortable(column)) {
-            sortableColumns.push({text: translate(getSearchColumnTranslationKey(column, type)), value: getSortByForColumn(column)});
+            sortableColumns.push({text: getSearchColumnLabel(column, translate, reportFieldColumnNames, type), value: getSortByForColumn(column)});
         }
     }
     return sortableColumns;
@@ -6782,6 +6801,13 @@ const FILTER_VIEW_MAP = {
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.VIOLATION,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.VIOLATION,
     },
+    [CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS]: {
+        labelKey: 'search.filters.excludedViolations',
+        icon: 'Flag',
+        filterSentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.EXCLUDED_VIOLATIONS,
+        advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.EXCLUDED_VIOLATIONS,
+        applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.EXCLUDED_VIOLATIONS,
+    },
     [CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE]: {
         labelKey: 'search.filters.travelType.label',
         icon: 'Plane',
@@ -7132,7 +7158,7 @@ const FILTER_VIEW_MAP = {
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.REPORT_FIELD,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.REPORT_FIELD,
     },
-} satisfies Partial<Record<SyntaxFilterKey, FilterView>>;
+} satisfies Partial<Record<SyntaxFilterKey | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS, FilterView>>;
 
 function getDateDisplayValue(syntaxKey: SearchDateFilterKeys, form: Partial<SearchAdvancedFiltersForm>, translate: LocalizedTranslate, dateFnsLocale: DateFnsLocale | undefined): string {
     const key = getDateFilterKeys(syntaxKey);
@@ -7219,15 +7245,14 @@ function getReportFieldDisplayValue(form: Partial<SearchAdvancedFiltersForm>, tr
             continue;
         }
 
-        const fieldName = fieldKey
-            .replace(CONST.SEARCH.REPORT_FIELD.ON_PREFIX, '')
-            .replace(CONST.SEARCH.REPORT_FIELD.AFTER_PREFIX, '')
-            .replace(CONST.SEARCH.REPORT_FIELD.BEFORE_PREFIX, '')
-            .replace(CONST.SEARCH.REPORT_FIELD.RANGE_PREFIX, '')
-            .replace(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX, '')
-            .split('-')
-            .map((word, index) => (index === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word))
-            .join(' ');
+        const fieldName = getReportFieldNameFromKey(
+            fieldKey
+                .replace(CONST.SEARCH.REPORT_FIELD.ON_PREFIX, '')
+                .replace(CONST.SEARCH.REPORT_FIELD.AFTER_PREFIX, '')
+                .replace(CONST.SEARCH.REPORT_FIELD.BEFORE_PREFIX, '')
+                .replace(CONST.SEARCH.REPORT_FIELD.RANGE_PREFIX, '')
+                .replace(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX, ''),
+        );
 
         if (fieldKey.startsWith(CONST.SEARCH.REPORT_FIELD.ON_PREFIX)) {
             const dateString = isSearchDatePreset(fieldValue) ? translate(`search.filters.date.presets.${fieldValue}`) : translate('search.filters.date.on', fieldValue);
@@ -7391,7 +7416,7 @@ function getDisplayValue(
         return form[key]?.map((receiptType) => translate(getReceiptTypeTranslationKey(receiptType))).join(', ');
     }
 
-    if (key === FILTER_KEYS.VIOLATION || key === FILTER_KEYS.VIOLATION_NOT) {
+    if (key === FILTER_KEYS.VIOLATION || key === FILTER_KEYS.VIOLATION_NOT || key === FILTER_KEYS.EXCLUDED_VIOLATIONS) {
         return form[key]?.map((violationName) => getViolationDisplayName(violationName, translate)).join(', ');
     }
 
@@ -7683,11 +7708,13 @@ function getSingleSelectFilterOptions(filterKey: SearchAdvancedFiltersKey, trans
 
 /**
  * Options for the violation filter, sorted by translated label to match the autocomplete suggestions.
+ * Selected values the filter doesn't offer are listed too, so applying the picker doesn't drop them, e.g. a violation type excluded from Insights Top violations.
  */
-function getViolationFilterOptions(translate: LocalizedTranslate, localeCompare: LocaleContextProps['localeCompare']) {
-    return VIOLATION_FILTER_VALUES.map((violationName) => ({text: getViolationDisplayName(violationName, translate), value: violationName})).sort((first, second) =>
-        localeCompare(first.text, second.text),
-    );
+function getViolationFilterOptions(translate: LocalizedTranslate, localeCompare: LocaleContextProps['localeCompare'], selectedValues: readonly string[] = []) {
+    const violationNames = [...new Set([...VIOLATION_FILTER_VALUES, ...selectedValues])];
+    return violationNames
+        .map((violationName) => ({text: getViolationDisplayName(violationName, translate), value: violationName}))
+        .sort((first, second) => localeCompare(first.text, second.text));
 }
 
 function getMultiSelectFilterOptions(
@@ -7920,9 +7947,7 @@ function getColumnsToShow({
         ];
 
         // If there are no visible columns, everything should be visible
-        const filteredVisibleColumns = visibleColumns.filter((column) => {
-            return Object.values(CONST.SEARCH.TYPE_CUSTOM_COLUMNS.EXPENSE_REPORT).some((customColumn) => customColumn === column);
-        });
+        const filteredVisibleColumns = visibleColumns.filter((column) => isCustomColumn(column, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT));
 
         if (!filteredVisibleColumns.length) {
             return defaultReportColumns;
@@ -9110,7 +9135,6 @@ export {
     formatBadgeText,
     getSectionBadgeText,
     getItemBadgeText,
-    createBaseSavedSearchMenuItem,
     getSavedSearchIconName,
     SAVED_SEARCH_FALLBACK_ICON_NAME,
     SAVED_SEARCH_ICON_NAMES,
@@ -9146,6 +9170,7 @@ export {
     getSettlementStatusBadgeProps,
     getSearchColumnTranslationKey,
     getExportCurrencyColumn,
+    getSearchColumnLabel,
     getSearchTableRowInsetWidth,
     getSearchTableRowChromeWidths,
     getSearchTableDataColumns,
@@ -9202,15 +9227,4 @@ export {
     SKIPPED_SEARCH_FILTERS,
     SEARCH_TYPE_MENU_ICON_NAMES,
 };
-export type {
-    SavedSearchMenuItem,
-    SearchTypeMenuSection,
-    SearchTypeMenuItem,
-    SearchDateModifier,
-    SearchDateModifierLower,
-    SearchGroupKey,
-    GroupBySection,
-    SearchFilter,
-    SearchDateRange,
-    SelectedGroupValueFilter,
-};
+export type {SearchTypeMenuSection, SearchTypeMenuItem, SearchDateModifier, SearchDateModifierLower, SearchGroupKey, GroupBySection, SearchFilter, SearchDateRange, SelectedGroupValueFilter};

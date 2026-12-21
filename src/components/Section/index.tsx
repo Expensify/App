@@ -125,6 +125,9 @@ function Section({
     const isLottie = isIllustrationLottieAnimation(illustration);
 
     const lottieIllustration = isLottie ? illustration : undefined;
+    // The illustration slot sets the height, so the animation's aspect ratio can set the width without the canvas bitmap affecting it.
+    const lottieWebStyle = {...styles.h100, contain: 'size' as const};
+
     return (
         <View style={[styles.pageWrapper, styles.cardSectionContainer, pageGutterMargin, cardGapBottom, containerStyles, (isCentralPane || !!illustration) && styles.p0]}>
             {banner}
@@ -153,7 +156,7 @@ function Section({
                             <Lottie
                                 source={illustration}
                                 style={styles.h100}
-                                webStyle={styles.h100}
+                                webStyle={lottieWebStyle}
                                 loop
                                 autoPlay
                                 shouldLoadAfterInteractions={shouldUseNarrowLayout}

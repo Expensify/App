@@ -13,7 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearOdooErrorField, updateOdooExporter} from '@libs/actions/connections/Odoo';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {getAdminEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
+import {getAccountingWriterEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
 
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
@@ -36,7 +36,7 @@ function OdooPreferredExporterPage({policy}: WithPolicyConnectionsProps) {
     const policyOwner = policy?.owner;
     const odooConfig = policy?.connections?.odoo?.config;
     const exporter = odooConfig?.export?.exporter || policyOwner;
-    const exporters = getAdminEmployees(policy);
+    const exporters = getAccountingWriterEmployees(policy);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_ODOO_EXPORT.getRoute(policyID) : undefined;
 

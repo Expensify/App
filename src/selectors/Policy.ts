@@ -25,6 +25,7 @@ import {
     isPendingDeletePolicy,
     isPerDiemEligiblePolicy,
     isPolicyAccessible,
+    canRoleWriteAccounting,
     isPolicyAdmin,
     isArchivedOrPendingDeletePolicy,
     isArchivedPolicy,
@@ -34,8 +35,11 @@ import {
     isTimeTrackingEnabled,
     shouldShowPolicy,
 } from '@libs/PolicyUtils';
+import {getReportFieldKeyFromName} from '@libs/SearchColumnsUtils';
+import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import type {BillingRestrictionPolicy} from '@libs/SubscriptionUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
+import {isReportFieldTargetValid} from '@libs/WorkspaceReportFieldUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -125,6 +129,14 @@ const createCopySettingsEligibleTargetsSelector =
     (policies: OnyxCollection<Policy>): string[] =>
         Object.values(policies ?? {})
             .filter((policy): policy is Policy => !!policy && isPaidGroupPolicy(policy) && isPolicyAdmin(policy, currentUserLogin) && !isPendingDeletePolicy(policy))
+            .map((policy) => policy.id);
+
+/** IDs of the workspaces whose reimburser is the current user, who can't leave them */
+const createReimburserPolicyIDsSelector =
+    (currentUserLogin: string | undefined) =>
+    (policies: OnyxCollection<Policy>): string[] =>
+        Object.values(policies ?? {})
+            .filter((policy): policy is Policy => !!policy && !!currentUserLogin && policy.achAccount?.reimburser === currentUserLogin)
             .map((policy) => policy.id);
 
 type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'role' | 'ownerAccountID' | 'avatarURL' | 'pendingAction' | 'errors'> & {
@@ -252,7 +264,6 @@ const createTimeSensitiveAdminPoliciesSelector =
                 policyAccountID: policy.policyAccountID,
             });
         }
-
         for (const policy of getActivePolicies(policies, currentUserLogin)) {
             if (!canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING)) {
                 continue;
@@ -359,6 +370,25 @@ const createAllPolicyReportFieldsSelector = (policies: OnyxCollection<Policy>, l
         .sort(([aKey], [bKey]) => localeCompare(aKey, bKey));
 
     return Object.fromEntries(nonFormulaReportFields);
+};
+
+/**
+ * Names the column of every non-formula report field in the user's workspaces. Fields with the same name in different
+ * workspaces share a column, the way they share a filter. Formula fields are left out, since search can't filter by them either.
+ * The columns only show on expense reports, so invoice fields are left out too.
+ */
+const reportFieldColumnNamesSelector = (policies: OnyxCollection<Policy>): ReportFieldColumnNames => {
+    const reportFieldColumnNames: ReportFieldColumnNames = {};
+    for (const policy of Object.values(policies ?? {})) {
+        for (const field of Object.values(policy?.fieldList ?? {})) {
+            if (field.type === CONST.POLICY.DEFAULT_FIELD_LIST_TYPE || !isReportFieldTargetValid(field, CONST.REPORT_FIELD_TARGETS.EXPENSE)) {
+                continue;
+            }
+            const column = getReportFieldKeyFromName(field.name);
+            reportFieldColumnNames[column] ??= field.name;
+        }
+    }
+    return reportFieldColumnNames;
 };
 
 /**
@@ -647,7 +677,7 @@ const homeAndOfficeCommuterExclusionPolicyNameSelector = (policies: OnyxCollecti
     )?.name;
 
 function isAdminPolicyConnectedTo(policy: OnyxEntry<Policy>, connectionName: ReusablePolicyConnectionName): policy is Policy {
-    return !!policy && policy.role === CONST.POLICY.ROLE.ADMIN && !!policy.connections?.[connectionName];
+    return !!policy && canRoleWriteAccounting(policy.role) && !!policy.connections?.[connectionName];
 }
 
 const adminPoliciesConnectedToSageIntacctSelector = (policies: OnyxCollection<Policy>) =>
@@ -794,6 +824,8 @@ const areInvoicesEnabledSelector = (policy: OnyxEntry<Policy>) => policy?.areInv
 
 const policyDefaultBankAccountIDSelector = (policy: OnyxEntry<Policy>) => policy?.achAccount?.bankAccountID;
 
+const policyGlobalReimbursementFXPreferCompanySelector = (policy: OnyxEntry<Policy>) => !!policy?.globalReimbursementFXPreferCompany;
+
 /** The policy fields that attribute a payment to a bank account (see `getBankAccountLastFourDigits`). */
 const policyPaymentAttributionSelector = (policy: OnyxEntry<Policy>): PolicyPaymentAttribution | undefined =>
     policy ? {achAccount: policy.achAccount, reimburser: policy.reimburser} : undefined;
@@ -854,6 +886,7 @@ export type {MemberCustomFieldsByPolicyID, PolicySelector, TimeSensitiveAdminPol
 export {
     reportPreviewPolicySelector,
     createAllPolicyReportFieldsSelector,
+    reportFieldColumnNamesSelector,
     ownerPoliciesSelector,
     createOwnedPaidPoliciesCountsSelector,
     createOwnedPaidAdminPolicyIDsSelector,
@@ -861,6 +894,7 @@ export {
     createFilteredPoliciesInfoSelector,
     billingRestrictionPolicySelector,
     createWorkspaceListPoliciesSelector,
+    createReimburserPolicyIDsSelector,
     activeAdminPoliciesSelector,
     hasActiveAdminPoliciesSelector,
     productTrainingPolicyFlagsSelector,
@@ -891,6 +925,7 @@ export {
     policyTypeSelector,
     areInvoicesEnabledSelector,
     policyDefaultBankAccountIDSelector,
+    policyGlobalReimbursementFXPreferCompanySelector,
     policyPaymentAttributionSelector,
     createAdminPoliciesSelector,
     isAdminForPolicyByIDSelector,

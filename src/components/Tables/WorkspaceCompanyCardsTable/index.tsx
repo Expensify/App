@@ -15,14 +15,14 @@ import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearCompanyCardErrorField, resetFailedWorkspaceCompanyCardUnassignment} from '@libs/actions/CompanyCards';
 import {renameCompanyCardInline} from '@libs/actions/Policy/InlineEdit';
-import {formatMaskedCardName, getCardLastUpdated, getCompanyCardCustomName, getDefaultCardName} from '@libs/CardUtils';
+import {formatMaskedCardName, getCardLastUpdated, getDefaultCardName} from '@libs/CardUtils';
 import DateUtils from '@libs/DateUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import {getConnectedIntegration} from '@libs/PolicyUtils';
@@ -43,7 +43,6 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ListRenderItemInfo} from '@shopify/flash-list';
 
-import {companyCardCustomNamesSelector} from '@selectors/Card';
 import {Str} from 'expensify-common';
 import React, {useImperativeHandle, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -124,12 +123,11 @@ function WorkspaceCompanyCardsTable({
     const policy = usePolicy(policyID);
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
     const [countryByIp] = useOnyx(ONYXKEYS.COUNTRY);
-    const [customCardNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
     const [selectedCardKeys, setSelectedCardKeys] = useState<string[]>([]);
     const clearCardSelection = () => setSelectedCardKeys([]);
     useImperativeHandle(ref, () => ({clearSelection: clearCardSelection}));
-    const [personalDetails] = useAllPersonalDetails();
-    const [sharedCardCustomNames] = useOnyx(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainOrWorkspaceAccountID}`, {selector: companyCardCustomNamesSelector});
+    // Only the people the cards are assigned to are shown, so writes to anyone else's profile skip this table
+    const [personalDetails] = usePersonalDetailsByIDs((companyCardEntries ?? []).map(({assignedCard}) => assignedCard?.accountID));
     const [companyCardsLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_LOADING_STATE}${domainOrWorkspaceAccountID}`);
     const [pageLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${policyID}`);
 
@@ -303,8 +301,9 @@ function WorkspaceCompanyCardsTable({
             const cardholder = assignedCard?.accountID ? personalDetails?.[assignedCard.accountID] : undefined;
             const isCardDeleted = assignedCard?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
             const cardID = assignedCard?.cardID;
-            const cardTitle = assignedCard?.nameValuePairs?.cardTitle;
-            const customCardName = getCompanyCardCustomName(cardID, sharedCardCustomNames, customCardNames, cardTitle) ?? getDefaultCardName(cardholder?.displayName ?? '');
+            // The cell shows a placeholder when the card was never renamed. Rollback uses the stored name so a failed rename does not persist that placeholder.
+            const storedCardName = assignedCard?.nameValuePairs?.cardTitle;
+            const customCardName = storedCardName ?? getDefaultCardName(cardholder?.displayName ?? '');
             const canEditName = canWriteCompanyCards && !!bankName && isAssigned && cardID !== undefined && !isCardDeleted && !isSelectionModeActive;
             const transactionStartDateErrors = getLatestErrorField(assignedCard ?? {}, 'scrapeMinDate');
             const hasTransactionStartDateErrors = !isEmptyObject(transactionStartDateErrors);
@@ -348,7 +347,7 @@ function WorkspaceCompanyCardsTable({
                     if (!bankName || cardID === undefined) {
                         return;
                     }
-                    showInlineEditError(renameCompanyCardInline(translate, domainOrWorkspaceAccountID, String(cardID), newName, bankName, customCardName, cardTitle));
+                    showInlineEditError(renameCompanyCardInline(translate, domainOrWorkspaceAccountID, String(cardID), newName, bankName, customCardName, storedCardName));
                 },
                 onDismissError: () => {
                     if (hasTransactionStartDateErrors && bankName && cardID !== undefined) {
