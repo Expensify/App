@@ -1,12 +1,17 @@
-import {render, screen} from '@testing-library/react-native';
+import {act, render, screen} from '@testing-library/react-native';
 
 import InlineSelectionListAdapter from '@components/DynamicForm/adapters/InlineSelectionListAdapter';
 import SelectionList from '@components/SelectionList';
 
 import CONST from '@src/CONST';
 
+import * as NativeNavigation from '@react-navigation/native';
 import React from 'react';
 
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<typeof NativeNavigation>('@react-navigation/native'),
+    useFocusEffect: jest.fn(),
+}));
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
 jest.mock('@hooks/useThemeStyles', () => jest.fn(() => new Proxy({}, {get: () => ({})})));
 
@@ -84,6 +89,56 @@ describe('InlineSelectionListAdapter', () => {
 
         // Then the answer is that key alone
         expect(onInputChange).toHaveBeenCalledWith('SERVICES');
+    });
+
+    it('pins the current answer only when the searchable step opens or regains focus', () => {
+        // Given a searchable list whose field already holds Services, the last option, which the keyboard could hide
+        const {rerender} = render(
+            <InlineSelectionListAdapter
+                items={items}
+                isSearchable
+                value="SERVICES"
+            />,
+        );
+
+        // When the list opens, and when the answer then changes to Retail while the page stays open
+        const keysOnOpen = mockedSelectionList.mock.lastCall?.[0]?.data.map((item) => item.keyForList);
+        rerender(
+            <InlineSelectionListAdapter
+                items={items}
+                isSearchable
+                value="RETAIL"
+            />,
+        );
+        const keysAfterChange = mockedSelectionList.mock.lastCall?.[0]?.data.map((item) => item.keyForList);
+
+        // Then Services is first on open, and the order stays the same after the change so rows do not move under the user's finger
+        expect(keysOnOpen).toEqual(['SERVICES', 'RETAIL']);
+        expect(keysAfterChange).toEqual(['SERVICES', 'RETAIL']);
+
+        // When the user advances and then returns to the same mounted step
+        act(() => {
+            jest.mocked(NativeNavigation.useFocusEffect).mock.lastCall?.[0]();
+        });
+
+        // Then the latest answer is visible above the keyboard
+        expect(mockedSelectionList.mock.lastCall?.[0]?.data.map((item) => item.keyForList)).toEqual(['RETAIL', 'SERVICES']);
+    });
+
+    it('keeps the given order when the list has no search input', () => {
+        // Given a list without a search input, so no keyboard opens over it, whose field already holds Services
+        render(
+            <InlineSelectionListAdapter
+                items={items}
+                value="SERVICES"
+            />,
+        );
+
+        // When it renders
+        const keys = mockedSelectionList.mock.lastCall?.[0]?.data.map((item) => item.keyForList);
+
+        // Then the options stay in the order the form gave them, since every option is already visible
+        expect(keys).toEqual(['RETAIL', 'SERVICES']);
     });
 
     it('masks the options in session recordings', () => {

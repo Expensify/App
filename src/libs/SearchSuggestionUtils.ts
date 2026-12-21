@@ -16,6 +16,7 @@ import type {TupleToUnion, ValueOf} from 'type-fest';
 
 import type {SearchKey} from './SearchKeyUtils';
 
+import {isDoneReportStatus} from './ReportTypeAndStatus';
 import {buildCannedSearchQuery, buildQueryStringFromFilterFormValues, buildSearchQueryJSON, getFilterFromQuery} from './SearchQueryUtils';
 
 type ExpenseStatusPredicate = (expenseReport?: OnyxTypes.Report, transactionReportID?: string) => boolean;
@@ -27,10 +28,7 @@ const expenseStatusActionMapping: Record<string, ExpenseStatusPredicate> = {
     [CONST.SEARCH.STATUS.EXPENSE.APPROVED]: (expenseReport) => expenseReport?.stateNum === CONST.REPORT.STATE_NUM.APPROVED && expenseReport.statusNum === CONST.REPORT.STATUS_NUM.APPROVED,
     [CONST.SEARCH.STATUS.EXPENSE.PAID]: (expenseReport) =>
         (expenseReport?.stateNum ?? 0) >= CONST.REPORT.STATE_NUM.APPROVED && expenseReport?.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED,
-    // Canceling a bill payment on a policy with approvals turned off leaves the bill submitted and closed, so Done includes submitted reports too.
-    [CONST.SEARCH.STATUS.EXPENSE.DONE]: (expenseReport) =>
-        (expenseReport?.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED || expenseReport?.stateNum === CONST.REPORT.STATE_NUM.APPROVED) &&
-        expenseReport?.statusNum === CONST.REPORT.STATUS_NUM.CLOSED,
+    [CONST.SEARCH.STATUS.EXPENSE.DONE]: (expenseReport) => isDoneReportStatus(expenseReport?.stateNum, expenseReport?.statusNum),
     [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED]: (expenseReport, transactionReportID) => !expenseReport && transactionReportID !== CONST.REPORT.TRASH_REPORT_ID,
     [CONST.SEARCH.STATUS.EXPENSE.DELETED]: (_expenseReport, transactionReportID) => transactionReportID === CONST.REPORT.TRASH_REPORT_ID,
 };
@@ -46,6 +44,8 @@ const SEARCH_TYPE_MENU_ICON_NAMES = [
     'MoneyHourglass',
     'CreditCardHourglass',
     'Bank',
+    'ReceiptSlash',
+    'Flag',
     'User',
     'UserEye',
     'Folder',
@@ -63,6 +63,41 @@ const SEARCH_TYPE_MENU_ICON_NAMES = [
     'Paycheck',
 ] as const satisfies readonly ExpensifyIconName[];
 
+/**
+ * The violations that mean an expense broke a workspace rule. Notices such as a modified amount, a hold or a conversion
+ * surcharge are left out, because an expense approved with only those was not out of policy. Violations that often change
+ * after approval, such as a deleted tag, are left out too, so the results rarely disagree with the expense's current
+ * violations.
+ */
+const OUT_OF_POLICY_VIOLATIONS = [
+    CONST.VIOLATIONS.ALL_TAG_LEVELS_REQUIRED,
+    CONST.VIOLATIONS.OVER_LIMIT,
+    CONST.VIOLATIONS.OVER_LIMIT_ATTENDEE,
+    CONST.VIOLATIONS.OVER_TRIP_LIMIT,
+    CONST.VIOLATIONS.RECEIPT_GENERATED_WITH_AI,
+    CONST.VIOLATIONS.PROHIBITED_EXPENSE,
+    CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE,
+    CONST.VIOLATIONS.RECEIPT_NOT_SMART_SCANNED,
+    CONST.VIOLATIONS.RECEIPT_REQUIRED,
+    CONST.VIOLATIONS.SMARTSCAN_FAILED,
+    CONST.VIOLATIONS.FIELD_REQUIRED,
+    CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED,
+    CONST.VIOLATIONS.PER_DAY_LIMIT,
+    CONST.VIOLATIONS.OVER_CATEGORY_LIMIT,
+    CONST.VIOLATIONS.NO_ROUTE,
+    CONST.VIOLATIONS.TAX_REQUIRED,
+    CONST.VIOLATIONS.MISSING_TAG,
+    CONST.VIOLATIONS.MISSING_CATEGORY,
+    CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED,
+    CONST.VIOLATIONS.FUTURE_DATE,
+    CONST.VIOLATIONS.INCREASED_DISTANCE,
+    CONST.VIOLATIONS.MISSING_COMMENT,
+    CONST.VIOLATIONS.MAX_AGE,
+    CONST.VIOLATIONS.COMPANY_CARD_REQUIRED,
+    CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED,
+    CONST.VIOLATIONS.MISSING_ATTENDEES,
+] as const;
+
 type SearchTypeMenuItem = {
     key: SearchKey;
     translationPath: TranslationPaths;
@@ -78,6 +113,9 @@ type SearchTypeMenuItem = {
         title: TranslationPaths;
         subtitle: TranslationPaths;
         shouldShowResetFilters?: boolean;
+
+        /** The copy names the default filter values, so it shows only while they are unchanged */
+        shouldMatchFilterValues?: boolean;
         buttons?: Array<{
             buttonText: TranslationPaths;
             sentryLabel: SentryLabel;
@@ -138,6 +176,11 @@ function createTopSearchMenuItem(
             return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
         },
     };
+}
+
+/** The query of My reports, the expense reports the user submitted */
+function buildMyReportsSearchQuery(accountID: number) {
+    return buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, from: [`${accountID}`]});
 }
 
 /**
@@ -268,6 +311,25 @@ function getSuggestedSearches(
             type: CONST.SEARCH.DATA_TYPES.BILL,
             icon: 'MoneyBag',
             searchQuery: buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.BILL, action: CONST.SEARCH.ACTION_FILTERS.PAY, payer: accountID?.toString()}),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
+        [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: {
+            key: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS,
+            translationPath: 'search.tabs.myReports',
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            icon: 'Document',
+            searchQuery: buildMyReportsSearchQuery(accountID),
             get searchQueryJSON() {
                 return buildSearchQueryJSON(this.searchQuery);
             },
@@ -523,6 +585,90 @@ function getSuggestedSearches(
                 return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
             },
         },
+        [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: {
+            key: CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT,
+            translationPath: 'search.tabs.missingReceipt',
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+            icon: 'ReceiptSlash',
+            searchQuery: buildQueryStringFromFilterFormValues(
+                {
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    expenseType: [CONST.SEARCH.TRANSACTION_TYPE.CARD],
+                    hasNot: [CONST.SEARCH.HAS_VALUES.RECEIPT],
+                    status: [CONST.SEARCH.STATUS.EXPENSE.DRAFTS, CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING],
+                    columns: [
+                        CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
+                        CONST.SEARCH.TABLE_COLUMNS.DATE,
+                        CONST.SEARCH.TABLE_COLUMNS.STATUS,
+                        CONST.SEARCH.TABLE_COLUMNS.MERCHANT,
+                        CONST.SEARCH.TABLE_COLUMNS.CARD,
+                        CONST.SEARCH.TABLE_COLUMNS.FROM,
+                        CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT,
+                        CONST.SEARCH.TABLE_COLUMNS.ACTION,
+                    ],
+                },
+                {
+                    sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
+                    sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+                },
+            ),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
+        [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: {
+            key: CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY,
+            translationPath: 'search.tabs.outOfPolicy',
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+            icon: 'Flag',
+            searchQuery: buildQueryStringFromFilterFormValues(
+                {
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    violationName: [...OUT_OF_POLICY_VIOLATIONS],
+                    has: [CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION],
+                    status: [CONST.SEARCH.STATUS.EXPENSE.APPROVED, CONST.SEARCH.STATUS.EXPENSE.PAID],
+                    anyApprovalOn: CONST.SEARCH.DATE_PRESETS.LAST_30_DAYS,
+                    columns: [
+                        CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
+                        CONST.SEARCH.TABLE_COLUMNS.DATE,
+                        CONST.SEARCH.TABLE_COLUMNS.STATUS,
+                        CONST.SEARCH.TABLE_COLUMNS.MERCHANT,
+                        CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION,
+                        CONST.SEARCH.TABLE_COLUMNS.FROM,
+                        CONST.SEARCH.TABLE_COLUMNS.TO,
+                        CONST.SEARCH.TABLE_COLUMNS.CATEGORY,
+                        CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS,
+                        CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT,
+                        CONST.SEARCH.TABLE_COLUMNS.ACTION,
+                    ],
+                },
+                {
+                    sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
+                    sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+                },
+            ),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
         [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: {
             key: CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS,
             translationPath: 'search.tabs.topSpenders',
@@ -710,5 +856,5 @@ function isEligibleForStatus(currentQueryJSON: SearchQueryJSON | undefined, repo
     return validStatuses.some((expenseStatus) => expenseStatusActionMapping[expenseStatus](report, transactionItemReportID));
 }
 
-export {SEARCH_TYPE_MENU_ICON_NAMES, expenseStatusActionMapping, getSuggestedSearches, isEligibleForStatus};
+export {SEARCH_TYPE_MENU_ICON_NAMES, buildMyReportsSearchQuery, expenseStatusActionMapping, getSuggestedSearches, isEligibleForStatus};
 export type {SearchTypeMenuItem};

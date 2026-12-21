@@ -24,6 +24,7 @@ import type {
     SearchApproverGroup,
     SearchViolationGroup,
     SearchWorkflowStageGroup,
+    SearchHandledByGroup,
     SearchCardGroup,
     SearchCategoryGroup,
     SearchDataTypes,
@@ -117,6 +118,9 @@ type TransactionListItemType = ListItem &
          * Login of the report's manager, looked up once when the row is built from the personal details the search returned.
          */
         reportManagerLogin: string | undefined;
+
+        /** Login of the report's owner. `from` can be the cardholder or the action author, so it can't stand in for the owner. */
+        reportOwnerLogin: string | undefined;
 
         /** final and formatted "from" value used for displaying and sorting */
         formattedFrom: string;
@@ -401,7 +405,8 @@ type TaskListItemProps<TItem extends ListItem> = ListItemProps<TItem> & {
     /** Called on long press of the row (opens the hold menu) */
     onLongPressRow?: (item: TItem, itemTransactions?: TransactionListItemType[]) => void;
 
-    allReports?: OnyxCollection<Report>;
+    /** The copilot's accountID, read once by the list so each row doesn't subscribe to it */
+    delegateAccountID: number | undefined;
 };
 
 type TaskListItemType = ListItem &
@@ -588,6 +593,11 @@ type TransactionWorkflowStageGroupListItemType = TransactionGroupListItemType & 
         formattedWorkflowStage: string;
     };
 
+type TransactionHandledByGroupListItemType = TransactionGroupListItemType & {groupedBy: typeof CONST.SEARCH.GROUP_BY.HANDLED_BY} & SearchHandledByGroup & {
+        /** Source name for display: Members, Agents or Rules */
+        formattedHandledBy: string;
+    };
+
 type TransactionListItemProps<TItem extends ListItem> = ListItemProps<TItem> &
     SearchListActionProps & {
         /** Whether the item's action is loading */
@@ -669,6 +679,7 @@ type GroupHeaderItemType =
     | (TransactionViolationGroupListItemType & GroupHeaderListItemType)
     | (TransactionPaidByGroupListItemType & GroupHeaderListItemType)
     | (TransactionWorkflowStageGroupListItemType & GroupHeaderListItemType)
+    | (TransactionHandledByGroupListItemType & GroupHeaderListItemType)
     | (TransactionGroupListItemType & GroupHeaderListItemType);
 
 type GroupChildrenContainerItemType = TransactionGroupListItemType & {
@@ -730,6 +741,7 @@ export type {
     TransactionViolationGroupListItemType,
     TransactionPaidByGroupListItemType,
     TransactionWorkflowStageGroupListItemType,
+    TransactionHandledByGroupListItemType,
     TransactionWithdrawalIDGroupListItemType,
     TransactionGroupListItemProps,
     TransactionGroupListExpandedProps,

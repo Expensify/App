@@ -4,6 +4,7 @@ import type * as SearchContextModule from '@components/Search/SearchContext';
 import PayActionCell from '@components/Search/SearchList/ListItem/ActionCell/PayActionCell';
 import type {PaymentActionParams} from '@components/SettlementButton/types';
 
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import type * as UseOnyxModule from '@hooks/useOnyx';
 import {getParticipantsInvoiceReport} from '@hooks/useParticipantsInvoiceReport';
@@ -63,10 +64,12 @@ jest.mock('@components/SettlementButton', () => ({
 }));
 
 // Capture the props PayActionCell passes to the bill payment button, so a test can build the Search updates of a bill row.
-const mockBillPaymentButtonProps: {current?: {report?: Report; getAdditionalOnyxData?: () => AdditionalPayOnyxData}} = {current: undefined};
+const mockBillPaymentButtonProps: {
+    current?: {report?: Report; size?: string; isDisabled?: boolean; stayNormalOnDisable?: boolean; getAdditionalOnyxData?: () => AdditionalPayOnyxData};
+} = {current: undefined};
 jest.mock('@components/BillPaymentButton', () => ({
     __esModule: true,
-    default: (props: {report?: Report; getAdditionalOnyxData?: () => AdditionalPayOnyxData}) => {
+    default: (props: {report?: Report; size?: string; isDisabled?: boolean; stayNormalOnDisable?: boolean; getAdditionalOnyxData?: () => AdditionalPayOnyxData}) => {
         mockBillPaymentButtonProps.current = props;
         return null;
     },
@@ -148,6 +151,7 @@ jest.mock('@components/DelegateNoAccessModalProvider', () => ({
     useDelegateNoAccessActions: jest.fn(() => ({showDelegateNoAccessModal: jest.fn()})),
 }));
 
+const mockedUseNetwork = jest.mocked(useNetwork);
 const mockedUseOnyx = jest.mocked(useOnyx);
 const mockedUseReportWithTransactionsAndViolations = jest.mocked(useReportWithTransactionsAndViolations);
 const mockedPayInvoice = jest.mocked(payInvoice);
@@ -182,6 +186,7 @@ describe('PayActionCell', () => {
         jest.clearAllMocks();
         mockOnPressHolder.current = undefined;
         mockBillPaymentButtonProps.current = undefined;
+        mockedUseNetwork.mockReturnValue({isOffline: false});
         mockedIsInvoiceReport.mockReturnValue(true);
         mockedUseReportWithTransactionsAndViolations.mockReturnValue([invoiceReport, [], undefined]);
         mockedUseOnyx.mockImplementation(() => createOnyxResult(undefined));
@@ -478,7 +483,33 @@ describe('PayActionCell', () => {
 
         // Then the row renders the bill payment button instead of the settlement button, and the payment updates this Search, so Ready to pay drops the paid bill
         expect(mockBillPaymentButtonProps.current?.report).toBe(bill);
+        expect(mockBillPaymentButtonProps.current?.size).toBe(CONST.BUTTON_SIZE.SMALL);
+        expect(mockBillPaymentButtonProps.current?.isDisabled).toBeFalsy();
         expect(mockOnPressHolder.current).toBeUndefined();
         expect(getSearchPayOnyxData).toHaveBeenCalledWith(TEST_HASH, TEST_EXPENSE_REPORT_ID, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY);
+    });
+
+    it('disables the bill payment button when offline', () => {
+        // Given an offline bill row in Search, which disables Pay so the payer does not queue the payment twice
+        const bill = {...expenseReport, type: CONST.REPORT.TYPE.BILL, chatReportID: undefined} as Report;
+        mockedUseNetwork.mockReturnValue({isOffline: true});
+        mockedIsInvoiceReport.mockReturnValue(false);
+        mockedUseReportWithTransactionsAndViolations.mockReturnValue([bill, [], undefined]);
+
+        // When the row renders its Pay cell
+        render(
+            <PayActionCell
+                isLoading={false}
+                policyID="policy1"
+                reportID={TEST_EXPENSE_REPORT_ID}
+                hash={TEST_HASH}
+                amount={5000}
+                chatReport={undefined}
+            />,
+        );
+
+        // Then the bill payment button is disabled while offline
+        expect(mockBillPaymentButtonProps.current?.isDisabled).toBe(true);
+        expect(mockBillPaymentButtonProps.current?.stayNormalOnDisable).toBeFalsy();
     });
 });

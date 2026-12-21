@@ -1,9 +1,12 @@
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isCreatedDateType, isReportSearchType} from '@libs/SearchUIUtils';
+import {isReportFieldColumn} from '@libs/SearchColumnsUtils';
+import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
+import {getSearchColumnLabel, isCreatedDateType, isReportSearchType} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -107,6 +110,11 @@ const getExpenseHeaders = (icons: SearchHeaderIcons, groupBy?: SearchGroupBy): S
         columnName: CONST.SEARCH.TABLE_COLUMNS.CARD,
         translationKey: 'common.card',
         isColumnSortable: true,
+    },
+    {
+        columnName: CONST.SEARCH.TABLE_COLUMNS.FEED,
+        translationKey: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
+        isColumnSortable: false,
     },
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.CATEGORY,
@@ -313,20 +321,17 @@ const taskHeaders: SearchColumnConfig[] = [
     },
 ];
 
-// The dates render in DateCell's editable cell frame, so their headers take the same inset to line up
 const tripHeaders: SearchColumnConfig[] = [
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.START_DATE,
         translationKey: 'iou.startDate',
         isColumnSortable: true,
         sortColumnName: CONST.SEARCH.TABLE_COLUMNS.DATE,
-        canEdit: true,
     },
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.END_DATE,
         translationKey: 'iou.endDate',
         isColumnSortable: false,
-        canEdit: true,
     },
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.STATUS,
@@ -549,7 +554,7 @@ const getTransactionGroupHeaders = (groupBy: SearchGroupBy, icons: SearchHeaderI
                 },
                 {
                     columnName: CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED,
-                    translationKey: 'search.filters.feed',
+                    translationKey: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
                     isColumnSortable: true,
                 },
                 ...commonGroupHeaders,
@@ -749,6 +754,9 @@ type SearchTableHeaderProps = {
     /** True when the action column should render in its wider variant (e.g. tasks, deleted expenses). */
     isActionColumnWide?: boolean;
 
+    /** Each report field column's workspace field name, so its heading shows the name as the workspace saved it. */
+    reportFieldColumnNames?: ReportFieldColumnNames;
+
     /** Room the rows' trailing arrow takes, kept at the header's end. */
     trailingArrowInsetStyle?: StyleProp<ViewStyle>;
 
@@ -776,6 +784,7 @@ function SearchTableHeader({
     groupBy,
     isExpenseReportView,
     isActionColumnWide,
+    reportFieldColumnNames,
     trailingArrowInsetStyle,
     children,
 }: SearchTableHeaderProps) {
@@ -786,6 +795,7 @@ function SearchTableHeader({
     const {isSmallScreenWidth, isMediumScreenWidth} = useResponsiveLayout();
     const displayNarrowVersion = isMediumScreenWidth || isSmallScreenWidth;
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
+    const {translate} = useLocalize();
 
     // Receipt heads the expense columns; the avatar icons only load for EXPENSE_REPORT or BILL type or grouped transactions
     const icons = useMemoizedLazyExpensifyIcons(isReportSearchType(type) || !!groupBy ? ['Profile', 'Bank', 'CreditCard', 'Receipt'] : ['Receipt']) satisfies SearchHeaderIcons;
@@ -794,7 +804,19 @@ function SearchTableHeader({
         return columns.includes(columnName);
     };
 
-    const columnConfig = getSearchColumns(type, icons, groupBy, isExpenseReportView, shouldReturnTripRooms);
+    const searchColumnConfig = getSearchColumns(type, icons, groupBy, isExpenseReportView, shouldReturnTripRooms);
+
+    // Report field columns are named after workspace fields, so getSearchColumns can't list them. Their headers are built from the columns the user turned on.
+    const reportFieldColumnConfig: SearchColumnConfig[] =
+        type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT
+            ? columns.filter(isReportFieldColumn).map((column) => ({
+                  columnName: column,
+                  translationKey: undefined,
+                  label: getSearchColumnLabel(column, translate, reportFieldColumnNames),
+                  isColumnSortable: true,
+              }))
+            : [];
+    const columnConfig = searchColumnConfig ? [...searchColumnConfig, ...reportFieldColumnConfig] : null;
 
     let orderedColumnConfig;
     if (!columnConfig) {

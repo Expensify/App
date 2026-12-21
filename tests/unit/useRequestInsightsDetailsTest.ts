@@ -25,13 +25,15 @@ jest.mock('@libs/actions/Insights', () => ({...jest.requireActual<Record<string,
 jest.mock('@libs/actions/Search', () => ({...jest.requireActual<Record<string, unknown>>('@libs/actions/Search'), search: jest.fn()}));
 
 /** Builds a Details request stored under the given hashes. */
-function buildDetailsQuery(hash: number, topExpensesSnapshotHash: number): InsightsDetailsQuery {
+function buildDetailsQuery(hash: number, topExpensesSnapshotHash: number, loadsTopExpenses = true): InsightsDetailsQuery {
     return {
         jsonQuery: JSON.stringify({hash}),
         hash,
         topExpensesSnapshotHash,
+        loadsTopExpenses,
         period: {start: '2026-01-01', end: '2026-03-31'},
         periodGroupBy: CONST.SEARCH.GROUP_BY.QUARTER,
+        isTimeGrouped: false,
         isPeriodInProgress: false,
     };
 }
@@ -181,6 +183,48 @@ describe('useRequestInsightsDetails', () => {
 
         // Then it doesn't search, since the Details response fills the same snapshot
         expect(search).not.toHaveBeenCalled();
+    });
+
+    it('loads Top expenses through Search when the Details request does not ask for them', async () => {
+        // Given a graph whose Details request asks only for sections other than Top expenses
+        const query = buildDetailsQuery(3, 30, false);
+
+        // When the panel mounts
+        renderRequest(query, TOP_EXPENSES_QUERY_JSON);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it requests the other sections without the snapshot, and loads the Top expenses through Search, since the Details response won't fill them
+        expect(getInsightsDetails).toHaveBeenCalledWith(query.hash, query.jsonQuery, undefined);
+        expect(search).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(search).mock.calls.at(0)?.[0].queryJSON.hash).toBe(TOP_EXPENSES_QUERY_JSON?.hash);
+    });
+
+    it('retries only GetInsightsDetails when the user retries the Summary', async () => {
+        // Given a panel whose Details request leaves the Top expenses to Search
+        const {result} = renderRequest(buildDetailsQuery(3, 30, false), TOP_EXPENSES_QUERY_JSON);
+        await waitForBatchedUpdatesWithAct();
+        jest.clearAllMocks();
+
+        // When the user retries the Summary
+        result.current.requestDetails();
+
+        // Then Search doesn't run again, so a list that already loaded isn't replaced by a new Search error
+        expect(getInsightsDetails).toHaveBeenCalledTimes(1);
+        expect(search).not.toHaveBeenCalled();
+    });
+
+    it('retries only Search when the user retries the Top expenses', async () => {
+        // Given a panel whose Details request leaves the Top expenses to Search
+        const {result} = renderRequest(buildDetailsQuery(3, 30, false), TOP_EXPENSES_QUERY_JSON);
+        await waitForBatchedUpdatesWithAct();
+        jest.clearAllMocks();
+
+        // When the user retries the Top expenses
+        result.current.requestTopExpenses();
+
+        // Then GetInsightsDetails isn't sent again, so a Summary that already loaded stays
+        expect(search).toHaveBeenCalledTimes(1);
+        expect(getInsightsDetails).not.toHaveBeenCalled();
     });
 
     it('requests nothing without a query', async () => {
