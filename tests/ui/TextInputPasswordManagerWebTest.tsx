@@ -26,8 +26,10 @@ jest.mock('@components/RNTextInput', () => ({
 jest.mock('@components/Form/FormWrapper', () => ({__esModule: true, default: ({children}: {children: React.ReactNode}) => children}));
 jest.mock('@hooks/useIsFocusedRef', () => () => ({current: true}));
 jest.mock('@react-navigation/native', () => ({...jest.requireActual<Record<string, unknown>>('@react-navigation/native'), useFocusEffect: jest.fn()}));
-jest.mock('@components/TextInput', () => jest.requireActual<Record<string, unknown>>('../../src/components/TextInput/index.tsx'));
-jest.mock('@components/TextInput/BaseTextInput/implementation', () => jest.requireActual<Record<string, unknown>>('../../src/components/TextInput/BaseTextInput/implementation/index.tsx'));
+jest.mock('@components/TextInput', () => jest.requireActual<Record<string, unknown>>('../../src/components/TextInput/index.web.tsx'));
+jest.mock('@components/TextInput/BaseTextInput/implementation', () =>
+    jest.requireActual<Record<string, unknown>>('../../src/components/TextInput/BaseTextInput/implementation/index.web.tsx'),
+);
 
 describe('web TextInput password-manager hints', () => {
     let container: HTMLDivElement;
