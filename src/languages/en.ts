@@ -1551,8 +1551,11 @@ const translations = {
         efficiency: 'Efficiency',
         workflowEfficiency: 'Workflow efficiency',
         averageProcessingTime: 'Average processing time',
+        // @context Title of a chart that ranks submitters by how long they take to submit reports. A duration label ("time taken to submit"), not "it's time to submit".
         longestToSubmit: 'Time to submit',
+        // @context Title of a chart that ranks approvers by how long they take to approve reports. A duration label ("time taken to approve"), not "it's time to approve".
         slowestToApprove: 'Time to approve',
+        // @context Title of a chart that ranks payers by how long they take to pay reports. A duration label ("time taken to pay"), not "it's time to pay".
         mostTimeToPay: 'Time to pay',
         sortOrder: {
             slowest: 'Slowest',
