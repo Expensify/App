@@ -452,12 +452,13 @@ function updateMultipleMoneyRequests({
             updates.reimbursable = transactionChanges.reimbursable;
         }
 
+        // The API requires the email key even for external guests who have no email.
         const serializedAttendees = transactionChanges.attendees
             ? JSON.stringify(
                   transactionChanges.attendees.map(({avatarUrl, displayName, email}) => ({
                       avatarUrl,
                       displayName,
-                      ...(email ? {email} : {}),
+                      email: email ?? '',
                   })),
               )
             : undefined;
