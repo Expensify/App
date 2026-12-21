@@ -7,7 +7,7 @@ import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type React from 'react';
 
-import type {KeyboardResizeInputProps} from './useKeyboardResize';
+import type KeyboardResizeInputProps from './types';
 
 type ResizeHandleBaseProps = Omit<React.ComponentPropsWithRef<'div'>, 'children'> & {
     /** Props for the range input, from `useKeyboardResize`. */

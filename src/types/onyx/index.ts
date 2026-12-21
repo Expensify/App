@@ -63,9 +63,7 @@ import type CustomStatusDraft from './CustomStatusDraft';
 import type DatabaseSizeMeasurement from './DatabaseSizeMeasurement';
 import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
 import type {
-    CardFeedErrorsDerivedValue,
     SpendDataSignatureDerivedValue,
-    LoginToAccountIDMapDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
@@ -144,6 +142,7 @@ import type {
     InsightsGraphKey,
     InsightsResponseTagLevels,
     InsightsSearchKey,
+    InsightsViolationStageSearchKey,
 } from './InsightsDashboard';
 import type InsightsDetails from './InsightsDetails';
 import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
@@ -378,6 +377,7 @@ export type {
     InsightsGraphKey,
     InsightsResponseTagLevels,
     InsightsSearchKey,
+    InsightsViolationStageSearchKey,
     IntroSelected,
     IssueNewCard,
     AddNewCompanyCardFeed,
@@ -597,8 +597,6 @@ export type {
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
     PersonalAndWorkspaceCardListDerivedValue,
-    CardFeedErrorsDerivedValue,
-    LoginToAccountIDMapDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     ScheduleCallDraft,

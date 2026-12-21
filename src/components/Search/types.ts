@@ -469,7 +469,8 @@ type SearchFilterKey =
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.LIMIT
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.COMPARE
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL
-    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT;
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS;
 
 /** A filter key the way query text spells it: its user-friendly spelling, `report-field-` plus the name for a report field, or the key itself when it has no user-friendly spelling */
 type SearchQueryTextKey =
@@ -512,6 +513,9 @@ type SearchQueryAST = {
 
     /** Encoded ancestor path for an exact level-aware tag filter; empty selects independent tags. */
     tagParent?: string;
+
+    /** Violation names left out of each expense's violations, so an expense still matches through its other violations */
+    excludedViolations?: string[];
 };
 
 type SearchQueryJSON = {

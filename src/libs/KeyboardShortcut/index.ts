@@ -1,6 +1,7 @@
 import getOperatingSystem from '@libs/getOperatingSystem';
 
 import CONST from '@src/CONST';
+import type {KeyboardShortcutEvent} from '@src/types/utils/PlatformTypes';
 
 import {Str} from 'expensify-common';
 import * as KeyCommand from 'react-native-key-command';
@@ -11,11 +12,11 @@ const operatingSystem = getOperatingSystem();
 
 type EventHandler = {
     id: string;
-    callback: (event?: KeyboardEvent) => void;
+    callback: (event?: KeyboardShortcutEvent) => void;
     captureOnInputs: boolean;
     shouldPreventDefault: boolean;
     shouldBubble: boolean | (() => void);
-    excludedNodes: string[];
+    excludedNodes: readonly string[];
     shouldStopPropagation: boolean;
 };
 
@@ -138,14 +139,14 @@ function getPlatformEquivalentForKeys(keys: ShortcutModifiers): string[] {
  */
 function subscribe(
     key: string,
-    callback: (event?: KeyboardEvent) => void,
+    callback: (event?: KeyboardShortcutEvent) => void,
     descriptionKey: string | null,
     modifiers: ShortcutModifiers = ['CTRL'],
     captureOnInputs = false,
     shouldBubble: boolean | (() => boolean) = false,
     priority = 0,
     shouldPreventDefault = true,
-    excludedNodes: string[] = [],
+    excludedNodes: readonly string[] = [],
     shouldStopPropagation = false,
 ) {
     const platformAdjustedModifiers = getPlatformEquivalentForKeys(modifiers);
