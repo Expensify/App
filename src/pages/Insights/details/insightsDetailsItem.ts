@@ -84,6 +84,9 @@ function getBiggestChangeItemKey(change: InsightsDetailsBiggestChange): string {
     if ('accountID' in change) {
         return String(change.accountID);
     }
+    if ('violation' in change) {
+        return change.violation;
+    }
     return 'merchant' in change ? change.merchant : change.category;
 }
 

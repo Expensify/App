@@ -69,9 +69,12 @@ function useRequestInsightsDetails(
     const biggestChangesGroupBy = biggestChangesRequest?.groupBy;
     const lastRefreshKeyRef = useRef<string | undefined>(undefined);
     const lastBiggestChangesGroupByRef = useRef<InsightsBiggestChangesGroupBy | undefined>(undefined);
+    const wasFocusedRef = useRef(false);
 
     const onRequestInputsChange = useEffectEvent(() => {
-        if (shouldRequestOnEveryReturn || refreshKey !== lastRefreshKeyRef.current) {
+        const isReturn = !wasFocusedRef.current;
+        wasFocusedRef.current = true;
+        if ((shouldRequestOnEveryReturn && isReturn) || refreshKey !== lastRefreshKeyRef.current) {
             // A full request covers the grouping too, so a grouping that changed with it isn't fetched again
             lastRefreshKeyRef.current = refreshKey;
             lastBiggestChangesGroupByRef.current = biggestChangesGroupBy;
@@ -85,6 +88,7 @@ function useRequestInsightsDetails(
     });
     useEffect(() => {
         if (!isFocused) {
+            wasFocusedRef.current = false;
             return;
         }
         onRequestInputsChange();
