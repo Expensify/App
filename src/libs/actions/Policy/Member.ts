@@ -108,6 +108,9 @@ type AddMembersToWorkspaceOptions = {
      * limited to them, so it stays open to every existing member. Left out, the members passed for the announce room are used.
      */
     categoryVisibilityMemberAccountIDs?: number[];
+
+    /** The inviter's travel choice when it differs from the workspace's new member travel setting. Omit it to follow the setting. */
+    canUseTravel?: boolean;
 };
 
 function hasPolicyAdminsRoomsAccess(role: string | undefined): boolean {
@@ -1057,6 +1060,7 @@ function buildAddMembersToWorkspaceOnyxData(
         policyCategories,
         categoryNames,
         categoryVisibilityMemberAccountIDs,
+        canUseTravel,
     }: AddMembersToWorkspaceOptions = {},
 ) {
     const policyID = policy.id;
@@ -1109,6 +1113,9 @@ function buildAddMembersToWorkspaceOnyxData(
           })
         : {onyxSuccessData: [], onyxOptimisticData: [], onyxFailureData: [], reportCreationData: {}};
 
+    // The inviter's choice wins; without one, the server turns travel off while the workspace's new member travel setting is off
+    const shouldTurnOffTravel = (canUseTravel ?? policy.travelSettings?.autoEnableNewMembers) === false;
+
     const optimisticMembersState: OnyxCollectionInputValue<PolicyEmployee> = {};
     const successMembersState: OnyxCollectionInputValue<PolicyEmployee> = {};
     const failureMembersState: OnyxCollectionInputValue<PolicyEmployee> = {};
@@ -1120,8 +1127,8 @@ function buildAddMembersToWorkspaceOnyxData(
             submitsTo: approverEmail ?? getDefaultApprover(policy),
             ...(hasOfficeWorkArrangement !== undefined ? {hasOfficeWorkArrangement} : {}),
 
-            // The server turns travel off for members who join while the workspace's new member travel setting is off
-            ...(policy.travelSettings?.autoEnableNewMembers === false ? {canUseTravel: false} : {}),
+            // A missing key means the member can book, so only a turned off invitee gets the key
+            ...(shouldTurnOffTravel ? {canUseTravel: false} : {}),
         };
         successMembersState[email] = {pendingAction: null};
         failureMembersState[email] = {
@@ -1241,6 +1248,7 @@ function addMembersToWorkspace(
         policyCategories,
         categoryNames,
         categoryVisibilityMemberAccountIDs,
+        canUseTravel,
     }: Omit<AddMembersToWorkspaceOptions, 'policyExpenseChatNotificationPreference'> = {},
 ) {
     if (!policy?.id) {
@@ -1257,7 +1265,7 @@ function addMembersToWorkspace(
         role,
         currentUser,
         reportActionsList,
-        {approverEmail, hasOfficeWorkArrangement, policyCategories, categoryNames, categoryVisibilityMemberAccountIDs},
+        {approverEmail, hasOfficeWorkArrangement, policyCategories, categoryNames, categoryVisibilityMemberAccountIDs, canUseTravel},
     );
 
     const params: AddMembersToWorkspaceParams = {
@@ -1270,6 +1278,7 @@ function addMembersToWorkspace(
         policyID: policy.id,
         ...(hasOfficeWorkArrangement !== undefined ? {hasOfficeWorkArrangement} : {}),
         ...(categoryNames ? {categoryNames: JSON.stringify(categoryNames)} : {}),
+        ...(canUseTravel !== undefined ? {canUseTravel} : {}),
     };
     if (!isEmptyObject(membersChats.reportCreationData)) {
         params.reportCreationData = JSON.stringify(membersChats.reportCreationData);
