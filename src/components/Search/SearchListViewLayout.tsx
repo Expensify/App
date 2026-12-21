@@ -119,7 +119,7 @@ function SearchListViewLayoutContent({
     // A classic vertical scrollbar takes width from the table, so the columns are sized without it (0 for overlay bars).
     const {scrollbarWidth, measureScrollbarRef} = useVerticalScrollbarWidth();
 
-    // Read here, above the list that provides whether it scrolls both ways, so the columns are sized for the pinned group too.
+    // Read here, above the list that provides whether it scrolls both ways, so the columns are sized for the pinned groups too.
     const pinnedGroupTrailingInset = usePinnedGroupTrailingInset(canListScrollBothAxes(!!shouldListScrollBothAxes, isHeaderVisible));
 
     const tableSizing = useSearchTableSizing({

@@ -5,21 +5,26 @@ import variables from '@styles/variables';
 
 import type {ViewStyle} from 'react-native';
 
-import {PINNED_LINE_WIDTH_VARIABLE} from './pinnedScrollVariables';
+import {PINNED_END_LINE_WIDTH_VARIABLE, PINNED_LINE_WIDTH_VARIABLE} from './pinnedScrollVariables';
 
 /**
- * Room the group keeps after its last column, a full gap. Its border then sits as far from the last pinned column's content as the
- * checkbox sits from the first column, and the row's gap after it keeps the next column just as far away.
+ * Room a group keeps on its side that faces the scrolling columns, a full gap: after the left group's last column and before the
+ * right group's first. Its border then sits as far from the pinned content as the checkbox sits from the first column, and the
+ * row's gap past the border keeps the next column just as far away.
  */
 const PINNED_GROUP_TRAILING_INSET = variables.searchTableColumnGap;
 
 /**
- * Covers the row padding before the group and keeps a gap after it. The negative margin hands the padding back to the row. The
- * trailing gap is the group's own, so the columns after it move right by it, and the table's width counts it while pins hold.
+ * Covers the row padding at the group's edge of the table and keeps a gap on its other side. The negative margin hands the padding
+ * back to the row. The gap is the group's own, so the columns beside it move over by it, and the table's width counts it while pins hold.
  *
- * @param edgeInset Row or header padding before the group.
+ * @param edgeInset Row or header padding at the group's edge of the table.
+ * @param isEndGroup Whether this is the right group, which covers the padding after it and keeps the gap before it.
  */
-function getPinnedGroupEdgeStyle(edgeInset: number): ViewStyle {
+function getPinnedGroupEdgeStyle(edgeInset: number, isEndGroup = false): ViewStyle {
+    if (isEndGroup) {
+        return {marginRight: -edgeInset, paddingRight: edgeInset, paddingLeft: PINNED_GROUP_TRAILING_INSET};
+    }
     return {marginLeft: -edgeInset, paddingLeft: edgeInset, paddingRight: PINNED_GROUP_TRAILING_INSET};
 }
 
@@ -38,6 +43,24 @@ function getPinnedLineStyle(rowPaddingHorizontal: number): ViewStyle {
 }
 
 /**
+ * Holds an error line's end at the right edge, as wide as the right group, so the group's edge runs down past the cells. It ends the
+ * line's row, so it rests at the row's end and sticks like the group.
+ *
+ * @param rowPaddingHorizontal Row padding after the line, which the group covers too.
+ */
+function getPinnedEndLineStyle(rowPaddingHorizontal: number): ViewStyle {
+    return toViewStyle({
+        position: 'sticky',
+        right: 0,
+        marginLeft: 'auto',
+        marginRight: -rowPaddingHorizontal,
+        alignSelf: 'stretch',
+        flexShrink: 0,
+        width: `var(${PINNED_END_LINE_WIDTH_VARIABLE})`,
+    });
+}
+
+/**
  * Sizes the group from its columns' summed bases and growth. An `auto` basis would size it by content, so rows would mismatch the header.
  *
  * @param basisParts Paddings, checkbox, gaps and column bases, as px numbers or CSS lengths.
@@ -47,4 +70,4 @@ function getPinnedGroupFlexStyle(basisParts: Array<number | string>, flexGrow: n
     return toViewStyle({flexGrow, flexShrink: canShrink ? 1 : 0, flexBasis: `calc(${basis})`});
 }
 
-export {PINNED_GROUP_TRAILING_INSET, getPinnedGroupEdgeStyle, getPinnedGroupFlexStyle, getPinnedLineStyle};
+export {PINNED_GROUP_TRAILING_INSET, getPinnedEndLineStyle, getPinnedGroupEdgeStyle, getPinnedGroupFlexStyle, getPinnedLineStyle};

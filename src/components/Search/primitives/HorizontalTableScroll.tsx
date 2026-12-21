@@ -82,7 +82,7 @@ type HorizontalTableScrollProps = {
     /** Lets the list scroll sideways itself instead of inside this ScrollView. Only on web, and only while a table header is shown. */
     shouldListScrollBothAxes?: boolean;
 
-    /** Room the pinned group keeps after its last column, 0 while pins don't hold. Counted like a gap, so this agrees with the column sizing on whether the table fits. */
+    /** Room the pinned groups keep between their columns and their borders, 0 while pins don't hold. Counted like gaps, so this agrees with the column sizing on whether the table fits. */
     pinnedGroupTrailingInset?: number;
 
     /** Measures the list's classic vertical scrollbar, so the table's width leaves room for it. */

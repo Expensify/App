@@ -3,7 +3,7 @@ import {render, screen} from '@testing-library/react-native';
 import Profile from '@assets/images/profile.svg';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
-import {PINNED_GROUP_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
+import {PINNED_END_GROUP_DATA_SET, PINNED_GROUP_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 import {PinnedColumnsContext, PinnedHeaderLeadingContext} from '@components/Search/PinnedColumnsContext';
 import {ListScrollAxesContext} from '@components/Search/primitives/ListScrollAxesContext';
 import {useSortableColumn} from '@components/Search/SortableColumnContext';
@@ -61,6 +61,15 @@ function renderHeader({hasColumnMenu = true, wrapper: Wrapper = React.Fragment}:
     );
 }
 
+/** The nearest group around an element that carries the given marker, or `null` when it sits in none. */
+function findGroupAround(element: ReturnType<typeof screen.getByTestId>, dataSet: Record<string, boolean>) {
+    let ancestor = element.parent;
+    while (ancestor && ancestor.props.dataSet !== dataSet) {
+        ancestor = ancestor.parent;
+    }
+    return ancestor;
+}
+
 describe('SortableTableHeader', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -102,7 +111,7 @@ describe('SortableTableHeader', () => {
         // Given a pinned Avatar column in a list that scrolls both ways, and the select-all checkbox handed to the header
         const wrapper = ({children}: React.PropsWithChildren) => (
             <ListScrollAxesContext.Provider value>
-                <PinnedColumnsContext.Provider value={[CONST.SEARCH.TABLE_COLUMNS.AVATAR]}>
+                <PinnedColumnsContext.Provider value={{left: [CONST.SEARCH.TABLE_COLUMNS.AVATAR], right: []}}>
                     <PinnedHeaderLeadingContext.Provider value={<View testID="select-all" />}>{children}</PinnedHeaderLeadingContext.Provider>
                 </PinnedColumnsContext.Provider>
             </ListScrollAxesContext.Provider>
@@ -113,18 +122,34 @@ describe('SortableTableHeader', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the checkbox sits in the pinned group, so it stays put with the pinned headings instead of being dropped
-        let ancestor = screen.getByTestId('select-all').parent;
-        while (ancestor && ancestor.props.dataSet !== PINNED_GROUP_DATA_SET) {
-            ancestor = ancestor.parent;
-        }
-        expect(ancestor).not.toBeNull();
+        expect(findGroupAround(screen.getByTestId('select-all'), PINNED_GROUP_DATA_SET)).not.toBeNull();
+    });
+
+    it('puts the right-pinned headings that end the header into the right group, with no left group', async () => {
+        // Given Title and Comments, the header's last two columns, pinned right in a list that scrolls both ways, with nothing pinned left
+        const wrapper = ({children}: React.PropsWithChildren) => (
+            <ListScrollAxesContext.Provider value>
+                <PinnedColumnsContext.Provider value={{left: [], right: [CONST.SEARCH.TABLE_COLUMNS.TITLE, CONST.SEARCH.TABLE_COLUMNS.COMMENTS]}}>{children}</PinnedColumnsContext.Provider>
+            </ListScrollAxesContext.Provider>
+        );
+
+        // When the header renders
+        renderHeader({wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Title sits in the right group, so it stays at the table's right edge, and the unpinned Avatar scrolls as before
+        const titleHeading = screen.getByTestId(`heading-${CONST.SEARCH.TABLE_COLUMNS.TITLE}`);
+        const avatarHeading = screen.getByTestId(`heading-${CONST.SEARCH.TABLE_COLUMNS.AVATAR}`);
+        expect(findGroupAround(titleHeading, PINNED_END_GROUP_DATA_SET)).not.toBeNull();
+        expect(findGroupAround(avatarHeading, PINNED_END_GROUP_DATA_SET)).toBeNull();
+        expect(screen.UNSAFE_queryAllByProps({dataSet: PINNED_GROUP_DATA_SET})).toHaveLength(0);
     });
 
     it("puts only the last pinned column's resize line onto the pinned group's border", async () => {
         // Given pinned Avatar and Title columns in a list that scrolls both ways, so the group's border sits a gap past Title's edge
         const wrapper = ({children}: React.PropsWithChildren) => (
             <ListScrollAxesContext.Provider value>
-                <PinnedColumnsContext.Provider value={[CONST.SEARCH.TABLE_COLUMNS.AVATAR, CONST.SEARCH.TABLE_COLUMNS.TITLE]}>{children}</PinnedColumnsContext.Provider>
+                <PinnedColumnsContext.Provider value={{left: [CONST.SEARCH.TABLE_COLUMNS.AVATAR, CONST.SEARCH.TABLE_COLUMNS.TITLE], right: []}}>{children}</PinnedColumnsContext.Provider>
             </ListScrollAxesContext.Provider>
         );
         mockColumnResizeHandle.mockClear();
@@ -134,6 +159,29 @@ describe('SortableTableHeader', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then Title's resize line moves a gap onto that border, so dragging its edge shows one line instead of two,
+        // while the other columns' lines stay on their own edges
+        const edgeOffsets = Object.fromEntries(mockColumnResizeHandle.mock.calls.map(([props]) => [props.columnKey, props.edgeOffset]));
+        expect(edgeOffsets).toEqual({
+            [CONST.SEARCH.TABLE_COLUMNS.AVATAR]: undefined,
+            [CONST.SEARCH.TABLE_COLUMNS.TITLE]: variables.searchTableColumnGap,
+            [CONST.SEARCH.TABLE_COLUMNS.COMMENTS]: undefined,
+        });
+    });
+
+    it("puts the resize line of the last column before the right group beside the group's border", async () => {
+        // Given Comments, the header's last column, pinned right in a list that scrolls both ways, so the right group's border sits a gap past Title's edge
+        const wrapper = ({children}: React.PropsWithChildren) => (
+            <ListScrollAxesContext.Provider value>
+                <PinnedColumnsContext.Provider value={{left: [], right: [CONST.SEARCH.TABLE_COLUMNS.COMMENTS]}}>{children}</PinnedColumnsContext.Provider>
+            </ListScrollAxesContext.Provider>
+        );
+        mockColumnResizeHandle.mockClear();
+
+        // When the header renders
+        renderHeader({wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Title's resize line moves a gap over to that border, so dragging its edge shows one line instead of two,
         // while the other columns' lines stay on their own edges
         const edgeOffsets = Object.fromEntries(mockColumnResizeHandle.mock.calls.map(([props]) => [props.columnKey, props.edgeOffset]));
         expect(edgeOffsets).toEqual({

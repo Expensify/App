@@ -8,6 +8,8 @@ import TableCheckbox from '@components/Table/TableCheckbox';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import CONST from '@src/CONST';
+
 import React from 'react';
 import {View} from 'react-native';
 
@@ -66,8 +68,8 @@ function SelectionTopBar({
     // its full height. Its min height sets that height.
     const isTableHeader = !!SearchTableHeader;
     const columnResize = useColumnResizeController();
-    // Header keeps the checkbox in its group, beside the pinned headings.
-    const shouldPinCheckbox = useShouldHoldPins() && isTableHeader;
+    // Header keeps the checkbox in its left group, beside the left-pinned headings.
+    const shouldPinCheckbox = useShouldHoldPins(CONST.SEARCH.PINNED_COLUMN_SIDE.LEFT) && isTableHeader;
 
     const selectAllCheckbox = canSelectMultiple && (
         // In a table header it fills the header's height, and is raised above the column headings, whose left padding the

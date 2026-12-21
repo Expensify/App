@@ -3,6 +3,7 @@ import type {SearchColumnType, SearchQueryJSON} from '@components/Search/types';
 
 import CONST from '@src/CONST';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
+import arraysEqual from '@src/utils/arraysEqual';
 
 import type {ValueOf} from 'type-fest';
 
@@ -90,6 +91,11 @@ function getShownPinnedColumns(columns: SearchColumnType[], pinnedColumns: Pinne
     };
 }
 
+/** Whether two sets of pins hold the same columns on each edge, in the same order. */
+function arePinnedColumnsEqual(first: PinnedColumns, second: PinnedColumns): boolean {
+    return arraysEqual(first.left, second.left) && arraysEqual(first.right, second.right);
+}
+
 /**
  * Orders the shown columns around their pins: the left pins, the unpinned columns, then the right pins. The header, the rows and the
  * column widths all read this one order, so a pinned column moves everywhere at once. Pins on columns the table doesn't show are ignored.
@@ -110,5 +116,15 @@ function getPinnedColumnOrder(columns: SearchColumnType[], pinnedColumns: Pinned
     return [...leftPinned, ...unpinned, ...rightPinned, ...(trailingColumn ? [trailingColumn] : [])];
 }
 
-export {NO_PINNED_COLUMNS, getPinnedColumns, getPinnedSide, setColumnPin, getPinsOnSavedColumns, getQueryWithPinnedColumns, getPinnedColumnOrder, getShownPinnedColumns};
+export {
+    NO_PINNED_COLUMNS,
+    arePinnedColumnsEqual,
+    getPinnedColumns,
+    getPinnedSide,
+    setColumnPin,
+    getPinsOnSavedColumns,
+    getQueryWithPinnedColumns,
+    getPinnedColumnOrder,
+    getShownPinnedColumns,
+};
 export type {PinnedColumnSide, PinnedColumns};
