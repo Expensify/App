@@ -2190,18 +2190,6 @@ function isPolicyIDInLinkedExpensifyCardPolicyList(linkedPolicyIDs: string[] | u
     return !!linkedPolicyIDs?.some((id) => id.toUpperCase() === policyID.toUpperCase());
 }
 
-/**
- * Whether the server lets the policy assign cards from this domain company card feed: the policy is the feed's
- * preferredPolicy or one of its linkedPolicyIDs. It matches the check AssignCard makes, which compares the
- * preferredPolicy exactly and the linked policies without case.
- */
-function isCompanyCardFeedLinkedToPolicy(feedData: Pick<CombinedCardFeed, 'preferredPolicy' | 'linkedPolicyIDs'> | undefined, policyID: string): boolean {
-    if (!feedData) {
-        return false;
-    }
-    return feedData.preferredPolicy === policyID || isPolicyIDInLinkedExpensifyCardPolicyList(feedData.linkedPolicyIDs, policyID);
-}
-
 /** A fund's Expensify Card feed and its Travel Billing feed, which the cards are stored under separately. */
 function getExpensifyCardFeedIDs(fundID: string | number): [string, string] {
     return [`${fundID}_${CONST.EXPENSIFY_CARD.BANK}`, `${fundID}_${CONST.EXPENSIFY_CARD.BANK}_${CONST.TRAVEL.PROGRAM_TRAVEL_US}`];
@@ -2922,7 +2910,6 @@ export {
     getDomainNameFromExpensifyCardSettings,
     getDomainByFundID,
     isPolicyIDInLinkedExpensifyCardPolicyList,
-    isCompanyCardFeedLinkedToPolicy,
     filterAllInactiveCards,
     hasAssignedCardMatching,
     forEachAssignedCard,

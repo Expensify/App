@@ -7566,7 +7566,6 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             assignCardFailedError: 'Atribuição do cartão falhou.',
             unassignCardFailedError: 'Falha ao desatribuir o cartão.',
             cardAlreadyAssignedError: 'Este cartão já está atribuído a um usuário em outro workspace.',
-            linkFeedFailedError: 'Não foi possível vincular este feed de cartões ao seu workspace. Tente novamente.',
             importTransactions: {
                 title: 'Importar transações de arquivo',
                 description: 'Ajuste as configurações do seu arquivo que serão aplicadas na importação.',
