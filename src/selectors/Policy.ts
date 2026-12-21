@@ -136,11 +136,11 @@ const createReimburserPolicyIDsSelector =
             .filter((policy): policy is Policy => !!policy && !!currentUserLogin && policy.achAccount?.reimburser === currentUserLogin)
             .map((policy) => policy.id);
 
-type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'role' | 'ownerAccountID' | 'avatarURL' | 'pendingAction' | 'errors'> & {
+type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'role' | 'ownerAccountID' | 'avatarURL' | 'pendingAction' | 'errors' | 'isPendingBulkArchive'> & {
     /** Whether the policy is optimistically pending deletion */
     isPendingDelete: boolean;
 
-    /** Whether the policy has been archived */
+    /** Whether the workspace belongs in the Archived list, including pending bulk archives */
     isArchived: boolean;
 
     /** Whether the current user has a pending request to join the policy */
@@ -212,6 +212,7 @@ const createWorkspaceListPoliciesSelector =
                 pendingAction: policy.pendingAction,
                 errors: policy.errors,
                 isPendingDelete: isPendingDeletePolicy(policy),
+                isPendingBulkArchive: policy.isPendingBulkArchive,
                 isArchived,
                 isJoinRequestPending,
                 nonMemberDetails,

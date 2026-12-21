@@ -4486,8 +4486,11 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** When this policy was created */
         created?: string;
 
-        /** When this policy was archived (format: YYYY-MM-DD HH:mm:ss). Single source of truth for the archived state; absent when the policy is active */
+        /** When the server archived this policy (format: YYYY-MM-DD HH:mm:ss); absent when the policy is active */
         archivedDate?: string;
+
+        /** Client-only state while a bulk archive job has yet to report its result */
+        isPendingBulkArchive?: boolean;
 
         /** The custom units data for this policy */
         customUnits?: Record<string, CustomUnit>;

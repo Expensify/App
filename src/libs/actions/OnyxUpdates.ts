@@ -1,5 +1,6 @@
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
+import {isRecord} from '@libs/ObjectUtils';
 import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
 import reconcileFailureDataWithServerErrors from '@libs/reconcileFailureDataWithServerErrors';
@@ -83,15 +84,66 @@ function getUpdatesWithSignInFlowReset(updates: AnyOnyxUpdate[] | undefined): An
     return [...updates, getResetSignInFlowUpdate()];
 }
 
+function getCompletedBulkArchivePolicy(value: unknown) {
+    if (!isRecord(value)) {
+        return;
+    }
+
+    // Reconnect can replay an active workspace before the worker sends the archive date or an error.
+    const isArchived = typeof value.archivedDate === 'string' && value.archivedDate.length > 0;
+    if (isArchived || (value.pendingAction === null && isRecord(value.errors))) {
+        return {...value, isPendingBulkArchive: null};
+    }
+}
+
+function getCompletedBulkArchivePolicies(value: unknown) {
+    if (!isRecord(value)) {
+        return;
+    }
+
+    let reconciledPolicies: Record<string, unknown> | undefined;
+    for (const [key, policy] of Object.entries(value)) {
+        const reconciledPolicy = getCompletedBulkArchivePolicy(policy);
+        if (!reconciledPolicy) {
+            continue;
+        }
+        reconciledPolicies ??= {...value};
+        reconciledPolicies[key] = reconciledPolicy;
+    }
+    return reconciledPolicies;
+}
+
+function reconcileBulkArchiveUpdates(updates: AnyOnyxUpdate[]): AnyOnyxUpdate[] {
+    let reconciledUpdates: AnyOnyxUpdate[] | undefined;
+    for (const [index, update] of updates.entries()) {
+        const key: unknown = update.key;
+        if (typeof key !== 'string' || !key.startsWith(ONYXKEYS.COLLECTION.POLICY)) {
+            continue;
+        }
+
+        // Full reconnects can send the archive date as part of a policy collection update.
+        const value = key === ONYXKEYS.COLLECTION.POLICY ? getCompletedBulkArchivePolicies(update.value) : getCompletedBulkArchivePolicy(update.value);
+        if (!value) {
+            continue;
+        }
+        reconciledUpdates ??= [...updates];
+        reconciledUpdates[index] = {...update, value};
+    }
+    return reconciledUpdates ?? updates;
+}
+
 /** Pusher and Airship deliver updates as events, and any of them can carry the server's clear */
-function addSignInFlowResetToServerClears<TKey extends OnyxKey>(updates: Array<OnyxUpdateEvent<TKey>>) {
+function preparePushUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdateEvent<TKey>>, type: typeof CONST.ONYX_UPDATE_TYPES.PUSHER | typeof CONST.ONYX_UPDATE_TYPES.AIRSHIP) {
     let hasServerClear = false;
     const updatesToApply = updates.map((update) => {
         const dataWithSignInFlowReset = getUpdatesWithSignInFlowReset(update.data);
         if (dataWithSignInFlowReset) {
             hasServerClear = true;
         }
-        const data: AnyOnyxUpdate[] = dataWithSignInFlowReset ?? update.data;
+        const data = dataWithSignInFlowReset ?? update.data;
+        if (Array.isArray(data) && (type === CONST.ONYX_UPDATE_TYPES.AIRSHIP || update.eventType === Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE)) {
+            return {eventType: update.eventType, data: reconcileBulkArchiveUpdates(data)};
+        }
         return {eventType: update.eventType, data};
     });
     return {updatesToApply, hasServerClear};
@@ -162,7 +214,8 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
     // apply successData or failureData. This ensures that we do not update any pending, loading, or other UI states contained
     // in successData/failureData until after the component has received and API data.
     const onyxDataWithSignInFlowReset = getUpdatesWithSignInFlowReset(response.onyxData);
-    const onyxData: AnyOnyxUpdate[] | undefined = onyxDataWithSignInFlowReset ?? response.onyxData;
+    const serverUpdates = onyxDataWithSignInFlowReset ?? response.onyxData;
+    const onyxData = serverUpdates && reconcileBulkArchiveUpdates(serverUpdates);
 
     // Search, GetInsights and GetInsightsDetails write their results and their request's data to the same snapshots, so one update renders and stores them once
     if (SINGLE_UPDATE_COMMANDS.has(request.command) && !onyxDataWithSignInFlowReset && !response.paginationOnyxData) {
@@ -201,7 +254,7 @@ function applyPusherOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdateE
         Log.info('[OnyxUpdateManager] Applying pusher update', false, {lastUpdateID});
     });
 
-    const {updatesToApply, hasServerClear} = addSignInFlowResetToServerClears(updates);
+    const {updatesToApply, hasServerClear} = preparePushUpdates(updates, CONST.ONYX_UPDATE_TYPES.PUSHER);
     const appliedPromise = updatesToApply
         .reduce((promise, update) => promise.then(() => PusherUtils.triggerMultiEventHandler(update.eventType, update.data)), pusherEventsPromise)
         .then(() => {
@@ -225,7 +278,7 @@ function applyAirshipOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdate
         Log.info('[OnyxUpdateManager] Applying Airship updates', false, {lastUpdateID});
     });
 
-    const {updatesToApply, hasServerClear} = addSignInFlowResetToServerClears(updates);
+    const {updatesToApply, hasServerClear} = preparePushUpdates(updates, CONST.ONYX_UPDATE_TYPES.AIRSHIP);
     const appliedPromise = updatesToApply
         .reduce((promise, update) => promise.then(() => Onyx.update(update.data)), airshipEventsPromise)
         .then(() => {

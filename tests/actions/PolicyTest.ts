@@ -4,19 +4,23 @@ import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import GoogleTagManager from '@libs/GoogleTagManager';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
 import * as NetworkState from '@libs/NetworkState';
-import {isPolicyPayer, shouldShowUKFuelRateTaxError} from '@libs/PolicyUtils';
+import {canCreateReportOnPolicy, isPolicyPayer, shouldShowUKFuelRateTaxError} from '@libs/PolicyUtils';
+import Pusher from '@libs/Pusher';
+import PusherUtils from '@libs/PusherUtils';
 // eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on ReportUtils without replacing the production module.
 import * as ReportUtils from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
+import {apply as applyOnyxUpdates} from '@src/libs/actions/OnyxUpdates';
 import type {Part} from '@src/libs/actions/Policy/CopyPolicySettings';
 import {setWorkspaceDistanceAutoUpdate} from '@src/libs/actions/Policy/DistanceRate';
 import {askToJoinPolicy, joinAccessiblePolicy, openWorkspaceMembersPage} from '@src/libs/actions/Policy/Member';
 import * as Policy from '@src/libs/actions/Policy/Policy';
 import {getDefaultOnboardingFeaturesMap} from '@src/libs/actions/Welcome/OnboardingFeatures';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {createWorkspaceListPoliciesSelector} from '@src/selectors/Policy';
 import type {
     BankAccountList,
     GovernmentMileageRate,
@@ -10819,23 +10823,93 @@ describe('actions/Policy', () => {
     });
 
     describe('queueBulkArchivePolicy', () => {
-        it('archives the workspaces right away', async () => {
-            // Given two workspaces the user owns
-            const firstPolicy = {...createRandomPolicy(4), id: 'bulkArchive1', archivedDate: undefined};
-            const secondPolicy = {...createRandomPolicy(5), id: 'bulkArchive2', archivedDate: undefined};
-            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${firstPolicy.id}`, firstPolicy);
-            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${secondPolicy.id}`, secondPolicy);
+        const selectWorkspaceList = createWorkspaceListPoliciesSelector(ESH_EMAIL, true);
+        const firstKey = `${ONYXKEYS.COLLECTION.POLICY}4` as const;
+        const secondKey = `${ONYXKEYS.COLLECTION.POLICY}5` as const;
 
-            // When both are archived at once
-            Policy.queueBulkArchivePolicy([firstPolicy.id, secondPolicy.id]);
+        afterEach(() => {
+            NetworkState.setForceOffline(false);
+        });
+
+        it('keeps both workspaces out of Active while reconnect replays their creation before the archive job runs', async () => {
+            // Given two active workspaces created offline
+            const policyIDs = ['4', '5'];
+            await Onyx.multiSet({
+                [firstKey]: {...createRandomPolicy(4, CONST.POLICY.TYPE.TEAM), owner: ESH_EMAIL, role: CONST.POLICY.ROLE.ADMIN},
+                [secondKey]: {...createRandomPolicy(5, CONST.POLICY.TYPE.TEAM), owner: ESH_EMAIL, role: CONST.POLICY.ROLE.ADMIN},
+            });
+            NetworkState.setForceOffline(true);
             await waitForBatchedUpdates();
 
-            // Then both are archived and no longer pending once the request succeeds
-            for (const policyID of [firstPolicy.id, secondPolicy.id]) {
-                const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-                expect(updatedPolicy?.archivedDate).toBeTruthy();
-                expect(updatedPolicy?.pendingAction).toBeFalsy();
+            // When bulk Archive queues a job and reconnect returns the original, active values
+            Policy.queueBulkArchivePolicy(policyIDs);
+            const reconnect = jest.fn(() => ({
+                jsonCode: 200,
+                onyxData: policyIDs.map((policyID) => ({
+                    key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const,
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    value: {archivedDate: null},
+                })),
+            }));
+            mockFetch.mockAPICommand(WRITE_COMMANDS.RECONNECT_APP, reconnect);
+            APIModule.write(WRITE_COMMANDS.RECONNECT_APP, {policyIDList: policyIDs, updateIDFrom: 100});
+            await waitForBatchedUpdates();
+            NetworkState.setForceOffline(false);
+            SequentialQueue.flush();
+            await waitForBatchedUpdates();
+
+            // Then the Active filter still sees both rows as archived while the worker has not confirmed either one
+            expect(reconnect).toHaveBeenCalledTimes(1);
+            const syncedPolicies = await getOnyxValue(ONYXKEYS.COLLECTION.POLICY);
+            const workspaceRows = selectWorkspaceList(syncedPolicies);
+            expect(workspaceRows.map((row) => row.isArchived)).toEqual([true, true]);
+            expect(canCreateReportOnPolicy(syncedPolicies?.[firstKey], ESH_EMAIL)).toBe(false);
+        });
+
+        it.each([CONST.ONYX_UPDATE_TYPES.PUSHER, CONST.ONYX_UPDATE_TYPES.AIRSHIP])('uses the actual archive result for each workspace over %s', async (type) => {
+            // Given two workspaces with a bulk archive job queued
+            await Onyx.multiSet({
+                [firstKey]: {...createRandomPolicy(4, CONST.POLICY.TYPE.TEAM), owner: ESH_EMAIL, role: CONST.POLICY.ROLE.ADMIN},
+                [secondKey]: {...createRandomPolicy(5, CONST.POLICY.TYPE.TEAM), owner: ESH_EMAIL, role: CONST.POLICY.ROLE.ADMIN},
+            });
+            Policy.queueBulkArchivePolicy(['4', '5']);
+            await waitForBatchedUpdates();
+
+            // When the worker sends a push that archives the first workspace and rejects the second
+            const errorID = '1766290647000000';
+            const errors = {[errorID]: 'Unable to archive the workspace.'};
+            const pusherHandler = jest.spyOn(PusherUtils, 'triggerMultiEventHandler').mockImplementationOnce((_event, onyxData) => Onyx.update(onyxData));
+            try {
+                await applyOnyxUpdates({
+                    type,
+                    previousUpdateID: 100,
+                    lastUpdateID: 200,
+                    updates: [
+                        {
+                            eventType: type === CONST.ONYX_UPDATE_TYPES.PUSHER ? Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE : '',
+                            data: [
+                                {key: firstKey, onyxMethod: Onyx.METHOD.MERGE, value: {archivedDate: '2026-12-21 04:17:27'}},
+                                {key: secondKey, onyxMethod: Onyx.METHOD.MERGE, value: {archivedDate: null, pendingAction: null, errors}},
+                            ],
+                        },
+                    ],
+                });
+            } finally {
+                pusherHandler.mockRestore();
             }
+
+            // Then only the first stays archived, and the rejected workspace shows its error
+            const workspaceRows = selectWorkspaceList(await getOnyxValue(ONYXKEYS.COLLECTION.POLICY));
+            expect(workspaceRows).toEqual(expect.arrayContaining([expect.objectContaining({id: '4', isArchived: true}), expect.objectContaining({id: '5', isArchived: false, errors})]));
+
+            // When the first workspace is unarchived and the second workspace's error is dismissed
+            await Onyx.merge(firstKey, {archivedDate: null});
+            Policy.dismissWorkspaceError('5', undefined);
+            await waitForBatchedUpdates();
+
+            // Then neither workspace is still treated as archived
+            const activeRows = selectWorkspaceList(await getOnyxValue(ONYXKEYS.COLLECTION.POLICY)).filter((row) => !row.isArchived);
+            expect(activeRows.map((row) => row.id).sort()).toEqual(['4', '5']);
         });
 
         it('restores the archived workspaces with an error when the request fails', async () => {
@@ -10849,9 +10923,9 @@ describe('actions/Policy', () => {
             await waitForBatchedUpdates();
 
             // Then the workspace is active again and shows the error
-            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
-            expect(updatedPolicy?.archivedDate).toBeFalsy();
-            expect(updatedPolicy?.errors).toBeTruthy();
+            const [row] = selectWorkspaceList(await getOnyxValue(ONYXKEYS.COLLECTION.POLICY));
+            expect(row?.isArchived).toBe(false);
+            expect(row?.errors).toBeTruthy();
         });
     });
 

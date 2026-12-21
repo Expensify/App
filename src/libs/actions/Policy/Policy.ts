@@ -820,7 +820,6 @@ function archivePolicy(params: ArchivePolicyActionParams) {
 function queueBulkArchivePolicy(policyIDs: string[]) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
 
     for (const policyID of policyIDs) {
         const key = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
@@ -828,8 +827,7 @@ function queueBulkArchivePolicy(policyIDs: string[]) {
             onyxMethod: Onyx.METHOD.MERGE,
             key,
             value: {
-                archivedDate: DateUtils.getDBTime(),
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                isPendingBulkArchive: true,
                 errors: null,
             },
         });
@@ -837,23 +835,16 @@ function queueBulkArchivePolicy(policyIDs: string[]) {
             onyxMethod: Onyx.METHOD.MERGE,
             key,
             value: {
-                archivedDate: null,
-                pendingAction: null,
+                isPendingBulkArchive: null,
                 errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
-            },
-        });
-        successData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key,
-            value: {
-                pendingAction: null,
             },
         });
     }
 
     const apiParams: QueueBulkArchivePolicyParams = {policyIDList: policyIDs.join(',')};
 
-    API.write(WRITE_COMMANDS.QUEUE_BULK_ARCHIVE_POLICY, apiParams, {optimisticData, failureData, successData});
+    // The response only queues the job, so leave the workspace pending until the server sends its result.
+    API.write(WRITE_COMMANDS.QUEUE_BULK_ARCHIVE_POLICY, apiParams, {optimisticData, failureData});
 }
 
 type UnarchivePolicyActionParams = {

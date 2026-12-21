@@ -124,6 +124,40 @@ describe('OnyxUpdatesTest', () => {
         expect(result?.jsonCode).toBe(200);
     });
 
+    it('clears a pending bulk archive confirmed in a full reconnect policy collection', async () => {
+        // Given two pending archives whose worker results were missed while disconnected
+        const archivedKey = `${ONYXKEYS.COLLECTION.POLICY}1` as const;
+        const pendingKey = `${ONYXKEYS.COLLECTION.POLICY}2` as const;
+        await Onyx.multiSet({
+            [archivedKey]: {id: '1', isPendingBulkArchive: true},
+            [pendingKey]: {id: '2', isPendingBulkArchive: true},
+        });
+
+        // When the full reconnect confirms only one archive
+        const archivedDate = '2026-12-21 04:17:27';
+        await OnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            lastUpdateID: 100,
+            request: {command: SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP, data: {}},
+            response: {
+                jsonCode: 200,
+                onyxData: [
+                    {
+                        key: ONYXKEYS.COLLECTION.POLICY,
+                        onyxMethod: Onyx.METHOD.MERGE_COLLECTION,
+                        value: {[archivedKey]: {archivedDate}, [pendingKey]: {archivedDate: null}},
+                    },
+                ],
+            },
+        });
+
+        // Then the confirmed workspace is archived without a pending flag, and the other still waits for its result
+        const archived = await getOnyxValue(archivedKey);
+        expect(archived?.archivedDate).toBe(archivedDate);
+        expect(archived?.isPendingBulkArchive).toBeFalsy();
+        expect((await getOnyxValue(pendingKey))?.isPendingBulkArchive).toBe(true);
+    });
+
     describe('pagination data', () => {
         const reportID = '1';
         const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;

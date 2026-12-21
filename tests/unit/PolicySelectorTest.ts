@@ -459,6 +459,7 @@ describe('createWorkspaceListPoliciesSelector', () => {
             'pendingAction',
             'errors',
             'isPendingDelete',
+            'isPendingBulkArchive',
             'isArchived',
             'isJoinRequestPending',
             'nonMemberDetails',
