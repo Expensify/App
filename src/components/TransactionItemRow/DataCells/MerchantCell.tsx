@@ -77,7 +77,7 @@ function MerchantOrDescriptionInput({isDescription, value, onChangeText, onBlur,
     const hasInitializedSelectionRef = useRef(false);
 
     const initializeSelection = () => {
-        // HTML paste dispatches focus again; only the first focus of the editor should move the caret to the end.
+        // useHtmlPaste re-dispatches focus after a paste. Only the first focus may move the caret to the end, so a paste keeps it after the pasted text.
         if (hasInitializedSelectionRef.current) {
             return;
         }
