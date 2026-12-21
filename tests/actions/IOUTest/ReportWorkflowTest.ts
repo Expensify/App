@@ -5173,7 +5173,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             const metadataKey = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${expenseReport.reportID}` as const;
             await Onyx.update(requestData?.optimisticData ?? []);
             expect((await getOnyxValue(metadataKey))?.actionFeedback?.[attemptID]?.isSettled).toBe(false);
-            expect(onApproved).toHaveBeenCalledWith(expect.objectContaining({reportID: expenseReport.reportID, reportActionID: attemptID}));
+            expect(onApproved).toHaveBeenCalledWith({reportActionID: attemptID, requiresServerValidation: false});
 
             // When success data or only finally data is applied (ADMIN_REQUIRED skips failureData)
             if (isSuccessful) {
@@ -5202,26 +5202,6 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             // Then the header stops waiting for validation and treats the attempt as failed
             expect((await getOnyxValue(metadataKey))?.actionFeedback?.[attemptID]).toEqual({isSettled: true, isSuccessful: false});
-        });
-
-        it('anchors feedback to server time even when the device clock is ahead', async () => {
-            // Given a device clock one minute ahead of the server
-            const clientClockLeadMS = 60_000;
-            await Onyx.merge(ONYXKEYS.NETWORK, {timeSkew: -clientClockLeadMS});
-            await waitForBatchedUpdates();
-            let startedAt: string | undefined;
-
-            // When approval starts after guards pass
-            approveMoneyRequest({
-                ...createApproveMoneyRequestParams(createSubmittedExpenseReport(teamPolicyID), teamPolicy),
-                onApproved: (attempt) => {
-                    startedAt = attempt.startedAt;
-                },
-            });
-
-            // Then a current server-stamped rejection is not discarded as historical due to device skew
-            const upperBound = DateUtils.subtractMillisecondsFromDateTime(DateUtils.getDBTime(), clientClockLeadMS / 2);
-            expect(startedAt && startedAt < upperBound).toBe(true);
         });
     });
 

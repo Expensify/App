@@ -6,10 +6,9 @@ import useOnyxState from '@hooks/useOnyxState';
 import type {PaymentAnimation} from '@hooks/usePaymentAnimations';
 import useStyleUtils from '@hooks/useStyleUtils';
 
-import DateUtils from '@libs/DateUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isHomeTodoResultAnimation} from '@libs/HomeTodoReviewUtils';
-import {getMostRecentActiveDEWApproveFailedAction, getMostRecentActiveDEWSubmitFailedAction} from '@libs/ReportActionsUtils';
+import {getOriginalMessage, isActionOfType} from '@libs/ReportActionsUtils';
 
 import variables from '@styles/variables';
 
@@ -64,28 +63,28 @@ function ActiveReportHeaderFeedbackSlot({reportID, backTo, feedback, minWidth, c
     const [isShowingSubmitLoading, setIsShowingSubmitLoading] = useState(isSubmitting && !isHomeTodoResult);
     const [isCollapsing, setIsCollapsing] = useState(false);
 
-    const previousFailureActionIDs = new Set(attempt?.previousFailureActionIDs);
-    // A slow request can overestimate clock skew, so a failure from this attempt can predate startedAt.
-    const failureCutoff = attempt?.startedAt ? DateUtils.subtractMillisecondsFromDateTime(attempt.startedAt, CONST.REPORT_ACTION_ATTEMPT_SKEW_TOLERANCE) : undefined;
     const onyxReportID = getNonEmptyStringOnyxID(reportID);
-    const {didSubmissionFail, hasFailed, isAwaitingValidation} = useOnyxState((state) => {
+    const {hasSubmitFailureMarker, hasFailed, isAwaitingValidation} = useOnyxState((state) => {
         if (!isSubmitting && !attempt) {
-            return {didSubmissionFail: false, hasFailed: false, isAwaitingValidation: false};
+            return {hasSubmitFailureMarker: false, hasFailed: false, isAwaitingValidation: false};
         }
 
         const metadata = state[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${onyxReportID}`];
-        const didFailSubmission = isSubmitting && metadata?.pendingExpenseAction === CONST.EXPENSE_PENDING_ACTION.SUBMIT_FAILED;
+        const hasFailureMarker = isSubmitting && metadata?.pendingExpenseAction === CONST.EXPENSE_PENDING_ACTION.SUBMIT_FAILED;
         if (!attempt) {
-            return {didSubmissionFail: didFailSubmission, hasFailed: didFailSubmission, isAwaitingValidation: false};
+            return {hasSubmitFailureMarker: hasFailureMarker, hasFailed: hasFailureMarker, isAwaitingValidation: false};
         }
 
         const outcome = metadata?.actionFeedback?.[attempt.reportActionID];
         const actions = state[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${onyxReportID}`];
-        const failure = isSubmitting ? getMostRecentActiveDEWSubmitFailedAction(actions) : getMostRecentActiveDEWApproveFailedAction(actions);
-        const hasNewWorkflowFailure = !!failure && !previousFailureActionIDs.has(failure.reportActionID) && (!failureCutoff || failure.created >= failureCutoff);
+        const failureActionName = isSubmitting ? CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED : CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED;
+        const hasWorkflowFailure = Object.values(actions ?? {}).some(
+            (action) => isActionOfType(action, failureActionName) && getOriginalMessage(action)?.attemptReportActionID === attempt.reportActionID,
+        );
         return {
-            didSubmissionFail: didFailSubmission,
-            hasFailed: didFailSubmission || hasNewWorkflowFailure || !!(outcome?.isSettled && !outcome.isSuccessful),
+            hasSubmitFailureMarker: hasFailureMarker,
+            // The report-wide marker can belong to an earlier submission.
+            hasFailed: hasWorkflowFailure || !!(outcome?.isSettled && !outcome.isSuccessful),
             isAwaitingValidation: !outcome?.isSettled,
         };
     });
@@ -96,11 +95,11 @@ function ActiveReportHeaderFeedbackSlot({reportID, backTo, feedback, minWidth, c
             return;
         }
         // Clear the submit failure marker without allowing a render of Submitted in between.
-        if (didSubmissionFail) {
+        if (hasSubmitFailureMarker) {
             clearPendingExpenseAction(reportID);
         }
         stopFeedback(feedback);
-    }, [feedback, hasFailed, didSubmissionFail, reportID, stopFeedback]);
+    }, [feedback, hasFailed, hasSubmitFailureMarker, reportID, stopFeedback]);
 
     useEffect(() => {
         if (!isShowingSubmitLoading || attempt?.requiresServerValidation) {

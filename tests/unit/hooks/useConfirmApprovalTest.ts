@@ -72,7 +72,7 @@ describe('useConfirmApproval', () => {
 
         const onApproved = jest.mocked(approveMoneyRequest).mock.calls.at(0)?.at(0)?.onApproved;
         expect(startApprovedAnimation).not.toHaveBeenCalled();
-        onApproved?.({reportID: REPORT_ID, reportActionID: 'attempt', requiresServerValidation: false, previousFailureActionIDs: []});
+        onApproved?.({reportActionID: 'attempt', requiresServerValidation: false});
         return startApprovedAnimation;
     }
 

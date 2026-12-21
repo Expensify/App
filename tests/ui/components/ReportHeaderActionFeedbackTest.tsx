@@ -22,7 +22,7 @@ let mockMetadata: ReportMetadata;
 let mockActions: ReportActions;
 let mockIsHome = false;
 let animations: ReturnType<typeof usePaymentAnimations>;
-const attempt: ReportActionAttempt = {reportID: '1', reportActionID: 'attempt', startedAt: '2026-12-07 10:00:00.000', requiresServerValidation: true, previousFailureActionIDs: []};
+const attempt: ReportActionAttempt = {reportActionID: 'attempt', requiresServerValidation: true};
 
 jest.mock('@libs/HapticFeedback', () => ({longPress: jest.fn()}));
 jest.mock('@hooks/useHomeTodoReview', () => () => ({isInHomeTodoReview: mockIsHome}));
@@ -160,57 +160,75 @@ describe('header-owned report feedback', () => {
         expect(screen.queryByText('common.submitted')).toBeNull();
     });
 
-    it.each(['approved', 'submitted'] as const)('rejects new DEW failures but permits a retry after an old %s failure', (type) => {
-        // Given an earlier failure which must not poison a retry
-        const actionName = type === 'approved' ? CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED : CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED;
-        mockActions = {old: createMock<ReportActions[string]>({reportActionID: 'old', actionName, created: '2026-12-07 09:00:00.000'})};
-        const view = render(<TestHeader />);
-        const retry = {...attempt, previousFailureActionIDs: ['old']};
-        act(() => (type === 'approved' ? animations.startApprovedAnimation(retry) : animations.startSubmittedAnimation(retry)));
-        mockMetadata = {actionFeedback: {attempt: {isSettled: true, isSuccessful: true}}};
-        view.rerender(<TestHeader />);
-        expect(screen.getByText(type === 'approved' ? 'iou.approved' : 'common.submitted')).toBeTruthy();
-        // When this attempt receives a new workflow rejection despite API success
-        mockActions.new = createMock<ReportActions[string]>({reportActionID: 'new', actionName, created: '2026-12-07 10:01:00.000'});
-        view.rerender(<TestHeader />);
-        // Then the result is removed instead of treating API success alone as approval
-        expect(animations.feedback).toBeUndefined();
-    });
-
-    it.each(['approved', 'submitted'] as const)('rejects a new %s failure stamped slightly before an overestimated start time', (type) => {
-        // Given the measured clock skew overshot, so startedAt is a few seconds ahead of the server clock
+    it.each(['approved', 'submitted'] as const)('dismisses %s feedback for the matching workflow rejection even when the request succeeded', (type) => {
+        // Given feedback awaiting validation for an active attempt
         const view = render(<TestHeader />);
         act(() => (type === 'approved' ? animations.startApprovedAnimation(attempt) : animations.startSubmittedAnimation(attempt)));
-        // When the server rejects this attempt with a timestamp just before startedAt and the API call still succeeds
+        // When the request succeeds but the activity contains a rejection for this attempt
         const actionName = type === 'approved' ? CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED : CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED;
-        mockActions.new = createMock<ReportActions[string]>({reportActionID: 'new', actionName, created: '2026-12-07 09:59:58.000'});
+        mockActions = {
+            matching: createMock<ReportActions[string]>({
+                reportActionID: 'matching',
+                actionName,
+                created: '2026-12-07 10:00:00.000',
+                originalMessage: {message: 'Current rejection', attemptReportActionID: attempt.reportActionID},
+            }),
+            newer: createMock<ReportActions[string]>({
+                reportActionID: 'newer',
+                actionName,
+                created: '2026-12-07 10:01:00.000',
+                originalMessage: {message: 'Unrelated rejection'},
+            }),
+        };
         mockMetadata = {actionFeedback: {attempt: {isSettled: true, isSuccessful: true}}};
         view.rerender(<TestHeader />);
-        // Then the rejection still dismisses the feedback instead of showing success
+        // Then the matching rejection takes precedence over API success and the newer unrelated entry
         expect(animations.feedback).toBeUndefined();
         expect(screen.queryByText(type === 'approved' ? 'iou.approved' : 'common.submitted')).toBeNull();
     });
 
-    it('cleans submission failure metadata without flashing Submitted', () => {
-        // Given a server-validated submission
+    it('cleans submission failure metadata when that attempt fails without flashing Submitted', () => {
+        // Given a server-validated submission with a report-wide failure marker from an earlier attempt
         const view = render(<TestHeader />);
         act(() => animations.startSubmittedAnimation(attempt));
-        // When the backend rejects submission
         mockMetadata = {pendingExpenseAction: CONST.EXPENSE_PENDING_ACTION.SUBMIT_FAILED};
         view.rerender(<TestHeader />);
-        // Then the marker is cleared and feedback is dismissed
+        expect(screen.getByText('loading')).toBeTruthy();
+        expect(clearPendingExpenseAction).not.toHaveBeenCalled();
+
+        // When this submission also fails
+        mockMetadata = {...mockMetadata, actionFeedback: {attempt: {isSettled: true, isSuccessful: false}}};
+        view.rerender(<TestHeader />);
+        // Then the marker is cleared and only this attempt's failure dismisses feedback
         expect(clearPendingExpenseAction).toHaveBeenCalledWith('1');
         expect(screen.queryByText('common.submitted')).toBeNull();
         expect(animations.feedback).toBeUndefined();
     });
 
-    it.each(['approved', 'submitted'] as const)('ignores older %s failures which history loads after the attempt starts', (type) => {
-        // Given a pending attempt whose initial action history is incomplete
+    it('still clears the report-wide failure marker for a submission without an attempt ID', () => {
+        // Given a submission without per-attempt feedback
+        const view = render(<TestHeader />);
+        act(() => animations.startSubmittedAnimation());
+
+        // When the report-wide marker appears
+        mockMetadata = {pendingExpenseAction: CONST.EXPENSE_PENDING_ACTION.SUBMIT_FAILED};
+        view.rerender(<TestHeader />);
+
+        // Then the marker still dismisses feedback because there is no attempt to match
+        expect(clearPendingExpenseAction).toHaveBeenCalledWith('1');
+        expect(animations.feedback).toBeUndefined();
+    });
+
+    it.each(['approved', 'submitted'] as const)('ignores %s failures from other attempts and entries without an attempt ID', (type) => {
+        // Given a pending retry
         const view = render(<TestHeader />);
         act(() => (type === 'approved' ? animations.startApprovedAnimation(attempt) : animations.startSubmittedAnimation(attempt)));
-        // When a historical failure arrives from a concurrent history load
+        // When a rejection from a previous attempt and an automatic rejection arrive
         const actionName = type === 'approved' ? CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED : CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED;
-        mockActions.old = createMock<ReportActions[string]>({reportActionID: 'old', actionName, created: '2026-12-07 09:00:00.000'});
+        mockActions = {
+            old: createMock<ReportActions[string]>({reportActionID: 'old', actionName, originalMessage: {message: 'Earlier rejection', attemptReportActionID: 'previous'}}),
+            automatic: createMock<ReportActions[string]>({reportActionID: 'automatic', actionName, originalMessage: {message: 'Automatic rejection'}}),
+        };
         view.rerender(<TestHeader />);
         // Then history cannot cancel current feedback, and an explicit response can still succeed
         expect(screen.getByText('loading')).toBeTruthy();

@@ -16,7 +16,7 @@ import type {
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {getIsOffline, getServerAnchoredDBTime} from '@libs/NetworkState';
+import {getIsOffline} from '@libs/NetworkState';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {
     getAccountIDForSubmitManagerEmail,
@@ -126,12 +126,7 @@ type SubmitReportFunctionParams = {
 };
 
 /** Persist request completion separately from pendingExpenseAction, which also clears on failure. */
-function buildActionFeedback(
-    reportID: string,
-    reportActionID: string,
-    requiresServerValidation: boolean,
-    failureActionName: typeof CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED | typeof CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED,
-) {
+function buildActionFeedback(reportID: string, reportActionID: string, requiresServerValidation: boolean) {
     const key = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}` as const;
     const previousOutcomes = getReportMetadata(reportID)?.actionFeedback ?? {};
     const settledOutcomes = Object.fromEntries(
@@ -151,16 +146,8 @@ function buildActionFeedback(
     ];
     // Some failures (e.g. ADMIN_REQUIRED) skip failureData. Only successData can authorize success.
     const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true}}}}];
-    const buildAttempt = (): ReportActionAttempt => ({
-        reportID,
-        reportActionID,
-        startedAt: getServerAnchoredDBTime(),
-        requiresServerValidation,
-        previousFailureActionIDs: Object.values(getAllReportActions(reportID))
-            .filter((action) => action.actionName === failureActionName)
-            .map((action) => action.reportActionID),
-    });
-    return {optimisticData, successData, failureData, finallyData, buildAttempt};
+    const attempt: ReportActionAttempt = {reportActionID, requiresServerValidation};
+    return {optimisticData, successData, failureData, finallyData, attempt};
 }
 
 /**
@@ -558,11 +545,11 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         optimisticCreatedReportForUnapprovedTransactionsActionID,
     };
 
-    const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticApprovedReportAction.reportActionID, isDEWPolicy, CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED);
+    const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticApprovedReportAction.reportActionID, isDEWPolicy);
     optimisticData.push(...feedbackData.optimisticData);
     successData.push(...feedbackData.successData);
     failureData.push(...feedbackData.failureData);
-    onApproved?.(feedbackData.buildAttempt());
+    onApproved?.(feedbackData.attempt);
     if (shouldPlaySuccessSound) {
         playSound(SOUNDS.SUCCESS);
     }
@@ -1437,12 +1424,12 @@ function submitReport({
         ...(shouldResolveAcknowledgedViolations ? {shouldResolveAcknowledgedViolations} : {}),
     };
 
-    const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticSubmittedReportAction.reportActionID, isDEWPolicy, CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED);
+    const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticSubmittedReportAction.reportActionID, isDEWPolicy);
     optimisticData.push(...feedbackData.optimisticData);
     successData.push(...feedbackData.successData);
     failureData.push(...feedbackData.failureData);
     onSubmitted?.({
-        ...feedbackData.buildAttempt(),
+        ...feedbackData.attempt,
         shouldShowMarkAsDoneCopy: shouldShowMarkAsDone({policy, report: expenseReport, isTrackIntentUser, rules}),
     });
     API.write(WRITE_COMMANDS.SUBMIT_REPORT, parameters, {

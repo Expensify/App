@@ -150,12 +150,7 @@ describe('useLifecycleActions', () => {
             if (skipAnimation) {
                 expect(mockClearSelectedTransactions).toHaveBeenCalledWith(true);
             }
-            act(() =>
-                mockedApproveMoneyRequest.mock.calls
-                    .at(0)
-                    ?.at(0)
-                    ?.onApproved?.({reportID: report.reportID, reportActionID: 'attempt', requiresServerValidation: false, previousFailureActionIDs: []}),
-            );
+            act(() => mockedApproveMoneyRequest.mock.calls.at(0)?.at(0)?.onApproved?.({reportActionID: 'attempt', requiresServerValidation: false}));
             expect(startApprovedAnimation).toHaveBeenCalledTimes(skipAnimation ? 0 : 1);
             expect(mockClearSelectedTransactions).toHaveBeenCalledTimes(skipAnimation ? 1 : 0);
             expect(onCleanup).toHaveBeenCalledTimes(skipAnimation ? 1 : 0);
@@ -243,12 +238,7 @@ describe('useHoldMenuSubmit', () => {
                 return;
             }
             expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({expenseReport: report, full}));
-            act(() =>
-                mockedApproveMoneyRequest.mock.calls
-                    .at(0)
-                    ?.at(0)
-                    ?.onApproved?.({reportID: report.reportID, reportActionID: 'attempt', requiresServerValidation: false, previousFailureActionIDs: []}),
-            );
+            act(() => mockedApproveMoneyRequest.mock.calls.at(0)?.at(0)?.onApproved?.({reportActionID: 'attempt', requiresServerValidation: false}));
             expect(onConfirm).toHaveBeenCalledTimes(1);
             expect(onConfirm).toHaveBeenCalledWith(full);
         });
