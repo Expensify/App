@@ -3353,7 +3353,7 @@ describe('actions/Duplicate', () => {
 
             await Onyx.clear();
 
-            // When it is duplicated to a workspace
+            // When the per diem expense is duplicated
             duplicateExpenseTransaction({
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
@@ -3390,7 +3390,8 @@ describe('actions/Duplicate', () => {
 
             await waitForBatchedUpdates();
 
-            // Then it is written through the per diem command, since a regular request would lose its destination and days, and neither the API request nor the optimistic copy contains the blank attendee
+            // Then it is written through the per diem command, since a regular request would lose its destination and days, and the action does not navigate
+            // And neither the API request nor the optimistic copy contains the blank attendee
             expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST, expect.objectContaining({attendees: '[]'}), expect.objectContaining({}));
             const requestCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST));
             const [, params] = getRequiredWriteCall(requestCalls);
