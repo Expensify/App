@@ -116,12 +116,15 @@ function isCurrencyChangeBlockedByDirectReimbursement(
     currency: string,
     isMismatchedReimbursementCurrencyBetaEnabled = false,
     bankAccountList?: OnyxEntry<BankAccountList>,
+    reimbursementAccountAchState?: string,
 ): boolean {
     if (getReimbursementChoice(policy) !== CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES || currency === policy?.outputCurrency) {
         return false;
     }
 
-    if (canUseMismatchedCurrencyPolicyBankAccount(policy?.achAccount, isMismatchedReimbursementCurrencyBetaEnabled, false, bankAccountList)) {
+    const achAccount = policy?.achAccount;
+    const achState = achAccount?.state ?? reimbursementAccountAchState;
+    if (canUseMismatchedCurrencyPolicyBankAccount(achAccount && {...achAccount, state: achState}, isMismatchedReimbursementCurrencyBetaEnabled, false, bankAccountList)) {
         return !isCorpayCurrency(currency);
     }
 

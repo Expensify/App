@@ -40,6 +40,7 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
+    const [reimbursementAccountAchState] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {selector: (reimbursementAccount) => reimbursementAccount?.achData?.state});
     const isForcedToChangeCurrency = !!route.params?.isForcedToChangeCurrency;
     const shouldStartExpensifyCardEnrollment = !!route.params?.shouldStartExpensifyCardEnrollment;
 
@@ -67,7 +68,15 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
             return;
         }
 
-        if (isCurrencyChangeBlockedByDirectReimbursement(policy, item.currencyCode, isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY), bankAccountList)) {
+        if (
+            isCurrencyChangeBlockedByDirectReimbursement(
+                policy,
+                item.currencyCode,
+                isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY),
+                bankAccountList,
+                reimbursementAccountAchState,
+            )
+        ) {
             showConfirmModal({
                 title: translate('workspace.editor.directReimbursementCurrencyTitle'),
                 prompt: translate('workspace.editor.directReimbursementCurrencyPrompt', item.currencyCode),

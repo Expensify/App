@@ -322,6 +322,26 @@ describe('WorkspaceOverviewCurrencyPage', () => {
             expect(updateGeneralSettings).toHaveBeenCalledWith(directPolicyWithEurVBA, directPolicyWithEurVBA.name, 'NOK', undefined, expect.anything());
         });
 
+        it('changes to NOK when the policy ACH state is absent but the reimbursement account is open', async () => {
+            // Given the beta is on, a Direct workspace has an EUR VBA without an ACH state, and the reimbursement account is open
+            mockIsBetaEnabled = true;
+            const policyWithStateOnReimbursementAccount = createMock<Policy>({
+                ...directReimbursementPolicy,
+                outputCurrency: CONST.CURRENCY.EUR,
+                achAccount: {bankAccountID: 1, bankCurrency: CONST.CURRENCY.EUR},
+            });
+            await Onyx.set(ONYXKEYS.REIMBURSEMENT_ACCOUNT, createMock<ReimbursementAccount>({achData: {state: CONST.BANK_ACCOUNT.STATE.OPEN}}));
+            renderPage(false, SCREENS.WORKSPACE.CURRENCY, policyWithStateOnReimbursementAccount);
+
+            // When the admin picks NOK
+            fireEvent.press(screen.getByTestId('currency-NOK'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the change is sent with no explanation, because the effective ACH state is open
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(updateGeneralSettings).toHaveBeenCalledWith(policyWithStateOnReimbursementAccount, policyWithStateOnReimbursementAccount.name, 'NOK', undefined, expect.anything());
+        });
+
         it('keeps the Direct reimbursement block for NOK when the beta is off', async () => {
             // Given the beta is off and a Direct workspace has an open EUR VBA
             renderPage(false, SCREENS.WORKSPACE.CURRENCY, directPolicyWithEurVBA);

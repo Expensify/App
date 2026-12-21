@@ -7,6 +7,7 @@ import Text from '@components/Text';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -42,6 +43,7 @@ function ConnectExistingBusinessBankAccountPage({route}: ConnectExistingBusiness
     const policyID = route.params?.policyID;
     const backTo = route.params?.backTo;
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+    const {isBetaEnabled} = usePermissions();
     const [connectedBankAccountID] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: connectedBankAccountIDSelector(policyID)});
     const policyName = policy?.name ?? '';
     const policyCurrency = policy?.outputCurrency ?? '';
@@ -139,6 +141,7 @@ function ConnectExistingBusinessBankAccountPage({route}: ConnectExistingBusiness
                         itemIconRight={icons.ArrowRight}
                         filterType={CONST.BANK_ACCOUNT.TYPE.BUSINESS}
                         filterCurrency={policyCurrency}
+                        shouldIncludeMismatchedCurrencyBankAccounts={isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY)}
                         excludeStates={[CONST.BANK_ACCOUNT.STATE.LOCKED]}
                         excludeBankAccountID={isChangingBankAccount ? connectedAccountBankAccountID : undefined}
                         shouldHideDefaultBadge
