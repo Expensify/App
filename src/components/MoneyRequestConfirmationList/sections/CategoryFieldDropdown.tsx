@@ -92,6 +92,7 @@ function CategoryFieldDropdown({transactionID, policy, selectedCategory, canAddC
             {...popoverProps}
             onClose={onClose}
             shouldFitContentHeight
+            shouldAutoFocusSearchInputOnNative={action === CONST.IOU.ACTION.CREATE}
             policyID={policy?.id}
             selectedCategory={selectedCategory}
             onSelected={handleSelected}

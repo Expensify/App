@@ -84,9 +84,9 @@ describe('CategoryPickerModal', () => {
         mockIsTablet = false;
     });
 
-    type SheetProps = {onAddCategory?: () => void; onClose?: () => void; shouldFitContentHeight?: boolean; shouldShowHeader?: boolean};
+    type SheetProps = {onAddCategory?: () => void; onClose?: () => void; shouldFitContentHeight?: boolean; shouldShowHeader?: boolean; shouldAutoFocusSearchInputOnNative?: boolean};
 
-    const getSheet = ({onAddCategory, onClose = jest.fn(), shouldFitContentHeight = false, shouldShowHeader}: SheetProps) => (
+    const getSheet = ({onAddCategory, onClose = jest.fn(), shouldFitContentHeight = false, shouldShowHeader, shouldAutoFocusSearchInputOnNative}: SheetProps) => (
         <CategoryPickerModal
             isVisible
             onClose={onClose}
@@ -96,6 +96,7 @@ describe('CategoryPickerModal', () => {
             addCategorySentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
             shouldFitContentHeight={shouldFitContentHeight}
             shouldShowHeader={shouldShowHeader}
+            shouldAutoFocusSearchInputOnNative={shouldAutoFocusSearchInputOnNative}
         />
     );
 
@@ -104,6 +105,16 @@ describe('CategoryPickerModal', () => {
         const result = render(getSheet(props));
         return {...result, rerenderSheet: () => result.rerender(getSheet(props))};
     };
+
+    it.each([false, true])('forwards the native autofocus opt-in (%s) to the search list', (shouldAutoFocusSearchInputOnNative) => {
+        // Given a caller that either retains touch suppression or requests native autofocus
+        // When its category sheet opens
+        renderSheet({shouldAutoFocusSearchInputOnNative});
+
+        // Then the list receives the opt-in instead of it being forwarded to the modal container
+        expect(jest.mocked(CategoryPicker.CategoryPickerList).mock.lastCall?.[0]).toEqual(expect.objectContaining({shouldAutoFocusSearchInput: true, shouldAutoFocusSearchInputOnNative}));
+        expect(mockPopoverProps).not.toHaveProperty('shouldAutoFocusSearchInputOnNative');
+    });
 
     it('shows an add button that adds a category for users who can create one', () => {
         // Given a user who can add categories to the workspace, as the full-page selector's "+" allows
