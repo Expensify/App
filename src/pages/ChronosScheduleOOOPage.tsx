@@ -341,6 +341,8 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
                         InputComponent={PercentageForm}
                         inputID={INPUT_IDS.WORKING_PERCENTAGE}
                         label={translate('chronos.workingPercentage')}
+                        // The default "0" placeholder looks like 0% is already set, but the field is required
+                        placeholder=""
                         allowDecimal
                         role={CONST.ROLE.PRESENTATION}
                     />
