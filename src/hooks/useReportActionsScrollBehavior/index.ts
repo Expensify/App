@@ -92,7 +92,6 @@ function useReportActionsScrollBehavior({
         unreadMarkerReportActionID,
         hasNewerActions,
         shouldScrollToLatest: route?.params?.[REPORT_LINK_ROUTE_PARAMS.SHOULD_SCROLL_TO_LATEST],
-        reportActionAlignment: route?.params?.[REPORT_LINK_ROUTE_PARAMS.REPORT_ACTION_ALIGNMENT],
         linkedReportActionID,
         readyList,
     });

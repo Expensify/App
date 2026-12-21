@@ -20,7 +20,6 @@ type LinkedReportActionScrollParams = {
     linkedReportActionID: string | undefined;
     targetIndex: number;
     isLastAction: boolean;
-    shouldAlignToStart: boolean;
 };
 
 // Offsets this close are the same position: native lists report whole pixels.
@@ -32,7 +31,7 @@ const SETTLED_FRAME_COUNT = 2;
 // Rows that keep resizing, like a streamed reply, must not keep the chat covered.
 const SETTLE_TIMEOUT_MS = 250;
 
-function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex, isLastAction, shouldAlignToStart}: LinkedReportActionScrollParams) {
+function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex, isLastAction}: LinkedReportActionScrollParams) {
     const isFocused = useIsFocused();
     const {getListRef} = useActionListContext();
     const reportScrollManager = useReportScrollManager();
@@ -44,7 +43,6 @@ function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex,
     const [settlingListID, setSettlingListID] = useState<string>();
     const settleFrameRef = useRef<number | undefined>(undefined);
     const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    const shouldAlignToEnd = isLastAction && !shouldAlignToStart;
 
     const stopPositioning = () => {
         shouldPositionRef.current = false;
@@ -102,10 +100,6 @@ function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex,
         if (shouldSkipPositioning) {
             return;
         }
-        if (shouldAlignToEnd) {
-            reportScrollManager.scrollToIndex(targetIndex, {animated: false, viewPosition: 1});
-            return;
-        }
         const state = getListRef()?.current?.getState?.();
         const position = linkedReportActionID ? state?.positionByKey(linkedReportActionID) : undefined;
         if (position !== undefined && state?.scroll !== undefined && state.contentLength !== undefined && state.scrollLength !== undefined) {
@@ -151,7 +145,7 @@ function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex,
         };
         cancelPositionRef.current = cancel;
         return cancel;
-    }, [isFocused, linkedReportActionID, listID, readyListID, targetIndex, isLastAction, shouldAlignToStart, measurementVersion]);
+    }, [isFocused, linkedReportActionID, listID, readyListID, targetIndex, isLastAction, measurementVersion]);
 
     const onReady = () => {
         setReadyListID(listID);
@@ -168,16 +162,13 @@ function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex,
             settleTimeoutRef.current = setTimeout(finishSettling, SETTLE_TIMEOUT_MS);
             waitForSettledFrames();
         }
-        if (shouldAlignToEnd) {
-            return;
-        }
         // LegendList otherwise keeps the last visible row in place. A linked row that resizes after its first
         // measurement, like a report preview replacing its placeholder, would then move for a frame before it is
         // positioned again. Holding the linked row keeps it in place instead, until the reader scrolls.
         getListRef()?.current?.anchorVisibleContent?.({key: linkedReportActionID});
     };
     const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-        const shouldIgnoreLinkedActionScroll = !shouldPositionRef.current || readyListID !== listID || !linkedReportActionID || shouldAlignToEnd;
+        const shouldIgnoreLinkedActionScroll = !shouldPositionRef.current || readyListID !== listID || !linkedReportActionID;
         if (shouldIgnoreLinkedActionScroll) {
             return;
         }

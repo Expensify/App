@@ -137,7 +137,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 }));
 
 // --- react-navigation route ---
-let mockRouteParams: {reportActionID?: string; reportActionAlignment?: 'start'; backTo?: string; shouldScrollToLatest?: string} = {};
+let mockRouteParams: {reportActionID?: string; backTo?: string; shouldScrollToLatest?: string} = {};
 let mockIsFocused = true;
 jest.mock('@react-navigation/native', () => {
     const actualNav = jest.requireActual<typeof Navigation>('@react-navigation/native');
@@ -325,24 +325,13 @@ describe('useReportActionsScrollBehavior', () => {
     });
 
     describe('derived flags', () => {
-        it('bottom-aligns a linked report action when it is the final item', async () => {
+        it('keeps a linked final action at its beginning as its layout settles', async () => {
+            // Given a link to the newest action of a chat, which opens at the usual linked offset like any other link.
             mockRouteParams = {reportActionID: LINKED_ACTION_ID};
-
-            const linkedAction = makeAction(LINKED_ACTION_ID);
-            const {result} = await renderScroll({sortedVisibleReportActions: [linkedAction], renderedVisibleReportActions: [linkedAction]});
-
-            expect(result.current.initialScrollIndex).toBe(0);
-            expect(result.current.initialScrollIndexParams).toEqual({viewPosition: 1});
-            expect(result.current.shouldShowNewerActionsSkeleton).toBe(false);
-        });
-
-        it('keeps a preloaded final answer at its beginning as its layout settles', async () => {
-            // Given Explain opens a preloaded answer at index zero instead of its highlighted end.
-            mockRouteParams = {reportActionID: LINKED_ACTION_ID, reportActionAlignment: 'start'};
             const reply = makeAction(LINKED_ACTION_ID);
             const {result, rerender} = await renderScroll({sortedVisibleReportActions: [reply], renderedVisibleReportActions: [reply]});
 
-            // When the answer mounts and grows taller than the viewport.
+            // When the action mounts and grows taller than the viewport.
             expect(result.current.initialScrollIndex).toBe(0);
             expect(result.current.initialScrollIndexParams).toEqual({viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
             act(() => result.current.onLoad());
@@ -351,11 +340,11 @@ describe('useReportActionsScrollBehavior', () => {
             act(() => result.current.onItemSizeChanged({index: 0, previous: 80, size: 1200}));
             flushTransitions();
 
-            // Then measurement correction preserves the answer's beginning, without a newer-page skeleton.
+            // Then measurement correction preserves the action's beginning, without a newer-page skeleton.
             expect(mockScrollToIndex).toHaveBeenLastCalledWith(0, {animated: false, viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
             expect(result.current.shouldShowNewerActionsSkeleton).toBe(false);
 
-            // When a reply follows the formerly final answer, normal live-tail following takes over.
+            // When a reply follows the formerly final action, normal live-tail following takes over.
             const newerAction = makeAction('2');
             mockScrollToIndex.mockClear();
             rerender(buildParams({sortedVisibleReportActions: [newerAction, reply], renderedVisibleReportActions: [reply, newerAction]}));
@@ -363,7 +352,7 @@ describe('useReportActionsScrollBehavior', () => {
             act(() => result.current.onItemSizeChanged({index: 0, previous: 1200, size: 1250}));
             flushTransitions();
 
-            // Then the old linked answer no longer pulls the viewport back.
+            // Then the old linked action no longer pulls the viewport back.
             expect(mockScrollToIndex).not.toHaveBeenCalled();
         });
 
@@ -672,9 +661,9 @@ describe('useReportActionsScrollBehavior', () => {
             }
         });
 
-        it.each([undefined, 'start'] as const)('releases a final link when a reply arrives before its deferred correction (%s)', async (reportActionAlignment) => {
+        it('releases a final link when a reply arrives before its deferred correction', async () => {
             // Given the linked final answer opens far enough from the end that live-tail following will not cancel its correction.
-            mockRouteParams = {reportActionID: LINKED_ACTION_ID, reportActionAlignment};
+            mockRouteParams = {reportActionID: LINKED_ACTION_ID};
             mockScrollOffsetRef.current = 1000;
             const answer = makeAction(LINKED_ACTION_ID);
             const {result, rerender} = await renderScroll({sortedVisibleReportActions: [answer], renderedVisibleReportActions: [answer]});
@@ -724,18 +713,6 @@ describe('useReportActionsScrollBehavior', () => {
             // Then the linked row becomes the anchor, so a resize after its first measurement moves the rows below it.
             // With the default anchor at the last visible row, the linked row itself moved for a frame instead.
             expect(mockAnchorVisibleContent).toHaveBeenCalledWith({key: LINKED_ACTION_ID});
-        });
-
-        it('leaves the anchor at the end of the list for a final linked message', async () => {
-            // Given a chat opens at its newest message, which is shown at the bottom of the viewport.
-            mockRouteParams = {reportActionID: LINKED_ACTION_ID};
-            const {result} = await renderScroll({renderedVisibleReportActions: [makeAction('123'), makeAction(LINKED_ACTION_ID)]});
-
-            // When LegendList has positioned its first rows.
-            act(() => result.current.onLoad());
-
-            // Then the row is not held near the top, because it has to stay at the end while its own height settles.
-            expect(mockAnchorVisibleContent).not.toHaveBeenCalled();
         });
 
         it('sends no scroll when an older page loads above a linked message that LegendList kept in place', async () => {
@@ -961,13 +938,13 @@ describe('useReportActionsScrollBehavior', () => {
         });
 
         it('leaves following a new reply to the list after positioning a linked final action', async () => {
-            // Given the linked final action has been positioned at the bottom.
+            // Given the linked final action has been positioned.
             mockRouteParams = {reportActionID: LINKED_ACTION_ID};
             const linkedAction = makeAction(LINKED_ACTION_ID);
             const {result, rerender} = await renderScroll(buildParams({renderedVisibleReportActions: [linkedAction]}));
             act(() => result.current.onLoad());
             flushTransitions();
-            expect(mockScrollToIndex).toHaveBeenCalledWith(0, {animated: false, viewPosition: 1});
+            expect(mockScrollToIndex).toHaveBeenCalledWith(0, {animated: false, viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
             mockScrollToIndex.mockClear();
 
             // When a new reply arrives while normal end-following is active.
@@ -1014,7 +991,7 @@ describe('useReportActionsScrollBehavior', () => {
             flushTransitions();
 
             // Then the correction uses the replacement list only after it is ready.
-            expect(mockScrollToIndex).toHaveBeenCalledWith(0, {animated: false, viewPosition: 1});
+            expect(mockScrollToIndex).toHaveBeenCalledWith(0, {animated: false, viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
         });
     });
 

@@ -3290,7 +3290,7 @@ describe('ReportActionsList (body)', () => {
                 expect(mockOpenSidePanel).toHaveBeenCalledWith({reportID: CONCIERGE_REPORT_ID});
                 expect(setParamsSpy).not.toHaveBeenCalled();
             } else {
-                expect(setParamsSpy).toHaveBeenCalledWith({reportActionID: '', reportActionAlignment: undefined}, 'report');
+                expect(setParamsSpy).toHaveBeenCalledWith({reportActionID: ''}, 'report');
                 expect(mockOpenSidePanel).not.toHaveBeenCalled();
             }
             setParamsSpy.mockRestore();

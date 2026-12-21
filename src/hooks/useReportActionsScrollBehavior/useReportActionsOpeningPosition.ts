@@ -22,7 +22,7 @@ type UseReportActionsOpeningPositionParams = Pick<
     UseReportActionsScrollBehaviorParams,
     'listID' | 'reportID' | 'sortedVisibleReportActions' | 'renderedVisibleReportActions' | 'reportActionIDToDisplayIndex' | 'keyExtractor' | 'unreadMarkerReportActionID' | 'hasNewerActions'
 > &
-    Pick<ReportsSplitNavigatorParamList[typeof SCREENS.REPORT], 'shouldScrollToLatest' | 'reportActionAlignment'> & {
+    Pick<ReportsSplitNavigatorParamList[typeof SCREENS.REPORT], 'shouldScrollToLatest'> & {
         linkedReportActionID: string | undefined;
 
         readyList: ReadyReportActionsList | undefined;
@@ -58,12 +58,10 @@ function useReportActionsOpeningPosition({
     unreadMarkerReportActionID,
     hasNewerActions,
     shouldScrollToLatest,
-    reportActionAlignment,
     linkedReportActionID,
     readyList,
 }: UseReportActionsOpeningPositionParams): UseReportActionsOpeningPositionResult {
     const shouldOpenAtOldestUnread = !useIsFinancialReportOrExpenseThread(reportID);
-    const shouldAlignLinkedActionToStart = reportActionAlignment === 'start';
 
     // A report opened from the "X Replies" link should land on the latest message, which is the opposite of the
     // align-to-top mount that money-request and invoice reports normally get. Multi-expense reports get this from
@@ -124,15 +122,12 @@ function useReportActionsOpeningPosition({
     const hasRowsBelowLinkedAction = newerActionsSkeletonListID === listID && targetIndex >= 0 && targetIndex < renderedVisibleReportActions.length - 1;
     const shouldShowSkeletonBelowLinkedAction = newerActionsSkeletonListID === listID && measuredNewerRowListID !== listID && (hasNewerActions || hasRowsBelowLinkedAction);
     const hideSkeletonBelowLinkedAction = () => setMeasuredNewerRowListID(listID);
-    const isLinkedLastAction = isLinkedTargetLastRow && !hasNewerActions;
     let initialScrollIndex: number | undefined;
     let initialScrollIndexParams: {viewPosition?: number; viewOffset?: number} | undefined;
     if (targetIndex >= 0) {
         initialScrollIndex = targetIndex;
-        // Ordinary final links show the highlighted end; preloaded answers open at their beginning.
-        // Unread actions still start at the New marker. Omit viewOffset for bottom alignment so
-        // LegendList includes the footer (for example, Concierge's thinking indicator).
-        initialScrollIndexParams = isLinkedLastAction && !shouldAlignLinkedActionToStart ? {viewPosition: 1} : {viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET};
+        // The list cannot scroll past its end, so a target near the end opens with the list at the bottom.
+        initialScrollIndexParams = {viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET};
     } else if (shouldFocusToTopOnMount) {
         initialScrollIndex = 0;
     }
@@ -149,7 +144,6 @@ function useReportActionsOpeningPosition({
         linkedReportActionID: initialScrollKey === linkedReportActionID || shouldKeepUnreadExpensePosition ? initialScrollKey : undefined,
         targetIndex,
         isLastAction: isTargetLastRow && !hasNewerActions,
-        shouldAlignToStart: shouldAlignLinkedActionToStart || shouldKeepUnreadExpensePosition,
     });
 
     // Keep the opening expense in place as rows above it are measured. A later unread marker must not restart positioning.
