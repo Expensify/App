@@ -12289,6 +12289,13 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Inne',
             },
+            approvalChange: {
+                label: 'Zmiana zatwierdzania',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Pomiń',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Dodaj',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Przypisz ponownie',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Brak',
+            },
         },
         display: {
             label: 'Wyświetl',

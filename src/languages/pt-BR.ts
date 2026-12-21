@@ -12180,6 +12180,13 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Outro',
             },
+            approvalChange: {
+                label: 'Alteração de aprovação',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Ignorar',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Adicionar',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Reatribuir',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Nenhuma',
+            },
         },
         display: {
             label: 'Exibir',

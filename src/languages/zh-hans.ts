@@ -11698,6 +11698,13 @@ ${reportName}`,
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: '其他',
             },
+            approvalChange: {
+                label: '审批变更',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: '跳过',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: '添加',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: '重新指派',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: '无',
+            },
         },
         display: {
             label: '显示',

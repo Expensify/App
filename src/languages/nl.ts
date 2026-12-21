@@ -12175,6 +12175,13 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Overig',
             },
+            approvalChange: {
+                label: 'Goedkeuringswijziging',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Overslaan',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Toevoegen',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Opnieuw toewijzen',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Geen',
+            },
         },
         display: {
             label: 'Weergave',
