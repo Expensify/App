@@ -57,6 +57,9 @@ type OnyxDataBase<TOnyxUpdate> = {
     /** Onyx instructions that are executed when Onyx queue is flushed */
     queueFlushedData?: TOnyxUpdate[];
 
+    /** Whether a full reconnect replaces Onyx update history that the server can no longer replay. */
+    isRecoveringExpiredOnyxUpdates?: boolean;
+
     /** Client-only details retained with a queued bulk-edit request for response reconciliation. */
     bulkEditActionContext?: BulkEditActionContext;
 

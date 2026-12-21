@@ -158,16 +158,16 @@ describe('OnyxUpdatesTest', () => {
         expect((await getOnyxValue(pendingKey))?.isPendingBulkArchive).toBe(true);
     });
 
-    it('uses the active policy from a snapshot when archive result history is unavailable', async () => {
+    it.each([{data: {updateIDFrom: 100}}, {isRecoveringExpiredOnyxUpdates: true}])('uses the active policy when archive result history is unavailable (%j)', async (request) => {
         // Given a pending archive whose rejection can no longer be replayed
         const policyKey = `${ONYXKEYS.COLLECTION.POLICY}1` as const;
         await Onyx.merge(policyKey, {id: '1', isPendingBulkArchive: true});
 
-        // When an incremental reconnect falls back to the policy snapshot without a previous update ID
+        // When reconnect uses the policy snapshot because the server can no longer replay missed updates
         await OnyxUpdates.apply({
             type: CONST.ONYX_UPDATE_TYPES.HTTPS,
             lastUpdateID: 200,
-            request: {command: SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP, data: {updateIDFrom: 100}},
+            request: {command: SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP, ...request},
             response: {
                 jsonCode: 200,
                 onyxData: [{key: ONYXKEYS.COLLECTION.POLICY, onyxMethod: Onyx.METHOD.MERGE_COLLECTION, value: {[policyKey]: {id: '1'}}}],

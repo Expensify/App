@@ -159,7 +159,7 @@ describe('Middleware', () => {
 
                 // And a full ReconnectApp runs, because an incremental one would start after the skipped updates
                 expect(App.reconnectApp).toHaveBeenCalledTimes(1);
-                expect(App.reconnectApp).toHaveBeenCalledWith();
+                expect(App.reconnectApp).toHaveBeenCalledWith(undefined, {isRecoveringExpiredOnyxUpdates: true});
             });
 
             test.each([

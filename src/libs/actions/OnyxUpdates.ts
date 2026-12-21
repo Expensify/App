@@ -220,7 +220,7 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
     const onyxDataWithSignInFlowReset = getUpdatesWithSignInFlowReset(response.onyxData);
     const serverUpdates = onyxDataWithSignInFlowReset ?? response.onyxData;
     // If the server could not replay missed updates, its policy snapshot replaces pending results that may have been lost.
-    const isHistoryFallback = isCatchUpRequest(request) && !Number(response.previousUpdateID);
+    const isHistoryFallback = request.isRecoveringExpiredOnyxUpdates || (isCatchUpRequest(request) && !Number(response.previousUpdateID));
     const onyxData = serverUpdates && reconcileBulkArchiveUpdates(serverUpdates, isHistoryFallback);
 
     // Search, GetInsights and GetInsightsDetails write their results and their request's data to the same snapshots, so one update renders and stores them once

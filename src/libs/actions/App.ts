@@ -560,7 +560,7 @@ function loadPersonalDetails() {
  * Fetches data when the app reconnects to the network
  * @param [updateIDFrom] the ID of the Onyx update that we want to start fetching from
  */
-function reconnectApp(updateIDFrom: OnyxEntry<number> = 0) {
+function reconnectApp(updateIDFrom: OnyxEntry<number> = 0, {isRecoveringExpiredOnyxUpdates = false}: {isRecoveringExpiredOnyxUpdates?: boolean} = {}) {
     const bootsplashSpan = getSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT);
 
     if (bootsplashSpan) {
@@ -606,11 +606,11 @@ function reconnectApp(updateIDFrom: OnyxEntry<number> = 0) {
         }
 
         const isFullReconnect = !updateIDFrom;
-        const reconnectAppPromise = API.writeWithNoDuplicatesReconnectConflictAction(
-            WRITE_COMMANDS.RECONNECT_APP,
-            params,
-            getOnyxDataForOpenOrReconnect(false, isFullReconnect, isSidebarLoaded, undefined, true),
-        ).finally(() => {
+        const onyxData = getOnyxDataForOpenOrReconnect(false, isFullReconnect, isSidebarLoaded, undefined, true);
+        if (isRecoveringExpiredOnyxUpdates) {
+            onyxData.isRecoveringExpiredOnyxUpdates = true;
+        }
+        const reconnectAppPromise = API.writeWithNoDuplicatesReconnectConflictAction(WRITE_COMMANDS.RECONNECT_APP, params, onyxData).finally(() => {
             if (!bootsplashSpan) {
                 return;
             }
