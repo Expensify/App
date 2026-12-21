@@ -76,6 +76,10 @@ beforeEach(async () => {
     jest.clearAllMocks();
     await Onyx.clear();
     await Onyx.set(ONYXKEYS.SESSION, {email: EMAIL, accountID: ACCOUNT_ID});
+    await Onyx.set(ONYXKEYS.CURRENCY_LIST, {
+        EUR: {symbol: '€', name: 'Euro', ISO4217: '978'},
+        ADP: {symbol: 'ADP', name: 'Andorran Peseta', ISO4217: '020', retired: true},
+    });
     await waitForBatchedUpdates();
 });
 
@@ -127,12 +131,16 @@ describe('useRunAppIntent', () => {
         expect(Navigation.navigate).toHaveBeenCalledTimes(1);
     });
 
-    it('drops a currency that is not a currency code and keeps the amount', async () => {
-        // Given a currency Siri passed on that is not an ISO code
+    it.each([
+        ['a word instead of a currency code', 'euro'],
+        ['a retired currency, which the iOS currency picker offers first', 'ADP'],
+        ['a currency Expensify does not offer', 'XXX'],
+    ])('drops %s and keeps the amount', async (_description, currency) => {
+        // Given a currency from Siri that Expensify can't use
         // When the request runs
-        await runAppIntent(buildInvocation(APP_INTENT_NAMES.LOG_EXPENSE, {amount: 12.5, currency: 'euro', merchant: 'Starbucks'}));
+        await runAppIntent(buildInvocation(APP_INTENT_NAMES.LOG_EXPENSE, {amount: 12.5, currency, merchant: 'Starbucks'}));
 
-        // Then the expense keeps the default currency, since a made-up code would be saved on the expense as it is
+        // Then the expense keeps the default currency, since the expense would otherwise be saved in a currency the user can't pick
         expect(initMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({defaultAmount: 1250, overrideCurrency: undefined}));
     });
 

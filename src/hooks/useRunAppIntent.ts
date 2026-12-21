@@ -1,6 +1,6 @@
 import {clearMoneyRequest, initMoneyRequest, setMoneyRequestMerchant, startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
 import {isAnonymousUser, signOutAndRedirectToSignIn} from '@libs/actions/Session';
-import {convertToBackendAmount, isValidCurrencyCode} from '@libs/CurrencyUtils';
+import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import getUserSecurityGroup from '@libs/getUserSecurityGroup';
 import {getGpsPoints, isTripStopped, stopGpsTrip} from '@libs/GPSDraftDetailsUtils';
@@ -73,7 +73,7 @@ function useRunAppIntent() {
     // makes now and then, and right after Siri cold-starts the app, a value captured at render may not have loaded yet.
     const readIntentContext = async () => {
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- AppIntentsHandler is mounted in AuthScreens, outside any SearchScopeProvider, so its policies never came from a Search snapshot
-        const [session, policies, activePolicyID, personalPolicyID, myDomainSecurityGroups, securityGroups, drafts, currentDate, gpsDraftDetails] = await Onyx.multiGet([
+        const [session, policies, activePolicyID, personalPolicyID, myDomainSecurityGroups, securityGroups, drafts, currentDate, gpsDraftDetails, currencyList] = await Onyx.multiGet([
             ONYXKEYS.SESSION,
             ONYXKEYS.COLLECTION.POLICY,
             ONYXKEYS.NVP_ACTIVE_POLICY_ID,
@@ -83,6 +83,7 @@ function useRunAppIntent() {
             ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
             ONYXKEYS.CURRENT_DATE,
             ONYXKEYS.GPS_DRAFT_DETAILS,
+            ONYXKEYS.CURRENCY_LIST,
         ]);
         const login = session?.email ?? '';
         const getPolicy = (policyID: string | undefined) => policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`];
@@ -102,6 +103,7 @@ function useRunAppIntent() {
             draftTransactionIDs: validTransactionDraftIDsSelector(drafts),
             currentDate,
             gpsDraftDetails,
+            currencyList,
         };
     };
 
@@ -197,8 +199,11 @@ function useRunAppIntent() {
                 // falls back to the workspace one, instead of a zero in whatever currency came with it
                 const amount = getNumberParam(invocation, 'amount');
                 const hasAmount = amount !== undefined && amount > 0;
+                // iOS offers every ISO currency, retired ones such as ADP included, so a currency Expensify does not offer falls back too
                 const currency = getStringParam(invocation, 'currency');
-                await logExpense(context, hasAmount ? amount : undefined, hasAmount && isValidCurrencyCode(currency) ? currency : undefined, getStringParam(invocation, 'merchant'));
+                const currencyDetails = currency ? context.currencyList?.[currency] : undefined;
+                const supportedCurrency = currencyDetails && !currencyDetails.retired ? currency : undefined;
+                await logExpense(context, hasAmount ? amount : undefined, hasAmount ? supportedCurrency : undefined, getStringParam(invocation, 'merchant'));
                 return;
             }
             case APP_INTENT_NAMES.START_TRIP:
