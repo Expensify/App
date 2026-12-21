@@ -58,7 +58,7 @@ function resolveActiveServer(value: Server | undefined, environment: ValueOf<typ
     const isQAConfigured = !!CONFIG.EXPENSIFY.QA_API_ROOT;
 
     // The environment is baked into the bundle, and there is no meaningful way
-    // to point qa.new.exops.io at production
+    // to point new.qa.exops.io at production
     if (environment === CONST.ENVIRONMENT.QA && isQAConfigured) {
         return {activeServer: CONST.SERVER.QA, isPinnedByEnvironment: true, isStagingIgnored: false, isQASelectable: true};
     }
