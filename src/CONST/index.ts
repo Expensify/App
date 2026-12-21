@@ -63,7 +63,6 @@ const DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE: ResponsiveLayoutResult = {
     isLargeScreenWidth: false,
     isExtraLargeScreenWidth: false,
     isExtraSmallScreenWidth: false,
-    isSmallScreen: false,
     onboardingIsMediumOrLargerScreenWidth: false,
     isInLandscapeMode: false,
 };

@@ -104,7 +104,6 @@ describe('Scan date field', () => {
             isMediumScreenWidth: false,
             isLargeScreenWidth: true,
             isExtraSmallScreenWidth: false,
-            isSmallScreen: false,
             onboardingIsMediumOrLargerScreenWidth: true,
             isExtraLargeScreenWidth: false,
             isInLandscapeMode: false,

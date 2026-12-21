@@ -156,7 +156,6 @@ describe('DatePicker typing', () => {
             isExtraSmallScreenHeight: false,
             isMediumScreenWidth: false,
             isExtraSmallScreenWidth: false,
-            isSmallScreen: false,
             onboardingIsMediumOrLargerScreenWidth: true,
             isExtraLargeScreenWidth: false,
             isInLandscapeMode: false,

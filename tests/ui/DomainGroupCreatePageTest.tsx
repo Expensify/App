@@ -89,7 +89,6 @@ beforeEach(() => {
         isLargeScreenWidth: false,
         isExtraLargeScreenWidth: false,
         isExtraSmallScreenWidth: false,
-        isSmallScreen: true,
         onboardingIsMediumOrLargerScreenWidth: false,
         isInLandscapeMode: false,
     });

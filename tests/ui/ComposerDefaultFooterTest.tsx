@@ -31,7 +31,6 @@ const mockLayout = ({isSmallScreenWidth, isInNarrowPaneModal}: {isSmallScreenWid
         shouldUseNarrowLayout: isSmallScreenWidth || isInNarrowPaneModal,
         isSmallScreenWidth,
         isInNarrowPaneModal,
-        isSmallScreen: isSmallScreenWidth,
         isMediumScreenWidth: false,
         isLargeScreenWidth: !isSmallScreenWidth,
         isExtraLargeScreenWidth: !isSmallScreenWidth,

@@ -162,7 +162,6 @@ describe('GroupHeader', () => {
             isExtraSmallScreenWidth: false,
             isExtraSmallScreenHeight: false,
             isExtraLargeScreenWidth: false,
-            isSmallScreen: false,
             isInNarrowPaneModal: false,
             onboardingIsMediumOrLargerScreenWidth: false,
         });

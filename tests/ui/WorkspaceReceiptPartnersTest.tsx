@@ -194,7 +194,6 @@ describe('WorkspaceReceiptPartners', () => {
             isLargeScreenWidth: false,
             isExtraLargeScreenWidth: false,
             isExtraSmallScreenWidth: false,
-            isSmallScreen: false,
             onboardingIsMediumOrLargerScreenWidth: false,
             isInLandscapeMode: false,
         };

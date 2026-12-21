@@ -113,7 +113,6 @@ describe('OnboardingPersonalTrackGoal Page', () => {
             isLargeScreenWidth: false,
             isExtraLargeScreenWidth: false,
             isExtraSmallScreenWidth: false,
-            isSmallScreen: false,
             onboardingIsMediumOrLargerScreenWidth: false,
             isInLandscapeMode: false,
         } satisfies ResponsiveLayoutResult);
