@@ -36,6 +36,7 @@ function ScrollView({
         style,
         contentContainerStyle,
         contentPlacement,
+        reach,
         scrollIndicatorInsets: bleedScrollIndicatorInsets,
     } = useHorizontalSafeAreaBleed({
         style: styleProp,
@@ -43,14 +44,16 @@ function ScrollView({
         horizontal: props.horizontal,
     });
     const hasVerticalBar = useHasVerticalBar();
-    // UIKit keeps the indicators at the scroll view's own edge, also where it reaches into the safe area. A foldable
-    // iPhone's vertical bar always holds something there, like a back button, so the indicators stop at the safe area.
-    const shouldInsetIndicators = hasVerticalBar && (!!bleedScrollIndicatorInsets.left || !!bleedScrollIndicatorInsets.right);
+    // A scroll view that reaches the screen edge keeps its indicators there, clear of what a foldable iPhone's vertical
+    // bar holds, like a back button. One with its own side margin ends inside the bar, so its indicators stop at the safe area.
+    const indicatorInsetLeft = bleedScrollIndicatorInsets.left < reach.left ? bleedScrollIndicatorInsets.left : 0;
+    const indicatorInsetRight = bleedScrollIndicatorInsets.right < reach.right ? bleedScrollIndicatorInsets.right : 0;
+    const shouldInsetIndicators = hasVerticalBar && (!!indicatorInsetLeft || !!indicatorInsetRight);
     const scrollIndicatorInsets = shouldInsetIndicators
         ? {
               ...scrollIndicatorInsetsProp,
-              left: (scrollIndicatorInsetsProp?.left ?? 0) + bleedScrollIndicatorInsets.left,
-              right: (scrollIndicatorInsetsProp?.right ?? 0) + bleedScrollIndicatorInsets.right,
+              left: (scrollIndicatorInsetsProp?.left ?? 0) + indicatorInsetLeft,
+              right: (scrollIndicatorInsetsProp?.right ?? 0) + indicatorInsetRight,
           }
         : scrollIndicatorInsetsProp;
 

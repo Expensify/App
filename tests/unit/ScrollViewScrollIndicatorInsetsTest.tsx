@@ -59,20 +59,39 @@ describe('ScrollView scroll indicator insets', () => {
         expect(screen.getByTestId(SCROLL_VIEW_TEST_ID).props.scrollIndicatorInsets).toEqual({left: 0, right: RIGHT_INSET - 20});
     });
 
+    it('leaves the indicators of a screen scroll view that reaches the screen edge there', () => {
+        // Given a window with a vertical bar
+        mockHasVerticalBar = true;
+
+        // When a screen scroll view with no side margin of its own renders, like the one in the test tools modal or on
+        // the Rules page, so it reaches the screen edge past what the bar holds
+        renderScreenScrollView(
+            <ScrollView
+                testID={SCROLL_VIEW_TEST_ID}
+                style={{paddingHorizontal: 20}}
+            />,
+        );
+
+        // Then it gets no indicator insets, so its indicators stay at the screen edge, clear of the bar's buttons and
+        // of the content in the middle of the screen
+        expect(screen.getByTestId(SCROLL_VIEW_TEST_ID).props.scrollIndicatorInsets).toBeUndefined();
+    });
+
     it('adds the insets to the ones the caller gives', () => {
         // Given a window with a vertical bar
         mockHasVerticalBar = true;
 
-        // When a screen scroll view renders with its own indicator insets
+        // When a screen scroll view with a margin of 20 renders with its own indicator insets
         renderScreenScrollView(
             <ScrollView
                 testID={SCROLL_VIEW_TEST_ID}
+                style={{marginHorizontal: 20}}
                 scrollIndicatorInsets={{top: 8, right: 4}}
             />,
         );
 
-        // Then the caller's insets are kept and the safe area is added on its side
-        expect(screen.getByTestId(SCROLL_VIEW_TEST_ID).props.scrollIndicatorInsets).toEqual({top: 8, left: 0, right: RIGHT_INSET + 4});
+        // Then the caller's insets are kept and the part of the safe area the scroll view reaches into is added on its side
+        expect(screen.getByTestId(SCROLL_VIEW_TEST_ID).props.scrollIndicatorInsets).toEqual({top: 8, left: 0, right: RIGHT_INSET - 20 + 4});
     });
 
     it('leaves the indicators of a scroll view in a box alone', () => {
