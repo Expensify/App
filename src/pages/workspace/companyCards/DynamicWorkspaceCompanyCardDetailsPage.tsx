@@ -58,7 +58,7 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
 import variables from '@styles/variables';
 
-import {clearCompanyCardErrorField, unassignWorkspaceCompanyCard, updateWorkspaceCompanyCard} from '@userActions/CompanyCards';
+import {clearCompanyCardErrorField, openPolicyCompanyCardDetailsPage, unassignWorkspaceCompanyCard, updateWorkspaceCompanyCard} from '@userActions/CompanyCards';
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -69,7 +69,7 @@ import type {CompanyCardFeedWithDomainID} from '@src/types/onyx';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import {format, parseISO} from 'date-fns';
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 import {getExportMenuItem} from './utils';
@@ -109,7 +109,6 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
         'CountSquare',
         'GustoSquare',
     ]);
-    const {isOffline} = useNetwork();
     const {showConfirmModal} = useConfirmModal();
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
@@ -144,6 +143,13 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
     const companyFeeds = getCompanyFeeds(cardFeeds);
     const domainOrWorkspaceAccountID = getDomainOrWorkspaceAccountID(workspaceAccountID, companyFeeds[feedName]);
     const plaidUrl = getPlaidInstitutionIconUrl(feedName);
+
+    const fetchCardDetails = () => {
+        openPolicyCompanyCardDetailsPage(domainOrWorkspaceAccountID, policyID, bank, Number(cardID));
+    };
+
+    const {isOffline} = useNetwork({onReconnect: fetchCardDetails});
+    useEffect(() => fetchCardDetails(), [fetchCardDetails]);
 
     // Show "Break connection" only when Mock Bank requests target non-production APIs.
     const isMockBank = bank?.includes(CONST.COMPANY_CARDS.BANK_CONNECTIONS.MOCK_BANK);
