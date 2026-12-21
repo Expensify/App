@@ -113,8 +113,8 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     /** Whether the current sort column or order is different from the initial sort. */
     isSortingChanged: boolean;
 
-    /** Whether the user customized the table's columns. */
-    hasCustomizedColumns: boolean;
+    /** Whether the user customized the table's columns and the current layout applies them. */
+    hasActiveCustomizedColumns: boolean;
 
     /** Called when the user presses Edit columns in the Display popup. The popup offers Edit columns only when this is set. */
     onEditColumns?: () => void;
@@ -178,7 +178,7 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
     initialSortColumn: undefined,
     initialSortOrder: CONST.SEARCH.SORT_ORDER.ASC,
     isSortingChanged: false,
-    hasCustomizedColumns: false,
+    hasActiveCustomizedColumns: false,
     activeSearchString: '',
     tableMethods: {
         updateSorting: () => {},

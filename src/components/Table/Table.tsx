@@ -430,7 +430,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
         initialSortColumn,
         initialSortOrder: initialSortOrder ?? CONST.SEARCH.SORT_ORDER.ASC,
         isSortingChanged,
-        hasCustomizedColumns,
+        hasActiveCustomizedColumns: hasCustomizedColumns && !shouldUseNarrowTableLayout,
         onEditColumns,
         onResetColumns,
         activeSearchString,

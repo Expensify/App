@@ -102,7 +102,7 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
         initialSortColumn,
         initialSortOrder,
         isSortingChanged,
-        hasCustomizedColumns,
+        hasActiveCustomizedColumns,
         onEditColumns,
         onResetColumns,
         tableMethods: {updateSorting},
@@ -148,7 +148,7 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
     };
 
     const resetDisplaySettings = () => {
-        if (hasCustomizedColumns) {
+        if (hasActiveCustomizedColumns) {
             onResetColumns?.();
         }
         resetSorting(closeOverlay);
@@ -232,7 +232,7 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
                     </MenuItem.Root>
                 </CompactMenuContext.Provider>
             )}
-            {(isSortingChanged || hasCustomizedColumns) && (
+            {(isSortingChanged || hasActiveCustomizedColumns) && (
                 <View style={[styles.ph5, styles.mt2]}>
                     <Button
                         size={CONST.BUTTON_SIZE.MEDIUM}

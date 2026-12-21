@@ -3588,8 +3588,8 @@ describe('Table', () => {
                 expect(screen.getByText('search.editColumns')).toBeOnTheScreen();
             });
 
-            it.each(layouts.slice(1))('counts and resets customized columns on $name layouts, without offering Edit columns', async (layout) => {
-                // Given customized columns on a layout that doesn't offer the Columns page
+            it.each(layouts.slice(1))('neither counts nor resets customized columns on $name layouts, where they do not apply', async (layout) => {
+                // Given customized columns on a layout that shows the default columns
                 setLayout(layout);
                 const onResetColumns = jest.fn();
                 render(
@@ -3600,16 +3600,21 @@ describe('Table', () => {
                 );
                 await waitForBatchedUpdatesWithAct();
 
-                // Then they still count, but Edit columns isn't offered
-                expect(screen.getByTestId('DisplaySettingsChangedIndicator')).toBeOnTheScreen();
-                expect(screen.getByLabelText('search.display.labelWithCount (1)')).toBeOnTheScreen();
+                // Then nothing counts, and neither Reset nor Edit columns is offered
+                expect(screen.queryByTestId('DisplaySettingsChangedIndicator')).toBeNull();
+                expect(screen.getByLabelText('search.display.labelWithCount')).toBeOnTheScreen();
+                expect(screen.queryByText('common.reset')).toBeNull();
                 expect(screen.queryByText('search.editColumns')).toBeNull();
 
-                // When Reset is pressed
+                // When the sort changes and Reset is pressed
+                sortByCategory();
+                await waitForBatchedUpdatesWithAct();
+                expect(screen.getByLabelText('search.display.labelWithCount (1)')).toBeOnTheScreen();
                 fireEvent.press(screen.getByText('common.reset'));
 
-                // Then the columns are reset
-                expect(onResetColumns).toHaveBeenCalledTimes(1);
+                // Then only the sort resets, and the saved columns are kept for the wide layout
+                expect(onResetColumns).not.toHaveBeenCalled();
+                expect(screen.getByText(`Name ${CONST.DOT_SEPARATOR} search.filters.sortOrder.asc`)).toBeOnTheScreen();
             });
         });
     });
