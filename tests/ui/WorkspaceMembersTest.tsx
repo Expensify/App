@@ -1010,12 +1010,12 @@ describe('WorkspaceMembers', () => {
             // When the admin removes both and confirms
             await removeSelectedMembers(['Auditor', 'Member']);
 
-            // Then the warning lists only the auditor, since the blocked member stays and keeps their card
+            // Then the warning lists only the auditor, without saying the blocked member has no card or keeps it through another workspace
             const options = showConfirmModal.mock.calls.at(0)?.[0];
             expect(options?.prompt).toEqual(
                 expect.objectContaining({
                     props: {
-                        message: TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivationWithOthers'),
+                        message: TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'),
                         consequences: ['Auditor User'],
                     },
                 }),

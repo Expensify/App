@@ -386,8 +386,8 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             title = translate('workspace.people.removeMemberWithNameTitle', {memberName});
             prompt = translate('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName});
         } else if (employeesLosingExpensifyCard.length > 0) {
-            // Blocked members stay on the workspace and keep their card, so they count among the others
-            const hasOthers = employeesLosingExpensifyCard.length < selectedEmployees.length;
+            // The "others" sentence says they have no card or keep it through another workspace. That isn't true of blocked members, so only members being removed count toward hasOthers.
+            const hasOthers = employeesLosingExpensifyCard.length < removableEmployees.length;
             title = translate('workspace.people.removeMembersWithCountTitle', {count: selectedEmployees.length});
             prompt = (
                 <BulkActionConfirmationPrompt
