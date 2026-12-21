@@ -10,7 +10,7 @@ public final class AppIntentsBridge: NSObject {
     @objc public static func subscribe(_ listener: @escaping @Sendable ([String: Any]) -> Void) -> AppIntentsSubscription {
         let subscription = AppIntentsSubscription()
         let id = subscription.id
-        Task {
+        Task { [subscription] in
             // The listener is added from a task, so an invalidation can reach the dispatcher first. The flag keeps a
             // listener added after it from ever sending anything.
             await AppIntentDispatcher.shared.addListener(id: id) { [weak subscription] invocation in
