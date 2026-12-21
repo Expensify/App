@@ -70,7 +70,7 @@ import {
     canReimburserChangeRole,
     canLeaveWorkspace,
     goBackFromInvalidPolicy,
-    hasActiveExpensifyCard,
+    hasBlockingExpensifyCardExpenses,
     isControlPolicy,
     isPolicyAdmin,
     isPolicyApprover,
@@ -78,6 +78,7 @@ import {
     isWorkspaceProvisionedForTravel,
     shouldHideDynamicExternalWorkflowPeople,
     tryNavigateToSubmitWorkspaceUpgrade,
+    willRemovalDeactivateExpensifyCard,
 } from '@libs/PolicyUtils';
 import {getChatHistoryTranslationKey, navigateToChatHistory, shouldShowLocalTime as shouldShowLocalTimeUtil} from '@libs/ProfileUtils';
 import {getChatByParticipants, isApproverOfOutstandingPolicyReports} from '@libs/ReportUtils';
@@ -301,7 +302,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const phoneNumber = getPhoneNumber(memberPersonalDetails);
     const memberLoginToCopy = isSMSLogin ? formatPhoneNumber(phoneNumber ?? '') : memberLogin;
     const isReimburser = isPolicyReimburser(policy, memberLogin);
-    const isExpensifyCardholder = hasActiveExpensifyCard(policy, memberLogin);
+    const hasBlockingCardExpenses = hasBlockingExpensifyCardExpenses(policy, memberLogin);
+    const willDeactivateExpensifyCard = willRemovalDeactivateExpensifyCard(policy, memberLogin);
     const isReimburserRoleLocked = isReimburser && !canReimburserChangeRole(policy, currentUserLogin, member?.role);
     const canEditSelectedMemberRole = !isSelectedMemberOwner && !isSelectedMemberCurrentUser && canManageSelectedMemberRole && !isReimburserRoleLocked;
     const workspaceWorkflowsPageURL = `${environmentURL}/${ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID, CONST.TAB.WORKFLOWS.PAYMENTS)}`;
@@ -426,15 +428,21 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const isUserExporter = exporters.includes(details.login);
 
     let confirmModalPrompt = translate('workspace.people.removeMembersWarningPrompt', displayName, policyOwnerDisplayName);
+    let confirmModalTitle = translate('workspace.people.removeMemberTitle');
 
-    if (isExpensifyCardholder) {
-        confirmModalPrompt = translate('workspace.people.removeMemberPromptExpensifyCard', {
+    if (hasBlockingCardExpenses) {
+        confirmModalPrompt = translate('workspace.people.removeMembersPromptExpensifyCardExpenses', {
+            count: 1,
             memberName: displayName,
         });
     } else if (isReimburser) {
         confirmModalPrompt = translate('workspace.people.removeMemberPromptReimburser', {
             memberName: displayName,
         });
+    } else if (willDeactivateExpensifyCard) {
+        // Losing a card can't be undone, so its warning comes before the notices below, which only say who takes over
+        confirmModalTitle = translate('workspace.people.removeMemberWithNameTitle', {memberName: displayName});
+        confirmModalPrompt = translate('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: displayName});
     } else if (isTechnicalContact) {
         confirmModalPrompt = translate('workspace.people.removeMemberPromptTechContact', {
             memberName: displayName,
@@ -492,7 +500,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const showRemoveMemberModal = async () => {
         const result = await showConfirmModal({
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-            title: translate('workspace.people.removeMemberTitle'),
+            title: confirmModalTitle,
             prompt: confirmModalPrompt,
             confirmText: translate('common.remove'),
             cancelText: translate('common.cancel'),
@@ -509,11 +517,11 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             showRuleBotGuardModal('remove', policyID);
             return;
         }
-        if (isExpensifyCardholder || isReimburser) {
+        if (hasBlockingCardExpenses || isReimburser) {
             showConfirmModal({
                 shouldShowCancelButton: false,
                 buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
-                title: translate('workspace.people.removeMemberTitle'),
+                title: confirmModalTitle,
                 prompt: confirmModalPrompt,
                 confirmText: translate('common.buttonConfirm'),
                 cancelText: translate('common.cancel'),

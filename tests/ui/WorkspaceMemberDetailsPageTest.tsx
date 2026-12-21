@@ -648,6 +648,96 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    describe('Removing a member with an Expensify Card', () => {
+        const openRemoveModal = async (
+            flags: {hasBlockingExpensifyCardExpenses?: boolean; hasExpensifyCardToDeactivateOnRemoval?: boolean},
+            action: typeof ModalActions.CONFIRM | typeof ModalActions.CLOSE,
+        ) => {
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {employeeList: {[invitedEmail]: flags}});
+            });
+            const showConfirmModal = jest.fn(() => Promise.resolve({action}));
+            jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
+            const removeMembersSpy = jest.spyOn(MemberActions, 'removeMembers').mockImplementation(() => {});
+            const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(await screen.findByText(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle')));
+            await waitForBatchedUpdatesWithAct();
+            return {showConfirmModal, removeMembersSpy, unmount};
+        };
+
+        it('warns that removing the member deactivates their Expensify Card, and removes them on confirm', async () => {
+            // Given removing the member deactivates their Expensify Card
+            // When the admin removes them and confirms
+            const {showConfirmModal, removeMembersSpy, unmount} = await openRemoveModal({hasExpensifyCardToDeactivateOnRemoval: true}, ModalActions.CONFIRM);
+
+            // Then the warning names them and says their card will be deactivated, and they are removed
+            expect(showConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+                    title: TestHelper.translateLocal('workspace.people.removeMemberWithNameTitle', {memberName: 'Invited User'}),
+                    prompt: TestHelper.translateLocal('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: 'Invited User'}),
+                }),
+            );
+            expect(removeMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedEmail], {[invitedEmail]: invitedAccountID});
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('keeps the member and their card when the admin cancels the warning', async () => {
+            // Given removing the member deactivates their Expensify Card
+            // When the admin removes them and cancels the warning
+            const {showConfirmModal, removeMembersSpy, unmount} = await openRemoveModal({hasExpensifyCardToDeactivateOnRemoval: true}, ModalActions.CLOSE);
+
+            // Then nothing is removed
+            expect(showConfirmModal).toHaveBeenCalledTimes(1);
+            expect(removeMembersSpy).not.toHaveBeenCalled();
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('blocks the removal while the member has unreported or draft Expensify Card expenses', async () => {
+            // Given the member's Expensify Card expenses block removing them, even though their card would also be deactivated
+            // When the admin tries to remove them
+            const {showConfirmModal, removeMembersSpy, unmount} = await openRemoveModal(
+                {hasBlockingExpensifyCardExpenses: true, hasExpensifyCardToDeactivateOnRemoval: true},
+                ModalActions.CONFIRM,
+            );
+
+            // Then a modal with only a confirm button explains why, and nothing is removed
+            expect(showConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    shouldShowCancelButton: false,
+                    title: TestHelper.translateLocal('workspace.people.removeMemberTitle'),
+                    prompt: TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardExpenses', {count: 1, memberName: 'Invited User'}),
+                }),
+            );
+            expect(removeMembersSpy).not.toHaveBeenCalled();
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('shows the usual prompt when removing the member deactivates no Expensify Card', async () => {
+            // Given the member has no Expensify Card this workspace would deactivate
+            // When the admin tries to remove them
+            const {showConfirmModal, unmount} = await openRemoveModal({}, ModalActions.CLOSE);
+
+            // Then the usual removal prompt shows
+            expect(showConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    title: TestHelper.translateLocal('workspace.people.removeMemberTitle'),
+                    prompt: TestHelper.translateLocal('workspace.people.removeMemberPrompt', 'Invited User'),
+                }),
+            );
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+    });
+
     it('should show the unable-to-remove modal when the member is a RuleBot enforcing agent rules', async () => {
         // The invited member acts as the workspace RuleBot with an active agent rule
         await act(async () => {
