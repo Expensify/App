@@ -2,6 +2,7 @@ import type {SubmitNavigationSnapshot} from '@pages/iou/request/step/confirmatio
 import {canUseDismissModalFastPath, getSubmitHandler, SUBMIT_HANDLER} from '@pages/iou/request/step/confirmation/getSubmitHandler';
 
 const BASE_SNAPSHOT: SubmitNavigationSnapshot = {
+    isInvoice: false,
     isPreInserted: false,
     isReportPreInserted: false,
     isFromGlobalCreate: false,
@@ -21,6 +22,24 @@ function snap(overrides: Partial<SubmitNavigationSnapshot>): SubmitNavigationSna
 }
 
 describe('getSubmitHandler', () => {
+    it.each<Partial<SubmitNavigationSnapshot>>([
+        {isPreInserted: true, isReportPreInserted: true},
+        {isPreInserted: true},
+        {isReportTopmostSplit: true, destinationReportID: '123', isDestinationReportLoaded: true},
+        {isReportInRHP: true, destinationReportID: '123'},
+        {isFromGlobalCreate: true, canDismissFromSearch: true, isSearchTopmostFullScreen: true},
+        {isFromGlobalCreate: true, canDismissFromSearch: true},
+    ])('preserves invoice-owned navigation instead of a fast path for %o', (overrides) => {
+        // Given navigation state that would otherwise let a shared handler choose the destination
+        const snapshot = snap({...overrides, isInvoice: true});
+
+        // When selecting the invoice submit handler
+        const handler = getSubmitHandler(snapshot);
+
+        // Then submission keeps navigation ownership so it can use the actual invoice chat
+        expect(handler).toBe(SUBMIT_HANDLER.DEFAULT);
+    });
+
     it('returns SEARCH_PRE_INSERT when pre-inserted but not report-pre-inserted', () => {
         expect(getSubmitHandler(snap({isPreInserted: true, isReportPreInserted: false}))).toBe(SUBMIT_HANDLER.SEARCH_PRE_INSERT);
     });
