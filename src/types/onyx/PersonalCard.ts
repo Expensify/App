@@ -23,6 +23,18 @@ type AddNewPersonalCardFeedData = {
     plaidConnectedFeed?: string;
     plaidConnectedFeedName?: string;
     plaidAccounts?: LinkAccount[] | PlaidAccount[];
+
+    /** Set when the user confirmed the "Is this a personal card?" warning in this attempt, so the multiple cards warning is skipped */
+    hasSeenPersonalCardWarning?: boolean;
+
+    /** Set while the cards of a held direct bank connection are being created, so the bank connection step waits for them instead of opening the bank again */
+    isImportingPendingCards?: boolean;
+};
+
+/** A direct bank connection the backend holds without creating cards until the user confirms the multiple cards warning */
+type PendingPersonalCardImport = {
+    /** Number of cards the connection would add, not counting cards that already exist in the wallet */
+    cardCount: number;
 };
 
 /** Issue new card flow steps */
@@ -41,6 +53,9 @@ type AddNewPersonalCard = {
 
     /** Import/connection errors when the backend could not add a card (no CARD_LIST entry) */
     errors?: OnyxCommon.Errors;
+
+    /** Pushed by the backend instead of creating cards when a direct bank connection asked to confirm multiple cards */
+    pendingImport?: PendingPersonalCardImport | null;
 };
 
-export type {AddNewPersonalCard, AddNewPersonalCardFeedData, AddNewPersonalCardFeedStep};
+export type {AddNewPersonalCard, AddNewPersonalCardFeedData, AddNewPersonalCardFeedStep, PendingPersonalCardImport};
