@@ -131,14 +131,14 @@ describe('getPersistedColumnLayout with a capped column group', () => {
     const storedTableColumnWidths = {availableColumnsWidth: 600, columnWidths, resizedColumnKeys: ['a', 'b', 'c', 'd', 'e']};
     const cappedColumnGroup = {columnKeys: ['a', 'b', 'c'], maxWidth: 300};
 
-    function getLayout(stored: StoredTableColumnWidths | undefined, tableWidth = 600, maxWidth = tableWidth / 2) {
+    function getLayout(stored: StoredTableColumnWidths | undefined, tableWidth = 600, maxWidth = tableWidth / 2, columnKeys = cappedColumnGroup.columnKeys) {
         return getPersistedColumnLayout({
             columns,
             freshColumnWidths: columnWidths,
             storedTableColumnWidths: stored,
             tableWidth,
             rowChromeWidths: NO_ROW_CHROME,
-            cappedColumnGroup: {...cappedColumnGroup, maxWidth},
+            cappedColumnGroup: {columnKeys, maxWidth},
         });
     }
 
@@ -305,6 +305,21 @@ describe('getPersistedColumnLayout with a capped column group', () => {
         // Then the 30px are still saved, so back in the 600px table the first two paint the 100px the drag left them at
         expect(resized).toMatchObject({cappedColumnWidths: {a: 100, b: 100}, cappedSlackWidth: 30});
         expect(getLayout(resized).resolvedColumnWidths).toMatchObject({a: 100, b: 100, c: 70});
+    });
+
+    it('forgets the narrower width saved for a column that was unpinned since, when a column outside the group is resized', () => {
+        // Given the middle group column dragged 30px wider, which saves the 70px the last one shows, and the last one unpinned after that
+        const saved: StoredTableColumnWidths = settle(getLayout(storedTableColumnWidths), 'b', 130, true) ?? storedTableColumnWidths;
+        expect(saved.cappedColumnWidths).toEqual({a: 100, c: 70});
+        const unpinnedLayout = getLayout(saved, 600, 300, ['a', 'b']);
+
+        // When a column outside the group is resized
+        const resized: StoredTableColumnWidths = settle(unpinnedLayout, 'd', 320, true) ?? saved;
+
+        // Then only the width of the column still in the group is kept, so once the last one is pinned again, a 500px cap takes
+        // the 30px it asks for from the first one, and not from the last one on its way back to 70px
+        expect(resized.cappedColumnWidths).toEqual({a: 100});
+        expect(getLayout(resized, 1000).resolvedColumnWidths).toMatchObject({a: 170, b: 130, c: 200});
     });
 
     it("doesn't let the group's columns absorb the room the table loses", () => {

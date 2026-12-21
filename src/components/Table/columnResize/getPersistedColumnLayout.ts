@@ -117,8 +117,14 @@ function getPersistedColumnLayout({
                 cappedGroupLayout = getCappedGroupLayout(cappedGroupParams);
             } else if (storedTableColumnWidths?.cappedColumnWidths) {
                 // A column resized outside the group has a header, so the group's cap stays as it was, and so does what was saved with the held column.
+                // The widths of columns unpinned since are dropped, so that pinning one again doesn't narrow it to a width from before.
+                const cappedColumnWidths = Object.fromEntries(
+                    Object.entries(storedTableColumnWidths.cappedColumnWidths).filter(([cappedColumnKey]) => groupColumnKeys.includes(cappedColumnKey)),
+                );
                 const slackWidth = storedTableColumnWidths.cappedSlackWidth ?? 0;
-                cappedGroupLayout = {cappedColumnWidths: storedTableColumnWidths.cappedColumnWidths, ...(slackWidth > 0 ? {cappedSlackWidth: slackWidth} : {})};
+                if (Object.keys(cappedColumnWidths).length > 0) {
+                    cappedGroupLayout = {cappedColumnWidths, ...(slackWidth > 0 ? {cappedSlackWidth: slackWidth} : {})};
+                }
             }
 
             return {
