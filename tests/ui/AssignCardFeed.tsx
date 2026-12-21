@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen, userEvent, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import DelegateNoAccessModalProvider from '@components/DelegateNoAccessModalProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -17,15 +18,22 @@ import {setHasRadio} from '@libs/NetworkState';
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
 import AssigneeStep from '@pages/workspace/companyCards/assignCard/AssigneeStep';
+import CardNameStep from '@pages/workspace/companyCards/assignCard/CardNameStep';
+import CardSelectionStep from '@pages/workspace/companyCards/assignCard/CardSelectionStep';
 import ConfirmationStep from '@pages/workspace/companyCards/assignCard/ConfirmationStep';
+import InviteNewMemberStep from '@pages/workspace/companyCards/assignCard/InviteNewMemberStep';
+import TransactionStartDateStep from '@pages/workspace/companyCards/assignCard/TransactionStartDateStep';
+import BrokenCardFeedConnectionPage from '@pages/workspace/companyCards/BrokenCardFeedConnectionPage';
 
-import {assignWorkspaceCompanyCard, setAssignCardStepAndData} from '@userActions/CompanyCards';
+import {assignWorkspaceCompanyCard, linkCardFeedToPolicy, setAssignCardStepAndData} from '@userActions/CompanyCards';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {CompanyCardFeed, CompanyCardFeedWithDomainID} from '@src/types/onyx/CardFeeds';
+
+import type {ComponentProps} from 'react';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
@@ -108,6 +116,7 @@ jest.mock('@userActions/CompanyCards', () => ({
     assignWorkspaceCompanyCard: jest.fn(),
     clearAssignCardErrors: jest.fn(),
     clearAssignCardStepAndData: jest.fn(),
+    linkCardFeedToPolicy: jest.fn(() => Promise.resolve()),
     setAddNewCompanyCardStepAndData: jest.fn(),
     setAssignCardStepAndData: jest.fn(),
 }));
@@ -226,6 +235,52 @@ describe('AssignCardFeed', () => {
             await Onyx.clear();
         });
         jest.clearAllMocks();
+    });
+
+    describe('Limited Copilot direct links', () => {
+        it.each([
+            ['assignee', () => <AssigneeStep {...createMock<ComponentProps<typeof AssigneeStep>>({})} />],
+            ['card selection', () => <CardSelectionStep {...createMock<ComponentProps<typeof CardSelectionStep>>({})} />],
+            ['transaction start date', () => <TransactionStartDateStep {...createMock<ComponentProps<typeof TransactionStartDateStep>>({})} />],
+            ['card name', () => <CardNameStep {...createMock<ComponentProps<typeof CardNameStep>>({})} />],
+            ['confirmation', () => <ConfirmationStep {...createMock<ComponentProps<typeof ConfirmationStep>>({})} />],
+            ['invite member', () => <InviteNewMemberStep {...createMock<ComponentProps<typeof InviteNewMemberStep>>({})} />],
+            ['broken feed recovery', () => <BrokenCardFeedConnectionPage {...createMock<ComponentProps<typeof BrokenCardFeedConnectionPage>>({})} />],
+        ])('blocks the %s screen before mounting its contents', async (_name, page) => {
+            // Given a Limited Copilot and a previously populated assignment flow
+            await TestHelper.signInWithTestUser();
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.ACCOUNT, {
+                    delegatedAccess: {
+                        delegate: 'copilot@example.com',
+                        delegates: [{email: 'copilot@example.com', role: CONST.DELEGATE_ROLE.SUBMITTER}],
+                    },
+                });
+                await Onyx.set(ONYXKEYS.ASSIGN_CARD, createMockAssignCardData({feedType: 'commercial'}));
+            });
+
+            // When opening any assignment route, its inner step must not mount or read route params
+            const {unmount} = render(
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, DelegateNoAccessModalProvider]}>
+                    <PortalProvider>
+                        <NavigationContainer>
+                            <Stack.Navigator>
+                                <Stack.Screen name={SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARDS_ASSIGN_CARD_ASSIGNEE}>{() => page()}</Stack.Screen>
+                            </Stack.Navigator>
+                        </NavigationContainer>
+                    </PortalProvider>
+                </ComposeProviders>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the no-access page replaces the step without assignment, state changes, or navigation
+            expect(screen.getByText('Not so fast...')).toBeOnTheScreen();
+            expect(assignWorkspaceCompanyCard).not.toHaveBeenCalled();
+            expect(setAssignCardStepAndData).not.toHaveBeenCalled();
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+            expect(Navigation.goBack).not.toHaveBeenCalled();
+            unmount();
+        });
     });
 
     describe('AssigneeStep', () => {
@@ -984,6 +1039,89 @@ describe('AssignCardFeed', () => {
             // Then the error is shown and the card is not assigned
             expect(await screen.findByText(TestHelper.translateLocal('workspace.companyCards.cardAlreadyAssignedError'))).toBeOnTheScreen();
             expect(assignWorkspaceCompanyCard).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('ConfirmationStep - linking a domain feed to the workspace', () => {
+        const DOMAIN_ACCOUNT_ID = 9012;
+        const DOMAIN_VISA_FEED: CompanyCardFeedWithDomainID = `${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}#${DOMAIN_ACCOUNT_ID}`;
+
+        // A workspace with no account of its own sees every feed of a domain that has one feed linked to it, so the
+        // Visa feed shows on the workspace whether or not it is linked to it
+        const renderDomainVisaFeed = async (isVisaFeedLinked: boolean) => {
+            await TestHelper.signInWithTestUser(SIGNED_IN_ACCOUNT_ID);
+            const policy = {
+                ...LHNTestUtils.getFakePolicy(),
+                areCompanyCardsEnabled: true,
+                role: CONST.POLICY.ROLE.ADMIN,
+                policyAccountID: 0,
+            };
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+                setHasRadio(true);
+                await Onyx.merge(ONYXKEYS.ASSIGN_CARD, createMockAssignCardData({feedType: 'commercial'}));
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${DOMAIN_ACCOUNT_ID}`, {
+                    settings: {
+                        companyCards: {
+                            [CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD]: {linkedPolicyIDs: [policy.id], liabilityType: 'corporate'},
+                            [CONST.COMPANY_CARD.FEED_BANK_NAME.VISA]: isVisaFeedLinked
+                                ? {linkedPolicyIDs: [policy.id], liabilityType: 'corporate'}
+                                : {preferredPolicy: '', liabilityType: 'corporate'},
+                        },
+                    },
+                });
+            });
+            renderConfirmationStep({policyID: policy.id, feed: DOMAIN_VISA_FEED, cardID: CARD_ID});
+            await waitForBatchedUpdatesWithAct();
+            return policy;
+        };
+
+        it('links the feed to the workspace and then assigns the card', async () => {
+            // Given a domain feed that isn't linked to the workspace
+            const policy = await renderDomainVisaFeed(false);
+
+            // When the admin taps Assign card
+            fireEvent.press(await screen.findByTestId(CONST.ASSIGN_CARD_BUTTON_TEST_ID));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the feed is linked on the domain that owns it first, since the server only assigns cards from a linked feed,
+            // and then the card is assigned from that domain
+            expect(linkCardFeedToPolicy).toHaveBeenCalledWith(
+                DOMAIN_ACCOUNT_ID,
+                policy.id,
+                CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD,
+                undefined,
+                CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+            );
+            expect(assignWorkspaceCompanyCard).toHaveBeenCalledWith(expect.anything(), DOMAIN_ACCOUNT_ID, expect.anything(), undefined, SIGNED_IN_ACCOUNT_ID);
+            expect(jest.mocked(linkCardFeedToPolicy).mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(assignWorkspaceCompanyCard).mock.invocationCallOrder.at(0) ?? 0);
+        });
+
+        it('shows an error and does not assign the card when linking the feed fails', async () => {
+            // Given a domain feed that isn't linked to the workspace, and a link request that fails
+            jest.mocked(linkCardFeedToPolicy).mockRejectedValueOnce('common.genericErrorMessage');
+            await renderDomainVisaFeed(false);
+
+            // When the admin taps Assign card
+            fireEvent.press(await screen.findByTestId(CONST.ASSIGN_CARD_BUTTON_TEST_ID));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the admin is told the link failed so they can try again, and no assignment the server would refuse is sent
+            expect(await screen.findByText(TestHelper.translateLocal('workspace.companyCards.linkFeedFailedError'))).toBeOnTheScreen();
+            expect(assignWorkspaceCompanyCard).not.toHaveBeenCalled();
+        });
+
+        it('assigns the card without linking when the feed is already linked to the workspace', async () => {
+            // Given a domain feed that is already linked to the workspace
+            await renderDomainVisaFeed(true);
+
+            // When the admin taps Assign card
+            fireEvent.press(await screen.findByTestId(CONST.ASSIGN_CARD_BUTTON_TEST_ID));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the card is assigned without a link request, since the feed needs none
+            expect(linkCardFeedToPolicy).not.toHaveBeenCalled();
+            expect(assignWorkspaceCompanyCard).toHaveBeenCalledWith(expect.anything(), DOMAIN_ACCOUNT_ID, expect.anything(), undefined, SIGNED_IN_ACCOUNT_ID);
         });
     });
 

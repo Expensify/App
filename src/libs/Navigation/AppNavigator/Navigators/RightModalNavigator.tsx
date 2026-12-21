@@ -27,6 +27,7 @@ import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import Animations from '@libs/Navigation/PlatformStackNavigation/navigationOptions/animation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {isRecord} from '@libs/ObjectUtils';
 
 import createRightModalNavigator from '@navigation/AppNavigator/createRightModalNavigator';
 import type {AuthScreensParamList, RightModalNavigatorParamList} from '@navigation/types';
@@ -45,7 +46,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type ReactComponentModule from '@src/types/utils/ReactComponentModule';
 
-import type {NavigatorScreenParams} from '@react-navigation/native';
 import type {ComponentRef} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 
@@ -273,11 +273,11 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
 
     const screenListeners = {
         blur: () => {
-            const rhpParams = navigation.getState().routes.find((innerRoute) => innerRoute.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR)?.params as
-                | NavigatorScreenParams<RightModalNavigatorParamList>
-                | undefined;
+            // The route name does not narrow the root params union, so read the params as unknown and check them.
+            const rhpParams: unknown = navigation.getState().routes.find((innerRoute) => innerRoute.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR)?.params;
+            const isTransactionDuplicateStillOpen = isRecord(rhpParams) && rhpParams.screen === SCREENS.RIGHT_MODAL.TRANSACTION_DUPLICATE;
 
-            if (rhpParams?.screen === SCREENS.RIGHT_MODAL.TRANSACTION_DUPLICATE || route.params?.screen !== SCREENS.RIGHT_MODAL.TRANSACTION_DUPLICATE) {
+            if (isTransactionDuplicateStillOpen || route.params?.screen !== SCREENS.RIGHT_MODAL.TRANSACTION_DUPLICATE) {
                 return;
             }
             // Delay clearing review duplicate data till the RHP is completely closed

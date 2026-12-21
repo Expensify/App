@@ -8,8 +8,8 @@ import {getContentTypeHeader, isInvalidDownloadResponse} from './FileUtils';
  * Fetches a file to a local path on native and rejects when the response is an error instead of the file,
  * so the caller never saves or shares an error page as the attachment. The caller removes the file at `path` either way.
  */
-async function fetchFileToPath(url: string, path: string, fileName: string): Promise<void> {
-    const task = RNFetchBlob.config({fileCache: true, path}).fetch('GET', url);
+async function fetchFileToPath(url: string, path: string, fileName: string, requestHeaders?: Record<string, string>): Promise<void> {
+    const task = RNFetchBlob.config({fileCache: true, path}).fetch('GET', url, requestHeaders);
 
     // Android has no read timeout for downloads to a file, so a server that stops sending data would keep it pending forever
     let stallTimer: ReturnType<typeof setTimeout> | undefined;

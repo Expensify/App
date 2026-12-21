@@ -80,6 +80,7 @@ import {
     shouldShowExpensifyCardFixedLimitType,
     isBrokenConnectionPastDismissThreshold,
     isCardAlreadyAssigned,
+    isCompanyCardFeedLinkedToPolicy,
     isCardConnectionBroken,
     isCardFrozen,
     isLastScrapePastDismissThreshold,
@@ -101,6 +102,7 @@ import {
     lastFourNumbersFromCardName,
     maskCardNumber,
     shouldShowPhoneNumberStep,
+    getIssueNewCardDataFromCard,
     getIssueNewCardShippingStepCount,
     getIssueNewCardStartStepIndex,
     shouldShowShippingAddressStep,
@@ -112,6 +114,7 @@ import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
+import type {SpendRuleForm} from '@src/types/form';
 import type {
     BankAccountList,
     Card,
@@ -1511,6 +1514,63 @@ describe('CardUtils', () => {
         it('Should return the workspace account when there is no feed data', () => {
             const accountID = getDomainOrWorkspaceAccountID(7654321, undefined);
             expect(accountID).toBe(7654321);
+        });
+    });
+
+    describe('isCompanyCardFeedLinkedToPolicy', () => {
+        const policyID = 'AC219997F3A68E22';
+
+        it('Should be true when the policy is one of the linked policies', () => {
+            // Given a feed linked to another policy and to this one
+            const feedData = {linkedPolicyIDs: ['963D181914ADD963', policyID]};
+
+            // When checking whether the feed is linked to this policy
+            const isLinked = isCompanyCardFeedLinkedToPolicy(feedData, policyID);
+
+            // Then it is, so the server will let this policy assign cards from it
+            expect(isLinked).toBe(true);
+        });
+
+        it('Should be true when a linked policy differs only in case', () => {
+            // Given a feed whose linked policy ID was saved in lower case, which the server still matches
+            const feedData = {linkedPolicyIDs: [policyID.toLowerCase()]};
+
+            // When checking whether the feed is linked to this policy
+            const isLinked = isCompanyCardFeedLinkedToPolicy(feedData, policyID);
+
+            // Then it is, matching the server's case-insensitive check
+            expect(isLinked).toBe(true);
+        });
+
+        it('Should be true when the policy is only the preferred policy', () => {
+            // Given a feed with no linked policies whose preferred policy is this one, which the server also accepts
+            const feedData = {preferredPolicy: policyID};
+
+            // When checking whether the feed is linked to this policy
+            const isLinked = isCompanyCardFeedLinkedToPolicy(feedData, policyID);
+
+            // Then it is
+            expect(isLinked).toBe(true);
+        });
+
+        it('Should be false when the feed names neither a linked nor a preferred policy for it', () => {
+            // Given a feed with an empty preferred policy and no linked policies, like a commercial feed added to a domain
+            const feedData = {preferredPolicy: '', linkedPolicyIDs: ['']};
+
+            // When checking whether the feed is linked to this policy
+            const isLinked = isCompanyCardFeedLinkedToPolicy(feedData, policyID);
+
+            // Then it isn't, so the server would refuse to assign cards from it to this policy
+            expect(isLinked).toBe(false);
+        });
+
+        it('Should be false when there is no feed data', () => {
+            // Given no feed data, such as before the feeds load
+            // When checking whether the feed is linked to this policy
+            const isLinked = isCompanyCardFeedLinkedToPolicy(undefined, policyID);
+
+            // Then it isn't
+            expect(isLinked).toBe(false);
         });
     });
 
@@ -5047,6 +5107,90 @@ describe('shouldShowShippingAddressStep', () => {
         // Then neither gets the shipping address step
         expect(shouldShowShippingAddressStep(virtualCard)).toBe(false);
         expect(shouldShowShippingAddressStep(ukEuCard)).toBe(false);
+    });
+});
+
+describe('getIssueNewCardDataFromCard', () => {
+    const physicalCard: Card = {
+        cardID: 1234,
+        state: CONST.EXPENSIFY_CARD.STATE.OPEN,
+        bank: CONST.EXPENSIFY_CARD.BANK,
+        availableSpend: 160000,
+        domainName: 'expensify-policy1234.exfy',
+        lastFourPAN: '4321',
+        lastUpdated: '',
+        fraud: 'none',
+        nameValuePairs: {
+            cardTitle: "Alice's card",
+            limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART,
+            unapprovedExpenseLimit: 200000,
+            isVirtual: false,
+        },
+    };
+
+    it('copies the limit, limit type and name, and keeps a physical card physical', () => {
+        // Given a physical card without a spend rule
+        // When the admin replaces it
+        const data = getIssueNewCardDataFromCard(physicalCard, 'alice@example.com', CONST.CURRENCY.USD, undefined, undefined);
+
+        // Then the new card gets the same details for the same cardholder, with no spend rule
+        expect(data).toMatchObject({
+            assigneeEmail: 'alice@example.com',
+            currency: CONST.CURRENCY.USD,
+            cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL,
+            limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART,
+            limit: 200000,
+            cardTitle: "Alice's card",
+            spendRuleEnabled: false,
+        });
+        expect(data.validFrom).toBeUndefined();
+        expect(data.spendRuleID).toBeUndefined();
+    });
+
+    it('copies the expiration dates of a virtual card and the spend rule it uses', () => {
+        // Given a virtual card valid for December and January in Los Angeles, saved in UTC, with a spend rule
+        const virtualCard: Card = {
+            ...physicalCard,
+            nameValuePairs: {...physicalCard.nameValuePairs, isVirtual: true, validFrom: '2026-12-01 08:00:00', validThru: '2027-02-01 07:59:59'},
+        };
+
+        const spendRule: SpendRuleForm = {
+            cardIDs: ['1234'],
+            restrictionAction: CONST.SPEND_RULES.ACTION.BLOCK,
+            merchantNames: [],
+            merchantMatchTypes: [],
+            categories: [],
+            currencies: [],
+            maxAmount: '100',
+        };
+
+        // When the admin replaces it
+        const data = getIssueNewCardDataFromCard(virtualCard, 'alice@example.com', CONST.CURRENCY.USD, spendRule, 'America/Los_Angeles');
+
+        // Then the new card is virtual, gets the same calendar dates the issue card flow expects, and gets the rule as a new one because the old rule has no active card left
+        expect(data).toMatchObject({
+            cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL,
+            validFrom: '2026-12-01',
+            validThru: '2027-01-31',
+            spendRuleEnabled: true,
+            spendRuleOption: CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.CREATE_NEW,
+            spendRuleValue: {restrictionAction: CONST.SPEND_RULES.ACTION.BLOCK, maxAmount: '100'},
+        });
+        expect(data.spendRuleValue).not.toHaveProperty('cardIDs');
+    });
+
+    it('copies the expiration dates in UTC when the cardholder has no timezone', () => {
+        // Given a virtual card issued to a cardholder with no timezone, so the issue card flow saved its dates in UTC
+        const virtualCard: Card = {
+            ...physicalCard,
+            nameValuePairs: {...physicalCard.nameValuePairs, isVirtual: true, validFrom: '2026-12-01 00:00:00', validThru: '2027-01-31 23:59:59'},
+        };
+
+        // When the admin replaces it
+        const data = getIssueNewCardDataFromCard(virtualCard, 'alice@example.com', CONST.CURRENCY.USD, undefined, undefined);
+
+        // Then the new card keeps the same dates, so it isn't issued without them
+        expect(data).toMatchObject({validFrom: '2026-12-01', validThru: '2027-01-31'});
     });
 });
 
