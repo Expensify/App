@@ -1709,6 +1709,7 @@ const CONST = {
         UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
         SMS_CARD_ALERTS: 'smsCardAlerts',
         TAG_VISIBILITY: 'tagVisibility',
+        VIOLATIONS_FIXER: 'violationsFixer',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
