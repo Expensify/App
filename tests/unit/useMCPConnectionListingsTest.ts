@@ -1,6 +1,7 @@
 import {renderHook} from '@testing-library/react-native';
 
 import useMCPConnectionListings from '@pages/workspace/connections/useMCPConnectionListings';
+import {MCP_CONNECTOR} from '@pages/workspace/connections/utils';
 
 import {openExternalLink} from '@userActions/Link';
 import {enablePolicyFeatureForConnection} from '@userActions/Policy/Policy';
@@ -69,7 +70,7 @@ describe('useMCPConnectionListings', () => {
     it('should open the MCP guide from the Copilot card without turning MCP on', () => {
         // Given the AI tab, where Copilot is set up by following the MCP guide rather than connecting from Expensify
         const {result} = renderHook(() => useMCPConnectionListings(policy));
-        const copilot = result.current.find((listing) => listing.key === 'microsoftCopilot');
+        const copilot = result.current.find((listing) => listing.key === MCP_CONNECTOR.MICROSOFT_COPILOT);
 
         // When the admin presses "+" on the Copilot card
         copilot?.onConnect?.();
@@ -85,7 +86,7 @@ describe('useMCPConnectionListings', () => {
         // Given a member without write access, who can still read how to set Copilot up
         mockCanWrite = false;
         const {result} = renderHook(() => useMCPConnectionListings(policy));
-        const copilot = result.current.find((listing) => listing.key === 'microsoftCopilot');
+        const copilot = result.current.find((listing) => listing.key === MCP_CONNECTOR.MICROSOFT_COPILOT);
 
         // When they press "+" on the Copilot card
         copilot?.onConnect?.();
