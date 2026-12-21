@@ -3349,6 +3349,15 @@ const translations = {
         thisIsPersonalCard: 'This is a personal card',
         thisIsCompanyCard: 'This is a company card',
         askAdmin: 'Ask your admin',
+        multipleCardsTitle: 'Are these all personal cards?',
+        multipleCardsCount: ({count}: {count: number}) => ({
+            one: 'Your bank connection includes 1 card.',
+            other: `Your bank connection includes ${count} cards.`,
+        }),
+        multipleCardsDescription:
+            'If any are company cards, reconnect them under company cards in your workspace. You can assign cards to employees, reconcile transactions, sync with your accounting system, and automate card accruals.',
+        addAsPersonalCards: 'Add as personal cards',
+        goToCompanyCards: 'Go to company cards',
         warningDescription: ({isAdmin}: {isAdmin?: boolean}) =>
             `If so, great! But if it's a <strong>company</strong> card, please ${isAdmin ? 'assign it from your workspace instead.' : 'ask your admin to assign it to you from the workspace instead.'}`,
         bankConnectionError: 'Bank connection issue',

@@ -3181,6 +3181,15 @@ const translations: TranslationDeepObject<typeof en> = {
         thisIsPersonalCard: 'Este é um cartão pessoal',
         thisIsCompanyCard: 'Este é um cartão corporativo',
         askAdmin: 'Pergunte ao administrador',
+        multipleCardsTitle: 'Todos estes são cartões pessoais?',
+        multipleCardsCount: ({count}: {count: number}) => ({
+            one: `Sua conexão bancária inclui ${count} cartão.`,
+            other: `Sua conexão bancária inclui ${count} cartões.`,
+        }),
+        multipleCardsDescription:
+            'Se algum for cartão corporativo, reconecte-o em Cartões corporativos no seu espaço de trabalho. Você pode atribuir cartões a funcionários, conciliar transações, sincronizar com seu sistema contábil e automatizar a apropriação de despesas dos cartões.',
+        addAsPersonalCards: 'Adicionar como cartões pessoais',
+        goToCompanyCards: 'Ir para cartões corporativos',
         warningDescription: ({isAdmin}: {isAdmin?: boolean}) =>
             `Se sim, ótimo! Mas se for um cartão <strong>corporativo</strong>, ${isAdmin ? 'atribua-o no seu espaço de trabalho.' : 'peça ao administrador para atribuí-lo a você no espaço de trabalho.'}`,
         bankConnectionError: 'Problema de conexão com o banco',

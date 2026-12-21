@@ -3181,6 +3181,15 @@ const translations: TranslationDeepObject<typeof en> = {
         thisIsPersonalCard: 'Dit is een persoonlijke kaart',
         thisIsCompanyCard: 'Dit is een bedrijfskaart',
         askAdmin: 'Vraag uw beheerder',
+        multipleCardsTitle: 'Zijn dit allemaal persoonlijke kaarten?',
+        multipleCardsCount: ({count}: {count: number}) => ({
+            one: 'Je bankkoppeling bevat 1 kaart.',
+            other: `Je bankkoppeling bevat ${count} kaarten.`,
+        }),
+        multipleCardsDescription:
+            'Als er bedrijfskaarten tussen zitten, koppel ze dan opnieuw onder Bedrijfskaarten in je workspace. Je kunt kaarten aan medewerkers toewijzen, transacties afstemmen, synchroniseren met je boekhoudsysteem en kaarttoerekeningen automatiseren.',
+        addAsPersonalCards: 'Toevoegen als persoonlijke kaarten',
+        goToCompanyCards: 'Naar bedrijfskaarten',
         warningDescription: ({isAdmin}: {isAdmin?: boolean}) =>
             `Zo ja, prima! Maar als het een <strong>bedrijfs</strong>kaart is, ${isAdmin ? 'wijs deze dan toe vanuit je werkruimte.' : 'vraag je beheerder om deze vanuit de werkruimte aan je toe te wijzen.'}`,
         bankConnectionError: 'Probleem met bankverbinding',

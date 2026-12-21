@@ -3073,6 +3073,14 @@ const translations: TranslationDeepObject<typeof en> = {
         thisIsPersonalCard: '这是个人卡',
         thisIsCompanyCard: '这是公司卡',
         askAdmin: '请咨询您的管理员',
+        multipleCardsTitle: '这些都是个人卡吗？',
+        multipleCardsCount: ({count}: {count: number}) => ({
+            one: '您的银行连接包含 1 张卡。',
+            other: `您的银行连接包含 ${count} 张卡。`,
+        }),
+        multipleCardsDescription: '如果其中有公司卡，请在工作区的公司卡中重新连接。您可以将卡分配给员工、对账交易、与会计系统同步，并自动生成卡片应计项目。',
+        addAsPersonalCards: '添加为个人卡',
+        goToCompanyCards: '前往公司卡',
         warningDescription: ({isAdmin}: {isAdmin?: boolean}) =>
             `如果是，那就太好了！但如果是<strong>公司</strong>卡，请 ${isAdmin ? '请从您的工作区分配。' : '请您的管理员从工作区将其分配给您。'}`,
         bankConnectionError: '银行连接问题',

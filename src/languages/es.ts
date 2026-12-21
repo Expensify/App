@@ -3168,6 +3168,15 @@ const translations: TranslationDeepObject<typeof en> = {
         thisIsPersonalCard: 'Esta es una tarjeta personal',
         thisIsCompanyCard: 'Esta es una tarjeta de empresa',
         askAdmin: 'Pregunta a tu administrador',
+        multipleCardsTitle: '¿Son todas tarjetas personales?',
+        multipleCardsCount: ({count}: {count: number}) => ({
+            one: 'Tu conexión bancaria incluye 1 tarjeta.',
+            other: `Tu conexión bancaria incluye ${count} tarjetas.`,
+        }),
+        multipleCardsDescription:
+            'Si alguna es una tarjeta de empresa, vuelve a conectarla en tarjetas de empresa en tu espacio de trabajo. Puedes asignar tarjetas a empleados, conciliar transacciones, sincronizar con tu sistema de contabilidad y automatizar la periodificación de tarjetas.',
+        addAsPersonalCards: 'Añadir como tarjetas personales',
+        goToCompanyCards: 'Ir a tarjetas de empresa',
         warningDescription: ({isAdmin}: {isAdmin?: boolean}) =>
             `Si es así, ¡genial! Pero si es una tarjeta de <strong>empresa</strong>, ${isAdmin ? 'asígnala desde tu espacio de trabajo.' : 'pide a tu administrador que te la asigne desde el espacio de trabajo.'}`,
         bankConnectionError: 'Problema de conexión bancaria',

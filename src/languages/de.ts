@@ -3199,6 +3199,15 @@ const translations: TranslationDeepObject<typeof en> = {
         thisIsPersonalCard: 'Dies ist eine private Karte',
         thisIsCompanyCard: 'Dies ist eine Firmenkarte',
         askAdmin: 'Fragen Sie Ihren Administrator',
+        multipleCardsTitle: 'Sind das alles private Karten?',
+        multipleCardsCount: ({count}: {count: number}) => ({
+            one: 'Ihre Bankverbindung umfasst 1 Karte.',
+            other: `Ihre Bankverbindung umfasst ${count} Karten.`,
+        }),
+        multipleCardsDescription:
+            'Falls Firmenkarten dabei sind, verbinden Sie diese unter Firmenkarten in Ihrem Workspace erneut. Dort können Sie Karten Mitarbeitenden zuweisen, Transaktionen abgleichen, mit Ihrem Buchhaltungssystem synchronisieren und Kartenabgrenzungen automatisieren.',
+        addAsPersonalCards: 'Als private Karten hinzufügen',
+        goToCompanyCards: 'Zu Firmenkarten',
         warningDescription: ({isAdmin}: {isAdmin?: boolean}) =>
             `Wenn ja, super! Aber wenn es eine <strong>Firmen</strong>karte ist, weisen Sie sie bitte ${isAdmin ? 'stattdessen über Ihren Workspace zu.' : 'bitten Sie Ihren Administrator, sie Ihnen stattdessen über den Workspace zuzuweisen.'}`,
         bankConnectionError: 'Bankverbindungsproblem',

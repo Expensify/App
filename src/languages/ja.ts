@@ -3159,6 +3159,15 @@ const translations: TranslationDeepObject<typeof en> = {
         thisIsPersonalCard: 'これは個人カードです。',
         thisIsCompanyCard: 'これは会社カードです。',
         askAdmin: '管理者にお問い合わせください。',
+        multipleCardsTitle: 'これらはすべて個人カードですか？',
+        multipleCardsCount: ({count}: {count: number}) => ({
+            one: '銀行連携には1枚のカードが含まれています。',
+            other: `銀行連携には${count}枚のカードが含まれています。`,
+        }),
+        multipleCardsDescription:
+            '法人カードが含まれている場合は、ワークスペースの法人カードで再接続してください。カードを従業員に割り当てたり、取引を照合したり、会計システムと同期したり、カードの未払計上を自動化したりできます。',
+        addAsPersonalCards: '個人カードとして追加',
+        goToCompanyCards: '法人カードへ移動',
         warningDescription: ({isAdmin}: {isAdmin?: boolean}) =>
             `その場合、問題ありません。ただし、<strong>会社</strong>カードの場合は、${isAdmin ? 'ワークスペースから割り当ててください。' : '管理者にワークスペースから割り当ててもらってください。'}`,
         bankConnectionError: '銀行情報の接続に関する問題',
