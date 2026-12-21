@@ -38,9 +38,11 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `δημιούργησε αυτό το τιμολόγιο εκ μέρους του ${sender}`,
         invoiceSubmitted: ({receiver}) => `έστειλε αυτό το τιμολόγιο στον ${receiver}`,
         paymentFailed: 'Δεν μπορέσαμε να πληρώσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
+        createBill: 'Δημιουργία λογαριασμού',
+        vendorEmail: 'Email προμηθευτή',
+        createFailed: 'Δεν μπορέσαμε να δημιουργήσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
     },
     common: {
-        dateSegments: {year: 'Έτος', month: 'Μήνας', day: 'Ημέρα'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 ημέρα`,
             other: `${count} ημέρες`,
@@ -59,6 +61,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: 'Το πρόγραμμα περιήγησής σας δεν υποστηρίζει WebGL. Παρακαλούμε ενεργοποιήστε το ή αλλάξτε πρόγραμμα περιήγησης.',
         webAssemblyNotSupported: 'Το WebAssembly δεν είναι διαθέσιμο στο πρόγραμμα περιήγησής σας. Δοκιμάστε άλλο πρόγραμμα περιήγησης για να δείτε τα γραφήματα.',
         chartFailedToLoad: 'Δεν ήταν δυνατή η φόρτωση του γραφήματος. Ανανεώστε τη σελίδα και δοκιμάστε ξανά.',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `Στοιχεία έως: ${dateTime}`,
         dismiss: 'Κλείσιμο',
         resizeColumn: ({columnName}: {columnName: string}) => `Αλλαγή μεγέθους της στήλης ${columnName}`,
         resizePanel: 'Αλλαγή μεγέθους πλαισίου',
@@ -607,7 +610,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Επόμενη δαπάνη',
         previousReport: 'Προηγούμενη αναφορά',
         nextReport: 'Επόμενη αναφορά',
-        showCalendar: (fieldName: string) => `Εμφάνιση ημερολογίου για ${fieldName}`,
     },
     socials: {
         podcast: 'Ακολουθήστε μας στο Podcast',
@@ -1552,6 +1554,13 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Δημιουργία',
             lessThanHours: (formattedHours: string) => `<${formattedHours} ώρες`,
         },
+        noViolationData: 'Δεν υπάρχουν δεδομένα παραβάσεων για αυτήν την περίοδο.',
+        noSubmittersWithHistory: 'Δεν υπάρχουν υποβάλλοντες με 3 μήνες δραστηριότητας.',
+        noApproversWithHistory: 'Δεν υπάρχουν εγκρίνοντες με 3 μήνες δραστηριότητας.',
+        violationTypes: 'Τύποι παραβάσεων',
+        copyChartImage: 'Αντιγραφή ως εικόνα',
+        copyChartImageError: 'Δεν ήταν δυνατή η αντιγραφή της εικόνας. Δοκιμάστε ξανά.',
+        chartImageCopied: 'Η εικόνα αντιγράφηκε',
     },
     allSettingsScreen: {
         subscription: 'Συνδρομή',
@@ -3653,6 +3662,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Συνομιλήστε με το Concierge',
             },
             approved: {title: 'Ο λογαριασμός εγκρίθηκε', heading: 'Εγκρίθηκε για πληρωμές παγκοσμίως', description: 'Πληρώστε τα μέλη όπου κι αν βρίσκονται.'},
+            unsupportedIndustry: {
+                heading: 'Αυτός ο κλάδος δεν υποστηρίζεται',
+                description: 'Ο συνεργάτης πληρωμών μας συνήθως δεν υποστηρίζει αυτόν τον κλάδο. Συνομιλήστε με το Concierge και θα ρωτήσουμε αν είναι δυνατή κάποια εξαίρεση.',
+            },
             rejected: {
                 title: 'Ο λογαριασμός τράπεζας απορρίφθηκε',
                 heading: 'Ο συνεργάτης μας απέρριψε τον τραπεζικό σας λογαριασμό',
@@ -6431,6 +6444,9 @@ ${amount} για ${merchant} - ${date}`,
                 createEntities: 'Αυτόματη δημιουργία οντοτήτων',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο ${integrationName}, αν δεν υπάρχουν ήδη, και αυτόματη δημιουργία πελατών κατά την εξαγωγή τιμολογίων.`,
+                createVendors: (integrationName = 'QuickBooks Online') => `Δημιουργία προμηθευτών ${integrationName}`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Να επιτρέπεται στους διαχειριστές χώρου εργασίας να δημιουργούν νέους προμηθευτές ${integrationName} από το Expensify. Θα τους συγχρονίσουμε αμέσως.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Κάθε φορά που μια αναφορά πληρώνεται μέσω Expensify ACH, η αντίστοιχη πληρωμή λογαριασμού θα δημιουργείται στον παρακάτω λογαριασμό ${integrationName}.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `λογαριασμός πληρωμής λογαριασμών ${integrationName}`,
@@ -8637,6 +8653,16 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 title: 'Τα μέλη πρέπει να έχουν τουλάχιστον μία κατηγορία',
                 description: 'Επιλέξτε τουλάχιστον μία κατηγορία που μπορεί να χρησιμοποιεί αυτό το μέλος.',
             },
+            tagVisibility: (tagListName: string) => `Ορατότητα ${tagListName}`,
+            allTags: 'Όλες οι ετικέτες',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 ετικέτα',
+                other: `${count} ετικέτες`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'Τα μέλη πρέπει να έχουν τουλάχιστον μία ετικέτα',
+                description: (tagListName: string) => `Επιλέξτε τουλάχιστον μία ετικέτα ${tagListName} που μπορεί να χρησιμοποιεί αυτό το μέλος.`,
+            },
             changeOfficeLocation: 'Αλλαγή τοποθεσίας γραφείου',
             changeWorkArrangement: 'Αλλαγή ρύθμισης εργασίας',
             editCategoryVisibility: 'Επεξεργασία ορατότητας κατηγορίας',
@@ -8722,6 +8748,11 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 deactivate: 'Απενεργοποίηση',
                 deactivateCard: 'Απενεργοποίηση κάρτας',
                 deactivateConfirmation: 'Απενεργοποιώντας αυτήν την κάρτα, όλες οι μελλοντικές συναλλαγές θα απορρίπτονται και η ενέργεια δεν μπορεί να αναιρεθεί.',
+            },
+            deactivatedCard: {
+                title: 'Η κάρτα απενεργοποιήθηκε',
+                heading: 'Η κάρτα απενεργοποιήθηκε. Θέλετε να εκδώσετε νέα;',
+                description: 'Η κάρτα απενεργοποιήθηκε με επιτυχία. Θέλετε να εκδώσετε νέα κάρτα για αυτό το μέλος;',
             },
         },
         accounting: {
@@ -9013,6 +9044,14 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             return 'Γίνεται συγχρονισμός φορολογικών συντελεστών';
                         case 'odooSyncVendors':
                             return 'Γίνεται συγχρονισμός προμηθευτών';
+                        case 'odooSyncJournals':
+                            return 'Γίνεται συγχρονισμός ημερολογίων';
+                        case 'odooSyncPayments':
+                            return 'Συγχρονισμός πληρωμών προμηθευτών';
+                        case 'odooSyncCardSettlements':
+                            return 'Συγχρονισμός διακανονισμών κάρτας';
+                        case 'odooSyncTravelSettlements':
+                            return 'Συγχρονισμός εκκαθαρίσεων ταξιδιών';
                         case 'odooSyncConnection':
                             return 'Γίνεται προετοιμασία σύνδεσης με το Odoo';
                         case 'countSyncTitle':
@@ -10759,6 +10798,13 @@ ${reportName}`,
             emptySubtitle: 'Οι προμηθευτές θα εμφανιστούν εδώ μετά την ολοκλήρωση του συγχρονισμού λογιστικής σας.',
             findVendor: 'Εύρεση προμηθευτή',
             managedInAccountingSoftware: 'Οι προμηθευτές διαχειρίζονται στο',
+            addVendor: 'Προσθήκη προμηθευτή',
+            createVendorFromSearch: (vendorName: string) => `Δημιουργία προμηθευτή «${vendorName}»`,
+            disabledVendorSearchMessage: (vendorName: string) => `Το «${vendorName}» είναι απενεργοποιημένο. Ενεργοποιήστε το στη σελίδα προμηθευτών για να το χρησιμοποιήσετε.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `Θα δημιουργήσουμε αυτόν τον προμηθευτή στο ${integrationName}.`,
+            vendorNameRequiredError: 'Το όνομα προμηθευτή είναι υποχρεωτικό',
+            existingVendorError: 'Ένας προμηθευτής με αυτό το όνομα υπάρχει ήδη',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `Δεν μπορέσαμε να δημιουργήσουμε τον/την «${vendorName}» στο ${integrationName}.`,
             enableVendor: 'Ενεργοποίηση προμηθευτή',
             enableVendors: 'Ενεργοποίηση προμηθευτών',
             disableVendor: 'Απενεργοποίηση προμηθευτή',
@@ -10987,6 +11033,35 @@ ${reportName}`,
             defaultCompanyCardVendor: {
                 label: 'Προεπιλεγμένος προμηθευτής εταιρικής κάρτας',
             },
+            noJournalsFound: 'Δεν βρέθηκαν τραπεζικά ημερολόγια',
+            noJournalsFoundDescription: 'Παρακαλούμε προσθέστε ένα τραπεζικό ημερολόγιο στο Odoo και συγχρονίστε ξανά τη σύνδεση',
+            autoSyncDescription: 'Συγχρονίστε αυτόματα το Odoo και το Expensify, κάθε μέρα. Οι αναφορές συγχρονίζονται σε πραγματικό χρόνο.',
+            accountingMethods: {
+                label: 'Μέθοδος εξαγωγής',
+                description: 'Επιλέξτε πότε θα γίνεται η εξαγωγή των εξόδων.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Δεδουλευμένη βάση',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Μετρητά',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Οι εκτός τσέπης δαπάνες θα εξαχθούν όταν λάβουν την τελική έγκριση',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Οι προσωπικές δαπάνες θα εξαχθούν όταν εξοφληθούν',
+                },
+            },
+            syncReimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
+            syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρώνεται μέσω ACH, θα καταχωρίζεται μια πληρωμή λογαριασμού σε αυτό το ημερολόγιο.',
+            billPaymentJournal: {
+                label: 'Ημερολόγιο πληρωμής λογαριασμών',
+                description: 'Επιλέξτε το ημερολόγιο τράπεζας στο οποίο το Odoo καταχωρίζει τις πληρωμές λογαριασμών όταν το Expensify πληρώνει μια αναφορά.',
+            },
+            syncExpensifyCardSettlements: 'Συγχρονισμός διακανονισμών κάρτας Expensify',
+            settlementJournal: {label: 'Ημερολόγιο τακτοποίησης Κάρτας Expensify', description: 'Επιλέξτε το ημερολόγιο τακτοποίησης και θα δημιουργήσουμε την πληρωμή στο Odoo.'},
+            syncTravelBillingSettlements: 'Συγχρονισμός εκκαθαρίσεων ενοποιημένης τιμολόγησης ταξιδιών',
+            travelBillingSettlementJournal: {
+                label: 'ημερολόγιο εξόφλησης ενοποιημένης χρέωσης ταξιδιών',
+                description: 'Επιλέξτε το ημερολόγιο τακτοποίησης και θα δημιουργήσουμε την πληρωμή στο Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Λογαριασμός πληρωτέος ενοποιημένης χρέωσης ταξιδιών'},
         },
         zohoBooks: {
             organization: 'Οργανισμός Zoho Books',
@@ -12722,6 +12797,9 @@ ${reportName}`,
                     const amountAndMerchantText = [amount, merchant].filter((s) => !!s?.length).join(' ');
                     return `Ανοίξτε την εφαρμογή Expensify στο κινητό για να ελέγξετε τη συναλλαγή ${amountAndMerchantText ? `${amountAndMerchantText} ` : ''} σας`;
                 },
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Μια συναλλαγή${merchant ? ` από ${merchant}` : ''}${amount ? ` (${amount})` : ''} απορρίφθηκε λόγω υποψίας απάτης.`;
+                },
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `παρουσιάστηκε πρόβλημα με το συγχρονισμό με ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Διορθώστε το ζήτημα στις <a href="${workspaceAccountingLink}">ρυθμίσεις του χώρου εργασίας</a>.`,
                 integrationSyncFailedRecurrence: ({count}: {count: number}) => `(Επαναλήφθηκε ${count} φορές.)`,
@@ -12878,6 +12956,7 @@ ${reportName}`,
         reason: 'Αιτία',
         workingPercentage: 'Ποσοστό εργασίας',
         dateRequired: 'Η ημερομηνία έναρξης είναι υποχρεωτική.',
+        workingPercentageRequired: 'Το ποσοστό εργασίας είναι υποχρεωτικό.',
         endDateBeforeStart: 'Η ημερομηνία λήξης δεν μπορεί να είναι πριν από την ημερομηνία έναρξης.',
         invalidTimeFormat: 'Παρακαλούμε εισαγάγετε μια έγκυρη ώρα 24ώρου (π.χ. 14:30).',
         enterANumber: 'Παρακαλώ εισαγάγετε έναν αριθμό.',
@@ -14315,6 +14394,7 @@ ${reportName}`,
         domainMembers: 'Μέλη τομέα',
         members: {
             title: 'Μέλη',
+            accountMergeRequestDenied: 'Η συγχώνευση λογαριασμού απορρίφθηκε.',
             findMember: 'Εύρεση μέλους',
             addMember: 'Προσθήκη μέλους',
             emptyMembers: {

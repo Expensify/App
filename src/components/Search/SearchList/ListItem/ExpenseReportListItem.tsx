@@ -194,11 +194,11 @@ function ExpenseReportListItemInner({
         enabled: !!searchData,
     });
 
-    const isDisabledCheckbox = reportItem.isDisabled ?? reportItem.isDisabledCheckbox;
-
     // Prefer live Onyx data over stale search snapshot for pending delete check.
     const reportForPendingDeleteCheck = parentReport ?? reportItem;
     const isPendingDelete = isReportPendingDelete(reportForPendingDeleteCheck);
+
+    const isDisabledCheckbox = isPendingDelete || (reportItem.isDisabled ?? reportItem.isDisabledCheckbox);
 
     // Prefer live Onyx policy data over snapshot to ensure fresh policy settings
     // like isAttendeeTrackingEnabled is not missing
@@ -279,10 +279,9 @@ function ExpenseReportListItemInner({
     });
     // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
     const [autoReportedRejectedExpenseViolations] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {selector: autoReportedRejectedExpenseViolationsSelector});
-    const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateEmail, delegateAccountID} =
-        useReportPaymentContext({
-            chatReportPolicyID: chatReport?.policyID,
-        });
+    const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateAccountID} = useReportPaymentContext({
+        chatReportPolicyID: chatReport?.policyID,
+    });
 
     const handleOnButtonPress = async () => {
         const pressTimeInputs = await beginSearchActionPress(liveReportItem.action);
@@ -322,7 +321,6 @@ function ExpenseReportListItemInner({
             chatReportPolicy,
             searchData,
             chatReportActions,
-            delegateEmail,
             delegateAccountID,
             isTrackIntentUser,
             // Pass the row-scoped, live violations (keyed by this report's snapshot transactions) instead of the
