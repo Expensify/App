@@ -21,7 +21,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 
-const ASOF_DATE = '2026-12-21';
+const AS_OF_DATE = '2026-12-21';
 const SUBMITTERS = [1, 2, 3, 4, 5, 6];
 
 function renderBreakdown(breakdown: InsightsDetailsBreakdown, groupBy: InsightsBreakdownGroupBy) {
@@ -31,7 +31,7 @@ function renderBreakdown(breakdown: InsightsDetailsBreakdown, groupBy: InsightsB
                 breakdown={breakdown}
                 groupBy={groupBy}
                 state={INSIGHTS_DETAILS_SECTION_STATE.READY}
-                asOfDate={ASOF_DATE}
+                asOfDate={AS_OF_DATE}
                 violationStage={CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED}
             />
         </ComposeProviders>,
@@ -73,7 +73,7 @@ describe('InsightsBreakdown', () => {
                 dashboardID: CONST.INSIGHTS.DASHBOARD.COMPLIANCE,
                 graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER,
                 itemKey: '1',
-                asOfDate: ASOF_DATE,
+                asOfDate: AS_OF_DATE,
                 violationStage: CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED,
             }),
         );
@@ -97,7 +97,7 @@ describe('InsightsBreakdown', () => {
                 dashboardID: CONST.INSIGHTS.DASHBOARD.COMPLIANCE,
                 graphKey: CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS,
                 itemKey: CONST.VIOLATIONS.RECEIPT_REQUIRED,
-                asOfDate: ASOF_DATE,
+                asOfDate: AS_OF_DATE,
                 violationStage: CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED,
             }),
         );
