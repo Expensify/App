@@ -1,16 +1,16 @@
-/** Pays bills with PayMoneyRequest. A bill has no parent chat, so it can't use payMoneyRequest. */
+/** Creates bills through Classic's bill intake, and pays bills with PayMoneyRequest. A bill has no parent chat, so it can't use payMoneyRequest. */
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import {write} from '@libs/API';
-import type {PayMoneyRequestParams} from '@libs/API/parameters';
+import type {CreateBillParams, PayMoneyRequestParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {isBillReport} from '@libs/BillUtils';
+import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {getReportActionHtml, getReportActionText} from '@libs/ReportActionsUtils';
-import {buildOptimisticIOUReportAction, getReimbursableTotal} from '@libs/ReportUtils';
-import type {SearchKey} from '@libs/SearchKeyUtils';
+import {buildOptimisticIOUReportAction, generateReportID, getReimbursableTotal} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -22,8 +22,9 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import type AdditionalPayOnyxData from './IOU/types/AdditionalPayOnyxData';
+
 import mergeAdditionalPayOnyxData from './IOU/mergeAdditionalPayOnyxData';
-import {getSearchPayOnyxData} from './Search';
 
 type PayBillParams = {
     /** The bill to pay */
@@ -50,14 +51,70 @@ type PayBillParams = {
     /** The approval workflow rules, which the optimistic next step reads */
     rules: OnyxCollection<Rule>;
 
-    /** Hash of the Search snapshot to update when the user pays from Search */
-    searchHash?: number;
-
-    /** Key of the Search the user pays from */
-    searchKey?: SearchKey;
+    /** Extra Onyx updates, such as the Search snapshot updates when the user pays from Search */
+    additionalOnyxData?: AdditionalPayOnyxData;
 };
 
-function payBill({report, paymentMethodType, bankAccountID, accountNumber, getCurrencyDecimals, delegateAccountID, isTrackIntentUser, rules, searchHash, searchKey}: PayBillParams) {
+type CreateBillInput = Omit<CreateBillParams, 'reportID' | 'invoiceReportID'> & {
+    /** Account of the technical contact who receives the bill, when the app knows it */
+    receiverAccountID: number | undefined;
+};
+
+/** Creates a bill for the vendor's invoice. Returns the ID of the new bill, so the caller can open it. */
+function createBill({receiverAccountID, ...params}: CreateBillInput): string {
+    const reportID = generateReportID();
+    const invoiceReportID = generateReportID();
+    const created = DateUtils.getDBTime();
+    const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportKey,
+                value: {
+                    reportID,
+                    type: CONST.REPORT.TYPE.BILL,
+                    reportName: params.merchant,
+
+                    // Classic submits the bill to the technical contact, who owns and approves it.
+                    ownerAccountID: receiverAccountID,
+                    managerID: receiverAccountID,
+
+                    // A bill stores the amount owed as a negative total, like an expense report.
+                    total: -params.amount,
+                    currency: params.currency,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                    created,
+                    lastVisibleActionCreated: created,
+                    pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+                },
+            },
+        ],
+        successData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportKey,
+                value: {pendingFields: {createReport: null}},
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportKey,
+                value: {
+                    pendingFields: {createReport: null},
+                    errorFields: {createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed')},
+                },
+            },
+        ],
+    };
+
+    write(WRITE_COMMANDS.CREATE_BILL, {...params, reportID, invoiceReportID}, onyxData);
+    return reportID;
+}
+
+function payBill({report, paymentMethodType, bankAccountID, accountNumber, getCurrencyDecimals, delegateAccountID, isTrackIntentUser, rules, additionalOnyxData}: PayBillParams) {
     const isMarkedAsPaid = paymentMethodType === CONST.IOU.PAYMENT_TYPE.ELSEWHERE;
     if (!report || !isBillReport(report) || (!isMarkedAsPaid && !bankAccountID)) {
         Log.warn('[BillPay] Not paying the bill, because the bill or the bank account for an ACH payment is missing', {reportID: report?.reportID, paymentMethodType});
@@ -173,8 +230,7 @@ function payBill({report, paymentMethodType, bankAccountID, accountNumber, getCu
         amount: Math.abs(total),
         ...(isMarkedAsPaid ? {} : {bankAccountID}),
     };
-    const searchData = searchHash ? getSearchPayOnyxData(searchHash, report.reportID, searchKey) : undefined;
-    write(WRITE_COMMANDS.PAY_MONEY_REQUEST, params, mergeAdditionalPayOnyxData(onyxData, searchData));
+    write(WRITE_COMMANDS.PAY_MONEY_REQUEST, params, mergeAdditionalPayOnyxData(onyxData, additionalOnyxData));
 }
 
 /** Dismisses the error that a failed payment left on the bill's Pay button. */
@@ -182,4 +238,4 @@ function clearBillPaymentError(reportID: string) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {errorFields: {reimbursed: null}});
 }
 
-export {payBill, clearBillPaymentError};
+export {createBill, payBill, clearBillPaymentError};

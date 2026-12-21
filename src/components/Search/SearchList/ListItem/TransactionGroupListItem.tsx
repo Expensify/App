@@ -26,6 +26,7 @@ import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {
     getViolationsFromSearchData,
     isCashBackWithdrawalGroup,
+    isReportSearchType,
     isTransactionApproverGroupListItemType,
     isTransactionCardGroupListItemType,
     isTransactionCategoryGroupListItemType,
@@ -141,7 +142,7 @@ function TransactionGroupListItemImpl({
 
     const [transactionsSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${groupItem.transactionsQueryJSON?.hash}`);
 
-    const isExpenseReportType = searchType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || searchType === CONST.SEARCH.DATA_TYPES.BILL;
+    const isExpenseReportType = isReportSearchType(searchType);
 
     const [transactionsVisibleLimit, setTransactionsVisibleLimit] = useState(CONST.TRANSACTION.RESULTS_PAGE_SIZE as number);
 
@@ -445,7 +446,7 @@ function TransactionGroupListItemImpl({
             [CONST.SEARCH.GROUP_BY.HANDLED_BY]: null,
         };
 
-        if (searchType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || searchType === CONST.SEARCH.DATA_TYPES.BILL) {
+        if (isReportSearchType(searchType)) {
             return isTransactionReportGroupListItemType(groupItem) ? (
                 <LiveReportListItemHeader
                     report={groupItem}

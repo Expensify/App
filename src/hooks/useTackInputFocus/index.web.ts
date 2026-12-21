@@ -6,11 +6,13 @@ import isHTMLElement from '@libs/isHTMLElement';
 
 import {useEffect} from 'react';
 
+import type UseTackInputFocus from './types';
+
 /**
  * Detects input or text area focus on browsers, to avoid scrolling on virtual viewports
  */
 
-export default function useTackInputFocus(enable = false): boolean {
+const useTackInputFocus: UseTackInputFocus = (enable = false) => {
     const [, isInputFocusDebounced, setIsInputFocus] = useDebouncedState(false);
     const {shouldHideSidePanel} = useSidePanelState();
 
@@ -47,4 +49,6 @@ export default function useTackInputFocus(enable = false): boolean {
     }, [enable, handleFocusIn, handleFocusOut, shouldHideSidePanel]);
 
     return isInputFocusDebounced;
-}
+};
+
+export default useTackInputFocus;

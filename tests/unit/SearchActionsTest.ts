@@ -9,6 +9,7 @@ import {
     getExportTemplates,
     getFooterConvertedAmounts,
     getPayOption,
+    getSearchApproveOnyxData,
     openSearch,
     openSearchTagFiltersPage,
     openSearchUserFiltersPage,
@@ -118,6 +119,26 @@ function getQueryJSON(query = '') {
 
 describe('SearchActions', () => {
     beforeEach(() => jest.clearAllMocks());
+
+    describe('getSearchApproveOnyxData', () => {
+        it('removes an approved bill from the Needs approval snapshot', () => {
+            // Given a bill being approved from the Needs approval search
+            const reportID = '123';
+            const searchHash = 456;
+
+            // When approval creates its Search updates
+            const onyxData = getSearchApproveOnyxData(searchHash, reportID, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE);
+
+            // Then success removes the bill from that snapshot
+            expect(onyxData.successData).toContainEqual(
+                expect.objectContaining({
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${searchHash}`,
+                    value: {data: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: null}},
+                }),
+            );
+        });
+    });
 
     describe('saveSearch', () => {
         const savedSearchID = '123456789';
