@@ -13,7 +13,6 @@ import {doesTransactionMatchFooterTotal, getGroupTotalsByBreakdown, isGroupEntry
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchResults} from '@src/types/onyx';
-import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -24,6 +23,7 @@ import {View} from 'react-native';
 
 import type {SearchFooterCount, SearchFooterTotal, SelectedTransactionInfo, SelectedTransactions} from './types';
 
+import useCountedExclusions from './hooks/useCountedExclusions';
 import useSharedGroupUnion, {getSharedGroupUnionCount, SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionContext} from './SearchContext';
 import SearchPageFooter from './SearchPageFooter';
@@ -56,7 +56,6 @@ type FooterCurrencyState = {
 
 const EMPTY_IDS: string[] = [];
 const EMPTY_SOURCES: Record<string, number> = {};
-const EMPTY_SELECTED_TRANSACTIONS = getEmptyObject<SelectedTransactions>();
 
 type AnsweredFooterTotals = {
     /** The breakdown the snapshot's `total` belongs to */
@@ -175,10 +174,11 @@ function areAllSelectedReportsConverted(selectedReportIDs: string[], isReportFre
 // Self-subscribing footer leaf. Owns the `selectedTransactions` read so a checkbox press re-renders only this
 // footer — not SearchPage and the <Search> list it contains.
 function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProps) {
-    const {selectedTransactions: loadedSelection, excludedTransactions = EMPTY_SELECTED_TRANSACTIONS, areAllMatchingItemsSelected, selectedReports} = useSearchSelectionContext();
+    const {selectedTransactions: loadedSelection, areAllMatchingItemsSelected, selectedReports} = useSearchSelectionContext();
     const {currentSearchResults, currentSearchTransactionsByReportID, shouldUseLiveData} = useSearchResultsContext();
     const selectedTransactions = mergeRowsIntoPartlyLoadedGroups(loadedSelection, currentSearchResults?.data, areAllMatchingItemsSelected);
     const {currentSearchHash, currentSearchKey, currentSearchQueryJSON} = useSearchQueryContext();
+    const excludedTransactions = useCountedExclusions();
     const shouldAllowFooterTotals = useSearchShouldCalculateTotals(currentSearchKey, true, areAllMatchingItemsSelected);
     const shouldReturnTripRooms = useShouldReturnTripRooms(currentSearchQueryJSON?.type);
     const {isOffline} = useNetwork();

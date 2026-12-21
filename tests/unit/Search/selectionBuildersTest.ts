@@ -71,7 +71,7 @@ describe('selectionBuilders', () => {
         const otherGroupKey: SearchGroupKey = `${CONST.SEARCH.GROUP_PREFIX}43`;
         const noSharedGroups = () => [];
 
-        it('keeps a shared expense selected under a group checked while collapsed, which holds it through the expense violations', () => {
+        it('takes a shared expense out of a group checked while collapsed, which holds it through the expense violations', () => {
             // Given the other group checked while collapsed, so only its own entry records the check, and an expense of this group carrying the other group's violation
             const selection = buildSelection({
                 [otherGroupKey]: {claimedGroupCount: 3},
@@ -89,11 +89,18 @@ describe('selectionBuilders', () => {
             if (!getSharedGroupKeys) {
                 throw new Error('Expected a lookup where groups share expenses');
             }
-            const result = deselectSharedGroup(selection, groupKey, ['transaction1'], getSharedGroupKeys);
+            const result = deselectSharedGroup({
+                selectedTransactions: selection,
+                groupKey,
+                loadedRowKeys: ['transaction1'],
+                areAllMatchingItemsSelected: false,
+                getSharedGroupKeys,
+                getGroupCount: () => 3,
+            });
 
-            // Then the expense stays selected, now under the collapsed group's check, which goes on covering the expense
-            expect(result.selectedTransactions.transaction1).toEqual(expect.objectContaining({groupKey: otherGroupKey, isSelectedViaGroup: true, claimedGroupCount: 3}));
-            expect(result.selectedTransactions[otherGroupKey]).toBeDefined();
+            // Then the expense unchecks, and the collapsed group stays checked for its other expenses without it
+            expect(result.selectedTransactions.transaction1).toBeUndefined();
+            expect(Object.keys(result.selectedTransactions[otherGroupKey]?.uncheckedRows ?? {})).toEqual(['transaction1']);
         });
 
         it('drops an off-page row stored under the unchecked group when no other group holds it', () => {
@@ -101,7 +108,14 @@ describe('selectionBuilders', () => {
             const selection = buildSelection({transaction1: {groupKey}});
 
             // When this group is unchecked with none of its rows loaded
-            const result = deselectSharedGroup(selection, groupKey, [], noSharedGroups);
+            const result = deselectSharedGroup({
+                selectedTransactions: selection,
+                groupKey,
+                loadedRowKeys: [],
+                areAllMatchingItemsSelected: false,
+                getSharedGroupKeys: noSharedGroups,
+                getGroupCount: () => undefined,
+            });
 
             // Then the expense is cleared too, since the unchecked header no longer leaves a checkbox to clear it with
             expect(result.selectedTransactions.transaction1).toBeUndefined();

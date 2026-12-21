@@ -37,6 +37,7 @@ import type {BulkPaySelectionData, SearchQueryJSON, SelectedTransactions} from '
 
 import BulkDuplicateHandler from './BulkDuplicateHandler';
 import BulkDuplicateReportHandler from './BulkDuplicateReportHandler';
+import useCountedExclusions from './hooks/useCountedExclusions';
 import useSharedGroupUnion, {getSharedGroupUnionCount, SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
 import {useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
 import {getCheckedGroupCount, getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
@@ -128,13 +129,14 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     // With no answer coming, the bar says how many groups are selected rather than a count it can't know.
     const shouldShowSelectedGroupCount = sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.UNAVAILABLE;
     const isSharedGroupCountLoading = sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.LOADING;
+    const countedExclusions = useCountedExclusions();
     const {selectedItemsCount, excludedItemsCount} = {
         selectedItemsCount:
             sharedGroupUnion && sharedGroupAnswer
                 ? getSharedGroupUnionCount(sharedGroupAnswer.count, sharedGroupUnion)
                 : getItemsCount(mergeRowsIntoPartlyLoadedGroups(selectedTransactions, searchData, areAllMatchingItemsSelected), 1),
         // Excluded items come off the server count, which only sums expenses, so a cash back row takes nothing off.
-        excludedItemsCount: getItemsCount(excludedTransactions, 0) - getItemsCount(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions), 0),
+        excludedItemsCount: getItemsCount(countedExclusions, 0) - getItemsCount(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions), 0),
     };
 
     const payBulkSelectedItem = (subItem: PopoverMenuItem, triggerKYCFlow: (kycParams: ContinueActionParams) => void) =>

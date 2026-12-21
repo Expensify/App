@@ -335,6 +335,8 @@ type SearchSelectionActionsValue = {
             shouldClearAllMatchingSelectionWhenEmpty?: boolean;
             reconciledExcludedTransactions?: SelectedTransactions;
             deselectedWithoutEntry?: SelectedTransactions;
+            /** Whether one expense can sit in several groups, where a row keeps its own exclusion next to its group's, since the other groups listing it read it from there */
+            doGroupsShareExpenses?: boolean;
         },
     ) => void;
     /** Read on demand without subscribing, so a handler can anchor from the live selection without re-rendering every row */
