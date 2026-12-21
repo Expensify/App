@@ -128,9 +128,9 @@ function readStoredSignInDestination(): string | undefined {
 let signInDestination = readStoredSignInDestination();
 
 function storeSignInDestination() {
+    // The cookie holds the destination of the sign-in that started last. A browser that rejects the new cookie, for example a too long one, would otherwise keep the old one
+    deleteSignInDestinationCookie();
     if (hasHadSignedInSession || !isSignInDestination(loadedPath)) {
-        // The cookie holds the destination of the sign-in that started last, and this one has none
-        deleteSignInDestinationCookie();
         return;
     }
     const destination: StoredSignInDestination = {path: loadedPath, storedAt: Date.now()};
