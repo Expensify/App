@@ -19,10 +19,10 @@ import resolveSingleUseCodeConflict from './resolveSingleUseCodeConflict';
 function writeSingleUseCodeRequest<TCommand extends SingleUseCodeCommand, TKey extends OnyxKey>(
     command: TCommand,
     params: ApiRequestCommandParameters[TCommand],
-    {optimisticData, successData, failureData}: Pick<OnyxData<TKey>, 'optimisticData' | 'successData' | 'failureData'>,
+    {optimisticData, successData, failureData}: Required<Pick<OnyxData<TKey>, 'optimisticData' | 'successData' | 'failureData'>>,
 ) {
     // Applied here since API.write skips optimistic data when the conflict resolver drops the request
-    Onyx.update(optimisticData ?? []);
+    Onyx.update(optimisticData);
     write(
         command,
         params,
