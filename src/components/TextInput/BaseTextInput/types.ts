@@ -3,6 +3,7 @@ import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 import type WithSentryLabel from '@src/types/utils/SentryLabel';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
@@ -202,7 +203,7 @@ type CustomBaseTextInputProps = ForwardedFSClassProps &
         shouldAllowFocusInLandscapeMode?: boolean;
     };
 
-type BaseTextInputRef = HTMLFormElement | AnimatedTextInputRef;
+type BaseTextInputRef = WebElement<HTMLFormElement> | AnimatedTextInputRef;
 
 type BaseTextInputProps = CustomBaseTextInputProps & TextInputProps;
 
