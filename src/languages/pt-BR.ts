@@ -173,7 +173,6 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Excluir',
         archived: 'arquivado',
         contacts: 'Contatos',
-        external: 'Externos',
         recents: 'Recentes',
         close: 'Fechar',
         comment: 'Comentar',
@@ -6328,6 +6327,9 @@ ${amount} para ${merchant} - ${date}`,
                 createEntities: 'Criar entidades automaticamente',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Crie automaticamente os registros de fornecedor dos funcionários no ${integrationName} se eles ainda não existirem e crie clientes automaticamente ao exportar faturas.`,
+                createVendors: (integrationName = 'QuickBooks Online') => `Criar fornecedores do ${integrationName}`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Permitir que admins do espaço de trabalho criem novos fornecedores ${integrationName} a partir do Expensify. Vamos sincronizá-los imediatamente.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Sempre que um relatório for pago usando Expensify ACH, o pagamento de conta correspondente será criado na conta do ${integrationName} abaixo.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Conta de pagamento de faturas do ${integrationName}`,
@@ -8128,6 +8130,13 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             emptySubtitle: 'Os fornecedores vão aparecer aqui depois que a sincronização contábil for concluída.',
             findVendor: 'Encontrar fornecedor',
             managedInAccountingSoftware: 'Fornecedores são gerenciados no seu',
+            addVendor: 'Adicionar fornecedor',
+            createVendorFromSearch: (vendorName: string) => `Criar fornecedor “${vendorName}”`,
+            disabledVendorSearchMessage: (vendorName: string) => `“${vendorName}” está desativado. Ative-o na página Fornecedores para usá-lo.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `Vamos criar esse fornecedor em ${integrationName}.`,
+            vendorNameRequiredError: 'O nome do fornecedor é obrigatório',
+            existingVendorError: 'Já existe um fornecedor com esse nome',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `Não foi possível criar “${vendorName}” em ${integrationName}.`,
             enableVendor: 'Ativar fornecedor',
             enableVendors: 'Ativar fornecedores',
             disableVendor: 'Desativar fornecedor',
@@ -12602,6 +12611,9 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 reimbursementHeld: 'Pagamento em espera enquanto nosso parceiro conclui uma análise. Aguarde outra atualização. Converse com o <concierge-link>Concierge</concierge-link>.',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Pagamento liberado; os fundos devem chegar até ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Pagamento liberado.',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Uma transação${merchant ? ` em ${merchant}` : ''}${amount ? ` (${amount})` : ''} foi recusada por suspeita de fraude.`;
+                },
             },
             error: {
                 invalidCredentials: 'Credenciais inválidas, verifique a configuração da sua conexão.',

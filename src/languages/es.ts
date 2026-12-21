@@ -166,7 +166,6 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Eliminar',
         archived: 'archivado',
         contacts: 'Contactos',
-        external: 'Externos',
         recents: 'Recientes',
         close: 'Cerrar',
         comment: 'Comentario',
@@ -6348,6 +6347,9 @@ ${amount} para ${merchant} - ${date}`,
                 createEntities: 'Crear entidades automáticamente',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Crear automáticamente los registros de proveedor de los empleados en ${integrationName} si aún no existen, y crear automáticamente clientes al exportar facturas.`,
+                createVendors: (integrationName = 'QuickBooks Online') => `Crear proveedores de ${integrationName}`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Permite que los administradores del espacio de trabajo creen nuevos proveedores de ${integrationName} desde Expensify. Los sincronizaremos de inmediato.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Cada vez que se pague un informe utilizando Expensify ACH, se creará el correspondiente pago de la factura en la cuenta de ${integrationName} indicadas a continuación.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Cuenta de pago de las facturas de ${integrationName}`,
@@ -8108,6 +8110,13 @@ ${amount} para ${merchant} - ${date}`,
             emptySubtitle: 'Los proveedores aparecerán aquí una vez que se complete la sincronización de contabilidad.',
             findVendor: 'Buscar proveedor',
             managedInAccountingSoftware: 'Los proveedores se gestionan en tu',
+            addVendor: 'Añadir proveedor',
+            createVendorFromSearch: (vendorName: string) => `Crear proveedor «${vendorName}»`,
+            disabledVendorSearchMessage: (vendorName: string) => `«${vendorName}» está deshabilitado. Habilítalo en la página de Proveedores para usarlo.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `Crearemos este proveedor en ${integrationName}.`,
+            vendorNameRequiredError: 'El nombre del proveedor es obligatorio',
+            existingVendorError: 'Ya existe un proveedor con este nombre',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `No hemos podido crear «${vendorName}» en ${integrationName}.`,
             enableVendor: 'Habilitar proveedor',
             enableVendors: 'Habilitar proveedores',
             disableVendor: 'Deshabilitar proveedor',
@@ -12428,6 +12437,9 @@ ${reportName}`,
                 actionableCard3DSTransactionApproval: (amount: string, merchant: string | undefined) => {
                     const amountAndMerchantText = [amount, merchant].filter((s) => !!s?.length).join(' ');
                     return `Abra la aplicación móvil de Expensify para revisar su transacción de${amountAndMerchantText ? ` ${amountAndMerchantText}` : ''}`;
+                },
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Una transacción${merchant ? ` en ${merchant}` : ''}${amount ? ` (${amount})` : ''} ha sido rechazada por sospecha de fraude.`;
                 },
                 integrationSyncFailed: (label, errorMessage, workspaceAccountingLink) =>
                     `hubo un problema al sincronizar con ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Por favor, soluciona el problema en la <a href="${workspaceAccountingLink}">configuración del espacio de trabajo</a>.`,

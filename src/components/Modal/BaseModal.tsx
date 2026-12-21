@@ -35,9 +35,10 @@ import variables from '@styles/variables';
 import {areAllModalsHidden, closeTop, onModalDidClose, setCloseModal, setModalCovering, setModalVisibility, willAlertModalBecomeVisible} from '@userActions/Modal';
 
 import CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
-import type {GestureResponderEvent, LayoutChangeEvent} from 'react-native';
+import type {LayoutChangeEvent} from 'react-native';
 
 import React, {useContext, useEffect, useRef, useState} from 'react';
 // Animated required for side panel navigation
@@ -230,7 +231,7 @@ function BaseModal({
         onModalShow();
     };
 
-    const handleBackdropPress = (e?: GestureResponderEvent | KeyboardEvent) => {
+    const handleBackdropPress = (e?: PressEvent) => {
         if (e && 'key' in e && e.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) {
             return;
         }
