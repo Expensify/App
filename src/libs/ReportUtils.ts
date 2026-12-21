@@ -9595,7 +9595,7 @@ function buildOptimisticApprovedReportAction(
     currency: string,
     expenseReportID: string,
     currentUserAccountID: number,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
 ): OptimisticApprovedReportAction {
     const originalMessage = {
@@ -9603,7 +9603,6 @@ function buildOptimisticApprovedReportAction(
         currency,
         expenseReportID,
     };
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
 
     return {
         actionName: CONST.REPORT.ACTIONS.TYPE.APPROVED,
@@ -9624,7 +9623,7 @@ function buildOptimisticApprovedReportAction(
         shouldShow: true,
         created: DateUtils.getDBTime(),
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 
@@ -9635,10 +9634,9 @@ function buildOptimisticUnapprovedReportAction(
     amount: number,
     currency: string,
     expenseReportID: string,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
 ): OptimisticUnapprovedReportAction {
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
     return {
         actionName: CONST.REPORT.ACTIONS.TYPE.UNAPPROVED,
         actorAccountID: deprecatedCurrentUserAccountID,
@@ -9662,7 +9660,7 @@ function buildOptimisticUnapprovedReportAction(
         shouldShow: true,
         created: DateUtils.getDBTime(),
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 
@@ -9947,7 +9945,7 @@ function buildOptimisticSubmittedReportAction(
     expenseReportID: string,
     adminAccountID: number | undefined,
     workflow: ValueOf<typeof CONST.POLICY.APPROVAL_MODE> | undefined,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
 ): OptimisticSubmittedReportAction {
     const originalMessage = {
@@ -9956,8 +9954,6 @@ function buildOptimisticSubmittedReportAction(
         expenseReportID,
         workflow,
     };
-
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
 
     return {
         actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
@@ -9979,7 +9975,7 @@ function buildOptimisticSubmittedReportAction(
         shouldShow: true,
         created: DateUtils.getDBTime(),
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 
@@ -10722,7 +10718,7 @@ function buildOptimisticUnHoldReportAction(delegateAccountID: number | undefined
     };
 }
 
-function buildOptimisticRetractedReportAction(delegateEmailParam: string | undefined, created = DateUtils.getDBTime()): OptimisticRetractedReportAction {
+function buildOptimisticRetractedReportAction(delegateAccountID: number | undefined, created = DateUtils.getDBTime()): OptimisticRetractedReportAction {
     return {
         reportActionID: rand64(),
         actionName: CONST.REPORT.ACTIONS.TYPE.RETRACTED,
@@ -10746,7 +10742,7 @@ function buildOptimisticRetractedReportAction(delegateEmailParam: string | undef
         avatar: getCurrentUserAvatar(),
         created,
         shouldShow: true,
-        delegateAccountID: delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam)?.accountID : undefined,
+        delegateAccountID,
     };
 }
 
