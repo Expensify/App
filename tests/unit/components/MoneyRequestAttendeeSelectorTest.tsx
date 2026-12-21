@@ -1,8 +1,8 @@
 import {act, render, screen} from '@testing-library/react-native';
 
 import UserAvatar from '@components/Avatar/UserAvatar';
-import UserDetailsTooltip from '@components/UserDetailsTooltip';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
+import UserDetailsTooltip from '@components/UserDetailsTooltip';
 
 import usePersonalDetailSearchSelector from '@hooks/usePersonalDetailSearchSelector';
 
@@ -198,7 +198,7 @@ describe('MoneyRequestAttendeeSelector', () => {
 
     it.each([true, false])('shows the guest name in the avatar tooltip only when row tooltips are enabled (showTooltip: %s)', async (showTooltip) => {
         // Given a name-only guest row, which has no personal details to look the name up from
-        const typedGuest = createNameOnlyAttendeeOption('Zed Guestman');
+        const typedGuest = createNameOnlyAttendeeOption('Zed Guest');
         renderSelector();
         await waitForBatchedUpdatesWithAct();
         const Row = mockList.mock.calls.at(-1)?.[0]?.ListItem;
@@ -219,7 +219,7 @@ describe('MoneyRequestAttendeeSelector', () => {
 
         // Then the avatar tooltip falls back to the guest's display name, and is skipped when tooltips are off
         if (showTooltip) {
-            expect(jest.mocked(UserDetailsTooltip).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({fallbackUserDetails: {displayName: 'Zed Guestman'}}));
+            expect(jest.mocked(UserDetailsTooltip).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({fallbackUserDetails: {displayName: 'Zed Guest'}}));
         } else {
             expect(UserDetailsTooltip).not.toHaveBeenCalled();
         }

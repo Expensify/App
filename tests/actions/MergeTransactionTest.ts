@@ -928,12 +928,16 @@ describe('mergeTransactionRequest', () => {
             ...createRandomMergeTransaction(1),
             targetTransactionID: targetTransaction.transactionID,
             sourceTransactionID: sourceTransaction.transactionID,
-            attendees: [{email: 'owner@example.com', displayName: 'Owner', avatarUrl: ''}, {displayName: 'Zed Guestman', avatarUrl: ''}],
+            attendees: [
+                {email: 'owner@example.com', displayName: 'Owner', avatarUrl: ''},
+                {displayName: 'Zed Guest', avatarUrl: ''},
+            ],
         };
         const mergeTransactionID = 'merge-guest-001';
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}`, targetTransaction);
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${sourceTransaction.transactionID}`, sourceTransaction);
         await Onyx.set(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${mergeTransactionID}`, mergeTransaction);
+        // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This only spies on the request; the rule counts API references across independent tests.
         const writeSpy = jest.spyOn(API, 'write');
         mockFetch?.pause?.();
 
@@ -975,9 +979,16 @@ describe('mergeTransactionRequest', () => {
         await waitForBatchedUpdates();
 
         // Then the guest is sent with an empty email instead of no email key, which the server rejects
-        const params = writeSpy.mock.calls.find(([command]) => command === WRITE_COMMANDS.MERGE_TRANSACTION)?.[1] as {comment: string} | undefined;
-        const sentAttendees = (JSON.parse(params?.comment ?? '{}') as {attendees: Array<{email?: string; displayName: string}>}).attendees;
-        expect(sentAttendees).toEqual([expect.objectContaining({email: 'owner@example.com'}), expect.objectContaining({displayName: 'Zed Guestman', email: ''})]);
+        const params = writeSpy.mock.calls.find(([command]) => command === WRITE_COMMANDS.MERGE_TRANSACTION)?.[1];
+        if (!params || !('comment' in params)) {
+            throw new Error('Missing merge transaction comment');
+        }
+        expect(JSON.parse(String(params.comment))).toEqual(
+            expect.objectContaining({
+                attendees: [expect.objectContaining({email: 'owner@example.com'}), expect.objectContaining({displayName: 'Zed Guest', email: ''})],
+            }),
+        );
+        writeSpy.mockRestore();
     });
 
     it('should delete the none selected report', async () => {

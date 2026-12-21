@@ -753,7 +753,10 @@ function mergeTransactionRequest({
 
             // The target's violations were already recalculated for the merged values. Rebuilding them from the
             // pre-merge violations would bring back ones that no longer apply, e.g. "Multiple attendees required".
-            const recalculatedViolations = onyxTargetTransactionData.optimisticData?.findLast((update) => update.key === violationsKey)?.value as TransactionViolations | null | undefined;
+            const recalculatedViolations = onyxTargetTransactionData.optimisticData?.findLast(
+                (update): update is Extract<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>, {onyxMethod: typeof Onyx.METHOD.SET | typeof Onyx.METHOD.MERGE}> =>
+                    update.key === violationsKey && (update.onyxMethod === Onyx.METHOD.SET || update.onyxMethod === Onyx.METHOD.MERGE),
+            )?.value;
             const violations = recalculatedViolations ?? allTransactionViolations?.[violationsKey] ?? [];
 
             return {
