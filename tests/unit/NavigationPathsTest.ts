@@ -7,6 +7,7 @@ import oldRoutes from '@libs/Navigation/linkingConfig/OldRoutes';
 import {createAppOnlyNavigationPaths, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
 
 import CONST from '@src/CONST';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import {readFileSync} from 'fs';
@@ -299,6 +300,23 @@ describe('NavigationPaths', () => {
 
         // Then it doesn't count, so saved media isn't cleared for an unrelated page
         expect(isSignOut).toBe(false);
+    });
+
+    it('lists only the routes that can start a URL', () => {
+        // Given a route, a dynamic route that needs a parent screen and a tab of a dynamic route
+        const nestedDynamicPath = DYNAMIC_ROUTES.VERIFY_ACCOUNT.path;
+        const dynamicTabPath = `${DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE.path}/${CONST.TAB_REQUEST.DISTANCE_MAP}`;
+
+        // When the route patterns the path classes are built from are read
+        const patterns = getRoutePatterns();
+
+        // Then only the route is listed, because the other two never open at the root, and their first segments would wrongly become app-only
+        expect(patterns).toContain(ROUTES.REPORT_WITH_ID.route);
+        expect(patterns).not.toContain(nestedDynamicPath);
+        expect(patterns).not.toContain(dynamicTabPath);
+
+        // And a route stays listed when it only starts like a dynamic route that needs a parent screen, as the profile avatar starts like the agent's avatar
+        expect(patterns).toContain(DYNAMIC_ROUTES.PROFILE_AVATAR.path);
     });
 
     it('classifies every New Expensify route', () => {

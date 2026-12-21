@@ -3,6 +3,7 @@
  * The app reads them at runtime, and the web build runs this file in Node to give them to the service worker.
  */
 import CONST from '@src/CONST';
+import type {DynamicRouteConfig} from '@src/ROUTES';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import createNormalizedConfigs from './Navigation/helpers/createNormalizedConfigs';
@@ -12,13 +13,7 @@ import oldRoutes from './Navigation/linkingConfig/OldRoutes';
 // The segments go into regular expressions, so anything else, such as a parameter or a wildcard, is left out
 const LITERAL_SEGMENT = /^[A-Za-z0-9_-]+$/;
 
-/** Only the fields read here, which every entry of `DYNAMIC_ROUTES` has */
-type DynamicRouteEntry = {
-    path: string;
-    entryScreens: readonly string[];
-};
-
-const dynamicRoutes = Object.values<DynamicRouteEntry>(DYNAMIC_ROUTES).map(({path, entryScreens}) => ({path, opensFromRoot: entryScreens.includes('*')}));
+const dynamicRoutes = Object.values<DynamicRouteConfig>(DYNAMIC_ROUTES).map(({path, entryScreens}) => ({path, opensFromRoot: entryScreens.includes('*')}));
 
 function getFirstSegment(pattern: string): string {
     return pattern.split('/').find(Boolean) ?? '';
@@ -52,8 +47,7 @@ function getRoutePatterns(): string[] {
             }
 
             // Dynamic routes that need a parent screen only exist appended to it, so they don't start a URL
-            const parts = pattern.split('/');
-            return !parts.some((part, index) => nestedDynamicPaths.has(parts.slice(0, index + 1).join('/')));
+            return !nestedDynamicPaths.has(pattern);
         })
         .map(({pattern}) => pattern);
 }
