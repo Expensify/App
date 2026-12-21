@@ -562,12 +562,6 @@ function MoneyRequestView({
     const category = transactionCategory ?? '';
     const categoryForDisplay = isCategoryMissing(category) ? '' : category;
 
-    // Flags for showing categories and tags
-    // transactionCategory can be an empty string
-
-    const shouldShowCategory =
-        (isPolicyExpenseChat && (categoryForDisplay || hasEnabledOptions(policyCategories ?? {}))) ||
-        (isExpenseUnreported && (!policyForMovingExpenses || hasEnabledOptions(policyCategories ?? {})));
     // transactionTag can be an empty string
     const shouldShowTag = (isPolicyExpenseChat || isExpenseUnreported) && (transactionTag || (canEdit && policyHasEnabledTags));
     // Surface a delete confirmation (like tax) when the value is stale and there's nothing valid to select, instead of
@@ -946,6 +940,13 @@ function MoneyRequestView({
     };
 
     const dateError = getErrorForField('date');
+    const categoryError = getErrorForField('category');
+    // Once a report is approved or paid, the submitter can no longer change the category, so an empty Category row is only
+    // offered to a viewer who can still edit it. A saved category or a category error is always shown, so the submitter
+    // still sees a missing-category violation.
+    const shouldShowCategory =
+        (isPolicyExpenseChat && (categoryForDisplay || categoryError || (canEdit && hasEnabledOptions(policyCategories ?? {})))) ||
+        (isExpenseUnreported && (!policyForMovingExpenses || hasEnabledOptions(policyCategories ?? {})));
 
     const showTaxRemovalAlert = () => {
         if (!transaction?.transactionID) {
@@ -1665,7 +1666,7 @@ function MoneyRequestView({
                             name={translate('common.category')}
                             value={shouldShowCategoryAnalyzing ? translate('common.analyzing') : decodedCategoryName}
                             numberOfLinesValue={2}
-                            errorText={getErrorForField('category')}
+                            errorText={categoryError}
                             hintText={reservationNightsHintText}
                             onPress={openCategoryPage}
                             copyValue={categoryCopyValue}

@@ -117,6 +117,20 @@ describe('ChunkLoadError recovery', () => {
             expect(mockClearWorkboxRecoveryCaches).not.toHaveBeenCalled();
             expect(reloadMock).toHaveBeenCalledTimes(1);
         });
+
+        it('reloads instead of throwing when the stored refresh timestamp is malformed', async () => {
+            // Given a corrupted non-numeric timestamp left in sessionStorage
+            sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.LAST_REFRESH_TIMESTAMP, 'not-a-timestamp');
+            const {result} = renderHook(() => usePageRefresh());
+
+            // When the user refreshes after a non-chunk error
+            result.current(false);
+            await flushMicrotasks();
+
+            // Then the corrupted key is cleared and the page reloads without throwing
+            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.LAST_REFRESH_TIMESTAMP)).toBeNull();
+            expect(reloadMock).toHaveBeenCalledTimes(1);
+        });
     });
 
     describe('lazyRetry', () => {
