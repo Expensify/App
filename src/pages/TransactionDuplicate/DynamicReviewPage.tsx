@@ -247,7 +247,7 @@ function DynamicReviewPage() {
                     descriptors: active.descriptors ?? undefined,
                 };
             } else {
-                // This tab never seeded a carousel, so restore the one another web tab stored, with the hash and descriptors its siblings resolve from.
+                // The mirror wins as this tab's own carousel, but it's empty here, so take another web tab's stored carousel with its hash and descriptors.
                 const [storedTransactionIDs, storedSnapshotHash, storedSiblingDescriptors] = await Onyx.multiGet([
                     ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
                     ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH,
