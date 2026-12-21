@@ -31,8 +31,7 @@ function useTaskCheckboxAccessibility(isCompletedFromOnyx: boolean, taskTitlePla
     const taskAccessibilityLabel = taskTitlePlainText ? `${translate('task.task')}: ${taskTitlePlainText}` : translate('task.task');
     const taskCheckboxAccessibilityLabel = shouldSplitTaskAccessibilityTargets ? translate('task.task') : taskAccessibilityLabel;
     const taskCheckboxAccessibilityHint = shouldSplitTaskAccessibilityTargets && taskTitlePlainText ? taskTitlePlainText : undefined;
-    // NativeGenericPressable falls back to accessibilityLabel when hint is undefined. Use an empty string to avoid
-    // duplicating the full task title as a hint on the title pressable, since its label already includes the title.
+    // The title pressable's label already includes the task title, so it gets no hint that would repeat it.
     const titlePressableAccessibilityHint = shouldSplitTaskAccessibilityTargets ? '' : undefined;
 
     const updateTaskCheckboxStateForAccessibility = (currentIsCompleted: boolean) => {
