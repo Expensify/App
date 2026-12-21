@@ -1029,7 +1029,7 @@ jobs:
             echo "Release ${{ needs.prep.outputs.TAG }} already exists, skipping creating it again."
           else
             echo "Release ${{ needs.prep.outputs.TAG }} does not exist, creating it now."
-            readonly CREATE_MAX_RETRIES=5
+            readonly CREATE_MAX_RETRIES=4
             for ((i = 0; i <= CREATE_MAX_RETRIES; i++)); do
               if gh release create "${{ needs.prep.outputs.TAG }}" ${{ env.DEPLOY_ENV == 'staging' && '--prerelease' || '' }} \
                 --repo "${{ github.repository }}" \
@@ -1047,8 +1047,9 @@ jobs:
                 break
               fi
               if [[ $i -lt $CREATE_MAX_RETRIES ]]; then
-                echo "Failed to create release. Retrying in 3 seconds... ($((CREATE_MAX_RETRIES - i)) attempts left)"
-                sleep 3
+                RETRY_DELAY_SECONDS=$((2 ** (i + 1)))
+                echo "Failed to create release. Retrying in ${RETRY_DELAY_SECONDS} seconds... ($((CREATE_MAX_RETRIES - i)) attempts left)"
+                sleep "$RETRY_DELAY_SECONDS"
               else
                 echo "Failed to create release after $((CREATE_MAX_RETRIES + 1)) attempts"
                 exit 1

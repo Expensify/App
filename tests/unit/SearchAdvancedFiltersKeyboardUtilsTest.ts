@@ -1,4 +1,4 @@
-import {focusAdjacentShownRow, focusFirstShownControl, getAdjacentRow, isCaretAtEdge} from '@libs/SearchAdvancedFiltersKeyboardUtils';
+import {focusAdjacentShownRow, focusFirstShownControl, getAdjacentRow, isCaretAtEdge} from '@libs/SearchAdvancedFiltersKeyboardUtils.web';
 
 import CONST from '@src/CONST';
 

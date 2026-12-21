@@ -13,8 +13,33 @@ const dirname = path.dirname(fileURLToPath(import.meta.url));
 const PRINT_SEGMENTS_SCRIPT =
     'const {default: getRouteFirstSegments} = await import(process.argv[1]); process.stdout.write(JSON.stringify([...getRouteFirstSegments()]), () => process.exit(0));';
 
+// The name of the bundle's entry, which the build also gives to the file it writes
+const BUNDLE_NAME = 'routeFirstSegments';
+
 const READ_FAILURE_MESSAGE =
     "Could not read New Expensify's routes. The web build runs src/libs/getRouteFirstSegments.ts in Node, and the error above stopped it. If a module needs a browser when it loads, move that code into a function that runs later, or stop importing the module from the routes.";
+
+/**
+ * Runs the bundle in Node and returns what it prints.
+ */
+function runPrintSegmentsScript(bundleURL: string): string {
+    try {
+        return execFileSync('node', ['--no-warnings', '--enable-source-maps', '--input-type=module', '--eval', PRINT_SEGMENTS_SCRIPT, bundleURL], {encoding: 'utf8'});
+    } catch (error) {
+        throw new Error(READ_FAILURE_MESSAGE, {cause: error});
+    }
+}
+
+/**
+ * Parses what the bundle printed. Returns undefined for text that isn't JSON, such as what a module prints while it loads, so the caller reports it.
+ */
+function parseSegments(output: string): unknown {
+    try {
+        return JSON.parse(output);
+    } catch {
+        return undefined;
+    }
+}
 
 /**
  * Reads the first path segments of New Expensify's routes from the linking config. The config only resolves with the web build's module
@@ -27,7 +52,7 @@ async function getRouteFirstSegmentsFromBuild(shared: RsbuildConfig): Promise<st
             cwd: path.resolve(dirname, '../..'),
             rsbuildConfig: {
                 ...shared,
-                source: {...shared.source, entry: {routeFirstSegments: './src/libs/getRouteFirstSegments.ts'}},
+                source: {...shared.source, entry: {[BUNDLE_NAME]: './src/libs/getRouteFirstSegments.ts'}},
                 // The source map lets a failed load name the source file and line
                 output: {target: 'node', distPath: {root: outputDirectory}, filename: {js: '[name].mjs'}, cleanDistPath: false, minify: false, sourceMap: {js: 'source-map'}},
                 performance: {printFileSize: false},
@@ -36,14 +61,8 @@ async function getRouteFirstSegmentsFromBuild(shared: RsbuildConfig): Promise<st
             },
         });
         await rsbuild.build();
-        const bundleURL = pathToFileURL(path.join(outputDirectory, 'routeFirstSegments.mjs')).href;
-        let output: string;
-        try {
-            output = execFileSync('node', ['--no-warnings', '--enable-source-maps', '--input-type=module', '--eval', PRINT_SEGMENTS_SCRIPT, bundleURL], {encoding: 'utf8'});
-        } catch (error) {
-            throw new Error(READ_FAILURE_MESSAGE, {cause: error});
-        }
-        const segments: unknown = JSON.parse(output);
+        const output = runPrintSegmentsScript(pathToFileURL(path.join(outputDirectory, `${BUNDLE_NAME}.mjs`)).href);
+        const segments = parseSegments(output);
         if (!Array.isArray(segments) || segments.length === 0 || !segments.every((segment): segment is string => typeof segment === 'string')) {
             throw new Error(`Expected the route segments as a non-empty JSON array of strings, got: ${output}`);
         }
