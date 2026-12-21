@@ -41,7 +41,7 @@ function DynamicNewContactMethodPage() {
     const {isBetaEnabled} = usePermissions();
     const isAlertContactMethodEnabled = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS);
     const loginInputRef = useRef<AnimatedTextInputRef>(null);
-    const [phoneOrEmail, setPhoneOrEmail] = useState('');
+    const [isValidPhoneNumber, setIsValidPhoneNumber] = useState(false);
     const [sendViaWhatsApp, setSendViaWhatsApp] = useState(false);
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
@@ -51,7 +51,6 @@ function DynamicNewContactMethodPage() {
     const loginData = pendingContactAction?.contactMethod ? loginList?.[pendingContactAction?.contactMethod] : undefined;
     const validateLoginError = getLatestErrorField(loginData, 'addedLogin');
     const validateActionCodeError = getLatestErrorField(validateActionCode, 'addedLogin');
-    const isValidPhoneNumber = !!validateNumber(getPhoneLogin(phoneOrEmail, countryCode));
 
     useEffect(() => {
         updateIsVerifiedValidateActionCode(false);
@@ -79,9 +78,10 @@ function DynamicNewContactMethodPage() {
         };
     }, [loginList]);
 
-    const updatePhoneOrEmail = (value: string) => {
-        setPhoneOrEmail(value);
-        if (!validateNumber(getPhoneLogin(value, countryCode))) {
+    const updateWhatsAppAvailability = (value: unknown) => {
+        const isPhone = typeof value === 'string' && !!validateNumber(getPhoneLogin(value, countryCode));
+        setIsValidPhoneNumber(isPhone);
+        if (!isPhone) {
             setSendViaWhatsApp(false);
         }
     };
@@ -171,7 +171,7 @@ function DynamicNewContactMethodPage() {
                             inputID={INPUT_IDS.PHONE_OR_EMAIL}
                             autoCapitalize="none"
                             enterKeyHint="done"
-                            onChangeText={updatePhoneOrEmail}
+                            onValueChange={updateWhatsAppAvailability}
                         />
                         {isAlertContactMethodEnabled && isValidPhoneNumber && (
                             <View style={styles.mt4}>

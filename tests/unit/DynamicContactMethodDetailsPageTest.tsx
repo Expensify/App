@@ -471,11 +471,10 @@ describe('DynamicContactMethodDetailsPage', () => {
     });
 
     it('keeps using WhatsApp when resending a code for a WhatsApp-enabled phone', async () => {
-        // Given a beta user verifying an unvalidated phone that is enabled in nvp_whatsAppPhones
+        // Given an unvalidated phone that is enabled in nvp_whatsAppPhones
         const e164Phone = '+16475551234';
         const phoneLogin = `${e164Phone}${CONST.SMS.DOMAIN}`;
         const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
-        await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
         await Onyx.merge(ONYXKEYS.SESSION, {email: 'primary@gmail.com'});
         await Onyx.merge(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
         await Onyx.merge(ONYXKEYS.NVP_WHATSAPP_PHONES, {[e164Phone]: true});
@@ -487,14 +486,12 @@ describe('DynamicContactMethodDetailsPage', () => {
         try {
             // When the details page opens with initial validation skipped and the user presses Resend
             render(
-                <OnyxListItemProvider>
-                    <HTMLProviderWrapper>
-                        <DynamicContactMethodDetailsPage
-                            // @ts-expect-error - Ignoring type errors for testing purposes
-                            route={{params: {contactMethod: phoneLogin, shouldSkipInitialValidation: 'true'}}}
-                        />
-                    </HTMLProviderWrapper>
-                </OnyxListItemProvider>,
+                <HTMLProviderWrapper>
+                    <DynamicContactMethodDetailsPage
+                        // @ts-expect-error - Ignoring type errors for testing purposes
+                        route={{params: {contactMethod: phoneLogin, shouldSkipInitialValidation: 'true'}}}
+                    />
+                </HTMLProviderWrapper>,
             );
             await waitForBatchedUpdatesWithAct();
 

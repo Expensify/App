@@ -613,25 +613,12 @@ describe('actions/User', () => {
         });
     });
 
-    describe('WhatsApp contact method onboarding actions', () => {
-        const phone = '+16475551234@expensify.sms';
-        const e164Phone = '+16475551234';
-
-        it('sends sendViaWhatsApp and optimistically enables nvp_whatsAppPhones on addNewContactMethod', () => {
-            // Given a user adding a new phone number with WhatsApp delivery selected
-            // When addNewContactMethod is called with sendViaWhatsApp=true
-            UserActions.addNewContactMethod(phone, '123456', true);
-
-            // Then AddNewContactMethod carries sendViaWhatsApp and updates nvp_whatsAppPhones with failure rollback
-            const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
-            expect(command).toBe(WRITE_COMMANDS.ADD_NEW_CONTACT_METHOD);
-            expect(parameters).toEqual({partnerUserID: phone, validateCode: '123456', sendViaWhatsApp: true});
-            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: true});
-            expect(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: null});
-        });
-
-        it('clears nvp_whatsAppPhones on deleteContactMethod success for phone logins', () => {
+    describe('deleteContactMethod', () => {
+        it('clears nvp_whatsAppPhones on success for phone logins', () => {
             // Given an existing phone login
+            const e164Phone = '+16475551234';
+            const phone = `${e164Phone}${CONST.SMS.DOMAIN}`;
+
             // When deleteContactMethod is called
             UserActions.deleteContactMethod(phone, {});
 
@@ -868,6 +855,22 @@ describe('actions/User', () => {
                     failureData: anyArray,
                 }),
             );
+        });
+
+        it('should send sendViaWhatsApp and optimistically update nvp_whatsAppPhones when enabled', () => {
+            // Given a user adding a new phone number with WhatsApp delivery selected
+            const e164Phone = '+16475551234';
+            const phone = `${e164Phone}${CONST.SMS.DOMAIN}`;
+
+            // When addNewContactMethod is called with sendViaWhatsApp=true
+            UserActions.addNewContactMethod(phone, '123456', true);
+
+            // Then AddNewContactMethod carries sendViaWhatsApp and updates nvp_whatsAppPhones with failure rollback
+            const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.ADD_NEW_CONTACT_METHOD);
+            expect(parameters).toEqual({partnerUserID: phone, validateCode: '123456', sendViaWhatsApp: true});
+            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: true});
+            expect(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: null});
         });
 
         it('should call API.write with empty validateCode when validateCode is not provided', async () => {

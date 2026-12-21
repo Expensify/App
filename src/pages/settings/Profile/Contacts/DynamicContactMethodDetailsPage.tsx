@@ -17,7 +17,6 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import usePrevious from '@hooks/usePrevious';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUserSecurityGroup from '@hooks/useUserSecurityGroup';
@@ -79,8 +78,6 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
     const {showLockedAccountModal} = useLockedAccountActions();
 
     const {formatPhoneNumber, translate} = useLocalize();
-    const {isBetaEnabled} = usePermissions();
-    const isAlertContactMethodEnabled = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS);
     const isPhone = Str.isSMSLogin(contactMethod);
     const e164Phone = isPhone ? Str.removeSMSDomain(contactMethod) : '';
     const isWhatsAppSelector = useCallback((whatsAppPhones: OnyxEntry<Record<string, boolean>>) => (isPhone ? !!whatsAppPhones?.[e164Phone] : false), [isPhone, e164Phone]);
@@ -388,7 +385,7 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
                             if (!loginData.partnerUserID || loginData.pendingFields?.deletedLogin) {
                                 return;
                             }
-                            requestContactMethodValidateCode(contactMethod, isAlertContactMethodEnabled && isWhatsApp);
+                            requestContactMethodValidateCode(contactMethod, isWhatsApp);
                         }}
                         descriptionPrimary={translate('contacts.enterSecurityCode', formattedContactMethod)}
                         ref={validateCodeFormRef}
