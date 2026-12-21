@@ -1,5 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import useCreateEmptyReportConfirmation from '@hooks/useCreateEmptyReportConfirmation';
 import useCreateReport from '@hooks/useCreateReport';
 import useOnyx from '@hooks/useOnyx';
 
@@ -10,9 +11,9 @@ import type * as SubscriptionUtils from '@libs/SubscriptionUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {Policy} from '@src/types/onyx';
+import type {Policy, Rule} from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -251,7 +252,7 @@ describe('useCreateReport', () => {
             // Then an eligible preferred workspace wins without a selector, and anything else falls back to the normal rules
             const selectorRoute = DYNAMIC_ROUTES.NEW_REPORT_WORKSPACE_SELECTION.getRoute();
             if (expected === 'create') {
-                expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: 'preferred-1'}), false);
+                expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: 'preferred-1'}), expect.anything(), expect.anything(), false);
                 expect(Navigation.navigate).not.toHaveBeenCalled();
             } else if (expected === 'restricted') {
                 expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute('preferred-1'));
@@ -384,7 +385,7 @@ describe('useCreateReport', () => {
 
             // Then per spec the report goes straight to the default, with no selector
             expect(Navigation.navigate).not.toHaveBeenCalledWith(DYNAMIC_ROUTES.NEW_REPORT_WORKSPACE_SELECTION.getRoute());
-            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), false);
+            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), false);
         });
 
         it('does NOT show selector when default is a Submit workspace, even with 2+ Submit workspaces', async () => {
@@ -407,7 +408,7 @@ describe('useCreateReport', () => {
 
             // Then the report goes straight to the Submit default instead of opening the selector
             expect(Navigation.navigate).not.toHaveBeenCalledWith(DYNAMIC_ROUTES.NEW_REPORT_WORKSPACE_SELECTION.getRoute());
-            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), false);
+            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), false);
         });
 
         it('does NOT show selector when default is personal but only 1 non-personal workspace exists', async () => {
@@ -434,7 +435,7 @@ describe('useCreateReport', () => {
 
             // Then per spec the report goes to the only candidate, with nothing to choose between
             expect(Navigation.navigate).not.toHaveBeenCalledWith(DYNAMIC_ROUTES.NEW_REPORT_WORKSPACE_SELECTION.getRoute());
-            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), false);
+            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), false);
         });
     });
 
@@ -536,7 +537,7 @@ describe('useCreateReport', () => {
             });
 
             // Then the report is created right away without any navigation
-            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), false);
+            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), false);
             expect(Navigation.navigate).not.toHaveBeenCalled();
         });
 
@@ -578,7 +579,7 @@ describe('useCreateReport', () => {
 
             // Then the report is created without the empty-report confirmation
             expect(mockOpenCreateReportConfirmation).not.toHaveBeenCalled();
-            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), false);
+            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), false);
         });
 
         it('creates the report directly when the existing report has an expense that has not loaded yet', async () => {
@@ -596,7 +597,7 @@ describe('useCreateReport', () => {
 
             // Then its count shows the expense, so the new report is created without the empty report warning
             expect(mockOpenCreateReportConfirmation).not.toHaveBeenCalled();
-            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), false);
+            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), false);
         });
 
         it('opens empty report confirmation when both expenses of the report were deleted offline', async () => {
@@ -637,7 +638,7 @@ describe('useCreateReport', () => {
 
             // Then an expense that hasn't loaded may still be on the report, so no warning opens and the report is created
             expect(mockOpenCreateReportConfirmation).not.toHaveBeenCalled();
-            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), false);
+            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), false);
         });
     });
 
@@ -708,7 +709,7 @@ describe('useCreateReport', () => {
             });
 
             // Then the report is created directly and the upgrade flow is never opened
-            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), false);
+            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), false);
             const calls = jest.mocked(Navigation.navigate).mock.calls;
             const navigatedToUpgrade = calls.some((call) => {
                 const firstArg = call.at(0);
@@ -740,8 +741,61 @@ describe('useCreateReport', () => {
             });
 
             // Then the report is created without asking again
-            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), false);
+            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), false);
             expect(mockOpenCreateReportConfirmation).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('report creation data', () => {
+        const RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}rule-1` as const;
+        const storedRule = createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: 'p1'});
+        const storedRules: OnyxCollection<Rule> = {[RULE_KEY]: storedRule};
+
+        async function storeCreateReportData() {
+            await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL});
+            await Onyx.set(RULE_KEY, storedRule);
+        }
+
+        it('passes the stored onboarding choice and rules when it creates the report directly', async () => {
+            // Given a track-intent user with a rule stored, and a workspace without an empty report
+            await storeCreateReportData();
+            const onCreateReport = jest.fn();
+            setEligiblePolicies([makePaidPolicy()]);
+            const {result} = renderHook(() => useCreateReport({onCreateReport}));
+
+            // When they press "Create report"
+            await act(async () => {
+                await result.current();
+            });
+
+            // Then the hook reads both at the press and hands them to the caller, which no longer subscribes to them
+            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), true, storedRules, false);
+        });
+
+        it('passes the onboarding choice and rules stored at Confirm, not the ones stored at the first press', async () => {
+            // Given a manage-team user with no rules, whose workspace already has an empty report
+            await storeEmptyReport();
+            await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM});
+            const onCreateReport = jest.fn();
+            setEligiblePolicies([makePaidPolicy()]);
+            const {result} = renderHook(() => useCreateReport({onCreateReport}));
+
+            // When they press "Create report", so the empty report warning opens
+            await act(async () => {
+                await result.current();
+            });
+            expect(mockOpenCreateReportConfirmation).toHaveBeenCalledTimes(1);
+
+            // And the onboarding choice and rules change while the warning is open
+            await storeCreateReportData();
+
+            // And they tap Create report in the warning and ask not to see it again
+            await act(async () => {
+                await jest.mocked(useCreateEmptyReportConfirmation).mock.lastCall?.[0].onConfirm(true);
+            });
+
+            // Then the report is created with the values stored at Confirm, since Confirm can come long after the first press
+            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), true, storedRules, true);
         });
     });
 });

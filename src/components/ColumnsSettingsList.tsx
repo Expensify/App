@@ -14,8 +14,6 @@ import type {ComponentRef} from 'react';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
-import type {ListItem} from './SelectionList/types';
-
 import Button from './Button';
 import DraggableList from './DraggableList';
 import HeaderWithBackButton from './HeaderWithBackButton';
@@ -173,8 +171,8 @@ function ColumnsSettingsList<TColumnID extends string>({
     // Only the selected columns count, because the unselected ones are listed in alphabetical order whatever their position.
     const isDefaultState = arraysEqual(selectedColumnIds, defaultSelectedColumnIds);
 
-    const onSelectItem = (item: ListItem) => {
-        const updatedColumnId = item.keyForList as TColumnID;
+    const onSelectItem = (item: ColumnItem<TColumnID>) => {
+        const updatedColumnId = item.keyForList;
 
         if (requiredColumns.has(updatedColumnId)) {
             return;
@@ -247,7 +245,7 @@ function ColumnsSettingsList<TColumnID extends string>({
 
     const isResetColumnsVisible = shouldShowResetColumns ?? !isDefaultState;
 
-    const renderItem = ({item, isFocused}: {item: ListItem; isFocused?: boolean}) => {
+    const renderItem = ({item, isFocused}: {item: ColumnItem<TColumnID>; isFocused?: boolean}) => {
         return (
             <MultiSelectListItem
                 item={item}

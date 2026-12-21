@@ -110,6 +110,9 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     /** The order `initialSortColumn` is initially sorted in, used as the reset target for sort controls. */
     initialSortOrder: SortOrder;
 
+    /** Whether the current sort column or order is different from the initial sort. */
+    isSortingChanged: boolean;
+
     /** Called when the user presses Edit columns in the Display popup. The popup offers Edit columns only when this is set. */
     onEditColumns?: () => void;
 
@@ -168,6 +171,7 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
     },
     initialSortColumn: undefined,
     initialSortOrder: CONST.SEARCH.SORT_ORDER.ASC,
+    isSortingChanged: false,
     activeSearchString: '',
     tableMethods: {
         updateSorting: () => {},

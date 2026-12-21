@@ -268,6 +268,7 @@ export type {default as GraphiteParams} from './GraphiteParams';
 export type {default as SetContactMethodAsDefaultParams} from './SetContactMethodAsDefaultParams';
 export type {default as SetAlertContactMethodParams} from './SetAlertContactMethodParams';
 export type {default as SignInUserWithLinkParams} from './SignInUserWithLinkParams';
+export type {default as SignInWithSAMLCodeParams} from './SignInWithSAMLCodeParams';
 export type {default as SignInWithShortLivedAuthTokenParams} from './SignInWithShortLivedAuthTokenParams';
 export type {default as SignInWithSupportAuthTokenParams} from './SignInWithSupportAuthTokenParams';
 export type {default as GetSupportalReasonParams} from './GetSupportalReasonParams';
@@ -408,6 +409,7 @@ export type {default as UpdateWorkspaceDescriptionParams} from './UpdateWorkspac
 export type {default as UpdateWorkspaceClientIDParams} from './UpdateWorkspaceClientIDParams';
 export type {default as UpdateWorkspaceMembersRoleParams} from './UpdateWorkspaceMembersRoleParams';
 export type {default as SetWorkspaceCategoriesEnabledParams} from './SetWorkspaceCategoriesEnabledParams';
+export type {default as CreatePolicyVendorParams} from './CreatePolicyVendorParams';
 export type {default as SetPolicyVendorsEnabledParams} from './SetPolicyVendorsEnabledParams';
 export type {default as CreateWorkspaceCategoriesParams} from './CreateWorkspaceCategoriesParams';
 export type {default as RenameWorkspaceCategoriesParams} from './RenameWorkspaceCategoriesParams';
@@ -518,6 +520,7 @@ export type {default as GetTransactionsConvertedAmountParams} from './GetTransac
 export type {default as SendInvoiceParams} from './SendInvoiceParams';
 export type {default as PayInvoiceParams} from './PayInvoiceParams';
 export type {default as MarkAsCashParams} from './MarkAsCashParams';
+export type {default as CreateBillParams} from './CreateBillParams';
 export type {default as MergeDuplicatesParams} from './MergeDuplicatesParams';
 export type {default as MergeTransactionParams} from './MergeTransactionParams';
 export type {default as ResolveDuplicatesParams} from './ResolveDuplicatesParams';
@@ -604,6 +607,7 @@ export type {default as SetPolicyCategoryDescriptionRequiredParams} from './SetP
 export type {default as SetPolicyCategoryAttendeesRequiredParams} from './SetPolicyCategoryAttendeesRequiredParams';
 export type {default as SetPolicyCategoryApproverParams} from './SetPolicyCategoryApproverParams';
 export type {default as SetPolicyMemberCategoryVisibilityParams} from './SetPolicyMemberCategoryVisibilityParams';
+export type {default as SetPolicyMemberTagVisibilityParams} from './SetPolicyMemberTagVisibilityParams';
 export type {default as SetPolicyCategoryMemberVisibilityParams} from './SetPolicyCategoryMemberVisibilityParams';
 export type {default as SetWorkspaceCategoryDescriptionHintParams} from './SetWorkspaceCategoryDescriptionHintParams';
 export type {default as SetPolicyCategoryTaxParams} from './SetPolicyCategoryTaxParams';
@@ -791,6 +795,7 @@ export type {default as SetTechnicalContactEmailParams} from './SetTechnicalCont
 export type {default as ToggleConsolidatedDomainBillingParams} from './ToggleConsolidatedDomainBillingParams';
 export type {default as RemoveDomainAdminParams} from './RemoveDomainAdminParams';
 export type {default as DeclineDomainAdminshipRequestParams} from './DeclineDomainAdminshipRequestParams';
+export type {default as DenyDomainAccountMergeRequestParams} from './DenyDomainAccountMergeRequestParams';
 export type {default as DeleteDomainMemberParams} from './DeleteDomainMemberParams';
 export type {default as ChangeDomainSecurityGroupParams} from './ChangeDomainSecurityGroupParams';
 export type {default as DeleteDomainParams} from './DeleteDomainParams';

@@ -231,6 +231,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
 
     const {
         activeSorting,
+        isSortingChanged,
         methods: sortMethods,
         middleware: sortMiddleware,
     } = useSorting<DataType, ColumnKey>({
@@ -426,6 +427,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
         activeSorting,
         initialSortColumn,
         initialSortOrder: initialSortOrder ?? CONST.SEARCH.SORT_ORDER.ASC,
+        isSortingChanged,
         onEditColumns,
         activeSearchString,
         tableMethods,

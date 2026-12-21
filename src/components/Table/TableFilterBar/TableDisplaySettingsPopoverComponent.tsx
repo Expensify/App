@@ -1,3 +1,4 @@
+import Button from '@components/Button';
 import CompactMenuContext from '@components/CompactMenuContext';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -100,6 +101,7 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
         activeSorting,
         initialSortColumn,
         initialSortOrder,
+        isSortingChanged,
         onEditColumns,
         tableMethods: {updateSorting},
     } = useTableContext();
@@ -181,9 +183,10 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
                 closeOverlay={closeSettingsOverlay}
                 onChange={(item) => {
                     const order = item?.value ?? defaultSorting.order;
-                    setPendingSorting((previousSorting) => ({...previousSorting, order}));
-                    // Only commit the order — a column picked in the Sort by list but never applied must stay pending
-                    updateSorting({columnKey: activeSorting.columnKey ?? defaultSorting.columnKey, order});
+                    const newSorting = {...pendingSorting, order};
+                    setPendingSorting(newSorting);
+                    // Apply closes the whole overlay, so the pending column must be committed too.
+                    updateSorting(newSorting);
                 }}
                 applySentryLabel={CONST.SENTRY_LABEL.TABLE.DISPLAY_SETTINGS_POPUP_APPLY.SORT_ORDER}
                 resetSentryLabel={CONST.SENTRY_LABEL.TABLE.DISPLAY_SETTINGS_POPUP_RESET.SORT_ORDER}
@@ -219,6 +222,17 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
                         </MenuItem.Row>
                     </MenuItem.Root>
                 </CompactMenuContext.Provider>
+            )}
+            {isSortingChanged && (
+                <View style={[styles.ph5, styles.mt2]}>
+                    <Button
+                        size={CONST.BUTTON_SIZE.MEDIUM}
+                        onPress={() => resetSorting(closeOverlay)}
+                        sentryLabel={CONST.SENTRY_LABEL.TABLE.RESET_DISPLAY_BUTTON}
+                    >
+                        <Button.Text>{translate('common.reset')}</Button.Text>
+                    </Button>
+                </View>
             )}
         </ScrollView>
     );

@@ -1,4 +1,4 @@
-import type {KeyboardResizeInputProps} from '@components/ResizeHandle/useKeyboardResize';
+import type KeyboardResizeInputProps from '@components/ResizeHandle/types';
 import type {ColumnWidthTarget} from '@components/Table/columnResize/getResizableColumnLayout';
 
 import type {StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
