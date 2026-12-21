@@ -42,9 +42,11 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `hat diese Rechnung im Namen von ${sender} erstellt`,
         invoiceSubmitted: ({receiver}) => `hat diese Rechnung an ${receiver} gesendet`,
         paymentFailed: 'Diese Rechnung konnte nicht bezahlt werden. Bitte versuche es erneut.',
+        createBill: 'Eingangsrechnung erstellen',
+        vendorEmail: 'E-Mail des Lieferanten',
+        createFailed: 'Diese Rechnung konnte nicht erstellt werden. Bitte versuche es erneut.',
     },
     common: {
-        dateSegments: {year: 'Jahr', month: 'Monat', day: 'Tag'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 Tag`,
             other: `${count} Tage`,
@@ -614,7 +616,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Nächste Ausgabe',
         previousReport: 'Vorheriger Bericht',
         nextReport: 'Nächster Bericht',
-        showCalendar: (fieldName: string) => `Kalender für ${fieldName} anzeigen`,
     },
     socials: {
         podcast: 'Folgen Sie uns auf Podcast',
@@ -14150,6 +14151,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         domainMembers: 'Domänenmitglieder',
         members: {
             title: 'Mitglieder',
+            accountMergeRequestDenied: 'Kontenzusammenführung abgelehnt.',
             findMember: 'Mitglied finden',
             addMember: 'Mitglied hinzufügen',
             allMembers: 'Alle Mitglieder',

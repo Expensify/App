@@ -42,9 +42,11 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `代表 ${sender} 创建了此发票`,
         invoiceSubmitted: ({receiver}) => `将此发票发送给 ${receiver}`,
         paymentFailed: '无法支付此账单。请重试。',
+        createBill: '创建账单',
+        vendorEmail: '供应商邮箱',
+        createFailed: '无法创建此账单。请重试。',
     },
     common: {
-        dateSegments: {year: '年份', month: '月份', day: '天'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 天`,
             other: `${count} 天`,
@@ -607,7 +609,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: '下一笔报销',
         previousReport: '上一份报表',
         nextReport: '下一份报告',
-        showCalendar: (fieldName: string) => `显示${fieldName}的日历`,
     },
     socials: {
         podcast: '在播客上关注我们',
@@ -13515,6 +13516,7 @@ ${reportName}`,
         domainMembers: '域成员',
         members: {
             title: '成员',
+            accountMergeRequestDenied: '账户合并被拒绝。',
             findMember: '查找成员',
             addMember: '添加成员',
             allMembers: '所有成员',

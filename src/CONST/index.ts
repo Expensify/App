@@ -1938,11 +1938,6 @@ const CONST = {
             shortcutKey: 'Backspace',
             modifiers: [],
         },
-        DELETE: {
-            descriptionKey: null,
-            shortcutKey: 'Delete',
-            modifiers: [],
-        },
         SPACE: {
             descriptionKey: null,
             shortcutKey: 'Space',
@@ -3002,6 +2997,7 @@ const CONST = {
         EXPENSE: 'expense',
         TRACK_DISTANCE: 'track-distance',
         CREATE_REPORT: 'create-report',
+        CREATE_BILL: 'create-bill',
         NEW_CHAT: 'new-chat',
         INVOICE: 'invoice',
         TRAVEL: 'travel',

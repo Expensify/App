@@ -50,6 +50,9 @@ const translations = {
         invoiceCreated: ({sender}: {sender: string}) => `created this invoice on behalf of ${sender}`,
         invoiceSubmitted: ({receiver}: {receiver: string}) => `sent this invoice to ${receiver}`,
         paymentFailed: 'We couldn’t pay this bill. Please try again.',
+        createBill: 'Create bill',
+        vendorEmail: 'Vendor email',
+        createFailed: 'We couldn’t create this bill. Please try again.',
     },
     bulkActionBar: {
         label: 'Bulk actions',
@@ -477,8 +480,6 @@ const translations = {
         clear: 'Clear',
         // @context Screen reader label of the button that clears a text field. fieldName is the field's label, such as "Date" or "Merchant".
         clearField: (fieldName: string) => `Clear ${fieldName}`,
-        // @context Screen reader label of the button inside a date field that opens the calendar. fieldName is the field's label, such as "Date" or "Date of birth".
-        showCalendar: (fieldName: string) => `Show calendar for ${fieldName}`,
         type: 'Type',
         reportName: 'Report name',
         action: 'Action',
@@ -655,11 +656,6 @@ const translations = {
         reimbursableTotal: 'Reimbursable total',
         nonReimbursableTotal: 'Non-reimbursable total',
         opensInNewTab: 'Opens in a new tab',
-        dateSegments: {
-            year: 'Year',
-            month: 'Month',
-            day: 'Day',
-        },
         locked: 'Locked',
         month: 'Month',
         week: 'Week',
@@ -14722,6 +14718,7 @@ const translations = {
         domainMembers: 'Domain members',
         members: {
             title: 'Members',
+            accountMergeRequestDenied: 'Account merge denied.',
             findMember: 'Find member',
             addMember: 'Add member',
             emptyMembers: {
