@@ -1208,8 +1208,8 @@ const translations: TranslationDeepObject<typeof en> = {
         yourSpend: {
             awaitingApproval: 'Εκκρεμεί έγκριση',
             repaidLast30Days: 'Εξοφλήθηκε τις τελευταίες 30 ημέρες',
-            reimbursementsTitle: 'Επιστροφές χρημάτων',
-            companySpendTitle: 'Εταιρικές δαπάνες',
+            reimbursementsTitle: 'Επιστροφές εξόδων',
+            companySpendTitle: 'Κάρτες εταιρείας',
             expensifyCard: ({lastFour}: {lastFour: string}) => `Κάρτα Expensify • ${lastFour}`,
             card: ({lastFour}: {lastFour: string}) => `Κάρτα • ${lastFour}`,
             remainingLimit: ({amount}: {amount: string}) => `Υπόλοιπο ορίου: ${amount}`,

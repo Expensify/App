@@ -1296,7 +1296,7 @@ const translations: TranslationDeepObject<typeof en> = {
             awaitingApproval: 'Aguardando aprovação',
             repaidLast30Days: 'Reembolsado últimos 30 dias',
             reimbursementsTitle: 'Reembolsos',
-            companySpendTitle: 'Gastos da empresa',
+            companySpendTitle: 'Cartões corporativos',
             expensifyCard: ({lastFour}: {lastFour: string}) => `Cartão Expensify • ${lastFour}`,
             card: ({lastFour}: {lastFour: string}) => `Cartão • ${lastFour}`,
             remainingLimit: ({amount}: {amount: string}) => `Limite restante: ${amount}`,

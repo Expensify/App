@@ -1299,7 +1299,7 @@ const translations: TranslationDeepObject<typeof en> = {
             awaitingApproval: 'Ausstehende Genehmigung',
             repaidLast30Days: 'Letzte 30 Tage zurückgezahlt',
             reimbursementsTitle: 'Erstattungen',
-            companySpendTitle: 'Unternehmensausgaben',
+            companySpendTitle: 'Firmenkarten',
             expensifyCard: ({lastFour}: {lastFour: string}) => `Expensify Karte • ${lastFour}`,
             card: ({lastFour}: {lastFour: string}) => `Karte • ${lastFour}`,
             remainingLimit: ({amount}: {amount: string}) => `Verbleibendes Limit: ${amount}`,

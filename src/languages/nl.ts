@@ -1295,7 +1295,7 @@ const translations: TranslationDeepObject<typeof en> = {
             awaitingApproval: 'In afwachting van goedkeuring',
             repaidLast30Days: 'Terugbetaald afgelopen 30 dagen',
             reimbursementsTitle: 'Vergoedingen',
-            companySpendTitle: 'Uitgaven van het bedrijf',
+            companySpendTitle: 'Bedrijfskaarten',
             expensifyCard: ({lastFour}: {lastFour: string}) => `Expensify Kaart • ${lastFour}`,
             card: ({lastFour}: {lastFour: string}) => `Kaart • ${lastFour}`,
             remainingLimit: ({amount}: {amount: string}) => `Resterende limiet: ${amount}`,
