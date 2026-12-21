@@ -4,6 +4,7 @@ import polyfillDateTimeFormatRange from '@libs/IntlPolyfill/polyfillDateTimeForm
 import {DateTimeFormat as FormatjsDateTimeFormat} from '@formatjs/intl-datetimeformat';
 import {de} from 'date-fns/locale/de';
 import {enUS} from 'date-fns/locale/en-US';
+import {zhCN} from 'date-fns/locale/zh-CN';
 
 // cspell:ignore Juni juin
 const NATIVE_FORMAT_RANGE = Object.getOwnPropertyDescriptor(Intl.DateTimeFormat.prototype, 'formatRange');
@@ -40,8 +41,8 @@ describe('polyfillDateTimeFormatRange', () => {
     it('collapses a range the way formatRange does once the language data has loaded', async () => {
         // Given an engine without `formatRange`, with the English and German data loaded
         installPolyfillWithoutNativeFormatRange();
-        await import('@formatjs/intl-datetimeformat/locale-data/en');
-        await import('@formatjs/intl-datetimeformat/locale-data/de');
+        await import('@formatjs/intl-datetimeformat/locale-data/en.js');
+        await import('@formatjs/intl-datetimeformat/locale-data/de.js');
 
         // When a range within one month is formatted
         // Then the shared month and year are written once, as the engine's own `formatRange` does on web, with thin spaces
@@ -50,44 +51,48 @@ describe('polyfillDateTimeFormatRange', () => {
         expect(new Intl.DateTimeFormat('de', {...MONTH_DAY_IN_UTC, year: 'numeric'}).formatRange(JUNE_20, JUNE_27)).toBe('20.–27. Juni 2026');
     });
 
-    it('keeps the month in a Chinese range with a year', async () => {
-        // Given the formatjs version the polyfill is built on, with the Chinese data registered through the polyfill
+    it('formats a Chinese range numerically, as browsers with CLDR 48 do', async () => {
+        // Given the range a CLDR 48 engine shows on web, and the Chinese data registered through the polyfill
+        const options: Intl.DateTimeFormatOptions = {...MONTH_DAY_IN_UTC, year: 'numeric'};
+        const nativeRange = new Intl.DateTimeFormat('zh-CN', options).formatRange(JUNE_20, JUNE_27);
         installPolyfillWithoutNativeFormatRange();
-        await import('@formatjs/intl-datetimeformat/locale-data/zh');
+        await import('@formatjs/intl-datetimeformat/locale-data/zh.js');
 
-        // When a Chinese range with a year is formatted
-        const range = new FormatjsDateTimeFormat('zh-CN', {...MONTH_DAY_IN_UTC, year: 'numeric'}).formatRange(JUNE_20, JUNE_27);
+        // When formatjs formats the same range. It is called directly because Node resolves this Chinese month to a
+        // number, while Hermes keeps `short`.
+        const range = new FormatjsDateTimeFormat('zh-CN', options).formatRange(JUNE_20, JUNE_27);
 
-        // Then the month is kept. formatjs 8 drops it here and shows 2026年620日 – 27日, which is why 6.12.6 is pinned.
-        // The engine is skipped because Node formats this Chinese date numerically, unlike Hermes.
-        expect(range).toBe('2026年6月20日至27日');
+        // Then native apps show the same numeric range as web, with the month in both dates
+        expect(range).toBe('2026/6/20 – 2026/6/27');
+        expect(range).toBe(nativeRange);
     });
 
     it('formats compact Search ranges after switching languages without native formatRange', () => {
-        // Given Hermes-style range formatting, including a return to a previously cached language
-        installPolyfillWithoutNativeFormatRange();
+        // Given the compact ranges the engine shows on web, and Hermes-style range formatting, including a return to a
+        // previously cached language
         const options: Intl.DateTimeFormatOptions = {...MONTH_DAY_IN_UTC, year: '2-digit'};
+        const cases = [de, enUS, zhCN, de].map((locale) => ({locale, nativeRange: new Intl.DateTimeFormat(locale.code, options).formatRange(JUNE_20, JUNE_27)}));
+        installPolyfillWithoutNativeFormatRange();
 
-        for (const locale of [de, enUS, de]) {
+        for (const {locale, nativeRange} of cases) {
             // When Search requests a compact year, the polyfill loads the language on first use
             const label = DateUtils.getShortFormattedDateRangeForSearch('2026-06-20', '2026-06-27', locale);
 
-            // Then the label follows that language's formatjs interval rules with a two-digit year
-            const expected = new FormatjsDateTimeFormat(locale.code, options).formatRange(JUNE_20, JUNE_27);
-            expect(label).toBe(expected);
+            // Then the label matches web, including the two-digit year that formatjs 8 writes in full on its own
+            expect(label).toBe(nativeRange);
         }
     });
 
     it('keeps both compact years across New Year when native formatRange is missing', () => {
         // Given a cross-year range whose caller asks to omit the year
+        const nativeRange = new Intl.DateTimeFormat('en-US', {...MONTH_DAY_IN_UTC, year: '2-digit'}).formatRange(new Date('2025-12-29T00:00:00Z'), new Date('2026-01-04T00:00:00Z'));
         installPolyfillWithoutNativeFormatRange();
 
         // When the native fallback builds the Search label
         const label = DateUtils.getShortFormattedDateRangeForSearch('2025-12-29', '2026-01-04', enUS, false);
 
         // Then both years remain unambiguous even though other chart labels can omit them
-        const expected = new FormatjsDateTimeFormat('en-US', {...MONTH_DAY_IN_UTC, year: '2-digit'}).formatRange(new Date('2025-12-29T00:00:00Z'), new Date('2026-01-04T00:00:00Z'));
-        expect(label).toBe(expected);
+        expect(label).toBe(nativeRange);
     });
 
     it('loads the language data the first time a range is formatted', () => {
@@ -113,7 +118,7 @@ describe('polyfillDateTimeFormatRange', () => {
     it('joins the two dates in a time zone other than UTC', async () => {
         // Given an engine without `formatRange`, with English data loaded but no time zone data
         installPolyfillWithoutNativeFormatRange();
-        await import('@formatjs/intl-datetimeformat/locale-data/en');
+        await import('@formatjs/intl-datetimeformat/locale-data/en.js');
 
         // When a range starting at midnight UTC is formatted in Los Angeles, where it is still the previous day
         const formatter = new Intl.DateTimeFormat('en-US', {...MONTH_DAY_IN_UTC, timeZone: 'America/Los_Angeles'});
