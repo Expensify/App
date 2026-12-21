@@ -2602,6 +2602,7 @@ const ROUTES = {
     // This route renders the list of reports.
     INBOX: 'inbox',
     HOME: 'home',
+    CREATE_BILL: 'create-bill',
 
     WORKSPACES_LIST: {
         route: 'workspaces',
@@ -4112,6 +4113,15 @@ const ROUTES = {
                 Log.warn('Invalid policyID is used to build the WORKSPACE_VENDORS route');
             }
             return `workspaces/${policyID}/vendors` as const;
+        },
+    },
+    WORKSPACE_VENDOR_CREATE: {
+        route: 'workspaces/:policyID/vendors/new',
+        getRoute: (policyID: string | undefined) => {
+            if (!policyID) {
+                Log.warn('Invalid policyID is used to build the WORKSPACE_VENDOR_CREATE route');
+            }
+            return `workspaces/${policyID}/vendors/new` as const;
         },
     },
     WORKSPACE_VENDOR_DETAILS: {
