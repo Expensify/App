@@ -254,7 +254,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
 
         it('should the createdIOUReportActionID parameter not be undefined when rejecting an expense to an open report', async () => {
             // Mock API.write for this test
-
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- the spy only captures the reject write so the test can inspect its params, it never sends a request
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             const openingReport = {
