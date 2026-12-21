@@ -237,6 +237,9 @@ describe('actions/IOU/BulkEdit', () => {
                 policy,
                 undefined,
                 expect.anything(),
+                false,
+                undefined,
+                RORY_ACCOUNT_ID,
             );
 
             writeSpy.mockRestore();
@@ -459,6 +462,9 @@ describe('actions/IOU/BulkEdit', () => {
                 policy,
                 undefined,
                 expect.anything(),
+                false,
+                undefined,
+                RORY_ACCOUNT_ID,
             );
 
             writeSpy.mockRestore();
@@ -609,6 +615,9 @@ describe('actions/IOU/BulkEdit', () => {
                 policy,
                 undefined,
                 expect.anything(),
+                false,
+                undefined,
+                RORY_ACCOUNT_ID,
             );
 
             writeSpy.mockRestore();
@@ -2111,6 +2120,9 @@ describe('actions/IOU/BulkEdit', () => {
                 expect.objectContaining({id: transactionPolicy.id}),
                 undefined,
                 expect.anything(),
+                false,
+                undefined,
+                RORY_ACCOUNT_ID,
             );
 
             writeSpy.mockRestore();
