@@ -12,7 +12,7 @@ import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
-import type {EventMapCore, NavigationProp, NavigationState, ParamListBase} from '@react-navigation/native';
+import type {NavigationProp, ParamListBase} from '@react-navigation/native';
 
 import {useNavigation, useRoute} from '@react-navigation/native';
 import {createStackNavigator} from '@react-navigation/stack';
@@ -134,8 +134,7 @@ function DebugTabNavigator({id, routes}: DebugTabNavigatorProps) {
                 }}
                 screenListeners={{
                     state: (e) => {
-                        const event = e as unknown as EventMapCore<NavigationState>['state'];
-                        const state = event.data.state;
+                        const state = e.data.state;
                         const routeNames = state.routeNames;
                         const newSelectedTab = state.routes.at(state.routes.length - 1)?.name;
                         if (currentTab === newSelectedTab || (currentTab && !routeNames.includes(currentTab))) {

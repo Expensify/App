@@ -1,3 +1,5 @@
+import {addUpgradeFragment} from '@libs/ReceiptStorage/receiptUpgrades';
+
 import {generateThumbnail} from '@pages/iou/request/step/IOURequestStepScan/cropImageToAspectRatio';
 
 import {useEffect, useRef, useState, useTransition} from 'react';
@@ -50,7 +52,7 @@ function useLocalReceiptThumbnail(sourceUri: string | undefined, isLocalFile: bo
     const cachedUri = sourceUri ? thumbnailCache.get(sourceUri) : undefined;
     const resultForCurrentSource = asyncResult?.source === sourceUri ? asyncResult : undefined;
     const resolvedUri = cachedUri ?? resultForCurrentSource?.uri;
-    const thumbnailUri = resolvedUri && upgradeCount > 0 ? `${resolvedUri.split('#').at(0) ?? resolvedUri}#upgraded${upgradeCount}` : resolvedUri;
+    const thumbnailUri = resolvedUri ? addUpgradeFragment(resolvedUri, upgradeCount) : resolvedUri;
 
     const shouldGenerate = generateIfMissing && !!sourceUri && isLocalFile && !cachedUri;
     const isGenerating = shouldGenerate && !resultForCurrentSource?.done;

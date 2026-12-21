@@ -38,8 +38,9 @@ const cropOrRotateImage: CropOrRotateImage = (uri, actions, options) =>
                         resolve({
                             ...result,
                             size,
-                            type: options.type || 'image/jpeg',
-                            name: options.name || 'fileName.jpg',
+                            type: `image/${format}`,
+                            // GIF edits use PNG to preserve transparency, so the filename must match.
+                            name: options.name?.replace(/\.gif$/i, `.${format}`) || `fileName.${format}`,
                         });
                     })
                     .catch(reject);

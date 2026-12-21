@@ -8,9 +8,8 @@ import {
 } from '@components/ReportSubmitToPopoverAnchor';
 import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
-import type {TransactionListItemProps, TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
+import type {SearchListItem, TransactionListItemProps, TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import useLiveRowCapabilities from '@components/Search/SearchList/ListItem/useLiveRowCapabilities';
-import type {ListItem} from '@components/SelectionList/types';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useConfirmSubmitViolations from '@hooks/useConfirmSubmitViolations';
@@ -32,6 +31,7 @@ import {syncMissingAttendeesViolation} from '@libs/AttendeeUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getDistanceRateCustomUnitRate, isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
 import {isInvoiceReport, shouldShowMarkAsDone} from '@libs/ReportUtils';
+import {isTransactionListItemType} from '@libs/SearchUIUtils';
 import {
     getAttendees,
     isDeletedTransaction as isDeletedTransactionUtil,
@@ -40,8 +40,7 @@ import {
     mergeProhibitedViolations,
     shouldShowAttendees,
     shouldShowViolation,
-    showHeldExpensesBlockModal,
-    showPendingCardTransactionsBlockModal,
+    showSubmitBlockModal,
 } from '@libs/TransactionUtils';
 import {syncCustomUnitOutOfPolicyViolation} from '@libs/Violations/ViolationsUtils';
 
@@ -67,19 +66,25 @@ import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 import TransactionListItemNarrow from './TransactionListItemNarrow';
 import TransactionListItemWide from './TransactionListItemWide';
 
-function TransactionListItem<TItem extends ListItem>(props: TransactionListItemProps<TItem>) {
-    const reportID = 'reportID' in props.item && typeof props.item.reportID === 'string' ? props.item.reportID : undefined;
+function TransactionListItem({item, ...props}: TransactionListItemProps<SearchListItem>) {
+    // The expense list only renders expense rows here. Any other row has no expense to show.
+    if (!isTransactionListItemType(item)) {
+        return null;
+    }
     return (
         <ReportSubmitToPopoverAnchor
-            reportID={reportID}
+            reportID={item.reportID}
             anchorAlignment={SEARCH_REPORT_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT}
         >
-            <TransactionListItemInner {...props} />
+            <TransactionListItemInner
+                {...props}
+                item={item}
+            />
         </ReportSubmitToPopoverAnchor>
     );
 }
 
-function TransactionListItemInner<TItem extends ListItem>({
+function TransactionListItemInner({
     item,
     showTooltip,
     isDisabled,
@@ -99,9 +104,9 @@ function TransactionListItemInner<TItem extends ListItem>({
     userBillingGracePeriodEnds,
     ownerBillingGracePeriodEnd,
     onUndelete,
-}: TransactionListItemProps<TItem>) {
+}: Omit<TransactionListItemProps<SearchListItem>, 'item'> & {item: TransactionListItemType}) {
     const isFocused = useIsSearchRowFocused(item.keyForList);
-    const transactionItem = item as unknown as TransactionListItemType;
+    const transactionItem = item;
     const isDeletedTransaction = isDeletedTransactionUtil(transactionItem);
 
     const {isLargeScreenWidth} = useResponsiveLayout();
@@ -109,6 +114,9 @@ function TransactionListItemInner<TItem extends ListItem>({
     const {currentSearchHash, currentSearchKey} = useSearchQueryContext();
     const {currentSearchResults} = useSearchResultsContext();
     const snapshotData = currentSearchResults?.data;
+    // The expense's report may not be in the snapshot yet (e.g. created offline), so this falls back to {}, which is not a full Report.
+    // handleActionButtonPressUtil and its submit and pay helpers take a full Report, so the honest type needs those helpers retyped first.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const snapshotReport = (currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${transactionItem.reportID}`] ?? {}) as Report;
 
     const [isActionLoading] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${transactionItem.reportID}`, {selector: isActionLoadingSelector});
@@ -127,6 +135,8 @@ function TransactionListItemInner<TItem extends ListItem>({
         policyID = policyForMovingExpensesID;
     }
     const [parentPolicy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(policyID)}`);
+    // Like snapshotReport: a policy not in the snapshot is {}, but handleActionButtonPressUtil takes snapshotPolicy as a full Policy.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const snapshotPolicy = (currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.POLICY}${explicitPolicyID}`] ?? {}) as Policy;
 
     const actionsData = currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionItem.reportID}`];
@@ -154,10 +164,9 @@ function TransactionListItemInner<TItem extends ListItem>({
     const snapshotChatReport = chatReportID ? snapshotData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] : undefined;
     const chatReport = parentChatReport ?? snapshotChatReport;
     const [chatReportActions] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(chatReport?.reportID ?? chatReportID)}`);
-    const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateEmail, delegateAccountID} =
-        useReportPaymentContext({
-            chatReportPolicyID: chatReport?.policyID,
-        });
+    const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateAccountID} = useReportPaymentContext({
+        chatReportPolicyID: chatReport?.policyID,
+    });
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
@@ -261,8 +270,7 @@ function TransactionListItemInner<TItem extends ListItem>({
             ownerBillingGracePeriodEnd,
             onUndelete: () => onUndelete?.(transactionItem),
             openReportSubmitToPopover,
-            onPendingCardTransactionsBlock: () => showPendingCardTransactionsBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy),
-            onAllHeldExpensesBlock: () => showHeldExpensesBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
             confirmSubmitReportViolations,
             // Transaction rows cannot approve reports; do not initialize a report approval hook for each row.
             confirmApproveReportViolations: () => undefined,
@@ -273,7 +281,6 @@ function TransactionListItemInner<TItem extends ListItem>({
             chatReportPolicy,
             searchData: currentSearchResults?.data,
             chatReportActions,
-            delegateEmail,
             delegateAccountID,
             isTrackIntentUser,
             allViolations,
@@ -284,7 +291,7 @@ function TransactionListItemInner<TItem extends ListItem>({
     };
 
     const sharedProps = {
-        item: liveTransactionItem as unknown as TItem,
+        item: liveTransactionItem,
         isDeletedTransaction,
         isFocused,
         showTooltip,

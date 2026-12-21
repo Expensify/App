@@ -211,6 +211,38 @@ describe('ReportNameUtils', () => {
             );
             expect(name).toBe('Ragnar, floki@vikings.net, Lagertha, (833) 240-3627');
         });
+
+        test('should name an unnamed group chat from the personal details it is given', () => {
+            // Given an unnamed group chat whose members are only in the passed personal details, like on a cold start
+            // where the report attributes compute runs before the module-level personal details have loaded
+            const erikAccountID = 101;
+            const olafAccountID = 102;
+            const snapshotOnlyPersonalDetails: PersonalDetailsList = {
+                [currentUserAccountID]: participantsPersonalDetails[currentUserAccountID],
+                [erikAccountID]: {accountID: erikAccountID, displayName: 'Erik Larsen', firstName: 'Erik', login: 'erik@vikings.net'},
+                [olafAccountID]: {accountID: olafAccountID, displayName: 'Olaf Hansen', firstName: 'Olaf', login: 'olaf@vikings.net'},
+            };
+            const report: Report = {
+                ...createRegularChat(110323, [currentUserAccountID, erikAccountID, olafAccountID]),
+                chatType: CONST.REPORT.CHAT_TYPE.GROUP,
+                reportName: undefined,
+            };
+
+            // When the name is computed with those personal details
+            const name = computeReportName(
+                report,
+                emptyCollections.reports,
+                emptyCollections.policies,
+                undefined,
+                undefined,
+                snapshotOnlyPersonalDetails,
+                emptyCollections.reportActions,
+                currentUserAccountID,
+            );
+
+            // Then the members' names come from them, so the group isn't cached as Hidden
+            expect(name).toBe('Erik, Lagertha, Olaf');
+        });
     });
 
     describe('computeReportName - support tickets', () => {
@@ -745,6 +777,47 @@ describe('ReportNameUtils', () => {
             );
 
             expect(name).toBe(translate(CONST.LOCALES.EN, 'agentPromptUpdated', originalMessage));
+        });
+
+        test('Merged reports parent action with an empty message', () => {
+            // Given a thread on a merged reports action as OpenReport returns it, with an empty message and the merged report names only in originalMessage
+            const thread: Report = createWorkspaceThread(172);
+            const parentAction = createMock<ReportAction>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+                reportActionID: String(thread.parentReportActionID),
+                message: [],
+                created: '',
+                lastModified: '',
+                actorAccountID: 1,
+                person: [],
+                originalMessage: {
+                    sourceReports: [
+                        {reportID: '1', reportName: 'Hotel stay'},
+                        {reportID: '2', reportName: 'Lunch with client'},
+                    ],
+                    movedTransactionCount: 2,
+                },
+            });
+            const reportActionsCollection: Record<string, ReportActions> = {
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${thread.parentReportID}`]: {
+                    [String(thread.parentReportActionID)]: parentAction,
+                },
+            };
+
+            // When the thread name is computed
+            const name = computeReportName(
+                thread,
+                emptyCollections.reports,
+                emptyCollections.policies,
+                undefined,
+                undefined,
+                participantsPersonalDetails,
+                reportActionsCollection,
+                currentUserAccountID,
+            );
+
+            // Then the name is the merge message built from originalMessage, so the thread is not named after the empty message
+            expect(name).toBe('merged 2 reports into this report: Hotel stay, Lunch with client');
         });
 
         test('VBBA pay parent action uses action accountNumber before current policy account', () => {
@@ -1446,16 +1519,20 @@ describe('ReportNameUtils', () => {
                 'changed the "Advertising" category attendees to required (previously not required)',
             ],
             [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME, {oldName: 'Advertising', newName: 'Marketing'}, 'renamed the category "Advertising" to "Marketing"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME, {oldName: 6000, newName: 0}, 'renamed the category "6000" to "0"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME, {oldName: {}, newName: 'Marketing'}, 'Existing category rename message'],
         ])('%s parent action renders the same message as the system message in the chat', (actionName, originalMessage, expected) => {
+            // Given a thread whose parent is a category audit action, including historical malformed names
             const thread: Report = createWorkspaceThread(161);
             const parentAction = createMock<ReportAction>({
                 actionName,
                 reportActionID: String(thread.parentReportActionID),
-                message: [],
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category rename message'}],
                 created: '',
                 lastModified: '',
                 actorAccountID: 1,
                 person: [],
+                // @ts-expect-error - Historical category names can violate the declared string type.
                 originalMessage,
             });
 
@@ -1465,6 +1542,7 @@ describe('ReportNameUtils', () => {
                 },
             };
 
+            // When computing the thread title from its parent action
             const name = computeReportName(
                 thread,
                 emptyCollections.reports,
@@ -1475,6 +1553,7 @@ describe('ReportNameUtils', () => {
                 reportActionsCollection,
                 currentUserAccountID,
             );
+            // Then the title uses the same normalization or fallback as the audit message
             expect(name).toBe(expected);
         });
 
