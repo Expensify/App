@@ -209,4 +209,21 @@ describe('WorkspaceWorkflowsPageRevamp - DEW "Hide People Table Columns"', () =>
         expect(mockChatWithAgent).toHaveBeenCalledTimes(1);
         expect(mockChatWithAgent).toHaveBeenCalledWith(WORKSPACE_ACCOUNT_MANAGER_ACCOUNT_ID);
     });
+
+    it("only offers Concierge in the custom approval workflow notice when the workspace owner's company has no account manager", async () => {
+        // Given a DEW workspace whose owner's company has no account manager, while the viewer's own company has one
+        await setupPolicy({approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL});
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {accountManagerAccountID: VIEWER_ACCOUNT_MANAGER_ACCOUNT_ID});
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the viewer presses the notice
+        fireEvent.press(screen.getByTestId('DEWInfoBanner'));
+
+        // Then the notice only points to Concierge, and the viewer's own account manager isn't offered for this workspace
+        expect(screen.getByText(TestHelper.translateLocal('workflowsPage.customApprovalWorkflowEnabledConciergeOnly'))).toBeOnTheScreen();
+        expect(mockChatWithAgent).not.toHaveBeenCalled();
+    });
 });
