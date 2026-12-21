@@ -10,6 +10,7 @@ import useSelectionListScroll from '@components/SelectionList/hooks/useSelection
 import useSelectionListShortcuts from '@components/SelectionList/hooks/useSelectionListShortcuts';
 import useSelectionListTextInput from '@components/SelectionList/hooks/useSelectionListTextInput';
 import ListItemRenderer from '@components/SelectionList/ListItem/ListItemRenderer';
+import focusTextInputRef from '@components/SelectionList/utils/focusTextInputRef';
 import {getListboxRole} from '@components/SelectionList/utils/getListboxRole';
 import Text from '@components/Text';
 
@@ -179,10 +180,7 @@ function BaseSelectionListWithSectionsImpl({
 
     function focusTextInput() {
         if (interactionRefs) {
-            const input = interactionRefs.inputRef.current;
-            if (input && 'focus' in input && typeof input.focus === 'function') {
-                input.focus();
-            }
+            focusTextInputRef(interactionRefs.inputRef.current);
             return;
         }
         focusLegacyInput();

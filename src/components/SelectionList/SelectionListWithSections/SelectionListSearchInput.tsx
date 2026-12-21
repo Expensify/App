@@ -1,5 +1,6 @@
 /** Sends submit and keypress events to the viewport that has actually committed. */
 import SelectionListTextField from '@components/SelectionList/components/SelectionListTextField';
+import focusTextInputRef from '@components/SelectionList/utils/focusTextInputRef';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import type {Ref} from 'react';
@@ -25,12 +26,7 @@ function SelectionListSearchInput({label, value, onChangeText, shouldAutoFocus =
         inputQueryRef.current = value;
     }, [inputQueryRef, value]);
 
-    const focusInput = () => {
-        const input = inputRef.current;
-        if (input && 'focus' in input && typeof input.focus === 'function') {
-            input.focus();
-        }
-    };
+    const focusInput = () => focusTextInputRef(inputRef.current);
     const handleKeyPress = (event: TextInputKeyPressEvent) => viewportRef.current?.handleSearchKeyPress(event);
     const updateInputFocus = (isFocused: boolean) => {
         isTextInputFocusedRef.current = isFocused;
