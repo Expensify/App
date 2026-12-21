@@ -38,7 +38,7 @@ type ConnectedVerifiedBankAccountProps = {
     reimbursementAccount: OnyxEntry<ReimbursementAccount>;
 
     /** Method to trigger when pressing back button of the header */
-    onBackButtonPress: () => void;
+    onBackButtonPress: () => void | Promise<void>;
 
     /** Method to set the state of shouldShowConnectedVerifiedBankAccount */
     setShouldShowConnectedVerifiedBankAccount?: (shouldShowConnectedVerifiedBankAccount: boolean) => void;

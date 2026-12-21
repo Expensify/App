@@ -95,6 +95,7 @@ describe('VerticalBarActionItems', () => {
             <VerticalBarActionItems
                 createButtonRef={createButtonRef}
                 onCreateButtonPress={() => {}}
+                isOnTopAndSettled
             />,
         );
         const buttons = getBarItemButtons();
@@ -118,6 +119,7 @@ describe('VerticalBarActionItems', () => {
             <VerticalBarActionItems
                 createButtonRef={createButtonRef}
                 onCreateButtonPress={() => {}}
+                isOnTopAndSettled
             />,
         );
 
@@ -131,6 +133,7 @@ describe('VerticalBarActionItems', () => {
             <VerticalBarActionItems
                 createButtonRef={createButtonRef}
                 onCreateButtonPress={() => {}}
+                isOnTopAndSettled
             />,
         );
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The bar is only given options here.
@@ -157,6 +160,7 @@ describe('VerticalBarActionItems', () => {
             <VerticalBarActionItems
                 createButtonRef={createButtonRef}
                 onCreateButtonPress={() => {}}
+                isOnTopAndSettled
             />,
         );
 
@@ -166,6 +170,7 @@ describe('VerticalBarActionItems', () => {
             <VerticalBarActionItems
                 createButtonRef={createButtonRef}
                 onCreateButtonPress={() => {}}
+                isOnTopAndSettled
             />,
         );
         const buttonsWithKeyboard = getBarItemButtons();
@@ -174,6 +179,7 @@ describe('VerticalBarActionItems', () => {
             <VerticalBarActionItems
                 createButtonRef={createButtonRef}
                 onCreateButtonPress={() => {}}
+                isOnTopAndSettled
             />,
         );
 
@@ -193,11 +199,33 @@ describe('VerticalBarActionItems', () => {
             <VerticalBarActionItems
                 createButtonRef={createButtonRef}
                 onCreateButtonPress={() => {}}
+                isOnTopAndSettled
             />,
         );
 
         // Then both buttons stay, because UIKit never folds them there
         expect(getBarItemButtons()).toEqual([mockScanButtonTestID, mockCreateButtonTestID]);
+    });
+
+    it.each([
+        ['hides the glass UIKit draws behind the create button while the tabs are settled on top', true],
+        ['lets UIKit draw its glass behind the create button while the tabs are covered or moving', false],
+    ])('%s', (_, isOnTopAndSettled) => {
+        // Given whether the screen with the tabs is on top and settled, which the tab bar's buttons keep track of
+
+        // When the items are set
+        render(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={() => {}}
+                isOnTopAndSettled={isOnTopAndSettled}
+            />,
+        );
+
+        // Then only the create button follows it. UIKit's glass makes the items morph when a screen over the tabs opens
+        // or closes, and at rest it would react to a press. The scan button, stacked over it, never has that glass.
+        const items = getOptions().unstable_headerRightItems?.({canGoBack: false}) ?? [];
+        expect(items.map((item) => item.type === 'custom' && item.hidesSharedBackground)).toEqual([true, isOnTopAndSettled]);
     });
 
     it('runs the latest press handler from the create button without setting the items again', () => {
@@ -208,6 +236,7 @@ describe('VerticalBarActionItems', () => {
             <VerticalBarActionItems
                 createButtonRef={createButtonRef}
                 onCreateButtonPress={firstHandler}
+                isOnTopAndSettled
             />,
         );
         const optionsUpdates = mockSetOptions.mock.calls.length;
@@ -217,6 +246,7 @@ describe('VerticalBarActionItems', () => {
             <VerticalBarActionItems
                 createButtonRef={createButtonRef}
                 onCreateButtonPress={latestHandler}
+                isOnTopAndSettled
             />,
         );
         fireEvent.press(renderCreateButton());

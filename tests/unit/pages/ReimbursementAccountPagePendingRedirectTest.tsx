@@ -1,4 +1,4 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
@@ -151,6 +151,45 @@ const pressLoaderBackButton = () => {
     mockLoaderBackPress?.();
 };
 
+// An account on the requestor step whose bank details were already confirmed, so the page resumes from achData.currentStep.
+const REQUESTOR_ACCOUNT: ReimbursementAccount = {
+    ...PENDING_ACCOUNT,
+    achData: buildAchData({
+        state: CONST.BANK_ACCOUNT.STATE.SETUP,
+        currentStep: CONST.BANK_ACCOUNT.STEP.REQUESTOR,
+        accountNumber: '123456789',
+        isOnfidoSetupComplete: false,
+    }),
+};
+
+const REQUESTOR_ONFIDO_COMPLETE_ACCOUNT: ReimbursementAccount = {
+    ...REQUESTOR_ACCOUNT,
+    achData: buildAchData({
+        state: CONST.BANK_ACCOUNT.STATE.SETUP,
+        currentStep: CONST.BANK_ACCOUNT.STEP.REQUESTOR,
+        accountNumber: '123456789',
+        isOnfidoSetupComplete: true,
+    }),
+};
+
+// The app is still loading, so the loader, whose back button runs the page's step-by-step goBack, is what the user sees.
+const seedRequestorStepWhileAppLoads = async (onfidoToken?: string, account: ReimbursementAccount = REQUESTOR_ACCOUNT) => {
+    await seedOnyx(account);
+    await act(async () => {
+        await Onyx.set(ONYXKEYS.IS_LOADING_APP, true);
+        if (onfidoToken) {
+            await Onyx.set(ONYXKEYS.ONFIDO_TOKEN, onfidoToken);
+        }
+        await waitForBatchedUpdatesWithAct();
+    });
+};
+
+const openPageAndPressLoaderBack = async () => {
+    await renderPage();
+    pressLoaderBackButton();
+    await waitForBatchedUpdatesWithAct();
+};
+
 const getReimbursementAccount = () => getOnyxValue(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
 const getReimbursementAccountDraft = () => getOnyxValue(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT);
 
@@ -297,6 +336,44 @@ describe('ReimbursementAccountPage pending USD redirect', () => {
             expect(Navigation.dismissModal).toHaveBeenCalled();
             expect(Navigation.goBack).not.toHaveBeenCalled();
             expect(Navigation.closeRHPFlow).not.toHaveBeenCalled();
+        });
+
+        it('closes an open Onfido session instead of leaving the step', async () => {
+            // Given a requestor who started Onfido but has not finished it, so a token is still stored
+            await seedRequestorStepWhileAppLoads('onfido-sdk-token');
+
+            // When the user presses back on the loader
+            await openPageAndPressLoaderBack();
+
+            // Then the token is cleared, because back first closes the identity check and returns the user to the requestor form
+            await waitFor(async () => expect(await getOnyxValue(ONYXKEYS.ONFIDO_TOKEN)).toBe(''));
+
+            // And the step does not move, so the user lands back on the requestor form rather than the bank account step
+            expect((await getReimbursementAccount())?.achData?.currentStep).toBe(CONST.BANK_ACCOUNT.STEP.REQUESTOR);
+        });
+
+        it('steps back to the bank account step when Onfido is already complete, even with a token stored', async () => {
+            // Given a requestor who finished Onfido, with a token still stored from that session
+            await seedRequestorStepWhileAppLoads('onfido-sdk-token', REQUESTOR_ONFIDO_COMPLETE_ACCOUNT);
+
+            // When the user presses back on the loader
+            await openPageAndPressLoaderBack();
+
+            // Then the flow steps back to the bank account step, because there is no identity check left to close
+            await waitFor(async () => expect((await getReimbursementAccount())?.achData?.currentStep).toBe(CONST.BANK_ACCOUNT.STEP.BANK_ACCOUNT));
+            // And the stored token is left alone
+            expect(await getOnyxValue(ONYXKEYS.ONFIDO_TOKEN)).toBe('onfido-sdk-token');
+        });
+
+        it('steps back to the bank account step when no Onfido session is open', async () => {
+            // Given a requestor with no Onfido token stored, so there is no identity check to close
+            await seedRequestorStepWhileAppLoads();
+
+            // When the user presses back on the loader
+            await openPageAndPressLoaderBack();
+
+            // Then the flow steps back to the bank account step, the one before the requestor step
+            await waitFor(async () => expect((await getReimbursementAccount())?.achData?.currentStep).toBe(CONST.BANK_ACCOUNT.STEP.BANK_ACCOUNT));
         });
     });
 

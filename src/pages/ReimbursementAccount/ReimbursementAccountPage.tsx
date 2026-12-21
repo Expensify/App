@@ -70,6 +70,7 @@ import {deepEqual} from 'fast-equals';
 import lodashPick from 'lodash/pick';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import ConnectedVerifiedBankAccount from './ConnectedVerifiedBankAccount';
 import getStartPageForContinueSetup from './NonUSD/utils/getStartPageForContinueSetup';
@@ -95,7 +96,6 @@ function ReimbursementAccountPage({route, policy, isLoadingPolicy}: Reimbursemen
     const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
     const [reimbursementAccountDraft] = useOnyx(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT);
     const [plaidCurrentEvent = ''] = useOnyx(ONYXKEYS.PLAID_CURRENT_EVENT);
-    const [onfidoToken = ''] = useOnyx(ONYXKEYS.ONFIDO_TOKEN);
     const [isLoadingApp = false] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const topmostFullScreenRoute = useRootNavigationState((state) => state?.routes.findLast((lastRoute) => isFullScreenName(lastRoute.name)));
     const [isChangingToNewBankAccount] = useOnyx(ONYXKEYS.IS_CHANGING_TO_NEW_BANK_ACCOUNT);
@@ -552,9 +552,7 @@ function ReimbursementAccountPage({route, policy, isLoadingPolicy}: Reimbursemen
         Navigation.navigate(ROUTES.BANK_ACCOUNT_NON_USD_SETUP.getRoute({policyID: policyIDParam ?? '', page: startPage, subPage: startSubPage, backTo}));
     };
 
-    const goBack = () => {
-        const shouldShowOnfido = onfidoToken && !achData?.isOnfidoSetupComplete;
-
+    const goBack = async () => {
         switch (currentStep) {
             case CONST.BANK_ACCOUNT.STEP.COUNTRY:
                 if (hasInProgressUSDVBBA(achData)) {
@@ -571,13 +569,16 @@ function ReimbursementAccountPage({route, policy, isLoadingPolicy}: Reimbursemen
                 goToWithdrawalAccountSetupStep(CONST.BANK_ACCOUNT.STEP.REQUESTOR);
                 break;
 
-            case CONST.BANK_ACCOUNT.STEP.REQUESTOR:
+            case CONST.BANK_ACCOUNT.STEP.REQUESTOR: {
+                const onfidoToken = await Onyx.get(ONYXKEYS.ONFIDO_TOKEN);
+                const shouldShowOnfido = onfidoToken && !achData?.isOnfidoSetupComplete;
                 if (shouldShowOnfido) {
                     clearOnfidoToken();
                 } else {
                     goToWithdrawalAccountSetupStep(CONST.BANK_ACCOUNT.STEP.BANK_ACCOUNT);
                 }
                 break;
+            }
 
             case CONST.BANK_ACCOUNT.STEP.BENEFICIAL_OWNERS:
                 goToWithdrawalAccountSetupStep(CONST.BANK_ACCOUNT.STEP.COMPANY);
