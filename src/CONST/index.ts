@@ -871,6 +871,7 @@ const CONST = {
         // and the translated AM/PM marker only made a wrong convention read as deliberate. Greek keeps its
         // 12-hour clock and its own `μ.μ.` marker. `p` is a date-fns extension, and still needs `{locale}`.
         LOCAL_TIME_FORMAT: 'p',
+        LOCAL_DATE_TIME_FORMAT: 'PPp',
         YEAR_MONTH_FORMAT: 'yyyyMM',
         // `LLLL` is the standalone month, not `MMMM`. Greek and Polish inflect the month name when it accompanies
         // a day, so `stycznia` means "of January". A month shown on its own, like a picker list or a statement

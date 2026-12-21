@@ -109,6 +109,8 @@ const translations = {
         webAssemblyNotSupported: 'WebAssembly is unavailable in your browser. Try another browser to view charts.',
         // @context Shown below "Unable to display chart" when the chart renderer failed to load, e.g. after an app update while the page stayed open.
         chartFailedToLoad: 'The chart could not be loaded. Please refresh the page and try again.',
+        // @context Labels the date and time through which a chart's data is current. dateTime is already localized.
+        chartAsOf: ({dateTime}: {dateTime: string}) => `As of: ${dateTime}`,
         // @context Refers to closing or hiding a notification or message, not rejecting or ignoring something.
         dismiss: 'Dismiss',
         // @context Accessible name of the draggable edge between two table columns. "columnName" is the heading of the column to the left of the edge.
