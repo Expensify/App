@@ -6,6 +6,7 @@ import getDevelopmentConfig from './developmentConfig';
 import fetchDevelopmentResponse from './fetchDevelopmentResponse';
 import getCacheControl, {isBuildOnlyPath, isErrorStatus} from './getCacheControl';
 import getLoggedPath from './getLoggedPath';
+import isHTMLResponse from './isHTMLResponse';
 import handleSharedHostRequest, {isSharedHost} from './sharedHost';
 
 /** Paths that can only be files. A miss on one of these is a 404 rather than the SPA shell. */
@@ -32,10 +33,6 @@ function generateNonce(): string {
     const bytes = new Uint8Array(16);
     crypto.getRandomValues(bytes);
     return btoa(String.fromCharCode(...bytes));
-}
-
-function isHTMLResponse(response: Response): boolean {
-    return response.headers.get('Content-Type')?.startsWith('text/html') ?? false;
 }
 
 function getOpaqueTag(etag: string): string {
@@ -178,13 +175,13 @@ async function getPreviousBuildFile(env: Env, url: URL, method: string, mayHaveT
         return {response: new Response('body' in object ? object.body : null, {headers}), isBrotli: false};
     } catch (error) {
         // A 404 lets the tab recover with a reload, as it does for a file no build has.
-        // On a shared host the key can name a Classic receipt or attachment, so only its first segment is logged.
+        // The key is a decoded path, which can hold more than a file's name, so only its first segment is logged.
         console.error(`Failed to read ${getLoggedPath(`/${key}`)} from the previous builds bucket`, error);
         return null;
     }
 }
 
-async function serveApp(request: Request, env: Env | DevelopmentEnv, currentBuildOnly = false): Promise<Response> {
+async function serveApp(request: Request, env: Env | DevelopmentEnv, isCurrentBuildOnly = false): Promise<Response> {
     const url = new URL(request.url);
     const isDevelopment = env.ENVIRONMENT === 'development';
     const nonce = generateNonce();
@@ -226,9 +223,9 @@ async function serveApp(request: Request, env: Env | DevelopmentEnv, currentBuil
     // On a shared host, a file with a content hash or a version must also reach the previous build lookup when opened directly.
     // Any other missing file there is Classic's, so it skips the lookup and goes to Classic without delay.
     const isSharedBuildFile = isSharedHost(env) && isBuildOnlyPath(url.pathname);
-    const skipsPreviousBuilds = isAASAPath || isDevelopment || currentBuildOnly || (isSharedHost(env) && !isSharedBuildFile);
+    const shouldSkipPreviousBuilds = isAASAPath || isDevelopment || isCurrentBuildOnly || (isSharedHost(env) && !isSharedBuildFile);
     if (isHTMLResponse(served.response) && (isAASAPath || isSharedBuildFile || (!isNavigation && STATIC_FILE_PATH.test(url.pathname)))) {
-        const previousBuildFile = skipsPreviousBuilds ? null : await getPreviousBuildFile(env, url, request.method, isPrecompressed);
+        const previousBuildFile = shouldSkipPreviousBuilds ? null : await getPreviousBuildFile(env, url, request.method, isPrecompressed);
         if (!previousBuildFile) {
             await served.response.body?.cancel();
             return createNotFoundResponse(env.ENVIRONMENT, nonce, developmentOrigins);
@@ -287,6 +284,7 @@ async function serveApp(request: Request, env: Env | DevelopmentEnv, currentBuil
 
 export default {
     async fetch(request, env, ctx): Promise<Response> {
+        // The hot reload socket is not a page, so the shared host router would send it to the server behind the host
         const isHotReload = env.ENVIRONMENT === 'development' && new URL(request.url).pathname === HMR_PATH && request.headers.get('Upgrade') === 'websocket';
         if (isSharedHost(env) && !isHotReload) {
             // Route lists must belong to this build and be read without browser headers.

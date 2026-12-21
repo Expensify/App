@@ -2,12 +2,14 @@
  * Routes requests on the host that New Expensify shares with Expensify Classic. Only a Worker whose SHARED_HOST_ROLE is `shared` runs it.
  *
  * With SHARED_HOST_ROUTING `enabled`, the path and the experience cookie pick the product. Any other value, or an exception while routing,
- * switches to emergency mode, which treats every browser as one outside the beta. If that fails too, the request goes to the server
+ * switches to emergency mode, which treats every browser as one without the cookie. If that fails too, the request goes to the server
  * behind this host, as if the Worker were not there. An exception while routing never removes the installed service worker.
  */
+import EXPERIENCE_COOKIE from '../../../src/libs/ExperienceCookie/EXPERIENCE_COOKIE';
 import {createAppOnlyNavigationPaths, ROUTE_FIRST_SEGMENTS_FILE, SHARED_NAVIGATION_PATHS} from '../../../src/libs/NavigationPaths';
 import {isBuildOnlyPath} from './getCacheControl';
 import getLoggedPath from './getLoggedPath';
+import isHTMLResponse from './isHTMLResponse';
 import buildServiceWorkerKillScript from './serviceWorkerKill';
 import SERVICE_WORKER_REMOVAL_SCRIPT from './serviceWorkerRemoval';
 
@@ -16,7 +18,21 @@ type ServeApp = (path?: string) => Promise<Response>;
 
 type Routed = {rule: string; response: Response};
 
-type WorkerEnv = Env | DevelopmentEnv;
+/**
+ * The shared host variables that the types Wrangler generates leave out.
+ * SHARED_HOST_ROUTING is set in the Cloudflare dashboard, and a local Worker has the three only when a developer sets them.
+ */
+type SharedHostVariables = {
+    SHARED_HOST_ROLE?: string;
+    SHARED_HOST_ROUTING?: string;
+    LEGACY_NEW_ORIGIN?: string;
+};
+
+type WorkerEnv = (Env | DevelopmentEnv) & SharedHostVariables;
+
+type Experience = (typeof EXPERIENCE_COOKIE.VALUES)[keyof typeof EXPERIENCE_COOKIE.VALUES];
+
+const EXPERIENCE_COOKIE_PATTERN = new RegExp(String.raw`(?:^|;)\s*${EXPERIENCE_COOKIE.NAME}=([^;]*)`);
 
 const SERVICE_WORKER_PATH = '/service-worker.js';
 
@@ -45,7 +61,7 @@ function isSharedHost(env: WorkerEnv): boolean {
     return env.SHARED_HOST_ROLE === 'shared';
 }
 
-// Static Assets decodes file names, so an encoded spelling of a name must keep the same owner.
+/** Static Assets decodes file names, so an encoded spelling of a name must keep the same owner. */
 function isClassicFile(pathname: string): boolean {
     if (CLASSIC_FILES.test(pathname)) {
         return true;
@@ -69,24 +85,26 @@ function matchesAny(patterns: RegExp[], pathname: string): boolean {
 /**
  * Returns the experience cookie's value, or null for a missing or unknown value. The first cookie with the exact name counts.
  */
-function getExperience(request: Request): 'new' | 'classic' | null {
-    const experience = /(?:^|;)\s*experience=([^;]*)/.exec(request.headers.get('Cookie') ?? '')?.[1]?.trimEnd();
-    return experience === 'new' || experience === 'classic' ? experience : null;
+function getExperience(request: Request): Experience | null {
+    const experience = EXPERIENCE_COOKIE_PATTERN.exec(request.headers.get('Cookie') ?? '')?.[1]?.trimEnd();
+    return experience === EXPERIENCE_COOKIE.VALUES.NEW || experience === EXPERIENCE_COOKIE.VALUES.CLASSIC ? experience : null;
 }
 
-// Classic pages on this host need `document.domain` for their card and bank frames, so they send `?0`.
-// A browser keeps the first choice it made for an origin while related windows stay open, so New Expensify pages here make the same choice.
-function setAppHeaders(response: Response, variesByCookie = true): Response {
-    if (response.headers.get('Content-Type')?.startsWith('text/html')) {
+/**
+ * Classic pages on this host need `document.domain` for their card and bank frames, so they send `?0`.
+ * A browser keeps the first choice it made for an origin while related windows stay open, so New Expensify pages here make the same choice.
+ */
+function setAppHeaders(response: Response, shouldVaryByCookie = true): Response {
+    if (isHTMLResponse(response)) {
         response.headers.set('Origin-Agent-Cluster', '?0');
     }
-    if (variesByCookie) {
+    if (shouldVaryByCookie) {
         setCookieChoice(response.headers);
     }
     return response;
 }
 
-// The same URL serves the other product after the cookie changes, so the browser must ask again instead of reusing this response
+/** The same URL serves the other product after the cookie changes, so the browser must ask again instead of reusing this response. */
 function setCookieChoice(headers: Headers) {
     headers.append('Vary', 'Cookie');
     if (!headers.has('Cache-Control')) {
@@ -103,7 +121,7 @@ async function serveAppFile(request: Request, url: URL, serveApp: ServeApp): Pro
         return null;
     }
     const response = await serveApp();
-    const isAppShell = response.headers.get('Content-Type')?.startsWith('text/html') ?? false;
+    const isAppShell = isHTMLResponse(response);
     const isMissing = !response.ok && response.status !== 304;
     if ((isMissing && !isBuildOnlyPath(url.pathname)) || (isAppShell && url.pathname !== APP_SHELL_PATH)) {
         await response.body?.cancel();
@@ -131,6 +149,7 @@ async function getAppOnlyNavigationPaths(serveApp: ServeApp): Promise<RegExp[]> 
 async function fetchClassic(request: Request, isChosenByCookie = false): Promise<Response> {
     let response: Response;
     try {
+        // The browser must follow the server's redirects itself, so the Worker passes them on
         response = await fetch(new Request(request, {redirect: 'manual'}));
     } catch {
         // The server may already have processed a form, so retrying the request could submit it twice.
@@ -147,6 +166,7 @@ async function fetchClassic(request: Request, isChosenByCookie = false): Promise
         setCookieChoice(varied.headers);
     }
     if (isRedirect) {
+        // A stored redirect would be reused after the cookie changes which product answers this URL
         varied.headers.set('Cache-Control', 'no-store');
     }
     return varied;
@@ -157,9 +177,9 @@ async function fetchClassic(request: Request, isChosenByCookie = false): Promise
  */
 function redirectToNewExpensify(env: WorkerEnv, url: URL): Response {
     // Built from the variable, never from the request's host, which a proxy in front of the Worker can change
-    const {origin} = new URL(env.LEGACY_NEW_ORIGIN ?? '');
+    const origin = new URL(env.LEGACY_NEW_ORIGIN ?? '').origin;
 
-    // Without `no-store` a browser would keep the redirect after it joins the beta
+    // Without `no-store` a browser would keep the redirect after it gets the cookie
     return new Response(null, {status: 302, headers: {Location: `${origin}${url.pathname}${url.search}`, 'Cache-Control': 'no-store'}});
 }
 
@@ -178,7 +198,7 @@ async function route(request: Request, url: URL, env: WorkerEnv, serveApp: Serve
     }
 
     // The browser fetches this script again after each page the worker controls, so a Classic user's worker gets a script that removes it
-    if (pathname === SERVICE_WORKER_PATH && experience === 'classic') {
+    if (pathname === SERVICE_WORKER_PATH && experience === EXPERIENCE_COOKIE.VALUES.CLASSIC) {
         return {rule: 'classic-cookie', response: setAppHeaders(buildServiceWorkerResponse(SERVICE_WORKER_REMOVAL_SCRIPT))};
     }
     if (isClassicFile(pathname)) {
@@ -190,15 +210,15 @@ async function route(request: Request, url: URL, env: WorkerEnv, serveApp: Serve
     }
 
     if (matchesAny(await getAppOnlyNavigationPaths(serveApp), pathname)) {
-        // Browsers outside the beta keep using New Expensify on its own host. Remove this rule to serve them here.
+        // A browser without the cookie keeps using New Expensify on its own host
         if (experience === null && !APP_ENTRY_PATHS.test(pathname)) {
-            return {rule: 'outside-beta', response: setAppHeaders(redirectToNewExpensify(env, url))};
+            return {rule: 'no-cookie', response: setAppHeaders(redirectToNewExpensify(env, url))};
         }
         return {rule: 'app-path', response: setAppHeaders(await serveApp())};
     }
     if (!matchesAny(SHARED_NAVIGATION_PATHS, pathname)) {
         const isSignIn = SIGN_IN_PATH.test(pathname);
-        const classicRequest = experience === 'new' && isSignIn ? new Request(`${url.origin}/${url.search}`, request) : request;
+        const classicRequest = experience === EXPERIENCE_COOKIE.VALUES.NEW && isSignIn ? new Request(`${url.origin}/${url.search}`, request) : request;
         return {rule: 'not-app-route', response: await fetchClassic(classicRequest, isSignIn)};
     }
 
@@ -206,7 +226,7 @@ async function route(request: Request, url: URL, env: WorkerEnv, serveApp: Serve
     if (url.searchParams.has('authToken')) {
         return {rule: 'auth-token', response: await fetchClassic(request)};
     }
-    if (experience === 'new') {
+    if (experience === EXPERIENCE_COOKIE.VALUES.NEW) {
         return {rule: 'cookie-new', response: setAppHeaders(await serveApp())};
     }
     return {rule: 'default', response: await fetchClassic(request, true)};

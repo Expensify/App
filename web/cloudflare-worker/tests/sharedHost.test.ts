@@ -249,7 +249,7 @@ describe('shared host in production', () => {
             // When the user opens an app link
             const response = await worker.fetch('/r/123', {headers: {Cookie: cookie}});
 
-            // Then the browser is outside the beta
+            // Then the browser is treated as one without the cookie
             assert.equal(response.status, 302, cookie);
         }
     });
@@ -311,7 +311,7 @@ describe('shared host in production', () => {
         const path = '/main-fedcba9876543210.bundle.js';
 
         // When a browser opens the bundle directly
-        const response = await worker.fetch(path, {headers: {'MF-Sec-Fetch-Mode': 'navigate'}});
+        const response = await worker.fetch(path, {headers: NAVIGATION_HEADERS});
 
         // Then the missing file stays a 404 even when the browser accepts HTML
         assert.equal(response.status, 404);
@@ -363,8 +363,8 @@ describe('shared host in production', () => {
         assert.equal(variesOnCookie(response), false);
     });
 
-    test('sends a browser outside the beta to New Expensify on its own host, without storing the redirect', async () => {
-        // Given a browser outside the beta
+    test('sends a browser without the cookie to New Expensify on its own host, and the redirect is not stored', async () => {
+        // Given a browser without the cookie
         for (const method of ['GET', 'HEAD']) {
             // When the browser opens a report
             const response = await worker.fetch('/r/123?x=1', {method});
@@ -632,8 +632,8 @@ describe('shared host in production', () => {
 describe('shared host on staging', () => {
     const worker = useWorker('shared-staging', {vars: ROUTING_ENABLED});
 
-    test('sends a browser outside the beta to New Expensify on its staging host', async () => {
-        // Given a staging browser outside the beta requesting a navigation path
+    test('sends a browser without the cookie to New Expensify on its staging host', async () => {
+        // Given a staging browser without the cookie requesting a navigation path
         // When the Worker handles the request without a product cookie
         const response = await worker.fetch('/r/123?x=1', {headers: NAVIGATION_HEADERS});
 
@@ -643,7 +643,7 @@ describe('shared host on staging', () => {
     });
 
     test('serves New Expensify pages with the staging security policy', async () => {
-        // Given a staging browser in the beta requesting a navigation path
+        // Given a staging browser with the New Expensify cookie requesting a navigation path
         // When the Worker handles the request with the New Expensify cookie
         const response = await worker.fetch('/r/123', {headers: {...NAVIGATION_HEADERS, Cookie: 'experience=new'}});
 

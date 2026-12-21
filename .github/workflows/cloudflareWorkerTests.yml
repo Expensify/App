@@ -7,8 +7,9 @@ on:
       - 'web/cloudflare-worker/**'
       # The tests check its inline scripts against the CSP hashes.
       - 'web/index.html'
-      # The shared host router imports the navigation paths, and its tests read the fixture and the service worker's exclusion list.
+      # The shared host router imports the navigation paths and the experience cookie, and its tests read the fixture and the service worker's exclusion list.
       - 'src/libs/NavigationPaths.ts'
+      - 'src/libs/ExperienceCookie/EXPERIENCE_COOKIE.ts'
       - 'tests/unit/navigationPaths.fixture.json'
       - 'config/rsbuild/rsbuild.common.ts'
       - '.nvmrc'

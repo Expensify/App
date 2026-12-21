@@ -13,7 +13,7 @@
  */
 function buildServiceWorkerKillScript(entryPaths: RegExp, newExpensifyPaths?: RegExp[]): string {
     // The script runs in the browser and can't import the patterns, so each one is written into it as a regular expression literal
-    const isReloaded = newExpensifyPaths ? `(client) => [${newExpensifyPaths.join(', ')}].some((path) => path.test(new URL(client.url).pathname))` : '() => true';
+    const reloadFilter = newExpensifyPaths ? `(client) => [${newExpensifyPaths.join(', ')}].some((path) => path.test(new URL(client.url).pathname))` : '() => true';
 
     return `const getReloadURL = (client) => {
     const url = new URL(client.url);
@@ -31,7 +31,7 @@ self.addEventListener('activate', (event) => {
             .catch(() => {})
             .then(() => self.registration.unregister())
             .then(() => self.clients.matchAll({type: 'window'}))
-            .then((clients) => Promise.all(clients.filter(${isReloaded}).map((client) => client.navigate(getReloadURL(client))))),
+            .then((clients) => Promise.all(clients.filter(${reloadFilter}).map((client) => client.navigate(getReloadURL(client))))),
     );
 });
 `;
