@@ -111,7 +111,7 @@ type SubmitAmountArgs = {
     duplicateTransactions: OnyxCollection<OnyxTypes.Transaction>;
     duplicateTransactionViolations: OnyxCollection<OnyxTypes.TransactionViolations>;
     isTrackIntentUser: boolean | undefined;
-    reportAttributesDerivedValue: OnyxEntry<ReportAttributesDerivedValue>;
+    reportAttributes: ReportAttributesDerivedValue['reports'] | undefined;
     isASAPSubmitBetaEnabled: boolean;
     quickAction: OnyxEntry<OnyxTypes.QuickAction>;
     onboarding: OnyxEntry<OnyxTypes.Onboarding>;
@@ -264,7 +264,7 @@ function buildReportParticipants(args: SubmitAmountArgs) {
         report,
         policy,
         currentUserPersonalDetails,
-        reportAttributesDerivedValue,
+        reportAttributes,
         allReportDrafts,
         allReportNVPs,
         allPersonalDetails,
@@ -276,7 +276,6 @@ function buildReportParticipants(args: SubmitAmountArgs) {
         rules,
     } = args;
     const selectedParticipants = getMoneyRequestParticipantsFromReport(report, currentUserPersonalDetails.accountID);
-    const reportAttributesReports = reportAttributesDerivedValue?.reports;
     const reportIDToCheck = isMoneyRequestReport(report) ? report?.chatReportID : report?.reportID;
     const reportDraft = allReportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportIDToCheck}`];
     return selectedParticipants.map((participant) => {
@@ -290,7 +289,7 @@ function buildReportParticipants(args: SubmitAmountArgs) {
                   policy,
                   personalDetails: allPersonalDetails,
                   conciergeReportID,
-                  reportAttributesDerived: reportAttributesReports,
+                  reportAttributesDerived: reportAttributes,
                   reportDraft,
                   currentUserAccountID: currentUserPersonalDetails.accountID,
                   localize: {
@@ -470,6 +469,7 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
                 rules,
                 // Only used for the optimistic manager and next approver of a workspace expense report, which this skip-confirmation flow never targets (it excludes policy expense chats).
                 personalDetailsByLogins: undefined,
+                currentUserPersonalDetails,
             });
         }
         cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {

@@ -10,6 +10,7 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
+import type {SpendRuleForm} from '@src/types/form';
 import type {
     BankAccountList,
     Card,
@@ -47,8 +48,10 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {SelectedTimezone} from '@src/types/onyx/PersonalDetails';
 import type {Connections} from '@src/types/onyx/Policy';
 import type {ACHDataReimbursementAccount} from '@src/types/onyx/ReimbursementAccount';
+import type {SearchFeedLabel} from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -63,6 +66,7 @@ import {CARD_FEED_COLORS, GENERIC_CARD_COLORS} from './CardArtworkColors';
 import containsHtmlTag from './containsHtmlTag';
 import DateUtils from './DateUtils';
 import {getLatestError} from './ErrorUtils';
+import {hasOwnKey} from './ObjectUtils';
 import {areAddressAndPersonalDetailsMissing, arePersonalDetailsMissing, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {hasInProgressVBBA} from './ReimbursementAccountUtils';
 import StringUtils from './StringUtils';
@@ -172,7 +176,7 @@ const feedNamesMapping = {
 } satisfies Partial<Record<CardFeed, BankName | NonConnectableBankName | CardTypeName>>;
 
 // Longest prefix first so e.g. AMEX_1205 matches before AMEX
-const feedNamesMappingKeysByLength = (Object.keys(feedNamesMapping) as Array<keyof typeof feedNamesMapping>).sort((a, b) => b.length - a.length);
+const feedNamesMappingKeysByLength = ObjectUtils.typedKeys(feedNamesMapping).sort((a, b) => b.length - a.length);
 
 const GET_BANK_NAME_CACHE_MAX_SIZE = 200;
 const getBankNameCache = new Map<string, string>();
@@ -993,7 +997,8 @@ function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCa
             }
 
             // A direct feed is stale if it has no oAuthAccountDetails AND no assigned cards.
-            if (isDirectFeed(key) && !oAuthAccountDetails?.[key as CompanyCardFeed] && !feedHasCards(key, resolvedDomainID, feedKeysWithCards)) {
+            const hasOAuthDetails = !!oAuthAccountDetails && hasOwnKey(oAuthAccountDetails, key) && !!oAuthAccountDetails[key];
+            if (isDirectFeed(key) && !hasOAuthDetails && !feedHasCards(key, resolvedDomainID, feedKeysWithCards)) {
                 return false;
             }
 
@@ -1221,6 +1226,24 @@ function getFeedNameForDisplay(
     const customName = customFeedName ?? getCustomFeedNameFromFeeds(cardFeeds, feed);
 
     return getCustomOrFormattedFeedName(translate, feed, customName, shouldAddCardsSuffix) ?? '';
+}
+
+function formatSearchFeedLabel(translate: LocalizedTranslate, label: SearchFeedLabel | null | undefined, fallbackName = ''): string {
+    switch (label?.type) {
+        case 'personal':
+            return translate('cardTransactions.personalCard');
+        case 'deleted':
+            return translate('workspace.companyCards.deletedFeed');
+        case 'travel':
+            return translate('search.filters.card.travelBilling');
+        case 'default':
+            return translate('workspace.companyCards.feedName', label.name);
+        case 'literal':
+            return label.name;
+        default:
+            // Auth sends null when there is no feed; older snapshots may only have the feed name.
+            return label === null ? '' : fallbackName;
+    }
 }
 
 function getPlaidInstitutionIconUrl(feedName?: CardFeedWithNumber | CardFeedWithDomainID) {
@@ -1451,6 +1474,44 @@ function getDefaultCardName(cardholder?: string) {
 /** Admins can enter where a physical card ships only on the US program, since UK/EU cards need a PIN first */
 function shouldShowShippingAddressStep(data: Partial<IssueNewCardData> | undefined): boolean {
     return data?.cardType === CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL && data?.currency === CONST.CURRENCY.USD;
+}
+
+/** Issue card flow data for a new card with the same details as the given card, so the admin can replace it in a few steps */
+function getIssueNewCardDataFromCard(
+    card: Card,
+    assigneeEmail: string,
+    currency: string,
+    spendRule: SpendRuleForm | undefined,
+    assigneeTimeZone: SelectedTimezone | undefined,
+): Partial<IssueNewCardData> {
+    const isVirtual = !!card.nameValuePairs?.isVirtual;
+    // The issue card flow saves the dates in UTC when the cardholder has no timezone
+    const formatValidityDate = (utcDateTime: string) =>
+        assigneeTimeZone ? DateUtils.formatUTCDateTimeToDateInTimezone(utcDateTime, assigneeTimeZone) : DateUtils.formatMachineDateWithUTCTimeZone(utcDateTime);
+
+    return {
+        assigneeEmail,
+        currency,
+        cardType: isVirtual ? CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL : CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL,
+        limitType: card.nameValuePairs?.limitType,
+        limit: card.nameValuePairs?.unapprovedExpenseLimit,
+        cardTitle: card.nameValuePairs?.cardTitle,
+        validFrom: isVirtual && card.nameValuePairs?.validFrom ? formatValidityDate(card.nameValuePairs.validFrom) : undefined,
+        validThru: isVirtual && card.nameValuePairs?.validThru ? formatValidityDate(card.nameValuePairs.validThru) : undefined,
+        spendRuleEnabled: !!spendRule,
+        // A rule drops out of Copy existing once its last card is deactivated, so it's copied as a new rule
+        spendRuleOption: spendRule ? CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.CREATE_NEW : undefined,
+        spendRuleValue: spendRule
+            ? {
+                  restrictionAction: spendRule.restrictionAction,
+                  merchantNames: spendRule.merchantNames,
+                  merchantMatchTypes: spendRule.merchantMatchTypes,
+                  categories: spendRule.categories,
+                  currencies: spendRule.currencies,
+                  maxAmount: spendRule.maxAmount,
+              }
+            : undefined,
+    };
 }
 
 /** The admin enters a phone number for the shipping label when they entered the address and the cardholder has no phone number */
@@ -1753,9 +1814,8 @@ function getCSVFeedType(companyCards: CompanyFeeds | undefined): CompanyCardFeed
 
 function getFeedType(feedKey: CompanyCardFeed, cardFeeds: OnyxEntry<CombinedCardFeeds>): CompanyCardFeedWithNumber {
     if (CUSTOM_FEEDS.some((feed) => feed === feedKey)) {
-        const filteredFeeds = Object.keys(cardFeeds ?? {})
-            .filter((str) => str.includes(feedKey))
-            .map((str) => getCompanyCardFeed(str as CompanyCardFeedWithDomainID));
+        const feedKeys: CardFeedWithDomainID[] = cardFeeds ? ObjectUtils.typedKeys(cardFeeds) : [];
+        const filteredFeeds = feedKeys.filter((str) => str.includes(feedKey)).map((str) => getCompanyCardFeed(str));
 
         const feedNumbers = filteredFeeds.map((str) => parseInt(str.replace(feedKey, ''), 10)).filter(Boolean);
         feedNumbers.sort((a, b) => a - b);
@@ -2589,8 +2649,11 @@ function getCardOrFeedCurrency(card?: OnyxEntry<Card>, cardSettings?: OnyxEntry<
     }
 
     // If not, attempt to get currency from the card settings.
-    const programKey = card?.nameValuePairs?.feedCountry as CardProgramKey | undefined;
-    const settings = getCardSettings(cardSettings, programKey);
+    const feedCountry = card?.nameValuePairs?.feedCountry;
+    const programKey = NESTED_EXPENSIFY_CARD_PROGRAM_KEYS.find((key) => key === feedCountry);
+    // Skip settings for a nonempty, unrecognized feedCountry to avoid using another program's currency.
+    // If feedCountry is missing or empty, getCardSettings looks for a program and can fall back to flat settings.
+    const settings = !feedCountry || programKey ? getCardSettings(cardSettings, programKey) : undefined;
     if (settings?.currency) {
         return settings.currency;
     }
@@ -2767,6 +2830,7 @@ export {
     doesCardFeedExist,
     getCustomFeedNameFromFeeds,
     getFeedNameForDisplay,
+    formatSearchFeedLabel,
     isCardClosed,
     isPlaidSupportedCountry,
     filterAmexDirectParentCard,
@@ -2775,6 +2839,7 @@ export {
     checkIfNewFeedConnected,
     getDefaultCardName,
     shouldShowShippingAddressStep,
+    getIssueNewCardDataFromCard,
     shouldShowPhoneNumberStep,
     getIssueNewCardShippingStepCount,
     getIssueNewCardStartStepIndex,
