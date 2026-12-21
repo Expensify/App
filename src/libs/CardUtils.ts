@@ -61,6 +61,8 @@ import {format, fromUnixTime, isBefore, isValid} from 'date-fns';
 import groupBy from 'lodash/groupBy';
 import lodashSortBy from 'lodash/sortBy';
 
+import type {ExpensifyCardFeedEntry} from './ExpensifyCardFeedSelectorUtils';
+
 import {isBankAccountPartiallySetup} from './BankAccountUtils';
 import {CARD_FEED_COLORS, GENERIC_CARD_COLORS} from './CardArtworkColors';
 import containsHtmlTag from './containsHtmlTag';
@@ -977,9 +979,10 @@ function feedHasCards(feedName: string, domainID: number, feedKeysWithCards: Fee
  * Feed visibility rules (when feedKeysWithCards is provided):
  * - Commercial feeds (isCustomFeed): always shown
  * - Direct feeds (isDirectFeed): shown if they have oAuthAccountDetails OR assigned cards
- * - Gray zone feeds (everything else): shown only if they have assigned cards
+ * - CSV feeds: also shown without assigned cards when includeCSVFeedsWithoutCards is true (selector only; defaults to false)
+ * - Remaining gray zone feeds: shown only if they have assigned cards
  */
-function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCards?: FeedKeysWithAssignedCards, domainID?: number): CompanyFeeds {
+function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCards?: FeedKeysWithAssignedCards, domainID?: number, includeCSVFeedsWithoutCards = false): CompanyFeeds {
     const oAuthAccountDetails = cardFeeds?.settings?.oAuthAccountDetails;
     const resolvedDomainID = domainID ?? CONST.DEFAULT_NUMBER_ID;
     return Object.fromEntries(
@@ -993,6 +996,11 @@ function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCa
 
             // When we don't have card data, we can't make informed filtering decisions - show all feeds.
             if (!feedKeysWithCards) {
+                return true;
+            }
+
+            // The feed selector must allow linking CSV feeds before their cards have been loaded.
+            if (includeCSVFeedsWithoutCards && isCSVUploadFeed(key)) {
                 return true;
             }
 
@@ -1746,14 +1754,14 @@ function getAllCardsForWorkspace(
     includeDeactivated = false,
 ): CardList {
     const cards: CardList = {};
-    const companyCardsDomainFeeds = Object.entries(cardFeeds ?? {}).map(([feedName, feedData]) => ({domainID: feedData.domainID, feedName}));
+    const companyCardsDomainKeys = new Set(Object.values(cardFeeds ?? {}).map(({domainID, feed}) => `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${domainID}_${feed}`));
     const expensifyCardsDomainIDs = Object.keys(expensifyCardSettings ?? {})
         .map((key) => key.split('_').at(-1))
         .filter((id): id is string => !!id);
 
     for (const key of Object.keys(allCardList ?? {})) {
         const isWorkspaceAccountCards = workspaceAccountID !== CONST.DEFAULT_NUMBER_ID && key.includes(workspaceAccountID.toString());
-        const isCompanyDomainCards = companyCardsDomainFeeds?.some((domainFeed) => domainFeed.domainID && key.includes(domainFeed.domainID.toString()) && key.includes(domainFeed.feedName));
+        const isCompanyDomainCards = companyCardsDomainKeys.has(key);
         const isExpensifyDomainCards = expensifyCardsDomainIDs.some((domainID) => key.includes(domainID.toString()) && key.includes(CONST.EXPENSIFY_CARD.BANK));
         if (!isWorkspaceAccountCards && !isCompanyDomainCards && !isExpensifyDomainCards) {
             continue;
@@ -2041,6 +2049,14 @@ function isExpensifyCardFullySetUp(policy?: OnyxEntry<Policy>, cardSettings?: On
 }
 
 /**
+ * Whether the feed the Card reconciliation page opens on can be reconciled. The page blocks itself on any other feed,
+ * so a link to it is only offered when this holds.
+ */
+function isReconciliationFeedFullySetUp(policy: OnyxEntry<Policy>, candidates: ExpensifyCardFeedEntry[], fundID: number): boolean {
+    return isExpensifyCardFullySetUp(policy, candidates.find((entry) => entry.fundID === fundID)?.settings);
+}
+
+/**
  * The set of valid card program keys used to key nested settings in ExpensifyCardSettings.
  * 'US' and 'GB' are geo-based programs, 'CURRENT' is the legacy pre-2024 US program,
  * and 'TRAVEL_US' is the travel billing program. These map directly to the keys
@@ -2144,15 +2160,18 @@ function dedupePolicyIDsCaseInsensitive(ids: string[]): string[] {
 }
 
 /**
- * Linked workspace IDs from the settings root and US / CURRENT / GB / TRAVEL_US nests.
+ * Linked workspace IDs from the settings root and the program nests, US / CURRENT / GB / TRAVEL_US unless `programKeys` narrows them.
  * Deduplicates case-insensitively; keeps API casing for Onyx lookups.
  */
-function getLinkedPolicyIDsFromExpensifyCardSettings(settings: ExpensifyCardSettings | OnyxEntry<ExpensifyCardSettings>): string[] | undefined {
+function getLinkedPolicyIDsFromExpensifyCardSettings(
+    settings: ExpensifyCardSettings | OnyxEntry<ExpensifyCardSettings>,
+    programKeys: readonly CardProgramKey[] = NESTED_EXPENSIFY_CARD_PROGRAM_KEYS,
+): string[] | undefined {
     if (!settings) {
         return undefined;
     }
     const ids: string[] = [...collectLinkedPolicyIDsFromBase(settings as ExpensifyCardSettingsBase)];
-    for (const key of NESTED_EXPENSIFY_CARD_PROGRAM_KEYS) {
+    for (const key of programKeys) {
         ids.push(...collectLinkedPolicyIDsFromBase(getNestedExpensifyCardProgramSettings(settings, key)));
     }
     if (ids.length === 0) {
@@ -2206,15 +2225,18 @@ function getPolicyLinkedExpensifyCardFeedIDs(settings: ExpensifyCardSettings, fu
     return feedIDs;
 }
 
-/** Resolves preferredPolicy from the settings root or the first nested program block that defines it. */
-function getPreferredPolicyFromExpensifyCardSettings(settings: ExpensifyCardSettings | OnyxEntry<ExpensifyCardSettings>): string | undefined {
+/** Resolves preferredPolicy from the settings root or the first nested program block that defines it, among `programKeys` when given. */
+function getPreferredPolicyFromExpensifyCardSettings(
+    settings: ExpensifyCardSettings | OnyxEntry<ExpensifyCardSettings>,
+    programKeys: readonly CardProgramKey[] = NESTED_EXPENSIFY_CARD_PROGRAM_KEYS,
+): string | undefined {
     if (!settings) {
         return undefined;
     }
     if (settings.preferredPolicy) {
         return settings.preferredPolicy;
     }
-    for (const key of NESTED_EXPENSIFY_CARD_PROGRAM_KEYS) {
+    for (const key of programKeys) {
         const preferred = getNestedExpensifyCardProgramSettings(settings, key)?.preferredPolicy;
         if (preferred) {
             return preferred;
@@ -2883,6 +2905,7 @@ export {
     normalizeCardName,
     hasIssuedExpensifyCard,
     isExpensifyCardFullySetUp,
+    isReconciliationFeedFullySetUp,
     getCardSettings,
     getSettlementAccountErrors,
     getCardProgramKey,
