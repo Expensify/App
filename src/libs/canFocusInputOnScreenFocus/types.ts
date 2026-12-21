@@ -1,3 +1,3 @@
-type CanFocusInputOnScreenFocus = () => boolean;
+type CanFocusInputOnScreenFocus = (shouldFocusOnNative?: boolean) => boolean;
 
 export default CanFocusInputOnScreenFocus;

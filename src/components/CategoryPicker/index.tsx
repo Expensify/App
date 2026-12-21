@@ -58,8 +58,11 @@ type CategoryPickerProps = {
      */
     addBottomSafeAreaPadding?: boolean;
 
-    /** Whether the search input should auto-focus when the picker mounts. Only opted into by the inline-edit popover wrapper. */
+    /** Opts into search autofocus; touch surfaces remain excluded unless native focus is also requested. */
     shouldAutoFocusSearchInput?: boolean;
+
+    /** Allows an opted-in search input to open the native keyboard. Defaults to false; does not change mobile web behavior. */
+    shouldAutoFocusSearchInputOnNative?: boolean;
 
     /**
      * Whether to show GL codes regardless of the workspace setting. When false, CategoryPicker reads
@@ -236,7 +239,7 @@ function useCategoryPickerOptions({policyID, ...options}: CategoryPickerOptionsP
 
 type CategoryPickerListProps = Pick<
     CategoryPickerProps,
-    'policyID' | 'selectedCategory' | 'onSubmit' | 'onCreateCategory' | 'addBottomSafeAreaPadding' | 'shouldAutoFocusSearchInput' | 'ownerAccountID'
+    'policyID' | 'selectedCategory' | 'onSubmit' | 'onCreateCategory' | 'addBottomSafeAreaPadding' | 'shouldAutoFocusSearchInput' | 'shouldAutoFocusSearchInputOnNative' | 'ownerAccountID'
 > & {
     options: ReturnType<typeof getCategoryPickerOptions>;
     /** Sections for the debounced query, so the create row uses the same query as the displayed results. */
@@ -253,6 +256,7 @@ function useCategoryPickerListProps({
     onCreateCategory,
     addBottomSafeAreaPadding = false,
     shouldAutoFocusSearchInput = false,
+    shouldAutoFocusSearchInputOnNative = false,
     ownerAccountID,
     options,
     sections,
@@ -353,8 +357,8 @@ function useCategoryPickerListProps({
         headerMessage: getHeaderMessageForNonUserList(translate, categoryData.length > 0, debouncedSearchValue),
         hint: offlineMessage,
         style: {headerMessageStyle: shouldShowCreateCategoryRow ? styles.pb2 : undefined},
-        // Auto-focus is opt-in (inline-edit popover only) and skipped on touch surfaces to avoid popping the keyboard.
-        disableAutoFocus: !(shouldAutoFocusSearchInput && canFocusInputOnScreenFocus()),
+        // Creating an expense can opt into the native keyboard without changing touch behavior for inline editing.
+        disableAutoFocus: !(shouldAutoFocusSearchInput && canFocusInputOnScreenFocus(shouldAutoFocusSearchInputOnNative)),
         ref: (ref: BaseTextInputRef | null) => inputCallbackRef(isTextInputRef(ref) ? ref : null),
     };
 

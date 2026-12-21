@@ -20,6 +20,8 @@ import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 
 import React, {useLayoutEffect} from 'react';
 
+import type {CategoryPickerProps} from '.';
+
 import {CategoryPickerList, getCategoryPickerOptions, useCategoryPickerData} from '.';
 
 type CategoryPickerModalProps = WithSentryLabelWhenPressable<'onAddCategory', 'addCategorySentryLabel'> & {
@@ -48,7 +50,8 @@ type CategoryPickerModalProps = WithSentryLabelWhenPressable<'onAddCategory', 'a
 
     /** The account the expense belongs to, passed when someone else owns it, so the picker splits the categories by what that member can use */
     submitterAccountID?: number;
-} & Omit<AnchoredSelectionListPopoverProps, 'optionCount' | 'isSearchable' | 'title' | 'backButtonSentryLabel' | 'headerActions' | 'children'>;
+} & Pick<CategoryPickerProps, 'shouldAutoFocusSearchInputOnNative'> &
+    Omit<AnchoredSelectionListPopoverProps, 'optionCount' | 'isSearchable' | 'title' | 'backButtonSentryLabel' | 'headerActions' | 'children'>;
 
 function CategoryPickerModal({
     policyID,
@@ -65,6 +68,7 @@ function CategoryPickerModal({
     onClose,
     onModalHide,
     shouldShowHeader = false,
+    shouldAutoFocusSearchInputOnNative = false,
     ...popoverProps
 }: CategoryPickerModalProps) {
     const theme = useTheme();
@@ -155,6 +159,7 @@ function CategoryPickerModal({
                     onSubmit={handleCategorySelect}
                     onCreateCategory={onCreateCategory ? createCategory : undefined}
                     shouldAutoFocusSearchInput
+                    shouldAutoFocusSearchInputOnNative={shouldAutoFocusSearchInputOnNative}
                     ownerAccountID={ownerAccountID}
                 />
             )}

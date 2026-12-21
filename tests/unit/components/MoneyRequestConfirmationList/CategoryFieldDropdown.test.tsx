@@ -56,6 +56,7 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: mockC
 
 // Records whose categories the list is filtered by.
 const mockPickerAccountIDs = jest.fn();
+const mockNativeAutoFocus = jest.fn();
 
 jest.mock('@components/CategoryPicker/CategoryPickerModal', () => {
     const {default: Pressable} = jest.requireActual<{default: typeof PressableWithoutFeedback}>('@components/Pressable/PressableWithoutFeedback');
@@ -65,13 +66,16 @@ jest.mock('@components/CategoryPicker/CategoryPickerModal', () => {
         onCreateCategory,
         ownerAccountID,
         submitterAccountID,
+        shouldAutoFocusSearchInputOnNative,
     }: {
         onAddCategory?: () => void;
         onCreateCategory?: (categoryName: string) => void;
         ownerAccountID?: number;
         submitterAccountID?: number;
+        shouldAutoFocusSearchInputOnNative?: boolean;
     }) => {
         mockPickerAccountIDs({ownerAccountID, submitterAccountID});
+        mockNativeAutoFocus(shouldAutoFocusSearchInputOnNative);
         return (
             <>
                 {!!onAddCategory && (
@@ -162,6 +166,19 @@ describe('CategoryFieldDropdown', () => {
         expect(route).toContain('add-category');
         expect(route).toContain(`transactionID=${TRANSACTION_ID}`);
         expect(route).toContain(`reportID=${REPORT_ID}`);
+    });
+
+    it.each([
+        {action: CONST.IOU.ACTION.CREATE, expected: true},
+        {action: CONST.IOU.ACTION.EDIT, expected: false},
+    ])('requests native search autofocus only when creating an expense ($action)', async ({action, expected}) => {
+        // Given an expense form in creation or editing mode
+        // When its category dropdown opens
+        renderDropdown(jest.fn(), true, action);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only creation opts into opening the native keyboard
+        expect(mockNativeAutoFocus).toHaveBeenLastCalledWith(expected);
     });
 
     it('offers no add button when the user cannot add a category', async () => {

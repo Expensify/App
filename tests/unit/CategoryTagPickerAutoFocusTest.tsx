@@ -8,6 +8,8 @@ import TagPicker from '@components/TagPicker';
 import type {TagPickerProps} from '@components/TagPicker';
 
 import canFocusInputOnScreenFocus from '@libs/canFocusInputOnScreenFocus';
+import {canUseTouchScreen} from '@libs/DeviceCapabilities';
+import type * as DeviceCapabilities from '@libs/DeviceCapabilities';
 import type Navigation from '@libs/Navigation/Navigation';
 
 import React from 'react';
@@ -18,7 +20,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 /**
  * These tests lock in the scoping added by the `shouldAutoFocusSearchInput` prop: the search input's
  * `disableAutoFocus` must stay `true` for the 8 page-level callers (which omit the prop) and only flip
- * to `false` when a caller opts in AND the surface can focus on screen focus (non-touch). We assert the
+ * to `false` when a caller opts in AND the surface can focus on screen focus (or explicitly opts into native focus). We assert the
  * boolean threaded into `SelectionList`, NOT that the input actually receives focus — the real focus path
  * runs through `useFocusEffect` + a `setTimeout` racing the popover animation, which is verified on device.
  */
@@ -37,6 +39,10 @@ jest.mock('@components/SelectionList/SelectionListWithSections', () => ({
 // tests/__mocks__/, so it is created here.
 jest.mock('@libs/canFocusInputOnScreenFocus');
 const mockedCanFocusInputOnScreenFocus = jest.mocked(canFocusInputOnScreenFocus);
+jest.mock('@libs/DeviceCapabilities', () => ({
+    ...jest.requireActual<typeof DeviceCapabilities>('@libs/DeviceCapabilities'),
+    canUseTouchScreen: jest.fn(),
+}));
 
 // `useAutoFocusInput` (still wired into both pickers) pulls in navigation. Stub it like the closest existing
 // precedent, tests/unit/BaseSelectionListSectionsTest.tsx, so the effect never runs in jsdom.
@@ -92,12 +98,56 @@ describe.each(pickers)('$name shouldAutoFocusSearchInput threading', ({renderPic
     });
 
     it.each(cases)('$description', async ({shouldAutoFocusSearchInput, canFocus, expectedDisableAutoFocus}) => {
+        // Given a picker on a surface with the existing focus policy
         mockedCanFocusInputOnScreenFocus.mockReturnValue(canFocus);
 
+        // When the picker mounts with or without its autofocus opt-in
         renderPicker(shouldAutoFocusSearchInput);
         // Flush the pickers' async useOnyx subscriptions so their re-render settles inside act().
         await waitForBatchedUpdatesWithAct();
 
+        // Then page-level and inline-edit callers retain their existing autofocus behavior
+        expect(getLastDisableAutoFocus()).toBe(expectedDisableAutoFocus);
+    });
+});
+
+describe('CategoryPicker native autofocus override', () => {
+    it.each([
+        {
+            surface: 'native without override',
+            canFocus: jest.requireActual<{default: typeof canFocusInputOnScreenFocus}>('../../src/libs/canFocusInputOnScreenFocus/index.native.ts').default,
+            shouldAutoFocusSearchInputOnNative: undefined,
+            expectedDisableAutoFocus: true,
+        },
+        {
+            surface: 'native with override',
+            canFocus: jest.requireActual<{default: typeof canFocusInputOnScreenFocus}>('../../src/libs/canFocusInputOnScreenFocus/index.native.ts').default,
+            shouldAutoFocusSearchInputOnNative: true,
+            expectedDisableAutoFocus: false,
+        },
+        {
+            surface: 'mobile web',
+            canFocus: jest.requireActual<{default: typeof canFocusInputOnScreenFocus}>('../../src/libs/canFocusInputOnScreenFocus/index.ts').default,
+            shouldAutoFocusSearchInputOnNative: true,
+            expectedDisableAutoFocus: true,
+        },
+    ])('preserves touch suppression unless native focus is requested ($surface)', async ({canFocus, shouldAutoFocusSearchInputOnNative, expectedDisableAutoFocus}) => {
+        // Given a touch surface using its real platform focus policy
+        jest.mocked(canUseTouchScreen).mockReturnValue(true);
+        mockedCanFocusInputOnScreenFocus.mockImplementation(canFocus);
+
+        // When the caller requests search autofocus, with or without the native override
+        render(
+            <CategoryPicker
+                policyID={POLICY_ID}
+                onSubmit={jest.fn()}
+                shouldAutoFocusSearchInput
+                shouldAutoFocusSearchInputOnNative={shouldAutoFocusSearchInputOnNative}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the native override allows the list to open a touch keyboard
         expect(getLastDisableAutoFocus()).toBe(expectedDisableAutoFocus);
     });
 });
