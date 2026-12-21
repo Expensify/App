@@ -64,5 +64,13 @@ function isSettled(report: OnyxInputOrEntry<Report> | undefined): boolean {
     return report?.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED;
 }
 
-export {isProcessingReport, isIOUReport, isInvoiceReport, isOpenExpenseReport, isSettled, isThread};
+/**
+ * Canceling or bouncing a payment on a policy with optional approval leaves the report Submitted and Closed. Like
+ * Approved and Closed, the report is closed without an approval step and can still be paid.
+ */
+function isDoneReportStatus(stateNum: number | undefined, statusNum: number | undefined): boolean {
+    return (stateNum === CONST.REPORT.STATE_NUM.APPROVED || stateNum === CONST.REPORT.STATE_NUM.SUBMITTED) && statusNum === CONST.REPORT.STATUS_NUM.CLOSED;
+}
+
+export {isDoneReportStatus, isProcessingReport, isIOUReport, isInvoiceReport, isOpenExpenseReport, isSettled, isThread};
 export type {Thread};

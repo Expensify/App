@@ -10,9 +10,9 @@ import withCurrentUserPersonalDetails from '@components/withCurrentUserPersonalD
 import type {WithCurrentUserPersonalDetailsProps} from '@components/withCurrentUserPersonalDetails';
 
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -35,7 +35,6 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/EditTaskForm';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import React, {useRef} from 'react';
 import {View} from 'react-native';
 
@@ -45,7 +44,7 @@ function TaskTitlePage({report, currentUserPersonalDetails}: TaskTitlePageProps)
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.TASK_TITLE.path);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
+    const delegateAccountID = useDelegateAccountID();
     const accountIDToName = useMentionedAccountIDToNameMap(report?.reportName);
 
     const validate = ({title}: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_TASK_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.EDIT_TASK_FORM> => {
@@ -67,7 +66,7 @@ function TaskTitlePage({report, currentUserPersonalDetails}: TaskTitlePageProps)
         if (values.title !== Parser.htmlToMarkdown(report?.reportName ?? '', {accountIDToName}) && !isEmptyObject(report)) {
             // Set the title of the report in the store and then call EditTask API
             // to update the title of the report on the server
-            editTask(report, {title: values.title}, delegateEmail);
+            editTask(report, {title: values.title}, delegateAccountID);
         }
 
         Navigation.goBack(backPath);
