@@ -149,8 +149,8 @@ As the assigned approver, you can reject an entire expense report to return it t
 
 To reject multiple reports at once:
 
-1. Go to **Spend > Reports**.
-2. Select the reports using their checkboxes.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
+2. Select the reports you want to reject.
 3. Select **Reject** from the selection bar.
 4. Enter one reason for all selected reports.
 5. Select **Reject reports** to return them to their submitters in Draft status.
