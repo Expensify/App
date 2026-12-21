@@ -3762,6 +3762,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         companyPays: '公司支付',
         employeePays: '员工支付',
         errorMessage: '无法更改货币兑换费用偏好设置。请重试或联系支持团队。',
+        employeePaysDisabledDescription: '当银行账户使用不同货币时，此工作区必须支付兑换费用。',
     },
     workflowsCreateApprovalsPage: {
         title: '确认',

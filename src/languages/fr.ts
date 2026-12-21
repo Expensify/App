@@ -3930,6 +3930,7 @@ ${amount} pour ${merchant} - ${date}`,
         companyPays: "L'entreprise paie",
         employeePays: "L'employé paie",
         errorMessage: "La préférence de frais de conversion de devise n'a pas pu être modifiée. Veuillez réessayer ou contacter l'assistance.",
+        employeePaysDisabledDescription: 'L’espace de travail doit payer des frais de conversion lorsque le compte bancaire utilise une autre devise.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Confirmer',

@@ -3908,6 +3908,7 @@ ${amount} voor ${merchant} - ${date}`,
         companyPays: 'Bedrijf betaalt',
         employeePays: 'Werknemer betaalt',
         errorMessage: 'De voorkeur voor valutaomrekeningskosten kon niet worden gewijzigd. Probeer het opnieuw of neem contact op met support.',
+        employeePaysDisabledDescription: 'De workspace moet wisselkosten betalen wanneer de bankrekening een andere valuta gebruikt.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Bevestigen',

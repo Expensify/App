@@ -3883,6 +3883,7 @@ ${amount} para ${merchant} - ${date}`,
         companyPays: 'Paga la empresa',
         employeePays: 'Paga el empleado',
         errorMessage: 'La preferencia de comisiones por conversión de moneda no pudo ser cambiada. Por favor, inténtelo de nuevo o contacte al soporte.',
+        employeePaysDisabledDescription: 'El espacio de trabajo debe pagar comisiones de conversión cuando la cuenta bancaria utiliza una moneda diferente.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Confirmar',

@@ -3997,6 +3997,7 @@ ${amount} dla ${merchant} - ${date}`,
         companyPays: 'Płaci firma',
         employeePays: 'Płaci pracownik',
         errorMessage: 'Nie udało się zmienić preferencji dotyczącej opłat za przewalutowanie. Spróbuj ponownie lub skontaktuj się z pomocą techniczną.',
+        employeePaysDisabledDescription: 'W przestrzeni roboczej musisz płacić opłaty za przewalutowanie, gdy konto bankowe jest w innej walucie.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Potwierdź',
