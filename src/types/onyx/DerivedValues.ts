@@ -196,14 +196,6 @@ type SortedReportActionsDerivedValue = {
 };
 
 /**
- * The derived value mapping each user's login (lowercased) to their accountID.
- *
- * Replaces the imperative `emailToPersonalDetailsCache` login lookup that was built via `Onyx.connect`
- * in `PersonalDetailsUtils` (see issue #66391). Keys are lowercased since logins/emails are case-insensitive.
- */
-type LoginToAccountIDMapDerivedValue = Record<string, number>;
-
-/**
  * Counters that move when spend data changes, used by the Home cards to know a refetch is owed.
  */
 type SpendDataSignatureDerivedValue = {
@@ -231,7 +223,6 @@ export type {
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
     CardFeedErrorsDerivedValue,
-    LoginToAccountIDMapDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     CardFeedErrorsObject,
