@@ -1514,6 +1514,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Criar',
             lessThanHours: (formattedHours: string) => `<${formattedHours} horas`,
         },
+        noViolationData: 'Nenhum dado de violação neste período.',
+        noSubmittersWithHistory: 'Nenhum remetente com 3 meses de atividade.',
+        noApproversWithHistory: 'Nenhum aprovador com 3 meses de atividade.',
+        violationTypes: 'Tipos de violação',
         copyChartImage: 'Copiar como imagem',
         copyChartImageError: 'Não foi possível copiar a imagem. Tente novamente.',
         chartImageCopied: 'Imagem copiada',
@@ -6035,6 +6039,9 @@ ${amount} para ${merchant} - ${date}`,
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {

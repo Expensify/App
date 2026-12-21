@@ -1502,6 +1502,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '作成',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 時間`,
         },
+        noViolationData: 'この期間の違反データはありません。',
+        noSubmittersWithHistory: '3か月分のアクティビティがある申請者はいません。',
+        noApproversWithHistory: '3か月分のアクティビティがある承認者はいません。',
+        violationTypes: '違反の種類',
         copyChartImage: '画像としてコピー',
         copyChartImageError: '画像をコピーできませんでした。もう一度お試しください。',
         chartImageCopied: '画像をコピーしました',
@@ -5985,6 +5989,9 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {
