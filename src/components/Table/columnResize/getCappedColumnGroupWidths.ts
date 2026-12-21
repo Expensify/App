@@ -12,7 +12,10 @@ import {isColumnResizable} from './resolveDraggedColumnWidths';
  * cover the columns scrolling under them.
  */
 type CappedColumnGroup = {
-    /** The group's columns, which lead the row. */
+    /**
+     * The group's columns. They must be the row's first columns, so that resizing a column outside the group, which moves
+     * only the columns to its right, never moves them.
+     */
     columnKeys: string[];
 
     /** Width the group's columns may take together, in px. */
@@ -30,31 +33,31 @@ function getColumnFloorWidth(column: ResizableColumn, width: number): number {
 }
 
 /** The columns `scale` would take to their floor or below, which stay at their floor instead. */
-function getHeldColumns(widths: number[], floorWidths: number[], scale: number): Set<number> {
+function getFlooredColumns(widths: number[], floorWidths: number[], scale: number): Set<number> {
     return new Set(widths.flatMap((width, index) => (width * scale <= (floorWidths.at(index) ?? width) ? [index] : [])));
 }
 
-/** Finds one factor that narrows `widths` to `targetWidth` together, with each column held at its floor. */
+/** Finds one factor that narrows `widths` to `targetWidth` together, with each column stopping at its floor. */
 function getNarrowingScale(widths: number[], floorWidths: number[], targetWidth: number): number {
     // A column that would drop below its floor stays at the floor, so the others narrow more to make up for it.
     // That can push more columns down to their floor, but never lift one back up, so this ends within one pass per column.
     let scale = 1;
-    let heldCount: number;
-    let heldColumns = new Set<number>();
+    let flooredCount: number;
+    let flooredColumns = new Set<number>();
     do {
-        heldCount = heldColumns.size;
-        let heldWidth = 0;
+        flooredCount = flooredColumns.size;
+        let flooredWidth = 0;
         let scaledWidth = 0;
         for (const [index, width] of widths.entries()) {
-            if (heldColumns.has(index)) {
-                heldWidth += floorWidths.at(index) ?? width;
+            if (flooredColumns.has(index)) {
+                flooredWidth += floorWidths.at(index) ?? width;
             } else {
                 scaledWidth += width;
             }
         }
-        scale = scaledWidth > 0 ? Math.max((targetWidth - heldWidth) / scaledWidth, 0) : 0;
-        heldColumns = getHeldColumns(widths, floorWidths, scale);
-    } while (heldColumns.size !== heldCount);
+        scale = scaledWidth > 0 ? Math.max((targetWidth - flooredWidth) / scaledWidth, 0) : 0;
+        flooredColumns = getFlooredColumns(widths, floorWidths, scale);
+    } while (flooredColumns.size !== flooredCount);
     return scale;
 }
 
