@@ -97,6 +97,11 @@ function canShowReportFieldColumns(value?: SearchDataTypes | SearchGroupBy): boo
     return value === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || value === CONST.SEARCH.DATA_TYPES.EXPENSE;
 }
 
+/** The columns of a grouped table's expenses. Report field columns only show on ungrouped tables, so a grouping added after picking them leaves them out. */
+function getGroupedExpenseColumns(columns: SearchCustomColumnIds[] | undefined): SearchCustomColumnIds[] | undefined {
+    return columns?.filter((column) => !isReportFieldColumn(column));
+}
+
 /**
  * Whether users can pick a column for a table of this data type, or of this grouping. Reports and expenses can also show any
  * report field, and which ones exist depends on the user's workspaces, so those columns aren't listed in CONST.
@@ -161,6 +166,7 @@ export {
     groupByRequiredColumns,
     getCustomColumns,
     getExportableColumns,
+    getGroupedExpenseColumns,
     getReportFieldKeyFromName,
     getReportFieldNameAsKey,
     getReportFieldNameFromKey,

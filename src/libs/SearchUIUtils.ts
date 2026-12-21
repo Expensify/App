@@ -8246,7 +8246,8 @@ function getColumnsToShow({
     const allowedColumns: string[] = isExpenseReportView ? Object.values(CONST.SEARCH.REPORT_DETAILS_CUSTOM_COLUMNS) : Object.values(CONST.SEARCH.TYPE_CUSTOM_COLUMNS.EXPENSE);
     // Expenses on the Search page can also show their report's fields. The expense table of a report shows the report's
     // fields above it, so it doesn't repeat them as columns.
-    const isAllowedColumn = (column: SearchColumnType) => allowedColumns.includes(column) || (!isExpenseReportView && canShowReportFieldColumns(type) && isReportFieldColumn(column));
+    const canShowReportFields = !isExpenseReportView && canShowReportFieldColumns(type);
+    const isAllowedColumn = (column: SearchColumnType) => allowedColumns.includes(column) || (canShowReportFields && isReportFieldColumn(column));
     // The saved list outlives the vendor feature, so Vendor is dropped once no workspace has the feature anymore.
     const filteredVisibleColumns = visibleColumns.filter((column) => isAllowedColumn(column) && (isVendorColumnAvailable || column !== CONST.SEARCH.TABLE_COLUMNS.VENDOR));
 
