@@ -1,7 +1,7 @@
 import CONST from '@src/CONST';
 import type {MergeATSProviderSlug} from '@src/CONST/MERGE_ATS_PROVIDERS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {FullPolicySnapshot, Policy} from '@src/types/onyx';
+import type {FullPolicySnapshot, Policy, PolicyReportField} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -19,6 +19,7 @@ import {
     fullPolicySnapshotLastModifiedByPolicyIDSelector,
     hasOnlyPersonalPoliciesSelector,
     hasReusablePoliciesConnectedToSelector,
+    reportFieldColumnNamesSelector,
     reusablePoliciesConnectedToSelector,
 } from '@selectors/Policy';
 
@@ -308,7 +309,90 @@ describe('createTimeSensitiveAdminPoliciesSelector', () => {
         expect(result.brokenConnections).toEqual([{policyID: 'policy1', policyName: 'Broken HR', connectionName: CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, integrationName: 'BambooHR'}]);
     });
 
-    it('suppresses the error while a sync for that policy is in progress', () => {
+    it.each([CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR])('hides the failed %s connection only while its retry is syncing', (connectionName) => {
+        // Given a failed Merge connection with no accounting sync progress
+        const policy = buildSelectorPolicy(1, {
+            id: 'policy1',
+            role: CONST.POLICY.ROLE.ADMIN,
+            connections: createMock<Policy['connections']>({
+                [connectionName]: {lastSync: {isSuccessful: false, errorDate: '2026-08-01', syncStatus: CONST.MERGE.SYNC_STATUS.FAILED}},
+            }),
+        });
+        const selector = createTimeSensitiveAdminPoliciesSelector(TEST_LOGIN, undefined);
+
+        // When the failed connection begins syncing, preserving its previous error
+        const syncingPolicy = {
+            ...policy,
+            connections: {
+                ...policy.connections,
+                [connectionName]: {...policy.connections?.[connectionName], lastSync: {...policy.connections?.[connectionName]?.lastSync, syncStatus: CONST.MERGE.SYNC_STATUS.SYNCING}},
+            },
+        };
+
+        // Then only the running retry hides the card; a subsequent failure restores it
+        expect(selector({policy1: policy}).brokenConnections).toEqual([expect.objectContaining({connectionName})]);
+        expect(selector({policy1: syncingPolicy}).brokenConnections).toEqual([]);
+        expect(selector({policy1: policy}).brokenConnections).toEqual([expect.objectContaining({connectionName})]);
+    });
+
+    it.each([CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, CONST.POLICY.CONNECTIONS.NAME.XERO])(
+        'keeps the failed %s connection visible while QBO syncs',
+        (connectionName) => {
+            // Given two connections on the same workspace, only one of which is syncing
+            const policies: OnyxCollection<Policy> = {
+                policy1: buildSelectorPolicy(1, {
+                    id: 'policy1',
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    connections: createMock<Policy['connections']>({
+                        [connectionName]: {lastSync: {isSuccessful: false, errorDate: '2026-08-01', syncStatus: CONST.MERGE.SYNC_STATUS.FAILED}},
+                        quickbooksOnline: {data: {}},
+                    }),
+                }),
+            };
+            const connectionSyncProgress = {
+                [`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}policy1`]: {
+                    stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.STARTING_IMPORT_QBO,
+                    connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+                    timestamp: new Date().toISOString(),
+                },
+            };
+
+            // When Home selects broken connections during the QBO sync
+            const result = createTimeSensitiveAdminPoliciesSelector(TEST_LOGIN, connectionSyncProgress)(policies);
+
+            // Then an unrelated sync cannot hide the failed connection
+            expect(result.brokenConnections).toEqual([expect.objectContaining({connectionName})]);
+        },
+    );
+
+    it('does not attribute the QBO initial sync fallback to completed Xero progress', () => {
+        // Given a QBO initial sync and a failed Xero connection whose progress has completed
+        const policies: OnyxCollection<Policy> = {
+            policy1: buildSelectorPolicy(1, {
+                id: 'policy1',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: createMock<Policy['connections']>({
+                    ...brokenXero,
+                    quickbooksOnline: {config: {credentials: {}}, lastSync: {isSuccessful: false, errorDate: '2026-08-01'}},
+                }),
+            }),
+        };
+        const connectionSyncProgress = {
+            [`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}policy1`]: {
+                stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.JOB_DONE,
+                connectionName: CONST.POLICY.CONNECTIONS.NAME.XERO,
+                timestamp: new Date().toISOString(),
+            },
+        };
+
+        // When Home evaluates which connection still needs attention
+        const result = createTimeSensitiveAdminPoliciesSelector(TEST_LOGIN, connectionSyncProgress)(policies);
+
+        // Then QBO retains its initial sync suppression without hiding Xero's error
+        expect(result.brokenConnections).toEqual([expect.objectContaining({connectionName: CONST.POLICY.CONNECTIONS.NAME.XERO})]);
+    });
+
+    it('suppresses the error while a sync for that connection is in progress', () => {
         const policies: OnyxCollection<Policy> = {
             policy1: buildSelectorPolicy(1, {id: 'policy1', name: 'Broken Xero', role: CONST.POLICY.ROLE.ADMIN, connections: brokenXero}),
         };
@@ -896,5 +980,50 @@ describe('createPolicyViolationVisibilitySelector', () => {
         // When the row builds the policy for violation visibility
         // Then it gets undefined, like the full policy read would
         expect(createPolicyViolationVisibilitySelector(currentUserEmail)(undefined)).toBeUndefined();
+    });
+});
+
+describe('reportFieldColumnNamesSelector', () => {
+    it('names one column per report field name, leaving out formula fields', () => {
+        // Given two workspaces that both have a field named "AFE Code", one with a formula field as well
+        const afeCode = createMock<PolicyReportField>({fieldID: 'field_id_AFE_CODE', name: 'AFE Code', type: CONST.REPORT_FIELD_TYPES.TEXT, defaultValue: ''});
+        const title = createMock<PolicyReportField>({fieldID: 'text_title', name: 'Title', type: CONST.REPORT_FIELD_TYPES.FORMULA});
+        const policies: OnyxCollection<Policy> = {
+            [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({id: '1', fieldList: {[afeCode.fieldID]: afeCode, [title.fieldID]: title}}),
+            [`${ONYXKEYS.COLLECTION.POLICY}2`]: createMock<Policy>({id: '2', fieldList: {[afeCode.fieldID]: {...afeCode, defaultValue: 'None'}}}),
+        };
+
+        // When the report field columns are named
+        const reportFieldColumnNames = reportFieldColumnNamesSelector(policies);
+
+        // Then both workspaces' field shares one column, keyed the way its filter is, and the formula field gets no column since search can't read it
+        expect(reportFieldColumnNames).toEqual({[`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}afe-code`]: 'AFE Code'});
+    });
+
+    it('leaves out invoice fields', () => {
+        // Given a workspace with an expense field, a field with no target, and an invoice field
+        const costCenter = createMock<PolicyReportField>({
+            fieldID: 'field_id_COST_CENTER',
+            name: 'Cost center',
+            type: CONST.REPORT_FIELD_TYPES.TEXT,
+            target: CONST.REPORT_FIELD_TARGETS.EXPENSE,
+        });
+        const projectCode = createMock<PolicyReportField>({fieldID: 'field_id_PROJECT_CODE', name: 'Project code', type: CONST.REPORT_FIELD_TYPES.TEXT});
+        const poNumber = createMock<PolicyReportField>({fieldID: 'field_id_PO_NUMBER', name: 'PO number', type: CONST.REPORT_FIELD_TYPES.TEXT, target: CONST.REPORT_FIELD_TARGETS.INVOICE});
+        const policies: OnyxCollection<Policy> = {
+            [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({
+                id: '1',
+                fieldList: {[costCenter.fieldID]: costCenter, [projectCode.fieldID]: projectCode, [poNumber.fieldID]: poNumber},
+            }),
+        };
+
+        // When the report field columns are named
+        const reportFieldColumnNames = reportFieldColumnNamesSelector(policies);
+
+        // Then only the fields that apply to expense reports get a column, since the columns only show on expense reports
+        expect(reportFieldColumnNames).toEqual({
+            [`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}cost-center`]: 'Cost center',
+            [`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}project-code`]: 'Project code',
+        });
     });
 });

@@ -5,7 +5,8 @@ import {CurrentUserPersonalDetailsContext} from '@components/CurrentUserPersonal
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import {closeUserAccount} from '@libs/actions/Domain';
+import {closeUserAccount, denyDomainAccountMergeRequest} from '@libs/actions/Domain';
+import Growl from '@libs/Growl';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {DomainSplitNavigatorParamList} from '@libs/Navigation/types';
 
@@ -22,6 +23,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import getOnyxValue from '../utils/getOnyxValue';
 import {buildPersonalDetails} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -37,6 +39,18 @@ const ADMIN_ACCESS_KEY = `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}${ADMIN_A
 const SECURITY_GROUP_KEY = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}1` as const;
 const OTHER_SECURITY_GROUP_KEY = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}2` as const;
 const DOMAIN_KEY = `${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}` as const;
+const MERGE_REQUESTS_KEY = `${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${DOMAIN_ACCOUNT_ID}` as const;
+const MERGE_REQUEST = {
+    requestID: 'request-1',
+    requesterAccountID: MEMBER_ACCOUNT_ID,
+    sourceAccountID: MEMBER_ACCOUNT_ID,
+    targetAccountID: OUTSIDER_ACCOUNT_ID,
+    sourceDomainAccountID: DOMAIN_ACCOUNT_ID,
+    targetDomainAccountID: 789,
+    createdAt: '2026-12-01T00:00:00Z',
+};
+const SECOND_REQUEST_ID = 'request-2';
+const DENIAL_ERROR_TIMESTAMP = '1700000000000000';
 const currentUser = {accountID: ADMIN_ACCOUNT_ID, login: `admin@${DOMAIN_NAME}`};
 
 const mockShowCloseAccountModal = jest.fn();
@@ -54,7 +68,10 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 jest.mock('@libs/actions/Domain', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Domain'),
     closeUserAccount: jest.fn(),
+    denyDomainAccountMergeRequest: jest.fn(() => Promise.resolve()),
 }));
+
+jest.mock('@libs/Growl', () => ({__esModule: true, default: {error: jest.fn()}}));
 
 jest.mock('@hooks/useConfirmModal', () => ({__esModule: true, default: () => ({showConfirmModal: jest.fn()})}));
 jest.mock('@hooks/useCloseDomainAccountModal', () => ({__esModule: true, default: () => ({showCloseAccountModal: mockShowCloseAccountModal})}));
@@ -185,5 +202,191 @@ describe('DomainMembersPage', () => {
 
         // And the selection is cleared
         expect(getTableProps().selectedMembers).toEqual([]);
+    });
+
+    it('submits an explicit denial once and suppresses duplicate presses', async () => {
+        // Given a request the backend authorizes this admin to review
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+        await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        expect(denyDomainAccountMergeRequest).not.toHaveBeenCalled();
+        const deny = getTableProps().mergeRequests?.[0]?.deny;
+
+        // When the same control is pressed twice before the next render
+        await act(async () => {
+            deny?.();
+            deny?.();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then only one denial is submitted and queue insertion alone shows no growl
+        expect(denyDomainAccountMergeRequest).toHaveBeenCalledTimes(1);
+        expect(denyDomainAccountMergeRequest).toHaveBeenCalledWith(DOMAIN_ACCOUNT_ID, MERGE_REQUEST.requestID);
+        expect(Growl.error).not.toHaveBeenCalled();
+    });
+
+    it('shows the danger growl once the denial is confirmed and removes its row', async () => {
+        // Given a reviewable request on the page
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+        await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin denies it, queue insertion alone shows no growl
+        const deny = getTableProps().mergeRequests?.[0]?.deny;
+        await act(async () => {
+            deny?.();
+            await waitForBatchedUpdatesWithAct();
+        });
+        expect(Growl.error).not.toHaveBeenCalled();
+
+        // When the backend confirms the denial: successData marks it confirmed and drops the review entry
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`, {
+                accountMergeRequest: {[MERGE_REQUEST.requestID]: null},
+                accountMergeRequestDenySuccess: {[MERGE_REQUEST.requestID]: true},
+            });
+            await Onyx.merge(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: null});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the danger growl is shown once at confirmation time and the row is gone
+        expect(Growl.error).toHaveBeenCalledTimes(1);
+        expect(Growl.error).toHaveBeenCalledWith({bodyText: 'Account merge denied.', position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+        expect(getTableProps().mergeRequests).toEqual([]);
+    });
+
+    it('clears a confirmation marker that landed while away without replaying its growl', async () => {
+        // Given a denial that the backend confirmed while the page was unmounted: the marker is persisted but the review entry is already gone
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`, {accountMergeRequestDenySuccess: {[MERGE_REQUEST.requestID]: true}});
+
+        // When the admin opens Members days later
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no stale growl fires, and the orphaned marker is cleared so it can never replay
+        expect(Growl.error).not.toHaveBeenCalled();
+        const pendingActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`);
+        expect(pendingActions?.accountMergeRequestDenySuccess?.[MERGE_REQUEST.requestID]).toBeFalsy();
+    });
+
+    it('keeps the row with a retryable error and shows no growl when the denial fails', async () => {
+        // Given a reviewable request on the page
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+        await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin denies it
+        const deny = getTableProps().mergeRequests?.[0]?.deny;
+        await act(async () => {
+            deny?.();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // When the backend rejects the denial: failureData clears the pending action, sets an error, and leaves the review entry in place
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`, {accountMergeRequest: {[MERGE_REQUEST.requestID]: {pendingAction: null}}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${DOMAIN_ACCOUNT_ID}`, {
+                accountMergeRequestErrors: {[MERGE_REQUEST.requestID]: {errors: {[DENIAL_ERROR_TIMESTAMP]: 'domain.admins.declineRequestError'}}},
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then no growl is shown, the row stays with its retryable error, and pressing deny again resubmits
+        expect(Growl.error).not.toHaveBeenCalled();
+        const failedRow = getTableProps().mergeRequests?.[0];
+        expect(failedRow?.keyForList).toBe('merge-request-request-1');
+        expect(failedRow?.errors).not.toEqual({});
+        await act(async () => {
+            failedRow?.deny?.();
+            await waitForBatchedUpdatesWithAct();
+        });
+        expect(denyDomainAccountMergeRequest).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not submit a denial for a request that is already pending', async () => {
+        // Given a reviewable request whose denial is already in flight, tracked on the pending-actions key the OpenDomainPage response never replaces
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+        await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`, {
+            accountMergeRequest: {[MERGE_REQUEST.requestID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When its deny control is pressed
+        const deny = getTableProps().mergeRequests?.[0]?.deny;
+        await act(async () => {
+            deny?.();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then no duplicate write is emitted
+        expect(denyDomainAccountMergeRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {
+            description: 'restores member bulk actions',
+            selectedKeys: [String(MEMBER_ACCOUNT_ID), 'merge-request-request-1'],
+            expectedKeys: [String(MEMBER_ACCOUNT_ID)],
+            hasMemberActions: true,
+        },
+        {description: 'clears the effective selection', selectedKeys: ['merge-request-request-1'], expectedKeys: [], hasMemberActions: false},
+        {
+            description: 'preserves another selected request',
+            selectedKeys: [String(MEMBER_ACCOUNT_ID), 'merge-request-request-1', 'merge-request-request-2'],
+            expectedKeys: [String(MEMBER_ACCOUNT_ID), 'merge-request-request-2'],
+            hasMemberActions: false,
+        },
+    ])('should ignore a removed merge request and $description', async ({selectedKeys, expectedKeys, hasMemberActions}) => {
+        // Given selected merge requests and members on the open page
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+            await Onyx.set(MERGE_REQUESTS_KEY, {
+                [MERGE_REQUEST.requestID]: MERGE_REQUEST,
+                [SECOND_REQUEST_ID]: {...MERGE_REQUEST, requestID: SECOND_REQUEST_ID},
+            });
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        act(() => getTableProps().setSelectedMembers?.(selectedKeys));
+        expect(getTableProps().selectedMembers).toEqual(selectedKeys);
+
+        // When the request is approved, denied or expired in another session
+        await act(async () => {
+            await Onyx.merge(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: null});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then counts and bulk actions use only selections that still exist
+        expect(getTableProps().selectedMembers).toEqual(expectedKeys);
+        const closeAccountOption = getTableProps().bulkActionOptions?.find((option) => option.value === CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.CLOSE_ACCOUNT);
+        expect(!!closeAccountOption).toBe(hasMemberActions);
+    });
+
+    it('deselects a denied request so it cannot block the members bulk actions', async () => {
+        // Given a member and a merge request both selected on the open page
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+        await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        act(() => getTableProps().setSelectedMembers?.([String(MEMBER_ACCOUNT_ID), `merge-request-${MERGE_REQUEST.requestID}`]));
+
+        // When the request is denied
+        const deny = getTableProps().mergeRequests?.[0]?.deny;
+        await act(async () => {
+            deny?.();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the request drops out of the selection, leaving only the member so its bulk actions stay available
+        expect(denyDomainAccountMergeRequest).toHaveBeenCalledTimes(1);
+        expect(getTableProps().selectedMembers).toEqual([String(MEMBER_ACCOUNT_ID)]);
+        const closeAccountOption = getTableProps().bulkActionOptions?.find((option) => option.value === CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.CLOSE_ACCOUNT);
+        expect(!!closeAccountOption).toBe(true);
     });
 });

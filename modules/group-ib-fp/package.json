@@ -110,5 +110,8 @@
     "tabWidth": 2,
     "trailingComma": "es5",
     "useTabs": false
+  },
+  "swiftpmConfig": {
+    "name": "group-ib-fp"
   }
 }

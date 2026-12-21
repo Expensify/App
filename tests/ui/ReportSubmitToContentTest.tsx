@@ -109,11 +109,8 @@ jest.mock('@libs/ReportUtils', () => ({
     isMoneyRequestReportPendingDeletion: jest.fn(() => false),
     shouldShowMarkAsDone: jest.fn(() => false),
 }));
-// useTransactionsAndViolationsForReport reads this context; the recipient-selection paths under test don't
-// exercise any transaction/violation, so the default (no reports loaded yet) is sufficient here.
-jest.mock('@components/OnyxListItemProvider', () => ({
-    useAllReportsTransactionsAndViolations: jest.fn(() => undefined),
-}));
+// The recipient-selection paths under test don't exercise any transaction/violation, so the default (no reports loaded yet) is sufficient here.
+jest.mock('@hooks/useReportTransactionsAndViolations', () => jest.fn(() => undefined));
 jest.mock('@libs/tokenizedSearch', () => jest.fn(() => []));
 jest.mock('@libs/UserUtils', () => ({expensifyLoginsSelector: jest.fn()}));
 jest.mock('@libs/actions/Search', () => ({search: jest.fn()}));

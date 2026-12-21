@@ -62,7 +62,7 @@ function ConnectionsMergePageBaseContent({policyID, category, cards}: Connection
     // At most one provider of a category can be connected to a workspace at a time.
     const connectedCard = cards.find((card) => card.isConnected);
 
-    const {canWrite: canWriteMoreFeatures, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
+    const {canWrite: canWriteMoreFeatures, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
 
     const handleReconnect = (card: MergeProviderCardDescriptor) => {
         if (!card.setupLink) {
@@ -140,7 +140,7 @@ function ConnectionsMergePageBase({policyID, category, cards}: ConnectionsMergeP
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyID={policyID}
             featureName={featureName}
-            policyFeature={CONST.POLICY.POLICY_FEATURE.MORE_FEATURES}
+            policyFeature={CONST.POLICY.POLICY_FEATURE.ACCOUNTING}
             shouldBeBlocked={!isConnected && !isFetchingConnections}
             fullPageNotFoundViewProps={{onBackButtonPress: () => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID))}}
         >

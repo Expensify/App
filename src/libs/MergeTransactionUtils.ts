@@ -15,6 +15,7 @@ import {deepEqual} from 'fast-equals';
 
 import type {TransactionDetails} from './ReportUtils';
 
+import {isNameOnlyAttendee, normalizeAttendeeName} from './AttendeeUtils';
 import {getDecodedLeafCategoryName} from './CategoryUtils';
 import {convertToBackendAmount} from './CurrencyUtils';
 import DistanceRequestUtils from './DistanceRequestUtils';
@@ -22,7 +23,7 @@ import {getAllNonDeletedTransactions} from './MoneyRequestReportUtils';
 import Parser from './Parser';
 import {getCommaSeparatedTagNameWithSanitizedColons} from './PolicyUtils';
 import {constructReceiptSourceFromFilename} from './ReceiptUtils';
-import {getIOUActionForReportID} from './ReportActionsUtils';
+import {getIOUActionForReportID, getIOUActionForTransactionID, getOriginalMessage, isActionOfType, isDeletedAction} from './ReportActionsUtils';
 import {getReportName} from './ReportNameUtils';
 import {findSelfDMReportID, getReportOrDraftReport, getTransactionDetails, isIOUReport} from './ReportUtils';
 import StringUtils from './StringUtils';
@@ -311,11 +312,14 @@ function getMergeableDataAndConflictFields(
         }
 
         if (field === 'attendees') {
-            const targetAttendeeLogins = ((targetValue as Attendee[] | undefined)?.map((attendee) => attendee.email) ?? []).filter((login): login is string => !!login).sort(localeCompare);
-            const sourceAttendeeLogins = ((sourceValue as Attendee[] | undefined)?.map((attendee) => attendee.email) ?? []).filter((login): login is string => !!login).sort(localeCompare);
+            // Guests use their normalized name as identity, separately from members even when a name matches an email.
+            const getAttendeeKey = (attendee: Attendee) => (isNameOnlyAttendee(attendee) ? `name:${normalizeAttendeeName(attendee.displayName).toLowerCase()}` : `email:${attendee.email}`);
+            // Compare exact identities, since locale collation can consider distinct names such as "Guest 1" and "Guest 01" equal.
+            const targetAttendeeKeys = ((targetValue as Attendee[] | undefined)?.map(getAttendeeKey) ?? []).sort();
+            const sourceAttendeeKeys = ((sourceValue as Attendee[] | undefined)?.map(getAttendeeKey) ?? []).sort();
 
             // An expense with no attendees has nothing to choose between, so the other side's attendees are kept
-            if (isTargetValueEmpty || isSourceValueEmpty || deepEqual(targetAttendeeLogins, sourceAttendeeLogins)) {
+            if (isTargetValueEmpty || isSourceValueEmpty || deepEqual(targetAttendeeKeys, sourceAttendeeKeys)) {
                 mergeableData[field] = isTargetValueEmpty ? sourceValue : targetValue;
             } else {
                 conflictFields.push(field);
@@ -425,15 +429,25 @@ function willReportBecomeOneTransactionReportAfterMerge(
  * Build the merged transaction data for display by combining target transaction with merge transaction updates
  * @param targetTransaction - The target transaction to merge into
  * @param mergeTransaction - The merge transaction containing the updates
- * @returns The merged transaction data or null if required data is missing
+ * @returns The merged transaction data, or null if there is no merge transaction
  */
 function buildMergedTransactionData(targetTransaction: OnyxEntry<Transaction>, mergeTransaction: OnyxEntry<MergeTransaction>): Transaction | null {
-    if (!targetTransaction || !mergeTransaction) {
+    if (!mergeTransaction) {
         return null;
     }
 
+    // The kept expense can be deleted while the confirm page is open, we still want to show the chosen details
+    const baseTransaction: Transaction = targetTransaction ?? {
+        transactionID: mergeTransaction.targetTransactionID,
+        amount: mergeTransaction.amount,
+        currency: mergeTransaction.currency,
+        merchant: mergeTransaction.merchant,
+        created: mergeTransaction.created,
+        reportID: mergeTransaction.reportID,
+    };
+
     return {
-        ...targetTransaction,
+        ...baseTransaction,
         amount: mergeTransaction.amount,
         modifiedAmount: mergeTransaction.amount,
         modifiedCurrency: mergeTransaction.currency,
@@ -442,7 +456,7 @@ function buildMergedTransactionData(targetTransaction: OnyxEntry<Transaction>, m
         category: mergeTransaction.category,
         tag: mergeTransaction.tag,
         comment: {
-            ...targetTransaction.comment,
+            ...baseTransaction.comment,
             comment: mergeTransaction.description,
             customUnit: mergeTransaction.customUnit,
             waypoints: mergeTransaction.waypoints,
@@ -523,6 +537,30 @@ function areTransactionsEligibleForMerge(transaction1: OnyxEntry<Transaction>, t
     }
 
     return true;
+}
+
+/**
+ * A transaction missing from Onyx doesn't count as deleted, because merge candidates can be on reports that were never
+ * loaded. A delete made elsewhere is caught through report actions instead: the IOU action is marked deleted until the
+ * delete is confirmed, and after that it is removed and a DELETED_TRANSACTION action names the transaction.
+ *
+ * @param isSourcePendingDelete - whether the live source transaction has a delete waiting to be sent
+ * @param sourceReportActions - actions of the source expense's report, and of the self DM for an unreported expense
+ */
+function isMergeSourceDeleted(sourceTransactionID: string, isSourcePendingDelete: boolean, sourceReportActions: ReportAction[]): boolean {
+    if (isSourcePendingDelete) {
+        return true;
+    }
+
+    // A live IOU action wins, so an expense that was deleted and then restored can still be merged
+    const sourceIOUAction = getIOUActionForTransactionID(sourceReportActions, sourceTransactionID, true);
+    if (sourceIOUAction) {
+        return isDeletedAction(sourceIOUAction);
+    }
+
+    return sourceReportActions.some(
+        (reportAction) => isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION) && getOriginalMessage(reportAction)?.transactionID === sourceTransactionID,
+    );
 }
 
 /**
@@ -901,6 +939,7 @@ export {
     getMergeFieldUpdatedValues,
     getMergeFieldErrorText,
     areTransactionsEligibleForMerge,
+    isMergeSourceDeleted,
     DERIVED_MERGE_FIELDS,
     getRateFromMerchant,
     getTransactionsAndReportsFromSearch,

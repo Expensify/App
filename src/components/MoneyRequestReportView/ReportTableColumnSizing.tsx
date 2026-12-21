@@ -7,7 +7,7 @@ import SearchColumnResizeScope from '@components/Search/SearchColumnResizeScope'
 import type {SearchColumnType} from '@components/Search/types';
 import useStoredColumnWidths from '@components/Table/columnResize/useStoredColumnWidths';
 
-import useOnyx from '@hooks/useOnyx';
+import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {MeasurableTransaction, SearchColumnMeasurementContext} from '@libs/getSearchColumnContentToMeasure';
@@ -16,7 +16,6 @@ import {getTransactionColumnContentToMeasure} from '@libs/getSearchColumnContent
 import type {GetReportTableColumnStylesParams} from '@styles/utils';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 
 import type React from 'react';
 
@@ -45,7 +44,7 @@ type ReportTableColumnSizingProps = {
 
 function ResizableReportTable({columns, transactions, measurementContext, columnSizeOptions, minTableWidth, children}: Omit<ReportTableColumnSizingProps, 'isResizable'>) {
     const styles = useThemeStyles();
-    const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
+    const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
     const columnResizingID = CONST.TABLES.COLUMN_RESIZING_IDS.REPORT_TRANSACTIONS;
     const storedTableColumnWidths = useStoredColumnWidths(columnResizingID);
 

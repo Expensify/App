@@ -2,6 +2,7 @@ import {isClientTheLeader} from '@libs/ActiveClientManager';
 import Log from '@libs/Log';
 import {setAuthToken} from '@libs/Network/NetworkStore';
 import {getCurrentRequest, registerPauseWatchdogEscalation, unpause as unpauseSequentialQueue} from '@libs/Network/SequentialQueue';
+import {isRecord} from '@libs/ObjectUtils';
 
 import {finalReconnectAppAfterActivatingReliableUpdates, getMissingOnyxUpdates, reconnectApp, reconnectAppWithSideEffects} from '@userActions/App';
 import {getEffectiveLastUpdateID, getPersistedLastUpdateID} from '@userActions/OnyxUpdates';
@@ -12,7 +13,8 @@ import updateSessionAuthTokens from '@userActions/Session/updateSessionAuthToken
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OnyxUpdatesFromServer, Session} from '@src/types/onyx';
+import type {AnyOnyxUpdatesFromServer, OnyxUpdatesFromServer} from '@src/types/onyx';
+import type {OnyxServerUpdate} from '@src/types/onyx/OnyxUpdatesFromServer';
 import {isValidOnyxUpdateFromServer} from '@src/types/onyx/OnyxUpdatesFromServer';
 
 import type {OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
@@ -78,6 +80,19 @@ const resetDeferralLogicVariables = () => {
     stalledFetch = undefined;
 };
 
+// A response skipped while recovering never applies, so its request's flush data, which lands only after the response, would
+// never land either. Write that request's failure values for the same keys instead, so a tab waiting on them stops waiting.
+function settleFlushDataOfDroppedUpdates(droppedUpdates: AnyOnyxUpdatesFromServer[]) {
+    const failureUpdates = droppedUpdates.flatMap((update) => {
+        const queueFlushedData = update.request?.queueFlushedData ?? [];
+        return (update.request?.failureData ?? []).filter((failureUpdate) => queueFlushedData.some((flushedUpdate) => flushedUpdate.key === failureUpdate.key));
+    });
+    if (failureUpdates.length === 0) {
+        return;
+    }
+    Onyx.update(failureUpdates);
+}
+
 function escalateIfFetchStalled(response: Awaited<ReturnType<typeof getMissingOnyxUpdates>>, lastUpdateIDFromClient: number): boolean {
     // A failed or unanswered fetch proves nothing about the server's ability to serve the range,
     // so leave it to the existing retry paths.
@@ -95,13 +110,14 @@ function escalateIfFetchStalled(response: Awaited<ReturnType<typeof getMissingOn
         responseLastUpdateID: response.lastUpdateID,
         responsePreviousUpdateID: response.previousUpdateID,
     });
+    settleFlushDataOfDroppedUpdates(Object.values(getDeferredOnyxUpdates()));
     reconnectApp(lastUpdateIDFromClient);
     return true;
 }
 
 // A fetch from this client state recently stalled and escalated to a ReconnectApp. Give that reconnect
 // its back-off window instead of repeating a fetch the server has shown it cannot serve.
-function isFetchAlreadyStalled(lastUpdateIDFromClient: number): boolean {
+function isFetchAlreadyStalled(lastUpdateIDFromClient: number, incomingUpdate: AnyOnyxUpdatesFromServer): boolean {
     if (!stalledFetch || stalledFetch.clientUpdateID !== lastUpdateIDFromClient) {
         return false;
     }
@@ -109,6 +125,7 @@ function isFetchAlreadyStalled(lastUpdateIDFromClient: number): boolean {
         stalledFetch = undefined;
         return false;
     }
+    settleFlushDataOfDroppedUpdates([incomingUpdate, ...Object.values(getDeferredOnyxUpdates())]);
     setMissingOnyxUpdatesQueryPromise(Promise.resolve());
     return true;
 }
@@ -285,7 +302,7 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
                 return true;
             }
 
-            if (isFetchAlreadyStalled(lastUpdateIDFromClient)) {
+            if (isFetchAlreadyStalled(lastUpdateIDFromClient, onyxUpdatesFromServer)) {
                 return true;
             }
 
@@ -323,7 +340,7 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
         // Therefore, we are calling the GetMissingOnyxUpdates query, to fetch the missing updates.
 
         // Checked before enqueueing: a skipped cycle finalizes right away, which would wipe the just-deferred update anyway.
-        if (isFetchAlreadyStalled(lastUpdateIDFromClient)) {
+        if (isFetchAlreadyStalled(lastUpdateIDFromClient, onyxUpdatesFromServer)) {
             return true;
         }
 
@@ -363,9 +380,10 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
         return true;
     };
     const shouldFinalizeAndResume = checkIfClientNeedsToBeUpdated();
+    const missingOnyxUpdatesQueryPromise = getMissingOnyxUpdatesQueryPromise();
 
-    if (shouldFinalizeAndResume) {
-        return getMissingOnyxUpdatesQueryPromise()?.finally(finalizeUpdatesAndResumeQueue) as Promise<void>;
+    if (shouldFinalizeAndResume && missingOnyxUpdatesQueryPromise) {
+        return missingOnyxUpdatesQueryPromise.finally(finalizeUpdatesAndResumeQueue);
     }
 
     return Promise.resolve();
@@ -373,10 +391,10 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
 
 function updateAuthTokenIfNecessary<TKey extends OnyxKey>(onyxUpdatesFromServer: OnyxEntry<OnyxUpdatesFromServer<TKey>>): void {
     // Consolidate all of the given Onyx updates
-    const onyxUpdates: Array<OnyxUpdate<TKey>> = [];
+    const onyxUpdates: Array<OnyxServerUpdate<TKey> | OnyxUpdate<TKey>> = [];
     if (onyxUpdatesFromServer?.updates) {
         for (const updateEvent of onyxUpdatesFromServer.updates) {
-            onyxUpdates.push(...(updateEvent.data as Array<OnyxUpdate<TKey>>));
+            onyxUpdates.push(...updateEvent.data);
         }
     }
     onyxUpdates.push(...(onyxUpdatesFromServer?.response?.onyxData ?? []));
@@ -387,8 +405,8 @@ function updateAuthTokenIfNecessary<TKey extends OnyxKey>(onyxUpdatesFromServer:
     // If any of the updates changes the authToken, let's update it now
     if (sessionUpdates) {
         for (const sessionUpdate of sessionUpdates) {
-            const session = (sessionUpdate.value ?? {}) as Session;
-            const newAuthToken = session.authToken ?? '';
+            const session: unknown = sessionUpdate.value;
+            const newAuthToken = isRecord(session) && typeof session.authToken === 'string' ? session.authToken : '';
             if (!newAuthToken) {
                 continue;
             }

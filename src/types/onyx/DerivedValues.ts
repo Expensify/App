@@ -7,10 +7,7 @@ import type {Card, ReportAction} from '.';
 import type {CardList} from './Card';
 import type {CardFeedWithDomainID} from './CardFeeds';
 import type {Errors} from './OnyxCommon';
-import type Report from './Report';
 import type Rule from './Rule';
-import type Transaction from './Transaction';
-import type TransactionViolations from './TransactionViolation';
 
 /**
  * The attributes of a report.
@@ -71,28 +68,6 @@ type ReportAttributesDerivedValue = {
 };
 
 /**
- * The transactions and violations of a report.
- */
-type ReportTransactionsAndViolations = {
-    /**
-     * The transactions of the report.
-     */
-    transactions: Record<string, Transaction>;
-    /**
-     * The violations of the report.
-     */
-    violations: Record<string, TransactionViolations>;
-};
-
-/**
- * The derived value for report transactions.
- */
-type ReportTransactionsAndViolationsDerivedValue = Record<string, ReportTransactionsAndViolations>;
-
-/**
- * The derived value for report outstanding reports.
- */
-type OutstandingReportsByPolicyIDDerivedValue = Record<string, OnyxCollection<Report>>;
 
 /**
  * The workspace approval workflow rules, grouped by the policy ID they belong to.
@@ -201,16 +176,6 @@ type CardFeedErrors = {
 };
 
 /**
- * The derived value for card feed errors.
- */
-type CardFeedErrorsDerivedValue = CardFeedErrors;
-
-/**
- * The derived value for merged non-personal and workspace card feeds.
- */
-type NonPersonalAndWorkspaceCardListDerivedValue = CardList;
-
-/**
  * The derived value for sorted report actions, last report actions, and cached transaction thread report IDs.
  */
 type SortedReportActionsDerivedValue = {
@@ -226,20 +191,6 @@ type SortedReportActionsDerivedValue = {
  * The derived value for merged personal and workspace card feeds.
  */
 type PersonalAndWorkspaceCardListDerivedValue = CardList;
-
-/**
- * The derived value mapping each user's login (lowercased) to their accountID.
- *
- * Replaces the imperative `emailToPersonalDetailsCache` login lookup that was built via `Onyx.connect`
- * in `PersonalDetailsUtils` (see issue #66391). Keys are lowercased since logins/emails are case-insensitive.
- */
-type LoginToAccountIDMapDerivedValue = Record<string, number>;
-
-/**
- * The accountIDs of every Expensify Guide known to the personal details list, sorted ascending.
- * Lets callers check for a guide participant without re-scanning the whole list (see issue #66413).
- */
-type GuideAccountIDsDerivedValue = number[];
 
 /**
  * Counters that move when spend data changes, used by the Home cards to know a refetch is owed.
@@ -264,17 +215,10 @@ export type {
     ReportAttributes,
     ReportAttributesDerivedValue,
     ReportNamesDerivedValue,
-    ReportTransactionsAndViolationsDerivedValue,
-    ReportTransactionsAndViolations,
-    OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
-    NonPersonalAndWorkspaceCardListDerivedValue,
     PersonalAndWorkspaceCardListDerivedValue,
-    CardFeedErrorsDerivedValue,
-    LoginToAccountIDMapDerivedValue,
-    GuideAccountIDsDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     CardFeedErrorsObject,
