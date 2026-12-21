@@ -5,18 +5,14 @@ import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersona
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
-import ExportIntegration from '@components/ReportActionItem/ExportIntegration';
 
 import {explain} from '@libs/actions/Report';
 
-import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
 import ReportActionItemMessageWithExplain from '@pages/inbox/report/ReportActionItemMessageWithExplain';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction} from '@src/types/onyx';
-
-import type * as NativeNavigation from '@react-navigation/native';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -30,12 +26,6 @@ jest.mock('@libs/actions/Report', () => {
         explain: jest.fn(),
     };
 });
-
-jest.mock('@pages/inbox/report/ContextMenu/ReportActionContextMenu', () => ({showContextMenu: jest.fn(), hideContextMenu: jest.fn()}));
-jest.mock('@react-navigation/native', () => ({
-    ...jest.requireActual<typeof NativeNavigation>('@react-navigation/native'),
-    useIsFocused: () => true,
-}));
 
 const CURRENT_USER_ACCOUNT_ID = 1;
 const MENTIONED_USER_ACCOUNT_ID = 2;
@@ -65,80 +55,6 @@ describe('ReportActionItemMessageWithExplain', () => {
         await act(async () => {
             await Onyx.clear();
         });
-    });
-
-    it.each([false, true])('gives export destinations their own link menu while preserving Explain (reasoning: %s)', async (withReasoning) => {
-        // Given an export with two real destination URLs, optionally followed by Explain
-        const destinations = ['https://system.netsuite.com/reimbursable?id=1&report=123', 'https://system.netsuite.com/card/2'];
-        const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION> = {
-            actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION,
-            reportActionID: 'export1',
-            reportID: ORIGINAL_REPORT_ID,
-            created: '2026-12-20 00:00:00.000',
-        };
-        Object.assign(action, {
-            originalMessage: {
-                label: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite,
-                reimbursableUrls: [destinations.at(0)],
-                nonReimbursableUrls: [destinations.at(1)],
-                ...(withReasoning ? {reasoning: 'Exported according to the workspace accounting settings.'} : {}),
-            },
-        });
-
-        // When the export message is rendered and each destination is long pressed
-        render(
-            <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, HTMLEngineProvider]}>
-                <ExportIntegration
-                    action={action}
-                    originalReport={originalReport}
-                />
-            </ComposeProviders>,
-        );
-        await waitForBatchedUpdatesWithAct();
-
-        for (const destination of destinations) {
-            fireEvent(screen.getByLabelText(destination), 'longPress', {preventDefault: jest.fn(), stopPropagation: jest.fn()});
-
-            // Then the link menu receives that exact URL, not the message permalink
-            expect(showContextMenu).toHaveBeenLastCalledWith(expect.objectContaining({type: CONST.CONTEXT_MENU_TYPES.LINK, selection: destination}));
-        }
-
-        // Then Explain remains an action, rather than a destination URL, and appears only when reasoning exists
-        expect(screen.queryByLabelText(CONST.CONCIERGE_EXPLAIN_LINK_PATH)).toBeNull();
-        if (withReasoning) {
-            fireEvent.press(screen.getByText('Explain'));
-            await waitForBatchedUpdatesWithAct();
-            expect(explain).toHaveBeenCalledTimes(1);
-            expect(explain).toHaveBeenCalledWith(expect.objectContaining({reportAction: action}));
-        } else {
-            expect(screen.queryByText('Explain')).toBeNull();
-        }
-    });
-
-    it('keeps accounting record IDs as plain text', async () => {
-        // Given an integration that returns record IDs instead of navigable URLs
-        const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION> = {
-            actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION,
-            reportActionID: 'export2',
-            created: '2026-12-20 00:00:00.000',
-        };
-        Object.assign(action, {originalMessage: {label: CONST.EXPORT_LABELS.INTACCT, reimbursableUrls: ['SI-123'], nonReimbursableUrls: ['SI-456', 'SI-789']}});
-
-        // When the export is rendered through the shared HTML path
-        render(
-            <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, HTMLEngineProvider]}>
-                <ExportIntegration
-                    action={action}
-                    originalReport={originalReport}
-                />
-            </ComposeProviders>,
-        );
-        await waitForBatchedUpdatesWithAct();
-
-        // Then both expense types remain visible without exposing record IDs as hyperlinks
-        expect(screen.getByText(/out-of-pocket expenses/)).toBeOnTheScreen();
-        expect(screen.getByText(/company card expenses/)).toBeOnTheScreen();
-        expect(screen.queryAllByRole(CONST.ROLE.LINK)).toHaveLength(0);
     });
 
     it.each([
@@ -192,6 +108,28 @@ describe('ReportActionItemMessageWithExplain', () => {
                 conciergeChat: expect.objectContaining({reportID: CONCIERGE_REPORT_ID}),
             }),
         );
+    });
+
+    it('explains the action when Enter is pressed on the Explain link', async () => {
+        // Given a message with an Explain link, which has no href, so the browser does not turn Enter into a press
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                <ReportActionItemMessageWithExplain
+                    message="Reimbursed via ACH"
+                    action={reimbursedAction}
+                    childReport={undefined}
+                    originalReport={originalReport}
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When a keyboard user presses Enter on it
+        fireEvent(screen.getByText('Explain'), 'keyDown', {key: 'Enter', preventDefault: jest.fn()});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it explains the action, because the link must work without a mouse
+        expect(explain).toHaveBeenCalledTimes(1);
     });
 
     it.each([

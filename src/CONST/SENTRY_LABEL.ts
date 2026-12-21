@@ -490,6 +490,7 @@ const SENTRY_LABEL = {
         CONCIERGE_LINK: 'HTMLRenderer-ConciergeLink',
         ACCOUNT_MANAGER_LINK: 'HTMLRenderer-AccountManagerLink',
         TRANSACTION_HISTORY_LINK: 'HTMLRenderer-TransactionHistoryLink',
+        EXPLAIN_LINK: 'HTMLRenderer-ExplainLink',
     },
     RECEIPT: {
         IMAGE: 'Receipt-Image',
@@ -4202,9 +4203,6 @@ const SENTRY_LABEL = {
     },
     PATRIOT_ACT_LINK: {
         HELP_LINK: 'PatriotActLink-HelpLink',
-    },
-    EXPORT_INTEGRATION: {
-        MESSAGE_LINK: 'ExportIntegration-MessageLink',
     },
     COUNTRY_FULL_STEP: {
         SETTINGS_LINK: 'CountryFullStep-SettingsLink',

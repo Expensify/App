@@ -1,0 +1,238 @@
+import {act, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
+
+import ComposeProviders from '@components/ComposeProviders';
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
+import HTMLEngineProvider from '@components/HTMLEngineProvider';
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import ExportIntegration from '@components/ReportActionItem/ExportIntegration';
+import IssueCardMessage from '@components/ReportActionItem/IssueCardMessage';
+
+import useTheme from '@hooks/useTheme';
+
+import Navigation from '@libs/Navigation/Navigation';
+
+import PolicyChangeLogContent from '@pages/inbox/report/actionContents/PolicyChangeLogContent';
+import WisePaymentDetailsMessage from '@pages/inbox/report/actionContents/WisePaymentDetailsMessage';
+import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {ReportAction} from '@src/types/onyx';
+import type {OriginalMessageExportIntegration} from '@src/types/onyx/OriginalMessage';
+
+import type * as ReactNavigation from '@react-navigation/native';
+import type {ReactElement} from 'react';
+
+import React from 'react';
+import {Linking} from 'react-native';
+import Onyx from 'react-native-onyx';
+
+import {createRandomExpensifyCard} from '../utils/collections/card';
+import createMock from '../utils/createMock';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<typeof ReactNavigation>('@react-navigation/native'),
+    useIsFocused: () => true,
+    useFocusEffect: () => {},
+    useRoute: () => ({key: 'report', name: 'Report', params: {}}),
+}));
+jest.mock('@pages/inbox/report/ContextMenu/ReportActionContextMenu', () => ({showContextMenu: jest.fn(), hideContextMenu: jest.fn()}));
+jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () => (path: string) => path);
+
+const EXPORT_URL = 'https://example.app.netsuite.com/app/common/search/searchresults.nl?searchtype=Transaction&copy_id=1&Transaction_TYPE=ExpRept';
+const EXPORT_REASONING = 'Exported automatically after the final approval.';
+const HELP_URL = 'https://help.expensify.com/articles/workspace-rules';
+
+type ExportAction = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION>;
+type CardAction = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.CARD_REPLACED_VIRTUAL>;
+
+function createExportAction(originalMessage?: Partial<OriginalMessageExportIntegration & {reasoning: string}>) {
+    return createMock<ExportAction>({
+        reportActionID: '1',
+        reportID: '10',
+        actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION,
+        created: '2026-12-18 00:00:00.000',
+        originalMessage: {label: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, reimbursableUrls: [EXPORT_URL], nonReimbursableUrls: [], ...originalMessage},
+    });
+}
+
+async function renderMessage(message: ReactElement) {
+    render(<ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, HTMLEngineProvider]}>{message}</ComposeProviders>);
+    await waitForBatchedUpdatesWithAct();
+}
+
+describe('Links in system messages', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    afterEach(async () => {
+        jest.restoreAllMocks();
+        await act(async () => {
+            await Onyx.clear();
+        });
+    });
+
+    it.each([
+        ['without an Explain link', undefined, 'out-of-pocket expenses.'],
+        ['with an Explain link', EXPORT_REASONING, 'out-of-pocket expenses'],
+    ])('opens the link menu for the expense link of an export message %s', async (_description, reasoning, linkText) => {
+        // Given an export message, which gains an Explain link only when the action has reasoning
+        await renderMessage(
+            <ExportIntegration
+                action={createExportAction({reasoning})}
+                originalReport={undefined}
+            />,
+        );
+
+        // When the user opens the context menu on the expense link
+        fireEvent(screen.getByText(linkText), 'longPress', {preventDefault: jest.fn()});
+
+        // Then the menu is the link's own, holding the untouched export URL, because the message's menu would copy the message link instead
+        expect(showContextMenu).toHaveBeenCalledWith(expect.objectContaining({type: CONST.CONTEXT_MENU_TYPES.LINK, selection: EXPORT_URL}));
+    });
+
+    it('shows an export label that contains HTML characters as it is', async () => {
+        // Given a report exported with a template whose name, typed by a person, looks like a tag
+        await renderMessage(
+            <ExportIntegration
+                action={createExportAction({label: 'R&D <Q1 draft>'})}
+                originalReport={undefined}
+            />,
+        );
+
+        // When the message is on screen
+        // Then the whole name and the link after it are there, because a name read as HTML would cut the message off
+        expect(screen.getByText(/exported to R&D <Q1 draft> and successfully created a record for/)).toBeOnTheScreen();
+        expect(screen.getByText('out-of-pocket expenses.')).toBeOnTheScreen();
+    });
+
+    it('keeps accounting record IDs as plain text', async () => {
+        // Given an export to an integration that returns record IDs instead of URLs
+        await renderMessage(
+            <ExportIntegration
+                action={createExportAction({label: CONST.EXPORT_LABELS.INTACCT, reimbursableUrls: ['SI-123'], nonReimbursableUrls: ['SI-456', 'SI-789']})}
+                originalReport={undefined}
+            />,
+        );
+
+        // When the message is on screen
+        // Then it names both kinds of expenses without a link, because an ID is not an address the link could open
+        expect(screen.getByText(/out-of-pocket expenses and company card expenses/)).toBeOnTheScreen();
+        expect(screen.queryAllByRole(CONST.ROLE.LINK)).toHaveLength(0);
+    });
+
+    it('gives the Explain link no link menu', async () => {
+        // Given an export message with an Explain link, which runs an action and has no URL
+        await renderMessage(
+            <ExportIntegration
+                action={createExportAction({reasoning: EXPORT_REASONING})}
+                originalReport={undefined}
+            />,
+        );
+
+        // When the user long presses Explain
+        fireEvent(screen.getByText('Explain'), 'longPress', {preventDefault: jest.fn()});
+
+        // Then no link menu opens, because there is no URL to copy and the message's own menu has to open instead
+        expect(showContextMenu).not.toHaveBeenCalled();
+    });
+
+    it('draws the Explain link in the same color as the other links of the message', async () => {
+        // Given the link color, and an export message with an expense link and an Explain link in muted text
+        const linkStyle = {color: renderHook(() => useTheme()).result.current.link};
+        const message = (
+            <ExportIntegration
+                action={createExportAction({reasoning: EXPORT_REASONING})}
+                originalReport={undefined}
+            />
+        );
+
+        // When the message is rendered
+        await renderMessage(message);
+
+        // Then both links have the link color, because in the muted color Explain would look like plain text
+        expect(screen.getByText('out-of-pocket expenses')).toHaveStyle(linkStyle);
+        expect(screen.getByText('Explain')).toHaveStyle(linkStyle);
+    });
+
+    it('opens the link menu for the card link of a replaced card message', async () => {
+        // Given a replaced card message whose card the current user can open
+        const card = {...createRandomExpensifyCard(100, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}), cardID: 100};
+        await Onyx.multiSet({
+            [ONYXKEYS.SESSION]: {accountID: 1, email: 'cardholder@example.com'},
+            [ONYXKEYS.CARD_LIST]: {[card.cardID]: card},
+        });
+        await renderMessage(
+            <IssueCardMessage
+                action={createMock<CardAction>({
+                    reportActionID: '2',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.CARD_REPLACED_VIRTUAL,
+                    originalMessage: {assigneeAccountID: 1, cardID: card.cardID},
+                })}
+                policyID="policy1"
+            />,
+        );
+
+        // When the user opens the context menu on the card link
+        fireEvent(screen.getByText('replacement card'), 'longPress', {preventDefault: jest.fn()});
+
+        // Then the menu offers the card's URL, because the link is as copyable as one in a comment
+        const menu = jest.mocked(showContextMenu).mock.calls.at(0)?.at(0);
+        expect(menu?.type).toBe(CONST.CONTEXT_MENU_TYPES.LINK);
+        expect(menu?.selection).toContain(String(card.cardID));
+    });
+
+    it('opens the link menu for the help link of a forced upgrade message', async () => {
+        // Given the message left when a workspace was upgraded to the Control plan
+        await renderMessage(
+            <PolicyChangeLogContent
+                action={createMock<ReportAction>({reportActionID: '3', actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.CORPORATE_FORCE_UPGRADE})}
+                policyID="policy1"
+            />,
+        );
+
+        // When the user opens the context menu on its help link
+        fireEvent(screen.getByText('here'), 'longPress', {preventDefault: jest.fn()});
+
+        // Then the menu offers the help URL
+        expect(showContextMenu).toHaveBeenCalledWith(expect.objectContaining({type: CONST.CONTEXT_MENU_TYPES.LINK, selection: CONST.COLLECT_UPGRADE_HELP_URL}));
+    });
+
+    it('opens the Wise payment details over the current screen, and leaves the other link of the message alone', async () => {
+        // Given a Wise payment message with a help link next to the details link
+        const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+        await renderMessage(
+            <WisePaymentDetailsMessage
+                message={`paid via <a href="${HELP_URL}">workspace rules</a>.`}
+                reportID="10"
+            />,
+        );
+
+        // When the user presses both links
+        fireEvent.press(screen.getByText('View details'));
+        fireEvent.press(screen.getByText('workspace rules'));
+
+        // Then only the details link navigates, on top of whichever screen shows the message, and the help link opens its URL
+        expect(navigate).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledWith(DYNAMIC_ROUTES.PAYMENT_DETAILS.path);
+        expect(openURL).toHaveBeenCalledTimes(1);
+        expect(openURL).toHaveBeenCalledWith(HELP_URL);
+
+        // When the user opens the context menu on the details link
+        fireEvent(screen.getByText('View details'), 'longPress', {preventDefault: jest.fn()});
+
+        // Then the menu offers the details URL, which opens the same page when shared
+        const menu = jest.mocked(showContextMenu).mock.calls.at(0)?.at(0);
+        expect(menu?.type).toBe(CONST.CONTEXT_MENU_TYPES.LINK);
+        expect(menu?.selection).toMatch(new RegExp(`/r/10/${DYNAMIC_ROUTES.PAYMENT_DETAILS.path}$`));
+    });
+});

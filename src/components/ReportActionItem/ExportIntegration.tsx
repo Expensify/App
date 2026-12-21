@@ -24,9 +24,9 @@ type ExportIntegrationProps = {
 function ExportIntegration({action, originalReport}: ExportIntegrationProps) {
     const {translate} = useLocalize();
     const [childReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(action?.childReportID)}`);
-    const integrationName = getOriginalMessage(action)?.label;
-    // Omit the period inside the expense link when AskToExplain supplies it.
-    const message = getExportIntegrationMessageHTML(translate, action, integrationName, hasReasoning(action));
+
+    // Omit the period inside the expense link when AskToExplain, which supplies it, follows.
+    const message = getExportIntegrationMessageHTML(translate, action, getOriginalMessage(action)?.label, hasReasoning(action));
 
     return (
         <ReportActionItemMessageWithExplain

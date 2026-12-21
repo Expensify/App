@@ -1,26 +1,20 @@
-import AnchorRenderer from '@components/HTMLEngineProvider/HTMLRenderers/AnchorRenderer';
-import {useSession} from '@components/OnyxListItemProvider';
+import ExplainLinkPressContext from '@components/HTMLEngineProvider/HTMLRenderers/ExplainLinkPressContext';
 import RenderHTML from '@components/RenderHTML';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
-import useEnvironment from '@hooks/useEnvironment';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
-import {openLink} from '@libs/actions/Link';
 import {explain} from '@libs/actions/Report';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {getParticipantsPersonalDetails} from '@libs/PersonalDetailsUtils';
 import {hasReasoning} from '@libs/ReportActionsUtils';
 
-import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction} from '@src/types/onyx';
 
-import type {CustomRendererProps, CustomTagRendererRecord, TPhrasing, TText} from '@native-html/render';
-import type {GestureResponderEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
@@ -38,18 +32,6 @@ type ReportActionItemMessageWithExplainProps = {
     originalReport: OnyxEntry<Report>;
 };
 
-function MessageAnchorRenderer(props: CustomRendererProps<TText | TPhrasing>) {
-    if (props.tnode.attributes.href?.endsWith(CONST.CONCIERGE_EXPLAIN_LINK_PATH)) {
-        // Only Explain uses the custom press handler; destinations keep the standard link tooltip and menu.
-        const {InternalRenderer} = props;
-        return <InternalRenderer {...props} />;
-    }
-
-    return <AnchorRenderer {...props} />;
-}
-
-const MESSAGE_RENDERERS: CustomTagRendererRecord = {a: MessageAnchorRenderer};
-
 /**
  * Wrapper component that renders a message and automatically appends the "Explain" link
  * if the action has reasoning.
@@ -57,8 +39,6 @@ const MESSAGE_RENDERERS: CustomTagRendererRecord = {a: MessageAnchorRenderer};
 function ReportActionItemMessageWithExplain({message, action, childReport, originalReport}: ReportActionItemMessageWithExplainProps) {
     const {translate} = useLocalize();
     const personalDetail = useCurrentUserPersonalDetails();
-    const {environmentURL} = useEnvironment();
-    const session = useSession();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const delegateAccountID = useDelegateAccountID();
 
@@ -86,25 +66,18 @@ function ReportActionItemMessageWithExplain({message, action, childReport, origi
         });
     };
 
-    const handleLinkPress = (event: GestureResponderEvent | KeyboardEvent, href: string) => {
-        // Handle the special "Explain" link
-        if (href.endsWith(CONST.CONCIERGE_EXPLAIN_LINK_PATH)) {
-            explainAction();
-            return;
-        }
-
-        // For all other links, use the default link handler
-        openLink(href, environmentURL, false, session);
+    const startExplanation = () => {
+        explainAction();
     };
 
     return (
         <ReportActionItemBasicMessage>
-            <RenderHTML
-                html={`<comment><muted-text>${computedMessage}</muted-text></comment>`}
-                isSelectable={!canUseTouchScreen() || !shouldUseNarrowLayout}
-                onLinkPress={handleLinkPress}
-                customRenderers={MESSAGE_RENDERERS}
-            />
+            <ExplainLinkPressContext.Provider value={startExplanation}>
+                <RenderHTML
+                    html={`<comment><muted-text>${computedMessage}</muted-text></comment>`}
+                    isSelectable={!canUseTouchScreen() || !shouldUseNarrowLayout}
+                />
+            </ExplainLinkPressContext.Provider>
         </ReportActionItemBasicMessage>
     );
 }
