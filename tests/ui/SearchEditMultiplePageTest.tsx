@@ -465,6 +465,39 @@ describe('SearchEditMultiplePage', () => {
         expect(dismissSpy).toHaveBeenCalledTimes(1);
     });
 
+    it('passes the stored categories, tags, tag loading states and rules to the bulk update on save', async () => {
+        // Given stored categories, tags, a tag loading state and rules, which the bulk update uses to validate and recompute the edited expenses
+        const policyCategoriesKey = `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}` as const;
+        const policyTagsKey = `${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}` as const;
+        const policyTagsLoadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE}otherPolicy` as const;
+        const ruleKey = `${ONYXKEYS.COLLECTION.RULE}1` as const;
+        const policyCategories = {Food: {name: 'Food', enabled: true}};
+        const policyTags = {Department: {name: 'Department', orderWeight: 0, required: false, tags: {}}};
+        const policyTagsLoadingState = {isLoading: false, hasOnceLoaded: true};
+        const rule = {scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID};
+        await Onyx.set(policyCategoriesKey, policyCategories);
+        await Onyx.set(policyTagsKey, policyTags);
+        await Onyx.set(policyTagsLoadingStateKey, policyTagsLoadingState);
+        await Onyx.set(ruleKey, rule);
+        await selectTransactions([OPEN_TRANSACTION_ID], {merchant: 'New merchant'});
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When Save is pressed
+        fireEvent.press(screen.getByText('Save'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored values reach the bulk update
+        expect(updateMultipleMoneyRequests).toHaveBeenCalledWith(
+            expect.objectContaining({
+                policyCategories: expect.objectContaining({[policyCategoriesKey]: expect.objectContaining(policyCategories)}),
+                policyTags: expect.objectContaining({[policyTagsKey]: expect.objectContaining(policyTags)}),
+                policyTagsLoadingStates: expect.objectContaining({[policyTagsLoadingStateKey]: policyTagsLoadingState}),
+                rules: expect.objectContaining({[ruleKey]: expect.objectContaining(rule)}),
+            }),
+        );
+    });
+
     it('fetches policy categories and tags when they are enabled but not loaded yet', async () => {
         // Given a workspace with categories and tags enabled whose categories and tags were never loaded, as after a cache clear
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {areCategoriesEnabled: true, areTagsEnabled: true});

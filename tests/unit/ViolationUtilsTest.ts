@@ -4199,17 +4199,19 @@ describe('getViolationsOnyxData', () => {
 
     // ViolationsUtils takes the resolved beta as a boolean from its caller. These tests go through
     // the real Permissions.isBetaEnabled so the override precedence that produces that boolean stays
-    // covered. Business Central is used because it is still gated behind the beta, unlike QBO which
-    // is generally available.
+    // covered. QuickBooks Desktop still requires the vendor matching beta.
     describe('vendorMatching beta overrides', () => {
-        const policyWithBusinessCentralVendorFeature = () =>
+        const policyWithQBDVendorFeature = () =>
             createMock<Policy>({
                 requiresTag: false,
                 requiresCategory: false,
                 connections: {
-                    [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: {
-                        config: {isConfigured: true},
-                        data: {vendors: [{id: 'bcActive', name: 'Contoso Supplies'}]},
+                    [CONST.POLICY.CONNECTIONS.NAME.QBD]: {
+                        config: createMock({
+                            apiProvider: CONST.QUICKBOOKS_DESKTOP_CONFIG.API_PROVIDER.CODAT,
+                            export: {nonReimbursable: CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD},
+                        }),
+                        data: {vendors: [{id: 'qbdActive', name: 'Contoso Supplies', currency: 'USD', email: ''}]},
                     },
                 },
             });
@@ -4221,9 +4223,9 @@ describe('getViolationsOnyxData', () => {
             ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled,
                 ownerLogin: undefined,
-                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'bcMissing', wasManuallySet: true}}},
+                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'qbdMissing', wasManuallySet: true}}},
                 transactionViolations,
-                policy: policyWithBusinessCentralVendorFeature(),
+                policy: policyWithQBDVendorFeature(),
                 policyTagList: policyTags,
                 policyCategories,
                 hasDependentTags: false,
@@ -4234,9 +4236,9 @@ describe('getViolationsOnyxData', () => {
             ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled,
                 ownerLogin: undefined,
-                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'bcMissing', wasManuallySet: true}}},
+                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'qbdMissing', wasManuallySet: true}}},
                 transactionViolations: [inactiveVendorViolation],
-                policy: policyWithBusinessCentralVendorFeature(),
+                policy: policyWithQBDVendorFeature(),
                 policyTagList: policyTags,
                 policyCategories,
                 hasDependentTags: false,
@@ -5148,6 +5150,29 @@ describe('getRBRMessages', () => {
 
         // Then both the receipt failure message and the failed thread comment message are returned.
         expect(result).toBe(`${translateLocal('iou.error.receiptFailureMessageShort')} ${commentError}`);
+    });
+
+    it('should prefer the latest error for a shared key and show numeric keys in order', () => {
+        // Given thread actions replace an expense error and the later action also adds a lower numeric key.
+        const sharedErrorKey = '10';
+        const receiptErrorKey = '20';
+        const attachmentErrorKey = '2';
+        const transaction: Transaction = {...mockTransaction, errors: {[sharedErrorKey]: 'Expense update failed.', [receiptErrorKey]: 'Receipt update failed.'}};
+        const firstAction = createMock<ReportAction>({errors: {[sharedErrorKey]: 'First comment failed.'}});
+        const laterAction = createMock<ReportAction>({errors: {[attachmentErrorKey]: 'Attachment failed.', [sharedErrorKey]: 'Latest comment failed.'}});
+
+        // When the report table builds its message from the expense and thread errors.
+        const result = ViolationsUtils.getRBRMessages({
+            dateFnsLocale: undefined,
+            transaction,
+            transactionViolations: [],
+            translate: translateLocal,
+            convertToDisplayString,
+            transactionThreadActions: [firstAction, laterAction],
+        });
+
+        // Then users see the latest error for the shared key, with the lower key first even though it arrived later.
+        expect(result).toBe('Attachment failed. Latest comment failed. Receipt update failed.');
     });
 });
 

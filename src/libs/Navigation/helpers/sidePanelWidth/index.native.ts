@@ -1,4 +1,4 @@
-import type {LiveSizeVariable} from '@libs/Navigation/helpers/createLiveSizeVariable';
+import type LiveSizeVariable from '@src/types/utils/LiveSizeVariable';
 
 import type {DimensionValue} from 'react-native';
 
@@ -6,6 +6,7 @@ import type {DimensionValue} from 'react-native';
 const sidePanelWidthVariable: LiveSizeVariable = {
     write: () => {},
     clear: () => {},
+    read: () => undefined,
     getReference: (width) => `${width}px`,
     getStyleValue: (width) => width,
 };

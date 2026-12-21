@@ -13,6 +13,7 @@ import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../getOnyxValue';
 import {withPersonalDetails} from '../PersonalDetailsTestUtils';
+import readReportAttributes from '../readReportAttributes';
 import waitForBatchedUpdates from '../waitForBatchedUpdates';
 
 const CURRENT_USER_EMAIL = 'current.user@example.com';
@@ -741,7 +742,7 @@ async function writeOnyxEntries(entries: OnyxMultiSetInput): Promise<SearchFixtu
     await Onyx.multiSet(entries);
     await waitForBatchedUpdates();
     const [reportAttributes, visibleReportActions, sortedReportActions] = await Promise.all([
-        getOnyxValue(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES),
+        readReportAttributes(),
         getOnyxValue(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS),
         getOnyxValue(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS),
     ]);

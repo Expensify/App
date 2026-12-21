@@ -90,34 +90,32 @@ describe('DistanceRate', () => {
             };
             const policy: Policy = {
                 ...createRandomPolicy(3),
-                ...{
-                    areDistanceRatesEnabled: true,
-                    customUnits: {
-                        [customUnitID]: {
-                            attributes: {
-                                unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                areDistanceRatesEnabled: true,
+                customUnits: {
+                    [customUnitID]: {
+                        attributes: {
+                            unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        },
+                        customUnitID,
+                        defaultCategory: 'Car',
+                        enabled: true,
+                        name: 'Distance',
+                        rates: {
+                            [customUnitRateID1]: {
+                                currency: 'ETB',
+                                customUnitRateID: customUnitRateID1,
+                                enabled: true,
+                                name: 'Default Rate',
+                                rate: 70,
+                                subRates: [],
                             },
-                            customUnitID,
-                            defaultCategory: 'Car',
-                            enabled: true,
-                            name: 'Distance',
-                            rates: {
-                                [customUnitRateID1]: {
-                                    currency: 'ETB',
-                                    customUnitRateID: customUnitRateID1,
-                                    enabled: true,
-                                    name: 'Default Rate',
-                                    rate: 70,
-                                    subRates: [],
-                                },
-                                [customUnitRateID2]: {
-                                    currency: 'ETB',
-                                    customUnitRateID: customUnitRateID2,
-                                    enabled: true,
-                                    name: 'Default Rate',
-                                    rate: 71,
-                                    subRates: [],
-                                },
+                            [customUnitRateID2]: {
+                                currency: 'ETB',
+                                customUnitRateID: customUnitRateID2,
+                                enabled: true,
+                                name: 'Default Rate',
+                                rate: 71,
+                                subRates: [],
                             },
                         },
                     },
@@ -153,34 +151,32 @@ describe('DistanceRate', () => {
             const customUnitRateID2 = '7255CA72C7E72';
             const policy: Policy = {
                 ...createRandomPolicy(3),
-                ...{
-                    areDistanceRatesEnabled: true,
-                    customUnits: {
-                        [customUnitID]: {
-                            attributes: {
-                                unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                areDistanceRatesEnabled: true,
+                customUnits: {
+                    [customUnitID]: {
+                        attributes: {
+                            unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        },
+                        customUnitID,
+                        defaultCategory: 'Car',
+                        enabled: true,
+                        name: 'Distance',
+                        rates: {
+                            [customUnitRateID1]: {
+                                currency: 'ETB',
+                                customUnitRateID: customUnitRateID1,
+                                enabled: true,
+                                name: 'Default Rate',
+                                rate: 70,
+                                subRates: [],
                             },
-                            customUnitID,
-                            defaultCategory: 'Car',
-                            enabled: true,
-                            name: 'Distance',
-                            rates: {
-                                [customUnitRateID1]: {
-                                    currency: 'ETB',
-                                    customUnitRateID: customUnitRateID1,
-                                    enabled: true,
-                                    name: 'Default Rate',
-                                    rate: 70,
-                                    subRates: [],
-                                },
-                                [customUnitRateID2]: {
-                                    currency: 'ETB',
-                                    customUnitRateID: customUnitRateID2,
-                                    enabled: true,
-                                    name: 'Default Rate',
-                                    rate: 71,
-                                    subRates: [],
-                                },
+                            [customUnitRateID2]: {
+                                currency: 'ETB',
+                                customUnitRateID: customUnitRateID2,
+                                enabled: true,
+                                name: 'Default Rate',
+                                rate: 71,
+                                subRates: [],
                             },
                         },
                     },

@@ -1,11 +1,10 @@
-import type NetworkState = require('@libs/NetworkState');
-import type reportAttributesModuleDefault from '@userActions/OnyxDerived/configs/reportAttributes';
-import {getOldestPreviewActionID, hasPolicyRelevantFieldChanged} from '@userActions/OnyxDerived/configs/reportAttributes';
+import computeReportAttributes, {getOldestPreviewActionID, hasPolicyRelevantFieldChanged, resetReportAttributesComputeState} from '@libs/computeReportAttributes';
+import {setHasRadio} from '@libs/NetworkState';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxKey} from '@src/ONYXKEYS';
-import type {CardList, PersonalDetailsList, Policy, Report, ReportAction, ReportActions, ReportAttributesDerivedValue, ReportMetadata, Transaction} from '@src/types/onyx';
+import type {Beta, CardList, PersonalDetailsList, Policy, Report, ReportAction, ReportActions, ReportAttributesDerivedValue, ReportMetadata, Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -15,7 +14,7 @@ import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 import {buildPersonalDetailsCollection} from '../utils/PersonalDetailsTestUtils';
 
-type ReportAttributesConfig = typeof reportAttributesModuleDefault;
+type ReportAttributesConfig = {compute: typeof computeReportAttributes; onReset: typeof resetReportAttributesComputeState};
 
 jest.mock('@libs/ReportUtils', () => ({
     generateReportAttributes: jest.fn(() => ({
@@ -37,6 +36,7 @@ jest.mock('@libs/ReportUtils', () => ({
     isPolicyExpenseChat: jest.fn(() => false),
     isProcessingReport: jest.fn(() => false),
     isSupportTicket: jest.fn(() => false),
+    isTripRoom: jest.fn((report?: {chatType?: string}) => report?.chatType === 'tripRoom'),
     isValidReport: jest.fn(() => true),
     parseReportRouteParams: jest.fn(() => ({reportID: ''})),
 }));
@@ -131,6 +131,24 @@ describe('hasPolicyRelevantFieldChanged', () => {
 
         it('returns true when role changes', () => {
             const updated = createMock<Policy>({...basePolicy, role: CONST.POLICY.ROLE.USER});
+            expect(hasPolicyRelevantFieldChanged(basePolicy, updated)).toBe(true);
+        });
+
+        it('returns true when reimburser changes', () => {
+            // Given a policy whose reimburser is reassigned to another user
+            const updated = createMock<Policy>({...basePolicy, reimburser: 'newpayer@example.com'});
+
+            // When hasPolicyRelevantFieldChanged compares the policies
+            // Then it returns true so bill Pay badges recompute
+            expect(hasPolicyRelevantFieldChanged(basePolicy, updated)).toBe(true);
+        });
+
+        it('returns true when achAccount.reimburser changes', () => {
+            // Given a policy whose achAccount reimburser is reassigned to another user
+            const updated = createMock<Policy>({...basePolicy, achAccount: {...basePolicy.achAccount, reimburser: 'newpayer@example.com'}});
+
+            // When hasPolicyRelevantFieldChanged compares the policies
+            // Then it returns true so bill Pay badges recompute
             expect(hasPolicyRelevantFieldChanged(basePolicy, updated)).toBe(true);
         });
 
@@ -283,9 +301,8 @@ describe('reportAttributes compute — policy change code flow', () => {
     };
 
     beforeEach(() => {
-        jest.resetModules();
-
-        config = jest.requireActual<{default: ReportAttributesConfig}>('@userActions/OnyxDerived/configs/reportAttributes').default;
+        resetReportAttributesComputeState();
+        config = {compute: computeReportAttributes, onReset: resetReportAttributesComputeState};
     });
 
     const buildArgs = (overridePolicies?: OnyxCollection<Policy>, overrideReports?: OnyxCollection<Report>, transactionsUpdate?: OnyxCollection<Transaction>) => {
@@ -307,6 +324,9 @@ describe('reportAttributes compute — policy change code flow', () => {
             undefined, // currencyList
             undefined, // rules
             undefined, // cardList
+            undefined, // betas
+            undefined, // betaConfiguration
+            undefined, // betaOverrides
         ];
         return args;
     };
@@ -351,6 +371,41 @@ describe('reportAttributes compute — policy change code flow', () => {
         expect(result?.reports.r2?.reportName).toBe('Test Report');
         // r3 references a policy that did not load → keeps its existing value (not recomputed).
         expect(result?.reports.r3?.reportName).toBe('Old Name 3');
+    });
+
+    it('re-checks the workspace chat when its trip room changes, with the TravelApproval beta', () => {
+        // Given a trip room whose trip preview sits in the traveler's workspace chat, so it points to the chat as its parent
+        const workspaceChat = createMock<Report>({reportID: 'workspaceChat', policyID: 'policy1', chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, participants: {}});
+        const tripRoom = createMock<Report>({reportID: 'tripRoom', policyID: 'policy1', chatType: CONST.REPORT.CHAT_TYPE.TRIP_ROOM, parentReportID: 'workspaceChat', participants: {}});
+        const tripReports: OnyxCollection<Report> = {
+            [`${ONYXKEYS.COLLECTION.REPORT}workspaceChat`]: workspaceChat,
+            [`${ONYXKEYS.COLLECTION.REPORT}tripRoom`]: tripRoom,
+        };
+        const tripRoomNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}tripRoom`]: {tripData: {tripID: 'trip'}}};
+        const existingValue: ReportAttributesDerivedValue = {
+            reports: {
+                workspaceChat: {reportName: 'Old Chat', isEmpty: false, brickRoadStatus: undefined, requiresAttention: false, reportErrors: {}},
+                tripRoom: {reportName: 'Old Trip', isEmpty: false, brickRoadStatus: undefined, requiresAttention: false, reportErrors: {}},
+            },
+            locale: null,
+        };
+        const computeTripRoomChange = (betas: Beta[] | undefined) => {
+            const args = buildArgs(policies, tripReports);
+            args[5] = tripRoomNameValuePairs;
+            args[17] = betas;
+            return config.compute(args, {
+                currentValue: existingValue,
+                sourceValues: {[ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS]: tripRoomNameValuePairs},
+                triggeredKeys: new Set<OnyxKey>([ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS]),
+            });
+        };
+
+        // When the trip room's tripData changes, like after a booking decision
+        // Then the workspace chat is re-checked too, since its Approve badge comes from the trip preview
+        expect(computeTripRoomChange([CONST.BETAS.ALL])?.reports.workspaceChat?.reportName).not.toBe('Old Chat');
+
+        // And without the beta the workspace chat is left alone, since trips never give it a badge
+        expect(computeTripRoomChange(undefined)?.reports.workspaceChat?.reportName).toBe('Old Chat');
     });
 
     it('recomputes a child invoice report when only its receiver workspace policy loads', () => {
@@ -495,7 +550,7 @@ describe('reportAttributes compute — policy change code flow', () => {
         };
 
         const computeReportNameMock = jest.requireMock<{default: jest.Mock}>('@libs/computeReportName').default;
-        computeReportNameMock.mockReturnValue('New Name');
+        computeReportNameMock.mockReturnValueOnce('New Name');
 
         const result = config.compute(buildArgs(updatedPolicies), {
             currentValue: existingValue,
@@ -1095,9 +1150,8 @@ describe('reportAttributes compute — policy change code flow', () => {
             ['online', true, false],
             ['offline', false, true],
         ])('forwards the current network state to generateReportAttributes when %s', (_, hasRadio, expectedIsOffline) => {
-            // Given the device network state. NetworkState is required here rather than imported because beforeEach resets the module
-            // registry, so only this instance is the one the freshly required reportAttributes config reads from.
-            jest.requireActual<typeof NetworkState>('@libs/NetworkState').setHasRadio(hasRadio);
+            // Given the device network state
+            setHasRadio(hasRadio);
             const {generateReportAttributes} = jest.requireMock<{generateReportAttributes: jest.Mock}>('@libs/ReportUtils');
             generateReportAttributes.mockClear();
 
@@ -1129,14 +1183,6 @@ describe('reportAttributes compute — policy change code flow', () => {
         });
         const FRAUD_ACTION_ID = '1001';
         const APPROVE_ACTION_ID = '1002';
-        const cardReportActions: OnyxCollection<ReportActions> = {
-            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${FRAUD_REPORT_ID}`]: {
-                [FRAUD_ACTION_ID]: createMock<ReportAction>({reportActionID: FRAUD_ACTION_ID, actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT}),
-            },
-            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${OTHER_REPORT_ID}`]: {
-                [APPROVE_ACTION_ID]: createMock<ReportAction>({reportActionID: APPROVE_ACTION_ID, actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW}),
-            },
-        };
         const seededValue: ReportAttributesDerivedValue = {
             reports: {
                 [FRAUD_REPORT_ID]: {
@@ -1206,31 +1252,6 @@ describe('reportAttributes compute — policy change code flow', () => {
         });
 
         it.each([
-            ['a card list without fraud', {[CARD_ID]: createRandomExpensifyCard(CARD_ID, {state: CONST.EXPENSIFY_CARD.STATE.OPEN})}],
-            ['no card list', undefined],
-        ])('recomputes persisted fraud alert green dots on the first compute after app start with %s', (_, cardList: CardList | undefined) => {
-            const {generateReportAttributes} = jest.requireMock<{generateReportAttributes: jest.Mock}>('@libs/ReportUtils');
-            const computeReportNameMock = jest.requireMock<{default: jest.Mock}>('@libs/computeReportName').default;
-            computeReportNameMock.mockClear();
-
-            // Given REPORT_ATTRIBUTES restored from disk with a fraud alert green dot no card points at anymore, and an approval green dot
-            const args = buildArgs(policies, cardReports);
-            args[4] = cardReportActions;
-            args[16] = cardList;
-
-            // When the first compute after app start runs without source values
-            const result = config.compute(args, {currentValue: seededValue, sourceValues: undefined});
-
-            // Then only the fraud report is recomputed, so app start stays cheap for approvers with many green dots
-            expect(generateReportAttributes).toHaveBeenCalledTimes(1);
-            expect(generateReportAttributes).toHaveBeenCalledWith(expect.objectContaining({report: fraudChatReport}));
-
-            // And a card change can't move the report name, so the cached name is reused
-            expect(computeReportNameMock).not.toHaveBeenCalled();
-            expect(result.reports[FRAUD_REPORT_ID]?.reportName).toBe('Stale');
-        });
-
-        it.each([
             ['a locale change', ONYXKEYS.NVP_PREFERRED_LOCALE],
             ['a currency list load', ONYXKEYS.CURRENCY_LIST],
         ])('recomputes the fraud alert report name when %s runs in the same compute as a card change', (_, triggeredKey: OnyxKey) => {
@@ -1270,6 +1291,25 @@ describe('reportAttributes compute — policy change code flow', () => {
             // Then only the fraud report is recomputed, since the fraud alert dot doesn't feed the parent chat
             expect(generateReportAttributes).toHaveBeenCalledTimes(1);
             expect(generateReportAttributes).toHaveBeenCalledWith(expect.objectContaining({report: childFraudReport}));
+        });
+
+        it('should keep the cached parent chat name when a child changes alongside a card fraud update for the chat', () => {
+            // Given a chat holding a fraud alert and a child report under that chat.
+            const childReport = {...otherChatReport, chatReportID: FRAUD_REPORT_ID};
+            const childReportUpdates = {[`${ONYXKEYS.COLLECTION.REPORT}${OTHER_REPORT_ID}`]: childReport};
+            const args = buildArgs(policies, {...cardReports, ...childReportUpdates});
+            args[16] = {[CARD_ID]: cardWithFraud};
+
+            // When the child and the card queue the chat in the same pass.
+            const result = config.compute(args, {
+                currentValue: seededValue,
+                sourceValues: {[ONYXKEYS.COLLECTION.REPORT]: childReportUpdates},
+                triggeredKeys: new Set<OnyxKey>([ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.CARD_LIST]),
+            });
+
+            // Then the child gets a fresh name and the chat keeps its cached name.
+            expect(result.reports[OTHER_REPORT_ID]?.reportName).toBe('Test Report');
+            expect(result.reports[FRAUD_REPORT_ID]?.reportName).toBe(seededValue.reports[FRAUD_REPORT_ID]?.reportName);
         });
     });
 });

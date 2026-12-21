@@ -27,7 +27,7 @@ jest.mock('@components/MenuItem/presets/MenuItemFieldHTML', () => {
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, localeCompare: (a: string, b: string) => a.localeCompare(b)}));
 jest.mock('@hooks/useReportAttributes', () => ({
     ...jest.requireActual<Record<string, unknown>>('@hooks/useReportAttributes'),
-    useDerivedReportNameByReportID: () => undefined,
+    useReportName: () => undefined,
 }));
 
 const mockIsBetaEnabled = jest.fn<boolean, [string]>(() => false);

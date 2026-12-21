@@ -9,7 +9,7 @@ import {
 } from '@libs/ReportSecondaryActionUtils';
 
 import CONST from '@src/CONST';
-import {getValidConnectedIntegration, isPreferredExporter} from '@src/libs/PolicyUtils';
+import {getValidConnectedIntegration, isPolicyAdmin, isPreferredExporter} from '@src/libs/PolicyUtils';
 import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import * as ReportUtils from '@src/libs/ReportUtils';
 import * as TransactionUtils from '@src/libs/TransactionUtils';
@@ -4294,6 +4294,220 @@ describe('getSecondaryAction', () => {
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
     });
 
+    describe('CANCEL_PAYMENT for undoing a Received payment confirmation on a Submit workspace', () => {
+        const PAY_ACTION_ID = 'received_payment_action_id';
+
+        // Submit workspaces are created with payments turned off, so nobody passes the payer checks there.
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            type: CONST.POLICY.TYPE.SUBMIT,
+            role: CONST.POLICY.ROLE.EDITOR,
+            reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO,
+        });
+        const paidReport = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            policyID: POLICY_ID,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            managerID: MANAGER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+        });
+
+        function buildPayAction(isSubmitterMarkedPaymentReceived: boolean): ReportAction {
+            return createMock<ReportAction>({
+                reportActionID: PAY_ACTION_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: EMPLOYEE_ACCOUNT_ID,
+                message: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE, isSubmitterMarkedPaymentReceived},
+                created: '2026-01-01 00:00:00.000',
+            });
+        }
+
+        // Another member paying the report elsewhere, an hour before the submitter's confirmation
+        const otherMemberPayAction = createMock<ReportAction>({
+            reportActionID: 'other_member_pay_action_id',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: MANAGER_ACCOUNT_ID,
+            message: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE},
+            created: '2025-12-31 22:00:00.000',
+        });
+
+        async function getActions(report: Report, payAction: ReportAction, viewerPolicy: Policy = policy, earlierActions: ReportAction[] = []) {
+            // beforeEach's Onyx.clear isn't awaited, so clear again before seeding the actions read from Onyx.
+            await Onyx.clear();
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                ...Object.fromEntries(earlierActions.map((action) => [action.reportActionID, action])),
+                [PAY_ACTION_ID]: payAction,
+            });
+            await waitForBatchedUpdates();
+
+            return getSecondaryReportActions({
+                currentUserLogin: EMPLOYEE_EMAIL,
+                currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                submitterLogin: EMPLOYEE_EMAIL,
+                managerLogin: undefined,
+                report,
+                chatReport,
+                reportTransactions: [],
+                originalTransaction: createMock<Transaction>({}),
+                violations: {},
+                bankAccountList: {},
+                policy: viewerPolicy,
+                reportActions: [...earlierActions, payAction],
+                rules: undefined,
+                cardList: undefined,
+                policyApprovalRules: undefined,
+            });
+        }
+
+        it('includes CANCEL_PAYMENT for the submitter whose own confirmation paid the report', async () => {
+            // Given a Submit workspace report the submitter marked paid with Received payment
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(true));
+
+            // Then they can undo the confirmation, since nobody else can cancel a payment on a Submit workspace
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
+        });
+
+        it('does not include CANCEL_PAYMENT when the latest payment is not a Received payment confirmation', async () => {
+            // Given a Submit workspace report whose latest payment was not the submitter's confirmation
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(false));
+
+            // Then Cancel is hidden, because Auth only lets the submitter undo their own confirmation
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
+
+        it('does not include CANCEL_PAYMENT when someone else paid the report before the submitter confirmed it', async () => {
+            // Given a report another member paid, which the submitter then also confirmed with Received payment
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(true), policy, [otherMemberPayAction]);
+
+            // Then Cancel is hidden, because undoing the report would leave the other member's payment in place
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
+
+        it('includes CANCEL_PAYMENT when the other payment was canceled before the submitter confirmed', async () => {
+            // Given a report whose earlier payment by another member was canceled before the submitter's confirmation
+            const cancellationAction = createMock<ReportAction>({
+                reportActionID: 'cancellation_action_id',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
+                created: '2025-12-31 23:00:00.000',
+            });
+
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(true), policy, [otherMemberPayAction, cancellationAction]);
+
+            // Then they can undo the confirmation, because the canceled payment no longer counts
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
+        });
+
+        it('does not include CANCEL_PAYMENT when another member marked the report reimbursed without a pay action', async () => {
+            // Given a report an admin marked reimbursed in Expensify Classic, which writes no pay action, before the submitter confirmed it
+            const markedReimbursedAction = createMock<ReportAction>({
+                reportActionID: 'marked_reimbursed_action_id',
+                actionName: CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
+                actorAccountID: MANAGER_ACCOUNT_ID,
+                created: '2025-12-31 22:00:00.000',
+            });
+
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(true), policy, [markedReimbursedAction]);
+
+            // Then Cancel is hidden, because Auth counts that as another member's payment
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
+
+        it('keeps CANCEL_PAYMENT after an undo that failed', async () => {
+            // Given a report whose undo failed, leaving the failed cancellation in the history after the confirmation
+            const failedCancellationAction = createMock<ReportAction>({
+                reportActionID: 'failed_cancellation_action_id',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
+                created: '2026-01-01 01:00:00.000',
+                errors: {cancelFailed: 'Cancel failed'},
+            });
+
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(true), policy, [failedCancellationAction]);
+
+            // Then they can try again, because Auth never saved the failed cancellation
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
+        });
+
+        it('does not include CANCEL_PAYMENT for someone other than the submitter', async () => {
+            // Given a Submit workspace report that another member submitted and confirmed as paid
+            // When the current user, who isn't the submitter, opens the More menu
+            const result = await getActions({...paidReport, ownerAccountID: MANAGER_ACCOUNT_ID}, buildPayAction(true));
+
+            // Then Cancel is hidden, because only the submitter can undo their confirmation
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
+
+        it('does not include CANCEL_PAYMENT for the approver the report was submitted to', async () => {
+            // Given a Submit workspace report another member submitted to the current user and then confirmed as paid
+            const reportSubmittedToViewer = {...paidReport, ownerAccountID: MANAGER_ACCOUNT_ID, managerID: EMPLOYEE_ACCOUNT_ID};
+
+            // When the approver opens the More menu
+            const result = await getActions(reportSubmittedToViewer, {...buildPayAction(true), actorAccountID: MANAGER_ACCOUNT_ID});
+
+            // Then Cancel is hidden, because Submit workspaces have payments turned off and Auth rejects anyone but the submitter
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
+
+        it('does not include RECEIVED_PAYMENT once the submitter confirmed it', async () => {
+            // Given a Submit workspace report the submitter already marked paid with Received payment
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(true));
+
+            // Then Received payment is hidden, because the report doesn't need confirming again
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
+        });
+
+        it('includes RECEIVED_PAYMENT when another member marked the report paid', async () => {
+            // Given a report another member paid elsewhere, which the submitter hasn't confirmed
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, otherMemberPayAction);
+
+            // Then they can still confirm they received the payment
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
+        });
+
+        it('includes RECEIVED_PAYMENT again once the confirmation was undone', async () => {
+            // Given a report approved on another workspace whose confirmation was undone, returning it to Approved
+            const cancellationAction = createMock<ReportAction>({
+                reportActionID: 'cancellation_action_id',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
+                created: '2026-01-01 01:00:00.000',
+            });
+            const approvedReport = {...paidReport, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+
+            // When the submitter opens the More menu
+            const result = await getActions(approvedReport, buildPayAction(true), policy, [cancellationAction]);
+
+            // Then they can confirm it again, because the undo canceled the earlier confirmation
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
+        });
+
+        it('does not include CANCEL_PAYMENT once the confirmation has been undone', async () => {
+            // Given a Submit workspace report that is Outstanding again after its confirmation was undone
+            // When the submitter opens the More menu
+            const result = await getActions({...paidReport, stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED}, buildPayAction(true));
+
+            // Then Cancel is hidden, because the old pay action stays in the history after the cancellation
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
+
+        it('does not include CANCEL_PAYMENT for a submitter on an archived Submit workspace', async () => {
+            // Given a Submit workspace that has been deleted
+            // When the submitter opens the More menu on a report they confirmed as paid
+            const result = await getActions(paidReport, buildPayAction(true), {...policy, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+
+            // Then Cancel is hidden, because Auth rejects the undo on archived workspaces
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
+    });
+
     it('does not include RECEIVED_PAYMENT when report has only non-reimbursable expenses and policy prevents paying non reimbursable reports ', () => {
         const report = createMock<Report>({
             reportID: REPORT_ID,
@@ -5029,6 +5243,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: createMock<Transaction>({}),
@@ -5957,6 +6172,8 @@ describe('getReportAccountingExportActions', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.NETSUITE);
+        jest.mocked(isPreferredExporter).mockReturnValue(true);
         Onyx.clear();
         await Onyx.merge(ONYXKEYS.SESSION, SESSION);
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, null);
@@ -5985,6 +6202,96 @@ describe('getReportAccountingExportActions', () => {
 
         const result = getReportAccountingExportActions(SESSION.accountID, SESSION.email, report, {}, policy);
         expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION)).toBe(false);
+    });
+
+    it.each([
+        {
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            hasExportError: true,
+            role: CONST.POLICY.ROLE.ADMIN,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            expected: true,
+        },
+        {
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            hasExportError: true,
+            role: CONST.POLICY.ROLE.ADMIN,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            expected: true,
+        },
+        {
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            hasExportError: true,
+            role: CONST.POLICY.ROLE.ADMIN,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            expected: false,
+        },
+        {
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            hasExportError: false,
+            role: CONST.POLICY.ROLE.ADMIN,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            expected: false,
+        },
+        {
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            hasExportError: true,
+            role: CONST.POLICY.ROLE.USER,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            expected: false,
+        },
+        {
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            hasExportError: true,
+            role: CONST.POLICY.ROLE.PAYMENTS_ADMIN,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            expected: false,
+        },
+        {
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            hasExportError: true,
+            role: CONST.POLICY.ROLE.USER,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            managerID: SESSION.accountID,
+            expected: true,
+        },
+        {
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            hasExportError: true,
+            role: CONST.POLICY.ROLE.ADMIN,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.XERO,
+            expected: false,
+        },
+    ])('offers invoice retry only for failed, submitted QuickBooks invoices with export permission: %j', ({stateNum, hasExportError, role, connectionName, managerID, expected}) => {
+        // Given an invoice with the specified export failure, submission state, and permissions
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(connectionName);
+        jest.mocked(isPreferredExporter).mockReturnValue(false);
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.INVOICE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            managerID,
+            stateNum,
+            hasExportError,
+        });
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            role,
+            connections: {
+                [connectionName]: {config: {autoSync: {enabled: false}}},
+            },
+        });
+
+        jest.mocked(isPolicyAdmin).withImplementation(
+            () => role === CONST.POLICY.ROLE.ADMIN,
+            () => {
+                // When its accounting actions are built
+                const result = getReportAccountingExportActions(SESSION.accountID, SESSION.email, report, {}, policy);
+
+                // Then only authorized retries for submitted QuickBooks invoices are offered
+                expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION)).toBe(expected);
+            },
+        );
     });
 
     it('includes EXPORT option for expense report with payments enabled', () => {
@@ -6148,7 +6455,8 @@ describe('getReportAccountingExportActions', () => {
         expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION)).toBe(true);
     });
 
-    it('includes EXPORT option for payments admin when auto-sync is disabled', () => {
+    it('does not include EXPORT option for payments admin when auto-sync is disabled', () => {
+        // Given an approved expense report on a corporate workspace with QBO connected and a payments admin who is not the preferred exporter
         jest.mocked(isPreferredExporter).mockReturnValue(false);
 
         const report: Report = {
@@ -6163,11 +6471,15 @@ describe('getReportAccountingExportActions', () => {
             type: CONST.POLICY.TYPE.CORPORATE,
         };
 
+        // When computing accounting export actions for the payments admin
         const result = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policy);
-        expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION)).toBe(true);
+
+        // Then the export option is hidden because payments admins cannot export to an accounting system
+        expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION)).toBe(false);
     });
 
-    it('includes MARK_AS_EXPORTED option for payments admin when auto-sync is disabled', () => {
+    it('does not include MARK_AS_EXPORTED option for payments admin when auto-sync is disabled', () => {
+        // Given an approved expense report on a corporate workspace with QBO connected and a payments admin who is not the preferred exporter or payer
         jest.mocked(isPreferredExporter).mockReturnValue(false);
 
         const report: Report = {
@@ -6182,7 +6494,34 @@ describe('getReportAccountingExportActions', () => {
             type: CONST.POLICY.TYPE.CORPORATE,
         };
 
+        // When computing accounting export actions for the payments admin
         const result = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policy);
+
+        // Then mark as exported is hidden because payments admins do not have accounting export permission
+        expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED)).toBe(false);
+    });
+
+    it('includes EXPORT and MARK_AS_EXPORTED options for integration admin when auto-sync is disabled', () => {
+        // Given an approved expense report on a corporate workspace with QBO connected and an integration admin who is not the preferred exporter
+        jest.mocked(isPreferredExporter).mockReturnValue(false);
+
+        const report: Report = {
+            reportID: `${REPORT_ID}`,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        };
+        const policy: Policy = {
+            ...createQBOPolicy(CONST.POLICY.ROLE.INTEGRATION_ADMIN, false, ADMIN_EMAIL),
+            type: CONST.POLICY.TYPE.CORPORATE,
+        };
+
+        // When computing accounting export actions for the integration admin
+        const result = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policy);
+
+        // Then both export and mark as exported are included because integration admin has accounting write access
+        expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION)).toBe(true);
         expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED)).toBe(true);
     });
 
@@ -6395,6 +6734,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions,
             reportTransaction: createMock<Transaction>({transactionID: originalMessageR14932.IOUTransactionID}),
@@ -6437,6 +6777,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 parentReport: report,
+                parentReportOwnerLogin: undefined,
                 parentReportManagerLogin: undefined,
                 parentReportActions: undefined,
                 reportTransaction: createMock<Transaction>({}),
@@ -6471,6 +6812,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -6600,6 +6942,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: transaction,
@@ -6619,6 +6962,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: transaction,
@@ -6650,6 +6994,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: createMock<Transaction>({}),
@@ -6713,6 +7058,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: transaction,
@@ -6906,6 +7252,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -6971,6 +7318,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: survivingSplit,
@@ -7021,6 +7369,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7072,6 +7421,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7127,6 +7477,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7160,6 +7511,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: selfDMReport,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7194,6 +7546,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 parentReport: createMock<Report>({chatType: CONST.REPORT.CHAT_TYPE.SELF_DM}),
+                parentReportOwnerLogin: undefined,
                 parentReportManagerLogin: undefined,
                 parentReportActions: {[actionR14932.reportActionID]: actionR14932},
                 reportTransaction: createMock<Transaction>({}),
@@ -7266,6 +7619,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: transactionThreadReport,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7300,6 +7654,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: nonExpenseReport,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7335,6 +7690,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7375,6 +7731,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7434,7 +7791,17 @@ describe('getSecondaryTransactionThreadActions', () => {
             );
 
             // When the split action is checked, listing the approval rules would fail the test
-            const result = isSplitAction(submittedReport, [submittedTransaction], createMock<Transaction>({}), EMPLOYEE_EMAIL, EMPLOYEE_ACCOUNT_ID, rules, EMPLOYEE_EMAIL, adminPolicy);
+            const result = isSplitAction({
+                report: submittedReport,
+                reportTransactions: [submittedTransaction],
+                originalTransaction: createMock<Transaction>({}),
+                currentUserLogin: EMPLOYEE_EMAIL,
+                currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                rules,
+                reportOwnerLogin: EMPLOYEE_EMAIL,
+                reportManagerLogin: MANAGER_EMAIL,
+                policy: adminPolicy,
+            });
 
             // Then the split is allowed without checking whether the report was forwarded, which only hides the split from submitters who are not admins
             expect(result).toBe(true);
@@ -7445,7 +7812,17 @@ describe('getSecondaryTransactionThreadActions', () => {
             const hasOnlyNonReimbursableTransactionsSpy = jest.spyOn(ReportUtils, 'hasOnlyNonReimbursableTransactions');
 
             // When the split action is checked
-            isSplitAction(submittedReport, [submittedTransaction], createMock<Transaction>({}), EMPLOYEE_EMAIL, EMPLOYEE_ACCOUNT_ID, {}, EMPLOYEE_EMAIL, adminPolicy);
+            isSplitAction({
+                report: submittedReport,
+                reportTransactions: [submittedTransaction],
+                originalTransaction: createMock<Transaction>({}),
+                currentUserLogin: EMPLOYEE_EMAIL,
+                currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                rules: {},
+                reportOwnerLogin: EMPLOYEE_EMAIL,
+                reportManagerLogin: MANAGER_EMAIL,
+                policy: adminPolicy,
+            });
 
             // Then the report's expenses are not read, because that check only matters on Submit & Close workspaces with instant submit
             expect(hasOnlyNonReimbursableTransactionsSpy).not.toHaveBeenCalled();
@@ -7475,18 +7852,18 @@ describe('getSecondaryTransactionThreadActions', () => {
                     [forwardedAction.reportActionID]: forwardedAction,
                 });
                 const checkSplit = (reportActions?: ReportAction[]) =>
-                    isSplitAction(
-                        submittedReport,
-                        [submittedTransaction],
-                        createMock<Transaction>({}),
-                        EMPLOYEE_EMAIL,
-                        EMPLOYEE_ACCOUNT_ID,
-                        {},
-                        EMPLOYEE_EMAIL,
-                        memberPolicy,
-                        undefined,
+                    isSplitAction({
+                        report: submittedReport,
+                        reportTransactions: [submittedTransaction],
+                        originalTransaction: createMock<Transaction>({}),
+                        currentUserLogin: EMPLOYEE_EMAIL,
+                        currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                        rules: {},
+                        reportOwnerLogin: EMPLOYEE_EMAIL,
+                        reportManagerLogin: MANAGER_EMAIL,
+                        policy: memberPolicy,
                         reportActions,
-                    );
+                    });
 
                 // When the split check gets the caller's list, Then the submitter can split, because the report still awaits its first approver there
                 expect(checkSplit([submittedAction])).toBe(true);
@@ -7760,7 +8137,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
 
             expect(result).toBe(false);
-            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), false, undefined, undefined);
+            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), false, undefined, undefined, undefined);
         });
 
         it('should return true for single transaction when report is eligible for merge', () => {
@@ -7773,7 +8150,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
 
             expect(result).toBe(true);
-            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), true, undefined, undefined);
+            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), true, undefined, undefined, undefined);
         });
 
         it('should return true for two eligible transactions', () => {
@@ -7848,7 +8225,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
 
             expect(result).toBe(true);
-            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), true, undefined, undefined);
+            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), true, undefined, undefined, undefined);
         });
 
         it('should return false for non-admin user with ineligible reports', () => {
@@ -7861,7 +8238,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
 
             expect(result).toBe(false);
-            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), false, undefined, undefined);
+            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), false, undefined, undefined, undefined);
         });
 
         it('should return false when one of multiple reports is not eligible', () => {
@@ -7883,8 +8260,8 @@ describe('getSecondaryTransactionThreadActions', () => {
 
             expect(result).toBe(false);
             expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledTimes(2);
-            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenNthCalledWith(1, reports.at(0), true, undefined, undefined);
-            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenNthCalledWith(2, reports.at(1), false, undefined, undefined);
+            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenNthCalledWith(1, reports.at(0), true, undefined, undefined, undefined);
+            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenNthCalledWith(2, reports.at(1), false, undefined, undefined, undefined);
         });
 
         describe('preventing merge for transactions belonging to different users', () => {

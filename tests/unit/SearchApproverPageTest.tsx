@@ -14,7 +14,7 @@ import SearchReassignApproverPage from '@pages/Search/SearchReassignApproverPage
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report} from '@src/types/onyx';
+import type {Policy, Report, Rule} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -76,6 +76,7 @@ const mockApproverSelectionList = jest.mocked(ApproverSelectionList);
 
 const APPROVER_ACCOUNT_ID = 737001;
 const APPROVER_EMAIL = 'search-approver@test.com';
+const RULES = {[`${ONYXKEYS.COLLECTION.RULE}1` as const]: createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID})};
 
 describe('SearchApproverPage', () => {
     beforeAll(() => {
@@ -161,8 +162,40 @@ describe('SearchApproverPage', () => {
         if (!React.isValidElement<{onSubmit: () => void}>(footer)) {
             throw new Error('Expected a submit button');
         }
-        act(() => footer.props.onSubmit());
+        await act(async () => {
+            footer.props.onSubmit();
+            await waitForBatchedUpdates();
+        });
         expect(addReportApprover).not.toHaveBeenCalled();
+    });
+
+    it('passes the stored rules and track intent to the approver added on save', async () => {
+        // Given stored workspace rules and a user who picked a track intent during onboarding, since both shape the approval chain
+        await Onyx.multiSet({...RULES, [ONYXKEYS.NVP_INTRO_SELECTED]: {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL}});
+        render(
+            <OnyxListItemProvider>
+                <PersonalDetailsByLoginProvider>
+                    <SearchAddApproverPage />
+                </PersonalDetailsByLoginProvider>
+            </OnyxListItemProvider>,
+        );
+        await waitForBatchedUpdates();
+        const props = mockApproverSelectionList.mock.calls.at(-1)?.[0];
+        act(() => props?.onSelectApprover?.(props.allApprovers ?? []));
+        await waitForBatchedUpdates();
+
+        // When the user saves the selected approver
+        const footer = mockApproverSelectionList.mock.calls.at(-1)?.[0].footerContent;
+        if (!React.isValidElement<{onSubmit: () => void}>(footer)) {
+            throw new Error('Expected a submit button');
+        }
+        await act(async () => {
+            footer.props.onSubmit();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the stored rules and the track intent still reach the new approver for the selected report
+        expect(addReportApprover).toHaveBeenCalledWith(expect.objectContaining({newApproverEmail: APPROVER_EMAIL, rules: RULES, isTrackIntentUser: true}));
     });
 
     it('renders the bulk reassignment picker with eligible workspace members', async () => {

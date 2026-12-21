@@ -1,4 +1,4 @@
-import {act, render, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 
@@ -14,7 +14,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useParentReportAction from '@hooks/useParentReportAction';
 import usePrevious from '@hooks/usePrevious';
-import type useReportActionsScroll from '@hooks/useReportActionsScroll';
+import type useReportActionsScrollBehavior from '@hooks/useReportActionsScrollBehavior';
 import * as ReportScrollManager from '@hooks/useReportScrollManager';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -22,7 +22,6 @@ import useSidePanelState from '@hooks/useSidePanelState';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 import type useUnreadMarker from '@hooks/useUnreadMarker';
 
-import DateUtils from '@libs/DateUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import Visibility from '@libs/Visibility';
@@ -59,13 +58,14 @@ import {buildSystemAction} from '../utils/ReportTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const mockUseIsFocused = jest.fn().mockReturnValue(false);
+let mockRouteParams: Record<string, string> = {};
 jest.mock('@react-navigation/native', () => {
     const actualNav = jest.requireActual<typeof ReactNavigation>('@react-navigation/native');
     return {
         ...actualNav,
         // eslint-disable-next-line @typescript-eslint/no-unsafe-return
         useIsFocused: () => mockUseIsFocused(),
-        useRoute: () => ({key: 'Report-test', name: 'Report', params: {}}),
+        useRoute: () => ({key: 'Report-test', name: 'Report', params: mockRouteParams}),
         useNavigationState: jest.fn(),
         createNavigationContainerRef: () => ({
             getState: () => jest.fn(),
@@ -94,6 +94,8 @@ jest.mock('@hooks/useTransactionsAndViolationsForReport', () => jest.fn());
 jest.mock('@hooks/usePaginatedReportActions', () => jest.fn());
 jest.mock('@hooks/useParentReportAction', () => jest.fn());
 jest.mock('@hooks/useIsInSidePanel', () => jest.fn());
+const mockOpenSidePanel = jest.fn();
+jest.mock('@hooks/useSidePanelActions', () => () => ({openSidePanel: mockOpenSidePanel}));
 jest.mock('@hooks/useSidePanelState', () => jest.fn());
 jest.mock('@hooks/useReportTransactionsCollection', () => jest.fn());
 jest.mock('@pages/inbox/ConciergeChatHistoryContext', () => ({
@@ -101,6 +103,7 @@ jest.mock('@pages/inbox/ConciergeChatHistoryContext', () => ({
     useConciergeChatHistoryActions: jest.fn(),
 }));
 jest.mock('@pages/inbox/ConciergeDraftContext', () => ({
+    ConciergeDraftProvider: ({children}: {children: React.ReactNode}) => children,
     useConciergeDraft: jest.fn(),
     useConciergeDraftActions: jest.fn(),
 }));
@@ -150,7 +153,6 @@ const defaultPaginatedReportActionsResult: ReturnType<typeof usePaginatedReportA
 };
 
 const defaultSidePanelState: ReturnType<typeof useSidePanelState> = {
-    sessionStartTime: null,
     isSidePanelTransitionEnded: false,
     isSidePanelHiddenOrLargeScreen: true,
     shouldHideSidePanel: true,
@@ -179,11 +181,11 @@ const mockUseCurrentUserPersonalDetails = useCurrentUserPersonalDetails as jest.
 // feeds the list via InvertedFlashList's `data`. The heavy scroll/marker hooks have their own unit tests,
 // so they are stubbed here to isolate the skeleton logic. Because the guard only mounts the content when
 // the skeleton is not showing, these stubs double as a probe for dormancy: while a skeleton renders the
-// content is never mounted, so useMarkAsRead/useReportActionsScroll are never called.
+// content is never mounted, so useMarkAsRead/useReportActionsScrollBehavior are never called.
 jest.mock('@components/FlashList/InvertedFlashList', () => jest.fn(() => null));
 jest.mock('@hooks/useUnreadMarker', () => jest.fn(() => ({unreadMarkerReportActionID: null, unreadMarkerReportActionIndex: -1})));
 jest.mock('@hooks/useMarkAsRead', () => jest.fn(() => ({markNewestActionAsRead: jest.fn(), completeSkippedMarkAsRead: jest.fn()})));
-jest.mock('@hooks/useReportActionsScroll', () =>
+jest.mock('@hooks/useReportActionsScrollBehavior', () =>
     jest.fn(() => ({
         listRef: {current: null},
         trackVerticalScrolling: jest.fn(),
@@ -193,7 +195,6 @@ jest.mock('@hooks/useReportActionsScroll', () =>
         scrollToBottomAndMarkReportAsRead: jest.fn(),
         scrollToActionBadgeTarget: jest.fn(),
         flushPendingScrollToBottom: jest.fn(),
-        shouldBeAlignedToTop: false,
         shouldFocusToTopOnMount: false,
         initialScrollKey: undefined,
         shouldAutoscrollToBottom: false,
@@ -209,7 +210,6 @@ jest.mock('@pages/inbox/report/UserTypingEventListener', () => jest.fn(() => nul
 jest.mock('@pages/inbox/report/ReportActionItemCreated', () => jest.fn(() => null));
 jest.mock('@pages/inbox/report/ReportActionsListItemRenderer', () => jest.fn(() => null));
 jest.mock('@pages/inbox/report/CollapsedSystemMessages', () => jest.fn(() => null));
-jest.mock('@pages/inbox/report/ShowPreviousMessagesButton', () => jest.fn(() => null));
 
 type MockInvertedFlashListProps = {
     data?: OnyxTypes.ReportAction[];
@@ -219,10 +219,10 @@ type MockInvertedFlashListProps = {
     onStartReached?: () => void;
     onLayout?: (event: LayoutChangeEvent) => void;
     ListFooterComponent?: React.ReactNode;
+    ListHeaderComponent?: React.ReactElement;
 };
 
 const mockInvertedFlashList: jest.MockedFunction<(props: MockInvertedFlashListProps) => null> = jest.requireMock('@components/FlashList/InvertedFlashList');
-const mockReportActionItemCreated: jest.Mock = jest.requireMock('@pages/inbox/report/ReportActionItemCreated');
 
 /** Returns the report actions the body fed into the (mocked) inverted list on its latest render. */
 const getCapturedVisibleActions = (): OnyxTypes.ReportAction[] | undefined => mockInvertedFlashList.mock.calls.at(-1)?.at(0)?.data;
@@ -259,7 +259,7 @@ const getRenderedReportActionsListItemProps = (
 
 const mockUseMarkAsRead: jest.Mock = jest.requireMock('@hooks/useMarkAsRead');
 const mockUseUnreadMarker: jest.Mock = jest.requireMock('@hooks/useUnreadMarker');
-const mockUseReportActionsScroll: jest.MockedFunction<typeof useReportActionsScroll> = jest.requireMock('@hooks/useReportActionsScroll');
+const mockUseReportActionsScrollBehavior: jest.MockedFunction<typeof useReportActionsScrollBehavior> = jest.requireMock('@hooks/useReportActionsScrollBehavior');
 const mockMarkOpenReportEnd: jest.Mock = jest.requireMock('@libs/telemetry/markOpenReportEnd');
 
 jest.mock('@libs/actions/Report', () => ({
@@ -343,6 +343,7 @@ describe('ReportActionsList (body)', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        mockRouteParams = {};
         mockUseIsReportLoadPending.mockReturnValue(false);
         mockUseUnreadMarker.mockReturnValue({unreadMarkerReportActionID: null, unreadMarkerReportActionIndex: -1});
 
@@ -421,7 +422,7 @@ describe('ReportActionsList (body)', () => {
         expect(subscribedKeys).not.toContain(ONYXKEYS.COLLECTION.RULE);
         expect(subscribedKeys).not.toContain(ONYXKEYS.NVP_INTRO_SELECTED);
         const counterProps = jest.mocked(ReportActionsListFloatingMessageCounter).mock.lastCall?.[0];
-        const scrollResult = mockUseReportActionsScroll.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScroll> | undefined;
+        const scrollResult = mockUseReportActionsScrollBehavior.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScrollBehavior> | undefined;
         expect(counterProps?.report).toBe(reportWithPolicy);
         expect(counterProps?.hasNewMessages).toBe(true);
         expect(counterProps?.isActive).toBe(false);
@@ -466,13 +467,13 @@ describe('ReportActionsList (body)', () => {
             const liveTailSpy = jest
                 .spyOn(ReportActionsNewActionLiveTail, 'default')
                 .mockReturnValue(createMock<ReturnType<typeof ReportActionsNewActionLiveTail.default>>({openReportAtLiveTail}));
-            const defaultScrollImplementation = mockUseReportActionsScroll.getMockImplementation();
-            mockUseReportActionsScroll.mockImplementation(jest.requireActual<{default: typeof useReportActionsScroll}>('@hooks/useReportActionsScroll').default);
+            const defaultScrollImplementation = mockUseReportActionsScrollBehavior.getMockImplementation();
+            mockUseReportActionsScrollBehavior.mockImplementation(jest.requireActual<{default: typeof useReportActionsScrollBehavior}>('@hooks/useReportActionsScrollBehavior').default);
 
             try {
                 // When the user clicks the counter or Latest with the actual scroll hook mounted
                 renderReportActionsList();
-                const scrollResult = mockUseReportActionsScroll.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScroll> | undefined;
+                const scrollResult = mockUseReportActionsScrollBehavior.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScrollBehavior> | undefined;
                 act(() => scrollResult?.scrollToBottomAndMarkReportAsRead());
 
                 // Then only a loaded latest page is marked read; a cached survey alone cannot prove freshness
@@ -490,9 +491,9 @@ describe('ReportActionsList (body)', () => {
                 liveTailSpy.mockRestore();
                 activeRouteSpy.mockRestore();
                 navigateSpy.mockRestore();
-                mockUseReportActionsScroll.mockReset();
+                mockUseReportActionsScrollBehavior.mockReset();
                 if (defaultScrollImplementation) {
-                    mockUseReportActionsScroll.mockImplementation(defaultScrollImplementation);
+                    mockUseReportActionsScrollBehavior.mockImplementation(defaultScrollImplementation);
                 }
             }
         });
@@ -532,8 +533,8 @@ describe('ReportActionsList (body)', () => {
 
                 // Then New belongs to the unread reply, not the older read comment
                 expect(getCapturedVisibleActions()).not.toContain(survey);
-                expect(mockUseReportActionsScroll.mock.lastCall?.[0].unreadMarkerReportActionID).toBe(offlineReply.reportActionID);
-                expect(mockUseReportActionsScroll.mock.lastCall?.[0].unreadMarkerReportActionIndex).toBe(0);
+                expect(mockUseReportActionsScrollBehavior.mock.lastCall?.[0].unreadMarkerReportActionID).toBe(offlineReply.reportActionID);
+                expect(mockUseReportActionsScrollBehavior.mock.lastCall?.[0].unreadMarkerReportActionIndex).toBe(0);
             } finally {
                 focusSpy.mockRestore();
                 networkSpy.mockRestore();
@@ -584,7 +585,9 @@ describe('ReportActionsList (body)', () => {
                     return [supportReport, {status: 'loaded'}];
                 }
                 if (key === `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${mockReport.reportID}`) {
-                    return [ticketState === 'replaced' ? {reopenedAsReportID: 'replacement-ticket'} : {}, {status: 'loaded'}];
+                    const reopenedAsReportID = ticketState === 'replaced' ? 'replacement-ticket' : undefined;
+                    // The visibility hook selects only `reopenedAsReportID`, while the list reads the whole entry.
+                    return [options?.selector ? reopenedAsReportID : {reopenedAsReportID}, {status: 'loaded'}];
                 }
                 return getMockOnyxValue(key, options);
             });
@@ -618,8 +621,8 @@ describe('ReportActionsList (body)', () => {
             const visibleActions = getCapturedVisibleActions();
             expect(visibleActions).not.toContain(obsoleteSurvey);
             expect(visibleActions?.includes(latestSurvey)).toBe(ticketState === 'resolved');
-            expect(mockUseReportActionsScroll.mock.lastCall?.[0].unreadMarkerReportActionID).toBe(unreadReply.reportActionID);
-            expect(mockUseReportActionsScroll.mock.lastCall?.[0].unreadMarkerReportActionIndex).toBe(visibleActions?.indexOf(unreadReply));
+            expect(mockUseReportActionsScrollBehavior.mock.lastCall?.[0].unreadMarkerReportActionID).toBe(unreadReply.reportActionID);
+            expect(mockUseReportActionsScrollBehavior.mock.lastCall?.[0].unreadMarkerReportActionIndex).toBe(visibleActions?.indexOf(unreadReply));
             const row = findRenderedElement<React.ComponentProps<typeof ReportActionsListItemRenderer>>(
                 getCapturedListProps()?.renderItem?.({
                     item: unreadReply,
@@ -745,8 +748,8 @@ describe('ReportActionsList (body)', () => {
             mockUseUnreadMarker.mockReturnValue({unreadMarkerReportActionID: 'system-older', unreadMarkerReportActionIndex: 1});
             renderSystemActions(CONST.REPORT.TYPE.EXPENSE);
 
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 0});
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)?.reportActionIDToDisplayIndex?.get('system-older')).toBe(0);
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 0});
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)?.reportActionIDToDisplayIndex?.get('system-older')).toBe(0);
             const collapsedAnchor = getCapturedListProps()?.renderItem?.({item: getSystemAction(0), index: 0});
             const summary = findRenderedElement<React.ComponentProps<typeof CollapsedSystemMessages>>(collapsedAnchor, CollapsedSystemMessages);
             expect(summary?.props.unreadMarkerReportActionID).toBe('system-older');
@@ -775,8 +778,8 @@ describe('ReportActionsList (body)', () => {
             // Then the visible CREATED header owns NEW in both cases, without changing the collapsed scroll target
             expect(summary).toBeDefined();
             expect(summary?.props.unreadMarkerReportActionID).toBeUndefined();
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 0});
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)?.reportActionIDToDisplayIndex?.get('system-older')).toBe(0);
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 0});
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)?.reportActionIDToDisplayIndex?.get('system-older')).toBe(0);
             const headerAction = getCapturedVisibleActions()?.find((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED);
             expect(headerAction).toBeDefined();
             if (!headerAction) {
@@ -845,7 +848,7 @@ describe('ReportActionsList (body)', () => {
 
             // Then scrolling uses the rendered index rather than the canonical index from before the draft.
             expect(getCapturedVisibleActions()?.at(2)?.reportActionID).toBe('system-older');
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 2});
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 2});
         });
     });
 
@@ -1122,7 +1125,7 @@ describe('ReportActionsList (body)', () => {
             // Then only the saved reply remains, and no synthetic autoscroll or retained reply is needed.
             expect(getCapturedVisibleActions()?.filter((action) => action.reportActionID === savedReply.reportActionID)).toHaveLength(1);
             expect(getCapturedVisibleActions()).not.toContain(survey);
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)?.draftAutoScrollKey).toBe('');
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)?.draftAutoScrollKey).toBe('');
             expect(clearDraft).toHaveBeenCalledTimes(1);
         });
 
@@ -1474,7 +1477,7 @@ describe('ReportActionsList (body)', () => {
             // The guard does not mount the content while the skeleton shows, so the UI-close hooks never
             // run and cannot consume unread state or open a new-action subscription.
             expect(mockUseMarkAsRead).not.toHaveBeenCalled();
-            expect(mockUseReportActionsScroll).not.toHaveBeenCalled();
+            expect(mockUseReportActionsScrollBehavior).not.toHaveBeenCalled();
         });
 
         it('should not show skeleton when shouldShowSkeletonForAppLoad is false (isLoadingApp is false and isOffline is false)', () => {
@@ -1509,7 +1512,7 @@ describe('ReportActionsList (body)', () => {
             expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
             // The list is visible, so the guard mounts the content and the UI-close hooks run.
             expect(mockUseMarkAsRead).toHaveBeenCalled();
-            expect(mockUseReportActionsScroll).toHaveBeenCalled();
+            expect(mockUseReportActionsScrollBehavior).toHaveBeenCalled();
         });
 
         it('should not show skeleton when shouldShowSkeletonForAppLoad is false (isLoadingApp is true and isOffline is true)', () => {
@@ -1638,7 +1641,7 @@ describe('ReportActionsList (body)', () => {
             getCapturedListProps()?.onContentSizeChange?.();
 
             // Then the pending scroll-to-bottom is flushed, so the list lands on the new comment
-            const scrollHookResult = mockUseReportActionsScroll.mock.results.at(-1)?.value as {flushPendingScrollToBottom: jest.Mock};
+            const scrollHookResult = mockUseReportActionsScrollBehavior.mock.results.at(-1)?.value as {flushPendingScrollToBottom: jest.Mock};
             expect(scrollHookResult.flushPendingScrollToBottom).toHaveBeenCalledTimes(1);
         });
     });
@@ -1780,150 +1783,6 @@ describe('ReportActionsList (body)', () => {
         });
     });
 
-    describe('Concierge Side Panel', () => {
-        const CONCIERGE_REPORT_ID = '123';
-        const CURRENT_USER_ACCOUNT_ID = 100;
-
-        // Actions created before the current session
-        const oldReportActions: OnyxTypes.ReportAction[] = [
-            {
-                reportActionID: 'created-1',
-                actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
-                created: '2023-01-01 00:00:00.000',
-                actorAccountID: 123,
-                message: [{type: 'COMMENT', html: '', text: ''}],
-                originalMessage: {},
-                shouldShow: true,
-                person: [{type: 'TEXT', style: 'strong', text: 'System'}],
-                pendingAction: null,
-                errors: {},
-            },
-            {
-                reportActionID: 'old-msg-1',
-                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
-                created: '2023-06-15 10:00:00.000',
-                actorAccountID: CURRENT_USER_ACCOUNT_ID,
-                message: [{type: 'COMMENT', html: 'Old message', text: 'Old message'}],
-                originalMessage: {},
-                shouldShow: true,
-                person: [{type: 'TEXT', style: 'strong', text: 'Test User'}],
-                pendingAction: null,
-                errors: {},
-            },
-        ];
-
-        const setupConciergeMocks = () => {
-            jest.spyOn(ReportActionsUtils, 'shouldReportActionBeVisible').mockReturnValue(true);
-            mockUseNetwork.mockReturnValue({isOffline: false});
-            mockUseOnyx.mockImplementation((key: string, options) => {
-                if (key === ONYXKEYS.CONCIERGE_REPORT_ID) {
-                    return [CONCIERGE_REPORT_ID, {status: 'loaded'}];
-                }
-                if (key === ONYXKEYS.IS_LOADING_APP || key === ONYXKEYS.PERSISTED_REQUESTS || key === ONYXKEYS.PERSISTED_ONGOING_REQUESTS) {
-                    return [false, {status: 'loaded'}];
-                }
-                if (key === ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING) {
-                    return [false, {status: 'loaded'}];
-                }
-                if (key.includes('reportLoadingState')) {
-                    return [getMockReportLoadingState(options?.selector), {status: 'loaded'}];
-                }
-                if (key.includes('reportActions')) {
-                    return [[], {status: 'loaded'}];
-                }
-                if (key === `${ONYXKEYS.COLLECTION.REPORT}${CONCIERGE_REPORT_ID}`) {
-                    return [{...mockReport, reportID: CONCIERGE_REPORT_ID}, {status: 'loaded'}];
-                }
-                if (key.includes('report')) {
-                    return [undefined, {status: 'loaded'}];
-                }
-                return [undefined, {status: 'loaded'}];
-            });
-        };
-
-        it('should show only greeting and created action when opened in side panel with no user messages', () => {
-            setupConciergeMocks();
-
-            mockUsePaginatedReportActions.mockReturnValue({
-                ...defaultPaginatedReportActionsResult,
-                reportActions: oldReportActions,
-            });
-            mockUseIsInSidePanel.mockReturnValue(true);
-            mockUseSidePanelState.mockReturnValue({...defaultSidePanelState, sessionStartTime: DateUtils.getDBTime()});
-
-            renderReportActionsList({reportID: CONCIERGE_REPORT_ID});
-
-            expect(mockInvertedFlashList).toHaveBeenCalled();
-            const passedActions = getCapturedVisibleActions();
-            expect(passedActions?.length).toBeGreaterThanOrEqual(1);
-            expect(passedActions?.at(0)?.reportActionID).toBe(CONST.CONCIERGE_GREETING_ACTION_ID);
-        });
-
-        it('should not show welcome state when not in side panel', () => {
-            setupConciergeMocks();
-
-            mockUsePaginatedReportActions.mockReturnValue({
-                ...defaultPaginatedReportActionsResult,
-                reportActions: oldReportActions,
-            });
-            mockUseIsInSidePanel.mockReturnValue(false);
-
-            renderReportActionsList({reportID: CONCIERGE_REPORT_ID});
-
-            expect(mockReportActionItemCreated).not.toHaveBeenCalled();
-        });
-
-        it('should not show welcome state for non-concierge reports in side panel', () => {
-            setupConciergeMocks();
-
-            mockUsePaginatedReportActions.mockReturnValue({
-                ...defaultPaginatedReportActionsResult,
-                reportActions: oldReportActions,
-            });
-            mockUseIsInSidePanel.mockReturnValue(false);
-
-            renderReportActionsList({reportID: 'non-concierge-999'});
-
-            expect(mockReportActionItemCreated).not.toHaveBeenCalled();
-        });
-
-        it('should hide welcome and show filtered actions when user sends a message', () => {
-            setupConciergeMocks();
-
-            const sessionStart = DateUtils.getDBTime();
-
-            const actionsWithNewMessage: OnyxTypes.ReportAction[] = [
-                ...oldReportActions,
-                {
-                    reportActionID: 'new-msg-1',
-                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
-                    created: DateUtils.getDBTime(),
-                    actorAccountID: CURRENT_USER_ACCOUNT_ID,
-                    message: [{type: 'COMMENT', html: 'New message', text: 'New message'}],
-                    originalMessage: {},
-                    shouldShow: true,
-                    person: [{type: 'TEXT', style: 'strong', text: 'Test User'}],
-                    pendingAction: null,
-                    errors: {},
-                },
-            ];
-
-            mockUsePaginatedReportActions.mockReturnValue({
-                ...defaultPaginatedReportActionsResult,
-                reportActions: actionsWithNewMessage,
-            });
-            mockUseIsInSidePanel.mockReturnValue(true);
-            mockUseSidePanelState.mockReturnValue({...defaultSidePanelState, sessionStartTime: sessionStart});
-
-            renderReportActionsList({reportID: CONCIERGE_REPORT_ID});
-
-            // Welcome should not be shown since user has sent a message
-            expect(mockReportActionItemCreated).not.toHaveBeenCalled();
-            // ReportActionsList should be rendered with filtered actions
-            expect(mockInvertedFlashList).toHaveBeenCalled();
-        });
-    });
-
     describe('Concierge Main DM', () => {
         const CONCIERGE_REPORT_ID = '123';
         const CURRENT_USER_ACCOUNT_ID = 100;
@@ -1967,10 +1826,10 @@ describe('ReportActionsList (body)', () => {
             },
         ];
 
-        const setupMainDMConciergeMocks = (showFullHistory = false) => {
+        const setupMainDMConciergeMocks = (showFullHistory = false, isInSidePanel = false) => {
             jest.spyOn(ReportActionsUtils, 'shouldReportActionBeVisible').mockReturnValue(true);
             mockUseNetwork.mockReturnValue({isOffline: false});
-            mockUseIsInSidePanel.mockReturnValue(false);
+            mockUseIsInSidePanel.mockReturnValue(isInSidePanel);
             mockUseSidePanelState.mockReturnValue(defaultSidePanelState);
             mockUseConciergeChatHistoryState.mockReturnValue({showFullHistory, isHistoryCollapsedByUser: false});
             mockUseConciergeChatHistoryActions.mockReturnValue({setShowFullHistory: jest.fn(), collapseHistory: jest.fn()});
@@ -2009,9 +1868,12 @@ describe('ReportActionsList (body)', () => {
             });
         };
 
-        it('should show the welcome screen in place of the conversation by default', () => {
-            // Given the main Concierge chat where the user asked before, with its history collapsed
-            setupMainDMConciergeMocks();
+        it.each([
+            {surface: 'the main pane', isInSidePanel: false},
+            {surface: 'the side panel', isInSidePanel: true},
+        ])('should show the welcome screen in place of the conversation by default in $surface', ({isInSidePanel}) => {
+            // Given the Concierge chat where the user asked before, with its history collapsed, opened from either surface
+            setupMainDMConciergeMocks(false, isInSidePanel);
             mockUsePaginatedReportActions.mockReturnValue({
                 ...defaultPaginatedReportActionsResult,
                 reportActions: oldReportActions,
@@ -2026,7 +1888,41 @@ describe('ReportActionsList (body)', () => {
             expect(mockInvertedFlashList).not.toHaveBeenCalled();
         });
 
-        it('should show the whole conversation without a greeting once the history is expanded', () => {
+        it.each([
+            {surface: 'the main pane', isInSidePanel: false},
+            {surface: 'the side panel', isInSidePanel: true},
+        ])('should drop the linked message when the history is hidden in $surface', ({isInSidePanel}) => {
+            // Given the Concierge chat opened at a linked message, which shows the history even though the user never expanded it
+            mockRouteParams = {reportID: CONCIERGE_REPORT_ID, reportActionID: 'old-concierge-msg'};
+            setupMainDMConciergeMocks(false, isInSidePanel);
+            const collapseHistory = jest.fn();
+            mockUseConciergeChatHistoryActions.mockReturnValue({setShowFullHistory: jest.fn(), collapseHistory});
+            const setParamsSpy = jest.spyOn(Navigation, 'setParams').mockImplementation(() => {});
+            mockUsePaginatedReportActions.mockReturnValue({
+                ...defaultPaginatedReportActionsResult,
+                reportActions: oldReportActions,
+                hasOlderActions: false,
+            });
+            renderReportActionsList({reportID: CONCIERGE_REPORT_ID});
+            const listHeader = mockInvertedFlashList.mock.calls.at(-1)?.at(0)?.ListHeaderComponent;
+            render(<LocaleContextProvider>{listHeader}</LocaleContextProvider>);
+
+            // When the user presses Hide chat history
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON));
+
+            // Then the linked message is dropped where the surface keeps it, so the history can collapse
+            expect(collapseHistory).toHaveBeenCalled();
+            if (isInSidePanel) {
+                expect(mockOpenSidePanel).toHaveBeenCalledWith({reportID: CONCIERGE_REPORT_ID});
+                expect(setParamsSpy).not.toHaveBeenCalled();
+            } else {
+                expect(setParamsSpy).toHaveBeenCalledWith({reportActionID: ''}, 'Report-test');
+                expect(mockOpenSidePanel).not.toHaveBeenCalled();
+            }
+            setParamsSpy.mockRestore();
+        });
+
+        it('should show the whole conversation once the history is expanded', () => {
             // Given the user expanded the main Concierge chat history
             setupMainDMConciergeMocks(true);
             mockUsePaginatedReportActions.mockReturnValue({
@@ -2038,10 +1934,9 @@ describe('ReportActionsList (body)', () => {
             // When the list renders
             renderReportActionsList({reportID: CONCIERGE_REPORT_ID});
 
-            // Then every earlier message shows, because only the side panel collapses its history
+            // Then every earlier message shows
             expect(mockInvertedFlashList).toHaveBeenCalled();
             const passedActions = getCapturedVisibleActions();
-            expect(passedActions?.some((a) => a.reportActionID === CONST.CONCIERGE_GREETING_ACTION_ID)).toBe(false);
             expect(passedActions?.some((a) => a.reportActionID === 'old-user-msg')).toBe(true);
             expect(passedActions?.some((a) => a.reportActionID === 'old-concierge-msg')).toBe(true);
         });

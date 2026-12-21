@@ -87,10 +87,12 @@ describe('Sidebar', () => {
     });
 
     describe('in default mode', () => {
-        it('is rendered with empty state when no reports are available', () => {
-            // Given all the default props are passed to SidebarLinks
-            // When it is rendered
-            LHNTestUtils.getDefaultRenderedSidebarLinks();
+        it('is rendered with empty state when no reports are available', async () => {
+            // Given report loading has finished and there are no reports
+            await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
+
+            // When the sidebar is rendered
+            await LHNTestUtils.getDefaultRenderedSidebarLinks();
 
             // Then it should render with the empty state message and not show the reports list
             expect(screen.getByText(TestHelper.translateLocal('common.emptyLHN.title'))).toBeOnTheScreen();

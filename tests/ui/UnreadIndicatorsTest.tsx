@@ -2,7 +2,7 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-na
 
 import {setSidebarLoaded} from '@libs/actions/App';
 import {trackExpense} from '@libs/actions/IOU/TrackExpense';
-import {addComment, deleteReportComment, markCommentAsUnread, readNewestAction} from '@libs/actions/Report';
+import {addComment, deleteReportComment, readNewestAction} from '@libs/actions/Report';
 import {subscribeToUserEvents} from '@libs/actions/User';
 import DateUtils from '@libs/DateUtils';
 import {setHasRadio} from '@libs/NetworkState';
@@ -32,6 +32,7 @@ import type {NativeNavigationMock} from '../../__mocks__/@react-navigation/nativ
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
+import markCommentAsUnreadWithStoredReports from '../utils/markCommentAsUnreadWithStoredReports';
 import {mergePersonalDetailsList, withPersonalDetails} from '../utils/PersonalDetailsTestUtils';
 import PusherHelper from '../utils/PusherHelper';
 import {emitAppState} from '../utils/ReactNativeMockUtils';
@@ -520,7 +521,7 @@ describe('Unread Indicators', () => {
                 });
                 // It's difficult to trigger marking a report comment as unread since we would have to mock the long press event and then
                 // another press on the context menu item so we will do it via the action directly and then test if the UI has updated properly
-                markCommentAsUnread(REPORT_ID, reportActions, createdReportAction, USER_A_ACCOUNT_ID, false);
+                await markCommentAsUnreadWithStoredReports(REPORT_ID, reportActions, createdReportAction, USER_A_ACCOUNT_ID);
                 return waitForBatchedUpdates();
             })
             .then(async () => {
@@ -657,7 +658,7 @@ describe('Unread Indicators', () => {
                     });
                 });
                 // Mark a previous comment as unread and verify the unread action indicator returns
-                markCommentAsUnread(REPORT_ID, reportActions, createdReportAction, USER_A_ACCOUNT_ID, false);
+                await markCommentAsUnreadWithStoredReports(REPORT_ID, reportActions, createdReportAction, USER_A_ACCOUNT_ID);
                 return waitForBatchedUpdates();
             })
             .then(() => {
@@ -771,7 +772,7 @@ describe('Unread Indicators', () => {
         const firstNewReportAction = getLastReportAction(reportActions);
 
         if (firstNewReportAction) {
-            markCommentAsUnread(REPORT_ID, reportActions, firstNewReportAction, USER_A_ACCOUNT_ID, false);
+            await markCommentAsUnreadWithStoredReports(REPORT_ID, reportActions, firstNewReportAction, USER_A_ACCOUNT_ID);
 
             await waitForBatchedUpdates();
 
@@ -889,6 +890,7 @@ describe('Unread Indicators', () => {
         // When the user track an expense on the self DM
         const participant = {login: USER_A_EMAIL, accountID: USER_A_ACCOUNT_ID};
         trackExpense({
+            personalDetailsByLogins: {},
             isDraftChatReport: false,
             conciergeChat: undefined,
             getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
@@ -960,7 +962,7 @@ describe('Unread Indicators', () => {
                 },
             });
         });
-        markCommentAsUnread(
+        await markCommentAsUnreadWithStoredReports(
             REPORT_ID,
             reportActions,
             createMock<ReportAction>({
@@ -968,7 +970,6 @@ describe('Unread Indicators', () => {
                 reportActionID: -1,
             }),
             USER_A_ACCOUNT_ID,
-            false,
         ); // Marking the chat as unread from LHN passing a dummy reportActionID
 
         await waitForBatchedUpdates();
@@ -1015,7 +1016,7 @@ describe('Unread Indicators', () => {
             });
         });
         // Then USER_A mark the report as unread
-        markCommentAsUnread(
+        await markCommentAsUnreadWithStoredReports(
             REPORT_ID,
             reportActions,
             createMock<ReportAction>({
@@ -1023,7 +1024,6 @@ describe('Unread Indicators', () => {
                 reportActionID: -1,
             }),
             USER_A_ACCOUNT_ID,
-            false,
         );
         await waitForBatchedUpdates();
 

@@ -528,7 +528,7 @@ describe('actions/PolicyMember', () => {
                 cardCVV: '123',
                 addressName: 'John Doe',
                 addressZip: '12345',
-                currency: 'USD',
+                currency: CONST.PAYMENT_CARD_CURRENCY.USD,
             };
             const fakeAccountID = 1;
 
@@ -608,7 +608,7 @@ describe('actions/PolicyMember', () => {
                 cardCVV: '123',
                 addressName: 'John Doe',
                 addressZip: '12345',
-                currency: 'USD',
+                currency: CONST.PAYMENT_CARD_CURRENCY.USD,
             };
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
@@ -646,7 +646,7 @@ describe('actions/PolicyMember', () => {
                 cardCVV: '123',
                 addressName: 'John Doe',
                 addressZip: '123456',
-                currency: 'USD',
+                currency: CONST.PAYMENT_CARD_CURRENCY.USD,
             };
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);

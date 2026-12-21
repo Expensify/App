@@ -311,7 +311,7 @@ const renderComponent = () => {
         <ComposeProviders components={[ActionListContextProvider, OnyxListItemProvider, LocaleContextProvider, ModalProvider]}>
             <SearchContextProvider>
                 <ScreenWrapper testID="test">
-                    <MoneyRequestReportActionsList />
+                    <MoneyRequestReportActionsList newTransactions={[]} />
                 </ScreenWrapper>
             </SearchContextProvider>
         </ComposeProviders>,

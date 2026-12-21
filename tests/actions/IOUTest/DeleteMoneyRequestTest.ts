@@ -378,7 +378,10 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             expect(tr).toBeFalsy();
         });
 
-        it('does not leave the expense stuck as pending when the delete fails after an earlier edit succeeded', async () => {
+        it.each([
+            ['right away', false],
+            ['behind a write barrier that opens after the edit succeeds', true],
+        ])('does not leave the expense stuck as pending when the delete sent %s fails after an earlier edit succeeded', async (_when, hasWriteBarrier) => {
             if (!transaction || !createIOUAction) {
                 throw new Error('Expected the expense and its IOU action to exist');
             }
@@ -419,7 +422,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             const editedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
             expect(editedTransaction?.pendingFields?.amount).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
 
-            // When the expense is deleted, the edit succeeds and the delete fails
+            // When the expense is deleted and the edit succeeds, before the barrier opens if there is one
+            const {promise: barrierOpened, resolve: openBarrier} = Promise.withResolvers<void>();
             deleteMoneyRequest({
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -436,9 +440,16 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 allTransactionViolationsParam: {},
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
                 currentUserEmail: TEST_USER_LOGIN,
+                writeBarrier: hasWriteBarrier ? () => barrierOpened : undefined,
             });
             await waitForBatchedUpdates();
             await mockFetch.resume();
+            await waitForBatchedUpdates();
+            const savedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+            expect(savedTransaction?.pendingFields?.amount).toBeFalsy();
+
+            // And the delete fails
+            openBarrier();
             await waitForBatchedUpdates();
 
             // Then the expense is restored with the edited amount and nothing pending
@@ -711,6 +722,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 hasReportActions: true,
                 reportID: thread.reportID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants,
                 personalDetails: allPersonalDetails,
                 newReportObject: thread,
@@ -822,6 +834,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 hasReportActions: true,
                 reportID: thread.reportID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants,
                 personalDetails: allPersonalDetails,
                 newReportObject: thread,
@@ -964,6 +977,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 hasReportActions: true,
                 reportID: thread.reportID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants,
                 personalDetails: allPersonalDetails,
                 newReportObject: thread,
@@ -1114,6 +1128,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 hasReportActions: true,
                 reportID: thread.reportID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants,
                 personalDetails: allPersonalDetails,
                 newReportObject: thread,
@@ -1451,6 +1466,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 hasReportActions: true,
                 reportID: thread.reportID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants,
                 personalDetails: allPersonalDetails,
                 newReportObject: thread,
@@ -1647,6 +1663,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 hasReportActions: true,
                 reportID: thread.reportID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants,
                 personalDetails: allPersonalDetails,
                 newReportObject: thread,
@@ -2178,7 +2195,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
         const TEST_USER_LOGIN = 'test@email.com';
 
         // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This is a spy type, not an API command call.
-        let writeSpy: jest.SpiedFunction<typeof API.write> | undefined;
+        let writeSpy: jest.SpiedFunction<typeof API.writeWhenReady> | undefined;
 
         afterEach(() => {
             writeSpy?.mockRestore();
@@ -2187,7 +2204,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
         function spyOnWrite() {
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks the request; it does not execute an API command.
-            writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+            writeSpy = jest.spyOn(API, 'writeWhenReady').mockImplementation(() => Promise.resolve());
         }
 
         function buildDeleteFixtures(id: number) {

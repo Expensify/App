@@ -426,7 +426,7 @@ function ValidateCodeInput({
                 return;
             }
 
-            const hasInputs = numbers.filter((n) => isNumeric(n)).length !== 0;
+            const hasInputs = numbers.some(isNumeric);
 
             // Fill the array with empty characters if there are no inputs.
             if (focusedIndex === 0 && !hasInputs) {

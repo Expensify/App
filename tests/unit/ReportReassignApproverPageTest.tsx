@@ -6,7 +6,7 @@ import SelectionList from '@components/SelectionList';
 
 import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 
-import {addReportApprover} from '@libs/actions/IOU/ReportWorkflow';
+import {addReportApprover, assignReportToMe} from '@libs/actions/IOU/ReportWorkflow';
 import Navigation from '@libs/Navigation/Navigation';
 import {isAllowedToApproveExpenseReport} from '@libs/ReportUtils';
 
@@ -18,7 +18,7 @@ import {ReportReassignApproverPage} from '@pages/ReportReassignApproverPage';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {Policy, Report} from '@src/types/onyx';
+import type {Policy, Report, Rule} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -35,9 +35,17 @@ const ELIGIBLE_APPROVER_ACCOUNT_ID = 910004;
 const CURRENT_MANAGER_EMAIL = 'current-manager@test.com';
 const SUBMITTER_EMAIL = 'submitter@test.com';
 const ELIGIBLE_APPROVER_EMAIL = 'eligible-approver@test.com';
+const STORED_RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}storedRule` as const;
+const STORED_RULE: Rule = {
+    scope: CONST.RULES.SCOPE.POLICY,
+    scopeID: 'reassign-policy',
+    triggers: Object.fromEntries([['1', CONST.RULES.TRIGGERS.REPORT_SUBMIT]]),
+    filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: [SUBMITTER_EMAIL]},
+    actions: Object.fromEntries([['1', {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: ELIGIBLE_APPROVER_EMAIL}]]),
+};
 
 jest.mock('@components/ApproverSelectionList', () => jest.fn(() => null));
-jest.mock('@libs/actions/IOU/ReportWorkflow', () => ({addReportApprover: jest.fn()}));
+jest.mock('@libs/actions/IOU/ReportWorkflow', () => ({addReportApprover: jest.fn(), assignReportToMe: jest.fn()}));
 jest.mock(
     '@components/ScreenWrapper',
     () =>
@@ -151,6 +159,11 @@ describe('ReportReassignApproverPage', () => {
         mockIsAllowedToApproveExpenseReport.mockImplementation((_report, accountID) => accountID !== SUBMITTER_ACCOUNT_ID);
     });
 
+    afterEach(async () => {
+        // The bypass case stores a rule and an intro choice, so drop them to keep the other cases on the shared seed only.
+        await Onyx.multiSet({[STORED_RULE_KEY]: null, [ONYXKEYS.NVP_INTRO_SELECTED]: null});
+    });
+
     it.each([
         {
             role: CONST.POLICY.ROLE.USER,
@@ -229,7 +242,7 @@ describe('ReportReassignApproverPage', () => {
         expect(jest.mocked(NotFoundPage).mock.calls.length > 0).toBe(!isAllowed);
     });
 
-    it.each([CONST.POLICY.ROLE.USER, CONST.POLICY.ROLE.ADMIN])('offers only permitted approver actions for %s', (role) => {
+    it.each([CONST.POLICY.ROLE.USER, CONST.POLICY.ROLE.ADMIN])('offers only permitted approver actions for %s', async (role) => {
         // Given a current approver whose domain does not enforce strict rules
         const currentReport = {...report, managerID: CURRENT_USER_ACCOUNT_ID};
 
@@ -250,9 +263,49 @@ describe('ReportReassignApproverPage', () => {
         expect(props?.data?.map((option) => option.keyForList)).toEqual(role === CONST.POLICY.ROLE.ADMIN ? ['addApprover', 'bypassApprover', 'reassignApprover'] : ['reassignApprover']);
         if (role === CONST.POLICY.ROLE.USER) {
             expect(props?.data?.at(0)?.isSelected).toBe(true);
-            act(() => props?.confirmButtonOptions?.onConfirm?.());
+            await act(async () => {
+                await props?.confirmButtonOptions?.onConfirm?.();
+            });
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_CHANGE_APPROVER_REASSIGN_APPROVER.getRoute(report.reportID));
         }
+    });
+
+    it('bypasses the approvers with the stored rules and track intent', async () => {
+        // Given a track-intent admin who can approve the report, with a stored rule
+        await Onyx.multiSet({
+            [STORED_RULE_KEY]: STORED_RULE,
+            [ONYXKEYS.NVP_INTRO_SELECTED]: {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL},
+        });
+        render(
+            <DynamicReportChangeApproverPage
+                // @ts-expect-error Only the report, policy, and loading state are read by the unwrapped page.
+                route={{params: {reportID: report.reportID}}}
+                report={report}
+                policy={buildPolicy()}
+                isLoadingReportData={false}
+            />,
+        );
+
+        // When they choose to bypass the approvers and confirm
+        const bypassOption = jest
+            .mocked(SelectionList)
+            .mock.calls.at(-1)?.[0]
+            .data?.find((option) => option.keyForList === 'bypassApprover');
+        if (!bypassOption) {
+            throw new Error('Expected the bypass approvers action');
+        }
+        act(() => {
+            jest.mocked(SelectionList).mock.calls.at(-1)?.[0].onSelectRow(bypassOption);
+        });
+        await act(async () => {
+            await jest.mocked(SelectionList).mock.calls.at(-1)?.[0].confirmButtonOptions?.onConfirm?.();
+        });
+
+        // Then the stored rules and track intent still reach assignReportToMe, so taking over the report applies the same rules and onboarding intent as elsewhere
+        // isTrackIntentUser
+        expect(jest.mocked(assignReportToMe).mock.lastCall?.[6]).toBe(true);
+        // rules
+        expect(jest.mocked(assignReportToMe).mock.lastCall?.[8]).toEqual({[STORED_RULE_KEY]: STORED_RULE});
     });
 
     it.each([CONST.POLICY.ROLE.USER, CONST.POLICY.ROLE.ADMIN])('returns to the appropriate screen for %s', (role) => {
