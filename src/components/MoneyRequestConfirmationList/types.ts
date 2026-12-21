@@ -21,9 +21,6 @@ type MoneyRequestConfirmationListProps = {
     /** Opens the participant picker owned by the page. */
     onOpenParticipantPicker: () => void;
 
-    /** Whether the page participant picker is open. */
-    isParticipantPickerVisible?: boolean;
-
     /** Whether the Share Submit flow can edit its participant without setting isFromGlobalCreate. */
     shouldAllowParticipantEdit?: boolean;
 

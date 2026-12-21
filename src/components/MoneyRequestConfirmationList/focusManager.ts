@@ -1,3 +1,4 @@
+/** Remembers which confirmation field had focus, so returning from the participant picker refocuses it. */
 import CONST from '@src/CONST';
 
 import type {RefObject} from 'react';
