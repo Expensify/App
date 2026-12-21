@@ -16,12 +16,11 @@ const ADMIN_LOGIN = 'admin@example.com';
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({login: 'admin@example.com'})));
 
 /** Stores a group workspace with the given members, where the admin login is an admin. */
-async function setPolicy(memberLogins: string[], areCategoriesEnabled = true) {
+async function setPolicy(memberLogins: string[]) {
     const policy: Policy = {
         ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
         role: CONST.POLICY.ROLE.ADMIN,
         approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
-        areCategoriesEnabled,
         employeeList: Object.fromEntries(memberLogins.map((email) => [email, {email, role: email === ADMIN_LOGIN ? CONST.POLICY.ROLE.ADMIN : CONST.POLICY.ROLE.USER}])),
     };
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
@@ -56,22 +55,25 @@ describe('useBiggestChangesGroupBy', () => {
         const {result} = renderHook(() => useBiggestChangesGroupBy(CONST.INSIGHTS.DASHBOARD.SPEND, []));
         await waitForBatchedUpdatesWithAct();
 
-        // Then only Categories and Merchants are offered and Categories is shown, so no member data is shown
+        // Then only Categories and Merchants are offered and Categories is shown, so no member data is shown,
+        // while requests still ask for Spenders so the backend falls back without saving Categories over it
         expect(result.current.options.map((option) => option.groupBy)).toEqual([CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT]);
         expect(result.current.option.groupBy).toBe(CONST.SEARCH.GROUP_BY.CATEGORY);
+        expect(result.current.requestedGroupBy).toBe(CONST.SEARCH.GROUP_BY.FROM);
     });
 
-    it('falls back to Merchants when no workspace in scope shows Top categories', async () => {
-        // Given a workspace with categories turned off, where Top categories isn't shown
-        await setPolicy([ADMIN_LOGIN, 'member@example.com'], false);
+    it('requests the shown Compliance grouping when the saved one is not offered', async () => {
+        // Given Approvers saved on Compliance, on a workspace with only the admin, where Violations by approver isn't shown
+        await setPolicy([ADMIN_LOGIN]);
+        await Onyx.set(ONYXKEYS.NVP_INSIGHTS_COMPLIANCE_BIGGEST_CHANGES_GROUP_BY, CONST.SEARCH.GROUP_BY.APPROVER);
 
-        // When the Biggest changes options are resolved
-        const {result} = renderHook(() => useBiggestChangesGroupBy(CONST.INSIGHTS.DASHBOARD.SPEND, []));
+        // When a Compliance panel opens
+        const {result} = renderHook(() => useBiggestChangesGroupBy(CONST.INSIGHTS.DASHBOARD.COMPLIANCE, []));
         await waitForBatchedUpdatesWithAct();
 
-        // Then Categories isn't offered and the panel opens on Merchants, the first grouping offered
-        expect(result.current.options.map((option) => option.groupBy)).toEqual([CONST.SEARCH.GROUP_BY.MERCHANT, CONST.SEARCH.GROUP_BY.FROM]);
-        expect(result.current.option.groupBy).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
+        // Then it shows and requests Violation types, since the backend fills only the grouping it's asked for
+        expect(result.current.option.groupBy).toBe(CONST.SEARCH.GROUP_BY.VIOLATION);
+        expect(result.current.requestedGroupBy).toBe(CONST.SEARCH.GROUP_BY.VIOLATION);
     });
 
     it('keeps the grouping it opened with when another session saves a different one', async () => {

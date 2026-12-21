@@ -21,6 +21,9 @@ import getInsightsBiggestChangesGroupByOptions from './getInsightsBiggestChanges
 type BiggestChangesGroupBy = {
     option: InsightsBiggestChangesGroupByOption;
 
+    /** The shown grouping, or on Spend the picked or saved one even when it isn't offered, since its backend falls back on its own and would save the fallback over it */
+    requestedGroupBy: InsightsBiggestChangesGroupBy;
+
     options: InsightsBiggestChangesGroupByOption[];
 
     /** Also writes the grouping to the dashboard's NVP, which panels opened later start with */
@@ -44,15 +47,19 @@ function useBiggestChangesGroupBy(dashboardID: InsightsDashboardID, policyIDs: s
             return getVisibleCharts(optionCharts, getPoliciesInScope(policies, policyIDs), login, isPolicyEligible).map(({graphKey}) => graphKey);
         },
     });
-    const options = groupByOptions.filter((option) => visibleGraphKeys.includes(option.graphKey));
+    // Spend requests the saved grouping even when it's hidden, and its backend answers with Categories,
+    // so Categories stays offered for the card to show the rows that load
+    const options = groupByOptions.filter((option) => option.groupBy === CONST.SEARCH.GROUP_BY.CATEGORY || visibleGraphKeys.includes(option.graphKey));
     const defaultOption = options.at(0) ?? groupByOptions[0];
 
-    const option = options.find((visibleOption) => visibleOption.groupBy === (pickedGroupBy ?? savedGroupBy)) ?? defaultOption;
+    const pickedOrSavedGroupBy = pickedGroupBy ?? savedGroupBy;
+    const option = options.find((visibleOption) => visibleOption.groupBy === pickedOrSavedGroupBy) ?? defaultOption;
+    const requestedGroupBy = dashboardID === CONST.INSIGHTS.DASHBOARD.SPEND ? (pickedOrSavedGroupBy ?? option.groupBy) : option.groupBy;
     const setGroupBy = (newGroupBy: InsightsBiggestChangesGroupBy) => {
         setPickedGroupBy(newGroupBy);
         setInsightsBiggestChangesGroupBy(savedGroupByKey, newGroupBy);
     };
-    return {option, options, setGroupBy};
+    return {option, requestedGroupBy, options, setGroupBy};
 }
 
 export default useBiggestChangesGroupBy;
