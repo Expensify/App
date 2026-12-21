@@ -2785,6 +2785,51 @@ describe('SearchUIUtils', () => {
             expect(actions).not.toContain(CONST.SEARCH.ACTION_TYPES.SUBMIT);
         });
 
+        test('Should return `Approve` for the report approver on a Submit workspace that prevents self approval, even when the owner submits to themselves', () => {
+            // Given a Submit workspace that prevents self approval, whose default approver is the submitter, so the submitter's
+            // submit-to route is the submitter, but the submitted report is with an admin who doesn't own it as its approver
+            const submitPolicyID = 'submitOwnerRoutesToSelfPolicy';
+            const submitReportID = '6520936998330992';
+            const localSearchResults = {
+                ...searchResults.data,
+                [`policy_${submitPolicyID}`]: {
+                    ...policy,
+                    id: submitPolicyID,
+                    type: CONST.POLICY.TYPE.SUBMIT,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    approver: submitterEmail,
+                    preventSelfApproval: true,
+                    employeeList: {
+                        [submitterEmail]: {
+                            email: submitterEmail,
+                            role: CONST.POLICY.ROLE.USER,
+                            submitsTo: submitterEmail,
+                        },
+                    },
+                },
+                [`report_${submitReportID}`]: {
+                    ...report1,
+                    reportID: submitReportID,
+                    policyID: submitPolicyID,
+                    ownerAccountID: submitterAccountID,
+                    managerID: adminAccountID,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                },
+                [`transactions_${transactionID}`]: {
+                    ...searchResults.data[`transactions_${transactionID}`],
+                    reportID: submitReportID,
+                },
+            };
+
+            // When the approver, who did not submit the report, views the row's actions
+            const actions = SearchUIUtils.getActions(localSearchResults, {}, `report_${submitReportID}`, CONST.SEARCH.SEARCH_KEYS.EXPENSES, adminEmail, adminAccountID, {}, {}, undefined);
+
+            // Then the row offers the same actions as the report header: Approve, since approving someone else's report is not
+            // self approval, and Change approver
+            expect(actions).toEqual([CONST.SEARCH.ACTION_TYPES.APPROVE, CONST.SEARCH.ACTION_TYPES.CHANGE_APPROVER]);
+        });
+
         test('Should return `View` action for transaction on policy with delayed submission and with violations when current user is submitter and the expense was submitted', async () => {
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: submitterAccountID});
             const localSearchResults = {
