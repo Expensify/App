@@ -173,6 +173,7 @@ function useMergeReportsSuggestion() {
             modalInnerContainerStyle: styles.pt0,
             shouldHandleNavigationBack: true,
             shouldCloseOnConfirm: false,
+            shouldUseScrollView: true,
             children: (
                 <MergeReportsSuggestionModalContent
                     onMove={() => {
