@@ -131,7 +131,7 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
     const icons = useMemoizedLazyExpensifyIcons(['ArrowUpRight']);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {transaction, expenseReport, transactionThreadReport, fixes} = data;
-    const statusColors = getReportStatusColorStyle(theme, expenseReport?.stateNum, expenseReport?.statusNum, false, expenseReport?.type);
+    const statusColors = getReportStatusColorStyle(theme, expenseReport?.stateNum, expenseReport?.statusNum, false);
     const receiptURIs = hasReceipt(transaction) ? getThumbnailAndImageURIs(transaction) : undefined;
     const category = draft.category ?? getCategory(transaction);
     const created = draft.created ?? getFormattedCreated(transaction);
@@ -241,7 +241,6 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
                             text={getReportStatusTranslation({
                                 stateNum: expenseReport?.stateNum,
                                 statusNum: expenseReport?.statusNum,
-                                reportType: expenseReport?.type,
                                 translate,
                             })}
                             backgroundColor={statusColors?.backgroundColor}
