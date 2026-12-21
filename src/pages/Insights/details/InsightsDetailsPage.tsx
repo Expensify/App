@@ -59,7 +59,6 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
 
     const {
         option: biggestChangesGroupByOption,
-        requestedGroupBy: requestedBiggestChangesGroupBy,
         options: biggestChangesGroupByOptions,
         setGroupBy: setBiggestChangesGroupBy,
     } = useBiggestChangesGroupBy(dashboardID ?? CONST.INSIGHTS.DASHBOARD.SPEND, filters.policyIDs);
@@ -76,7 +75,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         periodEnd,
         periodGroupBy,
         asOf,
-        biggestChangesGroupBy: requestedBiggestChangesGroupBy,
+        biggestChangesGroupBy,
         violationStage,
     });
 

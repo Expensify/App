@@ -21,9 +21,6 @@ import getInsightsBiggestChangesGroupByOptions from './getInsightsBiggestChanges
 type BiggestChangesGroupBy = {
     option: InsightsBiggestChangesGroupByOption;
 
-    /** The user's pick, sent even when it isn't offered, so the backend falls back on its own instead of saving the fallback */
-    requestedGroupBy: InsightsBiggestChangesGroupBy;
-
     options: InsightsBiggestChangesGroupByOption[];
 
     /** Also writes the grouping to the dashboard's NVP, which panels opened later start with */
@@ -56,7 +53,7 @@ function useBiggestChangesGroupBy(dashboardID: InsightsDashboardID, policyIDs: s
         setPickedGroupBy(newGroupBy);
         setInsightsBiggestChangesGroupBy(savedGroupByKey, newGroupBy);
     };
-    return {option, requestedGroupBy: pickedOrSavedGroupBy, options, setGroupBy};
+    return {option, options, setGroupBy};
 }
 
 export default useBiggestChangesGroupBy;

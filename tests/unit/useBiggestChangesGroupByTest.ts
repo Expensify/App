@@ -56,11 +56,9 @@ describe('useBiggestChangesGroupBy', () => {
         const {result} = renderHook(() => useBiggestChangesGroupBy(CONST.INSIGHTS.DASHBOARD.SPEND, []));
         await waitForBatchedUpdatesWithAct();
 
-        // Then only Categories and Merchants are offered and Categories is shown, so no member data is shown,
-        // while requests still ask for Spenders so the backend doesn't save Categories over it
+        // Then only Categories and Merchants are offered and Categories is shown, so no member data is shown
         expect(result.current.options.map((option) => option.groupBy)).toEqual([CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT]);
         expect(result.current.option.groupBy).toBe(CONST.SEARCH.GROUP_BY.CATEGORY);
-        expect(result.current.requestedGroupBy).toBe(CONST.SEARCH.GROUP_BY.FROM);
     });
 
     it('falls back to Merchants when no workspace in scope shows Top categories', async () => {
@@ -114,8 +112,7 @@ describe('useBiggestChangesGroupBy', () => {
         const {result} = renderHook(() => useBiggestChangesGroupBy(CONST.INSIGHTS.DASHBOARD.COMPLIANCE, []));
         await waitForBatchedUpdatesWithAct();
 
-        // Then it shows and asks for Approvers, ignoring Spend's grouping
+        // Then it shows Approvers, saved for Compliance, not Merchants, saved for Spend
         expect(result.current.option.groupBy).toBe(CONST.SEARCH.GROUP_BY.APPROVER);
-        expect(result.current.requestedGroupBy).toBe(CONST.SEARCH.GROUP_BY.APPROVER);
     });
 });
