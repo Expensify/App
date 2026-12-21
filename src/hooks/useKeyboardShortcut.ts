@@ -26,6 +26,8 @@ type KeyboardShortcutConfig = {
     isActive?: boolean;
     /* Should stop propagation? */
     shouldStopPropagation?: boolean;
+    /** Return false to leave the event to the remaining shortcut handlers. */
+    shouldHandleEvent?: (event: KeyboardEvent | undefined) => boolean;
 };
 
 /**
@@ -46,9 +48,11 @@ export default function useKeyboardShortcut(shortcut: Shortcut, callback: (e?: P
 
         // This flag is used to prevent auto submit form when press enter key on selection modal.
         shouldStopPropagation = false,
+        shouldHandleEvent,
     } = config;
 
     const {registerFreezeDefer} = useScreenFreezeContext();
+    const modifiersKey = shortcut.modifiers?.join();
 
     useEffect(() => {
         if (!isActive) {
@@ -66,7 +70,7 @@ export default function useKeyboardShortcut(shortcut: Shortcut, callback: (e?: P
             priority,
             shouldPreventDefault,
             excludedNodes,
-            shouldStopPropagation,
+            {shouldStopPropagation, shouldHandleEvent},
         );
 
         return () => {
@@ -74,5 +78,18 @@ export default function useKeyboardShortcut(shortcut: Shortcut, callback: (e?: P
             unregisterFreezeDefer();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isActive, callback, captureOnInputs, excludedNodes, priority, shortcut.descriptionKey, shortcut.modifiers?.join(), shortcut.shortcutKey, shouldBubble, shouldPreventDefault]);
+    }, [
+        isActive,
+        callback,
+        captureOnInputs,
+        excludedNodes,
+        priority,
+        shortcut.descriptionKey,
+        modifiersKey,
+        shortcut.shortcutKey,
+        shouldBubble,
+        shouldPreventDefault,
+        shouldStopPropagation,
+        shouldHandleEvent,
+    ]);
 }
