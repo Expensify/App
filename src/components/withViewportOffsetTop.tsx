@@ -13,11 +13,12 @@ type ViewportOffsetTopProps = {
     viewportOffsetTop: number;
 };
 
-type WithViewportOffsetTopImplProps<TProps extends ViewportOffsetTopProps> = {
-    WrappedComponent: ComponentType<TProps>;
-} & Omit<TProps, keyof ViewportOffsetTopProps>;
+type WithViewportOffsetTopImplProps<TProps> = {
+    WrappedComponent: ComponentType<TProps & ViewportOffsetTopProps>;
+    wrappedProps: TProps;
+};
 
-function WithViewportOffsetTopImpl<TProps extends ViewportOffsetTopProps>({WrappedComponent, ...props}: WithViewportOffsetTopImplProps<TProps>) {
+function WithViewportOffsetTopImpl<TProps>({WrappedComponent, wrappedProps}: WithViewportOffsetTopImplProps<TProps>) {
     const [viewportOffsetTop, setViewportOffsetTop] = useState(0);
 
     useEffect(() => {
@@ -35,18 +36,21 @@ function WithViewportOffsetTopImpl<TProps extends ViewportOffsetTopProps>({Wrapp
 
     return (
         <WrappedComponent
-            {...(props as unknown as TProps)}
+            {...wrappedProps}
             viewportOffsetTop={viewportOffsetTop}
         />
     );
 }
 
-export default function withViewportOffsetTop<TProps extends ViewportOffsetTopProps>(WrappedComponent: ComponentType<TProps>) {
+// The first ComponentType infers the wrapped component's props, and NoInfer checks the injected value without changing that inference.
+export default function withViewportOffsetTop<TProps extends ViewportOffsetTopProps>(
+    WrappedComponent: ComponentType<TProps> & ComponentType<Omit<NoInfer<TProps>, keyof ViewportOffsetTopProps> & ViewportOffsetTopProps>,
+) {
     function WithViewportOffsetTop(props: Omit<TProps, keyof ViewportOffsetTopProps>) {
         return (
             <WithViewportOffsetTopImpl
                 WrappedComponent={WrappedComponent}
-                {...props}
+                wrappedProps={props}
             />
         );
     }
