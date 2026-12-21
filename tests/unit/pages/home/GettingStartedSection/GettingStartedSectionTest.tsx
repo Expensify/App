@@ -584,7 +584,7 @@ describe('GettingStartedSection', () => {
         });
 
         describe.each([CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE, CONST.ONBOARDING_CHOICES.TRACK_PERSONAL])('%s help navigation', (intent) => {
-            it.each([false, true])('opens Concierge with Home as backTo when narrow layout is %s', async (shouldUseNarrowLayout) => {
+            it.each([false, true])('opens Concierge in the Inbox when narrow layout is %s', async (shouldUseNarrowLayout) => {
                 // Given a track user without a human Guide, with or without a cached admins room.
                 await setManageTeamUserState();
                 if (!shouldUseNarrowLayout) {
@@ -601,12 +601,9 @@ describe('GettingStartedSection', () => {
                 // When they ask for help, the destination should match the Concierge label.
                 fireEvent.press(screen.getByText('homePage.gettingStartedSection.talkToConcierge'));
 
-                // Then Concierge opens without losing the Home navigation context.
-                const route = shouldUseNarrowLayout
-                    ? ROUTES.REPORT_WITH_ID.getRoute('conciergeReport', undefined, undefined, ROUTES.HOME)
-                    : ROUTES.SEARCH_REPORT.getRoute({reportID: 'conciergeReport', backTo: ROUTES.HOME});
+                // Then Concierge opens in the Inbox rather than an RHP over Home, so replies stay in the same navigation context.
                 expect(Navigation.navigate).toHaveBeenCalledTimes(1);
-                expect(Navigation.navigate).toHaveBeenCalledWith(route);
+                expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('conciergeReport'), undefined);
             });
 
             it('keeps the admins destination when a human Guide is assigned', async () => {

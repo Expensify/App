@@ -51,7 +51,7 @@ function DefaultGettingStartedSection() {
 
     const openHelpChat = () => {
         const shouldOpenConcierge = isTrackOnboardingChoice(onboardingIntent) && !hasAccountExecutive;
-        if (shouldOpenConcierge && !conciergeReportID) {
+        if (shouldOpenConcierge) {
             navigateToConciergeChat({
                 conciergeReportID,
                 introSelected,
@@ -67,17 +67,16 @@ function DefaultGettingStartedSection() {
         const policyAdminsReportID = activePolicy?.chatReportIDAdmins?.toString();
         const adminsRoomReportIDFromPolicy = policyAdminsReportID && policyAdminsReportID !== CONST.DEFAULT_NUMBER_ID.toString() ? policyAdminsReportID : undefined;
         const adminsRoomReportID = (activePolicyID ? getRoom(CONST.REPORT.CHAT_TYPE.POLICY_ADMINS, activePolicyID)?.reportID : undefined) ?? adminsRoomReportIDFromPolicy;
-        const reportID = shouldOpenConcierge ? conciergeReportID : adminsRoomReportID;
-        if (!reportID) {
+        if (!adminsRoomReportID) {
             return;
         }
 
         if (shouldUseNarrowLayout) {
-            Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(reportID, undefined, undefined, ROUTES.HOME));
+            Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(adminsRoomReportID, undefined, undefined, ROUTES.HOME));
             return;
         }
 
-        Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID, backTo: ROUTES.HOME}));
+        Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID: adminsRoomReportID, backTo: ROUTES.HOME}));
     };
 
     const helpLinkText = translate(hasAccountExecutive ? 'homePage.gettingStartedSection.talkToAccountExecutive' : 'homePage.gettingStartedSection.talkToConcierge');
