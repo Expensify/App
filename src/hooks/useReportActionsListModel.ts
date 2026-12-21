@@ -1,5 +1,5 @@
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
-import {canUserPerformWriteAction, isReportTransactionThread as isReportTransactionThreadUtil, shouldReportAlignToTop} from '@libs/ReportUtils';
+import {canUserPerformWriteAction, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
@@ -7,6 +7,7 @@ import {useConciergeChatHistoryActions} from '@pages/inbox/ConciergeChatHistoryC
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
+import {getStableReportSelector} from '@src/selectors/Report';
 import {reportActionsListLoadingStateSelector} from '@src/selectors/ReportMetaData';
 
 import {useRoute} from '@react-navigation/native';
@@ -14,6 +15,7 @@ import {useRoute} from '@react-navigation/native';
 import useConciergeAskState from './useConciergeAskState';
 import {useIsAppLoadPending} from './useInFlightRequests';
 import useInitial from './useInitial';
+import useIsFinancialReportOrExpenseThread from './useIsFinancialReportOrExpenseThread';
 import useLoadReportActions from './useLoadReportActions';
 import useNetworkWithOfflineStatus from './useNetworkWithOfflineStatus';
 import useOnyx from './useOnyx';
@@ -35,6 +37,8 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const reportActionIDFromRoute = route?.params?.reportActionID;
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+    // The list leaves out the read and last message fields, which change on every send and read. Hooks that need them read the report themselves.
+    const [stableReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getStableReportSelector});
 
     const {
         reportActions,
@@ -54,6 +58,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     } = useReportActionsPagination(reportID, reportActionIDFromRoute);
 
     const parentReportAction = useParentReportAction(report);
+    const shouldWaitForUnreadAnchor = !useIsFinancialReportOrExpenseThread(reportID);
 
     const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {
         selector: reportActionsListLoadingStateSelector,
@@ -74,7 +79,6 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         hasUnreadMessageFromOthers: hasUnreadConciergeMessageFromOthers,
     } = useConciergeAskState(reportID);
     const isReportTransactionThread = isReportTransactionThreadUtil(report);
-    const shouldBeAlignedToTop = shouldReportAlignToTop(report, parentReportAction);
 
     const isReportArchived = useReportIsArchived(reportID);
     const derivedIsEmptyReport = useDerivedIsEmptyReport(reportID);
@@ -94,16 +98,15 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         newestFetchedReportActionID: reportPaginationState?.newestFetchedReportActionID,
     });
 
-    const {sortedReportActions, sortedVisibleReportActions, isConciergeHiddenHistory, showConciergeSidePanelWelcome, showFullHistory, hasPreviousMessages, handleShowPreviousMessages} =
-        useReportActionsVisibility({
-            reportID,
-            reportActions,
-            allReportActions,
-            canPerformWriteAction,
-            hasOlderActions,
-            loadOlderChats,
-            setConciergeShowFullHistory,
-        });
+    const {sortedReportActions, sortedVisibleReportActions, visibleActionsWithHiddenSurveys, hasVisibleReportActionsData, handleShowPreviousMessages} = useReportActionsVisibility({
+        reportID,
+        reportActions,
+        allReportActions,
+        sortedAllReportActions,
+        canPerformWriteAction,
+        loadOlderChats,
+        setConciergeShowFullHistory,
+    });
 
     const isMissingReportActions = sortedVisibleReportActions.length === 0;
     const isSingleExpenseReport = reportPreviewAction?.childMoneyRequestCount === 1;
@@ -117,7 +120,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         transactionThreadReport,
         isReportArchived,
         isReportTransactionThread,
-        shouldBeAlignedToTop,
+        shouldWaitForUnreadAnchor,
         isReportLoadPending,
         isLoadingOlderReportActions,
         hasLoadingOlderReportActionsError,
@@ -131,8 +134,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
-        isConciergeHiddenHistory,
-        showConciergeSidePanelWelcome,
+        hasVisibleReportActionsData,
         derivedIsEmptyReport,
         hasUnreadConciergeMessageFromOthers,
     };
@@ -141,7 +143,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     // Ambient state (network, route, archived, concierge chat history) is read locally in the content instead
     // of carried here.
     const state = {
-        report,
+        report: stableReport,
         hasOnceLoadedReportActions,
         // Pagination reports no older actions until a load stores pages, so a pending report load may still bring some.
         isWaitingForOlderActions: hasOlderActions || isReportLoadPending,
@@ -155,9 +157,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         parentReportAction,
         sortedReportActions,
         sortedVisibleReportActions,
-        isConciergeHiddenHistory,
-        showFullHistory,
-        hasPreviousMessages,
+        visibleActionsWithHiddenSurveys,
         persistedReportActionIDs,
         shouldShowConciergeWelcome,
         isConciergeHistoryExpanded,

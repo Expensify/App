@@ -628,12 +628,12 @@ function isValidPercentage(value: string): boolean {
  */
 function isExistingTaxName(taxName: string, taxRates: TaxRates): boolean {
     const trimmedTaxName = taxName.trim();
-    return !!Object.values(taxRates).find((taxRate) => taxRate.name === trimmedTaxName);
+    return Object.values(taxRates).some((taxRate) => taxRate.name === trimmedTaxName);
 }
 
 function isExistingTaxCode(taxCode: string, taxRates: TaxRates): boolean {
     const trimmedTaxCode = taxCode.trim();
-    return !!Object.keys(taxRates).find((taxID) => taxID === trimmedTaxCode);
+    return trimmedTaxCode !== '' && Object.hasOwn(taxRates, trimmedTaxCode);
 }
 
 /**

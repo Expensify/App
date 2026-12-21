@@ -63,6 +63,7 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetails, PersonalDetailsList, Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
+import type {ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
 
 import Onyx from 'react-native-onyx';
 
@@ -133,6 +134,8 @@ type AlternateTextCase = {
     lastMessageTextFromReport?: string;
     isReportArchived?: boolean;
     personalDetails?: PersonalDetailsList;
+    policy?: Policy;
+    reportAttributesDerived?: ReportNamesDerivedValue;
 };
 
 function getAlternateText({
@@ -141,6 +144,8 @@ function getAlternateText({
     lastMessageTextFromReport = 'Fixture last message',
     isReportArchived = false,
     personalDetails = PERSONAL_DETAILS,
+    policy,
+    reportAttributesDerived,
 }: AlternateTextCase): string | undefined {
     return getReportAlternateText({
         lastOriginalAction: undefined,
@@ -150,11 +155,12 @@ function getAlternateText({
         card: undefined,
         lastMessageTextFromReport,
         personalDetails,
-        policy: undefined,
+        policy,
         invoiceReceiverPolicy: undefined,
         isReportArchived,
         privateIsArchived: isReportArchived,
         conciergeReportID: '999',
+        reportAttributesDerived,
         currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         currentUserLogin: CURRENT_USER_LOGIN,
         translate: translateLocal,
@@ -635,6 +641,19 @@ describe('ReportAlternateTextUtils', () => {
     });
 
     describe('getReportAlternateText', () => {
+        it('preserves encoded error text in the integration sync failure preview', () => {
+            // Given a sync error whose angle brackets must remain text rather than become HTML tags
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED, {
+                originalMessage: {label: 'QuickBooks Online', source: 'AUTOSYNC', errorMessage: 'Invalid &lt;token&gt; &amp; credentials'},
+            });
+
+            // When the Inbox preview converts the alert to plain text
+            const alternateText = getAlternateText({lastAction});
+
+            // Then it retains the complete error without link markup
+            expect(alternateText).toBe('there was a problem syncing with QuickBooks Online ("Invalid <token> & credentials"). Please fix the issue in workspace settings.');
+        });
+
         it('should prefix a room comment with the actor display name', () => {
             expect(getAlternateText({lastAction: makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT)})).toBe('Alice: Fixture last message');
         });
@@ -705,6 +724,90 @@ describe('ReportAlternateTextUtils', () => {
 
             // Then the preview shows the room name instead of #Hidden
             expect(alternateText).toBe('Alice: see #mentioned-room');
+        });
+
+        it('names a room that a room description changelog mentions by reportID', () => {
+            // Given the last action sets a room description that mentions a room by reportID, whose name is only in the derived report names
+            const mentionedRoomID = '777';
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_DESCRIPTION, {
+                originalMessage: {description: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`},
+            });
+
+            // When the LHN builds its preview
+            const alternateText = getAlternateText({lastAction, reportAttributesDerived: {[mentionedRoomID]: {reportName: '#mentioned-room', rawReportName: '#mentioned-room'}}});
+
+            // Then the preview shows the room name instead of #Hidden
+            expect(alternateText).toContain('see #mentioned-room');
+            expect(alternateText).not.toContain('#Hidden');
+        });
+
+        it('names a room that a workspace description changelog mentions by reportID', () => {
+            // Given the last action changes the workspace description to one that mentions a room by reportID
+            const mentionedRoomID = '777';
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION, {
+                originalMessage: {oldDescription: 'old', newDescription: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`},
+            });
+
+            // When the LHN builds its preview
+            const alternateText = getAlternateText({lastAction, reportAttributesDerived: {[mentionedRoomID]: {reportName: '#mentioned-room', rawReportName: '#mentioned-room'}}});
+
+            // Then the preview shows the room name instead of #Hidden
+            expect(alternateText).toContain('see #mentioned-room');
+            expect(alternateText).not.toContain('#Hidden');
+        });
+
+        it('names a room that the room description mentions by reportID when an empty room shows its welcome message', () => {
+            // Given a room without messages whose description mentions another room by reportID
+            const mentionedRoomID = '777';
+            const report = makeReport({reportID: '8801', description: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`});
+
+            // When the LHN builds its preview
+            const alternateText = getAlternateText({
+                report,
+                lastMessageTextFromReport: '',
+                reportAttributesDerived: {[mentionedRoomID]: {reportName: '#mentioned-room', rawReportName: '#mentioned-room'}},
+            });
+
+            // Then the welcome message names the room instead of #Hidden
+            expect(alternateText).toBe('see #mentioned-room');
+        });
+
+        it('names a room that the workspace description mentions by reportID when an empty workspace chat shows its welcome message', () => {
+            // Given a workspace chat without messages whose workspace description mentions a room by reportID
+            const mentionedRoomID = '777';
+            const report = makeReport({reportID: '8802', chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, reportName: 'Workspace chat'});
+            const policy: Policy = {...createRandomPolicy(6), description: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`};
+
+            // When the LHN builds its preview
+            const alternateText = getAlternateText({
+                report,
+                policy,
+                lastMessageTextFromReport: '',
+                reportAttributesDerived: {[mentionedRoomID]: {reportName: '#mentioned-room', rawReportName: '#mentioned-room'}},
+            });
+
+            // Then the welcome message names the room instead of #Hidden
+            expect(alternateText).toBe('see #mentioned-room');
+        });
+
+        it('builds the MERGED_REPORTS preview from originalMessage when the server sends an empty message', () => {
+            // Given a MERGED_REPORTS action from the server, which has no message text
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS, {
+                message: [],
+                originalMessage: {
+                    sourceReports: [
+                        {reportID: '201', reportName: 'Hotel stay'},
+                        {reportID: '202', reportName: 'Lunch with client'},
+                    ],
+                    movedTransactionCount: 2,
+                },
+            });
+
+            // When the LHN builds its preview
+            const alternateText = getAlternateText({lastAction});
+
+            // Then the preview names the merged reports instead of being blank
+            expect(alternateText).toBe('merged 2 reports into this report: Hotel stay, Lunch with client');
         });
 
         it('should return the plain last message for a report preview in a workspace chat', () => {
@@ -1562,6 +1665,73 @@ describe('ReportAlternateTextUtils', () => {
                 expect(lastMessage).toBe('-$25.00 for Dinner');
             });
 
+            it('should build the expense preview from a whispered expense only for the account it is whispered to', async () => {
+                const WHISPER_TARGET_ACCOUNT_ID = 959;
+                const report: Report = {
+                    ...createRandomReport(0, undefined),
+                    reportID: 'expense-report-whisper',
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    currency: CONST.CURRENCY.USD,
+                    transactionCount: 1,
+                };
+                const createdAction: ReportAction = {
+                    ...createRandomReportAction(1),
+                    reportID: report.reportID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+                    message: [{type: 'COMMENT', text: ''}],
+                };
+                const moneyRequestAction = buildOptimisticIOUReportAction({
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                    amount: 2500,
+                    currency: CONST.CURRENCY.USD,
+                    comment: 'Dinner',
+                    participants: [],
+                    transactionID: 'expense-report-whisper-transaction',
+                    iouReportID: report.reportID,
+                    created: '2026-04-01 10:00:00.000',
+                    reportActionID: 'expense-report-whisper-action',
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                });
+                const whisperedMoneyRequestAction: ReportAction = {
+                    ...moneyRequestAction,
+                    reportID: report.reportID,
+                    message: [{type: 'COMMENT', html: '', text: '', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+                };
+
+                // Given an expense report whose only expense action is whispered to one account
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {
+                    [createdAction.reportActionID]: createdAction,
+                    [whisperedMoneyRequestAction.reportActionID]: whisperedMoneyRequestAction,
+                });
+                await waitForBatchedUpdates();
+
+                // When the last message text is built for a given account
+                const getLastMessageFor = (accountID: number) =>
+                    getLastMessageTextForReport({
+                        lastOriginalAction: undefined,
+                        rules: undefined,
+                        dateFnsLocale: undefined,
+                        convertToDisplayString,
+                        conciergeReportID: undefined,
+                        currentUserAccountID: accountID,
+                        personalDetails: undefined,
+                        translate: translateLocal,
+                        report,
+                        lastActorDetails: null,
+                        isReportArchived: false,
+                        lastAction: createdAction,
+                        currentUserLogin: CURRENT_USER_LOGIN,
+                        formatPhoneNumber,
+                    });
+
+                // Then the whisper's target gets the expense preview
+                expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID)).toBe('$25.00 for Dinner');
+
+                // Then anyone else does not, because the expense is whispered to someone else
+                expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe('');
+            });
+
             it('should ignore deleted money request actions when building canonical expense preview', async () => {
                 const report: Report = {
                     ...createRandomReport(0, undefined),
@@ -2171,6 +2341,46 @@ describe('ReportAlternateTextUtils', () => {
                     formatPhoneNumber,
                 });
                 expect(lastMessage).toBe(Parser.htmlToText(translate(CONST.LOCALES.EN, 'iou.automaticallySubmitted')));
+            });
+        });
+        describe('MERGED_REPORTS action', () => {
+            it('should build the message from originalMessage when the server sends an empty message', () => {
+                // Given a MERGED_REPORTS action from the server, which has no message text
+                const report: Report = {...createRandomReport(0, undefined), type: CONST.REPORT.TYPE.EXPENSE};
+                const mergedReportsAction: ReportAction = {
+                    ...createRandomReportAction(1),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+                    message: [],
+                    originalMessage: {
+                        sourceReports: [
+                            {reportID: '201', reportName: 'Hotel stay'},
+                            {reportID: '202', reportName: 'Lunch with client'},
+                        ],
+                        movedTransactionCount: 2,
+                    },
+                };
+
+                // When the last message text is computed for the report
+                const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
+                    rules: undefined,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    conciergeReportID: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    personalDetails: undefined,
+                    translate: translateLocal,
+                    report,
+                    lastActorDetails: null,
+                    policy: undefined,
+                    isReportArchived: false,
+                    lastAction: mergedReportsAction,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                });
+
+                // Then it names the merged reports instead of being blank
+                expect(lastMessage).toBe('merged 2 reports into this report: Hotel stay, Lunch with client');
             });
         });
         describe('APPROVED action', () => {
@@ -3835,6 +4045,60 @@ describe('ReportAlternateTextUtils', () => {
 
     describe('getWelcomeMessage', () => {
         const MOCK_CONCIERGE_REPORT_ID = 'concierge-report-id';
+
+        it('names the rooms that the room description mentions by reportID in the text', () => {
+            // Given a room whose description mentions another room by reportID
+            const mentionedRoomID = '777';
+            const report: Report = {
+                ...LHNTestUtils.getFakeReport(),
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_ROOM,
+                description: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`,
+            };
+
+            // When building the welcome message with the name of that room
+            const result = getWelcomeMessage({
+                report,
+                policy: undefined,
+                invoiceReceiverPolicy: undefined,
+                participantPersonalDetailList: [],
+                translate: translateLocal,
+                localeCompare,
+                conciergeReportID: MOCK_CONCIERGE_REPORT_ID,
+                formatPhoneNumber,
+                reportIDToName: {[mentionedRoomID]: '#mentioned-room'},
+            });
+
+            // Then the text names the room instead of #Hidden, and the HTML keeps the mention for the renderer
+            expect(result.messageText).toBe('see #mentioned-room');
+            expect(result.messageHtml).toContain(`<mention-report reportID="${mentionedRoomID}">`);
+        });
+
+        it('names the rooms that the workspace description mentions by reportID in the text', () => {
+            // Given a workspace chat whose workspace description mentions a room by reportID
+            const mentionedRoomID = '777';
+            const report: Report = {
+                ...LHNTestUtils.getFakeReport(),
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                type: CONST.REPORT.TYPE.CHAT,
+            };
+            const policy: Policy = {...createRandomPolicy(6), description: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`};
+
+            // When building the welcome message with the name of that room
+            const result = getWelcomeMessage({
+                report,
+                policy,
+                invoiceReceiverPolicy: undefined,
+                participantPersonalDetailList: [],
+                translate: translateLocal,
+                localeCompare,
+                conciergeReportID: MOCK_CONCIERGE_REPORT_ID,
+                formatPhoneNumber,
+                reportIDToName: {[mentionedRoomID]: '#mentioned-room'},
+            });
+
+            // Then the text names the room instead of #Hidden
+            expect(result.messageText).toBe('see #mentioned-room');
+        });
 
         it('resolves the policy expense chat owner name through the provided translate function', async () => {
             const hiddenOwnerAccountID = 780080;

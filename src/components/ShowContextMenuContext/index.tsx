@@ -36,6 +36,7 @@ function useShowContextMenuActions(): ShowContextMenuActionsContextType {
  * @param action - ReportAction for ContextMenu
  * @param checkIfContextMenuActive Callback to update context menu active state
  * @param originalReportID - ID of the original report from which the given reportAction is first created
+ * @param isInSidePanel - Whether the reportAction is shown in the side panel
  */
 function showContextMenuForReport(
     event: GestureResponderEvent | MouseEvent,
@@ -44,6 +45,7 @@ function showContextMenuForReport(
     action: OnyxEntry<ReportAction>,
     checkIfContextMenuActive: () => void,
     originalReportID?: string,
+    isInSidePanel?: boolean,
 ) {
     if (!canUseTouchScreen()) {
         return;
@@ -65,6 +67,7 @@ function showContextMenuForReport(
             onShow: checkIfContextMenuActive,
             onHide: checkIfContextMenuActive,
         },
+        isInSidePanel,
     });
 }
 

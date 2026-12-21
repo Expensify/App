@@ -39,7 +39,6 @@ import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 
 import type {CreateTransactionParams, SubmissionHandle} from './types';
@@ -130,7 +129,6 @@ function useRequestMoneySubmission({
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
 
     const {policyRecentlyUsedCategories, policyRecentlyUsedTags, policyRecentlyUsedCurrencies} = useSubmissionRecentlyUsedData(policy?.id);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
 
     const isIouReport = isMoneyRequestReportReportUtils(report);
     const policyTagsForRequestMoney = useMoneyRequestPolicyTags({
@@ -216,7 +214,7 @@ function useRequestMoneySubmission({
                     currentUserPersonalDetails.accountID,
                     hasOutstandingChildTask,
                     parentReportAction,
-                    delegateEmail,
+                    delegateAccountID,
                     false,
                 );
             }
@@ -327,6 +325,7 @@ function useRequestMoneySubmission({
                 formatPhoneNumber,
                 rules,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
+                currentUserPersonalDetails,
             });
             if (requestMoneyPlan) {
                 commitRequestMoney(requestMoneyPlan, writeBarrier);
@@ -362,7 +361,15 @@ function useRequestMoneySubmission({
     function createTransaction({locationPermissionGranted, shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
         const hasAnyReceiptFile = Object.values(receiptFiles).some((receipt) => !!receipt);
         // A zero amount means the expense came through the "Scan" flow, which needs GPS coordinates attached.
-        const shouldCaptureGpsPoint = hasAnyReceiptFile && !!transaction && transaction.amount === 0 && !isSharingTrackExpense && !isCategorizingTrackExpense && locationPermissionGranted;
+        // Tracked Submit conversions do not send receipt GPS points, so they must not wait for a location read.
+        const shouldCaptureGpsPoint =
+            hasAnyReceiptFile &&
+            !!transaction &&
+            transaction.amount === 0 &&
+            action !== CONST.IOU.ACTION.SUBMIT &&
+            !isSharingTrackExpense &&
+            !isCategorizingTrackExpense &&
+            locationPermissionGranted;
 
         return submitWithGpsPoint({shouldCaptureGpsPoint, shouldHandleNavigation, writeBarrier, write: requestMoney});
     }

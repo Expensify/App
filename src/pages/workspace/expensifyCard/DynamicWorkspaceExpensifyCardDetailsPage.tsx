@@ -1,5 +1,6 @@
 import cardScarf from '@assets/images/card-scarf.svg';
 
+import UserAvatar from '@components/Avatar/UserAvatar';
 import Badge from '@components/Badge';
 import FrozenCardHeader from '@components/FrozenCardHeader';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
@@ -7,7 +8,6 @@ import ImageSVG from '@components/ImageSVG';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -34,12 +34,23 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearCompanyCardErrorField} from '@libs/actions/CompanyCards';
 import {openPolicyExpensifyCardsPage} from '@libs/actions/Policy/Policy';
 import navigateToCardTransactions from '@libs/CardNavigationUtils';
-import {getAllCardsForWorkspace, getCardFeedTextColor, getCardHintText, getCardFeedWithDomainID, getTranslationKeyForLimitType, isCardFrozen, maskCard} from '@libs/CardUtils';
+import {
+    getAllCardsForWorkspace,
+    getCardFeedTextColor,
+    getCardFeedWithDomainID,
+    getCardHintText,
+    getIssueNewCardDataFromCard,
+    getTranslationKeyForLimitType,
+    isCardFrozen,
+    maskCard,
+    shouldShowShippingAddressStep,
+} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
+import {parsePhoneNumber} from '@libs/PhoneNumber';
 import {arePolicyRulesEnabled, canMemberWrite, getConnectedIntegration, isArchivedPolicy} from '@libs/PolicyUtils';
 import {getIntegrationIcon} from '@libs/ReportUtils';
 import {getSpendRuleByCardID, getSpendRuleSummaryText} from '@libs/SpendRulesUtils';
@@ -53,7 +64,16 @@ import {getExportMenuItem} from '@pages/workspace/companyCards/utils';
 
 import variables from '@styles/variables';
 
-import {deactivateCard as deactivateCardAction, freezeCard as freezeCardAction, openCardDetailsPage, unfreezeCard as unfreezeCardAction} from '@userActions/Card';
+import {
+    clearIssueNewCardFlow,
+    clearIssueNewCardFormData,
+    deactivateCard as deactivateCardAction,
+    freezeCard as freezeCardAction,
+    openCardDetailsPage,
+    setIssueNewCardStepAndData,
+    unfreezeCard as unfreezeCardAction,
+    updateSelectedExpensifyCardFeed,
+} from '@userActions/Card';
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -65,6 +85,7 @@ import type {NavigationProp} from '@react-navigation/native';
 
 import {useNavigation} from '@react-navigation/native';
 import {cardByIdSelector} from '@selectors/Card';
+import {Str} from 'expensify-common';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
@@ -146,11 +167,15 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
 
     const workspaceCard = workspaceCards?.[cardID];
     const card = workspaceCard ?? cardFromCardList;
+    const cardFundID = card?.fundID ? Number(card.fundID) : defaultFundID;
     const currency = useCurrencyForExpensifyCard({
         policyID,
-        fundID: defaultFundID,
+        fundID: cardFundID,
     });
     const [cardholder] = usePersonalDetail(card?.accountID);
+    const cardholderLogin = cardholder?.login ?? '';
+    const cardholderPhoneNumber = Str.isSMSLogin(cardholderLogin) ? Str.removeSMSDomain(cardholderLogin) : undefined;
+    const cardholderContact = cardholderPhoneNumber ? (parsePhoneNumber(cardholderPhoneNumber).number?.international ?? cardholderPhoneNumber) : cardholderLogin;
     const isVirtual = !!card?.nameValuePairs?.isVirtual;
     const formattedAvailableSpendAmount = convertToDisplayString(card?.availableSpend, currency);
     const formattedLimit = convertToDisplayString(card?.nameValuePairs?.unapprovedExpenseLimit, currency);
@@ -205,7 +230,39 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                 return;
             }
 
-            Navigation.goBack(undefined, {
+            // The issue card flow opens only from workspace pages, so quick settings only deactivates the card
+            if (isQuickSettingsFlow || !card) {
+                Navigation.goBack(undefined, {
+                    afterTransition: () => deactivateCardAction(defaultFundID, card),
+                });
+                return;
+            }
+
+            // The issue card flow issues on the selected feed, so the new card goes on the old card's feed
+            if (cardFundID !== defaultFundID) {
+                updateSelectedExpensifyCardFeed(cardFundID, policyID);
+            }
+
+            // The card leaves Onyx as soon as it's deactivated, so its details are saved for the new card first
+            const issueNewCardData = getIssueNewCardDataFromCard(
+                card,
+                cardholder?.login ?? '',
+                currency,
+                getSpendRuleByCardID(expensifyCardSettings, cardID)?.formValues,
+                cardholder?.timezone?.selected,
+            );
+
+            // An unfinished issue card flow can hold another member's shipping address
+            clearIssueNewCardFlow(policyID);
+            clearIssueNewCardFormData();
+            setIssueNewCardStepAndData({
+                policyID,
+                data: issueNewCardData,
+                step: shouldShowShippingAddressStep(issueNewCardData) ? CONST.EXPENSIFY_CARD.STEP.SHIPPING_ADDRESS : CONST.EXPENSIFY_CARD.STEP.CONFIRMATION,
+                isChangeAssigneeDisabled: true,
+            });
+            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DEACTIVATED.path, workspaceBackPath), {
+                forceReplace: true,
                 afterTransition: () => deactivateCardAction(defaultFundID, card),
             });
         });
@@ -400,6 +457,14 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                             value={card?.nameValuePairs?.cardTitle}
                         />
                     </OfflineWithFeedback>
+                    {!!cardholderContact && (
+                        <MenuItemField
+                            name={translate('workspace.card.issueNewCard.cardholderContact')}
+                            value={cardholderContact}
+                            numberOfLinesValue={0}
+                            isValueSelectable
+                        />
+                    )}
                     <MenuItemField
                         name={translate(isVirtual ? 'cardPage.virtualCardNumber' : 'cardPage.physicalCardNumber')}
                         value={maskCard(card?.lastFourPAN)}
@@ -482,24 +547,54 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                                     clearCompanyCardErrorField(Number(card?.fundID ?? defaultFundID), cardID, CONST.EXPENSIFY_CARD.BANK, exportMenuItem.exportType);
                                 }}
                             >
-                                <MenuItemWithTopDescription
-                                    description={exportMenuItem.shouldHideMenuItemDescription ? undefined : exportMenuItem.description}
-                                    title={exportMenuItem.title}
-                                    numberOfLinesTitle={2}
-                                    icon={exportMenuItem.shouldShowMenuItemIcon ? getIntegrationIcon(connectedIntegration, expensifyIcons, policy) : undefined}
-                                    iconType={CONST.ICON_TYPE_AVATAR}
-                                    avatarSize={CONST.AVATAR_SIZE.X_SMALL}
-                                    shouldShowRightIcon={canWriteExpensifyCard}
-                                    onPress={() =>
-                                        Navigation.navigate(
-                                            createDynamicRoute(
-                                                DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(getCardFeedWithDomainID(card.bank, card?.fundID ?? defaultFundID), String(card.cardID)),
-                                            ),
-                                        )
+                                <MenuItem.Root
+                                    onPress={
+                                        canWriteExpensifyCard
+                                            ? callIfAuthenticated(
+                                                  () =>
+                                                      Navigation.navigate(
+                                                          createDynamicRoute(
+                                                              DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(
+                                                                  getCardFeedWithDomainID(card.bank, card?.fundID ?? defaultFundID),
+                                                                  String(card.cardID),
+                                                              ),
+                                                          ),
+                                                      ),
+                                                  session,
+                                              )
+                                            : undefined
                                     }
-                                    interactive={canWriteExpensifyCard}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.CARD_EXPORT}
-                                />
+                                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                                >
+                                    <MenuItem.Row>
+                                        {exportMenuItem.shouldShowMenuItemIcon && (
+                                            <MenuItem.Leading>
+                                                <UserAvatar
+                                                    accountID={CONST.DEFAULT_NUMBER_ID}
+                                                    source={getIntegrationIcon(connectedIntegration, expensifyIcons, policy)}
+                                                    size={CONST.AVATAR_SIZE.X_SMALL}
+                                                />
+                                            </MenuItem.Leading>
+                                        )}
+                                        <MenuItem.Content>
+                                            {!exportMenuItem.shouldHideMenuItemDescription && !!exportMenuItem.description && (
+                                                <MenuItem.FieldName>{exportMenuItem.description}</MenuItem.FieldName>
+                                            )}
+                                            <MenuItem.FieldValue
+                                                numberOfLines={2}
+                                                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                                            >
+                                                {exportMenuItem.title ?? ''}
+                                            </MenuItem.FieldValue>
+                                        </MenuItem.Content>
+                                        {canWriteExpensifyCard && (
+                                            <MenuItem.Trailing>
+                                                <MenuItem.Chevron />
+                                            </MenuItem.Trailing>
+                                        )}
+                                    </MenuItem.Row>
+                                </MenuItem.Root>
                             </OfflineWithFeedback>
                         </>
                     ) : null}
