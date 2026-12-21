@@ -15,9 +15,7 @@ import {clearOnfidoToken, updateReimbursementAccountDraft, verifyIdentityForBank
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import {isOnfidoSetupCompleteSelector} from '@selectors/ReimbursementAccount';
 import React, {useEffect, useRef, useState} from 'react';
-import Onyx from 'react-native-onyx';
 
 type VerifyIdentityProps = {
     /** Goes to the previous step */
@@ -33,11 +31,15 @@ function VerifyIdentity({onBackButtonPress, onSubmit}: VerifyIdentityProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
-    const [isOnfidoSetupComplete] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {selector: isOnfidoSetupCompleteSelector});
+    const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
+    const [onfidoApplicantID] = useOnyx(ONYXKEYS.ONFIDO_APPLICANT_ID);
     const [onfidoToken] = useOnyx(ONYXKEYS.ONFIDO_TOKEN);
     const [onfidoKey, setOnfidoKey] = useState(() => Math.floor(Math.random() * 1000000));
 
-    const isOnfidoAlreadyComplete = useRef(isOnfidoSetupComplete);
+    const policyID = reimbursementAccount?.achData?.policyID;
+    const bankAccountID = reimbursementAccount?.achData?.bankAccountID;
+
+    const isOnfidoAlreadyComplete = useRef(reimbursementAccount?.achData?.isOnfidoSetupComplete);
     const onSubmitRef = useRef(onSubmit);
 
     // If Onfido is already complete (e.g. direct URL navigation), skip to next step
@@ -48,10 +50,7 @@ function VerifyIdentity({onBackButtonPress, onSubmit}: VerifyIdentityProps) {
         onSubmitRef.current?.();
     }, []);
 
-    const completeOnfidoVerification = async (onfidoData: OnfidoData) => {
-        const [reimbursementAccount, onfidoApplicantID] = await Onyx.multiGet([ONYXKEYS.REIMBURSEMENT_ACCOUNT, ONYXKEYS.ONFIDO_APPLICANT_ID]);
-        const policyID = reimbursementAccount?.achData?.policyID;
-        const bankAccountID = reimbursementAccount?.achData?.bankAccountID;
+    const handleOnfidoSuccess = (onfidoData: OnfidoData) => {
         verifyIdentityForBankAccount(Number(bankAccountID), {...onfidoData, applicantID: onfidoApplicantID}, policyID);
         updateReimbursementAccountDraft({isOnfidoSetupComplete: true});
         onSubmit?.();
@@ -89,7 +88,7 @@ function VerifyIdentity({onBackButtonPress, onSubmit}: VerifyIdentityProps) {
                         sdkToken={onfidoToken ?? ''}
                         onUserExit={handleOnfidoUserExit}
                         onError={handleOnfidoError}
-                        onSuccess={completeOnfidoVerification}
+                        onSuccess={handleOnfidoSuccess}
                     />
                 </ScrollView>
             </FullPageOfflineBlockingView>

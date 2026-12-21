@@ -107,6 +107,30 @@ describe('VerifyIdentity Onfido success', () => {
         expect(jest.mocked(verifyIdentityForBankAccount).mock.invocationCallOrder.at(0)).toBeLessThan(goToNextStep.mock.invocationCallOrder.at(0) ?? 0);
     });
 
+    it('sends the account, workspace and applicant stored when the step opened, even if they change before Onfido finishes', async () => {
+        // Given a requestor on the identity step
+        await seedOnyx();
+        await renderStep(jest.fn());
+        // Onfido starts its SDK once and never picks up a newer success handler, so it keeps the one it held when the step loaded
+        const loadedStepOnfidoSuccess = mockOnfidoSuccess;
+        if (!loadedStepOnfidoSuccess) {
+            throw new Error('VerifyIdentity must pass its success handler to Onfido');
+        }
+
+        // When another tab switches the stored bank account and applicant while Onfido is still open, and then Onfido reports success
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {achData: {bankAccountID: BANK_ACCOUNT_ID + 1, policyID: `${POLICY_ID}-other`}});
+            await Onyx.set(ONYXKEYS.ONFIDO_APPLICANT_ID, `${REQUESTOR_ONFIDO_ID}-other`);
+        });
+        await act(async () => {
+            await loadedStepOnfidoSuccess(ONFIDO_DATA);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the identity is still sent for the account the user was verifying, not the one stored afterwards
+        expect(verifyIdentityForBankAccount).toHaveBeenCalledWith(BANK_ACCOUNT_ID, {...ONFIDO_DATA, applicantID: REQUESTOR_ONFIDO_ID}, POLICY_ID);
+    });
+
     it('marks Onfido as complete in the draft after the verification is sent', async () => {
         // Given a requestor who has not finished Onfido yet
         await seedOnyx();
@@ -114,7 +138,7 @@ describe('VerifyIdentity Onfido success', () => {
         // When the Onfido flow reports success
         await completeOnfido(jest.fn());
 
-        // Then the draft records Onfido as complete, so coming back to this step skips the identity check
+        // Then the draft records Onfido as complete
         await waitFor(async () => expect((await Onyx.get(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT))?.isOnfidoSetupComplete).toBe(true));
     });
 
