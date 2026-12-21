@@ -9,6 +9,7 @@ import type {ValueOf} from 'type-fest';
 import Onyx from 'react-native-onyx';
 
 import proxyConfig from '../../config/proxyConfig';
+import {SIDE_EFFECT_REQUEST_COMMANDS} from './API/types';
 import getEnvironment from './Environment/getEnvironment';
 
 type Server = ValueOf<typeof CONST.SERVER>;
@@ -132,6 +133,10 @@ function getApiRoot<TKey extends OnyxKey = never>(request?: Partial<Pick<Request
  * @param - the name of the API command
  */
 function getCommandURL<TKey extends OnyxKey>(request: Request<TKey>): string {
+    if (request.command === SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SAML_CODE) {
+        // Redeem where the code was issued, even when the app's other requests use staging.
+        return new URL(`/api/${request.command}?`, CONFIG.EXPENSIFY.SAML_URL).toString();
+    }
     // If request.command already contains ? then we don't need to append it
     return `${getApiRoot(request)}api/${request.command}${request.command.includes('?') ? '' : '?'}`;
 }
@@ -140,5 +145,10 @@ function isQAServerActive(): boolean {
     return getCurrentActiveServerState().activeServer === CONST.SERVER.QA;
 }
 
+/** Whether a session from one server works on the other. QA is the only server with its own database. */
+function doServersShareDatabase(server1: Server, server2: Server): boolean {
+    return (server1 === CONST.SERVER.QA) === (server2 === CONST.SERVER.QA);
+}
+
 export type {ActiveServerState, Server};
-export {getApiRoot, getCommandURL, isQAServerActive, isUsingNonProductionAPI, resolveActiveServer};
+export {doServersShareDatabase, getApiRoot, getCommandURL, isQAServerActive, isUsingNonProductionAPI, resolveActiveServer};

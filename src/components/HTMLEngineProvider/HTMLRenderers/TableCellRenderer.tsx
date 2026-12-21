@@ -2,11 +2,11 @@ import Text from '@components/Text';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {CustomRendererProps, TBlock} from 'react-native-render-html';
+import type {CustomRendererProps, TBlock} from '@native-html/render';
 
+import {TNodeChildrenRenderer} from '@native-html/render';
 import {useContext} from 'react';
 import {View} from 'react-native';
-import {TNodeChildrenRenderer} from 'react-native-render-html';
 
 import type {CellHorizontalAlignment} from './TableColumnAlignmentContext';
 

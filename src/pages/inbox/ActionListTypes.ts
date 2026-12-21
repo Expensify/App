@@ -21,7 +21,7 @@ type ActionListRef = {
     scrollToIndex: (params: ScrollToIndexParams) => void;
     scrollToOffset: (params: ScrollToOffsetParams) => void;
     scrollToEnd: (params?: ScrollToEndParams) => void;
-    getNativeScrollRef?: () => {scrollToEnd?: (params?: ScrollToEndParams) => void} | null | undefined;
+    getNativeScrollRef?: () => unknown;
     getScrollableNode?: () => unknown;
     getLayout?: (index: number) => unknown;
     computeVisibleIndices?: () => {startIndex: number; endIndex: number} | undefined;

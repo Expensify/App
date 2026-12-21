@@ -38,14 +38,16 @@ function useReconciliationCardFeeds(policyID: string | undefined): {candidates: 
             return false;
         }
 
-        const preferredPolicyID = getPreferredPolicyFromExpensifyCardSettings(entry.settings);
+        // Only the card programs decide who a feed belongs to. A Travel Billing program on the same domain is linked
+        // to workspaces on its own, and it is not reconciled, so a workspace it reaches gains no claim on the cards.
+        const preferredPolicyID = getPreferredPolicyFromExpensifyCardSettings(entry.settings, RECONCILIATION_CARD_FEED_PROGRAMS);
         if (preferredPolicyID) {
             return !!policyID && preferredPolicyID.toUpperCase() === policyID.toUpperCase();
         }
 
         // An unclaimed domain feed is only offered once this workspace is linked to it. Without a link there is
         // no relationship to reconcile, so claiming it here would come out of nowhere.
-        return !!policyID && isPolicyIDInLinkedExpensifyCardPolicyList(getLinkedPolicyIDsFromExpensifyCardSettings(entry.settings), policyID);
+        return !!policyID && isPolicyIDInLinkedExpensifyCardPolicyList(getLinkedPolicyIDsFromExpensifyCardSettings(entry.settings, RECONCILIATION_CARD_FEED_PROGRAMS), policyID);
     });
 
     // Resolve the default from the candidates only. useDefaultFundID prioritizes the last-selected-feed NVP, which the

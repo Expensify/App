@@ -42,6 +42,17 @@ while read -r line; do
         exit 1
     fi
 
+    # Make sure any '%' is a valid percent-encoded byte (a '%' followed by two hex digits, e.g. '%27').
+    # A literal '%' (for example in a file named "0%-VAT.md") makes Cloudflare reject the whole bulk
+    # redirect list with "invalid redirect target url", which stops every redirect from being updated.
+    for URL_TO_CHECK in "$SOURCE_URL" "$DEST_URL"; do
+        WITHOUT_VALID_ENCODING="${URL_TO_CHECK//%[0-9A-Fa-f][0-9A-Fa-f]/}"
+        if [[ "$WITHOUT_VALID_ENCODING" == *%* ]]; then
+            error "Found a URL with a '%' that is not a valid percent-encoded character (use %25 for a literal '%', or rename the article to remove it): $URL_TO_CHECK"
+            exit 1
+        fi
+    done
+
     # Make sure the format of the line is as expected.
     if [[ "${#LINE_PARTS[@]}" -gt 2 ]]; then
         error "Found a line with more than one comma: $line"

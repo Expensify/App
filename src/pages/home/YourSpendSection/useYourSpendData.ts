@@ -87,6 +87,8 @@ function getYourSpendApplicability(policies: OnyxCollection<Policy> | undefined)
     };
 }
 
+const EMPTY_APPLICABILITY: YourSpendApplicability = {isApprovalApplicable: false, isPaymentApplicable: false, paidGroupPolicyIDs: []};
+
 type YourSpendRowTotals = {
     total: number | undefined;
     currency: string | undefined;
@@ -403,11 +405,11 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const {accountID} = useCurrentUserPersonalDetails();
     const {isOffline} = useNetwork();
 
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [applicability] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: getYourSpendApplicability});
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
 
-    const {isApprovalApplicable, isPaymentApplicable, paidGroupPolicyIDs} = getYourSpendApplicability(policies);
+    const {isApprovalApplicable, isPaymentApplicable, paidGroupPolicyIDs} = applicability ?? EMPTY_APPLICABILITY;
 
     const awaitingApprovalQuery = buildAwaitingApprovalQuery(accountID, paidGroupPolicyIDs);
     const repaidLast30DaysQuery = buildRepaidLast30DaysQuery(accountID);
@@ -440,7 +442,7 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const pendingSpendBuckets = getYourSpendPendingBuckets(reportsSignature ?? EMPTY_SPEND_REPORTS_SIGNATURE, [...(queuedSpendRequests ?? []), ...(ongoingSpendRequests ?? [])]);
 
     // Destructure here so downstream memos depend only on the sub-records, not on
-    // the parent value that's rebuilt on every CARD_FEED_ERRORS tick.
+    // the parent value that's rebuilt whenever a card input changes.
     const {cardsWithBrokenFeedConnection, personalCardsWithBrokenConnection} = useCardFeedErrors();
 
     // Memo anchor: the compiler does not auto-cache these calls, so downstream

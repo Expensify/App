@@ -42,6 +42,7 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdatesWithAct from 'tests/utils/waitForBatchedUpdatesWithAct';
 
 import createMock from '../utils/createMock';
+import {getViewPrototype} from '../utils/ReactNativeMockUtils';
 
 type TestInstance = ReturnType<typeof screen.getByTestId>;
 
@@ -333,7 +334,8 @@ jest.mock('@shopify/flash-list', () => {
 // Mock useLocalize hook
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
-        translate: jest.fn((key: string) => key),
+        // The Display count is appended so tests can read it from the Display label
+        translate: jest.fn((key: string, params?: {count?: number}) => (key === 'search.display.labelWithCount' && params?.count ? `${key} (${params.count})` : key)),
         numberFormat: jest.fn((num: number) => num.toString()),
         localeCompare: jest.fn((a: string, b: string) => a.localeCompare(b)),
     })),
@@ -377,6 +379,8 @@ jest.mock('@hooks/useThemeStyles', () =>
         colorMuted: {},
         getSelectionListPopoverHeight: jest.fn(() => ({})),
         searchBarWidth: jest.fn(() => ({})),
+        statusIndicatorColor: jest.fn(() => ({})),
+        searchActionsBar: jest.fn(() => ({})),
         ml3: {marginLeft: 12},
     })),
 );
@@ -386,6 +390,7 @@ jest.mock('@hooks/useTheme', () =>
     jest.fn(() => ({
         textSupporting: '#666666',
         icon: '#333333',
+        colorScheme: 'light',
     })),
 );
 
@@ -3322,7 +3327,8 @@ describe('Table', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the accessible Display control is available even at medium-only widths
-            const displayButton = layout.shouldUseNarrowLayout || layout.isMediumScreenWidth ? screen.getByLabelText('search.display.label') : screen.getByText('search.display.label');
+            const displayButton =
+                layout.shouldUseNarrowLayout || layout.isMediumScreenWidth ? screen.getByLabelText('search.display.labelWithCount') : screen.getByText('search.display.labelWithCount');
             expect(displayButton).toBeOnTheScreen();
         });
 
@@ -3440,6 +3446,53 @@ describe('Table', () => {
             expect(screen.queryByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}taxCode`)).toBeNull();
             expect(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}name`)).toBeOnTheScreen();
         });
+
+        it.each(layouts)('resets a changed sort from the Display popup on $name layouts', async (layout) => {
+            // Given a Taxes table with its initial sort
+            setLayout(layout);
+            render(<TaxesWithDisplaySettings />);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText('common.reset')).toBeNull();
+
+            // When the user sorts by Tax code and then presses Reset in the Display popup
+            fireEvent.press(screen.getByText('search.display.sortBy'), {});
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}taxCode`));
+            fireEvent.press(screen.getByText('common.apply'));
+            expect(screen.getAllByText(/^(Alpha|Bravo|Charlie)$/).map((node) => String(node.props.children))).toEqual(['Bravo', 'Charlie', 'Alpha']);
+            fireEvent.press(screen.getByText('common.reset'));
+
+            // Then the table goes back to its initial sort and hides the Reset button
+            expect(screen.getAllByText(/^(Alpha|Bravo|Charlie)$/).map((node) => String(node.props.children))).toEqual(['Alpha', 'Bravo', 'Charlie']);
+            expect(screen.getByText(`common.name ${CONST.DOT_SEPARATOR} search.filters.sortOrder.asc`)).toBeOnTheScreen();
+            expect(screen.queryByText('common.reset')).toBeNull();
+        });
+
+        it.each(layouts.slice(1))('marks the Display icon after the sort changes on $name layouts', async (layout) => {
+            // Given a Taxes table on a layout that shows Display as an icon
+            setLayout(layout);
+            render(<TaxesWithDisplaySettings />);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByTestId('DisplaySettingsChangedIndicator')).toBeNull();
+            expect(screen.getByLabelText('search.display.labelWithCount')).toBeOnTheScreen();
+
+            // When the user sorts by Tax code
+            fireEvent.press(screen.getByText('search.display.sortBy'), {});
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}taxCode`));
+            fireEvent.press(screen.getByText('common.apply'));
+
+            // Then the icon shows a dot, and screen readers hear the count in the button's name
+            expect(screen.getByTestId('DisplaySettingsChangedIndicator')).toBeOnTheScreen();
+            expect(screen.getByLabelText('search.display.labelWithCount (1)')).toBeOnTheScreen();
+
+            // When the user presses Reset in the Display popup
+            fireEvent.press(screen.getByText('common.reset'));
+
+            // Then the dot and the count go away
+            expect(screen.queryByTestId('DisplaySettingsChangedIndicator')).toBeNull();
+            expect(screen.getByLabelText('search.display.labelWithCount')).toBeOnTheScreen();
+        });
     });
 
     describe('column menu', () => {
@@ -3498,11 +3551,12 @@ describe('Table', () => {
         beforeAll(() => {
             Onyx.init({keys: ONYXKEYS});
             // Opening the menu measures its trigger, which jest's View doesn't support.
-            View.prototype.getBoundingClientRect = () => ({x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({})});
+            const emptyRect = {x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0};
+            getViewPrototype().getBoundingClientRect = () => ({...emptyRect, toJSON: () => emptyRect});
         });
 
         afterAll(() => {
-            Reflect.deleteProperty(View.prototype, 'getBoundingClientRect');
+            Reflect.deleteProperty(getViewPrototype(), 'getBoundingClientRect');
         });
 
         afterEach(async () => {
@@ -4060,6 +4114,20 @@ describe('Table', () => {
             expect(screen.getByTestId('selected-keys')).toHaveTextContent(/^1,2,5$/);
         });
 
+        it('should anchor a plain click on the row it hit after the table is re-sorted', () => {
+            render(<ControlledSelectableTable />);
+
+            // Given the table sorted by value, so the rows sit as Banana, Date, Apple, Eggplant, Carrot
+            fireEvent.press(screen.getByLabelText('Value'));
+
+            // When Date is clicked and Eggplant shift+clicked
+            pressRow(1);
+            pressRow(3, true);
+
+            // Then the range is Date, Apple and Eggplant, so the index Table hands the range code follows the rows as they are now sorted
+            expect(screen.getByTestId('selected-keys')).toHaveTextContent(/^1,4,5$/);
+        });
+
         it('should exclude disabled rows from the range', () => {
             const dataWithDisabledRow = mockData.map((item, index) => (index === 2 ? {...item, disabled: true} : item));
             render(<ControlledSelectableTable data={dataWithDisabledRow} />);
@@ -4077,6 +4145,39 @@ describe('Table', () => {
             pressRow(2);
             fireEvent.changeText(screen.getByTestId('search-input'), 'no matching row');
             expect(screen.getByTestId('selected-keys')).toHaveTextContent(/^$/);
+        });
+
+        it('should not report a selection change when the search string changes with nothing selected', () => {
+            // Given a controlled table with no selected rows, where each selection callback would hand the page a new array
+            const onRowSelectionChange = jest.fn();
+            function EmptySelectionTable() {
+                const props = createDefaultProps();
+                return (
+                    <Table<TestItem, TestColumnKey>
+                        data={mockData}
+                        columns={props.columns}
+                        renderItem={renderSelectableRow}
+                        keyExtractor={props.keyExtractor}
+                        compareItems={props.compareItems}
+                        selectionEnabled
+                        selectedKeys={[]}
+                        isItemInSearch={props.isItemInSearch}
+                        onRowSelectionChange={onRowSelectionChange}
+                    >
+                        <Table.FilterBar label="Search" />
+                        <Table.Header />
+                        <Table.Body />
+                    </Table>
+                );
+            }
+            render(<EmptySelectionTable />);
+            onRowSelectionChange.mockClear();
+
+            // When the user types in the search
+            fireEvent.changeText(screen.getByTestId('search-input'), 'veg');
+
+            // Then the page is not handed a new empty array, which would render the table a second time per keystroke
+            expect(onRowSelectionChange).not.toHaveBeenCalled();
         });
 
         it('should clear a Select All made inside a search once the search string is cleared', () => {

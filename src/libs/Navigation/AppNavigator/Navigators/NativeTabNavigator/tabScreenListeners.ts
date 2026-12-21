@@ -4,7 +4,7 @@ import ROUTE_TO_NAVIGATION_TAB from '@components/Navigation/NavigationTabBar/ROU
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import getFocusedLeafScreenName from '@libs/Navigation/helpers/getFocusedLeafScreenName';
-import {startNavigateToInboxTabSpan, startNavigateToReportsTabSpans} from '@libs/telemetry/startTabNavigationSpans';
+import {startNavigateToInboxTabSpan, startNavigateToInsightsTabSpan, startNavigateToReportsTabSpans} from '@libs/telemetry/startTabNavigationSpans';
 
 import SCREENS from '@src/SCREENS';
 import type {Session} from '@src/types/onyx';
@@ -37,7 +37,7 @@ function isInboxTabAtChatList(inboxRoute: TabRoute | undefined) {
 const NAVIGATION_TAB_PRESS_HANDLERS: Partial<Record<NavigationTab, (route: TabRoute, session: OnyxEntry<Session>) => void>> = {
     [NAVIGATION_TABS.INBOX]: (route) => (isInboxTabAtChatList(route) ? startNavigateToInboxTabSpan({isWideLayout: false}) : navigateToInboxTab()),
     [NAVIGATION_TABS.SEARCH]: (route, session) => interceptAnonymousUser(startNavigateToReportsTabSpans, session),
-    [NAVIGATION_TABS.INSIGHTS]: (route, session) => interceptAnonymousUser(() => {}, session),
+    [NAVIGATION_TABS.INSIGHTS]: (route, session) => interceptAnonymousUser(startNavigateToInsightsTabSpan, session),
     [NAVIGATION_TABS.SETTINGS]: (route, session) => interceptAnonymousUser(() => {}, session),
 };
 
@@ -52,7 +52,8 @@ type NativeTabSelectionParams = {
  * Whether the native bar switches to the tab itself, or leaves the switch to the tab's press handler. The native switch
  * is kept whenever the tab already shows what its JS tab button opens, because a prevented selection makes the iOS bar
  * slide back to the current tab before JS moves it to the new one. Expenses and Reports open Search like the Spend tab
- * does. More opens a menu instead of a tab, so it is never selected by a tap.
+ * does. More opens a menu instead of a tab, so a tap never switches to it and its own selection stays disabled. The bar
+ * can still show the More item selected from the tap on, see `isNativeTabItemSelectedOverCurrentTabOnPress`.
  */
 function isNativeTabSelectionEnabled(routeName: string, {isAnonymousUser, isInboxAtChatList, isWorkspacesTabRestored}: NativeTabSelectionParams) {
     if (routeName === SCREENS.NATIVE_TAB_ITEM.MORE) {
@@ -69,6 +70,16 @@ function isNativeTabSelectionEnabled(routeName: string, {isAnonymousUser, isInbo
         return isWorkspacesTabRestored;
     }
     return true;
+}
+
+/**
+ * Whether the native bar selects the item itself at the tap, over the screen the user is on, without switching to its
+ * tab. That is More for a signed-in user, whose press opens the More menu, and the menu keeps More selected. With the tap
+ * prevented, the iOS bar would move its selection to More and back before the menu moves it there again. An anonymous
+ * user gets the sign-in modal instead of the menu, so nothing would keep More selected and its tap stays prevented.
+ */
+function isNativeTabItemSelectedOverCurrentTabOnPress(routeName: string, {isAnonymousUser}: Pick<NativeTabSelectionParams, 'isAnonymousUser'>) {
+    return routeName === SCREENS.NATIVE_TAB_ITEM.MORE && !isAnonymousUser;
 }
 
 type TabScreenListenerProps = {
@@ -93,4 +104,4 @@ function tabScreenListeners({route, navigation, session}: TabScreenListenerProps
 }
 
 export default tabScreenListeners;
-export {isInboxTabAtChatList, isNativeTabSelectionEnabled};
+export {isInboxTabAtChatList, isNativeTabItemSelectedOverCurrentTabOnPress, isNativeTabSelectionEnabled};

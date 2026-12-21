@@ -2,13 +2,13 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useHtmlPaste from '@hooks/useHtmlPaste';
 
-import type {RefObject} from 'react';
+import type {ComponentRef, RefObject} from 'react';
 import type {TextInput} from 'react-native';
 
 import createMock from '../../utils/createMock';
 
 jest.mock('@src/hooks/useHtmlPaste', (): typeof useHtmlPaste => {
-    return jest.requireActual('@hooks/useHtmlPaste/index.ts');
+    return jest.requireActual('@hooks/useHtmlPaste/index.web.ts');
 });
 
 const originalRangeGeometryDescriptor = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect');
@@ -50,7 +50,7 @@ afterAll(() => {
 });
 
 describe('useHtmlPaste composer paste', () => {
-    let textInputRef: RefObject<(HTMLDivElement & Pick<TextInput, 'isFocused'>) | null>;
+    let textInputRef: RefObject<(HTMLDivElement & Pick<ComponentRef<typeof TextInput>, 'isFocused'>) | null>;
     let textInputElement: HTMLDivElement;
 
     const createPasteEvent = (text: string, html = ''): ClipboardEvent => {

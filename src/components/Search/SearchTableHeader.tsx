@@ -1,42 +1,41 @@
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isCreatedDateType} from '@libs/SearchUIUtils';
+import {isReportFieldColumn} from '@libs/SearchColumnsUtils';
+import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
+import {getSearchColumnLabel, isCreatedDateType} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type IconAsset from '@src/types/utils/IconAsset';
 
+import type {StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 
-import type {SearchColumnType, SearchGroupBy, SearchSortBy, SortOrder} from './types';
+import type {SearchColumnConfig, SearchColumnType, SearchGroupBy, SearchSortBy, SortOrder} from './types';
 
+import {useShouldHoldPins} from './PinnedColumnsContext';
 import SortableTableHeader from './SortableTableHeader';
-
-type SearchColumnConfig = {
-    columnName: SearchColumnType;
-    translationKey: TranslationPaths | undefined;
-    icon?: IconAsset;
-    isColumnSortable: boolean;
-    sortColumnName?: SearchSortBy;
-    canEdit?: boolean;
-};
 
 type SearchHeaderIcons = {
     Profile?: IconAsset;
     CreditCard?: IconAsset;
     Bank?: IconAsset;
+    Receipt?: IconAsset;
 };
 
-const getExpenseHeaders = (groupBy?: SearchGroupBy): SearchColumnConfig[] => [
+/** @param icons Only `Receipt` is read. It heads its column, whose label is wider than its thumbnail, and leaves it empty while it loads, like the avatar columns. */
+const getExpenseHeaders = (icons: SearchHeaderIcons, groupBy?: SearchGroupBy): SearchColumnConfig[] => [
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
-        translationKey: 'common.receipt',
+        translationKey: undefined,
+        icon: icons.Receipt,
         isColumnSortable: false,
     },
     {
@@ -111,6 +110,11 @@ const getExpenseHeaders = (groupBy?: SearchGroupBy): SearchColumnConfig[] => [
         columnName: CONST.SEARCH.TABLE_COLUMNS.CARD,
         translationKey: 'common.card',
         isColumnSortable: true,
+    },
+    {
+        columnName: CONST.SEARCH.TABLE_COLUMNS.FEED,
+        translationKey: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
+        isColumnSortable: false,
     },
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.CATEGORY,
@@ -317,20 +321,17 @@ const taskHeaders: SearchColumnConfig[] = [
     },
 ];
 
-// The dates render in DateCell's editable cell frame, so their headers take the same inset to line up
 const tripHeaders: SearchColumnConfig[] = [
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.START_DATE,
         translationKey: 'iou.startDate',
         isColumnSortable: true,
         sortColumnName: CONST.SEARCH.TABLE_COLUMNS.DATE,
-        canEdit: true,
     },
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.END_DATE,
         translationKey: 'iou.endDate',
         isColumnSortable: false,
-        canEdit: true,
     },
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.STATUS,
@@ -553,7 +554,7 @@ const getTransactionGroupHeaders = (groupBy: SearchGroupBy, icons: SearchHeaderI
                 },
                 {
                     columnName: CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED,
-                    translationKey: 'search.filters.feed',
+                    translationKey: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
                     isColumnSortable: true,
                 },
                 ...commonGroupHeaders,
@@ -712,11 +713,11 @@ function getSearchColumns(
             if (!isExpenseReportView && groupBy) {
                 return getTransactionGroupHeaders(groupBy, icons);
             }
-            return getExpenseHeaders(groupBy);
+            return getExpenseHeaders(icons, groupBy);
         case CONST.SEARCH.DATA_TYPES.INVOICE:
-            return getExpenseHeaders(groupBy);
+            return getExpenseHeaders(icons, groupBy);
         case CONST.SEARCH.DATA_TYPES.TRIP:
-            return shouldReturnTripRooms ? tripHeaders : getExpenseHeaders(groupBy);
+            return shouldReturnTripRooms ? tripHeaders : getExpenseHeaders(icons, groupBy);
         case CONST.SEARCH.DATA_TYPES.TASK:
             return taskHeaders;
         case CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT:
@@ -752,6 +753,12 @@ type SearchTableHeaderProps = {
     /** True when the action column should render in its wider variant (e.g. tasks, deleted expenses). */
     isActionColumnWide?: boolean;
 
+    /** Each report field column's workspace field name, so its heading shows the name as the workspace saved it. */
+    reportFieldColumnNames?: ReportFieldColumnNames;
+
+    /** Room the rows' trailing arrow takes, kept at the header's end. */
+    trailingArrowInsetStyle?: StyleProp<ViewStyle>;
+
     /** Replaces each labelled column's heading. See `SortableTableHeader`. */
     children?: React.ReactNode;
 };
@@ -776,22 +783,41 @@ function SearchTableHeader({
     groupBy,
     isExpenseReportView,
     isActionColumnWide,
+    reportFieldColumnNames,
+    trailingArrowInsetStyle,
     children,
 }: SearchTableHeaderProps) {
     const styles = useThemeStyles();
+    // While pins hold, the group's gap separates the checkbox from the headings.
+    const shouldHoldPins = useShouldHoldPins();
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth, isMediumScreenWidth} = useResponsiveLayout();
     const displayNarrowVersion = isMediumScreenWidth || isSmallScreenWidth;
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
+    const {translate} = useLocalize();
 
-    // Only load Profile icon when it's needed for EXPENSE_REPORT type or grouped transactions
-    const icons = useMemoizedLazyExpensifyIcons(type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || !!groupBy ? ['Profile', 'Bank', 'CreditCard'] : []) satisfies SearchHeaderIcons;
+    // Receipt heads the expense columns; the avatar icons only load for EXPENSE_REPORT type or grouped transactions
+    const icons = useMemoizedLazyExpensifyIcons(
+        type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || !!groupBy ? ['Profile', 'Bank', 'CreditCard', 'Receipt'] : ['Receipt'],
+    ) satisfies SearchHeaderIcons;
 
     const shouldShowColumn = (columnName: SearchColumnType) => {
         return columns.includes(columnName);
     };
 
-    const columnConfig = getSearchColumns(type, icons, groupBy, isExpenseReportView, shouldReturnTripRooms);
+    const searchColumnConfig = getSearchColumns(type, icons, groupBy, isExpenseReportView, shouldReturnTripRooms);
+
+    // Report field columns are named after workspace fields, so getSearchColumns can't list them. Their headers are built from the columns the user turned on.
+    const reportFieldColumnConfig: SearchColumnConfig[] =
+        type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT
+            ? columns.filter(isReportFieldColumn).map((column) => ({
+                  columnName: column,
+                  translationKey: undefined,
+                  label: getSearchColumnLabel(column, translate, reportFieldColumnNames),
+                  isColumnSortable: true,
+              }))
+            : [];
+    const columnConfig = searchColumnConfig ? [...searchColumnConfig, ...reportFieldColumnConfig] : null;
 
     let orderedColumnConfig;
     if (!columnConfig) {
@@ -854,7 +880,9 @@ function SearchTableHeader({
             shouldRemoveTotalColumnFlex={!!groupBy !== !!isExpenseReportView}
             isActionColumnWide={isActionColumnWide ?? type === CONST.SEARCH.DATA_TYPES.TASK}
             // Don't butt up against the 'select all' checkbox if present
-            containerStyles={canSelectMultiple && [styles.pl3]}
+            containerStyles={canSelectMultiple && !shouldHoldPins && [styles.pl3]}
+            // While pins hold, the header ends with an arrow-wide spacer instead, since padding outside the row would stop its pinned group early.
+            style={!shouldHoldPins && trailingArrowInsetStyle}
             onSortPress={sortByColumn}
         >
             {children}
