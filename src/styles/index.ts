@@ -486,6 +486,10 @@ const staticStyles = (theme: ThemeColors) =>
             fontSize: variables.fontSizeNormal,
         },
 
+        fontSizeLarge: {
+            fontSize: variables.fontSizeLarge,
+        },
+
         h4: {
             ...FontUtils.fontFamily.platform.EXP_NEUE_BOLD,
             fontSize: variables.fontSizeLabel,

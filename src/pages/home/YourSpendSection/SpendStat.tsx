@@ -27,6 +27,9 @@ import {View} from 'react-native';
 const SKELETON_LABEL_WIDTH = 100;
 const SKELETON_AMOUNT_WIDTH = 80;
 
+// Longer amounts, e.g. millions or a currency code prefix, step down one font size so more of them fit a column.
+const LONG_AMOUNT_LENGTH = 11;
+
 type SpendStatRootProps = WithRequiredSentryLabel & {
     accessibilityLabel: string;
 
@@ -118,7 +121,7 @@ function SpendStatAmount({text, isStale = false, children}: SpendStatAmountProps
                 text={text}
                 shouldShowTooltip
                 variant="h2"
-                style={[styles.flexShrink0, isStale && styles.offlineFeedbackPending]}
+                style={[styles.flexShrink0, text.length > LONG_AMOUNT_LENGTH && styles.fontSizeLarge, isStale && styles.offlineFeedbackPending]}
             />
             {children}
         </View>
