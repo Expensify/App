@@ -4,10 +4,14 @@ import ExpenseFieldContainer from '@components/MoneyRequestConfirmationList/sect
 import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
 import TaxPickerModal from '@components/TaxPicker/TaxPickerModal';
 
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 
+import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {isTaxTrackingEnabled} from '@libs/PolicyUtils';
 import {
+    getDistanceRateTaxUpdates,
     getTaxName,
     getTaxRateTitle,
     getTaxRemovalConfirmCopy,
@@ -22,6 +26,7 @@ import {
 import {isFixResolvedByValue} from '@pages/ViolationFixer/getViolationFixes';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
 
@@ -34,27 +39,46 @@ import ViolationMessageList from './ViolationMessageList';
 /** The tax rate row on a violation fixer card. The picked rate waits in the draft until Next. */
 function TaxFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
     const {translate} = useLocalize();
+    const {getCurrencyDecimals} = useCurrencyListActions();
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const messages = useViolationMessages(fix.violations, data);
     const confirmFieldDelete = useConfirmFieldDelete();
     const {transaction, policy} = data;
     // The list marks the rate whose name matches its own, so it gets the name as the list builds it. Until a rate is
     // picked the row shows the expense's own rate as the full expense does: a rate the workspace has since deleted or
     // changed shows the value the expense stored.
-    let selectedTaxRateName = getTaxRateTitle(translate, policy, transaction, false);
-    const expenseTaxValue = transaction?.taxValue;
-    let taxRateName = hasTaxRateValueChanged(policy, transaction) ? (expenseTaxValue ?? '') : (transaction?.taxName ?? getTaxName(translate, policy, transaction) ?? expenseTaxValue ?? '');
-    if (draft.taxCode !== undefined) {
-        selectedTaxRateName = draft.taxCode ? (transformedTaxRates(translate, policy, transaction)[draft.taxCode]?.modifiedName ?? '') : '';
-        taxRateName = selectedTaxRateName;
-    }
     const isDistance = isDistanceRequest(transaction);
     const isPerDiem = isPerDiemRequest(transaction);
     const isTime = isTimeRequest(transaction);
     const isTaxEnabled = isTaxTrackingEnabled(true, policy, isDistance, isPerDiem, isTime);
-    const canOnlyDeleteTax = shouldShowTaxRemovalAlert({transaction, violations: fix.violations, isTaxEnabled, isDistance, isPerDiem, isTime});
+    // A distance rate picked on the card brings its own tax when the card saves, unless a tax was picked or deleted
+    // here, so the row shows that tax. A rate without a tax leaves the expense's tax as it is.
+    const rateID = draft.customUnitRateID;
+    const rateTaxCode =
+        isDistance && isTaxEnabled && rateID && draft.taxCode === undefined
+            ? getDistanceRateTaxUpdates(
+                  policy,
+                  transaction,
+                  rateID,
+                  rules,
+                  getCurrencyDecimals,
+                  DistanceRequestUtils.getDistanceUnit(transaction, DistanceRequestUtils.getRateByCustomUnitRateID({customUnitRateID: rateID, policy})),
+                  draft.category,
+              ).taxCode
+            : undefined;
+    const shownTaxCode = draft.taxCode ?? (rateTaxCode || undefined);
+    let selectedTaxRateName = getTaxRateTitle(translate, policy, transaction, false);
+    const expenseTaxValue = transaction?.taxValue;
+    let taxRateName = hasTaxRateValueChanged(policy, transaction) ? (expenseTaxValue ?? '') : (transaction?.taxName ?? getTaxName(translate, policy, transaction) ?? expenseTaxValue ?? '');
+    if (shownTaxCode !== undefined) {
+        selectedTaxRateName = shownTaxCode ? (transformedTaxRates(translate, policy, transaction)[shownTaxCode]?.modifiedName ?? '') : '';
+        taxRateName = selectedTaxRateName;
+    }
+    // A split's tax stays in step with the other parts of the split, so like a distance expense's it can only be deleted.
+    const canOnlyDeleteTax = shouldShowTaxRemovalAlert({transaction, violations: fix.violations, isTaxEnabled, isDistance, isPerDiem, isTime}) || (!isDistance && !data.canPickTax);
     // Clearing a deleted rate fixes its out-of-policy violation, but not a missing tax.
     const isClearedOutOfPolicyTax = draft.taxCode === '' && fix.violations.every((violation) => violation.name === CONST.VIOLATIONS.TAX_OUT_OF_POLICY);
-    const isFixed = isClearedOutOfPolicyTax || isFixResolvedByValue(fix, draft.taxCode, {policyTaxRates: policy?.taxRates?.taxes});
+    const isFixed = isClearedOutOfPolicyTax || isFixResolvedByValue(fix, shownTaxCode, {policyTaxRates: policy?.taxRates?.taxes});
     const errorText = isFixed ? undefined : messages.join('\n');
 
     const confirmTaxDelete = () => {

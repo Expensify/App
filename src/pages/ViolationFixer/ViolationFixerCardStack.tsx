@@ -19,7 +19,7 @@ import type {ReactNode, Ref} from 'react';
 import type {LayoutChangeEvent} from 'react-native';
 import type {SharedValue} from 'react-native-reanimated';
 
-import React, {useImperativeHandle} from 'react';
+import React, {useImperativeHandle, useState} from 'react';
 import {GestureDetector, usePanGesture} from 'react-native-gesture-handler';
 import Animated, {Easing, Extrapolation, interpolate, interpolateColor, useAnimatedStyle, useSharedValue, withSequence, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN, scheduleOnUI} from 'react-native-worklets';
@@ -154,11 +154,14 @@ type StackedCardProps = StackLayout & {
     /** Whether the card casts a shadow on the card behind it */
     hasShadow: boolean;
 
+    /** Whether the top card has flown off. It stays invisible on top until the page moves on, so it takes no touches. */
+    hasLeft: boolean;
+
     children: ReactNode;
 };
 
 /** The top card or the card behind it. It keeps the same views in both places, so moving up doesn't redraw its content. */
-function StackedCard({index, isTop, progress, cardHeights, translateX, stackWidth, hasShadow, children}: StackedCardProps) {
+function StackedCard({index, isTop, progress, cardHeights, translateX, stackWidth, hasShadow, hasLeft, children}: StackedCardProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const colors = getStackedCardColors(theme);
@@ -199,7 +202,7 @@ function StackedCard({index, isTop, progress, cardHeights, translateX, stackWidt
     return (
         <Animated.View
             style={[!isTop && [styles.pAbsolute, styles.t0, styles.l0, styles.r0], styles.widgetContainer, hasShadow && styles.stackedCardShadow, cardStyle]}
-            pointerEvents={isTop ? 'auto' : 'none'}
+            pointerEvents={isTop && !hasLeft ? 'auto' : 'none'}
             accessibilityElementsHidden={!isTop}
             importantForAccessibility={isTop ? 'auto' : 'no-hide-descendants'}
         >
@@ -220,6 +223,8 @@ function ViolationFixerCardStack({topCard, nextCard, topCardIndex, cardsBehindCo
     const progress = useSharedValue(topCardIndex);
     const cardHeights = useSharedValue<CardHeights>({});
     const {ref: stackRef, blockNextPress} = useBlockPressAfterSwipe();
+    // The place of the card that flew off. It stays on top while its save runs, so a tap there would reach the old card.
+    const [leftCardIndex, setLeftCardIndex] = useState<number>();
 
     // The top card is leaving, or coming back after a save that kept it, until the page moves to the next card.
     const isTopCardMoving = () => {
@@ -241,6 +246,7 @@ function ViolationFixerCardStack({topCard, nextCard, topCardIndex, cardsBehindCo
         if (hasLeft) {
             return;
         }
+        setLeftCardIndex(undefined);
         returnTopCard();
     };
 
@@ -249,6 +255,7 @@ function ViolationFixerCardStack({topCard, nextCard, topCardIndex, cardsBehindCo
 
         const sign = direction === 'right' ? 1 : -1;
         onTopCardLeave();
+        scheduleOnRN(setLeftCardIndex, topCardIndex);
         progress.set(withTiming(topCardIndex + 1, STACK_TIMING));
         translateX.set(
             withTiming(sign * stackWidth.get() * CONST.VIOLATION_FIXER.FLY_OFF_DISTANCE_RATIO, STACK_TIMING, (isFinished) => {
@@ -351,6 +358,7 @@ function ViolationFixerCardStack({topCard, nextCard, topCardIndex, cardsBehindCo
                         translateX={translateX}
                         stackWidth={stackWidth}
                         hasShadow={blankCardIndexes.length > 0}
+                        hasLeft={false}
                     >
                         {nextCard.content}
                     </StackedCard>
@@ -364,6 +372,7 @@ function ViolationFixerCardStack({topCard, nextCard, topCardIndex, cardsBehindCo
                     translateX={translateX}
                     stackWidth={stackWidth}
                     hasShadow={!!nextCard}
+                    hasLeft={leftCardIndex === topCardIndex}
                 >
                     {topCard.content}
                 </StackedCard>

@@ -2,16 +2,21 @@ import ExpenseFieldContainer from '@components/MoneyRequestConfirmationList/sect
 import TextInput from '@components/TextInput';
 
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 
+import {getCategoryDescriptionHint} from '@libs/CategoryUtils';
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getInlineDescriptionErrorMessage} from '@libs/isValidMoneyRequestDescription';
 import Parser from '@libs/Parser';
-import {getDescription} from '@libs/TransactionUtils';
+import {arePolicyRulesEnabled} from '@libs/PolicyUtils';
+import {getCategory, getDescription} from '@libs/TransactionUtils';
 
 import {getDraftDescription} from '@pages/ViolationFixer/useSaveViolationFixerDraft';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {ComponentRef} from 'react';
 
@@ -27,6 +32,9 @@ function DescriptionFix({fix, data, draft, onDraftChange, onInputFocus}: Violati
     const {translate} = useLocalize();
     const inputContainerRef = useRef<ComponentRef<typeof View>>(null);
     const messages = useViolationMessages(fix.violations, data);
+    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(data.policy?.id)}`);
+    // A category that requires a description says what to write, as on the full expense. It follows a category picked on the card.
+    const hint = getCategoryDescriptionHint(policyCategories, draft.category ?? getCategory(data.transaction), arePolicyRulesEnabled(data.policy, policyCategories));
     // The saved description is HTML, so it is edited as markdown, as on the full expense.
     const description = draft.comment ?? Parser.htmlToMarkdown(getDescription(data.transaction));
     const draftDescription = getDraftDescription(draft);
@@ -42,6 +50,8 @@ function DescriptionFix({fix, data, draft, onDraftChange, onInputFocus}: Violati
                     accessibilityLabel={translate('common.description')}
                     errorText={inputError ?? (description.trim() ? undefined : messages.join('\n'))}
                     errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
+                    hint={hint}
+                    shouldRenderHintAsHTML={!!hint}
                     autoGrowHeight
                     maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
                     type="markdown"

@@ -3,6 +3,7 @@
  * for. Every read is a single member key, so writes to other reports don't re-render the card.
  */
 import useDistanceRateOriginalPolicy from '@hooks/useDistanceRateOriginalPolicy';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
@@ -54,6 +55,12 @@ type ViolationFixerCardData = {
 
     canEditCurrency: boolean;
 
+    /** Whether the user may pick a tax rate, which a distance or split expense doesn't allow */
+    canPickTax: boolean;
+
+    /** Whether the user may attach a receipt, which a per diem or GPS expense, or one being scanned, doesn't allow */
+    canEditReceipt: boolean;
+
     /** Gives the expense's thread ID, creating the thread optimistically when the expense has none yet */
     ensureThread: () => string | undefined;
 };
@@ -79,7 +86,9 @@ function useViolationFixerCardData(transactionID: string, reportID: string): Vio
     const [hasLoadedThreadActions] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${getNonEmptyStringOnyxID(transactionThreadReportID)}`, {
         selector: (loadingState) => !!loadingState?.hasOnceLoadedReportActions,
     });
-    const isHoldActionLoading = !!holdReportActionID && !holdReportAction && !!transactionThreadReportID && !hasLoadedThreadActions;
+    // Offline the actions can't load, so the hold row doesn't wait for them.
+    const {isOffline} = useNetwork();
+    const isHoldActionLoading = !!holdReportActionID && !holdReportAction && !!transactionThreadReportID && !hasLoadedThreadActions && !isOffline;
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(expenseReport?.policyID)}`);
     const [tagListNames = getEmptyArray<string>()] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(expenseReport?.policyID)}`, {
         selector: (policyTags) => getTagLists(policyTags).map(({name}) => name),
@@ -102,8 +111,12 @@ function useViolationFixerCardData(transactionID: string, reportID: string): Vio
     // The rules, logins and report actions only decide whether the expense can be held, so they are left out.
     const {canUnholdRequest} = canHoldUnholdReportAction(expenseReport, iouAction, holdReportAction, transaction, policy, currentUserAccountID, undefined, undefined, undefined, []);
     const canMarkAsCash = !!expenseReport && isMarkAsCashActionForTransaction(currentUserEmail, currentUserAccountID, expenseReport, violations ?? [], policy);
+    // As on the full expense, every field needs write access to the expense. Its thread may not be loaded yet, and the
+    // expense report it belongs to has the same write access.
+    const canWrite = !!canUserPerformWriteAction(transactionThreadReport ?? expenseReport, isArchivedReport(expenseReportNameValuePairs));
     // The same check the full expense and the batched edit make for each field, so the card only offers a change that gets saved.
     const canEditField = (fieldToEdit: ValueOf<typeof CONST.EDIT_REQUEST_FIELD>) =>
+        canWrite &&
         canEditFieldOfMoneyRequest({
             reportAction: iouAction,
             reportActions: expenseReportActions,
@@ -115,13 +128,8 @@ function useViolationFixerCardData(transactionID: string, reportID: string): Vio
             reportNameValuePairs: {[expenseReportNameValuePairsKey]: expenseReportNameValuePairs},
             rules,
         });
-    // The same checks as the full expense's rate row, for a workspace expense. The thread may not be loaded yet, and
-    // the expense report it belongs to has the same write access.
-    const canPickDistanceRate =
-        isDistanceRequest(transaction) &&
-        !!canUserPerformWriteAction(transactionThreadReport ?? expenseReport, isArchivedReport(expenseReportNameValuePairs)) &&
-        isPolicyAccessible(policy, currentUserEmail) &&
-        canEditField(CONST.EDIT_REQUEST_FIELD.DISTANCE_RATE);
+    // The same checks as the full expense's rate row, for a workspace expense.
+    const canPickDistanceRate = isDistanceRequest(transaction) && isPolicyAccessible(policy, currentUserEmail) && canEditField(CONST.EDIT_REQUEST_FIELD.DISTANCE_RATE);
     // A split's amount, currency and tax stay in step with the other parts of the split, so the batched edit leaves them
     // as they are. A GPS trip's amount comes from the distance it recorded, as on the full expense.
     const isSplitChild = isSplitChildTransaction(transaction);
@@ -130,6 +138,7 @@ function useViolationFixerCardData(transactionID: string, reportID: string): Vio
     // deleted. The deletion is its own update, which a split allows.
     const canDeleteTax = canEditField(CONST.EDIT_REQUEST_FIELD.TAX_RATE);
     const canPickTax = !isDistanceRequest(transaction) && !isSplitChild && canDeleteTax;
+    const canEditReceipt = canEditField(CONST.EDIT_REQUEST_FIELD.RECEIPT);
 
     return {
         transaction,
@@ -152,9 +161,12 @@ function useViolationFixerCardData(transactionID: string, reportID: string): Vio
             canEditDescription: canEditField(CONST.EDIT_REQUEST_FIELD.DESCRIPTION),
             canEditDate: canEditField(CONST.EDIT_REQUEST_FIELD.DATE),
             canEditAttendees: canEditField(CONST.EDIT_REQUEST_FIELD.ATTENDEES),
+            canEditReceipt,
         }),
         isHoldActionLoading,
         canEditAmount,
+        canPickTax,
+        canEditReceipt,
         canEditCurrency: !isSplitChild && canEditField(CONST.EDIT_REQUEST_FIELD.CURRENCY),
         ensureThread,
     };

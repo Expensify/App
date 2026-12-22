@@ -16,10 +16,11 @@ const NO_PERMISSIONS = {
     canEditDescription: false,
     canEditDate: false,
     canEditAttendees: false,
+    canEditReceipt: false,
 };
 
 /** A submitter on an open report, who may change the coding fields but takes no action on the expense */
-const FIELD_PERMISSIONS = {...NO_PERMISSIONS, canEditCategory: true, canEditTag: true, canEditDescription: true, canEditDate: true, canEditAttendees: true};
+const FIELD_PERMISSIONS = {...NO_PERMISSIONS, canEditCategory: true, canEditTag: true, canEditDescription: true, canEditDate: true, canEditAttendees: true, canEditReceipt: true};
 
 function violation(name: TransactionViolation['name'], data?: TransactionViolation['data']): TransactionViolation {
     return {type: CONST.VIOLATION_TYPES.VIOLATION, name, data};
@@ -95,6 +96,7 @@ describe('getViolationFixes', () => {
         ['future date', violation(CONST.VIOLATIONS.FUTURE_DATE)],
         ['date edited away from the scan', violation(CONST.VIOLATIONS.MODIFIED_DATE)],
         ['missing attendees', violation(CONST.VIOLATIONS.MISSING_ATTENDEES)],
+        ['receipt required', violation(CONST.VIOLATIONS.RECEIPT_REQUIRED)],
     ])('sends %s to the full expense when the user may not change the field', (_, input) => {
         // Given a violation on a field the batched edit would leave as it is, such as on a report already forwarded
         // When the card builds its fixes

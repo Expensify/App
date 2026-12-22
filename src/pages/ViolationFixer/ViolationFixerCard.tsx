@@ -19,10 +19,9 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import DateUtils from '@libs/DateUtils';
-import Navigation from '@libs/Navigation/Navigation';
 import {getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
 import {getReportStatusColorStyle, getReportStatusTranslation, isExpenseReport} from '@libs/ReportUtils';
-import {getAmount, getCategory, getCurrency, getExpenseTypeTranslationKey, getFormattedCreated, getMerchant, getTransactionType, hasReceipt} from '@libs/TransactionUtils';
+import {getAmount, getCategory, getCurrency, getExpenseTypeTranslationKey, getFormattedCreated, getMerchantName, getTransactionType, hasReceipt} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
 
@@ -55,6 +54,7 @@ import ReceiptFix from './fixes/ReceiptFix';
 import TagFix from './fixes/TagFix';
 import TaxFix from './fixes/TaxFix';
 import {VIOLATION_FIX_TYPE} from './getViolationFixes';
+import navigateWithViolationFixerThread from './navigateWithViolationFixerThread';
 import useTransactionWithDraft from './useTransactionWithDraft';
 import ViolationFixerComments from './ViolationFixerComments';
 
@@ -136,7 +136,7 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
     const {convertToDisplayString} = useCurrencyListActions();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowUpRight']);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
-    const {transaction, expenseReport, transactionThreadReport, fixes} = data;
+    const {transaction, expenseReport, fixes} = data;
     // The summary shows the expense as Next will save it, with the amount and merchant a picked distance rate gives.
     const summaryTransaction = useTransactionWithDraft(data, draft);
     const statusColors = getReportStatusColorStyle(theme, expenseReport?.stateNum, expenseReport?.statusNum, false);
@@ -147,13 +147,8 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
     const summaryParts = [created ? DateUtils.formatToMonthDayWithOptionalYearInUTC(created, dateFnsLocale) : '', category].filter(Boolean);
     const isPreview = !onDraftChange;
 
-    const openExpense = () => {
-        const reportID = transactionThreadReport?.reportID ?? expenseReport?.reportID;
-        if (!reportID) {
-            return;
-        }
-        Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(reportID));
-    };
+    // The expense itself lives in its thread, which is created first when the expense has none yet.
+    const openExpense = () => navigateWithViolationFixerThread(data.ensureThread, (threadReportID) => ROUTES.REPORT_WITH_ID.getRoute(threadReportID));
 
     return (
         // The side padding adds to the 16 every row of the card keeps on its sides, including the shared expense fields.
@@ -216,7 +211,8 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
                     </View>
                 ) : (
                     <ReceiptEmptyState
-                        disabled={isPreview}
+                        // As on the full expense, only a receipt the user may attach can be added from here.
+                        disabled={isPreview || !data.canEditReceipt}
                         onPress={() => attachViolationFixerReceipt(data)}
                         sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.RECEIPT_PLACEHOLDER}
                         // Without the plus badge, like a thumbnail, but sized like the receipt in the expense view. Filled a shade
@@ -234,7 +230,8 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
                         numberOfLines={1}
                         style={styles.flexShrink1}
                     >
-                        {getMerchant(summaryTransaction)}
+                        {/* As in the expense lists: the scanning label while the receipt scans, and nothing for a placeholder merchant. */}
+                        {summaryTransaction ? getMerchantName(summaryTransaction, translate) : ''}
                     </Text>
                     <Text
                         variant="text"

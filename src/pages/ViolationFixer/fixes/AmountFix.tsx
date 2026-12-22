@@ -12,7 +12,6 @@ import {getAmountForNewCurrency, getBackendAmountFromInput} from '@libs/MoneyReq
 import {isExpenseReport} from '@libs/ReportUtils';
 import {getAmount, getCurrency, isDistanceRequest, isExpenseUnreported} from '@libs/TransactionUtils';
 
-import {VIOLATION_FIX_TYPE} from '@pages/ViolationFixer/getViolationFixes';
 import {isDraftAmountValid} from '@pages/ViolationFixer/useSaveViolationFixerDraft';
 import useTransactionWithDraft from '@pages/ViolationFixer/useTransactionWithDraft';
 
@@ -54,9 +53,11 @@ function AmountFix({fix, data, draft, onDraftChange, onInputFocus}: ViolationFix
     const shouldShowViolation = amount === savedAmount && !draft.reason?.trim();
     // Next stays off while the amount is one the expense's amount field wouldn't save.
     const amountError = isDraftAmountValid(draft, data.expenseReport) ? undefined : translate('iou.error.invalidAmount');
-    const isOverLimit = fix.type === VIOLATION_FIX_TYPE.AMOUNT;
+    // One field serves both a limit and an amount that differs from the scan, so each part shows for its own violation.
+    const isOverLimit = fix.violations.some((violation) => violation.name !== CONST.VIOLATIONS.MODIFIED_AMOUNT);
+    const hasScannedAmount = fix.violations.some((violation) => violation.name === CONST.VIOLATIONS.MODIFIED_AMOUNT);
     // The receipt's amount and currency stay in `amount` and `currency`, while the user's edit is in `modifiedAmount` and `modifiedCurrency`.
-    const scannedAmount = fix.type === VIOLATION_FIX_TYPE.SCANNED_AMOUNT && data.transaction ? getAmount({amount: data.transaction.amount}, isFromExpenseReport) : undefined;
+    const scannedAmount = hasScannedAmount && data.transaction ? getAmount({amount: data.transaction.amount}, isFromExpenseReport) : undefined;
     const scannedCurrency = data.transaction?.currency ?? currency;
 
     // The amount field only follows its value prop while empty, so applying the scanned amount remounts it.

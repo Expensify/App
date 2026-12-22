@@ -40,11 +40,12 @@ function DistanceRateFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
     const expenseRateID = getRateID(transaction);
     const selectedRateID = draft.customUnitRateID ?? expenseRateID;
     const rates = DistanceRequestUtils.getMileageRates(policy, false, expenseRateID);
-    // The row reads the rate as the full expense does: from the workspace that has it, in the expense's unit and currency.
+    // The row reads the rate as the full expense does, in the expense's unit and currency. The expense's own rate comes
+    // from the workspace that has it, which can be the one the expense moved from. A picked rate is one of this workspace's.
     const transactionWithRate = useTransactionWithDraft(data, {customUnitRateID: draft.customUnitRateID});
     const selectedRate = DistanceRequestUtils.getRate({
         transaction: transactionWithRate,
-        policy: data.distanceRateOriginalPolicy ?? policy,
+        policy: draft.customUnitRateID ? policy : (data.distanceRateOriginalPolicy ?? policy),
         personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
     });
     // A rate the workspace has deleted gives the default rate instead, so the row calls it out of policy by its ID.

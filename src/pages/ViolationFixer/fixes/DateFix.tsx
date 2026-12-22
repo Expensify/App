@@ -6,11 +6,10 @@ import DatePicker from '@components/DatePicker';
 import ExpenseFieldContainer from '@components/MoneyRequestConfirmationList/sections/ExpenseFieldContainer';
 
 import useLocalize from '@hooks/useLocalize';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import DateUtils from '@libs/DateUtils';
-import {getFormattedCreated} from '@libs/TransactionUtils';
-
-import {VIOLATION_FIX_TYPE} from '@pages/ViolationFixer/getViolationFixes';
+import {getCreated, getFormattedCreated} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 
@@ -25,10 +24,14 @@ const DATE_INPUT_ID = 'violationFixerDate';
 
 function DateFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
     const {translate, dateFnsLocale} = useLocalize();
+    const {isInNarrowPaneModal} = useResponsiveLayout();
     const messages = useViolationMessages(fix.violations, data);
     const date = draft.created ?? getFormattedCreated(data.transaction);
-    // The receipt's date stays in `created`, while the user's edit is in `modifiedCreated`. `created` can carry a time.
-    const scannedDate = fix.type === VIOLATION_FIX_TYPE.SCANNED_DATE && data.transaction?.created ? DateUtils.formatMachineDateWithUTCTimeZone(data.transaction.created) : undefined;
+    // One field serves both a date the policy refuses and one that differs from the scan, so the scanned date shows for
+    // its own violation. The receipt's date stays in `created`, while the user's edit is in `modifiedCreated`. `created`
+    // can carry a time.
+    const hasScannedDate = fix.violations.some((violation) => violation.name === CONST.VIOLATIONS.MODIFIED_DATE);
+    const scannedDate = hasScannedDate && data.transaction?.created ? DateUtils.formatMachineDateWithUTCTimeZone(data.transaction.created) : undefined;
 
     return (
         <ExpenseFieldContainer>
@@ -37,11 +40,16 @@ function DateFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
                 value={date}
                 label={translate('common.date')}
                 maxDate={CONST.CALENDAR_PICKER.MAX_DATE}
-                onInputChange={(created) => onDraftChange({created})}
+                // As on the expense's date field, the date already stored leaves nothing to save. A SmartScan date can
+                // carry a time, so picking the day shown still saves the date without it.
+                onInputChange={(created) => onDraftChange({created: !created || created === getCreated(data.transaction) ? undefined : created})}
                 errorText={draft.created === undefined ? messages.join('\n') : undefined}
                 errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
                 shouldDeferShowUntilPositioned
                 sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.DATE_FIELD}
+                // An expense always has a date, so there is nothing to clear.
+                shouldHideClearButton
+                shouldEnableMonthYearBackdropInNarrowPane={isInNarrowPaneModal}
             />
             {!!scannedDate && draft.created !== scannedDate && (
                 <UseScannedValueButton

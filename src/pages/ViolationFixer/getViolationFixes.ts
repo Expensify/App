@@ -79,6 +79,15 @@ const EDITABLE_FIX_TYPES = new Set<ViolationFixType>([
     VIOLATION_FIX_TYPE.REMOVE_HOLD,
 ]);
 
+/**
+ * Fix types that share a field with another, so they group under it. An expense over a limit whose amount also differs
+ * from the scan gets one amount field, and the same goes for the date.
+ */
+const SHARED_FIELD_FIX_TYPES: Partial<Record<ViolationFixType, ViolationFixType>> = {
+    [VIOLATION_FIX_TYPE.SCANNED_AMOUNT]: VIOLATION_FIX_TYPE.AMOUNT,
+    [VIOLATION_FIX_TYPE.SCANNED_DATE]: VIOLATION_FIX_TYPE.DATE,
+};
+
 /** Violations that a picked value only fixes when the policy allows it: enabled, and for a distance rate, valid on the expense's date */
 const POLICY_CHECKED_VIOLATIONS = new Set<string>([
     CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY,
@@ -114,6 +123,7 @@ type ViolationFixPermissions = {
     canEditDate: boolean;
 
     canEditAttendees: boolean;
+    canEditReceipt: boolean;
 };
 
 type PolicyLists = {
@@ -149,7 +159,19 @@ function getTagListIndexes(violation: TransactionViolation, tagListNames: string
 
 function getFixType(
     violation: TransactionViolation,
-    {canRemoveHold, canMarkAsCash, canPickDistanceRate, canEditAmount, canPickTax, canDeleteTax, canEditCategory, canEditDescription, canEditDate, canEditAttendees}: ViolationFixPermissions,
+    {
+        canRemoveHold,
+        canMarkAsCash,
+        canPickDistanceRate,
+        canEditAmount,
+        canPickTax,
+        canDeleteTax,
+        canEditCategory,
+        canEditDescription,
+        canEditDate,
+        canEditAttendees,
+        canEditReceipt,
+    }: ViolationFixPermissions,
 ): ViolationFixType {
     const {name} = violation;
     // A field the user may not change is fixed on the full expense, since the save would leave it as it is.
@@ -185,7 +207,7 @@ function getFixType(
         return canEditAttendees ? VIOLATION_FIX_TYPE.ATTENDEES : VIOLATION_FIX_TYPE.OPEN_EXPENSE;
     }
     if (RECEIPT_VIOLATIONS.has(name)) {
-        return VIOLATION_FIX_TYPE.RECEIPT;
+        return canEditReceipt ? VIOLATION_FIX_TYPE.RECEIPT : VIOLATION_FIX_TYPE.OPEN_EXPENSE;
     }
     if (name === CONST.VIOLATIONS.DUPLICATED_TRANSACTION) {
         return VIOLATION_FIX_TYPE.DUPLICATE;
@@ -225,7 +247,7 @@ function getViolationFixes(violations: TransactionViolation[], tagListNames: str
         }
         const type = getFixType(violation, permissions);
         addToFix(
-            type,
+            SHARED_FIELD_FIX_TYPES[type] ?? type,
             () => ({
                 type,
                 violations: [],

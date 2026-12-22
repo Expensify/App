@@ -30,7 +30,7 @@ import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {isTaxTrackingEnabled} from '@libs/PolicyUtils';
 import {isExpenseReport, isIOUReport} from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
-import {getDistanceRateTaxUpdates, getUpdatedTransaction, isOnHold} from '@libs/TransactionUtils';
+import {getCurrency, getDistanceRateTaxUpdates, getUpdatedTransaction, isOnHold} from '@libs/TransactionUtils';
 import {removeStaleDistanceViolations} from '@libs/Violations/ViolationsUtils';
 
 import CONST from '@src/CONST';
@@ -108,7 +108,7 @@ function getTransactionChanges(draft: ViolationFixerDraft, transaction: Transact
     const changes: TransactionChanges = {};
     if (draft.amount !== undefined) {
         changes.amount = draft.amount;
-        changes.currency = draft.currency ?? transaction.modifiedCurrency ?? transaction.currency;
+        changes.currency = draft.currency ?? getCurrency(transaction);
     }
     if (draft.category !== undefined) {
         changes.category = draft.category;
@@ -129,11 +129,16 @@ function getTransactionChanges(draft: ViolationFixerDraft, transaction: Transact
     return changes;
 }
 
-/** The expense's thread when it isn't loaded yet: the fields the tax update reads to write to it */
-function buildThreadReportStub(reportID: string, expenseReport: OnyxEntry<Report>): Report {
+/**
+ * The expense's thread when it isn't loaded yet, with the fields an optimistic thread gets, for the updates that write
+ * to it. It hangs off the expense's action on the expense report.
+ */
+function buildThreadReportStub(reportID: string, expenseReport: OnyxEntry<Report>, iouAction: OnyxEntry<ReportAction>): Report {
     return {
         reportID,
         parentReportID: expenseReport?.reportID,
+        parentReportActionID: iouAction?.reportActionID,
+        chatReportID: expenseReport?.reportID,
         policyID: expenseReport?.policyID,
         type: CONST.REPORT.TYPE.CHAT,
     };
@@ -245,7 +250,7 @@ function useSaveViolationFixerDraft({
             transactionThreadReport ??
             // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the fixer is an RHP screen opened from Home, never inside a SearchScopeProvider, so its cards show live data
             (await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)) ??
-            buildThreadReportStub(reportID, expenseReport);
+            buildThreadReportStub(reportID, expenseReport, iouAction);
 
         // A thread created just now isn't in the data read above, and the batched field edit would make another one.
         const createdThreadReportID = transactionThreadReport ? undefined : threadReportID;

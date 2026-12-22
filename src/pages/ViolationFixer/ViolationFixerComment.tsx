@@ -5,6 +5,8 @@ import Text from '@components/Text';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getDisplayNameForParticipant} from '@libs/ReportUtils';
+
 import CONST from '@src/CONST';
 
 import React from 'react';
@@ -24,7 +26,7 @@ type ViolationFixerCommentProps = {
 /** One comment on a violation fixer card: its author's avatar and name, when it was posted, and its text. */
 function ViolationFixerComment({comment}: ViolationFixerCommentProps) {
     const styles = useThemeStyles();
-    const {datetimeToCalendarTime, formatPhoneNumber} = useLocalize();
+    const {translate, datetimeToCalendarTime, formatPhoneNumber} = useLocalize();
     const personalDetails = usePersonalDetails();
     const actorDetails = comment.actorAccountID ? personalDetails?.[comment.actorAccountID] : undefined;
 
@@ -44,7 +46,13 @@ function ViolationFixerComment({comment}: ViolationFixerCommentProps) {
                         numberOfLines={1}
                         style={[styles.flexShrink1, styles.mr2]}
                     >
-                        {actorDetails?.displayName ?? formatPhoneNumber(actorDetails?.login ?? '')}
+                        {/* The name the chat shows: the login for an author without a display name, and "Hidden" for one the user can't see. */}
+                        {getDisplayNameForParticipant({
+                            accountID: comment.actorAccountID,
+                            personalDetailsData: personalDetails ?? undefined,
+                            formatPhoneNumber,
+                            hiddenTranslation: translate('common.hidden'),
+                        })}
                     </Text>
                     <Text style={styles.chatItemMessageHeaderTimestamp}>{datetimeToCalendarTime(comment.created, false)}</Text>
                 </View>
