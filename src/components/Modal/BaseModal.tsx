@@ -74,6 +74,7 @@ function BaseModal({
     avoidKeyboard = false,
     children,
     shouldUseCustomBackdrop = false,
+    backdropContent,
     onBackdropPress,
     modalId,
     shouldEnableNewFocusManagement = false,
@@ -419,6 +420,7 @@ function BaseModal({
                         onLayout={onLayout}
                         avoidKeyboard={avoidKeyboard}
                         customBackdrop={shouldUseCustomBackdrop ? <Overlay onPress={handleBackdropPress} /> : undefined}
+                        backdropContent={backdropContent}
                         type={type}
                         shouldIgnoreBackHandlerDuringTransition={shouldIgnoreBackHandlerDuringTransition}
                         shouldEnableNewFocusManagement={shouldEnableNewFocusManagement}

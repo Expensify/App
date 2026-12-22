@@ -7,30 +7,35 @@ import useHoldRejectEducationalModal from '@hooks/useHoldRejectEducationalModal'
 import useHoldSubmitterEducationalModal from '@hooks/useHoldSubmitterEducationalModal';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalUI';
 
 import calculateAnchorPosition from '@libs/calculateAnchorPosition';
+import Navigation from '@libs/Navigation/Navigation';
 import refocusComposerAfterPreventFirstResponder from '@libs/refocusComposerAfterPreventFirstResponder';
 import type {ComposerType} from '@libs/ReportActionComposeFocusManager';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 import {isCurrentUserSubmitter, isDM} from '@libs/ReportUtils';
+
+import variables from '@styles/variables';
 
 import {dismissRejectUseExplanation} from '@userActions/IOU/RejectMoneyRequest';
 import {setNameValuePair} from '@userActions/User';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {AnchorDimensions} from '@src/styles';
 import type {ReportAction} from '@src/types/onyx';
 import type {Location} from '@src/types/utils/Layout';
 
 import type {ComponentRef, ForwardedRef} from 'react';
-import type {EventSubscription, GestureResponderEvent, NativeTouchEvent, View} from 'react-native';
+import type {EventSubscription, GestureResponderEvent, LayoutChangeEvent, NativeTouchEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {shouldFailAllRequestsSelector} from '@selectors/Network';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
-import {Dimensions} from 'react-native';
+import {Dimensions, View} from 'react-native';
 import {cancelAnimation, useSharedValue, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
@@ -39,6 +44,7 @@ import type {ContextMenuAnchor, ContextMenuType, ReportActionContextMenu} from '
 import type {UseDeleteReportActionParams} from './useDeleteReportAction';
 
 import BaseReportActionContextMenu from './BaseReportActionContextMenu';
+import ContextMenuPreview from './ContextMenuPreview';
 import useDeleteReportAction from './useDeleteReportAction';
 
 type DeleteReportActionConfirmModalProps = UseDeleteReportActionParams & {
@@ -134,6 +140,12 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
     const [disabledActions, setDisabledActions] = useState<ContextMenuAction[]>([]);
     const [shouldSwitchPositionIfOverflow, setShouldSwitchPositionIfOverflow] = useState(false);
     const [isWithoutOverlay, setIsWithoutOverlay] = useState<boolean>(true);
+    // The popover is only a bottom sheet with room for a preview above it on a small screen, as in Popover.
+    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
+    const {isSmallScreenWidth} = useResponsiveLayout();
+    const [sheetHeight, setSheetHeight] = useState(0);
+    // What the preview above the sheet shows. The same values live in refs for the menu itself, and a render cannot read those.
+    const [previewTarget, setPreviewTarget] = useState<{type: ContextMenuType; reportID: string | undefined; anchor: ContextMenuAnchor}>();
 
     const contentRef = useRef<ComponentRef<typeof View>>(null);
     const anchorRef = useRef<ComponentRef<typeof View> | Element | null>(null);
@@ -291,6 +303,7 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
             reportActionIDRef.current = reportActionID;
             originalReportIDRef.current = originalReportID || undefined;
             selectionRef.current = selection;
+            setPreviewTarget({type, reportID, anchor: contextMenuAnchor});
             setIsPopoverVisible(true);
             setIsThreadReportParentAction(isThreadReportParentActionParam);
             setIsInSidePanel(isInSidePanelParam);
@@ -437,6 +450,16 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
         }
     };
 
+    const measureSheet = (event: LayoutChangeEvent) => {
+        // The sheet adds its own padding above the content.
+        setSheetHeight(event.nativeEvent.layout.height + variables.componentBorderRadiusLarge);
+    };
+
+    const openPreviewedChat = () => {
+        const reportID = reportIDRef.current;
+        hideContextMenu({callbacks: {onHide: () => Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(reportID))}});
+    };
+
     useImperativeHandle(ref, () => ({
         showContextMenu,
         hideContextMenu,
@@ -469,22 +492,35 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
                 anchorRef={anchorRef}
                 shouldSwitchPositionIfOverflow={shouldSwitchPositionIfOverflow}
                 enableEdgeToEdgeBottomSafeAreaPadding
+                backdropContent={
+                    isSmallScreenWidth && isPopoverVisible ? (
+                        <ContextMenuPreview
+                            type={previewTarget?.type}
+                            reportID={previewTarget?.reportID}
+                            anchor={previewTarget?.anchor}
+                            sheetHeight={sheetHeight}
+                            openChat={openPreviewedChat}
+                        />
+                    ) : undefined
+                }
             >
-                <BaseReportActionContextMenu
-                    isVisible={isPopoverVisible}
-                    type={typeRef.current}
-                    reportID={reportIDRef.current}
-                    reportActionID={reportActionIDRef.current}
-                    selection={selectionRef.current}
-                    isThreadReportParentAction={isThreadReportParentAction}
-                    isInSidePanel={isInSidePanel}
-                    anchor={contextMenuTargetNode}
-                    contentRef={contentRef}
-                    originalReportID={originalReportIDRef.current}
-                    disabledActions={disabledActions}
-                    setIsEmojiPickerActive={onEmojiPickerToggle.current}
-                    enableEdgeToEdgeBottomSafeAreaPadding
-                />
+                <View onLayout={measureSheet}>
+                    <BaseReportActionContextMenu
+                        isVisible={isPopoverVisible}
+                        type={typeRef.current}
+                        reportID={reportIDRef.current}
+                        reportActionID={reportActionIDRef.current}
+                        selection={selectionRef.current}
+                        isThreadReportParentAction={isThreadReportParentAction}
+                        isInSidePanel={isInSidePanel}
+                        anchor={contextMenuTargetNode}
+                        contentRef={contentRef}
+                        originalReportID={originalReportIDRef.current}
+                        disabledActions={disabledActions}
+                        setIsEmojiPickerActive={onEmojiPickerToggle.current}
+                        enableEdgeToEdgeBottomSafeAreaPadding
+                    />
+                </View>
             </PopoverWithMeasuredContent>
             {!!deleteModalTarget && (
                 <DeleteReportActionConfirmModal

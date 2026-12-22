@@ -358,6 +358,8 @@ type SearchData = TransactionListItemType[] | TransactionGroupListItemType[] | R
 type SearchRowSelectionActionsValue = {
     /** Toggle selection of a single transaction row or a group (report / grouped rows). `shiftKey` extends a range. */
     toggle: (item: SearchListItem, itemTransactions?: TransactionListItemType[], shiftKey?: boolean) => void;
+    /** What the selection would be with only this row selected. It selects nothing. */
+    getRowSelection: (item: SearchListItem, itemTransactions?: TransactionListItemType[]) => SelectedTransactions;
     /** Toggle selection of all currently selectable items. */
     toggleAll: () => void;
 };

@@ -78,6 +78,7 @@ const defaultSearchSelectionActions: SearchSelectionActionsValue = {
 
 const defaultRowSelectionActions: SearchRowSelectionActionsValue = {
     toggle: () => {},
+    getRowSelection: () => ({}),
     toggleAll: () => {},
 };
 

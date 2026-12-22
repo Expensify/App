@@ -47,6 +47,7 @@ function ReanimatedModal({
     onModalWillHide = noop,
     onModalHide = noop,
     onDismiss,
+    backdropContent,
     onBackdropPress = noop,
     onBackButtonPress = noop,
     style,
@@ -245,6 +246,14 @@ function ReanimatedModal({
             >
                 <ModalVerticalBar isClosing={!isVisibleState}>
                     {isBackdropMounted && hasBackdrop && backdropView}
+                    {isVisibleState && !!backdropContent && (
+                        <View
+                            pointerEvents="box-none"
+                            style={styles.fullScreen}
+                        >
+                            {backdropContent}
+                        </View>
+                    )}
                     {avoidKeyboard ? (
                         <KeyboardAvoidingView
                             behavior="padding"

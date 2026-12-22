@@ -10,6 +10,7 @@ import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocuse
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import type {TransactionListItemProps, TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import useLiveRowCapabilities from '@components/Search/SearchList/ListItem/useLiveRowCapabilities';
+import SearchRowContextMenu from '@components/Search/SearchRowContextMenu';
 import type {ListItem} from '@components/SelectionList/types';
 
 import useConfirmModal from '@hooks/useConfirmModal';
@@ -322,11 +323,13 @@ function TransactionListItemInner<TItem extends ListItem>({
     }
 
     return (
-        <TransactionListItemWide
-            {...sharedProps}
-            isLastItem={isLastItem}
-            currentSearchHash={currentSearchHash}
-        />
+        <SearchRowContextMenu item={liveTransactionItem}>
+            <TransactionListItemWide
+                {...sharedProps}
+                isLastItem={isLastItem}
+                currentSearchHash={currentSearchHash}
+            />
+        </SearchRowContextMenu>
     );
 }
 

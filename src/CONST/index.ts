@@ -3550,6 +3550,13 @@ const CONST = {
         TODO: 'todo',
         UNREAD: 'unread',
     },
+    LHN_EDGE_SWIPE: {
+        ACTIVATION_DISTANCE: 15,
+        VERTICAL_TOLERANCE: 12,
+        TRIGGER_DISTANCE: 104,
+        MAX_DISTANCE: 150,
+        SETTLE_DURATION: 200,
+    },
     TAB_SWIPE: {
         ACTIVATION_DISTANCE: 15,
         VERTICAL_TOLERANCE: 12,
