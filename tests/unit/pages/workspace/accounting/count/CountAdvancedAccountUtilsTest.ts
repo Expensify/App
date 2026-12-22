@@ -77,15 +77,17 @@ describe('CountAdvancedAccountUtils', () => {
         expect(settlementAccounts).toEqual([OPERATING_BANK, SAVINGS_BANK, RESERVE_BANK]);
     });
 
-    it('lists only the bank accounts set to USD when the COUNT workspace runs in another currency, or before it syncs', () => {
-        // Given a COUNT workspace that runs in GBP, and one whose workspace details haven't synced yet
+    it('lists no settlement accounts when the COUNT workspace runs in another currency, or before it syncs, even one set to USD', () => {
+        // Given a COUNT workspace that runs in GBP, and one whose workspace details haven't synced yet, both with a bank
+        // account set to USD
         // When the settlement pickers read their accounts
         const gbpSettlementAccounts = getCountSettlementBankAccounts(buildPolicy(CONST.CURRENCY.GBP));
         const unsyncedSettlementAccounts = getCountSettlementBankAccounts(buildPolicy());
 
-        // Then only the account whose own currency is USD is offered, since the others hold GBP or an unknown currency
-        expect(gbpSettlementAccounts).toEqual([SAVINGS_BANK]);
-        expect(unsyncedSettlementAccounts).toEqual([SAVINGS_BANK]);
+        // Then neither offers any, because the settlement sync rejects a COUNT workspace that isn't in USD whatever the
+        // account's currency, so a saved account would only make the COUNT sync fail
+        expect(gbpSettlementAccounts).toEqual([]);
+        expect(unsyncedSettlementAccounts).toEqual([]);
     });
 
     it('lists only the usable USD credit card and current liability accounts for the Travel Billing payable account', () => {
@@ -96,9 +98,10 @@ describe('CountAdvancedAccountUtils', () => {
         const gbpPayableAccounts = getCountTravelBillingPayableAccounts(buildPolicy(CONST.CURRENCY.GBP));
 
         // Then only the active, visible USD credit card and current liability accounts are offered, the same subtypes Campfire,
-        // Zoho Books and Digits list, so travel charges aren't booked to a vendor, loan, long-term or non-USD account
+        // Zoho Books and Digits list, so travel charges aren't booked to a vendor, loan, long-term or non-USD account. The GBP
+        // workspace offers none, not even its USD account, because Travel Billing also needs the COUNT workspace in USD
         expect(payableAccounts).toEqual([COMPANY_CARD, ACCRUED_TRAVEL]);
-        expect(gbpPayableAccounts).toEqual([ACCRUED_TRAVEL]);
+        expect(gbpPayableAccounts).toEqual([]);
     });
 
     it('finds the saved account, and nothing when none is saved or it was removed from COUNT', () => {

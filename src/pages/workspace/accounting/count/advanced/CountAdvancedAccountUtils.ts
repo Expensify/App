@@ -23,11 +23,12 @@ function isSelectableCountAccount(account: CountAccount): boolean {
 }
 
 /**
- * Settlements and Travel Billing are paid in USD, so the backend rejects an account in another currency. An account without a
- * currency of its own holds the COUNT workspace's currency.
+ * Settlements and Travel Billing are paid in USD. The backend rejects them unless the COUNT workspace runs in USD, whatever the
+ * account's currency, and an account with a currency of its own must be in USD too.
  */
 function isUSDCountAccount(account: CountAccount, policy: OnyxEntry<Policy>): boolean {
-    return (account.currency ?? policy?.connections?.count?.data?.workspace?.currency) === CONST.CURRENCY.USD;
+    const isWorkspaceInUSD = policy?.connections?.count?.data?.workspace?.currency === CONST.CURRENCY.USD;
+    return isWorkspaceInUSD && (!account.currency || account.currency === CONST.CURRENCY.USD);
 }
 
 /** The accounts the bill payment account picker lists */
