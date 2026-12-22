@@ -63,6 +63,7 @@ function DynamicCountrySelectionPage({route}: DynamicCountrySelectionPageProps) 
         <ScreenWrapper
             testID="DynamicCountrySelectionPage"
             enableEdgeToEdgeBottomSafeAreaPadding
+            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
         >
             <HeaderWithBackButtonAndTitle
                 title={translate('common.country')}
