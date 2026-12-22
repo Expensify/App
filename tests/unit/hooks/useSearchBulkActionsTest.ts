@@ -2609,3 +2609,98 @@ describe('useSearchBulkActions - Reject on the Reports view', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_REJECT_REASON_RHP);
     });
 });
+
+describe('useSearchBulkActions - Edit multiple under Select all', () => {
+    const hasEditMultipleOption = (result: {current: ReturnType<typeof useSearchBulkActions>}) =>
+        result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.EDIT);
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        mockIsOffline = false;
+        mockIsNetworkOffline = false;
+        mockAreAllMatchingItemsSelected = true;
+        mockEnabledBetas = [CONST.BETAS.BULK_EDIT];
+        await Onyx.clear();
+        mockSelectedTransactions = {tx1: makeSelectedTransaction({transaction: createRandomTransaction(1)})};
+        mockExcludedTransactions = {};
+        mockSelectedReports = [];
+        mockCurrentSearchResults = undefined;
+        mockGetExportTemplates.mockReturnValue({customTemplates: [], defaultTemplates: []});
+
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@example.com'});
+    });
+
+    afterEach(async () => {
+        mockEnabledBetas = [];
+        await Onyx.clear();
+    });
+
+    it('opens Edit multiple for every matching expense', async () => {
+        // Given "Select all" on an expenses search for a user with the bulk edit beta
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(hasEditMultipleOption(result)).toBe(true);
+        });
+
+        // When the user chooses Edit multiple
+        act(() => {
+            result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.EDIT)?.onSelected?.();
+        });
+        await waitForBatchedUpdates();
+
+        // Then the edit page opens for every match, so saving sends the search to the backend instead of editing only the loaded expenses
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_EDIT_MULTIPLE_TRANSACTIONS_RHP);
+        const draftTransaction = await Onyx.get(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`);
+        expect(draftTransaction?.areAllMatchingItemsSelected).toBe(true);
+    });
+
+    it('hides Edit multiple when the search has a limit', async () => {
+        // Given "Select all" on an expenses search that stops at a limit
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: {...baseQueryJSON, limit: 60}}), {wrapper: OnyxListItemProvider});
+
+        // When the bulk actions are built
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+        });
+
+        // Then Edit multiple isn't offered, since the backend would edit every match past the limit too
+        expect(hasEditMultipleOption(result)).toBe(false);
+    });
+
+    it('hides Edit multiple when an expense is checked again inside a group deselected after Select all', async () => {
+        // Given "Select all" on a merchant grouped search with the Airline group deselected, then one of its expenses checked again
+        const airlineGroupKey = `${CONST.SEARCH.GROUP_PREFIX}airline` as const;
+        mockSelectedTransactions = {tx1: makeSelectedTransaction(), tx3: makeSelectedTransaction({groupKey: airlineGroupKey})};
+        mockExcludedTransactions = {[airlineGroupKey]: makeSelectedTransaction()};
+        mockCurrentSearchResults = {
+            search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE},
+            data: {[airlineGroupKey]: {merchant: 'Airline', count: 2, total: 200, currency: 'USD'}},
+        };
+
+        // When the bulk actions are built
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+        });
+
+        // Then Edit multiple isn't offered, since the backend would skip the expense checked again with the rest of its group
+        expect(hasEditMultipleOption(result)).toBe(false);
+    });
+
+    it('hides Edit multiple on a reports search', async () => {
+        // Given "Select all" on a reports search
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the bulk actions are built
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+        });
+
+        // Then Edit multiple isn't offered, since the backend only edits expenses from an expenses search
+        expect(hasEditMultipleOption(result)).toBe(false);
+    });
+});
