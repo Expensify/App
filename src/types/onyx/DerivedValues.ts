@@ -7,7 +7,6 @@ import type {Card, ReportAction} from '.';
 import type {CardList} from './Card';
 import type {CardFeedWithDomainID} from './CardFeeds';
 import type {Errors} from './OnyxCommon';
-import type Report from './Report';
 import type Rule from './Rule';
 
 /**
@@ -69,9 +68,6 @@ type ReportAttributesDerivedValue = {
 };
 
 /**
- * The derived value for report outstanding reports.
- */
-type OutstandingReportsByPolicyIDDerivedValue = Record<string, OnyxCollection<Report>>;
 
 /**
  * The workspace approval workflow rules, grouped by the policy ID they belong to.
@@ -180,11 +176,6 @@ type CardFeedErrors = {
 };
 
 /**
- * The derived value for card feed errors.
- */
-type CardFeedErrorsDerivedValue = CardFeedErrors;
-
-/**
  * The derived value for sorted report actions, last report actions, and cached transaction thread report IDs.
  */
 type SortedReportActionsDerivedValue = {
@@ -200,14 +191,6 @@ type SortedReportActionsDerivedValue = {
  * The derived value for merged personal and workspace card feeds.
  */
 type PersonalAndWorkspaceCardListDerivedValue = CardList;
-
-/**
- * The derived value mapping each user's login (lowercased) to their accountID.
- *
- * Replaces the imperative `emailToPersonalDetailsCache` login lookup that was built via `Onyx.connect`
- * in `PersonalDetailsUtils` (see issue #66391). Keys are lowercased since logins/emails are case-insensitive.
- */
-type LoginToAccountIDMapDerivedValue = Record<string, number>;
 
 /**
  * Counters that move when spend data changes, used by the Home cards to know a refetch is owed.
@@ -232,13 +215,10 @@ export type {
     ReportAttributes,
     ReportAttributesDerivedValue,
     ReportNamesDerivedValue,
-    OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
     PersonalAndWorkspaceCardListDerivedValue,
-    CardFeedErrorsDerivedValue,
-    LoginToAccountIDMapDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     CardFeedErrorsObject,
