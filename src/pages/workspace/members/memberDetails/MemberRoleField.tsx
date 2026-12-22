@@ -24,7 +24,7 @@ import type {Policy} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import React, {useRef} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 type MemberRoleFieldProps = {
@@ -55,11 +55,17 @@ function MemberRoleField({policy, memberLogin, accountID}: MemberRoleFieldProps)
     const allowedRoles = getAllowedRolesForMember(policy, memberLogin);
     const roleItems = getAssignableWorkspaceMemberRoleItems(translate, role, policy, currentUserLogin, allowedRoles);
 
+    // On Android the dropdown's exit animation calls the save it started with, so the save reads the latest permission from a ref
+    const canEditRoleRef = useRef(canEditRole);
+    useEffect(() => {
+        canEditRoleRef.current = canEditRole;
+    }, [canEditRole]);
+
     // Saving RuleBot's role opens a modal, and iOS freezes if one opens before the list has fully closed
     const savePendingRole = () => {
         const pickedRole = pendingRole.current;
         pendingRole.current = undefined;
-        if (!canEditRole) {
+        if (!canEditRoleRef.current) {
             return;
         }
         saveMemberRole(pickedRole);

@@ -245,21 +245,24 @@ describe('actions/PolicyMember', () => {
             Member.updateWorkspaceMembersRole(policy, [editorEmail, guestEmail], [1, 2], CONST.POLICY.ROLE.ADMIN);
             await waitForBatchedUpdates();
 
-            const optimisticPolicy = await getOnyxValue(policyKey);
-            const pendingAdmin = {
-                role: CONST.POLICY.ROLE.ADMIN,
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                pendingFields: {role: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                errorFields: {},
-            };
-            expect(optimisticPolicy?.employeeList).toEqual({
-                [editorEmail]: pendingAdmin,
-                [guestEmail]: pendingAdmin,
-                [otherEmail]: employeeList[otherEmail],
-            });
-
-            mockFetch.fail();
-            await mockFetch.resume();
+            try {
+                const optimisticPolicy = await getOnyxValue(policyKey);
+                const pendingAdmin = {
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                    pendingFields: {role: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                    errors: {},
+                    errorFields: {},
+                };
+                expect(optimisticPolicy?.employeeList).toEqual({
+                    [editorEmail]: pendingAdmin,
+                    [guestEmail]: pendingAdmin,
+                    [otherEmail]: employeeList[otherEmail],
+                });
+            } finally {
+                mockFetch.fail();
+                await mockFetch.resume();
+            }
 
             // Then each selected member gets their own role back and an inline error, also kept on the role field for the member profile,
             // while the unselected member stays unchanged
