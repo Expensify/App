@@ -1,0 +1,48 @@
+diff --git a/node_modules/@rock-js/plugin-repack/dist/src/lib/pluginRepack.js b/node_modules/@rock-js/plugin-repack/dist/src/lib/pluginRepack.js
+index 402a72c..74884fc 100644
+--- a/node_modules/@rock-js/plugin-repack/dist/src/lib/pluginRepack.js
++++ b/node_modules/@rock-js/plugin-repack/dist/src/lib/pluginRepack.js
+@@ -1,7 +1,14 @@
+-import commands from '@callstack/repack/commands/rspack';
++import commands from '@callstack/repack/commands';
+ import { colorLink, findDevServerPort, intro, logger, RockError, runHermes, spinner, } from '@rock-js/tools';
+ const startCommand = commands.find((command) => command.name === 'start');
+ const bundleCommand = commands.find((command) => command.name === 'bundle');
++// Keep using Rspack even if Re.Pack would detect another bundler.
++const BUNDLER = 'rspack';
++function warnIfBundlerIgnored(bundler) {
++    if (bundler && bundler !== BUNDLER) {
++        logger.warn(`Ignoring "--bundler ${bundler}" because Rock uses Re.Pack with ${BUNDLER}.`);
++    }
++}
+ export async function startDevServer({ root, args, reactNativeVersion: _reactNativeVersion, reactNativePath, platforms, }, pluginConfig = {}) {
+     const { port, startDevServer } = await findDevServerPort(args.port ? Number(args.port) : 8081, root);
+     if (!startDevServer) {
+@@ -10,10 +17,11 @@ export async function startDevServer({ root, args, reactNativeVersion: _reactNat
+     if (!startCommand) {
+         throw new RockError('Re.Pack "start" command not found.');
+     }
++    warnIfBundlerIgnored(args.bundler);
+     logger.info('Starting Re.Pack dev server...');
+     startCommand.func([],
+     // @ts-expect-error TODO fix getPlatforms type
+-    { reactNativePath, root, platforms, ...pluginConfig }, { ...args, port });
++    { reactNativePath, root, platforms, ...pluginConfig }, { ...args, port }, BUNDLER);
+ }
+ export const pluginRepack = (pluginConfig = {}) => (api) => {
+     if (!startCommand) {
+@@ -45,12 +53,13 @@ export const pluginRepack = (pluginConfig = {}) => (api) => {
+             if (!args.entryFile) {
+                 throw new RockError('"rock bundle" command is missing "--entry-file" argument.');
+             }
++            warnIfBundlerIgnored(args.bundler);
+             intro('Compiling JS bundle with Re.Pack');
+             const root = api.getProjectRoot();
+             const platforms = api.getPlatforms();
+             await bundleCommand.func([],
+             // @ts-expect-error TODO fix getPlatforms type
+-            { root, platforms, ...pluginConfig }, args);
++            { root, platforms, ...pluginConfig }, args, BUNDLER);
+             if (args.hermes) {
+                 if (!args.bundleOutput) {
+                     throw new RockError('Missing "--bundle-output" argument to run "bundle --hermes".');
