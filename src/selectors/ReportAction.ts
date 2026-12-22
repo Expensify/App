@@ -1,4 +1,5 @@
 import type {PendingTurn} from '@libs/AgentZeroOptimisticStore';
+import {filterObject} from '@libs/ObjectUtils';
 import {
     filterOutDeprecatedReportActions,
     getIOUActionForTransactionID,
@@ -292,13 +293,7 @@ function reportPreviewActionsSelector(reportActions: OnyxEntry<ReportActions>): 
     if (!reportActions) {
         return undefined;
     }
-    const reportPreviewActions: ReportActions = {};
-    for (const [reportActionID, reportAction] of Object.entries(reportActions)) {
-        if (isReportPreviewAction(reportAction)) {
-            reportPreviewActions[reportActionID] = reportAction;
-        }
-    }
-    return reportPreviewActions;
+    return filterObject(reportActions, (_reportActionID, reportAction) => isReportPreviewAction(reportAction));
 }
 
 type ThreadReplyCounterFields = 'childVisibleActionCount' | 'childCommenterCount' | 'childLastVisibleActionCreated' | 'childOldestFourAccountIDs';
