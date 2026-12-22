@@ -90,12 +90,7 @@ function InsightsChartSummaryChange({text, value, isIncrease}: InsightsChartSumm
     }, [isIncrease, shownIsIncrease, isReducedMotionEnabled]);
 
     return (
-        <View
-            style={[styles.flexRow, styles.alignItemsCenter, styles.gap1, styles.flexShrink1]}
-            role="group"
-            accessible
-            accessibilityLabel={translate('insightsPage.headline.vsPreviousPeriod', translate(isIncrease ? 'insightsPage.compare.increase' : 'insightsPage.compare.decrease', text))}
-        >
+        <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1, styles.flexShrink1]}>
             <Icon
                 src={shownIsIncrease ? icons.ArrowUpLong : icons.ArrowDownLong}
                 fill={StyleUtils.getSpendChangeIconColor(shownIsIncrease)}
@@ -109,6 +104,7 @@ function InsightsChartSummaryChange({text, value, isIncrease}: InsightsChartSumm
                 variant="label"
                 color={StyleUtils.getSpendChangeTextColor(shownIsIncrease)}
                 delay={FOLLOW_UP_DELAY}
+                accessibilityLabel={translate('insightsPage.headline.vsPreviousPeriod', translate(isIncrease ? 'insightsPage.compare.increase' : 'insightsPage.compare.decrease', text))}
             />
         </View>
     );

@@ -26,9 +26,12 @@ type InsightsRollingSentenceProps = {
 
     /** How long after the number changes its first digit starts to move */
     delay?: number;
+
+    /** What screen readers read instead of the sentence */
+    accessibilityLabel?: string;
 };
 
-function InsightsRollingSentence({sentence, text, value, variant, color, delay}: InsightsRollingSentenceProps) {
+function InsightsRollingSentence({sentence, text, value, variant, color, delay, accessibilityLabel}: InsightsRollingSentenceProps) {
     const styles = useThemeStyles();
     const parts = splitAroundValue(sentence);
     if (!parts) {
@@ -44,35 +47,39 @@ function InsightsRollingSentence({sentence, text, value, variant, color, delay}:
     const [before, after] = parts;
 
     return (
-        <View
-            style={[styles.flexRow, styles.flexWrap, styles.flexShrink1]}
-            accessible
-            accessibilityLabel={`${before}${text}${after}`}
-        >
-            {!!before && (
-                <Text
+        <>
+            <Text style={[styles.screenReaderOnlyAnchor, styles.pAbsolute]}>{accessibilityLabel ?? `${before}${text}${after}`}</Text>
+            <View
+                style={[styles.flexRow, styles.flexWrap, styles.flexShrink1]}
+                aria-hidden
+                importantForAccessibility="no-hide-descendants"
+                accessibilityElementsHidden
+            >
+                {!!before && (
+                    <Text
+                        variant={variant}
+                        color={color}
+                    >
+                        {before}
+                    </Text>
+                )}
+                <InsightsRollingNumber
+                    text={text}
+                    value={value}
                     variant={variant}
                     color={color}
-                >
-                    {before}
-                </Text>
-            )}
-            <InsightsRollingNumber
-                text={text}
-                value={value}
-                variant={variant}
-                color={color}
-                delay={delay}
-            />
-            {!!after && (
-                <Text
-                    variant={variant}
-                    color={color}
-                >
-                    {after}
-                </Text>
-            )}
-        </View>
+                    delay={delay}
+                />
+                {!!after && (
+                    <Text
+                        variant={variant}
+                        color={color}
+                    >
+                        {after}
+                    </Text>
+                )}
+            </View>
+        </>
     );
 }
 
