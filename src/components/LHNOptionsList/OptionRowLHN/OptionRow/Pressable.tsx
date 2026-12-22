@@ -23,6 +23,8 @@ import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionConte
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef, ReactNode} from 'react';
 import type {GestureResponderEvent, LayoutChangeEvent, View, ViewStyle} from 'react-native';
@@ -123,7 +125,7 @@ function Pressable({
     // reportID may be a number contrary to the type definition
     const testID = typeof reportID === 'number' ? String(reportID) : reportID;
 
-    const onPress = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const onPress = (event: PressEvent | undefined) => {
         hideProductTrainingTooltip();
         startSpan(`${CONST.TELEMETRY.SPAN_OPEN_REPORT}_${reportID}`, {
             name: 'OptionRowLHN',
@@ -181,8 +183,9 @@ function Pressable({
                     onSecondaryInteraction={(event) => {
                         showPopover(event);
                         // Ensure that we blur the composer when opening context menu, so that only one component is focused at a time
-                        if (DomUtils.getActiveElement()) {
-                            (DomUtils.getActiveElement() as HTMLElement | null)?.blur();
+                        const activeElement = DomUtils.getActiveElement();
+                        if (ObjectUtils.hasMethod(activeElement, 'blur')) {
+                            activeElement.blur();
                         }
                     }}
                     withoutFocusOnSecondaryInteraction

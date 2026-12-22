@@ -106,7 +106,7 @@ type GettingStartedRowProps = {
 function GettingStartedRow({item}: GettingStartedRowProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {cardPaddingHorizontal} = useLayoutSpacing();
+    const {cardRowHoverInset} = useLayoutSpacing();
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark']);
 
     const sentryLabels = SENTRY_LABELS[item.key];
@@ -132,7 +132,7 @@ function GettingStartedRow({item}: GettingStartedRowProps) {
             sentryLabel={sentryLabels.row}
         >
             {({hovered}) => (
-                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, cardPaddingHorizontal, styles.pv3, hovered && styles.hoveredComponentBG]}>
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, cardRowHoverInset, styles.br2, styles.pv3, hovered && styles.hoveredComponentBG]}>
                     <View style={styles.gettingStartedRowIconContainer}>
                         <Checkbox
                             sentryLabel={sentryLabels.checkbox}

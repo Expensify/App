@@ -75,7 +75,7 @@ jest.mock('@pages/Insights/InsightsTabSelector', () => () => <MockText>Dashboard
 jest.mock('@pages/Insights/states/InsightsEmptyState', () => () => <MockText>No chart data</MockText>);
 jest.mock('@pages/Insights/states/InsightsUpsellState', () => () => <MockText>Upgrade</MockText>);
 jest.mock('@pages/Insights/useInsightsFilters', () => ({__esModule: true, default: () => ({filters: {policyIDs: [], date: {preset: 'this-month'}}})}));
-jest.mock('@pages/Insights/useInsightsExport', () => () => ({}));
+jest.mock('@pages/Insights/useInsightsExport', () => () => ({captureContext: {isCapturing: false}}));
 
 const DASHBOARDS = [CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.COMPLIANCE];
 

@@ -2,6 +2,7 @@
 import type {ChartComparison} from '@components/Search/buildChartSeries';
 import type {GroupedItem, SearchChartCountDimension} from '@components/Search/types';
 
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -72,6 +73,7 @@ function InsightsHandledByTable({
     isLoading,
 }: InsightsHandledByTableProps) {
     const styles = useThemeStyles();
+    const {cardPaddingBottom} = useLayoutSpacing();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {setupRows, setupPolicyID} = useHandledBySetupRows(policyIDs, stage);
     // A row of zeros says nothing, so sources that finished no reports are left out
@@ -80,7 +82,7 @@ function InsightsHandledByTable({
     const rows = isLoading ? [] : buildRankingTableRows({data: sources, comparison: isComparingPreviousPeriod ? comparison : undefined, isComparingPreviousPeriod}).rows;
 
     return (
-        <View style={!shouldUseNarrowLayout && styles.pt1}>
+        <View style={!shouldUseNarrowLayout && [styles.pt1, cardPaddingBottom]}>
             {!!isLoading && <InsightsRankingTableSkeleton rowCount={SKELETON_ROW_COUNT} />}
             {rows.length > 0 && (
                 <>
@@ -93,7 +95,6 @@ function InsightsHandledByTable({
                             tableSpec={tableSpec}
                             countDimension={countDimension}
                             isComparingPreviousPeriod={isComparingPreviousPeriod}
-                            shouldShowChangeAfterCount
                         />
                         <InsightsRankingTableLayout.Body>
                             {rows.map((row, index) => (
@@ -104,7 +105,6 @@ function InsightsHandledByTable({
                                     countDimension={countDimension}
                                     tableSpec={tableSpec}
                                     rowIndex={index}
-                                    shouldShowChangeAfterCount
                                 >
                                     {row.item.groupedBy === CONST.SEARCH.GROUP_BY.HANDLED_BY && (
                                         <InsightsHandledBySource
