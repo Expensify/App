@@ -6,10 +6,7 @@ import type {SearchColumnType} from '@components/Search/types';
 import CONST from '@src/CONST';
 import type {Policy, PolicyCategories, PolicyTagLists, Report, Transaction} from '@src/types/onyx';
 
-import type {Locale} from 'date-fns';
-
 import {getCategoryGLCode} from './CategoryUtils';
-import DateUtils from './DateUtils';
 import {getTagGLCode} from './PolicyUtils';
 import {getReportCustomColumnValue} from './ReportUtils';
 import {
@@ -31,7 +28,6 @@ import {getTaxCodeForDisplay} from './TransactionUtils/tax';
 
 type GetMoneyRequestAdditionalFieldsParams = {
     columns: SearchColumnType[];
-    dateFnsLocale?: Locale;
     transaction: Transaction;
     report: Report;
     policy: Policy | undefined;
@@ -66,7 +62,6 @@ function getMoneyRequestAdditionalFields({
     shouldShowTax,
     translate,
     convertToDisplayString,
-    dateFnsLocale,
 }: GetMoneyRequestAdditionalFieldsParams): MoneyRequestAdditionalField[] {
     const fields: MoneyRequestAdditionalField[] = [];
     const isTransactionScanning = isScanning(transaction);
@@ -112,9 +107,8 @@ function getMoneyRequestAdditionalFields({
                 if (!isFromCreditCardImport(transaction)) {
                     break;
                 }
-                const date = getFormattedPostedDate(transaction.posted);
-                const value = date ? DateUtils.formatToLongDateInUTC(date, dateFnsLocale) : '';
-                fields.push({column, value});
+                // Use the same yyyy-MM-dd format as the Date field, which already shows the posted date in its description.
+                fields.push({column, value: getFormattedPostedDate(transaction.posted)});
                 break;
             }
             case CONST.SEARCH.TABLE_COLUMNS.MCC:

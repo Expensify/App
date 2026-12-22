@@ -331,6 +331,23 @@ describe('MoneyRequestView edit fields', () => {
         expect(screen.getByLabelText('common.mcc, 0012')).toBeOnTheScreen();
     });
 
+    it('shows the Posted field in the same format as the Date field', async () => {
+        // Given a card expense with a posted date and a selected Posted column.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {cardID: 123, managedCard: true, posted: '20261117'});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.POSTED]);
+        });
+
+        // When the user opens the expense.
+        renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the posted date uses the yyyy-MM-dd format of the Date field, so both dates read the same way.
+        expect(screen.getByLabelText('search.filters.posted, 2026-11-17')).toBeOnTheScreen();
+    });
+
     it.each([
         {name: 'per diem', transactionData: {iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM}},
         {name: 'legacy per diem', transactionData: {comment: {customUnit: {name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL}}}},
@@ -467,7 +484,7 @@ describe('MoneyRequestView edit fields', () => {
         renderMoneyRequestView(threadReport, {areCategoriesEnabled: true, areTagsEnabled: true});
         await waitForBatchedUpdatesWithAct();
 
-        // Then both GL codes are shown next to their Category and Tag fields.
+        // Then both GL codes are shown.
         expect(screen.getByLabelText('common.categoryGLCode, CAT-100')).toBeOnTheScreen();
         expect(screen.getByLabelText('common.tagGLCode, TAG-200')).toBeOnTheScreen();
     });

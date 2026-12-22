@@ -73,7 +73,7 @@ function MoneyRequestViewAdditionalFields({
     isVendorColumnAvailable,
 }: MoneyRequestViewAdditionalFieldsProps) {
     const [savedColumns] = useOnyx(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS);
-    const {translate, dateFnsLocale} = useLocalize();
+    const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const {convertToDisplayString} = useCurrencyListActions();
 
@@ -95,7 +95,6 @@ function MoneyRequestViewAdditionalFields({
         shouldShowTax,
         translate,
         convertToDisplayString,
-        dateFnsLocale,
     });
 
     return fields.map(({column, value, isStatus}) => (
