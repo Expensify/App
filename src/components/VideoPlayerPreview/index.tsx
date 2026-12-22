@@ -6,6 +6,7 @@ import {buildVideoSourceURL} from '@components/VideoPlayer/utils';
 import {usePlaybackActionsContext, usePlaybackStateContext} from '@components/VideoPlayerContexts/PlaybackContext';
 
 import useCheckIfRouteHasRemainedUnchanged from '@hooks/useCheckIfRouteHasRemainedUnchanged';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -21,9 +22,9 @@ import Navigation from '@navigation/Navigation';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {Dimensions} from '@src/types/utils/Layout';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {SourceLoadEventPayload} from 'expo-video';
-import type {GestureResponderEvent} from 'react-native';
 
 import {useNavigation} from '@react-navigation/native';
 import React, {useEffect, useState} from 'react';
@@ -41,7 +42,7 @@ type VideoPlayerPreviewProps = {
     thumbnailUrl?: string;
 
     fileName: string;
-    onShowModalPress: (event?: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+    onShowModalPress: (event?: PressEvent) => void | Promise<void>;
     isDeleted?: boolean;
 };
 
@@ -51,6 +52,8 @@ function VideoPlayerPreview({videoUrl, thumbnailUrl, reportID, fileName, videoDi
     const icons = useMemoizedLazyExpensifyIcons(['Expand']);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    // On the web, file names from a masked chat stay out of the label, which FullStory would record
+    const isFileNameMasked = useIsFSLabelMasked();
     const {currentlyPlayingURL, currentRouteReportID} = usePlaybackStateContext();
     const {updateCurrentURLAndReportID} = usePlaybackActionsContext();
     const report = useReportOrReportDraft(reportID);
@@ -136,7 +139,7 @@ function VideoPlayerPreview({videoUrl, thumbnailUrl, reportID, fileName, videoDi
                 <VideoPlayerThumbnail
                     thumbnailUrl={thumbnailUrl}
                     onPress={handleOnPress}
-                    accessibilityLabel={fileName}
+                    accessibilityLabel={isFileNameMasked ? translate('common.attachment') : fileName}
                     isDeleted={isDeleted}
                 />
             ) : (

@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -8,19 +8,23 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import * as SearchTypeMenuSections from '@hooks/useSearchTypeMenuSections';
 
 import * as MoneyRequest from '@libs/actions/IOU/MoneyRequest';
+import * as ReportActions from '@libs/actions/Report';
+import * as SessionActions from '@libs/actions/Session';
 import Navigation from '@libs/Navigation/Navigation';
 import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
 import EmptySearchView from '@pages/Search/EmptySearchView';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {defaultTheme} from '@src/styles/theme';
-import type {Beta, Policy} from '@src/types/onyx';
+import type {Beta, Policy, Rule} from '@src/types/onyx';
 
 import React, {Profiler, useContext, useMemo} from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../../utils/createMock';
 import {translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
@@ -32,6 +36,10 @@ jest.mock('@components/BookTravelButton', () => {
         default: ({text}: {text: string}) => <Text>{text}</Text>,
     };
 });
+
+// Lets a test see whether the empty report warning opened, without rendering the modal
+const mockShowConfirmModal = jest.fn(() => new Promise(() => {}));
+jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal, closeModal: jest.fn()}));
 
 // Wrapper component with OnyxListItemProvider
 function Wrapper({children, queryJSON, defaultQueryJSON}: {children: React.ReactNode; queryJSON?: SearchQueryJSON; defaultQueryJSON?: SearchQueryJSON}) {
@@ -54,6 +62,11 @@ const SESSION = {
     email: CURRENT_USER_EMAIL,
     accountID: CURRENT_USER_ACCOUNT_ID,
 };
+const ANONYMOUS_SESSION = {
+    email: CURRENT_USER_EMAIL,
+    accountID: CURRENT_USER_ACCOUNT_ID,
+    authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS,
+};
 const POLICY_ID = '1';
 const createPolicy = (type: Policy['type'] = CONST.POLICY.TYPE.TEAM) => ({
     id: POLICY_ID,
@@ -63,6 +76,8 @@ const createPolicy = (type: Policy['type'] = CONST.POLICY.TYPE.TEAM) => ({
 
 describe('EmptySearchView', () => {
     afterEach(async () => {
+        // Unmount before clearing Onyx, or that change re-renders the view with the real hooks some tests mocked
+        cleanup();
         jest.restoreAllMocks();
         jest.clearAllMocks();
         await act(async () => {
@@ -172,6 +187,60 @@ describe('EmptySearchView', () => {
                 setParams.mockRestore();
             },
         );
+
+        it.each([
+            ['Missing receipt', 'unchanged filters', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, undefined, true, 'search.searchResults.emptyMissingReceiptResults'],
+            ['Missing receipt', 'edited filters', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, ['expenseType:card', 'expenseType:cash'], true, 'search.searchResults.emptyResults'],
+            ['Missing receipt', 'unchanged filters without the betas', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, undefined, false, 'search.searchResults.emptyResults'],
+            ['Out of policy', 'unchanged filters', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, undefined, true, 'search.searchResults.emptyOutOfPolicyResults'],
+            ['Out of policy', 'edited filters', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, ['anyApproval:last-30-days', 'anyApproval:last-month'], true, 'search.searchResults.emptyResults'],
+            ['Out of policy', 'unchanged filters without the betas', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, undefined, false, 'search.searchResults.emptyResults'],
+        ] as const)('shows the right copy for the %s query with %s', async (_, state, searchKey, edit, hasBetas, expectedCopy) => {
+            // Given a search whose copy names its default filter values, and a query that keeps or changes one of them.
+            // Without the betas the search doesn't exist, so its query is a plain Expenses search.
+            await Onyx.set(ONYXKEYS.BETAS, hasBetas ? [CONST.BETAS.FLAT_NAV, CONST.BETAS.ACCOUNTING_WORKFLOWS] : []);
+            const search = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID)[searchKey];
+            const defaultQueryJSON = search.searchQueryJSON;
+            const queryJSON = buildSearchQueryJSON(edit ? search.searchQuery.replace(edit[0], edit[1]) : search.searchQuery);
+            expect(queryJSON?.similarSearchHash).toBe(defaultQueryJSON?.similarSearchHash);
+            const emptyStatePath =
+                searchKey === CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT ? 'search.searchResults.emptyMissingReceiptResults' : 'search.searchResults.emptyOutOfPolicyResults';
+            const menuSections = jest.spyOn(SearchTypeMenuSections, 'default').mockReturnValue([
+                {
+                    translationPath: 'search.tabs.accounting',
+                    menuItems: [
+                        {
+                            ...search,
+                            emptyState: {
+                                title: `${emptyStatePath}.title`,
+                                subtitle: `${emptyStatePath}.subtitle`,
+                                shouldMatchFilterValues: true,
+                            },
+                        },
+                    ],
+                },
+            ]);
+
+            // When the search has no results
+            render(
+                <Wrapper
+                    queryJSON={queryJSON}
+                    defaultQueryJSON={defaultQueryJSON}
+                >
+                    <EmptySearchView
+                        similarSearchHash={queryJSON?.similarSearchHash ?? -1}
+                        type={CONST.SEARCH.DATA_TYPES.EXPENSE}
+                        hasResults
+                        queryJSON={queryJSON}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the copy that names the default filters shows only for the real search with those filters
+            expect(screen.getByText(translateLocal(`${expectedCopy}.title`))).toBeVisible();
+            menuSections.mockRestore();
+        });
 
         it('does not offer reset when the filters match the view default', async () => {
             // Given a view with unchanged default filters
@@ -286,6 +355,32 @@ describe('EmptySearchView', () => {
 
             // Then that draft goes to startMoneyRequest, so starting a new flow still clears it
             await waitFor(() => expect(startMoneyRequestSpy).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, expect.any(String), ['draft1']));
+        });
+
+        it('should send an anonymous user to sign in instead of starting Create expense', async () => {
+            // Given an anonymous session, which may browse Search but not create expenses
+            const startMoneyRequestSpy = jest.spyOn(MoneyRequest, 'startMoneyRequest').mockImplementation(() => {});
+            const signOutAndRedirectToSignInSpy = jest.spyOn(SessionActions, 'signOutAndRedirectToSignIn').mockImplementation(() => {});
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, ANONYMOUS_SESSION);
+            });
+            render(
+                <Wrapper>
+                    <EmptySearchView
+                        similarSearchHash={1}
+                        type={dataType}
+                        hasResults={false}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Create expense
+            fireEvent.press(await screen.findByText(translateLocal('iou.createExpense')));
+
+            // Then the stored session sends them to sign in, and no money request flow starts
+            await waitFor(() => expect(signOutAndRedirectToSignInSpy).toHaveBeenCalledWith(expect.objectContaining(ANONYMOUS_SESSION)));
+            expect(startMoneyRequestSpy).not.toHaveBeenCalled();
         });
 
         it('should display correct buttons and subtitle when user has not clicked on "Take a test drive"', async () => {
@@ -481,6 +576,71 @@ describe('EmptySearchView', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(screen.getByText(translateLocal('search.searchResults.emptyReportResults.title'))).toBeVisible();
+        });
+
+        it('should warn about an empty report that the Search results leave out when Create report is pressed', async () => {
+            // Given the user has an open empty report on their workspace, and a Search is open whose results don't include that report
+            // Reports in this view come from the Search results, so this checks that Create report reads the live report instead
+            const policy = createPolicy();
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, SESSION);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}emptyReport`, {
+                    reportID: 'emptyReport',
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    policyID: policy.id,
+                    ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                });
+            });
+            render(
+                <Wrapper>
+                    <EmptySearchView
+                        similarSearchHash={1}
+                        type={dataType}
+                        hasResults={false}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Create report
+            fireEvent.press(await screen.findByText(translateLocal('quickAction.createReport')));
+
+            // Then the empty report warning opens, because the check reads the report from live data
+            await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: `${translateLocal('report.newReport.emptyReportConfirmationTitle')} `})));
+        });
+
+        it('creates the report with the stored onboarding choice and rules when Create report is pressed', async () => {
+            // Given a track-intent user with one workspace, no empty report and a rule stored
+            const policy = createPolicy();
+            const ruleKey = `${ONYXKEYS.COLLECTION.RULE}rule-1` as const;
+            const storedRule = createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: policy.id});
+            const createNewReportSpy = jest.spyOn(ReportActions, 'createNewReport').mockReturnValue(createMock<ReturnType<typeof ReportActions.createNewReport>>({reportID: 'newReport'}));
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, SESSION);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+                await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, policy.id);
+                await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL});
+                await Onyx.set(ruleKey, storedRule);
+            });
+            render(
+                <Wrapper>
+                    <EmptySearchView
+                        similarSearchHash={1}
+                        type={dataType}
+                        hasResults={false}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Create report
+            fireEvent.press(await screen.findByText(translateLocal('quickAction.createReport')));
+
+            // Then the report is created with the onboarding choice and rules useCreateReport read at the press
+            await waitFor(() => expect(createNewReportSpy).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[ruleKey]: storedRule}})));
         });
     });
 

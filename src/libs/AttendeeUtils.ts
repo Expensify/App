@@ -1,10 +1,10 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
-import type {LoginToAccountIDMapDerivedValue, PersonalDetailsList, PolicyCategories} from '@src/types/onyx';
+import type {PolicyCategories, TransactionViolation} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {PersonalDetailsForLogin} from '@selectors/PersonalDetails';
 
 import sortAlphabetically from './sortAlphabetically';
 
@@ -38,13 +38,12 @@ function normalizeAttendees(attendees: Attendee[] | undefined): Attendee[] {
  * Onyx may deserialize arrays as plain objects, so both shapes are handled.
  */
 function convertAttendeesToArray(rawAttendees: unknown): Attendee[] {
-    if (Array.isArray(rawAttendees)) {
-        return rawAttendees as Attendee[];
+    if (!rawAttendees || typeof rawAttendees !== 'object') {
+        return [];
     }
-    if (rawAttendees && typeof rawAttendees === 'object') {
-        return Object.values(rawAttendees as Record<string, Attendee>);
-    }
-    return [];
+    // Attendees are stored without a runtime shape check, and checking each one here would copy or drop entries that callers read today.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    return (Array.isArray(rawAttendees) ? rawAttendees : Object.values(rawAttendees)) as Attendee[];
 }
 
 /**
@@ -92,8 +91,8 @@ function getIsMissingAttendeesViolation(
  * - Adds the violation when it should show but isn't present from BE
  * - Removes stale BE violation when policy settings changed (e.g., category no longer requires attendees)
  */
-function syncMissingAttendeesViolation<T extends {name: string}>(
-    violations: T[],
+function syncMissingAttendeesViolation(
+    violations: TransactionViolation[],
     policyCategories: PolicyCategories | undefined,
     category: string,
     attendees: Attendee[] | undefined,
@@ -101,7 +100,7 @@ function syncMissingAttendeesViolation<T extends {name: string}>(
     isAttendeeTrackingEnabled: boolean,
     isControlPolicy: boolean,
     isInvoice = false,
-): T[] {
+): TransactionViolation[] {
     // Don't show missingAttendees violation on invoices
     if (isInvoice) {
         return violations.filter((violation) => violation.name !== CONST.VIOLATIONS.MISSING_ATTENDEES);
@@ -119,7 +118,7 @@ function syncMissingAttendeesViolation<T extends {name: string}>(
                 name: CONST.VIOLATIONS.MISSING_ATTENDEES,
                 type: CONST.VIOLATION_TYPES.VIOLATION,
                 showInReview: true,
-            } as unknown as T,
+            },
         ];
     }
     if (hasMissingAttendeesViolation && !shouldShowMissingAttendees) {
@@ -132,22 +131,25 @@ function syncMissingAttendeesViolation<T extends {name: string}>(
 
 type AttendeeWithAccountID = Attendee & {accountID?: number};
 
+function getAttendeeLogins(attendees: Attendee[] | undefined): Array<string | undefined> {
+    return Array.isArray(attendees) ? attendees.map((attendee) => attendee.email) : [];
+}
+
 /**
- * Enrich each attendee with live `personalDetails` and return them sorted alphabetically by displayName.
+ * Enrich each attendee with its live personal details (same order as `attendees`) and return them sorted alphabetically by displayName.
  */
 function enrichAndSortAttendees(
     attendees: Attendee[] | undefined,
-    loginToAccountIDMap: OnyxEntry<LoginToAccountIDMapDerivedValue>,
-    personalDetailsList: OnyxEntry<PersonalDetailsList>,
+    attendeePersonalDetails: Array<PersonalDetailsForLogin | undefined> | undefined,
     localeCompare: LocaleContextProps['localeCompare'],
 ): AttendeeWithAccountID[] | undefined {
     if (!Array.isArray(attendees)) {
         return attendees;
     }
     return sortAlphabetically(
-        attendees.map((a) => {
-            const accountID = loginToAccountIDMap?.[a.email ?? ''] ?? CONST.DEFAULT_NUMBER_ID;
-            const pd = personalDetailsList?.[accountID];
+        attendees.map((a, index) => {
+            const pd = attendeePersonalDetails?.at(index);
+            const accountID = pd?.accountID ?? CONST.DEFAULT_NUMBER_ID;
             const freshAvatar = typeof pd?.avatar === 'string' ? pd.avatar : undefined;
             return {
                 ...a,
@@ -163,4 +165,13 @@ function enrichAndSortAttendees(
     );
 }
 
-export {enrichAndSortAttendees, getAttendeesMinusOwnerCount, getIsMissingAttendeesViolation, normalizeAttendee, normalizeAttendees, syncMissingAttendeesViolation, convertAttendeesToArray};
+export {
+    enrichAndSortAttendees,
+    getAttendeeLogins,
+    getAttendeesMinusOwnerCount,
+    getIsMissingAttendeesViolation,
+    normalizeAttendee,
+    normalizeAttendees,
+    syncMissingAttendeesViolation,
+    convertAttendeesToArray,
+};
