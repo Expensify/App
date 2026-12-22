@@ -3352,7 +3352,12 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         await mockFetch?.resume?.();
     });
 
-    it('should keep the report transaction count equal to the rows it holds when splits are added and removed while offline', async () => {
+    it.each([
+        {redistributeAmounts: true, shouldFail: false},
+        {redistributeAmounts: false, shouldFail: false},
+        {redistributeAmounts: false, shouldFail: true},
+        {redistributeAmounts: false, shouldFail: false, holdSurvivor: true},
+    ])('should preserve report counts and financial totals when splits are removed while offline (%j)', async ({redistributeAmounts, shouldFail, holdSurvivor = false}) => {
         // Given a workspace expense report that holds one expense
         let expenseReport: OnyxEntry<Report>;
         let chatReport: OnyxEntry<Report>;
@@ -3397,7 +3402,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
                 participant: {login: CARLOS_EMAIL, accountID: CARLOS_ACCOUNT_ID, isPolicyExpenseChat: true, reportID: chatReport?.reportID},
             },
             transactionParams: {
-                amount: 9000,
+                amount: 12000,
                 attendees: [],
                 currency: CONST.CURRENCY.USD,
                 created: '',
@@ -3439,7 +3444,43 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         });
 
         const expenseReportKey = `${ONYXKEYS.COLLECTION.REPORT}${expenseReport?.reportID}` as const;
+        const snapshotKeys = [`${ONYXKEYS.COLLECTION.SNAPSHOT}-51`, `${ONYXKEYS.COLLECTION.SNAPSHOT}-52`] as const;
         const draftKey = `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}` as const;
+        const titleField = {
+            fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+            name: 'Title',
+            type: CONST.REPORT_FIELD_TYPES.FORMULA,
+            defaultValue: 'Total: {report:total}',
+            deletable: false,
+            target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+            values: [],
+            keys: [],
+            externalIDs: [],
+            disabledOptions: [],
+            orderWeight: 1,
+            isTax: false,
+        };
+        const formulaPolicy = policy && {...policy, fieldList: {...policy.fieldList, [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: titleField}};
+        const expectFinancialTotals = async (expectedAmount: number) => {
+            const totals = {
+                total: -expectedAmount,
+                reimbursableTotal: -expectedAmount,
+                unheldTotal: -(expectedAmount - (holdSurvivor ? 4000 : 0)) || 0,
+                unheldReimbursableTotal: -(expectedAmount - (holdSurvivor ? 4000 : 0)) || 0,
+                reportName: `Total: $${(expectedAmount / 100).toFixed(2)}`,
+            };
+            const reportsToCheck = [await getOnyxValue(expenseReportKey)];
+            for (const snapshotKey of snapshotKeys) {
+                reportsToCheck.push((await getOnyxValue(snapshotKey))?.data?.[expenseReportKey]);
+            }
+            for (const reportToCheck of reportsToCheck) {
+                expect(reportToCheck).toMatchObject(totals);
+                // Zero subtotals may be signed after expense-report arithmetic.
+                expect(Number(reportToCheck?.nonReimbursableTotal) + 0).toBe(0);
+                expect(Number(reportToCheck?.unheldNonReimbursableTotal) + 0).toBe(0);
+            }
+        };
+        let totalBeforeRemoval: number | undefined;
         const getTransactionCount = async () => (await getOnyxValue(expenseReportKey))?.transactionCount;
         const getReportRowCounts = async () => {
             let reportRows: Array<OnyxEntry<Transaction>> = [];
@@ -3496,10 +3537,10 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
                     reportID: expenseReport?.reportID ?? String(CONST.DEFAULT_NUMBER_ID),
                     originalTransactionID: originalTransactionID ?? String(CONST.DEFAULT_NUMBER_ID),
                     splitExpenses,
-                    splitExpensesTotal: draftTransaction?.comment?.splitExpensesTotal ?? 0,
+                    splitExpensesTotal: totalBeforeRemoval ?? draftTransaction?.comment?.splitExpensesTotal ?? 0,
                 },
                 policyCategories: undefined,
-                policy,
+                policy: formulaPolicy,
                 policyRecentlyUsedCategories: [],
                 iouReport: currentExpenseReport,
                 firstIOU: undefined,
@@ -3522,10 +3563,27 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         };
         const removeOneSplitAndSave = async () => {
             const activeSplits = await getActiveSplits();
+            totalBeforeRemoval = activeSplits.reduce((total, transaction) => total + getAmount(transaction, true), 0);
             initSplitExpense(activeSplits.at(0), expenseReport, policy, undefined, undefined, undefined, getCurrencyDecimalsLocal, getCurrencySymbolLocal);
             await waitForBatchedUpdates();
             removeSplitExpenseField(await getOnyxValue(draftKey), activeSplits.at(-1)?.transactionID ?? CONST.DEFAULT_NUMBER_ID.toString(), getCurrencyDecimalsLocal);
             await waitForBatchedUpdates();
+            if (!redistributeAmounts) {
+                // Expense deletion retains the other amounts; removing a row in the split editor redistributes them.
+                const draft = await getOnyxValue(draftKey);
+                await Onyx.merge(draftKey, {
+                    comment: {
+                        splitExpenses: draft?.comment?.splitExpenses?.map((split) => ({
+                            ...split,
+                            amount: getAmount(
+                                activeSplits.find((transaction) => transaction?.transactionID === split.transactionID),
+                                true,
+                            ),
+                        })),
+                    },
+                });
+                await waitForBatchedUpdates();
+            }
             await saveSplitExpenses();
         };
         expect(await getTransactionCount()).toBe(1);
@@ -3544,6 +3602,45 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             expect(await getActiveSplits()).toHaveLength(3);
             expect(await getReportRowCounts()).toEqual({rowCount: 3, pendingDeleteRowCount: 0});
             expect(await getTransactionCount()).toBe(3);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport?.reportID}`, {expensify_text_title: titleField});
+            await Onyx.merge(expenseReportKey, {reportName: 'Total: $120.00'});
+            if (holdSurvivor) {
+                const heldTransaction = (await getActiveSplits()).at(0);
+                const heldAction = getIOUActionForReportID(expenseReport?.reportID, heldTransaction?.transactionID);
+                const threadID = heldAction?.childReportID;
+                if (!heldTransaction || !threadID) {
+                    throw new Error('Missing split transaction to hold');
+                }
+                putOnHold({
+                    transactionID: heldTransaction.transactionID,
+                    transaction: heldTransaction,
+                    comment: 'Keep this split on hold',
+                    initialReportID: threadID,
+                    initialReport: await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${threadID}`),
+                    transactionReport: await getOnyxValue(expenseReportKey),
+                    transactionReportActions: undefined,
+                    isOffline: true,
+                    currentUserLogin: RORY_EMAIL,
+                    currentUserAccountID: RORY_ACCOUNT_ID,
+                    transactionViolations: undefined,
+                    isTrackIntentUser: false,
+                    delegateAccountID: undefined,
+                    rules: undefined,
+                    ancestors: [],
+                });
+                await waitForBatchedUpdates();
+            }
+            if (shouldFail) {
+                await mockFetch?.resume?.();
+                mockFetch?.pause?.();
+            }
+            const snapshotData: NullishDeep<SearchResults['data']> = {};
+            snapshotData[expenseReportKey] = (await getOnyxValue(expenseReportKey)) ?? null;
+            for (const snapshotKey of snapshotKeys) {
+                await Onyx.merge(snapshotKey, {data: snapshotData});
+            }
+            await waitForBatchedUpdates();
+            await expectFinancialTotals(12000);
 
             // When one split is removed
             await removeOneSplitAndSave();
@@ -3552,6 +3649,15 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             expect(await getActiveSplits()).toHaveLength(2);
             expect(await getReportRowCounts()).toEqual({rowCount: 3, pendingDeleteRowCount: 1});
             expect(await getTransactionCount()).toBe(3);
+            await expectFinancialTotals(redistributeAmounts ? 12000 : 8000);
+            if (shouldFail) {
+                // A rejected deletion restores both the live report and its embedded search totals.
+                mockFetch?.fail?.();
+                await mockFetch?.resume?.();
+                await waitForBatchedUpdates();
+                await expectFinancialTotals(12000);
+                return;
+            }
 
             // When another split is removed, which puts the original expense back
             await removeOneSplitAndSave();
@@ -3560,6 +3666,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             // A count above those rows would keep a reopened report table from ever seeing all of its expenses, so it would miss the next one added.
             expect(await getReportRowCounts()).toEqual({rowCount: 3, pendingDeleteRowCount: 2});
             expect(await getTransactionCount()).toBe(3);
+            await expectFinancialTotals(redistributeAmounts ? 12000 : 4000);
         } finally {
             // Resume the paused requests even when an assertion fails, so they don't block the request queue for later tests
             await mockFetch?.resume?.();
@@ -9415,11 +9522,8 @@ describe('updateSplitTransactions', () => {
         expect(reportPreviewAction?.childVisibleActionCount).not.toEqual(2);
     });
 
-    it('should preserve report total when deleting a split with correct splitExpensesTotal', async () => {
-        // This tests the bug where useDeleteTransactions was not passing splitExpensesTotal,
-        // causing the report total to be incorrect after offline split deletion.
-        // Without splitExpensesTotal, changesInReportTotal = sum(remaining splits) - 0 = remaining total,
-        // which incorrectly subtracts that from the report total again.
+    it('should subtract only the deleted split when expense deletion retains the remaining amounts', async () => {
+        // Given four split expenses on a report that may also contain unrelated spending
         const {expenseReport, originalTransactionID} = await createBaseExpense();
         const reportID = expenseReport?.reportID ?? String(CONST.DEFAULT_NUMBER_ID);
         const txID = originalTransactionID ?? String(CONST.DEFAULT_NUMBER_ID);
@@ -9435,10 +9539,9 @@ describe('updateSplitTransactions', () => {
         const allPolicyTags = await getAllPolicyTags();
         const reports = getTransactionAndExpenseReports(reportID);
 
-        // "Delete" one split by calling updateSplitTransactions with only three remaining splits.
-        // Pass splitExpensesTotal = sum of remaining splits (this is what useDeleteTransactions now does).
+        // When one expense is deleted, useDeleteTransactions passes the total of all old children, not just the survivors.
         const splitAmount = amount / 4;
-        const splitExpensesTotal = splitAmount * 3;
+        const splitExpensesTotal = splitAmount * splitIDs.length;
 
         updateSplitTransactions({
             translate: translateLocal,
@@ -9485,12 +9588,9 @@ describe('updateSplitTransactions', () => {
         });
         await waitForBatchedUpdates();
 
-        // With correct splitExpensesTotal: changesInReportTotal = remainingAmount - splitExpensesTotal = 0,
-        // so the report total should not change from the post-split value.
-        // Without splitExpensesTotal (the bug): changesInReportTotal = remainingAmount - 0 = remainingAmount,
-        // which would incorrectly subtract that from the total, resulting in totalAfterSplit + remainingAmount.
+        // Then only the deleted expense leaves the negative total; unrelated spending and surviving amounts are preserved.
         const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-        expect(updatedReport?.total).toBe(totalAfterSplit);
+        expect(updatedReport?.total).toBe(totalAfterSplit + splitAmount);
     });
 
     it('should clean up ALL stale un-deleted IOU actions for the original transaction, not just the first one, when creating a fresh split', async () => {
