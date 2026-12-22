@@ -3803,7 +3803,7 @@ function getExportIntegrationLastMessageText(translate: LocalizedTranslate, repo
 
 function getExportIntegrationMessageHTML(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, integrationName?: string, shouldOmitTrailingPeriod = false): string {
     const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName, shouldOmitTrailingPeriod);
-    const htmlFragments = fragments.map((fragment) => (fragment.url ? `<a href="${fragment.url}">${fragment.text}</a>` : fragment.text));
+    const htmlFragments = fragments.map(({text, url}) => (url ? `<a href="${Str.htmlEncode(url)}">${Str.htmlEncode(text)}</a>` : Str.htmlEncode(text)));
     return htmlFragments.join(' ');
 }
 
