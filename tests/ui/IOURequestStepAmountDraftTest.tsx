@@ -32,8 +32,8 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 const preventRemoveFlags: boolean[] = [];
 
-// Mock LocaleContextProvider to avoid dynamic import issues with emojis/IntlStore
-jest.mock('@components/LocaleContextProvider', () => {
+// Mock LocaleContext to avoid dynamic import issues with emojis/IntlStore
+jest.mock('@components/LocaleContext', () => {
     const React2 = require('react');
 
     const defaultContextValue = {
@@ -54,8 +54,8 @@ jest.mock('@components/LocaleContextProvider', () => {
     const LocaleContext = React2.createContext(defaultContextValue);
 
     return {
-        LocaleContext,
-        LocaleContextProvider: ({children}: {children: React.ReactNode}) => React2.createElement(LocaleContext.Provider, {value: defaultContextValue}, children),
+        __esModule: true,
+        default: LocaleContext,
     };
 });
 

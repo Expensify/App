@@ -28,7 +28,7 @@ const policy: Policy = {
     id: 'ABAPolicy',
     role: CONST.POLICY.ROLE.ADMIN,
     outputCurrency: CONST.CURRENCY.AUD,
-    reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: ABA_BANK_ACCOUNT_ID, state: CONST.BANK_ACCOUNT.STATE.OPEN}}},
+    reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: ABA_BANK_ACCOUNT_ID, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}}},
 };
 const expenseReport = {reportID: '100', type: CONST.REPORT.TYPE.EXPENSE, policyID: policy.id, currency: CONST.CURRENCY.AUD} as Report;
 
@@ -114,6 +114,20 @@ describe('usePaymentOptions', () => {
                 await Onyx.clear();
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
                 await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.PAY_VIA_ABA]);
+                await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {
+                    [ABA_BANK_ACCOUNT_ID]: {
+                        methodID: ABA_BANK_ACCOUNT_ID,
+                        bankCurrency: CONST.CURRENCY.AUD,
+                        accountData: {
+                            type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                            state: CONST.BANK_ACCOUNT.STATE.OPEN,
+                            bankAccountID: ABA_BANK_ACCOUNT_ID,
+                            routingNumber: '762-133',
+                            accountNumber: 'XXXX4567',
+                            additionalData: {isForABA: true},
+                        },
+                    },
+                });
             });
         });
 
@@ -139,6 +153,19 @@ describe('usePaymentOptions', () => {
             const payViaABAOption = await renderPaymentOptions();
 
             // Then the option isn't there, since there's no account for the ABA file to pay from
+            expect(payViaABAOption).toBeUndefined();
+        });
+
+        it("does not offer paying via ABA when the AU withdrawal account isn't shared with the admin", async () => {
+            // Given an AUD workspace's AU withdrawal account that isn't shared with the admin
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {});
+            });
+
+            // When its payment options are built
+            const payViaABAOption = await renderPaymentOptions();
+
+            // Then the option doesn't show, since paying via ABA only works for an account shared with the admin
             expect(payViaABAOption).toBeUndefined();
         });
 
