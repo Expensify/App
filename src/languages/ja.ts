@@ -11698,6 +11698,7 @@ ${reportName}`,
             }
             return `ワークスペースのタイムゾーンを「${newValue}」（以前は「${oldValue}」）に更新しました`;
         },
+        addVendor: (vendorName: string) => `ベンダー「${vendorName}」を追加しました`,
     },
     roomMembersPage: {
         memberNotFound: 'メンバーが見つかりません。',
