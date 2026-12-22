@@ -44,12 +44,12 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Transaction} from '@src/types/onyx';
-import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import {useFocusEffect, useRoute} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import DuplicateTransactionsList from './DuplicateTransactionsList';
 
@@ -74,17 +74,10 @@ function DynamicReviewPage() {
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [transactionIDsList = getEmptyArray<string>()] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
-    // Read alongside the IDs so the fallback below can hand a snapshot-backed carousel back intact. The module
-    // mirror is empty after a reload (it only ever lives for one JS session), and rebuilding from the IDs alone
-    // dropped the hash and the descriptors, which is exactly the data the siblings are resolved from.
-    const [activeSnapshotHash] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH);
-    const [activeSiblingDescriptors] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     // The whole carousel this screen is about to displace, so the restore effect below can hand it back exactly as
     // it was. The owner has to be the screen the carousel came from (Search, or a report's list): re-seeding the
@@ -240,24 +233,38 @@ function DynamicReviewPage() {
         }, []),
     );
 
-    const onPreviewPressed = (reportID: string, pressedTransactionID: string | undefined) => {
+    const onPreviewPressed = async (reportID: string, pressedTransactionID: string | undefined) => {
         // Capture the carousel we are about to displace before overwriting it, on the first press only, so the
         // restore effect re-seeds what was active when this screen mounted. setActiveTransactionIDs updates the
         // module mirror synchronously, so reading it afterwards would only ever return our own write back.
         if (!displacedCarouselRef.current) {
             const active = getActiveTransactionIDs();
-            displacedCarouselRef.current = {
-                ids: active.ids ?? transactionIDsList,
-                source: active.source ?? undefined,
-                snapshotHash: active.snapshotHash ?? activeSnapshotHash,
-                descriptors: active.descriptors ?? activeSiblingDescriptors,
-            };
+            if (active.ids) {
+                displacedCarouselRef.current = {
+                    ids: active.ids,
+                    source: active.source ?? undefined,
+                    snapshotHash: active.snapshotHash ?? undefined,
+                    descriptors: active.descriptors ?? undefined,
+                };
+            } else {
+                // The mirror wins as this tab's own carousel, but it's empty here, so take another web tab's stored carousel with its hash and descriptors.
+                const [storedTransactionIDs, storedSnapshotHash, storedSiblingDescriptors] = await Onyx.multiGet([
+                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
+                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH,
+                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
+                ]);
+                displacedCarouselRef.current = {
+                    ids: storedTransactionIDs ?? [],
+                    source: undefined,
+                    snapshotHash: storedSnapshotHash,
+                    descriptors: storedSiblingDescriptors,
+                };
+            }
         }
 
         const siblingTransactionIDsList = transactions.map((transaction) => transaction.transactionID);
-        setActiveTransactionIDs(siblingTransactionIDsList, {source: CAROUSEL_SOURCE.duplicateReview(transactionID)}).then(() => {
-            Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID, backTo: Navigation.getActiveRoute(), anchorTransactionID: pressedTransactionID}));
-        });
+        await setActiveTransactionIDs(siblingTransactionIDsList, {source: CAROUSEL_SOURCE.duplicateReview(transactionID)});
+        Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID, backTo: Navigation.getActiveRoute(), anchorTransactionID: pressedTransactionID}));
     };
 
     const currentTransactionViolations = transactionIDs.map((id) => ({
@@ -265,7 +272,8 @@ function DynamicReviewPage() {
         violations: allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${id}`] ?? [],
     }));
 
-    const keepAll = () => {
+    const keepAll = async () => {
+        const rules = await Onyx.get(ONYXKEYS.COLLECTION.RULE);
         dismissDuplicateTransactionViolation({
             transactionIDs,
             dismissedPersonalDetails: currentPersonalDetails,

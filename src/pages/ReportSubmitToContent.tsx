@@ -49,10 +49,10 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {RefObject} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type WorkspaceMemberItem = ListItem & {email: string; accountID?: number};
 
@@ -97,10 +97,6 @@ function ReportSubmitToContent({
     const currentUserDetails = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
     const delegateAccountID = useDelegateAccountID();
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [personalDetails] = useAllPersonalDetails();
@@ -258,7 +254,7 @@ function ReportSubmitToContent({
 
     const hasSelectedSubmitToMember = !!selectedSubmitToMember;
 
-    const handleSubmit = () => {
+    const handleSubmit = async () => {
         if (canSubmitRef && !canSubmitRef.current) {
             return;
         }
@@ -296,6 +292,11 @@ function ReportSubmitToContent({
             return;
         }
 
+        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+        ]);
         submitReport({
             getCurrencyDecimals,
             expenseReport: report,
@@ -310,7 +311,6 @@ function ReportSubmitToContent({
             amountOwed,
             shouldResolveAcknowledgedViolations,
             ownerBillingGracePeriodEnd,
-            delegateEmail,
             delegateAccountID,
             submitterLogin,
             personalDetailsByLogins: getPersonalDetailsByLogin(),

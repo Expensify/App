@@ -100,7 +100,7 @@ jest.mock('@shopify/flash-list', () => {
     return {FlashList};
 });
 
-const WebEmojiPickerMenu = jest.requireActual<typeof WebEmojiMenuModule>('../../src/components/EmojiPicker/EmojiPickerMenu/index.tsx').default;
+const WebEmojiPickerMenu = jest.requireActual<typeof WebEmojiMenuModule>('../../src/components/EmojiPicker/EmojiPickerMenu/index.web.tsx').default;
 const NativeEmojiPickerMenu = jest.requireActual<typeof NativeEmojiMenuModule>('../../src/components/EmojiPicker/EmojiPickerMenu/index.native.tsx').default;
 const platformCases = [
     {platform: 'web', Menu: WebEmojiPickerMenu},
