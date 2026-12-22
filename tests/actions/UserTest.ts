@@ -621,9 +621,9 @@ describe('actions/User', () => {
     });
 
     describe('requestValidateCodeAction', () => {
-        it('should set lastValidateCodeRequestedAt optimistically and clear it on failure', () => {
+        it('should set lastValidateCodeRequestedAt optimistically and clear it on failure', async () => {
             // When requestValidateCodeAction is called
-            UserActions.requestValidateCodeAction();
+            await UserActions.requestValidateCodeAction();
 
             return waitForBatchedUpdates().then(() => {
                 // Then API.write targets RESEND_VALIDATE_CODE, stamping a numeric request time optimistically
@@ -642,8 +642,8 @@ describe('actions/User', () => {
             });
         });
 
-        it('should store the reason atomically with the timestamp when a reasonCode is provided', () => {
-            UserActions.requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ADD_CONTACT_METHOD});
+        it('should store the reason atomically with the timestamp when a reasonCode is provided', async () => {
+            await UserActions.requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ADD_CONTACT_METHOD});
 
             return waitForBatchedUpdates().then(() => {
                 const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
@@ -669,7 +669,7 @@ describe('actions/User', () => {
             await waitForBatchedUpdates();
 
             // When the user requests a code without giving a reason.
-            UserActions.requestValidateCodeAction();
+            await UserActions.requestValidateCodeAction();
 
             // Then the request uses the primary contact when present or lets the network use the session login.
             expect(mockAPI.write.mock.calls.at(0)?.[0]).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
@@ -686,7 +686,7 @@ describe('actions/User', () => {
             const reasonCode = COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS;
 
             // When the caller requests a code with that email field.
-            UserActions.requestValidateCodeAction({email, reasonCode});
+            await UserActions.requestValidateCodeAction({email, reasonCode});
 
             // Then the request prefers a nonempty destination and keeps the reason for the code.
             const [command, parameters] = mockAPI.write.mock.calls.at(0) ?? [];
@@ -701,12 +701,31 @@ describe('actions/User', () => {
             const params = {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID: 885522} as const;
 
             // When the user requests a code to reveal the card.
-            UserActions.requestValidateCodeAction(params);
+            await UserActions.requestValidateCodeAction(params);
 
             // Then the request keeps the card fields and leaves the destination for the network to supply.
             const [command, parameters] = mockAPI.write.mock.calls.at(0) ?? [];
             expect(command).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
             expect(parameters).toEqual(params);
+        });
+
+        it('drops the pending request when the signed-in account changes', async () => {
+            // Given a user who requests a code while the app reads their account.
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
+            await waitForBatchedUpdates();
+            const accountRead = Promise.withResolvers<{primaryLogin: string}>();
+            const getAccount = jest.spyOn(Onyx, 'get').mockReturnValueOnce(accountRead.promise);
+            const request = UserActions.requestValidateCodeAction();
+
+            // When the user switches accounts before the read finishes.
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await waitForBatchedUpdates();
+            accountRead.resolve({primaryLogin: 'old@example.com'});
+            await request;
+            getAccount.mockRestore();
+
+            // Then the app does not send a code for the former account.
+            expect(mockAPI.write).not.toHaveBeenCalled();
         });
 
         it.each([
@@ -735,7 +754,7 @@ describe('actions/User', () => {
             await waitForBatchedUpdates();
 
             // When the user requests a code for the protected action.
-            UserActions.requestValidateCodeAction(params);
+            await UserActions.requestValidateCodeAction(params);
 
             // Then the request uses the primary contact and keeps the fields for that action.
             const [command, parameters] = mockAPI.write.mock.calls.at(0) ?? [];

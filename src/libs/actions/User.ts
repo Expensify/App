@@ -95,15 +95,6 @@ Onyx.connectWithoutView({
     },
 });
 
-// Code requests can start when a screen opens. Keep the primary login available to the action without a read in the screen effect.
-let primaryLogin: string | undefined;
-Onyx.connectWithoutView({
-    key: ONYXKEYS.ACCOUNT,
-    callback: (account) => {
-        primaryLogin = account?.primaryLogin;
-    },
-});
-
 // This value is used in the handler for a RECONNECT_APP Pusher event, so it's not possible to use useOnyx().
 let lastUpdateIDAppliedToClient: OnyxEntry<number>;
 Onyx.connectWithoutView({
@@ -581,11 +572,18 @@ function addNewContactMethod(contactMethod: string, validateCode = '') {
 /**
  * Requests a validateCode to verify current user
  */
-function requestValidateCodeAction(params?: ResendValidateCodeParams) {
+async function requestValidateCodeAction(params?: ResendValidateCodeParams) {
+    const requestedAt = Date.now();
+    const requestingAccountID = sessionAccountID;
+    const primaryLogin = params?.email ? undefined : (await Onyx.get(ONYXKEYS.ACCOUNT))?.primaryLogin;
+    // Do not send to the former account if the user switches accounts during the read.
+    if (requestingAccountID !== sessionAccountID) {
+        return;
+    }
+
     const email = params?.email || addSMSDomainIfPhoneNumber(primaryLogin) || undefined;
     // Without a primary contact or an explicit destination, the network layer still supplies the session login.
     const requestParams = params || email ? {...(params ?? {reasonCode: null}), email} : null;
-    const requestedAt = Date.now();
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.VALIDATE_ACTION_CODE>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,

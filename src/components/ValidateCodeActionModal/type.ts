@@ -35,7 +35,7 @@ type ValidateCodeActionContentProps = {
     shouldClearErrorOnClose?: boolean;
 
     /** Function is called when validate code modal is mounted and on validateCode resend */
-    sendValidateCode: () => void;
+    sendValidateCode: () => void | Promise<void>;
 
     /** When set, a recent request only suppresses the mount-time send if it was for this same reason */
     validateCodeReasonCode?: ValidateCodeReason;
