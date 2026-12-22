@@ -1,0 +1,122 @@
+import type {CellHorizontalAlignment} from '@components/HTMLEngineProvider/HTMLRenderers/TableColumnAlignmentContext';
+import getTableColumnWidths, {ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO} from '@components/HTMLEngineProvider/HTMLRenderers/getTableColumnWidths';
+
+import {textVariants} from '@styles/typography';
+import variables from '@styles/variables';
+
+import type {TNode} from '@native-html/render';
+
+// Text measurement is a web-only canvas call, so it is mocked to return whatever each test declares, keyed by the
+// measured string. Setting `mockCanMeasure` to false stands in for native, where measurement returns null.
+const mockMeasuredWidths = new Map<string, number>();
+let mockCanMeasure = true;
+jest.mock('@libs/measureTextWidth', () => ({
+    __esModule: true,
+    default: (measuredText: string) => (mockCanMeasure ? (mockMeasuredWidths.get(measuredText) ?? 0) : null),
+    canMeasureText: () => mockCanMeasure,
+}));
+
+type FakeNode = {
+    tagName?: string;
+    data?: string;
+    children: FakeNode[];
+    parent?: FakeNode;
+};
+
+/** Hands a fake to the code under test, which reads only tagName, data, children and parent. */
+function asTNode(fakeNode: FakeNode): TNode {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- minimal mock that only exposes the fields the helper reads
+    return fakeNode as unknown as TNode;
+}
+
+function node(tagName: string, children: FakeNode[] = []): FakeNode {
+    const created: FakeNode = {tagName, children};
+    for (const child of children) {
+        child.parent = created;
+    }
+    return created;
+}
+
+function text(data: string): FakeNode {
+    return {data, children: []};
+}
+
+/** A table with the given header labels and body rows of plain-text cells. */
+function table(headers: string[], rows: string[][]): TNode {
+    const headerRow = node(
+        'tr',
+        headers.map((header) => node('th', [text(header)])),
+    );
+    const bodyRows = rows.map((cells) =>
+        node(
+            'tr',
+            cells.map((cell) => node('td', [text(cell)])),
+        ),
+    );
+    return asTNode(node('table', [node('thead', [headerRow]), node('tbody', bodyRows)]));
+}
+
+/** Concierge expense tables right-align their last (amount) column and left-align the rest. */
+function expenseAlignments(columnCount: number): CellHorizontalAlignment[] {
+    return Array.from({length: columnCount}, (_, index) => (index === columnCount - 1 ? 'right' : 'left'));
+}
+
+function sumOf(values: number[]): number {
+    return values.reduce((total, value) => total + value, 0);
+}
+
+const ROW_PADDING_WIDTH = 2 * variables.tableRowPaddingHorizontal;
+const CHEVRON_WIDTH = variables.htmlTableChevronColumnWidth;
+
+// The table from the report: Merchant / Date / Amount with short values.
+const EXPENSE_HEADERS = ['Merchant', 'Date', 'Amount'];
+const EXPENSE_ROWS = [
+    ['Advance', '2026-11-19', '$14'],
+    ['Starbucks', '2026-11-11', '$8.40'],
+    ['United', '2026-11-10', '$756.79'],
+];
+
+// A phone, or the Concierge side panel at its minimum width, leaves roughly this much room for the message.
+const NARROW_VIEWPORT_WIDTH = 300;
+const WIDE_VIEWPORT_WIDTH = 1000;
+
+// A merchant name far wider than a narrow message, and an amount wider than the short ones above.
+const LONG_MERCHANT = 'The Grand Budapest Hotel and Conference Center';
+const LONG_MERCHANT_WIDTH = 320;
+const LARGE_AMOUNT = '$12,345.67';
+const LARGE_AMOUNT_WIDTH = 80;
+
+beforeEach(() => {
+    mockCanMeasure = true;
+    mockMeasuredWidths.clear();
+    for (const [measuredText, width] of [
+        ['Merchant', 50],
+        ['Date', 30],
+        ['Amount', 45],
+        ['Advance', 55],
+        ['Starbucks', 70],
+        ['United', 45],
+        ['2026-11-19', 75],
+        ['2026-11-11', 72],
+        ['2026-11-10', 75],
+        ['$14', 25],
+        ['$8.40', 38],
+        ['$756.79', 55],
+    ] as const) {
+        mockMeasuredWidths.set(measuredText, width);
+    }
+});
+
+describe('getTableColumnWidths', () => {
+    it('fits a short expense table in a narrow message without scrolling', () => {
+        // Given the short Merchant / Date / Amount table from the report, whose values easily fit a phone-width message
+        const expenseTable = table(EXPENSE_HEADERS, EXPENSE_ROWS);
+
+        // When it is laid out in a narrow message with a chevron column for its row links
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, expenseAlignments(3), NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the rows are exactly as wide as the message, so the table doesn't scroll sideways, and the columns fill it
+        expect(contentWidth).toBe(NARROW_VIEWPORT_WIDTH);
+        expect(sumOf(columnWidths)).toBe(NARROW_VIEWPORT_WIDTH - ROW_PADDING_WIDTH - CHEVRON_WIDTH);
+    });
+});
