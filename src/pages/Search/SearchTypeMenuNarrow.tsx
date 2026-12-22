@@ -45,7 +45,7 @@ type SearchTypeMenuNarrowContentProps = Pick<TabSelectorBaseProps, 'swipeProgres
     tabs: Array<TabSelectorBaseItem<SearchKey>>;
     activeTabKey: SearchKey | undefined;
     onActiveTabPress?: (key: SearchKey) => void;
-    onTabPress?: (key: SearchKey) => void;
+    onTabPress?: (key: SearchKey) => Promise<void>;
     onLongTabPress?: (key: SearchKey) => void;
     containerRef?: React.RefObject<ComponentRef<typeof View> | null>;
     children?: React.ReactNode;
@@ -124,9 +124,9 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress, swipeProgress}: SearchType
         setSearchContext(false);
     };
 
-    const handleTabPress = (tabKey: SearchKey) => {
+    const switchTab = async (tabKey: SearchKey) => {
         onTabPress?.();
-        openTab(tabKey);
+        await openTab(tabKey);
     };
 
     return (
@@ -135,7 +135,7 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress, swipeProgress}: SearchType
             activeTabKey={activeTabKey}
             swipeProgress={swipeProgress}
             onActiveTabPress={handleActiveTabPress}
-            onTabPress={handleTabPress}
+            onTabPress={switchTab}
             onLongTabPress={setSavedSearchToModifyKey}
             containerRef={menuAnchorRef}
         >

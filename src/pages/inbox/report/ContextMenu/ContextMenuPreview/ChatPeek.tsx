@@ -6,7 +6,7 @@ import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperS
 
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportAttributes';
 import useReportsParentHierarchy from '@hooks/useReportsParentHierarchy';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -59,7 +59,7 @@ function ChatPeek({reportID, sheetHeight, openChat}: ChatPeekProps) {
     const insets = useSafeAreaInsets();
     const {windowHeight} = useWindowDimensions();
     const {isOffline} = useNetwork();
-    const reportName = useDerivedReportNameByReportID(reportID);
+    const reportName = useReportName(reportID);
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`);
     const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);

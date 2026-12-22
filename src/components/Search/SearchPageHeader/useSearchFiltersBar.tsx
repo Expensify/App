@@ -242,7 +242,7 @@ function useSearchFiltersBar(queryJSON: SearchQueryJSON, filtersForm?: Partial<S
         hasErrors: Object.keys(currentSearchResults?.errors ?? {}).length > 0 && !isOffline,
         shouldShowFiltersBarLoading: shouldShowFiltersBarLoading || isCategoryFilterLoading,
         canReset,
-        canSave: isSearchQuerySavable(currentSearchQueryJSON, currentDefaultSearchQueryJSON, currentSearchResults?.search),
+        canSave: isSearchQuerySavable(currentSearchQueryJSON, currentDefaultSearchQueryJSON, currentSearchResults?.search, shouldReturnTripRooms),
         resetFilters,
     };
 }

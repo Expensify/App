@@ -33,6 +33,7 @@ import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 
 import {useNavigation} from '@react-navigation/native';
 import {deepEqual} from 'fast-equals';
+import Onyx from 'react-native-onyx';
 
 import useResolvedSavedSearchTitles from './useResolvedSavedSearchTitles';
 import useSavedSearchIcons from './useSavedSearchIcons';
@@ -41,10 +42,10 @@ type SearchTypeMenuTabs = {
     tabs: Array<TabSelectorBaseItem<SearchKey>>;
     activeTabKey: SearchKey | undefined;
 
-    /** The query a tab opens: the one the user last left it with, or its default */
-    getTabQuery: (tabKey: SearchKey) => string | undefined;
+    /** The query a tab opens: the one the user last left it with, or its default. The caller reads the saved filters, so the row does not render on each of their changes. */
+    getTabQuery: (tabKey: SearchKey, searchFilters: Parameters<typeof getLastSearchQuery>[0]) => string | undefined;
     getTabDefaultQuery: (tabKey: SearchKey) => string | undefined;
-    openTab: (tabKey: SearchKey) => void;
+    openTab: (tabKey: SearchKey) => Promise<void>;
 };
 
 type UseSearchTypeMenuTabsParams = {
@@ -65,7 +66,6 @@ function useSearchTypeMenuTabs({isFocused, shouldResolveSavedSearchTitles}: UseS
     const styles = useThemeStyles();
     const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isFocused);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
-    const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const {counts: reportCounts} = useTodoCounts(isFocused);
     const {currentSearchKey} = useSearchQueryContext();
     const accountingSubtabDefinition = useActiveAccountingSubtabDefinition();
@@ -140,7 +140,7 @@ function useSearchTypeMenuTabs({isFocused, shouldResolveSavedSearchTitles}: UseS
     // The sections are rebuilt on every policy, card or report write. Tab items must stay plain data for deepEqual to match.
     const stableMenu = useStableReference({tabItems, queryMap}, deepEqual);
 
-    const getTabQuery = (tabKey: SearchKey) => {
+    const getTabQuery: SearchTypeMenuTabs['getTabQuery'] = (tabKey, searchFilters) => {
         const searchData = stableMenu.queryMap.get(tabKey);
         return searchData ? normalizeDatePresetsInQuery(getValidLastQuery(getLastSearchQuery(searchFilters, tabKey), searchData.query, tabKey)) : undefined;
     };
@@ -150,8 +150,8 @@ function useSearchTypeMenuTabs({isFocused, shouldResolveSavedSearchTitles}: UseS
         return searchData ? normalizeDatePresetsInQuery(searchData.query) : undefined;
     };
 
-    const openTab = (tabKey: SearchKey) => {
-        const query = getTabQuery(tabKey);
+    const openTab = async (tabKey: SearchKey) => {
+        const query = getTabQuery(tabKey, await Onyx.get(ONYXKEYS.SEARCH_FILTERS));
         if (query === undefined) {
             return;
         }

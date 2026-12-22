@@ -12,6 +12,7 @@ import SearchRowSkeleton from '@components/Skeletons/SearchRowSkeleton';
 
 import useFilterFormValues from '@hooks/useFilterFormValues';
 import {IsInPreloadedTabContext} from '@hooks/useIsInPreloadedTab';
+import useOnyx from '@hooks/useOnyx';
 import useSearchListContentContainerStyle from '@hooks/useSearchListContentContainerStyle';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
@@ -22,6 +23,7 @@ import {isSearchDataLoaded} from '@libs/SearchUIUtils';
 
 import FloatingFiltersBar from '@pages/Search/SearchPageNarrow/FloatingFiltersBar';
 
+import ONYXKEYS from '@src/ONYXKEYS';
 import {hasVisibleFilterChipsSelector} from '@src/selectors/AdvancedSearchFiltersForm';
 
 import type {SharedValue} from 'react-native-reanimated';
@@ -69,12 +71,13 @@ function SearchTabPeekResults({queryJSON, hasFilterBars}: SearchTabPeekResultsPr
 }
 
 function SearchTabPeek({searchKey, topBarOffset}: SearchTabPeekProps) {
+    const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const {getTabs} = useSearchTypeMenuTabsActions();
     const pageQueryContext = useSearchQueryContext();
 
     // Opening the tab can save a new last query for it, and the rows must not change while the peek covers the page.
     const [parsedQueryJSON] = useState(() => {
-        const query = getTabs()?.getTabQuery(searchKey);
+        const query = getTabs()?.getTabQuery(searchKey, searchFilters);
         return query ? buildSearchQueryJSON(query) : undefined;
     });
     const [defaultQueryJSON] = useState(() => {

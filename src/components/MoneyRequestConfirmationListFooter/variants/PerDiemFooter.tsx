@@ -21,6 +21,7 @@ function PerDiemFooter({policy, policyTags, selectedParticipants, amountDisplay,
                     policy={policy}
                     shouldDisplayFieldError={errorState.shouldDisplayFieldError}
                     formError={errorState.formError}
+                    destinationError={errorState.fieldErrors.destination}
                 />
                 <ConfirmationFieldList
                     policy={policy}

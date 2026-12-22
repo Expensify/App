@@ -7,21 +7,23 @@ import Text from '@components/Text';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useNetwork from '@hooks/useNetwork';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {markCommentAsUnread, readNewestAction, togglePinnedState} from '@libs/actions/Report';
 import HapticFeedback from '@libs/HapticFeedback';
+import {getLastComputedReportAttributes} from '@libs/ReportAttributesCache';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction} from '@src/types/onyx';
 
 import React, {useContext} from 'react';
 import {View} from 'react-native';
 import {GestureDetector, useCompetingGestures, usePanGesture} from 'react-native-gesture-handler';
+import Onyx from 'react-native-onyx';
 import Animated, {clamp, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
@@ -32,7 +34,6 @@ function EdgeSwipe({reportID, isPinned, isUnread, children}: EdgeSwipeProps) {
     const theme = useTheme();
     const {translate} = useLocalize();
     const tabSwipeGesture = useContext(TabSwipeGestureContext);
-    const {isOffline} = useNetwork();
     const {accountID} = useCurrentUserPersonalDetails();
     const icons = useMemoizedLazyExpensifyIcons(['Pin', 'ChatBubbleUnread', 'Mail']);
 
@@ -42,14 +43,31 @@ function EdgeSwipe({reportID, isPinned, isUnread, children}: EdgeSwipeProps) {
 
     const togglePin = () => togglePinnedState(reportID, isPinned);
 
-    const toggleRead = () => {
+    const toggleRead = async () => {
+        if (!reportID) {
+            return;
+        }
         if (isUnread) {
             readNewestAction(reportID, true, true);
             return;
         }
-        // A row does not hold the messages of its chat, and with none passed the chat is marked unread from its last visible message.
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        markCommentAsUnread(reportID, undefined, {} as ReportAction, accountID, isOffline);
+        const oneTransactionThreadReportID = getLastComputedReportAttributes().reports[reportID]?.oneTransactionThreadReportID;
+        const [report, oneTransactionThreadReport] = await Promise.all([
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- an Inbox row is never inside a Search scope, so there is no snapshot to read
+            Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`),
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- an Inbox row is never inside a Search scope, so there is no snapshot to read
+            oneTransactionThreadReportID ? Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${oneTransactionThreadReportID}`) : undefined,
+        ]);
+        markCommentAsUnread({
+            reportID,
+            report,
+            oneTransactionThreadReport,
+            // A row does not hold the messages of its chat, and with none passed the chat is marked unread from its last visible message.
+            reportActions: undefined,
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            reportAction: {} as ReportAction,
+            currentUserAccountID: accountID,
+        });
     };
 
     const vibrate = () => HapticFeedback.press();

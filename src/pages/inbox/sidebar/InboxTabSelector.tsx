@@ -10,6 +10,7 @@ import useConfirmModal from '@hooks/useConfirmModal';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useMarkAllMessagesAsRead from '@hooks/useMarkAllMessagesAsRead';
 import useOnyx from '@hooks/useOnyx';
 import usePopoverPosition from '@hooks/usePopoverPosition';
 import useReportAttributes from '@hooks/useReportAttributes';
@@ -18,7 +19,6 @@ import {useSidebarOrderedReportsActions, useSidebarOrderedReportsState} from '@h
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
-import markAllMessagesAsRead from '@libs/actions/Report/MarkAllMessageAsRead';
 import useIsSidebarRouteActive from '@libs/Navigation/helpers/useIsSidebarRouteActive';
 
 import type {AnchorPosition} from '@styles/index';
@@ -26,6 +26,7 @@ import type {AnchorPosition} from '@styles/index';
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
 import type {ValueOf} from 'type-fest';
@@ -55,6 +56,7 @@ function InboxTabSelector({swipeProgress}: InboxTabSelectorProps) {
     const {setActiveTab, getReportIDsForTab} = useSidebarOrderedReportsActions();
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: reportNameValuePairsArchivedSelector});
     const reportAttributesDerived = useReportAttributes();
+    const markAllMessagesAsRead = useMarkAllMessagesAsRead();
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Feed', 'ChatBubbleUnread', 'Task']);
     const {showConfirmModal} = useConfirmModal();
     // Only show the tooltip if we have unread message > 3 months old.
@@ -64,9 +66,9 @@ function InboxTabSelector({swipeProgress}: InboxTabSelectorProps) {
     );
 
     // Anchor the popover to the tab it was opened from (not the whole tab row) so it opens at that tab's left edge.
-    const allTabRef = useRef<ComponentRef<typeof View> | HTMLDivElement>(null);
-    const unreadTabRef = useRef<ComponentRef<typeof View> | HTMLDivElement>(null);
-    const todoTabRef = useRef<ComponentRef<typeof View> | HTMLDivElement>(null);
+    const allTabRef = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement>>(null);
+    const unreadTabRef = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement>>(null);
+    const todoTabRef = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement>>(null);
     const tabRefs = {
         [CONST.INBOX_TAB.ALL]: allTabRef,
         [CONST.INBOX_TAB.UNREAD]: unreadTabRef,

@@ -5,7 +5,7 @@ import OptionsListSkeletonView from '@components/OptionsListSkeletonView';
 
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import {useSidebarOrderedReportsActions} from '@hooks/useSidebarOrderedReports';
+import {useSidebarOrderedReportsActions, useSidebarOrderedReportsState} from '@hooks/useSidebarOrderedReports';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -32,14 +32,11 @@ type SidebarLinksProps = {
     /** Safe area insets required for mobile devices margins */
     insets: EdgeInsets;
 
-    /** The Inbox tab the reports belong to */
+    /** The Inbox tab the list is for. It is not always the active one, because a swipe shows the tab next to it too. */
     tab: ValueOf<typeof CONST.INBOX_TAB>;
 
-    /** The ordered IDs of the reports to show in the LHN */
+    /** The ordered IDs of the reports in the tab */
     reportIDs: string[];
-
-    /** Whether the full (unfiltered) LHN report set is empty. Used to distinguish an Onyx-cleared reload from a per-tab empty view. */
-    hasReportData: boolean;
 
     /** The chat priority mode */
     priorityMode?: OnyxEntry<ValueOf<typeof CONST.PRIORITY_MODE>>;
@@ -51,10 +48,11 @@ type SidebarLinksProps = {
     listHeaderComponent?: React.ReactNode;
 };
 
-function SidebarLinks({insets, tab, reportIDs, hasReportData, priorityMode = CONST.PRIORITY_MODE.DEFAULT, listHeaderComponent}: SidebarLinksProps) {
+function SidebarLinks({insets, tab, reportIDs, priorityMode = CONST.PRIORITY_MODE.DEFAULT, listHeaderComponent}: SidebarLinksProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const {orderedReportIDs, isReportListPending} = useSidebarOrderedReportsState();
     const {setStickyReportID} = useSidebarOrderedReportsActions();
     const [isLoadingReportData = true] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
 
@@ -95,11 +93,9 @@ function SidebarLinks({insets, tab, reportIDs, hasReportData, priorityMode = CON
     const shouldShowEmptyLHN = reportIDs.length === 0;
     const {contentContainerStyle: emptyLHNStyle} = useTabRootScrollProps([styles.flex1, isInLandscapeMode ? styles.pv4 : styles.emptyLHNWrapper], {fillsVisibleArea: true});
 
-    // Show the loading skeleton only while report data is loading AND the entire LHN report set is empty
-    // (e.g. switching accounts/delegate sessions or re-authenticating after an Onyx clear, where openApp() repopulates reports).
-    // Gating on the unfiltered set — rather than the current tab's filtered list — avoids the reconnect flash on the
-    // Unread/To-do tabs, where the filtered list is legitimately empty while reports still exist.
-    const shouldShowLoadingSkeleton = isLoadingReportData && !hasReportData;
+    // Startup can defer computing the list even when the reports are cached. During a network load, check
+    // the full list so a reconnect doesn't hide an already computed empty Unread or To-dos tab.
+    const shouldShowLoadingSkeleton = (isReportListPending && shouldShowEmptyLHN) || (isLoadingReportData && orderedReportIDs.length === 0);
 
     const loadingSkeleton = shouldShowLoadingSkeleton && (
         <View style={[StyleSheet.absoluteFill, styles.appBG, styles.mt3]}>
@@ -118,9 +114,11 @@ function SidebarLinks({insets, tab, reportIDs, hasReportData, priorityMode = CON
                     <>
                         {listHeaderComponent}
                         <View style={[styles.pRelative, styles.flex1]}>
-                            <View style={emptyLHNStyle}>
-                                <LHNEmptyState tab={tab} />
-                            </View>
+                            {!shouldShowLoadingSkeleton && (
+                                <View style={emptyLHNStyle}>
+                                    <LHNEmptyState tab={tab} />
+                                </View>
+                            )}
                             {shouldShowSkeletonBelowHeader && loadingSkeleton}
                         </View>
                     </>

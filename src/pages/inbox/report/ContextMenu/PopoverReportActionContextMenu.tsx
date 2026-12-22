@@ -2,11 +2,9 @@ import {Actions, useActionSheetAwareScrollViewActions} from '@components/ActionS
 import ConfirmModal from '@components/ConfirmModal';
 import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
 
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useHoldRejectEducationalModal from '@hooks/useHoldRejectEducationalModal';
 import useHoldSubmitterEducationalModal from '@hooks/useHoldSubmitterEducationalModal';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalUI';
 
@@ -28,14 +26,17 @@ import ROUTES from '@src/ROUTES';
 import type {AnchorDimensions} from '@src/styles';
 import type {ReportAction} from '@src/types/onyx';
 import type {Location} from '@src/types/utils/Layout';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef, ForwardedRef} from 'react';
 import type {EventSubscription, GestureResponderEvent, LayoutChangeEvent, NativeTouchEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {shouldFailAllRequestsSelector} from '@selectors/Network';
+import {accountIDSelector} from '@selectors/Session';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {Dimensions, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 import {cancelAnimation, useSharedValue, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
@@ -105,10 +106,6 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
     const reportActionIDRef = useRef<string | undefined>(undefined);
     const originalReportIDRef = useRef<string | undefined>(undefined);
     const selectionRef = useRef('');
-    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
-    const [dismissedHoldUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION);
-    const [dismissedRejectUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION);
-    const [shouldFailAllRequests] = useOnyx(ONYXKEYS.NETWORK, {selector: shouldFailAllRequestsSelector});
     const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
     const {showHoldSubmitterEducationalModal} = useHoldSubmitterEducationalModal();
     const {showHoldOrRejectEducationalModal} = useHoldRejectEducationalModal();
@@ -148,10 +145,10 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
     const [previewTarget, setPreviewTarget] = useState<{type: ContextMenuType; reportID: string | undefined; anchor: ContextMenuAnchor}>();
 
     const contentRef = useRef<ComponentRef<typeof View>>(null);
-    const anchorRef = useRef<ComponentRef<typeof View> | Element | null>(null);
+    const anchorRef = useRef<ComponentRef<typeof View> | WebElement<Element> | null>(null);
     const dimensionsEventListener = useRef<EventSubscription | null>(null);
     const contextMenuAnchorRef = useRef<ContextMenuAnchor>(null);
-    const contextMenuTargetNode = useRef<Element | null>(null);
+    const contextMenuTargetNode = useRef<WebElement<Element> | null>(null);
     const contextMenuDimensions = useRef<AnchorDimensions>({
         width: 0,
         height: 0,
@@ -431,23 +428,33 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
         setIsDeleteCommentConfirmModalVisible(true);
     };
 
-    const handleHoldEducationalModal: ReportActionContextMenu['handleHoldEducationalModal'] = (performHold, moneyRequestChatReport) => {
+    const handleHoldEducationalModal: ReportActionContextMenu['handleHoldEducationalModal'] = async (performHold, moneyRequestChatReport) => {
+        const [dismissedHoldUseExplanation, dismissedRejectUseExplanation, network, session] = await Onyx.multiGet([
+            ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION,
+            ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION,
+            ONYXKEYS.NETWORK,
+            ONYXKEYS.SESSION,
+        ]);
+        const shouldFailAllRequests = shouldFailAllRequestsSelector(network);
+        const currentUserAccountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
         const isChatReportDM = isDM(moneyRequestChatReport);
         const shouldShowHoldEducationalModal = isCurrentUserSubmitter(moneyRequestChatReport, currentUserAccountID) || isChatReportDM;
         const isDismissed = shouldShowHoldEducationalModal ? dismissedHoldUseExplanation : dismissedRejectUseExplanation;
-        if (isDismissed || shouldSuppressPromotionalUI) {
-            performHold();
-        } else if (shouldShowHoldEducationalModal) {
-            showHoldSubmitterEducationalModal({isDM: isChatReportDM}).finally(() => {
-                setNameValuePair(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, !shouldFailAllRequests);
+        return () => {
+            if (isDismissed || shouldSuppressPromotionalUI) {
                 performHold();
-            });
-        } else {
-            showHoldOrRejectEducationalModal().finally(() => {
-                dismissRejectUseExplanation();
-                performHold();
-            });
-        }
+            } else if (shouldShowHoldEducationalModal) {
+                showHoldSubmitterEducationalModal({isDM: isChatReportDM}).finally(() => {
+                    setNameValuePair(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, !shouldFailAllRequests);
+                    performHold();
+                });
+            } else {
+                showHoldOrRejectEducationalModal().finally(() => {
+                    dismissRejectUseExplanation();
+                    performHold();
+                });
+            }
+        };
     };
 
     const measureSheet = (event: LayoutChangeEvent) => {

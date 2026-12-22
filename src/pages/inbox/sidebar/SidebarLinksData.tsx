@@ -3,7 +3,6 @@ import type {TabSwipeAreaProps} from '@components/TabSwipeArea/types';
 import useInboxTabSpanLifecycle from '@hooks/useInboxTabSpanLifecycle';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import {useSidebarOrderedReportsState} from '@hooks/useSidebarOrderedReports';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
@@ -32,8 +31,6 @@ function SidebarLinksData({insets, listHeaderComponent, swipeProgress}: SidebarL
     const {translate} = useLocalize();
     const [priorityMode = CONST.PRIORITY_MODE.DEFAULT] = useOnyx(ONYXKEYS.NVP_PRIORITY_MODE);
 
-    const {orderedReportIDs} = useSidebarOrderedReportsState();
-
     const onLayout = useInboxTabSpanLifecycle();
 
     return (
@@ -48,14 +45,11 @@ function SidebarLinksData({insets, listHeaderComponent, swipeProgress}: SidebarL
                 swipeProgress={swipeProgress}
                 renderList={(reportIDs, tab) => (
                     <SidebarLinks
-                        // Forwarded props:
                         insets={insets}
                         listHeaderComponent={listHeaderComponent}
                         priorityMode={priorityMode ?? CONST.PRIORITY_MODE.DEFAULT}
-                        // Data props:
                         tab={tab}
                         reportIDs={reportIDs}
-                        hasReportData={orderedReportIDs.length > 0}
                     />
                 )}
             />
