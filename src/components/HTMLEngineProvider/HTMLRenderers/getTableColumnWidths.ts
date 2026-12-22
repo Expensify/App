@@ -8,6 +8,7 @@ import type {DynamicColumnConstraints} from '@components/Table/calculateDynamicC
 import createWidestTextMeasurer from '@libs/measureTextWidth/widestTextMeasurer';
 
 import {textVariants} from '@styles/typography';
+import FontUtils from '@styles/utils/FontUtils';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -38,17 +39,21 @@ function hasBoldText(node: TNode): boolean {
 
 /**
  * Width the column's widest cell needs to render in full, including the cell's trailing spacing. Header cells are
- * measured in the smaller font they render in.
+ * measured in the smaller font they render in, and a cell with any bold text is measured entirely in the bold face, so
+ * a bold total is never sized for the narrower regular face. Where text can't be measured (native), each cell's width
+ * is estimated from the font's glyph widths instead.
  */
 function getColumnContentWidth(cells: TNode[]): number {
     const measurer = createWidestTextMeasurer();
+    const boldFont = FontUtils.fontFamily.platform.EXP_NEUE_BOLD;
     let estimatedWidth = 0;
 
     for (const cell of cells) {
         const text = getTextContent(cell).trim();
         const fontSize = cell.tagName === 'th' ? textVariants.micro.fontSize : textVariants.text.fontSize;
-        measurer.add(text, {fontSize});
-        estimatedWidth = Math.max(estimatedWidth, estimateTextWidth(text, fontSize, false));
+        const isBold = hasBoldText(cell);
+        measurer.add(text, isBold ? {fontSize, fontWeight: String(FontUtils.fontWeight.bold), fontFamily: boldFont.fontFamily} : {fontSize});
+        estimatedWidth = Math.max(estimatedWidth, estimateTextWidth(text, fontSize, isBold));
     }
 
     // Rounded up, since a column a fraction of a px narrower than its text would truncate text that fits.
