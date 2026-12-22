@@ -12,13 +12,13 @@ import variables from '@styles/variables';
 import type {NativeBottomTabNavigationOptions} from '@react-navigation/bottom-tabs/unstable';
 
 import type NativeTabBarOptionsParams from './types';
-import type {GetTabBarHorizontalInset} from './types';
+import type {GetTabBarHorizontalInset, GetTabBarTop} from './types';
 
 /** Material's bar sits above the system gesture inset, so the floating buttons clear both. */
 const getFloatingButtonsBottom = (bottomInset: number) => variables.androidNativeTabBarFloatingButtonsBottom + bottomInset;
 
 /** Material's bar always runs along the bottom, as a row of its own height above the system gesture inset. */
-const getTabBarTop = (bottomInset: number) => variables.androidNativeTabBarHeight + bottomInset;
+const getTabBarTop: GetTabBarTop = (bottomInset) => variables.androidNativeTabBarHeight + bottomInset;
 
 /** Material's bar spans the window. */
 const getTabBarHorizontalInset: GetTabBarHorizontalInset = () => 0;

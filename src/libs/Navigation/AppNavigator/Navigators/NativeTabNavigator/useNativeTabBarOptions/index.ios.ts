@@ -20,7 +20,7 @@ import {isLiquidGlassAvailable} from 'expo-glass-effect';
 import {PixelRatio, Platform} from 'react-native';
 
 import type NativeTabBarOptionsParams from './types';
-import type {GetTabBarHorizontalInset} from './types';
+import type {GetTabBarHorizontalInset, GetTabBarTop} from './types';
 
 const isTabletDevice = isTablet();
 
@@ -37,7 +37,7 @@ const getFloatingButtonsBottom = (bottomInset: number) => variables.iosNativeTab
  * How far above the bottom edge the bar ends. A bar laid out as a column sits beside the screens, so only the home
  * indicator inset is under the content then.
  */
-const getTabBarTop = (bottomInset: number, isTabBarVertical = false) => (isTabBarVertical ? bottomInset : getFloatingButtonsBottom(bottomInset));
+const getTabBarTop: GetTabBarTop = (bottomInset, isTabBarVertical = false) => (isTabBarVertical ? bottomInset : getFloatingButtonsBottom(bottomInset));
 
 /**
  * The liquid glass bar of a phone in landscape is only as wide as its items and sits in the middle of the window. UIKit
