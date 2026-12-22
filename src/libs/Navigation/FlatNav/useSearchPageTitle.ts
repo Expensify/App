@@ -12,7 +12,7 @@ import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
-import {getFlatNavSectionTranslationPathForSearchKey} from './FlatNavUtils';
+import {getFlatNavSectionDefinitionForSearchKey} from './FlatNavUtils';
 
 /** The name of the data type a search shows, for searches that no flat nav section lists. */
 function getTranslationPathForDataType(type: SearchDataTypes | undefined): TranslationPaths | undefined {
@@ -25,7 +25,7 @@ function getTranslationPathForDataType(type: SearchDataTypes | undefined): Trans
     if (type === CONST.SEARCH.DATA_TYPES.BILL) {
         return 'billPay.bills';
     }
-    return getFlatNavSectionTranslationPathForSearchKey(getSearchKeyForDataType(type));
+    return getFlatNavSectionDefinitionForSearchKey(getSearchKeyForDataType(type))?.translationPath;
 }
 
 /**
@@ -39,7 +39,7 @@ function useSearchPageTitle(): string {
     if (!isSpendTabHidden) {
         return translate('common.spend');
     }
-    return translate(getFlatNavSectionTranslationPathForSearchKey(currentSearchKey) ?? getTranslationPathForDataType(currentSearchQueryJSON?.type) ?? 'common.spend');
+    return translate(getFlatNavSectionDefinitionForSearchKey(currentSearchKey)?.translationPath ?? getTranslationPathForDataType(currentSearchQueryJSON?.type) ?? 'common.spend');
 }
 
 export default useSearchPageTitle;

@@ -94,6 +94,13 @@ const mockPermissions = {
     isBetaEnabledOrUnknown: (beta: string) => mockIsBetaEnabledOrUnknown(beta),
 };
 
+const mockIsSpendTabHidden = jest.fn(() => false);
+
+jest.mock('@components/Navigation/FlatNavigationBar/useIsSpendTabHidden', () => ({
+    __esModule: true,
+    default: () => mockIsSpendTabHidden(),
+}));
+
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchSelectionActions: () => ({clearSelectedTransactions: mockClearSelectedTransactions}),
     useSearchQueryContext: () => ({}),
@@ -287,6 +294,7 @@ beforeEach(() => {
     mockUseNetwork.mockReturnValue({isOffline: false});
     mockIsBetaEnabled.mockReturnValue(false);
     mockIsBetaEnabledOrUnknown.mockReturnValue(false);
+    mockIsSpendTabHidden.mockReturnValue(false);
     mockUseSettingsNavigationMenuData.mockReturnValue({
         accountMenuItemsData: {sectionTranslationKey: 'initialSettingsPage.account', items: []},
         generalMenuItemsData: {sectionTranslationKey: 'initialSettingsPage.general', items: []},
@@ -437,6 +445,7 @@ describe('top-level Search Router navigation source', () => {
                 Globe: mockIcon,
                 Gear: mockIcon,
             },
+            isSpendTabHidden: false,
             getSpendRoute: () => ROUTES.SEARCH_ROOT.getRoute({query: 'type:expense'}),
             getDestinationText: (destination) => `Go to ${destination}`,
         });
@@ -475,6 +484,7 @@ describe('top-level Search Router navigation source', () => {
                 Globe: mockIcon,
                 Gear: mockIcon,
             },
+            isSpendTabHidden: false,
             getSpendRoute,
             getDestinationText: (destination) => `Go to ${destination}`,
         });
@@ -926,7 +936,7 @@ describe('Spend Search Router navigation source', () => {
         const items = buildSpendNavigationItems({
             sections,
             icons: spendIcons,
-            rightElement,
+            getRightElement: () => rightElement,
             getItemText: (item) => labels.get(item.translationPath) ?? item.translationPath,
             getDestinationText: (destination) => `Go to ${destination}`,
             onSelect,
@@ -951,7 +961,7 @@ describe('Spend Search Router navigation source', () => {
                 },
             ],
             icons: spendIcons,
-            rightElement: 'Spend',
+            getRightElement: () => 'Spend',
             getItemText: () => 'Reports',
             getDestinationText: (destination) => `Go to ${destination}`,
             onSelect: jest.fn(),
@@ -1049,6 +1059,55 @@ describe('Spend Search Router navigation source', () => {
 
         rerender({shouldWatchForApprovals: true});
         expect(mockUseSearchTypeMenuSections).toHaveBeenLastCalledWith(true);
+    });
+
+    it('points Spend suggestions to Expenses and the flat nav sections when the Spend tab is hidden', () => {
+        // Given flat navigation, which has no Spend tab: Expenses and Reports are sections of their own
+        mockIsSpendTabHidden.mockReturnValue(true);
+        mockTranslations.set('common.reports', 'Reports');
+        const reportsSectionIcon: IconAsset = () => null;
+        mockUseMemoizedLazyExpensifyIcons.mockReturnValue({
+            ...spendIcons,
+            Document: reportsSectionIcon,
+            Home: mockIcon,
+            Inbox: mockIcon,
+            ReceiptMultiple: mockIcon,
+            PieChart: mockIcon,
+            Building: mockIcon,
+            Gear: mockIcon,
+        });
+        mockUseSearchTypeMenuSections.mockReturnValue([
+            {
+                translationPath: 'search.tabs.expenseReports',
+                menuItems: [
+                    createSpendMenuItem(CONST.SEARCH.SEARCH_KEYS.EXPENSES, 'search.tabs.expenses', 'Receipt', 'type:expense'),
+                    createSpendMenuItem(CONST.SEARCH.SEARCH_KEYS.REPORTS, 'search.tabs.reports', 'Document', 'type:expense-report'),
+                    createSpendMenuItem(CONST.SEARCH.SEARCH_KEYS.BILLS, 'billPay.bills', 'Invoice', 'type:bill'),
+                ],
+            },
+        ]);
+
+        // When the user types the old Spend tab name
+        const {result} = renderHook(() => useNavigationSuggestions('spend'));
+
+        // Then there is no "Go to Spend" to a page that no longer exists, and the Expenses destination stands in for it
+        expect(result.current.map((item) => item.keyForList)).toEqual([`spend_${CONST.SEARCH.SEARCH_KEYS.EXPENSES}`]);
+        expect(result.current.at(0)).toMatchObject({text: 'Go to Expenses'});
+
+        // And each destination shows the name and icon of its own flat nav section instead of Spend
+        const {result: reportsResult} = renderHook(() => useNavigationSuggestions('reports'));
+        const rightElement = reportsResult.current.at(0)?.rightElement;
+        if (!isValidElement<{text: string; icon: IconAsset}>(rightElement)) {
+            throw new Error('Expected the flat nav section context to be a React element');
+        }
+        expect(rightElement.props.text).toBe('Reports');
+        expect(rightElement.props.icon).toBe(reportsSectionIcon);
+
+        // And a destination outside every section shows no context, rather than the Spend tab that is not there
+        const {result: billsResult} = renderHook(() => useNavigationSuggestions('bills'));
+        expect(billsResult.current.at(0)).toMatchObject({keyForList: `spend_${CONST.SEARCH.SEARCH_KEYS.BILLS}`, rightElement: null});
+
+        mockTranslations.delete('common.reports');
     });
 
     it('keeps Create rows reachable when top-level and Spend sources are present', () => {

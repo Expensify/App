@@ -146,22 +146,23 @@ type BuildFlatNavSavedSearchItemsParams = {
 };
 
 /**
- * The section a search key belongs to, whether or not the section is visible to the user.
+ * The definition of the section a search key belongs to, whether or not the section is visible to the user.
  */
-function getFlatNavSectionIDForSearchKey(searchKey: SearchKey | undefined): FlatNavSectionID | undefined {
+function getFlatNavSectionDefinitionForSearchKey(searchKey: SearchKey | undefined): FlatNavSectionDefinition | undefined {
     if (!searchKey) {
         return undefined;
     }
     if (searchKeyToSavedSearchID(searchKey)) {
-        return FLAT_NAV.SECTION.SAVED;
+        return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.id === FLAT_NAV.SECTION.SAVED);
     }
-    return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.rowSearchKey === searchKey || definition.searchKeys.some((key) => key === searchKey))?.id;
+    return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.rowSearchKey === searchKey || definition.searchKeys.some((key) => key === searchKey));
 }
 
-/** Names the section a search key belongs to, so a page can be titled after it. */
-function getFlatNavSectionTranslationPathForSearchKey(searchKey: SearchKey | undefined): TranslationPaths | undefined {
-    const sectionID = getFlatNavSectionIDForSearchKey(searchKey);
-    return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.id === sectionID)?.translationPath;
+/**
+ * The section a search key belongs to, whether or not the section is visible to the user.
+ */
+function getFlatNavSectionIDForSearchKey(searchKey: SearchKey | undefined): FlatNavSectionID | undefined {
+    return getFlatNavSectionDefinitionForSearchKey(searchKey)?.id;
 }
 
 /**
@@ -471,10 +472,10 @@ export {
     getActiveAccountingSubtab,
     getActiveFlatNavItem,
     getFlatNavSectionBadgeText,
+    getFlatNavSectionDefinitionForSearchKey,
     getFlatNavSectionIDForEmptyStateScreen,
     getFlatNavSectionItemToOpen,
     getFlatNavSectionIDForSearchKey,
-    getFlatNavSectionTranslationPathForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavItems,
     getFlatNavSubnavMarkerTop,

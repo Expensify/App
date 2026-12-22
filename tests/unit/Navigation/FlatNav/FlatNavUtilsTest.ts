@@ -11,10 +11,10 @@ import {
     getAccountingSubtabDefinition,
     getActiveFlatNavItem,
     getFlatNavSectionBadgeText,
+    getFlatNavSectionDefinitionForSearchKey,
     getFlatNavSectionIDForEmptyStateScreen,
     getFlatNavSectionItemToOpen,
     getFlatNavSectionIDForSearchKey,
-    getFlatNavSectionTranslationPathForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavMarkerTop,
     hasFlatNavSectionTodoSearch,
@@ -204,22 +204,22 @@ describe('FlatNavUtils', () => {
         });
     });
 
-    describe('getFlatNavSectionTranslationPathForSearchKey', () => {
-        it('names the section a search key belongs to', () => {
+    describe('getFlatNavSectionDefinitionForSearchKey', () => {
+        it('finds the section a search key belongs to', () => {
             // Given searches from the Expenses, Reports and Saved sections
-            // When their section names are resolved
-            // Then each is named after its section, so the page title matches the section the user is in
-            expect(getFlatNavSectionTranslationPathForSearchKey(SEARCH_KEYS.MY_EXPENSES)).toBe('search.tabs.expenses');
-            expect(getFlatNavSectionTranslationPathForSearchKey(SEARCH_KEYS.APPROVE)).toBe('common.reports');
-            expect(getFlatNavSectionTranslationPathForSearchKey(savedSearchIDToSearchKey('123'))).toBe(SAVED_SEARCHES_TRANSLATION_PATH);
+            // When their section definitions are resolved
+            // Then each has the name and icon of its section, so other surfaces show the section like the navigation bar does
+            expect(getFlatNavSectionDefinitionForSearchKey(SEARCH_KEYS.MY_EXPENSES)).toMatchObject({translationPath: 'search.tabs.expenses', iconName: 'ReceiptMultiple'});
+            expect(getFlatNavSectionDefinitionForSearchKey(SEARCH_KEYS.APPROVE)).toMatchObject({translationPath: 'common.reports', iconName: 'Document'});
+            expect(getFlatNavSectionDefinitionForSearchKey(savedSearchIDToSearchKey('123'))).toMatchObject({translationPath: SAVED_SEARCHES_TRANSLATION_PATH, iconName: 'Bookmark'});
         });
 
         it('returns undefined for a search outside every section', () => {
             // Given a search no section lists, and no search at all
-            // When their section names are resolved
-            // Then none is found, so the caller falls back to "Spend"
-            expect(getFlatNavSectionTranslationPathForSearchKey(SEARCH_KEYS.TOP_SPENDERS)).toBeUndefined();
-            expect(getFlatNavSectionTranslationPathForSearchKey(undefined)).toBeUndefined();
+            // When their section definitions are resolved
+            // Then none is found, so the caller can choose its own fallback instead of naming a wrong section
+            expect(getFlatNavSectionDefinitionForSearchKey(SEARCH_KEYS.TOP_SPENDERS)).toBeUndefined();
+            expect(getFlatNavSectionDefinitionForSearchKey(undefined)).toBeUndefined();
         });
     });
 

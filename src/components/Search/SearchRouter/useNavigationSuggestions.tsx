@@ -2,6 +2,7 @@
  * Builds the top-level, Spend, Workspace, Domain, Account, and Create navigation suggestions shown in the Search Router.
  */
 import WorkspaceAvatar from '@components/Avatar/WorkspaceAvatar';
+import useIsSpendTabHidden from '@components/Navigation/FlatNavigationBar/useIsSpendTabHidden';
 import getSearchTabRoute from '@components/Navigation/NavigationTabBar/getSearchTabRoute';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 import type {SearchQueryItem} from '@components/Search/SearchList/ListItem/SearchQueryListItem';
@@ -19,6 +20,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {FLAT_NAV_SECTION_DEFINITIONS, getFlatNavSectionDefinitionForSearchKey} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import navigateToDomainRouteWithSidebarSync from '@libs/Navigation/helpers/navigateToDomainRouteWithSidebarSync';
 import navigateToWorkspaceSettingsRoute from '@libs/Navigation/helpers/navigateToWorkspaceSettingsRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -95,6 +97,10 @@ const SEARCH_ROUTER_ICON_NAMES = [
     'UserPlus',
 ] as const;
 
+const FLAT_NAV_SECTION_ICON_NAMES = FLAT_NAV_SECTION_DEFINITIONS.map((definition) => definition.iconName);
+
+const TOP_LEVEL_SPEND_KEY = 'topLevelSpend';
+
 // Saved searches are user-defined searches, not canned destinations, so they are excluded from go-to navigation suggestions.
 const SAVED_SEARCHES_SECTION_PATH = 'search.savedSearchesMenuItemTitle';
 const SECURITY_MATCH_TERMS = ['password', '2fa', 'two factor', 'two-factor'];
@@ -112,6 +118,8 @@ type BuildTopLevelNavigationItemsParams = {
         account: string;
     };
     icons: TopLevelNavigationIcons;
+    /** Flat navigation has no Spend page, so the Spend destination is left out and its sections stand in for it. */
+    isSpendTabHidden: boolean;
     getSpendRoute: () => Route;
     getDestinationText: (destination: string) => string;
 };
@@ -119,7 +127,9 @@ type BuildTopLevelNavigationItemsParams = {
 type BuildSpendNavigationItemsParams = {
     sections: SearchTypeMenuSection[];
     icons: SpendNavigationIcons;
-    rightElement: ReactNode;
+    getRightElement: (item: SearchTypeMenuItem) => ReactNode;
+    /** Extra term the Expenses destination matches, so typing the old Spend tab name still leads to it. */
+    expensesExtraMatchTerm?: string;
     getItemText: (item: SearchTypeMenuItem) => string;
     getDestinationText: (destination: string) => string;
     onSelect: (searchKey: SearchKey, searchQuery: string) => void;
@@ -210,8 +220,8 @@ type BuildAccountNavigationItemsParams = {
 };
 
 // Tab buttons own stateful navigation behavior and do not expose reusable descriptors, so Search Router keeps deterministic destination actions here.
-function buildTopLevelNavigationItems({labels, icons, getSpendRoute, getDestinationText}: BuildTopLevelNavigationItemsParams): NavigationSuggestionSourceItem[] {
-    return [
+function buildTopLevelNavigationItems({labels, icons, isSpendTabHidden, getSpendRoute, getDestinationText}: BuildTopLevelNavigationItemsParams): NavigationSuggestionSourceItem[] {
+    const items: NavigationSuggestionSourceItem[] = [
         {
             text: getDestinationText(labels.home),
             singleIcon: icons.Home,
@@ -230,7 +240,7 @@ function buildTopLevelNavigationItems({labels, icons, getSpendRoute, getDestinat
             text: getDestinationText(labels.spend),
             singleIcon: icons.ReceiptMultiple,
             action: () => Navigation.navigate(getSpendRoute()),
-            keyForList: 'topLevelSpend',
+            keyForList: TOP_LEVEL_SPEND_KEY,
             matchTerms: [labels.spend],
         },
         {
@@ -262,9 +272,18 @@ function buildTopLevelNavigationItems({labels, icons, getSpendRoute, getDestinat
             matchTerms: [labels.account],
         },
     ];
+    return isSpendTabHidden ? items.filter((item) => item.keyForList !== TOP_LEVEL_SPEND_KEY) : items;
 }
 
-function buildSpendNavigationItems({sections, icons, rightElement, getItemText, getDestinationText, onSelect}: BuildSpendNavigationItemsParams): NavigationSuggestionSourceItem[] {
+function buildSpendNavigationItems({
+    sections,
+    icons,
+    getRightElement,
+    expensesExtraMatchTerm,
+    getItemText,
+    getDestinationText,
+    onSelect,
+}: BuildSpendNavigationItemsParams): NavigationSuggestionSourceItem[] {
     return sections
         .filter((section) => section.translationPath !== SAVED_SEARCHES_SECTION_PATH)
         .flatMap((section) =>
@@ -275,8 +294,8 @@ function buildSpendNavigationItems({sections, icons, rightElement, getItemText, 
                     singleIcon: icons[item.icon],
                     action: () => onSelect(item.key, item.searchQuery),
                     keyForList: `spend_${item.key}`,
-                    rightElement,
-                    matchTerms: [itemText],
+                    rightElement: getRightElement(item),
+                    matchTerms: item.key === CONST.SEARCH.SEARCH_KEYS.EXPENSES && expensesExtraMatchTerm ? [itemText, expensesExtraMatchTerm] : [itemText],
                 };
             }),
         );
@@ -392,6 +411,7 @@ function useNavigationSuggestionSources(shouldBuildSources: boolean, shouldWatch
     const {isBetaEnabled} = usePermissions();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(SEARCH_ROUTER_ICON_NAMES);
+    const flatNavSectionIcons = useMemoizedLazyExpensifyIcons(FLAT_NAV_SECTION_ICON_NAMES);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [lastSearchParams] = useOnyx(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY);
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
@@ -401,6 +421,7 @@ function useNavigationSuggestionSources(shouldBuildSources: boolean, shouldWatch
     const [currentUserLogin] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const typeMenuSections = useSearchTypeMenuSectionsForNavigation(shouldWatchForApprovals);
+    const isSpendTabHidden = useIsSpendTabHidden();
     const {accountMenuItemsData, generalMenuItemsData} = useSettingsNavigationMenuData();
 
     // A blank query matches nothing, so skip building the sources; workspace menu items are the costliest.
@@ -419,6 +440,7 @@ function useNavigationSuggestionSources(shouldBuildSources: boolean, shouldWatch
             account: translate('initialSettingsPage.account'),
         },
         icons,
+        isSpendTabHidden,
         getSpendRoute: () => getSearchTabRoute(navigationRef.getRootState(), lastSearchParams, lastExpensesSearchQuerySelector(searchFilters)),
         getDestinationText: (destination) => getGoToText(translate, destination),
     });
@@ -426,15 +448,23 @@ function useNavigationSuggestionSources(shouldBuildSources: boolean, shouldWatch
     const spendItems = buildSpendNavigationItems({
         sections: typeMenuSections,
         icons,
-        rightElement: (
-            <TextWithIconCell
-                text={translate('common.spend')}
-                icon={icons.ReceiptMultiple}
-                iconSize={variables.fontSizeLabel}
-                showTooltip={false}
-                textStyle={[styles.textLabelSupporting, styles.label]}
-            />
-        ),
+        // Without the Spend tab, each destination names the flat nav section it sits in instead.
+        getRightElement: (item) => {
+            const sectionDefinition = isSpendTabHidden ? getFlatNavSectionDefinitionForSearchKey(item.key) : undefined;
+            if (isSpendTabHidden && !sectionDefinition) {
+                return null;
+            }
+            return (
+                <TextWithIconCell
+                    text={translate(sectionDefinition?.translationPath ?? 'common.spend')}
+                    icon={sectionDefinition ? flatNavSectionIcons[sectionDefinition.iconName] : icons.ReceiptMultiple}
+                    iconSize={variables.fontSizeLabel}
+                    showTooltip={false}
+                    textStyle={[styles.textLabelSupporting, styles.label]}
+                />
+            );
+        },
+        expensesExtraMatchTerm: isSpendTabHidden ? translate('common.spend') : undefined,
         getItemText: (item) => translate(item.translationPath),
         getDestinationText: (destination) => getGoToText(translate, destination),
         onSelect: (searchKey, searchQuery) => navigateToCannedSpendSearch(searchKey, searchQuery, getLastSearchQuery(searchFilters, searchKey), clearSelectedTransactions),
