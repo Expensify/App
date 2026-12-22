@@ -28,13 +28,24 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearCompanyCardErrorField} from '@libs/actions/CompanyCards';
 import {openPolicyExpensifyCardsPage} from '@libs/actions/Policy/Policy';
 import navigateToCardTransactions from '@libs/CardNavigationUtils';
-import {getAllCardsForWorkspace, getCardFeedTextColor, getCardHintText, getCardFeedWithDomainID, getTranslationKeyForLimitType, isCardFrozen, maskCard} from '@libs/CardUtils';
+import {
+    getAllCardsForWorkspace,
+    getCardFeedTextColor,
+    getCardFeedWithDomainID,
+    getCardHintText,
+    getIssueNewCardDataFromCard,
+    getTranslationKeyForLimitType,
+    isCardFrozen,
+    maskCard,
+    shouldShowShippingAddressStep,
+} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -54,8 +65,17 @@ import {getExportMenuItem} from '@pages/workspace/companyCards/utils';
 
 import variables from '@styles/variables';
 
-import {deactivateCard as deactivateCardAction, freezeCard as freezeCardAction, openCardDetailsPage, unfreezeCard as unfreezeCardAction} from '@userActions/Card';
-import {callIfAuthenticated} from '@userActions/Session';
+import {
+    clearIssueNewCardFlow,
+    clearIssueNewCardFormData,
+    deactivateCard as deactivateCardAction,
+    freezeCard as freezeCardAction,
+    openCardDetailsPage,
+    setIssueNewCardStepAndData,
+    unfreezeCard as unfreezeCardAction,
+    updateSelectedExpensifyCardFeed,
+} from '@userActions/Card';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -126,6 +146,7 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
     ]);
     const illustrations = useMemoizedLazyIllustrations(['ExpensifyCardImage']);
     const styles = useThemeStyles();
+    const buildDynamicRoute = useScreenBoundDynamicRoute();
     const StyleUtils = useStyleUtils();
     const {showConfirmModal} = useConfirmModal();
     const {showOfflineModal} = useAlertModals();
@@ -148,9 +169,10 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
 
     const workspaceCard = workspaceCards?.[cardID];
     const card = workspaceCard ?? cardFromCardList;
+    const cardFundID = card?.fundID ? Number(card.fundID) : defaultFundID;
     const currency = useCurrencyForExpensifyCard({
         policyID,
-        fundID: defaultFundID,
+        fundID: cardFundID,
     });
     const [cardholder] = usePersonalDetail(card?.accountID);
     const cardholderLogin = cardholder?.login ?? '';
@@ -210,7 +232,39 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                 return;
             }
 
-            Navigation.goBack(undefined, {
+            // The issue card flow opens only from workspace pages, so quick settings only deactivates the card
+            if (isQuickSettingsFlow || !card) {
+                Navigation.goBack(undefined, {
+                    afterTransition: () => deactivateCardAction(defaultFundID, card),
+                });
+                return;
+            }
+
+            // The issue card flow issues on the selected feed, so the new card goes on the old card's feed
+            if (cardFundID !== defaultFundID) {
+                updateSelectedExpensifyCardFeed(cardFundID, policyID);
+            }
+
+            // The card leaves Onyx as soon as it's deactivated, so its details are saved for the new card first
+            const issueNewCardData = getIssueNewCardDataFromCard(
+                card,
+                cardholder?.login ?? '',
+                currency,
+                getSpendRuleByCardID(expensifyCardSettings, cardID)?.formValues,
+                cardholder?.timezone?.selected,
+            );
+
+            // An unfinished issue card flow can hold another member's shipping address
+            clearIssueNewCardFlow(policyID);
+            clearIssueNewCardFormData();
+            setIssueNewCardStepAndData({
+                policyID,
+                data: issueNewCardData,
+                step: shouldShowShippingAddressStep(issueNewCardData) ? CONST.EXPENSIFY_CARD.STEP.SHIPPING_ADDRESS : CONST.EXPENSIFY_CARD.STEP.CONFIRMATION,
+                isChangeAssigneeDisabled: true,
+            });
+            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DEACTIVATED.path, workspaceBackPath), {
+                forceReplace: true,
                 afterTransition: () => deactivateCardAction(defaultFundID, card),
             });
         });
@@ -313,6 +367,10 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
         return <NotFoundPage />;
     }
 
+    const cardNameRoute = buildDynamicRoute(DYNAMIC_ROUTES.EXPENSIFY_CARD_NAME.path);
+    const cardLimitRoute = buildDynamicRoute(DYNAMIC_ROUTES.EXPENSIFY_CARD_LIMIT.path);
+    const cardExportRoute = buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(getCardFeedWithDomainID(card.bank, card.fundID ?? defaultFundID), String(card.cardID)));
+
     return (
         <AccessOrNotFoundWrapper
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
@@ -401,7 +459,8 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                         <MenuItemField
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.DETAILS_CARD_NAME}
                             name={translate('workspace.card.issueNewCard.cardName')}
-                            onPress={canWriteExpensifyCard ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.EXPENSIFY_CARD_NAME.path)) : undefined}
+                            onPress={canWriteExpensifyCard ? () => Navigation.navigate(cardNameRoute) : undefined}
+                            linkRoute={cardNameRoute}
                             value={card?.nameValuePairs?.cardTitle}
                         />
                     </OfflineWithFeedback>
@@ -437,8 +496,9 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                         <MenuItem.Root
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.DETAILS_LIMIT_TYPE}
                             onPress={
-                                canWriteExpensifyCard ? callIfAuthenticated(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.EXPENSIFY_CARD_LIMIT_TYPE.path)), session) : undefined
+                                canWriteExpensifyCard ? callIfAuthenticated(() => Navigation.navigate(buildDynamicRoute(DYNAMIC_ROUTES.EXPENSIFY_CARD_LIMIT_TYPE.path)), session) : undefined
                             }
+                            linkRoute={getLinkRouteIfAuthenticated(buildDynamicRoute(DYNAMIC_ROUTES.EXPENSIFY_CARD_LIMIT_TYPE.path), session)}
                         >
                             <MenuItemField.Row
                                 name={translate('workspace.card.issueNewCard.limitType')}
@@ -455,7 +515,8 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                         <MenuItemField
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.DETAILS_LIMIT}
                             name={translate('workspace.expensifyCard.cardLimit')}
-                            onPress={canWriteExpensifyCard ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.EXPENSIFY_CARD_LIMIT.path)) : undefined}
+                            onPress={canWriteExpensifyCard ? () => Navigation.navigate(cardLimitRoute) : undefined}
+                            linkRoute={cardLimitRoute}
                             value={formattedLimit}
                         />
                     </OfflineWithFeedback>
@@ -496,22 +557,8 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                                 }}
                             >
                                 <MenuItem.Root
-                                    onPress={
-                                        canWriteExpensifyCard
-                                            ? callIfAuthenticated(
-                                                  () =>
-                                                      Navigation.navigate(
-                                                          createDynamicRoute(
-                                                              DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(
-                                                                  getCardFeedWithDomainID(card.bank, card?.fundID ?? defaultFundID),
-                                                                  String(card.cardID),
-                                                              ),
-                                                          ),
-                                                      ),
-                                                  session,
-                                              )
-                                            : undefined
-                                    }
+                                    onPress={canWriteExpensifyCard ? callIfAuthenticated(() => Navigation.navigate(cardExportRoute), session) : undefined}
+                                    linkRoute={canWriteExpensifyCard ? getLinkRouteIfAuthenticated(cardExportRoute, session) : undefined}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.CARD_EXPORT}
                                     forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                                 >

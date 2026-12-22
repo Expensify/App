@@ -12,7 +12,7 @@
     },
     "dependencies": {
         "canvaskit-wasm": "0.41.1",
-        "react-native-skia": "2.15.5",
+        "react-native-skia": "2.15.7",
         "react": "19.2.0",
         "@native-html/render": "1.0.4"
     },

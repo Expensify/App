@@ -42,11 +42,10 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     default: () => ({accountID: USER_ACCOUNT_ID, login: USER_EMAIL}),
 }));
 
-jest.mock('@hooks/useShouldShowEmptyReportConfirmation', () => jest.fn(() => false));
-
+const mockOpenCreateReportConfirmation = jest.fn();
 jest.mock('@hooks/useCreateEmptyReportConfirmation', () =>
     jest.fn(() => ({
-        openCreateReportConfirmation: jest.fn(),
+        openCreateReportConfirmation: mockOpenCreateReportConfirmation,
         CreateReportConfirmationModal: null,
     })),
 );
@@ -87,7 +86,22 @@ async function setWorkspaces(preferredPolicy: Policy) {
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${PREFERRED_POLICY_ID}`, preferredPolicy);
 }
 
-/** Mirrors the Reports empty view, which renders the create flow inside SearchScopeProvider with an active search hash */
+const OPEN_REPORT_ID = 'open-1';
+
+/** Stores an open expense report on the active workspace, owned by the user, that the Search snapshot does not hold */
+async function storeLiveOpenReport() {
+    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${OPEN_REPORT_ID}`, {
+        reportID: OPEN_REPORT_ID,
+        type: CONST.REPORT.TYPE.EXPENSE,
+        policyID: ACTIVE_POLICY_ID,
+        ownerAccountID: USER_ACCOUNT_ID,
+        stateNum: CONST.REPORT.STATE_NUM.OPEN,
+        statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+    });
+    await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {data: {}});
+}
+
+/** Renders the hook inside a Search scope with an active search hash. No caller does that today. These tests check that the hook would still read live data there. */
 function SearchScopeWrapper({children}: PropsWithChildren) {
     return (
         <SearchScopeProvider>
@@ -127,7 +141,7 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         const onCreateReport = await renderAndPress();
 
         // Then the report goes to the preferred workspace and no selector opens
-        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: PREFERRED_POLICY_ID}), false);
+        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: PREFERRED_POLICY_ID}), expect.anything(), expect.anything(), false);
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
@@ -140,7 +154,7 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         const onCreateReport = await renderAndPress();
 
         // Then the user's own default workspace is used
-        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), false);
+        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), expect.anything(), expect.anything(), false);
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
@@ -153,7 +167,7 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         const onCreateReport = await renderAndPress();
 
         // Then the lock cannot be honoured and the normal rules apply: the eligible active workspace is used
-        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), false);
+        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), expect.anything(), expect.anything(), false);
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
@@ -166,13 +180,13 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         const onCreateReport = await renderAndPress();
 
         // Then the lock cannot be honoured and the normal rules apply, the same as useDefaultExpensePolicy does
-        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), false);
+        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), expect.anything(), expect.anything(), false);
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
     it('creates on the preferred workspace when rendered inside the Search scope whose snapshot lacks it', async () => {
-        // Given a domain-locked user, and a Search snapshot (what the Reports empty view reads from) that only holds the active
-        // workspace, so a snapshot-backed read would miss the preferred workspace and silently drop the lock
+        // Given a domain-locked user, and a Search snapshot that only holds the active workspace,
+        // so a read from the snapshot would miss the preferred workspace and drop the lock
         await setSecurityGroup(true);
         await setWorkspaces(makeTeamPolicy(PREFERRED_POLICY_ID));
         const activePolicySnapshotKey = `${ONYXKEYS.COLLECTION.POLICY}${ACTIVE_POLICY_ID}` as const;
@@ -182,7 +196,21 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         const onCreateReport = await renderAndPress(SearchScopeWrapper);
 
         // Then the hook reads live policies and the report still goes to the preferred workspace
-        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: PREFERRED_POLICY_ID}), false);
+        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: PREFERRED_POLICY_ID}), expect.anything(), expect.anything(), false);
         expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('checks live reports for the empty-report confirmation when rendered inside a Search scope', async () => {
+        // Given an empty report on the active workspace that only live data holds, since the Search snapshot is empty
+        await setSecurityGroup(false);
+        await setWorkspaces(makeTeamPolicy(PREFERRED_POLICY_ID));
+        await storeLiveOpenReport();
+
+        // When they press "Create report" from inside the Search scope
+        const onCreateReport = await renderAndPress(SearchScopeWrapper);
+
+        // Then the empty-report confirmation opens, as it does outside Search, instead of creating another empty report
+        expect(mockOpenCreateReportConfirmation).toHaveBeenCalledTimes(1);
+        expect(onCreateReport).not.toHaveBeenCalled();
     });
 });
