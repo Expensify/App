@@ -129,6 +129,7 @@ function SearchListViewLayoutContent({
 
     const tableSizing = useSearchTableSizing({
         columns,
+        searchType: type,
         data: data ?? [],
         getColumnContent: (column, item, translate) =>
             getSearchColumnContentToMeasure(column, item, translate, {nonPersonalAndWorkspaceCards, policyCategories, policyTags, fallbackPolicyID: policyForMovingExpensesID}),

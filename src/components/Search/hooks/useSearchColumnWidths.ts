@@ -21,6 +21,7 @@ import {
     measureSearchHeaderLabelWidth,
     SEARCH_COLUMN_HEADER_TRANSLATION_KEYS,
 } from '@libs/getSearchColumnContentToMeasure';
+import getSearchTitleColumnTranslationKey from '@libs/getSearchTitleColumnTranslationKey';
 import {canMeasureText} from '@libs/measureTextWidth';
 import createWidestTextMeasurer from '@libs/measureTextWidth/widestTextMeasurer';
 import {isReportFieldColumn} from '@libs/SearchColumnsUtils';
@@ -37,6 +38,7 @@ import {
 import type {GetReportTableColumnStylesParams} from '@styles/utils';
 
 import CONST from '@src/CONST';
+import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type {StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
 
 const {MIN_FREE_TEXT_COLUMN_WIDTH, SCROLLED_FREE_TEXT_COLUMN_WIDTH} = CONST.TABLES.DYNAMIC_COLUMNS;
@@ -60,8 +62,14 @@ type SearchColumnSizing = {
 };
 
 /** Measures how wide a column's header renders, or `null` when the platform can't measure text. */
-function measureHeaderLabelWidth(column: SearchColumnType, translate: LocalizedTranslate, labelGap: number, reportFieldColumnNames: ReportFieldColumnNames | undefined): number | null {
-    const translationKey = SEARCH_COLUMN_HEADER_TRANSLATION_KEYS[column];
+function measureHeaderLabelWidth(
+    column: SearchColumnType,
+    translate: LocalizedTranslate,
+    labelGap: number,
+    reportFieldColumnNames: ReportFieldColumnNames | undefined,
+    searchType: SearchDataTypes | undefined,
+): number | null {
+    const translationKey = column === CONST.SEARCH.TABLE_COLUMNS.TITLE ? getSearchTitleColumnTranslationKey(searchType) : SEARCH_COLUMN_HEADER_TRANSLATION_KEYS[column];
     let label = translationKey ? translate(translationKey) : undefined;
     if (isReportFieldColumn(column)) {
         label = getSearchColumnLabel(column, translate, reportFieldColumnNames);
@@ -105,6 +113,9 @@ type UseSearchColumnWidthsParams<TRow> = {
     /** Each report field column's workspace field name, so its heading is measured at the name it shows. */
     reportFieldColumnNames?: ReportFieldColumnNames;
 
+    /** Omitted for report-detail tables, whose title heading stays generic. */
+    searchType?: SearchDataTypes;
+
     /** Room the pinned group keeps after its last column, 0 while pins don't hold. The row spends it like a gap. */
     pinnedGroupTrailingInset?: number;
 };
@@ -142,6 +153,7 @@ function useSearchColumnWidths<TRow>({
     isColumnResizingEnabled,
     storedTableColumnWidths,
     reportFieldColumnNames,
+    searchType,
     pinnedGroupTrailingInset = 0,
 }: UseSearchColumnWidthsParams<TRow>): SearchColumnWidthsResult {
     const {translate} = useLocalize();
@@ -210,7 +222,7 @@ function useSearchColumnWidths<TRow>({
 
     for (const [column, measurer] of measurersByColumn) {
         const widestContentWidth = measurer.getWidestWidth();
-        const headerLabelWidth = measureHeaderLabelWidth(column, translate, styles.gap1.gap, reportFieldColumnNames);
+        const headerLabelWidth = measureHeaderLabelWidth(column, translate, styles.gap1.gap, reportFieldColumnNames, searchType);
 
         if (widestContentWidth === null || headerLabelWidth === null) {
             return noColumnSizing;
