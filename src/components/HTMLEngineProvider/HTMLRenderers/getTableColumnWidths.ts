@@ -11,6 +11,8 @@ import type {MeasurableFont} from '@libs/measureTextWidth/types';
 import FontUtils from '@styles/utils/FontUtils';
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
+
 import type {TNode} from '@native-html/render';
 
 import estimateTextWidth from './estimateTextWidth';
@@ -179,9 +181,12 @@ function getTableColumnWidths(tableNode: TNode, viewportWidth: number, chevronWi
     // Floored, since the widths are whole px and a fractional budget would leave the last column a sub-px past the row.
     const availableWidth = Math.max(0, Math.floor(viewportWidth - rowChromeWidth));
 
-    const constraints: DynamicColumnConstraints[] = measurements.map((measurement) => ({
+    const squeezedMinWidths = measurements.map((measurement) => getMinWidth(measurement, variables.htmlTableColumnMinWidth));
+    const willScroll = squeezedMinWidths.reduce((total, minWidth) => total + minWidth, 0) > availableWidth;
+
+    const constraints: DynamicColumnConstraints[] = measurements.map((measurement, columnIndex) => ({
         contentWidth: measurement.contentWidth,
-        minWidth: getMinWidth(measurement, variables.htmlTableColumnMinWidth),
+        minWidth: willScroll ? getMinWidth(measurement, CONST.TABLES.DYNAMIC_COLUMNS.SCROLLED_FREE_TEXT_COLUMN_WIDTH) : (squeezedMinWidths.at(columnIndex) ?? 0),
         maxWidth: Number.POSITIVE_INFINITY,
     }));
 
