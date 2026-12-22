@@ -1,7 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
 import useScrollToFocusedInput from '@components/SelectionList/hooks/useScrollToFocusedInput/index.native';
-import type * as WebScrollToFocusedInputModule from '@components/SelectionList/hooks/useScrollToFocusedInput/index.ts';
+import type * as WebScrollToFocusedInputModule from '@components/SelectionList/hooks/useScrollToFocusedInput/index.web.ts';
 
 import CONST from '@src/CONST';
 
@@ -79,7 +79,7 @@ describe('useScrollToFocusedInput (native)', () => {
 });
 
 describe('useScrollToFocusedInput (web)', () => {
-    const useWebScrollToFocusedInput = jest.requireActual<typeof WebScrollToFocusedInputModule>('@components/SelectionList/hooks/useScrollToFocusedInput/index.ts').default;
+    const useWebScrollToFocusedInput = jest.requireActual<typeof WebScrollToFocusedInputModule>('@components/SelectionList/hooks/useScrollToFocusedInput/index.web.ts').default;
 
     /** An element that reports this position in the window */
     function createElementAt(top: number, height: number) {

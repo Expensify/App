@@ -1,7 +1,8 @@
-import type {RefObject} from 'react';
-import type {GestureResponderEvent} from 'react-native';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-type AmountPressEvent = GestureResponderEvent | KeyboardEvent;
+import type {RefObject} from 'react';
+
+type AmountPressEvent = PressEvent;
 
 type AmountPressHandler = (event: AmountPressEvent) => void;
 

@@ -63,13 +63,9 @@ import type CustomStatusDraft from './CustomStatusDraft';
 import type DatabaseSizeMeasurement from './DatabaseSizeMeasurement';
 import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
 import type {
-    CardFeedErrorsDerivedValue,
     SpendDataSignatureDerivedValue,
-    LoginToAccountIDMapDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
-    OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
     ReportAttributesDerivedValue,
     SortedReportActionsDerivedValue,
     VisibleReportActionsDerivedValue,
@@ -112,6 +108,7 @@ import type {
 import type EarlyRenewalOfferEligibility from './EarlyRenewalOfferEligibility';
 import type EnableGlobalReimbursementsModal from './EnableGlobalReimbursementsModal';
 import type ExpenseRule from './ExpenseRule';
+import type ExpenseTableEdit from './ExpenseTableEdit';
 import type ExpensifyCardBankAccountMetadata from './ExpensifyCardBankAccountMetadata';
 import type ExpensifyCardLoadingState from './ExpensifyCardLoadingState';
 import type ExpensifyCardSettings from './ExpensifyCardSettings';
@@ -144,6 +141,7 @@ import type {
     InsightsGraphKey,
     InsightsResponseTagLevels,
     InsightsSearchKey,
+    InsightsViolationStageSearchKey,
 } from './InsightsDashboard';
 import type InsightsDetails from './InsightsDetails';
 import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
@@ -378,6 +376,7 @@ export type {
     InsightsGraphKey,
     InsightsResponseTagLevels,
     InsightsSearchKey,
+    InsightsViolationStageSearchKey,
     IntroSelected,
     IssueNewCard,
     AddNewCompanyCardFeed,
@@ -484,6 +483,7 @@ export type {
     WorkspaceTravelSettings,
     WorkspaceMembersSelectedForBulkEdit,
     WorkspaceCategoriesSelectedForBulkEdit,
+    ExpenseTableEdit,
     UserLocation,
     UserMetadata,
     UserWallet,
@@ -592,13 +592,9 @@ export type {
     LastPaymentMethodType,
     ReportAttributesDerivedValue,
     LastSearchParams,
-    OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
-    CardFeedErrorsDerivedValue,
-    LoginToAccountIDMapDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     ScheduleCallDraft,

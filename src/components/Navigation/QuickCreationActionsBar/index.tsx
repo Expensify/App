@@ -27,13 +27,13 @@ import ROUTES from '@src/ROUTES';
 import {createHasTravelEnabledPolicySelector} from '@src/selectors/Policy';
 import type * as OnyxTypes from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {emailSelector} from '@selectors/Session';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 function QuickCreationActionsBar() {
     const styles = useThemeStyles();
@@ -42,8 +42,6 @@ function QuickCreationActionsBar() {
 
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
-    const [lastDistanceExpenseType] = useOnyx(ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE);
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(activePolicyID)}`);
 
@@ -55,8 +53,6 @@ function QuickCreationActionsBar() {
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     // A new report has no expenses yet, so it can't have violations.
     const hasViolations = false;
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const hasTravelEnabledPolicySelector = createHasTravelEnabledPolicySelector(email);
     const [hasTravelEnabledPolicy] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasTravelEnabledPolicySelector});
@@ -65,7 +61,12 @@ function QuickCreationActionsBar() {
 
     const isTravelReady = useCanOpenTravelDot(activePolicy);
 
-    const handleCreateWorkspaceReport = (policy: OnyxEntry<OnyxTypes.Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {
+    const handleCreateWorkspaceReport = (
+        policy: OnyxEntry<OnyxTypes.Policy>,
+        isTrackIntentUser: boolean,
+        rules: OnyxCollection<OnyxTypes.Rule>,
+        shouldDismissEmptyReportsConfirmation?: boolean,
+    ) => {
         if (!policy?.id) {
             return;
         }
@@ -95,15 +96,21 @@ function QuickCreationActionsBar() {
         shouldHandleNavigationBack: false,
     });
 
-    const handleExpense = () =>
+    const startExpense = async () => {
+        const draftTransactions = await Onyx.get(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT);
+        const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
         interceptAnonymousUser(() => {
             startMoneyRequest(CONST.IOU.TYPE.CREATE, generateReportID(), draftTransactionIDs);
         }, session);
+    };
 
-    const handleDistance = () =>
+    const startDistance = async () => {
+        const [draftTransactions, lastDistanceExpenseType] = await Onyx.multiGet([ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE]);
+        const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
         interceptAnonymousUser(() => {
             startDistanceRequest(CONST.IOU.TYPE.CREATE, generateReportID(), draftTransactionIDs, lastDistanceExpenseType);
         }, session);
+    };
 
     const handleBookTravel = () =>
         interceptAnonymousUser(() => {
@@ -122,7 +129,7 @@ function QuickCreationActionsBar() {
         <View style={[styles.flexRow, styles.gap2, styles.pt1, styles.pb5]}>
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
-                onPress={handleExpense}
+                onPress={startExpense}
                 style={styles.quickCreationActionsBarButton}
                 testID={CONST.TEST_ID.QUICK_CREATION_ACTIONS_BAR.EXPENSE}
                 sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.QUICK_CREATE.EXPENSE}
@@ -144,7 +151,7 @@ function QuickCreationActionsBar() {
             </Button>
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
-                onPress={handleDistance}
+                onPress={startDistance}
                 style={styles.quickCreationActionsBarButton}
                 testID={CONST.TEST_ID.QUICK_CREATION_ACTIONS_BAR.DISTANCE}
                 sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.QUICK_CREATE.DISTANCE}
