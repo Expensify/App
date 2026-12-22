@@ -19,6 +19,7 @@ import type {ShiftRangeBatch} from '@libs/shiftRangeSelection';
 import {getOriginalTransactionWithSplitInfo, hasValidModifiedAmount, isExpenseUnreported, isOnHold, isTransactionPendingDelete} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, Rule, Transaction} from '@src/types/onyx';
 import type {SearchGroupBase, SearchResultDataType} from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -556,8 +557,8 @@ function uncheckRowInGroupEntries(
         if (!isGroupEntry(groupKey) || !groupEntry?.isSelected) {
             continue;
         }
-        const uncheckedRows = {...groupEntry.uncheckedRows, [rowKey]: row};
         const groupCount = getGroupCount(groupKey) ?? groupEntry.claimedGroupCount;
+        const uncheckedRows = {...groupEntry.uncheckedRows, [rowKey]: {...row, groupCountWhenUnchecked: groupCount}};
         if (groupCount !== undefined && Object.keys(uncheckedRows).length >= groupCount) {
             delete nextSelectedTransactions[groupKey];
             continue;
@@ -625,6 +626,33 @@ function getUncheckedRowsOfGroupEntries(selectedTransactions: SelectedTransactio
         }
     }
     return uncheckedRows;
+}
+
+/** The Onyx copy of an expense unchecked out of a group. Deleting or merging the expense removes it, which a collapsed group shows only through its count. */
+function getUncheckedRowTransaction(row: SelectedTransactionInfo, transactions: OnyxCollection<Transaction>): OnyxEntry<Transaction> {
+    return row.transaction?.transactionID ? transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${row.transaction.transactionID}`] : undefined;
+}
+
+/**
+ * Whether an expense unchecked out of a group has left the search, once its Onyx copy is gone and the group's count has fallen below the count at the uncheck.
+ * The count is what shows it: a delete or merge clears the Onyx copy before the group's search runs again, and until then the count and total still hold it.
+ */
+function hasUncheckedRowLeftGroup(row: SelectedTransactionInfo, transactions: OnyxCollection<Transaction>, groupCount: number | undefined): boolean {
+    if (row.groupCountWhenUnchecked === undefined || groupCount === undefined || getUncheckedRowTransaction(row, transactions)) {
+        return false;
+    }
+    return groupCount < row.groupCountWhenUnchecked;
+}
+
+/**
+ * The expenses unchecked out of groups whose Onyx copy is loaded. Reconcile reads the copies from Onyx, which isn't among its triggers, so this runs it again
+ * when one is removed. An expense with no copy is left out, so unchecking it doesn't.
+ */
+function getUncheckedRowKeysInOnyx(selectedTransactions: SelectedTransactions, transactions: OnyxCollection<Transaction>): string {
+    return Object.entries(getUncheckedRowsOfGroupEntries(selectedTransactions))
+        .filter(([, row]) => !!getUncheckedRowTransaction(row, transactions))
+        .map(([rowKey]) => rowKey)
+        .join();
 }
 
 /**
@@ -1637,6 +1665,8 @@ export {
     recheckRowInGroupEntries,
     recheckRowsOfCheckedGroup,
     getUncheckedRowsOfGroupEntries,
+    getUncheckedRowKeysInOnyx,
+    hasUncheckedRowLeftGroup,
     mergeRowsIntoPartlyLoadedGroups,
     stampGroupCoverageFlags,
 };
