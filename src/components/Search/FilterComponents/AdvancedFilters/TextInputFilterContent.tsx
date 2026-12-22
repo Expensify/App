@@ -275,10 +275,10 @@ function TextInputFilterContentFillHeight({
                     {(maxAutoGrowHeight) =>
                         renderTextInput({
                             autoGrowHeight: true,
-                            maxAutoGrowHeight: !value ? variables.componentSizeLarge : maxAutoGrowHeight,
+                            maxAutoGrowHeight: !value ? variables.inputHeight : maxAutoGrowHeight,
                             onSubmitEditing: submit,
                             submitBehavior: 'submit',
-                            textInputContainerStyles: [styles.pt3],
+                            textInputContainerStyles: [styles.autoGrowInputWithoutLabelContainer],
                         })
                     }
                 </AutoGrowHeightInputContainer>

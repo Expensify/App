@@ -1874,6 +1874,11 @@ const staticStyles = (theme: ThemeColors) =>
             paddingTop: variables.inputPaddingTop,
         },
 
+        // An auto-growing input without a label starts its text at the top. This is the top space its measured height includes, so a single row sits in the middle.
+        autoGrowInputWithoutLabelContainer: {
+            paddingTop: variables.inputPaddingTop,
+        },
+
         textInputLeftIconContainer: {
             justifyContent: 'center',
             paddingRight: 8,
