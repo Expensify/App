@@ -74,7 +74,6 @@ import {
     hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils,
     hasViolations as hasViolationsReportUtils,
     isAllowedToApproveExpenseReport,
-    isGroupPolicyExpenseOrBillReport,
     isInvoiceReport as isInvoiceReportUtil,
     isIOUReport as isIOUReportUtil,
     navigateToDetailsPage,
@@ -477,11 +476,6 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
               cardList,
           })
         : [];
-
-    // Same gate as the Next steps status bar, which is the other way into the report history
-    if (isGroupPolicyExpenseOrBillReport(moneyRequestReport, policy?.type)) {
-        secondaryActions.push(CONST.REPORT.SECONDARY_ACTIONS.REPORT_HISTORY);
-    }
 
     // Merge all action implementations
     const secondaryActionsImplementation: Record<string, (typeof lifecycleActionEntries)[string]> = {
