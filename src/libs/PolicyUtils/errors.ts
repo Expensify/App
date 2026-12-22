@@ -9,7 +9,7 @@ import {hasSynchronizationErrorMessage} from '@libs/actions/connections';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import {isFuelBandGovernmentRate} from '@libs/GovernmentRateUtils';
 import {isMergeHRCompleteSetupNeeded, shouldShowHRConnectionError} from '@libs/merge/HRUtils';
-import {isReportFieldTargetValid} from '@libs/WorkspaceReportFieldUtils';
+import {getObjectKeys} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 import type {Policy, PolicyCategories} from '@src/types/onyx';
@@ -21,7 +21,7 @@ import type {ValueOf} from 'type-fest';
 
 import {getAccountingConnectionNames, getCurrentConnectionName} from './connections';
 import {getDistanceRateCustomUnit} from './customUnits';
-import {isPolicyAdmin} from './permissions';
+import {canMemberWrite, isPolicyAdmin} from './permissions';
 import {isPolicyTaxImported, isSelectableTaxCode, isTaxTrackingEnabled} from './tax';
 
 /** Returns enabled UK fuel bands whose VAT mapping needs an admin's attention. */
@@ -97,11 +97,19 @@ function hasPolicyRulesError(policy: OnyxEntry<Policy>, hasMerchantRuleErrors: b
 }
 
 /**
+ * Checks whether the current user has accounting write access on the policy.
+ * An empty login makes canMemberWrite fall back to policy.role (the current user's role on this workspace).
+ */
+function canCurrentUserWriteAccounting(policy: OnyxEntry<Policy>): boolean {
+    return canMemberWrite(policy, '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
+}
+
+/**
  * Checks if the policy had a sync error.
  */
 function shouldShowSyncError(policy: OnyxEntry<Policy>, isSyncInProgress: boolean, connectionNames?: readonly ConnectionName[]): boolean {
-    const connectionsToCheck = connectionNames ?? (Object.keys(policy?.connections ?? {}) as ConnectionName[]);
-    return isPolicyAdmin(policy) && connectionsToCheck.some((connection) => !!hasSynchronizationErrorMessage(policy, connection, isSyncInProgress));
+    const connectionsToCheck = connectionNames ?? (policy?.connections ? getObjectKeys(policy.connections) : []);
+    return canCurrentUserWriteAccounting(policy) && connectionsToCheck.some((connection) => !!hasSynchronizationErrorMessage(policy, connection, isSyncInProgress));
 }
 
 /**
@@ -111,20 +119,11 @@ function shouldShowPolicyErrorFields(policy: OnyxEntry<Policy>): boolean {
     return isPolicyAdmin(policy) && Object.values(policy?.errorFields ?? {}).some((fieldErrors) => Object.keys(fieldErrors ?? {}).length > 0);
 }
 
-/** Save failures belong to a field's target; shared delete failures have no target, so both menus need to show them. */
-function shouldShowReportFieldError(policy: OnyxEntry<Policy>, target?: ValueOf<typeof CONST.REPORT_FIELD_TARGETS>): boolean {
-    if (!isPolicyAdmin(policy)) {
-        return false;
-    }
-
-    const hasDeleteError = Object.entries(policy?.errorFields?.fieldList ?? {}).some(
-        ([key, error]) => key !== CONST.POLICY.FIELDS.FIELD_LIST_TITLE && typeof error === 'string' && error.length > 0,
-    );
-    return hasDeleteError || Object.values(policy?.fieldList ?? {}).some((field) => isReportFieldTargetValid(field, target) && Object.keys(field?.errors ?? {}).length > 0);
-}
-
+/**
+ * Check if the policy has any errors, and if it doesn't, then check if it has any error fields.
+ */
 function shouldShowPolicyError(policy: OnyxEntry<Policy>): boolean {
-    return Object.keys(policy?.errors ?? {}).length > 0 ? isPolicyAdmin(policy) : shouldShowPolicyErrorFields(policy) || shouldShowReportFieldError(policy);
+    return Object.keys(policy?.errors ?? {}).length > 0 ? isPolicyAdmin(policy) : shouldShowPolicyErrorFields(policy);
 }
 
 /**
@@ -135,7 +134,7 @@ function shouldShowCustomUnitsError(policy: OnyxEntry<Policy>): boolean {
 }
 
 function shouldShowReimbursableExportDestinationAccountError(policy: OnyxEntry<Policy>, connectionNames?: readonly ConnectionName[]): boolean {
-    if (!isPolicyAdmin(policy)) {
+    if (!canCurrentUserWriteAccounting(policy)) {
         return false;
     }
     const connectionsToCheck = connectionNames ?? getAccountingConnectionNames();
@@ -171,10 +170,9 @@ function getPolicyBrickRoadIndicatorStatus(policy: OnyxEntry<Policy>, isConnecti
         shouldShowCustomUnitsError(policy) ||
         shouldShowUKFuelRateTaxError(policy) ||
         shouldShowPolicyErrorFields(policy) ||
-        shouldShowReportFieldError(policy) ||
         shouldShowSyncError(policy, isConnectionInProgress, getAccountingConnectionNames()) ||
         shouldShowReimbursableExportDestinationAccountError(policy) ||
-        shouldShowHRConnectionError(policy, isConnectionInProgress, isPolicyAdmin(policy))
+        shouldShowHRConnectionError(policy, isConnectionInProgress, canCurrentUserWriteAccounting(policy))
     ) {
         return CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR;
     }
@@ -189,7 +187,7 @@ const isMergeHRCompleteSetupNeededSelector = (policy: OnyxEntry<Policy>) => isMe
 /**
  * Returns whether an admin should be warned that the workspace's QuickBooks Online connection is about to expire.
  */
-const isQBORefreshTokenExpiringSoonSelector = (policy: OnyxEntry<Policy>) => isPolicyAdmin(policy) && isQBORefreshTokenExpiringSoon(policy);
+const isQBORefreshTokenExpiringSoonSelector = (policy: OnyxEntry<Policy>) => canCurrentUserWriteAccounting(policy) && isQBORefreshTokenExpiringSoon(policy);
 
 function areSettingsInErrorFields(settings?: string[], errorFields?: ErrorFields) {
     if (settings === undefined || errorFields === undefined) {
@@ -213,6 +211,7 @@ function settingsPendingAction(settings?: string[], pendingFields?: PendingField
 }
 
 export {
+    canCurrentUserWriteAccounting,
     getUKFuelRatesWithInvalidTax,
     shouldShowUKFuelRateTaxError,
     getUKFuelRateTaxErrors,
@@ -222,7 +221,6 @@ export {
     hasPolicyRulesError,
     shouldShowSyncError,
     shouldShowPolicyError,
-    shouldShowReportFieldError,
     shouldShowCustomUnitsError,
     shouldShowReimbursableExportDestinationAccountError,
     getPolicyBrickRoadIndicatorStatus,

@@ -9,6 +9,7 @@ import type {PolicyPaymentAttribution} from '@libs/PolicyPaymentUtils';
 import {
     canCreateReportOnPolicy,
     canEditWorkspaceSettings,
+    canMemberWrite,
     canSendInvoice,
     getActiveAdminWorkspaces,
     getActiveEmployeeWorkspaces,
@@ -24,6 +25,7 @@ import {
     isPendingDeletePolicy,
     isPerDiemEligiblePolicy,
     isPolicyAccessible,
+    canRoleWriteAccounting,
     isPolicyAdmin,
     isArchivedOrPendingDeletePolicy,
     isArchivedPolicy,
@@ -33,13 +35,15 @@ import {
     isTimeTrackingEnabled,
     shouldShowPolicy,
 } from '@libs/PolicyUtils';
-import {getReportFieldsWithoutFailedAdds} from '@libs/ReportUtils';
+import {getReportFieldKeyFromName} from '@libs/SearchColumnsUtils';
+import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import type {BillingRestrictionPolicy} from '@libs/SubscriptionUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
+import {isReportFieldTargetValid} from '@libs/WorkspaceReportFieldUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Card, FullPolicySnapshot, Policy, PolicyConnectionSyncProgress, PolicyEmployee, PolicyReportField} from '@src/types/onyx';
+import type {Card, FullPolicySnapshot, Policy, PolicyConnectionSyncProgress, PolicyDataLoadingState, PolicyEmployee, PolicyReportField} from '@src/types/onyx';
 import type {PolicyConnectionName, PolicyDetailsForNonMembers} from '@src/types/onyx/Policy';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
@@ -125,6 +129,14 @@ const createCopySettingsEligibleTargetsSelector =
     (policies: OnyxCollection<Policy>): string[] =>
         Object.values(policies ?? {})
             .filter((policy): policy is Policy => !!policy && isPaidGroupPolicy(policy) && isPolicyAdmin(policy, currentUserLogin) && !isPendingDeletePolicy(policy))
+            .map((policy) => policy.id);
+
+/** IDs of the workspaces whose reimburser is the current user, who can't leave them */
+const createReimburserPolicyIDsSelector =
+    (currentUserLogin: string | undefined) =>
+    (policies: OnyxCollection<Policy>): string[] =>
+        Object.values(policies ?? {})
+            .filter((policy): policy is Policy => !!policy && !!currentUserLogin && policy.achAccount?.reimburser === currentUserLogin)
             .map((policy) => policy.id);
 
 type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'role' | 'ownerAccountID' | 'avatarURL' | 'pendingAction' | 'errors'> & {
@@ -251,6 +263,11 @@ const createTimeSensitiveAdminPoliciesSelector =
                 achAccount: policy.achAccount,
                 policyAccountID: policy.policyAccountID,
             });
+        }
+        for (const policy of getActivePolicies(policies, currentUserLogin)) {
+            if (!canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING)) {
+                continue;
+            }
 
             const policyConnections = policy.connections;
             if (!policyConnections) {
@@ -338,12 +355,12 @@ const createHasWorkspaceToSubmitToSelector =
         getActivePoliciesWithExpenseChat(policies, currentUserLogin).length > 0;
 
 /**
- * Creates a selector that aggregates all non-formula policy report fields from all policies, except the ones that failed to be created,
+ * Creates a selector that aggregates all non-formula policy report fields from all policies,
  * sorted alphabetically by field key using the provided locale compare function
  */
 const createAllPolicyReportFieldsSelector = (policies: OnyxCollection<Policy>, localeCompare: (a: string, b: string) => number) => {
     const allPolicyReportFields = Object.values(policies ?? {}).reduce<Record<string, PolicyReportField>>((acc, policy) => {
-        Object.assign(acc, getReportFieldsWithoutFailedAdds(policy?.fieldList));
+        Object.assign(acc, policy?.fieldList ?? {});
         return acc;
     }, {});
 
@@ -353,6 +370,25 @@ const createAllPolicyReportFieldsSelector = (policies: OnyxCollection<Policy>, l
         .sort(([aKey], [bKey]) => localeCompare(aKey, bKey));
 
     return Object.fromEntries(nonFormulaReportFields);
+};
+
+/**
+ * Names the column of every non-formula report field in the user's workspaces. Fields with the same name in different
+ * workspaces share a column, the way they share a filter. Formula fields are left out, since search can't filter by them either.
+ * The columns only show on expense reports, so invoice fields are left out too.
+ */
+const reportFieldColumnNamesSelector = (policies: OnyxCollection<Policy>): ReportFieldColumnNames => {
+    const reportFieldColumnNames: ReportFieldColumnNames = {};
+    for (const policy of Object.values(policies ?? {})) {
+        for (const field of Object.values(policy?.fieldList ?? {})) {
+            if (field.type === CONST.POLICY.DEFAULT_FIELD_LIST_TYPE || !isReportFieldTargetValid(field, CONST.REPORT_FIELD_TARGETS.EXPENSE)) {
+                continue;
+            }
+            const column = getReportFieldKeyFromName(field.name);
+            reportFieldColumnNames[column] ??= field.name;
+        }
+    }
+    return reportFieldColumnNames;
 };
 
 /**
@@ -641,7 +677,7 @@ const homeAndOfficeCommuterExclusionPolicyNameSelector = (policies: OnyxCollecti
     )?.name;
 
 function isAdminPolicyConnectedTo(policy: OnyxEntry<Policy>, connectionName: ReusablePolicyConnectionName): policy is Policy {
-    return !!policy && policy.role === CONST.POLICY.ROLE.ADMIN && !!policy.connections?.[connectionName];
+    return !!policy && canRoleWriteAccounting(policy.role) && !!policy.connections?.[connectionName];
 }
 
 const adminPoliciesConnectedToSageIntacctSelector = (policies: OnyxCollection<Policy>) =>
@@ -714,19 +750,40 @@ const hasReusablePoliciesConnectedToSelector = (policies: OnyxCollection<Policy>
 // cspell:disable-next-line
 const WORKSPACE_TRANSLATIONS = 'Workspace|Espacio de trabajo|Espace de travail|Spazio di lavoro|ワークスペース|Werkruimte|Przestrzeń robocza|Espaço de trabalho|工作区';
 
+// The group workspace name of each locale is hardcoded for the same reason, so group workspaces created in another language keep the numbering.
+// en|es|fr|it|ja|nl|pl|pt-BR|zh-hans|de|el
+// cspell:disable
+const GROUP_WORKSPACE_TRANSLATIONS = [
+    'My Group Workspace',
+    'Mi Espacio de Trabajo en Grupo',
+    'Mon espace de travail de groupe',
+    'Il mio spazio di lavoro di gruppo',
+    'マイ・グループワークスペース',
+    'Mijn groepswerkruimte',
+    'Moja grupa robocza',
+    'Meu espaço de trabalho em grupo',
+    '我的群组工作区',
+    'Mein Gruppen-Arbeitsbereich',
+    'Ο χώρος εργασίας της ομάδας μου',
+];
+// cspell:enable
+const GROUP_WORKSPACE_NAME_PATTERN = GROUP_WORKSPACE_TRANSLATIONS.map(escapeRegExp).join('|');
+
 function lastWorkspaceNumberSelector(policies: OnyxCollection<Policy>, email: string, userDisplayName: string | undefined, localeTranslate: LocalizedTranslate): number | undefined {
     const emailParts = email.split('@');
     if (emailParts.length !== 2) {
         return undefined;
     }
 
-    const displayNameForWorkspace = getDisplayNameForWorkspace(email, userDisplayName, localeTranslate);
+    const displayNameForWorkspace = getDisplayNameForWorkspace(email, userDisplayName);
+    const isGroupWorkspaceName = displayNameForWorkspace === undefined;
     // find default named workspaces and increment the last number
-    const escapedName = escapeRegExp(displayNameForWorkspace);
+    const escapedName = escapeRegExp(displayNameForWorkspace ?? localeTranslate('workspace.new.myGroupWorkspace', {}));
 
-    const domain = emailParts.at(1) ?? '';
-    const isSMSDomain = `@${domain}` === CONST.SMS.DOMAIN;
-    const workspaceRegex = isSMSDomain ? new RegExp(`^${escapedName}\\s*(\\d+)?$`, 'i') : new RegExp(`^(?=.*${escapedName})(?:.*(?:${WORKSPACE_TRANSLATIONS})\\s*(\\d+)?)`, 'i');
+    // A group name matches the current translation too, so a locale missing from the hardcoded list still counts its own names.
+    const workspaceRegex = isGroupWorkspaceName
+        ? new RegExp(`^(?:${escapedName}|${GROUP_WORKSPACE_NAME_PATTERN})\\s*(\\d+)?$`, 'i')
+        : new RegExp(`^(?=.*${escapedName})(?:.*(?:${WORKSPACE_TRANSLATIONS})\\s*(\\d+)?)`, 'i');
 
     const workspaceNumbers = Object.values(policies ?? {})
         .map((policy) => workspaceRegex.exec(policy?.name ?? ''))
@@ -788,6 +845,8 @@ const areInvoicesEnabledSelector = (policy: OnyxEntry<Policy>) => policy?.areInv
 
 const policyDefaultBankAccountIDSelector = (policy: OnyxEntry<Policy>) => policy?.achAccount?.bankAccountID;
 
+const policyGlobalReimbursementFXPreferCompanySelector = (policy: OnyxEntry<Policy>) => !!policy?.globalReimbursementFXPreferCompany;
+
 /** The policy fields that attribute a payment to a bank account (see `getBankAccountLastFourDigits`). */
 const policyPaymentAttributionSelector = (policy: OnyxEntry<Policy>): PolicyPaymentAttribution | undefined =>
     policy ? {achAccount: policy.achAccount, reimburser: policy.reimburser} : undefined;
@@ -823,6 +882,19 @@ const createAdminPoliciesSelector =
         }, {});
     };
 
+const hasLoadedPolicyMembersSelector = (loadingState: OnyxEntry<PolicyDataLoadingState>) => !!loadingState?.hasOnceLoaded;
+
+/** The IDs of the policies whose full member list has loaded, for checks that run across every workspace. */
+const loadedMembersPolicyIDsSelector = (loadingStates: OnyxCollection<PolicyDataLoadingState>): Record<string, true> => {
+    const loadedPolicyIDs: Record<string, true> = {};
+    for (const [key, loadingState] of Object.entries(loadingStates ?? {})) {
+        if (loadingState?.hasOnceLoaded) {
+            loadedPolicyIDs[key.slice(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE.length)] = true;
+        }
+    }
+    return loadedPolicyIDs;
+};
+
 const groupByPolicyAccountIDPoliciesSelector = (policies: OnyxCollection<Policy>) =>
     Object.values(policies ?? {}).reduce((m, policy) => {
         if (policy?.policyAccountID) {
@@ -835,6 +907,7 @@ export type {MemberCustomFieldsByPolicyID, PolicySelector, TimeSensitiveAdminPol
 export {
     reportPreviewPolicySelector,
     createAllPolicyReportFieldsSelector,
+    reportFieldColumnNamesSelector,
     ownerPoliciesSelector,
     createOwnedPaidPoliciesCountsSelector,
     createOwnedPaidAdminPolicyIDsSelector,
@@ -842,6 +915,7 @@ export {
     createFilteredPoliciesInfoSelector,
     billingRestrictionPolicySelector,
     createWorkspaceListPoliciesSelector,
+    createReimburserPolicyIDsSelector,
     activeAdminPoliciesSelector,
     hasActiveAdminPoliciesSelector,
     productTrainingPolicyFlagsSelector,
@@ -866,10 +940,13 @@ export {
     policyNameSelector,
     fullPolicySnapshotLastModifiedSelector,
     fullPolicySnapshotLastModifiedByPolicyIDSelector,
+    hasLoadedPolicyMembersSelector,
+    loadedMembersPolicyIDsSelector,
     policyRoleSelector,
     policyTypeSelector,
     areInvoicesEnabledSelector,
     policyDefaultBankAccountIDSelector,
+    policyGlobalReimbursementFXPreferCompanySelector,
     policyPaymentAttributionSelector,
     createAdminPoliciesSelector,
     isAdminForPolicyByIDSelector,

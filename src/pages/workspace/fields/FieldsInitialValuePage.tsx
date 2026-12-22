@@ -1,3 +1,4 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
@@ -13,7 +14,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {hasCircularReferences} from '@libs/Formula';
 import Navigation from '@libs/Navigation/Navigation';
-import {getReportFieldKey, getReportFieldsWithoutFailedAdds, hasEnabledListValue, isFailedReportFieldAdd} from '@libs/ReportUtils';
+import {getReportFieldKey, hasEnabledListValue} from '@libs/ReportUtils';
+import StringUtils from '@libs/StringUtils';
 import {isRequiredFulfilled} from '@libs/ValidationUtils';
 import {getReportFieldInitialValue, getReportFieldsForTarget, getUnsupportedReportFieldFormulaParts, isReportFieldTargetValid} from '@libs/WorkspaceReportFieldUtils';
 
@@ -46,7 +48,7 @@ type FieldsInitialValuePageProps = {
 function FieldsInitialValuePage({policy, policyID, reportFieldID, featureName, expectedTarget, testID}: FieldsInitialValuePageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const reportField = policy?.fieldList?.[getReportFieldKey(reportFieldID)] ?? null;
@@ -82,7 +84,7 @@ function FieldsInitialValuePage({policy, policyID, reportFieldID, featureName, e
 
         if (
             (reportField?.type === CONST.REPORT_FIELD_TYPES.TEXT || reportField?.type === CONST.REPORT_FIELD_TYPES.FORMULA) &&
-            hasCircularReferences(formInitialValue, reportField?.name, getReportFieldsForTarget(getReportFieldsWithoutFailedAdds(policy?.fieldList), expectedTarget))
+            hasCircularReferences(formInitialValue, reportField?.name, getReportFieldsForTarget(policy?.fieldList, expectedTarget))
         ) {
             errors[INPUT_IDS.INITIAL_VALUE] = translate('workspace.reportFields.circularReferenceError');
         }
@@ -103,13 +105,29 @@ function FieldsInitialValuePage({policy, policyID, reportFieldID, featureName, e
         return errors;
     };
 
-    if (!reportField || isFailedReportFieldAdd(reportField) || !isReportFieldTargetValid(reportField, expectedTarget)) {
+    if (!reportField || !isReportFieldTargetValid(reportField, expectedTarget)) {
         return <NotFoundPage />;
     }
 
     const isTextFieldType = reportField.type === CONST.REPORT_FIELD_TYPES.TEXT;
     const isFormulaFieldType = reportField.type === CONST.REPORT_FIELD_TYPES.FORMULA;
     const isListFieldType = reportField.type === CONST.REPORT_FIELD_TYPES.LIST;
+
+    const renderInput = (maxAutoGrowHeight?: number) => (
+        <InputWrapper
+            containerStyles={styles.mh5}
+            InputComponent={TextInput}
+            inputID={INPUT_IDS.INITIAL_VALUE}
+            label={translate('common.initialValue')}
+            accessibilityLabel={translate('workspace.editor.initialValueInputLabel')}
+            autoGrowSingleLine={isTextFieldType}
+            value={initialValue}
+            role={CONST.ROLE.PRESENTATION}
+            ref={inputCallbackRef}
+            onChangeText={setInitialValue}
+            maxAutoGrowHeight={maxAutoGrowHeight}
+        />
+    );
 
     return (
         <AccessOrNotFoundWrapper
@@ -134,29 +152,20 @@ function FieldsInitialValuePage({policy, policyID, reportFieldID, featureName, e
 
                 {(isTextFieldType || isFormulaFieldType) && (
                     <FormProvider
+                        shouldConstrainWebContentHeight={isTextFieldType}
+                        submitFlexEnabled={!isTextFieldType}
                         addBottomSafeAreaPadding
                         formID={ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM}
-                        onSubmit={submitForm}
+                        onSubmit={(values) => submitForm({...values, initialValue: isTextFieldType ? StringUtils.lineBreaksToSpaces(values.initialValue) : values.initialValue})}
                         submitButtonText={translate('common.save')}
-                        validate={validateForm}
+                        validate={(values) => validateForm({...values, initialValue: isTextFieldType ? StringUtils.lineBreaksToSpaces(values.initialValue) : values.initialValue})}
                         style={styles.flex1}
                         enabledWhenOffline
                         isSubmitButtonVisible
                         submitButtonStyles={styles.mh5}
                         shouldHideFixErrorsAlert
                     >
-                        <InputWrapper
-                            containerStyles={styles.mh5}
-                            InputComponent={TextInput}
-                            inputID={INPUT_IDS.INITIAL_VALUE}
-                            label={translate('common.initialValue')}
-                            accessibilityLabel={translate('workspace.editor.initialValueInputLabel')}
-                            multiline={false}
-                            value={initialValue}
-                            role={CONST.ROLE.PRESENTATION}
-                            ref={inputCallbackRef}
-                            onChangeText={setInitialValue}
-                        />
+                        {isTextFieldType ? <AutoGrowHeightInputContainer shouldKeepMinimumHeight>{renderInput}</AutoGrowHeightInputContainer> : renderInput()}
                     </FormProvider>
                 )}
                 {isListFieldType && (
