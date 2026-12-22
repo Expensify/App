@@ -106,7 +106,7 @@ const EMPTY_ONBOARDING_MESSAGE: OnboardingMessage = {message: '', tasks: []};
 /**
  * Returns true when joining this workspace from onboarding adds the user to a Submit workspace right away.
  * The server posts the Submit welcome in the member's Concierge DM, so onboarding sends no message of its own and lands on Concierge.
- * Asking to join adds nobody until an admin approves, so it keeps the generic onboarding.
+ * Asking to join adds nobody until an admin approves, so onboarding sends its own message for those users.
  */
 function isAutoJoinSubmitPolicy(policy: OnyxEntry<JoinablePolicy>): boolean {
     return !!policy?.automaticJoiningEnabled && policy.policyType === CONST.POLICY.TYPE.SUBMIT;
