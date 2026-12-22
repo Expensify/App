@@ -2710,7 +2710,7 @@ const staticStyles = (theme: ThemeColors) =>
         textInputCompose: addOutlineWidth(
             theme,
             {
-                backgroundColor: theme.componentBG,
+                backgroundColor: theme.transparent,
                 borderColor: theme.bordersBold,
                 color: theme.text,
                 ...FontUtils.fontFamily.platform.EXP_NEUE,
@@ -7402,21 +7402,11 @@ const staticStyles = (theme: ThemeColors) =>
 
 const dynamicStyles = (theme: ThemeColors) =>
     ({
-        chatFooterGlass: (bottomSafeAreaPadding: number) =>
+        chatFooterGlass: (overlap: number) =>
             ({
                 backgroundColor: theme.transparent,
                 experimental_backgroundImage: `linear-gradient(to bottom, ${theme.appBG}00, ${theme.appBG}E6 40%)`,
-                marginTop: -(variables.chatFooterGlassOverlap + bottomSafeAreaPadding),
-            }) satisfies ViewStyle,
-
-        chatContentScrollViewGlass: (bottomSafeAreaPadding: number) =>
-            ({
-                paddingTop: variables.chatFooterGlassOverlap + bottomSafeAreaPadding,
-            }) satisfies ViewStyle,
-
-        moneyRequestReportActionsListGlass: (bottomSafeAreaPadding: number) =>
-            ({
-                paddingBottom: variables.chatFooterGlassOverlap + bottomSafeAreaPadding,
+                marginTop: -overlap,
             }) satisfies ViewStyle,
 
         // Fixed width so the stack never re-measures mid-drag, and always rendered because adding or removing it remounts the stack.

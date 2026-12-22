@@ -46,9 +46,9 @@ import EnableNotificationsBanner, {BANNER_COMPOSER_OVERLAP_PX} from './EnableNot
 import ReportActionCompose from './ReportActionCompose/ReportActionCompose';
 import SystemChatReportFooterMessage from './SystemChatReportFooterMessage';
 import useCollapseComposerBehindKeyboard from './useCollapseComposerBehindKeyboard';
+import useGlassComposerOverlap from './useGlassComposerOverlap';
 import useReportFooterBottomSafeArea from './useReportFooterBottomSafeArea';
 import useShouldHideComposer from './useShouldHideComposer';
-import useShouldOverlapListWithGlassComposer from './useShouldOverlapListWithGlassComposer';
 import useShouldShowComposerForActiveEditDraft from './useShouldShowComposerForActiveEditDraft';
 import useShouldShowEnableNotificationsBanner from './useShouldShowEnableNotificationsBanner';
 
@@ -75,7 +75,7 @@ function ReportFooter() {
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {shouldUseNarrowLayout, isSmallScreenWidth} = useResponsiveLayout();
     const shouldUseCompactChrome = useIsMobileWebLandscape();
-    const {collapseStyle, storeFooterHeight, isCollapsed: isComposerCollapsed} = useCollapseComposerBehindKeyboard(bottomSafeAreaPaddingStyle ? bottomSafeAreaPadding : 0);
+    const {collapseStyle, storeFooterHeight, isCollapsed: isComposerCollapsed} = useCollapseComposerBehindKeyboard(bottomSafeAreaPadding);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Lightbulb']);
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
@@ -99,7 +99,7 @@ function ReportFooter() {
     const shouldShowEnableNotificationsBanner = useShouldShowEnableNotificationsBanner(report, currentUserAccountID);
 
     const shouldHideComposer = useShouldHideComposer(reportIDFromRoute);
-    const shouldOverlapListWithGlassComposer = useShouldOverlapListWithGlassComposer(reportIDFromRoute);
+    const glassComposerOverlap = useGlassComposerOverlap(reportIDFromRoute);
     const canWriteInReport = canWriteInReportUtil(report);
     const isSystemChat = isSystemChatUtil(report);
     const isAdminsOnlyPostingRoom = isAdminsOnlyPostingRoomUtil(report);
@@ -147,7 +147,7 @@ function ReportFooter() {
             <Animated.View
                 style={[
                     chatFooterStyles,
-                    shouldOverlapListWithGlassComposer && styles.chatFooterGlass(bottomSafeAreaPadding),
+                    glassComposerOverlap > 0 && styles.chatFooterGlass(glassComposerOverlap),
                     bottomSafeAreaPaddingStyle,
                     shouldShowConciergeWelcome && styles.conciergeAskColumn,
                     isComposerFullSize && styles.chatFooterFullCompose,

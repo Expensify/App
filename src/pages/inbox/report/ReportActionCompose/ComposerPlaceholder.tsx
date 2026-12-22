@@ -1,4 +1,5 @@
-import FloatingButtonGlass, {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
+import ComposerSurface from '@components/ComposerSurface';
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import Icon from '@components/Icon';
 import PulsingView from '@components/PulsingView';
 import Text from '@components/Text';
@@ -8,6 +9,7 @@ import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getGlassComposerOverlap} from '@pages/inbox/report/useGlassComposerOverlap';
 import useReportFooterBottomSafeArea from '@pages/inbox/report/useReportFooterBottomSafeArea';
 
 import variables from '@styles/variables';
@@ -39,7 +41,7 @@ function ComposerPlaceholder() {
     const wrapperStyle = [
         styles.chatFooter,
         {minHeight: CONST.CHAT_FOOTER_MIN_HEIGHT},
-        isFloatingButtonGlassAvailable ? styles.chatFooterGlass(bottomSafeAreaPadding) : undefined,
+        isFloatingButtonGlassAvailable ? styles.chatFooterGlass(getGlassComposerOverlap(bottomSafeAreaPadding)) : undefined,
         bottomSafeAreaPaddingStyle,
     ];
 
@@ -69,15 +71,7 @@ function ComposerPlaceholder() {
             shouldPulse
             wrapperStyle={wrapperStyle}
         >
-            <View
-                style={[styles.chatItemComposeBoxColor, styles.flexRow, styles.chatItemComposeBox, isFloatingButtonGlassAvailable && styles.chatItemComposeBoxGlass]}
-                pointerEvents="none"
-            >
-                <FloatingButtonGlass
-                    tintColor={theme.componentBG}
-                    style={styles.chatItemComposeBoxGlass}
-                    isInteractive={false}
-                />
+            <ComposerSurface pointerEvents="none">
                 <View style={plusButtonStyle}>
                     <Icon
                         src={icons.Plus}
@@ -99,7 +93,7 @@ function ComposerPlaceholder() {
                         fill={theme.icon}
                     />
                 </View>
-            </View>
+            </ComposerSurface>
             <View style={[styles.flexRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.chatItemComposeSecondaryRow]} />
         </PulsingView>
     );

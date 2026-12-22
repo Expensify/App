@@ -1005,7 +1005,6 @@ function ComposerWithSuggestions({
                     style={[
                         styles.textInputCompose,
                         isComposerFullSize ? styles.textInputFullCompose : styles.textInputCollapseCompose,
-                        isFloatingButtonGlassAvailable && styles.bgTransparent,
                         composerHeightAfterClear != null && {height: composerHeightAfterClear},
                     ]}
                     maxLines={maxComposerLines}

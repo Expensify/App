@@ -16,7 +16,6 @@ import useOnyx from '@hooks/useOnyx';
 import {useReportStatus} from '@hooks/useReportAttributes';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRetireMerchantRuleSuggestionOnLeave from '@hooks/useRetireMerchantRuleSuggestionOnLeave';
-import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUnreadMarker from '@hooks/useUnreadMarker';
@@ -36,7 +35,7 @@ import ConciergeChatHistoryToggle from '@pages/inbox/report/ConciergeChatHistory
 import {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import ReportActionsListHeader from '@pages/inbox/report/ReportActionsListHeader';
 import ReportActionsListPaddingView from '@pages/inbox/report/ReportActionsListPaddingView';
-import useShouldOverlapListWithGlassComposer from '@pages/inbox/report/useShouldOverlapListWithGlassComposer';
+import useGlassComposerOverlap from '@pages/inbox/report/useGlassComposerOverlap';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -99,8 +98,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
 
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`);
     const isReportArchived = !!isArchivedReport(reportNameValuePairs);
-    const shouldReserveSpaceForGlassComposer = useShouldOverlapListWithGlassComposer(reportID);
-    const {paddingBottom: bottomSafeAreaPadding} = useSafeAreaPaddings();
+    const glassComposerOverlap = useGlassComposerOverlap(reportID);
 
     const reportAttributes = useReportStatus(reportID);
 
@@ -260,7 +258,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     renderItem={renderItem}
                     drawDistance={1500}
                     renderScrollComponent={renderActionSheetAwareScrollView}
-                    contentContainerStyle={[styles.chatContentScrollView, shouldReserveSpaceForGlassComposer && styles.chatContentScrollViewGlass(bottomSafeAreaPadding)]}
+                    contentContainerStyle={[styles.chatContentScrollView, {paddingTop: glassComposerOverlap}]}
                     ListHeaderComponent={listHeaderComponent}
                     ListHeaderComponentStyle={shouldAlignListToTop ? styles.flex1 : undefined}
                     ListFooterComponent={listFooterComponent}

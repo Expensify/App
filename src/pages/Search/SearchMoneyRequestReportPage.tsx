@@ -431,7 +431,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
                         <ScreenWrapper
                             testID="SearchMoneyRequestReportPage"
                             shouldEnableMaxHeight
-                            enableEdgeToEdgeBottomSafeAreaPadding={isFloatingButtonGlassAvailable ? true : undefined}
+                            enableEdgeToEdgeBottomSafeAreaPadding={isFloatingButtonGlassAvailable || undefined}
                             offlineIndicatorStyle={styles.mtAuto}
                         >
                             <FullPageNotFoundView

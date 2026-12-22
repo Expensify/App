@@ -1,8 +1,9 @@
 import AttachmentPicker from '@components/AttachmentPicker';
 import Composer from '@components/Composer';
 import type {ComposerRef, TextSelection} from '@components/Composer/types';
+import ComposerSurface from '@components/ComposerSurface';
 import ExceededCommentLength from '@components/ExceededCommentLength';
-import FloatingButtonGlass, {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import Icon from '@components/Icon';
 import PopoverMenu from '@components/PopoverMenu';
 import {PressableWithoutFeedback} from '@components/Pressable';
@@ -278,24 +279,14 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                 )}
             </View>
             <View style={styles.pRelative}>
-                <View
+                <ComposerSurface
                     ref={containerRef}
                     testID="ConciergePromptBox"
-                    style={[
-                        isFocused ? styles.chatItemComposeBoxFocusedColor : styles.chatItemComposeBoxColor,
-                        styles.flexRow,
-                        styles.chatItemComposeBox,
-                        isFloatingButtonGlassAvailable && styles.chatItemComposeBoxGlass,
-                        isExceedingMaxLength && styles.borderColorDanger,
-                    ]}
+                    isFocused={isFocused}
+                    isExceedingMaxLength={isExceedingMaxLength}
                     // Claim taps here so that the ScrollView does not and we don't lose focus on disabled Send button tap
                     onStartShouldSetResponder={() => true}
                 >
-                    <FloatingButtonGlass
-                        tintColor={theme.componentBG}
-                        style={styles.chatItemComposeBoxGlass}
-                        isInteractive={false}
-                    />
                     <View style={styles.composerButtonColumn}>
                         <View style={styles.composerButtonStack}>
                             <View style={[styles.flexGrow0, styles.flexShrink0]}>
@@ -382,7 +373,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                     >
                         <Composer
                             ref={setComposerRef}
-                            style={[styles.textInputCompose, styles.textInputCollapseCompose, isFloatingButtonGlassAvailable && styles.bgTransparent]}
+                            style={[styles.textInputCompose, styles.textInputCollapseCompose]}
                             value={value}
                             onChangeText={(text) => {
                                 raiseIsScrollLayoutTriggered();
@@ -466,7 +457,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                             onMouseDown={(e) => e.preventDefault()}
                         />
                     </View>
-                </View>
+                </ComposerSurface>
                 {!!exceededMaxLength && (
                     <View style={styles.conciergePromptBoxExceededLength}>
                         <ExceededCommentLength
