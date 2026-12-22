@@ -113,7 +113,7 @@ jest.mock('@libs/actions/MobileSelectionMode', () => ({
     },
 }));
 jest.mock('@libs/actions/Policy/Policy', () => ({openWorkspace: jest.fn()}));
-jest.mock('@libs/CardUtils', () => ({getDomainOrWorkspaceAccountID: () => 123}));
+jest.mock('@libs/CardUtils', () => ({getDomainOrWorkspaceAccountID: (workspaceAccountID: number) => workspaceAccountID}));
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {
@@ -284,6 +284,25 @@ describe('WorkspaceCompanyCardsPage isPolicyLoaded', () => {
 describe('WorkspaceCompanyCardsPage isPageFetchPending', () => {
     beforeEach(resetMocks);
 
+    it('fetches the page when the last cached feed disappears without repeatedly fetching an empty workspace', () => {
+        // Given an account-less workspace whose cached linked feed skips the initial page request
+        mockPolicy = {name: 'Acme', policyAccountID: 0, employeeList: {}};
+        const {rerender} = render(getWorkspaceCompanyCardsPage());
+        expect(openPolicyCompanyCardsPage).not.toHaveBeenCalled();
+
+        // When the last linked feed is removed while the page remains mounted
+        mockAllCardFeeds = {};
+        rerender(getWorkspaceCompanyCardsPage());
+
+        // Then a page request can settle the pending loader, and empty-state rerenders do not start more requests
+        expect(mockTableProps.current?.isPageFetchPending).toBe(true);
+        expect(openPolicyCompanyCardsPage).toHaveBeenCalledTimes(1);
+        expect(openPolicyCompanyCardsPage).toHaveBeenCalledWith(POLICY_ID, 0, [], expect.any(Function));
+        mockAllCardFeeds = {};
+        rerender(getWorkspaceCompanyCardsPage());
+        expect(openPolicyCompanyCardsPage).toHaveBeenCalledTimes(1);
+    });
+
     it('reports the page fetch as pending while no feeds are cached for the workspace', () => {
         mockAllCardFeeds = undefined;
 
@@ -312,7 +331,7 @@ describe('WorkspaceCompanyCardsPage retry', () => {
 
         // Then both the missing workspace data and cards are refreshed
         expect(openWorkspace).toHaveBeenCalledWith(POLICY_ID, []);
-        expect(openPolicyCompanyCardsPage).toHaveBeenCalledWith(POLICY_ID, 123, [], expect.any(Function));
+        expect(openPolicyCompanyCardsPage).toHaveBeenCalledWith(POLICY_ID, 0, [], expect.any(Function));
     });
 
     it('does not rehydrate an already-resolved workspace on cards retry', () => {
