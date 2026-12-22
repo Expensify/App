@@ -40,8 +40,18 @@ type TabIconLabel = {
     fontSize: number;
     /** Gap between the glyph box and the label. */
     gap: number;
-    /** Width of the tab's slot in the bar, past which the label is truncated with an ellipsis. */
-    maxWidth: number;
+    /** Width past which the label is truncated with an ellipsis. Without it, the label is never truncated. */
+    maxWidth?: number;
+};
+
+type LabelParagraphParams = Pick<TabIconLabel, 'text' | 'isBold' | 'fontSize' | 'maxWidth'> & Partial<Pick<TabIconLabel, 'color'>>;
+
+type MeasuredLabel = {
+    paragraph: SkParagraph;
+    /** At the wider of its two weights, in canvas pixels. */
+    width: number;
+    /** At the taller of its two weights, in canvas pixels. */
+    height: number;
 };
 
 type TabIconAccessory = {
@@ -60,6 +70,24 @@ type TabIconParams = {
     reservesAccessory?: boolean;
 };
 
+/** What sets an icon's size. */
+type TabIconContent = Pick<TabIconParams, 'accessory' | 'reservesAccessory'> & {
+    label?: LabelParagraphParams & Pick<TabIconLabel, 'gap'>;
+};
+
+type TabIconMeasureParams = Pick<TabIconParams, 'accessory' | 'reservesAccessory'> & {
+    label: Pick<TabIconLabel, 'text' | 'fontSize' | 'gap'>;
+};
+
+type TabIconSize = {
+    /** Width of the icon, in points. */
+    iconWidth: number;
+    /** Width the icon keeps however narrow its label gets, in points. */
+    minWidth: number;
+    /** Width of its label, untruncated, in points. */
+    labelWidth: number;
+};
+
 /** Side of an accessory glyph's box, relative to the main glyph. */
 const ACCESSORY_GLYPH_SCALE = 0.5;
 
@@ -71,6 +99,7 @@ const MAX_CACHED_ICONS = 128;
 
 const iconCache = new Map<string, NativeBottomTabIcon | undefined>();
 const glyphPathCache = new Map<NativeTabGlyphName, SkPath[]>();
+const iconSizeCache = new Map<string, TabIconSize>();
 
 function getGlyphPaths(name: NativeTabGlyphName): SkPath[] {
     const cachedPaths = glyphPathCache.get(name);
@@ -92,18 +121,63 @@ function getGlyphPaths(name: NativeTabGlyphName): SkPath[] {
 }
 
 /** A paragraph rather than a single font, because only a paragraph falls back to a system font for scripts Expensify Neue lacks. */
-function makeLabelParagraph({text, color, isBold, fontSize, maxWidth}: TabIconLabel, scale: number): SkParagraph {
-    const paragraph = Skia.ParagraphBuilder.Make({maxLines: 1, ellipsis: '…', textAlign: TextAlign.Left})
+function makeLabelParagraph({text, color, isBold, fontSize}: Omit<LabelParagraphParams, 'maxWidth'>, scale: number): SkParagraph {
+    const paragraph = Skia.ParagraphBuilder.Make({maxLines: 1, textAlign: TextAlign.Left})
         .pushStyle({
-            color: Skia.Color(color),
+            ...(color && {color: Skia.Color(color)}),
             fontFamilies: [FontUtils.fontFamily.single.EXP_NEUE.fontFamily],
             fontSize: fontSize * scale,
             fontStyle: {weight: isBold ? FontWeight.Bold : FontWeight.Normal},
         })
         .addText(text)
         .build();
-    paragraph.layout(maxWidth * scale);
+    paragraph.layout(Number.MAX_SAFE_INTEGER);
     return paragraph;
+}
+
+const ELLIPSIS = '…';
+
+/**
+ * The longest start of the label that fits its max width in bold, followed by an ellipsis. Cut in the wider weight and
+ * shared by both, so the label reads the same whether its tab is selected or not.
+ */
+function truncateLabelText({text, fontSize, maxWidth}: LabelParagraphParams, scale: number): string {
+    if (maxWidth === undefined) {
+        return text;
+    }
+    const fits = (candidate: string) => {
+        const paragraph = makeLabelParagraph({text: candidate, isBold: true, fontSize}, scale);
+        const width = paragraph.getLongestLine();
+        paragraph.dispose();
+        return width <= maxWidth * scale;
+    };
+    if (fits(text)) {
+        return text;
+    }
+    // Code points, so a cut never splits a surrogate pair.
+    const characters = Array.from(text);
+    let fittingLength = 0;
+    let tooLongLength = characters.length;
+    while (tooLongLength - fittingLength > 1) {
+        const length = Math.floor((fittingLength + tooLongLength) / 2);
+        if (fits(`${characters.slice(0, length).join('')}${ELLIPSIS}`)) {
+            fittingLength = length;
+        } else {
+            tooLongLength = length;
+        }
+    }
+    return `${characters.slice(0, fittingLength).join('')}${ELLIPSIS}`;
+}
+
+/** The label is bold only when selected, so it is sized for the wider weight and the glyph stays put. */
+function measureLabel(label: LabelParagraphParams, scale: number): MeasuredLabel {
+    const text = truncateLabelText(label, scale);
+    const paragraph = makeLabelParagraph({...label, text}, scale);
+    const otherWeightParagraph = makeLabelParagraph({...label, text, isBold: !label.isBold}, scale);
+    const width = Math.max(paragraph.getLongestLine(), otherWeightParagraph.getLongestLine());
+    const height = Math.max(paragraph.getHeight(), otherWeightParagraph.getHeight());
+    otherWeightParagraph.dispose();
+    return {paragraph, width, height};
 }
 
 /**
@@ -183,6 +257,8 @@ function drawStatusDot(canvas: SkCanvas, right: number, top: number, scale: numb
 
 type TabIconFrame = {
     canvasWidth: number;
+    /** Width the canvas keeps however narrow its label gets. */
+    minCanvasWidth: number;
     canvasHeight: number;
     contentLeft: number;
     contentTop: number;
@@ -190,28 +266,35 @@ type TabIconFrame = {
     labelTop: number;
 };
 
+/** Sizes in canvas pixels. */
+type TabIconFrameParams = {
+    /** Side of the glyph. */
+    contentSize: number;
+    /** Width the accessory adds on each side of the glyph. */
+    accessoryWidth: number;
+    /** Without a label, the icon is framed around its glyph alone. */
+    label?: {gap: number; width: number; height: number};
+};
+
 /**
  * With a label, every tab gives its glyph the same box, so every label starts at the same place:
  * under that box, or beside it in landscape.
  */
-function getTabIconFrame(
-    layout: TabIconLayout,
-    contentSize: number,
-    accessoryWidth: number,
-    labelGap: number,
-    labelWidth: number,
-    labelHeight: number,
-    hasLabel: boolean,
-    scale: number,
-): TabIconFrame {
+function getTabIconFrame(layout: TabIconLayout, {contentSize, accessoryWidth, label}: TabIconFrameParams, scale: number): TabIconFrame {
+    const hasLabel = !!label;
+    const labelGap = label?.gap ?? 0;
+    const labelWidth = label?.width ?? 0;
+    const labelHeight = label?.height ?? 0;
     const boxSize = hasLabel ? Math.max(layout.glyphSize, layout.iconBoxSize) * scale : contentSize;
 
     if (layout.direction === 'inline') {
         const canvasHeight = Math.ceil(Math.max(boxSize, labelHeight));
         // The label of every tab starts after the glyph's box, so the accessory pushes only its own label further.
         const labelLeft = boxSize + accessoryWidth + labelGap;
+        const minCanvasWidth = hasLabel ? labelLeft + (layout.trailingInset ?? 0) * scale : boxSize + accessoryWidth;
         return {
-            canvasWidth: Math.ceil(hasLabel ? labelLeft + labelWidth + (layout.trailingInset ?? 0) * scale : boxSize + accessoryWidth),
+            canvasWidth: Math.ceil(minCanvasWidth + labelWidth),
+            minCanvasWidth,
             canvasHeight,
             contentLeft: (boxSize - contentSize) / 2,
             contentTop: (canvasHeight - contentSize) / 2,
@@ -221,11 +304,13 @@ function getTabIconFrame(
     }
 
     // The canvas grows by the accessory on both sides, so the glyph stays centered over the label and in the bar item.
-    const canvasWidth = Math.ceil(Math.max(contentSize + 2 * accessoryWidth, labelWidth));
+    const minCanvasWidth = contentSize + 2 * accessoryWidth;
+    const canvasWidth = Math.ceil(Math.max(minCanvasWidth, labelWidth));
     const labelTop = (boxSize + layout.glyphSize * scale) / 2 + labelGap;
     const contentTop = (boxSize - contentSize) / 2;
     return {
         canvasWidth,
+        minCanvasWidth,
         canvasHeight: Math.ceil(hasLabel ? Math.max(labelTop + labelHeight, contentTop + contentSize) : boxSize),
         contentLeft: (canvasWidth - contentSize) / 2,
         contentTop,
@@ -244,6 +329,47 @@ function getAccessoryWidth(layout: TabIconLayout, contentSize: number, scale: nu
         default:
             return 0;
     }
+}
+
+/** Sizes an icon for both drawing and measuring, so the two never disagree. */
+function layOutTabIcon(
+    layout: TabIconLayout,
+    {label, accessory, reservesAccessory}: TabIconContent,
+    scale: number,
+): {frame: TabIconFrame; contentSize: number; measuredLabel?: MeasuredLabel} {
+    const contentSize = layout.glyphSize * scale;
+    const measuredLabel = label ? measureLabel(label, scale) : undefined;
+    const frame = getTabIconFrame(
+        layout,
+        {
+            contentSize,
+            accessoryWidth: accessory || reservesAccessory ? getAccessoryWidth(layout, contentSize, scale) : 0,
+            label: label && measuredLabel ? {gap: label.gap * scale, width: measuredLabel.width, height: measuredLabel.height} : undefined,
+        },
+        scale,
+    );
+    return {frame, contentSize, measuredLabel};
+}
+
+/** Icon and untruncated label widths, measured before drawing so the bar's width can be shared out between icons. */
+function measureTabIcon(layout: TabIconLayout, {label, accessory, reservesAccessory}: TabIconMeasureParams): TabIconSize {
+    const hasAccessory = !!accessory || !!reservesAccessory;
+    // The label's font is fixed per platform, so it is left out of the key.
+    const key = [layout.direction, layout.accessoryPlacement, hasAccessory, label.text].join('|');
+    const cachedSize = iconSizeCache.get(key);
+    if (cachedSize) {
+        return cachedSize;
+    }
+    if (iconSizeCache.size >= MAX_CACHED_ICONS) {
+        iconSizeCache.clear();
+    }
+    const scale = PixelRatio.get();
+    // measureLabel sizes both weights, so the starting one doesn't matter.
+    const {frame, measuredLabel} = layOutTabIcon(layout, {label: {...label, isBold: false}, reservesAccessory: hasAccessory}, scale);
+    measuredLabel?.paragraph.dispose();
+    const size = {iconWidth: frame.canvasWidth / scale, minWidth: frame.minCanvasWidth / scale, labelWidth: (measuredLabel?.width ?? 0) / scale};
+    iconSizeCache.set(key, size);
+    return size;
 }
 
 function drawAccessory(
@@ -277,30 +403,16 @@ function drawAccessory(
     drawGlyph(canvas, accessory.name, accessoryLeft, contentTop + (contentSize - accessorySize) / 2, accessorySize, accessory.color);
 }
 
-function drawTabIcon(layout: TabIconLayout, {name, color, dotColor, label, accessory, reservesAccessory}: TabIconParams): NativeBottomTabIcon | undefined {
+function drawTabIcon(layout: TabIconLayout, params: TabIconParams): NativeBottomTabIcon | undefined {
+    const {name, color, dotColor, accessory} = params;
     const scale = PixelRatio.get();
-    const contentSize = layout.glyphSize * scale;
     const accessoryPlacement = layout.accessoryPlacement ?? 'beside';
-    const paragraph = label ? makeLabelParagraph(label, scale) : undefined;
-    // The label is bold only when selected, so both states are framed for the larger weight and the glyph stays put.
-    const otherWeightParagraph = label ? makeLabelParagraph({...label, isBold: !label.isBold}, scale) : undefined;
-    const labelWidth = Math.max(paragraph?.getLongestLine() ?? 0, otherWeightParagraph?.getLongestLine() ?? 0);
-    const labelHeight = Math.max(paragraph?.getHeight() ?? 0, otherWeightParagraph?.getHeight() ?? 0);
-    otherWeightParagraph?.dispose();
-    const {canvasWidth, canvasHeight, contentLeft, contentTop, labelLeft, labelTop} = getTabIconFrame(
-        layout,
-        contentSize,
-        accessory || reservesAccessory ? getAccessoryWidth(layout, contentSize, scale) : 0,
-        (label?.gap ?? 0) * scale,
-        labelWidth,
-        labelHeight,
-        !!label,
-        scale,
-    );
+    const {frame, contentSize, measuredLabel} = layOutTabIcon(layout, params, scale);
+    const {canvasWidth, canvasHeight, contentLeft, contentTop, labelLeft, labelTop} = frame;
 
     const surface = Skia.Surface.Make(canvasWidth, canvasHeight);
     if (!surface) {
-        paragraph?.dispose();
+        measuredLabel?.paragraph.dispose();
         return undefined;
     }
 
@@ -317,7 +429,8 @@ function drawTabIcon(layout: TabIconLayout, {name, color, dotColor, label, acces
         canvas.restore();
         drawStatusDot(canvas, contentLeft + contentSize, contentTop, scale, dotColor);
     }
-    if (paragraph) {
+    if (measuredLabel) {
+        const {paragraph, width: labelWidth, height: labelHeight} = measuredLabel;
         // Centers the label in its bold-sized box: horizontally under the icon, vertically beside it.
         const isStacked = layout.direction === 'stacked';
         const centeringOffsetX = isStacked ? (labelWidth - paragraph.getLongestLine()) / 2 : 0;
@@ -379,5 +492,5 @@ function getTabBarIcon(layout: TabIconLayout, getParams: (isSelected: boolean) =
 }
 
 export default getTabBarIcon;
-export {getAccessoryWidth, getTabIcon, getTabIconFrame};
-export type {TabIconLayout};
+export {getAccessoryWidth, getTabIcon, getTabIconFrame, measureTabIcon};
+export type {TabIconLayout, TabIconSize};

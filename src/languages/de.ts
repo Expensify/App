@@ -41,10 +41,16 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `hat diese Rechnung an ${receiver} gesendet`,
         invoiceCreated: ({sender}) => `hat diese Rechnung im Namen von ${sender} erstellt`,
         invoiceSubmitted: ({receiver}) => `hat diese Rechnung an ${receiver} gesendet`,
+        bill: 'Eingangsrechnung',
+        bills: 'Eingangsrechnungen',
+        markAsPaid: 'Als bezahlt markieren',
         paymentFailed: 'Diese Rechnung konnte nicht bezahlt werden. Bitte versuche es erneut.',
+        createBill: 'Eingangsrechnung erstellen',
+        vendorEmail: 'E-Mail des Lieferanten',
+        createFailed: 'Diese Rechnung konnte nicht erstellt werden. Bitte versuche es erneut.',
     },
     common: {
-        dateSegments: {year: 'Jahr', month: 'Monat', day: 'Tag'},
+        discard: 'Verwerfen',
         durationDays: ({count}: {count: number}) => ({
             one: `1 Tag`,
             other: `${count} Tage`,
@@ -578,6 +584,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: 'Ihr Browser unterstützt WebGL nicht. Bitte aktivieren Sie es oder wechseln Sie den Browser.',
         webAssemblyNotSupported: 'WebAssembly ist in Ihrem Browser nicht verfügbar. Versuchen Sie einen anderen Browser, um Diagramme anzuzeigen.',
         chartFailedToLoad: 'Das Diagramm konnte nicht geladen werden. Bitte aktualisieren Sie die Seite und versuchen Sie es erneut.',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `Stand: ${dateTime}`,
         apiKey: 'API-Schlüssel',
         exportsTo: 'Exportiert nach',
         shareReport: 'Bericht teilen',
@@ -613,7 +620,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Nächste Ausgabe',
         previousReport: 'Vorheriger Bericht',
         nextReport: 'Nächster Bericht',
-        showCalendar: (fieldName: string) => `Kalender für ${fieldName} anzeigen`,
     },
     socials: {
         podcast: 'Folgen Sie uns auf Podcast',
@@ -1463,6 +1469,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Wählen Sie Einreichende aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Wählen Sie Genehmigende aus, die ausgeschlossen werden sollen. Summen in anderen Grafiken ändern sich nicht.',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Wählen Sie Zahler aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Wählen Sie Verstoßtypen aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '1 Ausgebender ausgeschlossen', other: `${count} Ausgebende ausgeschlossen`}),
@@ -1472,6 +1479,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '1 Einreichender ausgeschlossen', other: `${count} Einreichende ausgeschlossen`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '1 Genehmigender ausgeschlossen', other: `${count} Genehmigende ausgeschlossen`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '1 Zahlender ausgeschlossen', other: `${count} Zahlende ausgeschlossen`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: '1 Verstoßtyp ausgeschlossen', other: `${count} Verstoßtypen ausgeschlossen`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Alle Ausgebenden sind ausgeschlossen',
@@ -1481,6 +1489,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Alle Einreichenden sind ausgeschlossen',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Alle Genehmigenden sind ausgeschlossen',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Alle Zahlenden sind ausgeschlossen',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Alle Verstoßtypen sind ausgeschlossen',
             },
             removeAnExclusion: 'Entfernen Sie einen Ausschluss, um sie hier zu sehen.',
             editExclusions: 'Ausschlüsse bearbeiten',
@@ -1512,6 +1521,13 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Erstellen',
             lessThanHours: (formattedHours: string) => `<${formattedHours} Stunden`,
         },
+        noViolationData: 'Keine Verstoßdaten für diesen Zeitraum.',
+        noSubmittersWithHistory: 'Keine Einreichenden mit 3 Monaten Aktivität.',
+        noApproversWithHistory: 'Keine Genehmiger mit 3 Monaten Aktivität.',
+        violationTypes: 'Verstoßarten',
+        copyChartImage: 'Als Bild kopieren',
+        copyChartImageError: 'Bild konnte nicht kopiert werden. Bitte versuchen Sie es erneut.',
+        chartImageCopied: 'Bild kopiert',
     },
     allSettingsScreen: {
         subscription: 'Abonnement',
@@ -3607,6 +3623,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Mit Concierge chatten',
             },
             approved: {title: 'Konto genehmigt', heading: 'Zur weltweiten Zahlung freigegeben', description: 'Bezahlen Sie Mitglieder, wo immer sie sind.'},
+            unsupportedIndustry: {
+                heading: 'Diese Branche wird nicht unterstützt',
+                description: 'Unser Zahlungspartner unterstützt diese Branche normalerweise nicht. Chatten Sie mit Concierge, und wir fragen nach, ob eine Ausnahme möglich ist.',
+            },
             rejected: {title: 'Bankkonto abgelehnt', heading: 'Unser Partner hat Ihr Bankkonto abgelehnt', description: 'Chatten Sie mit Concierge, um weitere Informationen zu erhalten.'},
             kycReviewError: {title: 'Verifizierungsproblem', description: 'Bei unserem Zahlungspartner ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.'},
             directDebitRequired: {
@@ -4191,6 +4211,7 @@ ${amount} für ${merchant} – ${date}`,
             deleteMultiplePrompt: 'Möchtest du diese Regeln wirklich löschen?',
         },
         subtitle: 'Diese Regeln gelten für deine Ausgaben.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `um diese Änderung automatisch auf Ihre zukünftigen Ausgaben bei ${merchant} anzuwenden.`,
     },
     preferencesPage: {
         appSection: {
@@ -6069,6 +6090,9 @@ ${amount} für ${merchant} – ${date}`,
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: 'Aktive Verbindungen',
@@ -6363,6 +6387,9 @@ ${amount} für ${merchant} – ${date}`,
                 createEntities: 'Entitäten automatisch erstellen',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Lieferantendatensätze für Mitarbeitende automatisch in ${integrationName} erstellen, wenn sie noch nicht vorhanden sind, und beim Export von Rechnungen automatisch Kunden erstellen.`,
+                createVendors: (integrationName = 'QuickBooks Online') => `${integrationName}-Lieferanten erstellen`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Erlauben Sie Arbeitsbereichs-Admins, neue ${integrationName}-Lieferanten aus Expensify zu erstellen. Wir synchronisieren sie sofort.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Jedes Mal, wenn ein Bericht über Expensify ACH bezahlt wird, wird die entsprechende Rechnungszahlung im untenstehenden ${integrationName}-Konto erstellt.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName}-Rechnungskonto`,
@@ -8174,6 +8201,13 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             emptySubtitle: 'Anbieter werden hier angezeigt, nachdem Ihre Buchhaltungssynchronisierung abgeschlossen ist.',
             findVendor: 'Lieferanten finden',
             managedInAccountingSoftware: 'Lieferanten werden verwaltet in Ihrem',
+            addVendor: 'Lieferant hinzufügen',
+            createVendorFromSearch: (vendorName: string) => `“${vendorName}”-Lieferant erstellen`,
+            disabledVendorSearchMessage: (vendorName: string) => `„${vendorName}“ ist deaktiviert. Aktivieren Sie es auf der Lieferantenseite, um es zu verwenden.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `Wir erstellen diesen Lieferanten in ${integrationName}.`,
+            vendorNameRequiredError: 'Lieferantenname ist erforderlich',
+            existingVendorError: 'Ein Lieferant mit diesem Namen existiert bereits',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `Wir konnten „${vendorName}“ in ${integrationName} nicht erstellen.`,
             enableVendor: 'Lieferanten aktivieren',
             enableVendors: 'Anbieter aktivieren',
             disableVendor: 'Lieferanten deaktivieren',
@@ -8527,6 +8561,16 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 title: 'Mitglieder müssen mindestens eine Kategorie haben',
                 description: 'Wählen Sie mindestens eine Kategorie aus, die dieses Mitglied verwenden kann.',
             },
+            tagVisibility: (tagListName: string) => `Sichtbarkeit von ${tagListName}`,
+            allTags: 'Alle Tags',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 Tag',
+                other: `${count} Tags`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'Mitglieder müssen mindestens einen Tag haben',
+                description: (tagListName: string) => `Wählen Sie mindestens einen ${tagListName}-Tag aus, den dieses Mitglied verwenden kann.`,
+            },
             changeOfficeLocation: 'Bürostandort ändern',
             changeWorkArrangement: 'Arbeitsvereinbarung ändern',
             editCategoryVisibility: 'Kategoriesichtbarkeit bearbeiten',
@@ -8613,6 +8657,11 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 deactivateConfirmation: 'Wenn du diese Karte deaktivierst, werden alle zukünftigen Transaktionen abgelehnt und dies kann nicht rückgängig gemacht werden.',
             },
             searchRules: 'Ausgaberegel finden',
+            deactivatedCard: {
+                title: 'Karte deaktiviert',
+                heading: 'Karte deaktiviert. Neue Karte ausstellen?',
+                description: 'Die Karte wurde erfolgreich deaktiviert. Möchten Sie diesem Mitglied eine neue Karte ausstellen?',
+            },
         },
         accounting: {
             settings: 'Einstellungen',
@@ -8901,6 +8950,14 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                             return 'Steuersätze werden synchronisiert';
                         case 'odooSyncVendors':
                             return 'Anbieter werden synchronisiert';
+                        case 'odooSyncJournals':
+                            return 'Journale werden synchronisiert';
+                        case 'odooSyncPayments':
+                            return 'Lieferantenzahlungen werden synchronisiert';
+                        case 'odooSyncCardSettlements':
+                            return 'Kartenausgleiche werden synchronisiert';
+                        case 'odooSyncTravelSettlements':
+                            return 'Reiseabrechnungen werden synchronisiert';
                         case 'odooSyncConnection':
                             return 'Verbindung zu Odoo wird initialisiert';
                         case 'countSyncTitle':
@@ -10838,6 +10895,32 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             defaultCompanyCardVendor: {
                 label: 'Standardlieferant für Firmenkarten',
             },
+            noJournalsFound: 'Keine Bankjournale gefunden',
+            noJournalsFoundDescription: 'Bitte fügen Sie ein Bankjournal in Odoo hinzu und synchronisieren Sie die Verbindung erneut',
+            autoSyncDescription: 'Synchronisieren Sie Odoo und Expensify automatisch, jeden Tag. Berichte werden in Echtzeit synchronisiert.',
+            accountingMethods: {
+                label: 'Exportmethode',
+                description: 'Wählen Sie, wann Ausgaben exportiert werden sollen.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Abgrenzung',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Barzahlung',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Auslagen aus eigener Tasche werden nach der endgültigen Genehmigung exportiert',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Auslagen werden beim Bezahlen exportiert',
+                },
+            },
+            syncReimbursedReports: 'Erstattete Berichte synchronisieren',
+            syncReimbursedReportsDescription: 'Wenn ein Bericht per ACH bezahlt wird, wird in diesem Journal eine Rechnungszahlung erfasst.',
+            billPaymentJournal: {label: 'Zahlungsjournal', description: 'Wählen Sie das Bankjournal aus, in dem Odoo Rechnungszahlungen erfasst, wenn Expensify einen Bericht bezahlt.'},
+            syncExpensifyCardSettlements: 'Abstimmungen der Expensify Karte synchronisieren',
+            settlementJournal: {label: 'Abrechnungssammelbuchung der Expensify Karte', description: 'Wählen Sie Ihr Verrechnungstjournal aus, und wir erstellen die Zahlung in Odoo.'},
+            syncTravelBillingSettlements: 'Abgerechnete konsolidierte Reiseabrechnungen synchronisieren',
+            travelBillingSettlementJournal: {
+                label: 'Sammelreisekosten-Abrechnungserfassungsjournal',
+                description: 'Wählen Sie Ihr Verrechnungstjournal aus, und wir erstellen die Zahlung in Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Konsolidiertes Reisefakturierungs-Verbindlichkeitskonto'},
         },
         zohoBooks: {
             organization: 'Zoho Books-Organisation',
@@ -12086,6 +12169,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         filters: {
             requiredWithViolationFilter: 'Bei Verstoßfilter erforderlich',
             notAvailableWithViolationFilter: 'Mit Verstoßfilter nicht verfügbar',
+            excludedViolations: 'Verstöße ausschließen',
             date: {
                 before: (date?: string) => `Vor ${date ?? ''}`,
                 after: (date?: string) => `Nach ${date ?? ''}`,
@@ -12663,6 +12747,9 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     'Zahlung zurückgestellt, während unser Partner eine Prüfung abschließt. Warten Sie auf ein weiteres Update. Chatten Sie mit <concierge-link>Concierge</concierge-link>.',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Zahlung freigegeben, die Gelder werden voraussichtlich bis zum ${expectedDate} eingehen.`,
                 reimbursementReleasedWithoutDate: 'Zahlung freigegeben.',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Eine Transaktion${merchant ? ` bei ${merchant}` : ''}${amount ? ` (${amount})` : ''} wurde wegen Betrugsverdachts abgelehnt.`;
+                },
             },
             error: {
                 invalidCredentials: 'Ungültige Anmeldedaten, bitte überprüfen Sie die Konfiguration Ihrer Verbindung.',
@@ -12689,6 +12776,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         reason: 'Grund',
         workingPercentage: 'Arbeitsprozentsatz',
         dateRequired: 'Startdatum ist erforderlich.',
+        workingPercentageRequired: 'Arbeitsprozentsatz ist erforderlich.',
         endDateBeforeStart: 'Das Enddatum darf nicht vor dem Startdatum liegen.',
         invalidTimeFormat: 'Bitte geben Sie eine gültige Uhrzeit im 24‑Stunden-Format ein (z. B. 14:30).',
         enterANumber: 'Bitte geben Sie eine Zahl ein.',
@@ -13896,6 +13984,12 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         markAllAsReadTouchScreen: '<tooltip>Lange drücken, um <strong>alles als gelesen zu markieren</strong>.</tooltip>',
         connectionsMoved: 'Alle Ihre Verbindungen an einem Ort',
     },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 Ausgabe aktualisiert`,
+            other: `${count} Ausgaben aktualisiert`,
+        }),
+    },
     discardChangesConfirmation: {
         title: 'Änderungen verwerfen?',
         body: 'Möchtest du die von dir vorgenommenen Änderungen wirklich verwerfen?',
@@ -14126,6 +14220,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         domainMembers: 'Domänenmitglieder',
         members: {
             title: 'Mitglieder',
+            accountMergeRequestDenied: 'Kontenzusammenführung abgelehnt.',
             findMember: 'Mitglied finden',
             addMember: 'Mitglied hinzufügen',
             allMembers: 'Alle Mitglieder',

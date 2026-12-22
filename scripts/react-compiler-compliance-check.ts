@@ -204,7 +204,7 @@ async function main() {
                 variadic: true,
                 default: [],
             },
-        ],
+        ] as const,
         namedArgs: {
             remote: {
                 description: 'Git remote name (default: origin in CI, none locally)',
@@ -219,7 +219,7 @@ async function main() {
     });
 
     const {command} = cli.positionalArgs;
-    const files = cli.positionalArgs.files as string[];
+    const files = cli.positionalArgs.files;
     const {remote} = cli.namedArgs;
     const {verbose} = cli.flags;
 

@@ -3,9 +3,10 @@ import type {Route} from '@src/ROUTES';
 import type {Policy, Report} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef, ForwardedRef, RefObject} from 'react';
-import type {GestureResponderEvent, View} from 'react-native';
+import type {View} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -23,7 +24,7 @@ type AnchorPosition = {
 type PaymentMethod = ValueOf<typeof CONST.PAYMENT_METHODS>;
 
 type ContinueActionParams = {
-    event?: GestureResponderEvent | KeyboardEvent;
+    event?: PressEvent;
     iouPaymentType?: PaymentMethodType;
     /** The picked pay menu option: a payment method, an IOU payment type or a workspace policy ID */
     paymentMethod?: string;
