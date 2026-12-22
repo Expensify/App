@@ -9210,13 +9210,12 @@ type ChangePolicyExpenseData = {
     transactionViolations: OnyxCollection<TransactionViolations>;
     reportActions: OnyxEntry<ReportActions>;
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     isVendorMatchingBetaEnabled: boolean;
 };
 
 /** Data for repricing and violations when an IOU report moves to a workspace. `reportActions` holds the IOU report's actions. */
-type MoveIOUReportExpenseData = Omit<ChangePolicyExpenseData, 'sourcePolicy' | 'policies'> & {
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
-};
+type MoveIOUReportExpenseData = Omit<ChangePolicyExpenseData, 'sourcePolicy' | 'policies'>;
 
 type DistanceRateThreadData = Pick<TransactionThreadInfo, 'modifiedExpenseReportActionID' | 'transactionThreadReportID' | 'transactionThreadCreatedReportActionID'>;
 
@@ -9373,7 +9372,6 @@ function buildDistanceRatePolicyChangeData({
     currentUserAccountID: number;
     ownerLogin: string | undefined;
     rules: OnyxCollection<Rule>;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
 } & ChangePolicyExpenseData) {
     const optimisticData: Array<
         OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>
@@ -9608,7 +9606,6 @@ function buildOptimisticChangePolicyData({
     optimisticPolicyExpenseChatReport?: Report;
     reportPreviewAction: OnyxEntry<ReportAction>;
     isTrackIntentUser: boolean | undefined;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     reportTransactions: Transaction[];
     rules: OnyxCollection<Rule>;
     delegateAccountID: number | undefined;
@@ -10130,7 +10127,6 @@ function changeReportPolicy({
     isReportLastVisibleArchived?: boolean;
     reportPreviewAction: OnyxEntry<ReportAction>;
     isTrackIntentUser: boolean | undefined;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     reportTransactions: Transaction[];
     rules: OnyxCollection<Rule>;
     delegateAccountID: number | undefined;
@@ -10223,7 +10219,6 @@ function changeReportPolicyAndInviteSubmitter({
     reportActionsList: OnyxCollection<ReportActions>;
     reportPreviewAction: OnyxEntry<ReportAction>;
     isTrackIntentUser: boolean | undefined;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     reportTransactions: Transaction[];
     rules: OnyxCollection<Rule>;
     personalDetailsByLogins: PersonalDetailsByLogin;
