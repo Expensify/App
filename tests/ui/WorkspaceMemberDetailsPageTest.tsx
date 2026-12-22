@@ -255,7 +255,7 @@ describe('WorkspaceMemberDetailsPage', () => {
         const root = screen.UNSAFE_getAllByType(MenuItem.Root).find((item) => item.props.testID === 'card-123');
         expect(root?.props.forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
         navigate.mockClear();
-        fireEvent.press(row, {nativeEvent: {}});
+        fireEvent.press(row, {nativeEvent: {}, preventDefault: jest.fn()});
 
         // Then deleted cards cannot navigate and lose their chevron, while active cards open details
         expect(root?.props.isDisabled).toBe(isDeleted);

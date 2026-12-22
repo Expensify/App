@@ -35,6 +35,7 @@ import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOutstandingReportsForPolicy from '@hooks/useOutstandingReportsForPolicy';
 import usePermissions from '@hooks/usePermissions';
 import usePersonalDetailByLogin, {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
@@ -43,6 +44,7 @@ import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import usePrevious from '@hooks/usePrevious';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
+import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -94,11 +96,12 @@ import variables from '@styles/variables';
 import {openPublicProfilePage} from '@userActions/PersonalDetails';
 import {clearPolicyMemberCategoryVisibilityError} from '@userActions/Policy/Category';
 import {clearMemberFieldError, clearWorkspaceOwnerChangeFlow, openPolicyMemberProfilePage, removeMembers} from '@userActions/Policy/Member';
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {CompanyCardFeedWithDomainID, Card as MemberCard, PersonalDetails, Report} from '@src/types/onyx';
 import KeyboardUtils from '@src/utils/keyboard';
@@ -108,7 +111,6 @@ import type {ValueOf} from 'type-fest';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import policyCategoriesVisibilitySelector from '@selectors/PolicyCategories';
-import {createOutstandingReportsForPolicySelector} from '@selectors/Report';
 import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
@@ -139,19 +141,39 @@ const MORE_MENU_ACTION = {
     REMOVE: 'remove',
 } as const;
 
+function getCardDetailsDynamicRoute(card: MemberCard) {
+    if (card.bank === CONST.EXPENSIFY_CARD.BANK) {
+        return DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DETAILS.getRoute(card.cardID.toString());
+    }
+    if (!card.fundID) {
+        return undefined;
+    }
+    return DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_DETAILS.getRoute(getCardFeedWithDomainID(card.bank, card.fundID) as CompanyCardFeedWithDomainID, card.cardID.toString());
+}
+
 type AssignedCardRowProps = {
     card: MemberCard;
-    onSelect: () => void;
+    onSelect: (cardDetailsRoute: Route) => void;
 };
 
 function AssignedCardRow({card, onSelect}: AssignedCardRowProps) {
     const styles = useThemeStyles();
+    const buildDynamicRoute = useScreenBoundDynamicRoute();
     const illustrations = useThemeIllustrations();
     const companyCardFeedIcons = useCompanyCardFeedIcons();
     const {convertToDisplayString} = useCurrencyListActions();
     const session = useSession();
     const [customName] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES, {selector: (names) => names?.[card.cardID]});
     const isCardDeleted = card.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+    const cardDetailsDynamicRoute = getCardDetailsDynamicRoute(card);
+    const cardDetailsRoute = cardDetailsDynamicRoute ? buildDynamicRoute(cardDetailsDynamicRoute) : undefined;
+
+    const navigateToCardDetails = () => {
+        if (!cardDetailsRoute) {
+            return;
+        }
+        onSelect(cardDetailsRoute);
+    };
     const plaidUrl = getPlaidInstitutionIconUrl(card.bank);
     const nameValuePairs = isNameValuePairsObject(card.nameValuePairs) ? card.nameValuePairs : null;
     const unapprovedExpenseLimit = nameValuePairs?.unapprovedExpenseLimit;
@@ -166,7 +188,8 @@ function AssignedCardRow({card, onSelect}: AssignedCardRowProps) {
                     : CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_CARD_ROW.COMPANY_CARD
             }
             testID={`card-${card.cardID}`}
-            onPress={isCardDeleted ? undefined : callIfAuthenticated(onSelect, session)}
+            onPress={isCardDeleted ? undefined : callIfAuthenticated(navigateToCardDetails, session)}
+            linkRoute={cardDetailsRoute ? getLinkRouteIfAuthenticated(cardDetailsRoute, session) : undefined}
             isDisabled={isCardDeleted}
             style={isCardDeleted ? styles.offlineFeedbackDeleted : undefined}
             forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
@@ -221,7 +244,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const [cardList] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}`);
     const [memberBankAccounts] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policyID}`);
     const [fundList] = useOnyx(ONYXKEYS.FUND_LIST);
-    const [outstandingReportsForPolicy] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID, {selector: createOutstandingReportsForPolicySelector(policyID)});
+    const outstandingReportsForPolicy = useOutstandingReportsForPolicy(policyID);
     const privateIsArchivedMap = usePrivateIsArchivedMap();
     const expensifyCardSettings = useExpensifyCardFeeds(policyID);
     const {showConfirmModal} = useConfirmModal();
@@ -528,21 +551,6 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         Navigation.navigate(ROUTES.WORKSPACE_MEMBER_DETAILS_CATEGORY_VISIBILITY.getRoute(policyID, accountID));
     };
 
-    const navigateToDetails = (card: MemberCard) => {
-        if (card.bank === CONST.EXPENSIFY_CARD.BANK) {
-            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DETAILS.getRoute(card.cardID.toString())));
-            return;
-        }
-        if (!card.fundID) {
-            return;
-        }
-        Navigation.navigate(
-            createDynamicRoute(
-                DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_DETAILS.getRoute(getCardFeedWithDomainID(card.bank, card.fundID) as CompanyCardFeedWithDomainID, card.cardID.toString()),
-            ),
-        );
-    };
-
     const startChangeOwnershipFlow = () => {
         clearWorkspaceOwnerChangeFlow(policyID);
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_OWNER_CHANGE_CHECK.getRoute(policyID, accountID, 'amountOwed' as ValueOf<typeof CONST.POLICY.OWNERSHIP_ERRORS>)));
@@ -807,6 +815,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                                 name={translate('workspace.people.categoryVisibility')}
                                                 value={categoryVisibilityTitle}
                                                 onPress={() => navigateAfterKeyboardCloses(navigateToCategoryVisibility)}
+                                                linkRoute={ROUTES.WORKSPACE_MEMBER_DETAILS_CATEGORY_VISIBILITY.getRoute(policyID, accountID)}
                                                 isInteractive={canEditCategoryVisibility}
                                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.CATEGORY_VISIBILITY}
                                                 testID="member-category-visibility-menu-item"
@@ -857,7 +866,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     >
                                         <AssignedCardRow
                                             card={memberCard}
-                                            onSelect={() => navigateAfterKeyboardCloses(() => navigateToDetails(memberCard))}
+                                            onSelect={(cardDetailsRoute) => navigateAfterKeyboardCloses(() => Navigation.navigate(cardDetailsRoute))}
                                         />
                                     </OfflineWithFeedback>
                                 ))}

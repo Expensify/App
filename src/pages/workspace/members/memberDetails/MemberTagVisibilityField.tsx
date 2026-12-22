@@ -70,6 +70,7 @@ function MemberTagVisibilityField({policyID, memberLogin, accountID, member, tag
                 name={translate('workspace.people.tagVisibility', getCleanedTagName(tagList.name))}
                 value={value}
                 onPress={navigateToTagVisibility}
+                linkRoute={ROUTES.WORKSPACE_MEMBER_DETAILS_TAG_VISIBILITY.getRoute(policyID, accountID, tagList.orderWeight)}
                 isInteractive={canEdit}
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.TAG_VISIBILITY}
                 testID={`member-tag-visibility-menu-item-${tagList.orderWeight}`}
