@@ -1,5 +1,5 @@
 /** Keeps the service worker's path classes in sync with New Expensify's routes and away from Expensify Classic's pages. */
-import getRouteFirstSegments, {getRootDynamicRoutePaths, getRoutePatterns} from '@libs/getRouteFirstSegments';
+import getRouteFirstSegments, {getRootDynamicRoutePaths, getRoutePatterns, getTopLevelRoutes} from '@libs/getRouteFirstSegments';
 import isAppPathOnSharedProductHost from '@libs/isAppPathOnSharedProductHost';
 import findFocusedRouteWithOnyxTabGuard from '@libs/Navigation/helpers/findFocusedRouteWithOnyxTabGuard';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
@@ -389,6 +389,19 @@ describe('NavigationPaths', () => {
 
         // And a route stays listed when it only starts like a dynamic route that needs a parent screen, as the profile avatar starts like the agent's avatar
         expect(patterns).toContain(DYNAMIC_ROUTES.PROFILE_AVATAR.path);
+    });
+
+    it('lists as top-level routes only the first segments that are a whole route path', () => {
+        // Given the routes of New Expensify, where `settings` is a route and `policy` and `reports` only start longer routes
+
+        // When the top-level routes are read
+        const topLevelRoutes = getTopLevelRoutes();
+
+        // Then a route that is a single segment is listed, and a segment that only starts longer routes is not
+        expect(topLevelRoutes).toContain('settings');
+        expect(topLevelRoutes).toContain('inbox');
+        expect(topLevelRoutes).not.toContain('policy');
+        expect(topLevelRoutes).not.toContain('reports');
     });
 
     it('classifies every New Expensify route', () => {
