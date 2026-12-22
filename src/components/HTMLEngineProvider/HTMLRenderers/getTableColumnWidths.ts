@@ -201,4 +201,3 @@ function getTableColumnWidths(tableNode: TNode, viewportWidth: number, chevronWi
 }
 
 export default getTableColumnWidths;
-export type {TableFontSizes};
