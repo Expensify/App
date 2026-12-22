@@ -369,8 +369,7 @@ function getSearchOnyxUpdate({
                             // See the note above: the per-member snapshot must carry its own hash to be renderable when created optimistically.
                             hash: groupTransactionsQueryJSON.hash,
                             type: groupTransactionsQueryJSON.type,
-                            offset: 0,
-                            hasMoreResults: false,
+                            ...(!allSnapshots[`${ONYXKEYS.COLLECTION.SNAPSHOT}${groupTransactionsQueryJSON.hash}`] && {offset: 0, hasMoreResults: false}),
                             hasResults: true,
                             isLoading: false,
                         },

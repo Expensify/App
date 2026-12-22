@@ -1671,6 +1671,46 @@ describe('actions/IOU', () => {
             );
         });
 
+        it.each([false, true])('preserves an existing grouped child snapshot and initializes a missing one: %s', async (isChildCached) => {
+            // Given a From group whose child may already have another page of expenses
+            jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+            const query = buildSearchQueryJSON(`type:expense groupBy:from from:${RORY_ACCOUNT_ID}`);
+            if (!query) {
+                throw new Error('Expected a valid From group');
+            }
+            const childQuery = buildSpecificGroupQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, RORY_ACCOUNT_ID);
+            if (!childQuery) {
+                throw new Error('Expected a valid child query');
+            }
+            const childKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${childQuery.hash}` as const;
+            const cachedTransaction = {...createRandomTransaction(2), amount: -500};
+            if (isChildCached) {
+                const data: SearchResultDataType = {};
+                data[`${ONYXKEYS.COLLECTION.TRANSACTION}${cachedTransaction.transactionID}`] = cachedTransaction;
+                await Onyx.set(childKey, {
+                    search: {hash: childQuery.hash, type: childQuery.type, offset: 50, hasMoreResults: true},
+                    data,
+                });
+            }
+            await waitForBatchedUpdates();
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(query);
+            const transaction = {...createRandomTransaction(1), amount: -1200, reportID: CONST.REPORT.UNREPORTED_REPORT_ID};
+
+            // When a moved expense is merged into the snapshot the row opens
+            const updates = getSearchOnyxUpdate({transaction, participant: {accountID: RORY_ACCOUNT_ID}, transactionThreadReportID: undefined});
+            await Onyx.update(updates?.optimisticData ?? []);
+            await waitForBatchedUpdates();
+            const child = await getOnyxValue(childKey);
+
+            // Then cached pages and Show more survive, while a new child gets its initial defaults
+            expect(child?.search?.offset).toBe(isChildCached ? 50 : 0);
+            expect(child?.search?.hasMoreResults).toBe(isChildCached);
+            expect(child?.data).toHaveProperty([`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]);
+            if (isChildCached) {
+                expect(child?.data).toHaveProperty([`${ONYXKEYS.COLLECTION.TRANSACTION}${cachedTransaction.transactionID}`]);
+            }
+        });
+
         it('patches a loaded snapshot that is not the active search using the query recorded on it', async () => {
             // Given a loaded `from:<me>` snapshot that is not the active search, with its query recorded on the
             // snapshot by the search() action, and a second loaded snapshot for the same query that has no recorded query

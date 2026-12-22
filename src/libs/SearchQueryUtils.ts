@@ -1185,24 +1185,23 @@ function getQueryHashWithoutFilters(query: SearchQueryJSON, exclude: ReadonlySet
     return primaryHash;
 }
 
-/**
- * @private
- * Computes and returns a numerical hash for a given queryJSON.
- * Sorts the query keys and values to ensure that hashes stay consistent.
- */
+/** Preserves existing cache keys while distinguishing repeated workspace and status clauses. */
 function getQueryHashes(query: SearchQueryJSON) {
-    // These former root filters still lead the hash, but every repeated clause must distinguish its snapshot.
-    const getOrderedFilterString = (key: SearchFilterKey) =>
-        query.flatFilters
-            .filter((filter) => filter.key === key)
-            .map(({filters}) =>
-                buildFilterValuesString(
-                    key,
-                    [...filters].sort((a, b) => customCollator.compare(String(a.value), String(b.value))),
-                ).trim(),
-            )
+    const getOrderedFilterString = (key: typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID) => {
+        const clauses = query.flatFilters.filter((filter) => filter.key === key);
+        // Existing single-clause snapshots must remain reachable after an update while offline.
+        if (clauses.length <= 1) {
+            const filter = getFilterFromQuery(query, key);
+            return filter.value ? `${filter.isNegated ? CONST.SEARCH.NOT_PREFIX : ''}${key}:${filter.value.join(',')}` : '';
+        }
+        return clauses
+            .map(({filters}) => {
+                const values = [...filters].sort((a, b) => customCollator.compare(String(a.value), String(b.value)));
+                return buildFilterValuesString(key, values).trim();
+            })
             .sort(customCollator.compare)
             .join(' ');
+    };
     let orderedQuery = '';
     orderedQuery += `${CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE}:${query.type}`;
     orderedQuery += ` ${getOrderedFilterString(CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS) || `${CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS}:`}`;

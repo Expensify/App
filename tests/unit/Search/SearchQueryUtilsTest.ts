@@ -4,6 +4,7 @@ import {generatePolicyID} from '@libs/actions/Policy/Policy';
 import {clearPreservedNavigatorStates, setPreservedNavigatorState} from '@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import {getDisplayDefaultSort, getGroupCurrencyValue, isSearchQuerySavable, getChangedDisplayOptions, getChangedDisplayOptionsCount} from '@libs/SearchDisplayUtils';
 import {TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
+import {hashText} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -93,6 +94,28 @@ import {formatPhoneNumber, localeCompare, translateLocal} from '../../utils/Test
 const mockGetRootState = jest.fn();
 
 describe('repeated workspace and status snapshot filters', () => {
+    it.each([
+        ['status:unreported,drafts,outstanding', 'status:unreported,drafts,outstanding', ''],
+        ['status!=outstanding,drafts', '-status:outstanding,drafts', ''],
+        ['policyID:2222,1111', 'status:', ' policyID:2222,1111 '],
+        ['policyID!=2222,1111', 'status:', ' -policyID:2222,1111 '],
+        ['status:outstanding,drafts policyID:2222,1111', 'status:outstanding,drafts', ' policyID:2222,1111 '],
+    ])('preserves the stored single-clause cache key for %s', (filters, statusSegment, policySegment) => {
+        // Given snapshots saved before repeated clauses were included in cache keys
+        const query = buildSearchQueryJSON(`type:expense ${filters}`);
+        if (!query) {
+            throw new Error('Expected a valid cached search');
+        }
+        const storedQuery = `type:expense ${statusSegment} groupBy:${query.groupBy}${policySegment}`;
+
+        // When the same search is reopened after updating while offline
+        const storedHash = hashText(`${storedQuery} sortBy:${query.sortBy} sortOrder:${query.sortOrder} columns:${String(query.columns)}`, 2 ** 32);
+
+        // Then the existing snapshot and recent search remain reachable without refetching
+        expect(query.hash).toBe(storedHash);
+        expect(query.recentSearchHash).toBe(hashText(storedQuery, 2 ** 32));
+    });
+
     it('builds repeated filter hashes without Array.toSorted support', () => {
         // Given a native runtime without the newer non-mutating array method
         const toSortedMock = jest.spyOn(Array.prototype, 'toSorted').mockImplementation(() => {
