@@ -51,4 +51,25 @@ describe('AddressFormFields', () => {
         const canadianZip = wrapper.mock.calls.findLast(([props]) => props.inputID === 'zipCodeInput')?.[0];
         expect(canadianZip && 'inputMode' in canadianZip ? canadianZip.inputMode : undefined).toBeUndefined();
     });
+
+    it.each([
+        ['a saved country that is not a country code', CONST.COUNTRY.CA.toLowerCase(), undefined],
+        ['a saved country code', CONST.COUNTRY.CA, CONST.COUNTRY.CA],
+    ])('limits a locked address search only for %s', (_name, savedCountry, expectedSearchCountry) => {
+        // Given a locked address step whose saved country comes from saved bank data, which the app does not check
+        render(
+            <AddressFormFields
+                streetTranslationKey="common.city"
+                inputKeys={inputs}
+                shouldAllowCountryChange={false}
+                defaultValues={{street: '', city: '', state: '', zipCode: '', country: savedCountry}}
+            />,
+        );
+
+        // When the street field hands its props to the address search
+        const street = wrapper.mock.calls.findLast(([props]) => props.inputID === 'street')?.[0];
+
+        // Then only a real country code limits the search, so a value like "ca" sends no country filter
+        expect(street && 'limitSearchesToCountry' in street ? street.limitSearchesToCountry : undefined).toBe(expectedSearchCountry);
+    });
 });

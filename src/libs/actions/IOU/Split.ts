@@ -1343,13 +1343,21 @@ function completeSplitBill({
 }
 
 /**
- * The account IDs that hold a share. A draft saved before participants without an account ID were left out can hold
- * a share under a key such as "undefined", which is not an account ID, so it is left out.
+ * Sorts the share keys into the account IDs that hold a share and the keys that are not account IDs. A draft saved
+ * before participants without an account ID were left out can hold a share under a key such as "undefined".
  */
-function getSplitShareAccountIDs(splitShares: SplitShares | undefined): number[] {
-    return Object.keys(splitShares ?? {})
-        .map(Number)
-        .filter((accountID) => !Number.isNaN(accountID));
+function getSplitShareKeys(splitShares: SplitShares | undefined): {accountIDs: number[]; invalidKeys: string[]} {
+    const accountIDs: number[] = [];
+    const invalidKeys: string[] = [];
+    for (const key of Object.keys(splitShares ?? {})) {
+        const accountID = Number(key);
+        if (Number.isNaN(accountID)) {
+            invalidKeys.push(key);
+        } else {
+            accountIDs.push(accountID);
+        }
+    }
+    return {accountIDs, invalidKeys};
 }
 
 /**
@@ -1377,7 +1385,7 @@ function setSplitShares(
         return;
     }
 
-    const oldAccountIDs = getSplitShareAccountIDs(transaction.splitShares);
+    const {accountIDs: oldAccountIDs, invalidKeys: oldInvalidKeys} = getSplitShareKeys(transaction.splitShares);
 
     // Create an array containing unique IDs of the current transaction participants and the new ones
     // The current userAccountID might not be included in newAccountIDs if this is called from the participants step using Global Create
@@ -1404,13 +1412,8 @@ function setSplitShares(
         return acc;
     }, {});
 
-    // A draft saved before participants without an account ID were left out can hold a share under a key such as "undefined".
-    // Clear those keys too, or their amount still counts in the split total.
-    const invalidShareKeys = Object.fromEntries(
-        Object.keys(transaction.splitShares ?? {})
-            .filter((key) => Number.isNaN(Number(key)))
-            .map((key) => [key, null]),
-    );
+    // Clear the keys that are not account IDs too, or their amount still counts in the split total
+    const invalidShareKeys = Object.fromEntries(oldInvalidKeys.map((key) => [key, null]));
 
     Onyx.merge(`${collectionKey}${transaction.transactionID}`, {splitShares: {...invalidShareKeys, ...splitShares}});
 }
@@ -1432,7 +1435,7 @@ function updateSplitSharesForNewTotal(
     }
 
     if (iouType === CONST.IOU.TYPE.SPLIT) {
-        const shareAccountIDs = getSplitShareAccountIDs(transaction.splitShares);
+        const shareAccountIDs = getSplitShareKeys(transaction.splitShares).accountIDs;
 
         // Zero shares fail the split check, so a scan whose amount is still empty gets no shares until it has one
         if (!amount && shareAccountIDs.length === 0) {
@@ -1463,7 +1466,7 @@ function resetSplitShares(
     if (!transaction) {
         return;
     }
-    const accountIDs = getSplitShareAccountIDs(transaction.splitShares);
+    const {accountIDs} = getSplitShareKeys(transaction.splitShares);
     if (accountIDs.length === 0) {
         return;
     }
