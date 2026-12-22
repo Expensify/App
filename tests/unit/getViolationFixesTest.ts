@@ -136,6 +136,17 @@ describe('getViolationFixes', () => {
         expect(fixes.every((fix) => fix.type === VIOLATION_FIX_TYPE.TAG)).toBe(true);
     });
 
+    it('names each missing level after its own tag list', () => {
+        // Given one violation for two missing levels, which the server names after the first level only
+        const missingLevels = violation(CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED, {errorIndexes: [0, 1], tagName: 'Department'});
+
+        // When the card builds its fixes
+        const fixes = getViolationFixes([missingLevels], ['Department', 'Project'], FIELD_PERMISSIONS);
+
+        // Then each level's row says which level is missing, as the full expense does
+        expect(fixes.map((fix) => fix.violations.at(0)?.data?.tagName)).toEqual(['Department', 'Project']);
+    });
+
     it('carries the duplicate IDs on the duplicate fix', () => {
         // Given an expense that duplicates two others
         const duplicate = violation(CONST.VIOLATIONS.DUPLICATED_TRANSACTION, {duplicates: ['t2', 't3']});

@@ -241,7 +241,12 @@ function getViolationFixes(violations: TransactionViolation[], tagListNames: str
     for (const violation of violations) {
         if (TAG_VIOLATIONS.has(violation.name) && permissions.canEditTag) {
             for (const tagListIndex of getTagListIndexes(violation, tagListNames)) {
-                addToFix(`${VIOLATION_FIX_TYPE.TAG}_${tagListIndex}`, () => ({type: VIOLATION_FIX_TYPE.TAG, tagListIndex, violations: []}), violation);
+                // The server names only the first missing level, so each level's row gets its own name, as on the full expense.
+                const levelViolation =
+                    violation.name === CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED && Array.isArray(violation.data?.errorIndexes)
+                        ? {...violation, data: {...violation.data, tagName: tagListNames.at(tagListIndex)}}
+                        : violation;
+                addToFix(`${VIOLATION_FIX_TYPE.TAG}_${tagListIndex}`, () => ({type: VIOLATION_FIX_TYPE.TAG, tagListIndex, violations: []}), levelViolation);
             }
             continue;
         }
