@@ -1,6 +1,6 @@
 import {translate} from '@libs/Localize';
 import {navigationRef} from '@libs/Navigation/Navigation';
-import {buildSearchQueryJSON, isFilterSupported} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, getSearchQueryError, isFilterSupported} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 import {getDisplayValue, getSections, isTransactionReportGroupListItemType} from '@libs/SearchUIUtils';
 
@@ -192,5 +192,17 @@ describe('Bill Search', () => {
         expect(searches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE].searchQuery).toContain(`to:${accountID}`);
         expect(searches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY].searchQuery).toContain(`payer:${accountID}`);
         expect(new Set([bills?.hash, approval?.hash, payment?.hash]).size).toBe(3);
+    });
+
+    it('accepts the syntax filters used by the approve and pay bill searches', () => {
+        // Given the Needs approval and Ready to pay bill searches that Home opens
+        const searches = getSuggestedSearches(accountID);
+        const approval = buildSearchQueryJSON(searches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE].searchQuery);
+        const payment = buildSearchQueryJSON(searches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY].searchQuery);
+
+        // When the client validates each parsed query before calling Search
+        // Then neither query fails validation, because Auth translates bill filters with the expense report translators
+        expect(approval && getSearchQueryError(approval)).toBeUndefined();
+        expect(payment && getSearchQueryError(payment)).toBeUndefined();
     });
 });

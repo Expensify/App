@@ -1,7 +1,7 @@
 import BaseWidgetItem from '@components/BaseWidgetItem';
 import WidgetContainer from '@components/WidgetContainer';
 
-import useBillPayCounts from '@hooks/useBillPayCounts';
+import useBillTaskCounts from '@hooks/useBillTaskCounts';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -51,7 +51,7 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isFocused = useIsFocused();
     const {counts: reportCounts, reportIDs: todoReportIDs} = useTodoCounts(isFocused, true);
-    const {billsToApprove: billApproveCount, billsToPay: billPayCount} = useBillPayCounts();
+    const {billsToApprove: billApproveCount, billsToPay: billPayCount} = useBillTaskCounts();
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [firstDayFreeTrial] = useOnyx(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
     const [onboarding] = useOnyx(ONYXKEYS.NVP_ONBOARDING);
