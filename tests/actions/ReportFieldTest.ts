@@ -404,6 +404,55 @@ describe('actions/ReportField', () => {
             await waitForBatchedUpdates();
         });
 
+        it('keeps the report options when the policy swaps which option is enabled after approval', async () => {
+            // Given a report that offers A (B disabled) while the policy has since swapped to offer B (A disabled)
+            mockFetch.pause();
+            const policy = createRandomPolicy(0);
+            const field: PolicyReportField = {
+                name: 'List field',
+                fieldID: 'list',
+                type: CONST.REPORT_FIELD_TYPES.LIST,
+                defaultValue: 'A',
+                values: ['A', 'B'],
+                disabledOptions: [true, false],
+                orderWeight: 1,
+                deletable: false,
+                keys: ['key-a', 'key-b'],
+                externalIDs: ['id-a', 'id-b'],
+                isTax: false,
+            };
+            const fieldKey = ReportUtils.getReportFieldKey(field.fieldID);
+            policy.fieldList = {[fieldKey]: field};
+            const snapshot = {...field, disabledOptions: [false, true]};
+            const report: Report = {
+                reportID: '1',
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                fieldList: {[fieldKey]: snapshot},
+            };
+            const reports = {[`${ONYXKEYS.COLLECTION.REPORT}1`]: report};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, reports);
+
+            // When deleting the policy field before the server has responded
+            ReportField.deleteReportFields({policy, reports, reportFieldsToUpdate: [fieldKey]});
+            await waitForBatchedUpdates();
+
+            // Then the report keeps its own options so the field stays visible, instead of both being disabled, matching Auth on reload
+            const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}1`);
+            const reportField = optimisticReport?.fieldList?.[fieldKey];
+            expect(reportField?.disabledOptions).toEqual([false, true]);
+            if (!reportField) {
+                throw new Error('Expected the report field snapshot to remain after deletion');
+            }
+            expect(ReportUtils.shouldHideSingleReportField(reportField)).toBe(false);
+
+            mockFetch.resume();
+            await waitForBatchedUpdates();
+        });
+
         it.each([[], undefined])('restores list snapshots when deletion fails with previous disabled options %j', async (disabledOptions) => {
             // Given a report whose original option arrays differ from its workspace
             mockFetch.pause();

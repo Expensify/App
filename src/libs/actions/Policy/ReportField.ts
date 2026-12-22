@@ -364,8 +364,9 @@ function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorksp
         .map((field) => ({field, prefixedKey: ReportUtils.getReportFieldKey(field.fieldID)}));
 
     // getAvailableReportFields overlays the workspace options onto every unsettled report, so once the policy
-    // field disappears those reports fall back to their own stale snapshot. Preserve the current options on
-    // each unsettled report; settled (reimbursed) reports are never overlaid, so leave them untouched.
+    // field disappears those reports fall back to their own stale snapshot. Refresh those reports to the policy's
+    // current options the same way Auth does on deletion; settled (reimbursed) reports are never overlaid, so
+    // leave them untouched.
     if (listFieldsToDelete.length) {
         for (const report of Object.values(reports ?? {})) {
             if (!report || !report.reportID || report.policyID !== policy.id || !ReportUtils.isExpenseReport(report) || ReportUtils.isSettled(report)) {
@@ -381,13 +382,31 @@ function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorksp
                     continue;
                 }
 
+                const reportEnabledValues = new Set<string>();
+                const reportDisabledValues = new Set<string>();
                 const reportValues = reportField.values ?? [];
-                const reportDisabledByValue = new Map<string, boolean>();
                 for (let index = 0; index < reportValues.length; index++) {
-                    reportDisabledByValue.set(reportValues[index], reportField.disabledOptions?.[index] ?? false);
+                    if (reportField.disabledOptions?.[index]) {
+                        reportDisabledValues.add(reportValues[index]);
+                    } else {
+                        reportEnabledValues.add(reportValues[index]);
+                    }
                 }
-                const disabledOptions = (field.values ?? []).map((value, index) => (field.disabledOptions?.[index] ?? false) || (reportDisabledByValue.get(value) ?? false));
-                const optimisticField = {values: field.values, keys: field.keys ?? [], disabledOptions, externalIDs: field.externalIDs ?? []};
+                const policyEnabledValues = new Set<string>();
+                const policyValues = field.values ?? [];
+                for (let index = 0; index < policyValues.length; index++) {
+                    if (!field.disabledOptions?.[index]) {
+                        policyEnabledValues.add(policyValues[index]);
+                    }
+                }
+
+                const wouldReEnableHiddenOrDisabledOption =
+                    reportEnabledValues.size === 0 ? policyEnabledValues.size > 0 : [...policyEnabledValues].some((value) => reportDisabledValues.has(value));
+                if (wouldReEnableHiddenOrDisabledOption) {
+                    continue;
+                }
+
+                const optimisticField = {values: field.values, keys: field.keys ?? [], disabledOptions: field.disabledOptions ?? [], externalIDs: field.externalIDs ?? []};
                 if (deepEqual(optimisticField, {values: reportField.values, keys: reportField.keys, disabledOptions: reportField.disabledOptions, externalIDs: reportField.externalIDs})) {
                     continue;
                 }
