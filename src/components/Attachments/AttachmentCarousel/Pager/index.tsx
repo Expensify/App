@@ -52,10 +52,25 @@ type AttachmentCarouselPagerProps = {
     reportID?: string;
 
     onAttachmentError?: (source: AttachmentSource) => void;
+
+    /** Whether swiping can change the page. Zooming in stops swiping even when this is true. */
+    isSwipeEnabled?: boolean;
+
     ref?: ForwardedRef<AttachmentCarouselPagerHandle>;
 };
 
-function AttachmentCarouselPager({items, activeAttachmentID, initialPage, setShouldShowArrows, onPageSelected, onSwipeDown, reportID, onAttachmentError, ref}: AttachmentCarouselPagerProps) {
+function AttachmentCarouselPager({
+    items,
+    activeAttachmentID,
+    initialPage,
+    setShouldShowArrows,
+    onPageSelected,
+    onSwipeDown,
+    reportID,
+    onAttachmentError,
+    isSwipeEnabled = true,
+    ref,
+}: AttachmentCarouselPagerProps) {
     const {handleTap, handleScaleChange, isScrollEnabled} = useCarouselContextEvents(setShouldShowArrows);
     const styles = useThemeStyles();
     const pagerRef = useRef<PagerView>(null);
@@ -101,7 +116,7 @@ function AttachmentCarouselPager({items, activeAttachmentID, initialPage, setSho
     };
 
     const animatedProps = useAnimatedProps(() => ({
-        scrollEnabled: isScrollEnabled.get(),
+        scrollEnabled: isSwipeEnabled && isScrollEnabled.get(),
     }));
 
     /**
