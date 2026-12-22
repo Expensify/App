@@ -1931,6 +1931,33 @@ describe('actions/PolicyMember', () => {
             expect(Object.values(policyResult?.employeeList?.[failedEmail]?.errors ?? {})).toEqual([errorMessage]);
         });
 
+        it('should roll back the members on a workspace with Expensify Cards when the whole removal fails', async () => {
+            // Given a workspace with Expensify Cards and a member to remove
+            const policyID = '56791';
+            const ownerEmail = 'owner@gmail.com';
+            const userEmail = 'user@gmail.com';
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                areExpensifyCardsEnabled: true,
+                owner: ownerEmail,
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN},
+                    [userEmail]: {email: userEmail, role: CONST.POLICY.ROLE.USER},
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+            // When the server fails the whole request without saying anything about the members
+            mockFetch?.mockAPICommand?.(WRITE_COMMANDS.DELETE_MEMBERS_FROM_WORKSPACE, () => ({jsonCode: 400}));
+            Member.removeMembers(policy, [userEmail], {[userEmail]: 2});
+            await waitForBatchedUpdates();
+
+            // Then the member is still in the list with an error, so the admin can see the removal failed instead of the member silently disappearing
+            const policyResult = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(policyResult?.employeeList?.[userEmail]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            expect(Object.keys(policyResult?.employeeList?.[userEmail]?.errors ?? {})).toHaveLength(1);
+        });
+
         it('should ask the server to submit the Expensify Card expenses when told to', async () => {
             // Given a workspace with a member who has blocking Expensify Card expenses
             const policyID = '67890';

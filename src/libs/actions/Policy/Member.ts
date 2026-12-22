@@ -683,8 +683,7 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
     // cards are enabled, unless we're going through the flow that submits them first.
     const shouldWaitForResponse = canRemovalBeBlocked && !shouldSubmitExpensifyCardReports;
 
-    // When cards are enabled, we don't need any failure data because a failed request could just mean some members have blocking expenses,
-    // while the rest were removed.
+    // Only the employee list is updated optimistically when cards are enabled, since some members may not be removed
     const onyxData = canRemovalBeBlocked
         ? {
               optimisticData: [
@@ -698,6 +697,7 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
                       : []),
               ],
               successData: [...optimisticData, ...successData],
+              failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: policyKey, value: {employeeList: failureMembersState}}],
               finallyData: shouldWaitForResponse ? [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, value: false}] : [],
           }
         : {optimisticData, successData, failureData};
