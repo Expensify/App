@@ -115,8 +115,16 @@ function WorkspaceInviteMessageComponent({
 
     const backToPath = typeof backTo === 'string' ? (backTo.split('?').at(0) ?? '') : '';
     const isWorkflowApprovalExpensesFromRoute = backToPath.endsWith('/expenses-from');
-    const headerTitle = isWorkflowApprovalExpensesFromRoute ? translate('workflowsExpensesFromPage.title') : translate('workspace.inviteMessage.confirmDetails');
-    const subtitle = isWorkflowApprovalExpensesFromRoute ? undefined : policyName;
+    // The approval workflow panel invites the people picked in its `Workflow applies to` list, as `Expenses from` does
+    const isWorkflowApprovalPanelRoute = /\/workflows\/approvals\/(new|[^/]+\/edit)$/.test(backToPath);
+    const isWorkflowApprovalInviteRoute = isWorkflowApprovalExpensesFromRoute || isWorkflowApprovalPanelRoute;
+    let headerTitle = translate('workspace.inviteMessage.confirmDetails');
+    if (isWorkflowApprovalExpensesFromRoute) {
+        headerTitle = translate('workflowsExpensesFromPage.title');
+    } else if (isWorkflowApprovalPanelRoute) {
+        headerTitle = translate('workflowsApprovalPanel.workflowAppliesTo');
+    }
+    const subtitle = isWorkflowApprovalInviteRoute ? undefined : policyName;
 
     const [formData] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_INVITE_MESSAGE_FORM_DRAFT);
     const [allPersonalDetails] = useAllPersonalDetails();
@@ -127,7 +135,7 @@ function WorkspaceInviteMessageComponent({
     const hasSubmittedWorkflowInvitationRef = useRef(false);
 
     useBeforeRemove((event) => {
-        if (!isWorkflowApprovalExpensesFromRoute) {
+        if (!isWorkflowApprovalInviteRoute) {
             return;
         }
         setApprovalWorkflowPendingInviteMembers(null);
@@ -326,7 +334,7 @@ function WorkspaceInviteMessageComponent({
             return;
         }
 
-        if (isWorkflowApprovalExpensesFromRoute) {
+        if (isWorkflowApprovalInviteRoute) {
             hasSubmittedWorkflowInvitationRef.current = true;
             const approvalWorkflowDraft = await Onyx.get(ONYXKEYS.APPROVAL_WORKFLOW);
             const approvalWorkflow = approvalWorkflowDraft?.pendingInviteMembers ? {...approvalWorkflowDraft, members: approvalWorkflowDraft.pendingInviteMembers} : approvalWorkflowDraft;
@@ -442,7 +450,7 @@ function WorkspaceInviteMessageComponent({
                     shouldHideFixErrorsAlert
                     addBottomSafeAreaPadding
                 >
-                    {(isInviteNewMemberStep || isWorkflowApprovalExpensesFromRoute) && (
+                    {(isInviteNewMemberStep || isWorkflowApprovalInviteRoute) && (
                         <Text style={[styles.textHeadlineLineHeightXXL, styles.mv3]}>{translate('workspace.card.issueNewCard.inviteNewMember')}</Text>
                     )}
                     <View style={[styles.mv4, styles.justifyContentCenter, styles.alignItemsCenter]}>

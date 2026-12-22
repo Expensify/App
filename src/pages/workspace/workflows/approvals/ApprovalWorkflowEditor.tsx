@@ -82,17 +82,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
     const stepCount = Math.max(approvers.length, 1);
     const canAddStep = approvers.length > 0 && !isEmptyApprovalStep(approvers.at(-1));
 
-    // The page the editor is on, for the upgrade flow to come back to
-    const editorRoute =
-        approvalWorkflow.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT
-            ? ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(
-                  policyID,
-                  approvalWorkflow.originalApprovers?.at(0)?.email ?? '',
-                  approvalWorkflow.memberEmail,
-                  approvalWorkflow.memberWorkflow?.member.email,
-              )
-            : ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policyID);
-    const navigateToUpgrade = () => Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias, editorRoute));
+    const navigateToUpgrade = () => Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias, Navigation.getActiveRoute()));
 
     const getApprovalPendingAction = (index: number) => {
         // The approver's own `pendingAction` comes first. It's set while an agent added from Workflows > Add agent waits for

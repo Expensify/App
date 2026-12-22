@@ -24,7 +24,7 @@ import type * as WorkflowActions from '@userActions/Workflow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
 import type {ApprovalWorkflowOnyx, Approver, Member} from '@src/types/onyx/ApprovalWorkflow';
@@ -874,6 +874,35 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         // Then Alice joins the workflow next to Bob
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email).sort()).toEqual([ALICE_EMAIL, BOB_EMAIL]);
         jest.mocked(useResponsiveLayout).mockImplementation(actualUseResponsiveLayout);
+    });
+
+    it('invites someone who is not a member yet before adding them, as the Expenses from page does', async () => {
+        // Given Bob's workflow open in the editor
+        const newMemberEmail = 'dave@example.com';
+        renderEditPage({...mockRoute, params: {policyID: POLICY_ID, firstApproverEmail: CAROL_EMAIL}});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin searches the members list for someone outside the workspace, checks them and applies
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: new RegExp(`^${translateLocal('workflowsApprovalPanel.workflowAppliesTo')}`)}), {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.changeText(screen.getByLabelText(translateLocal('workflowsApprovalPanel.searchMembers')), newMemberEmail);
+        await act(async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, CONST.TIMING.USE_DEBOUNCED_STATE_DELAY + 100);
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getAllByText(newMemberEmail).at(0) ?? screen.getByText(newMemberEmail));
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText(translateLocal('common.apply')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the invite page opens with them, and they join the workflow only once the invitation is sent
+        expect(Navigation.navigate).toHaveBeenCalledWith(expect.stringContaining(DYNAMIC_ROUTES.WORKSPACE_INVITE_MESSAGE.path));
+        expect(Object.keys((await getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${POLICY_ID}`)) ?? {})).toEqual([newMemberEmail]);
+        const approvalWorkflow = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        expect(approvalWorkflow?.pendingInviteMembers?.map((member) => member.email).sort()).toEqual([BOB_EMAIL, newMemberEmail]);
+        expect(approvalWorkflow?.members.map((member) => member.email)).toEqual([BOB_EMAIL]);
     });
 
     it('closes the members list before it asks about or applies the change, since iOS cannot show a modal over the open sheet', async () => {

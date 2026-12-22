@@ -88,7 +88,7 @@ jest.mock('@userActions/Workflow', () => ({
     removeApprovalWorkflowApprover: jest.fn(),
     clearApprovalWorkflowStepApprover: jest.fn(),
 }));
-jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn(), goBack: jest.fn()}));
+jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn(), goBack: jest.fn(), getActiveRoute: () => 'active-editor-route'}));
 jest.mock('@pages/workspace/withPolicyAndFullscreenLoading', () => ({__esModule: true, default: (component: React.ComponentType) => component}));
 jest.mock(
     '@pages/workspace/AccessOrNotFoundWrapper',
@@ -511,5 +511,45 @@ describe('Approval workflow editor', () => {
         // Then only the approver is taken off, so the step stays in place for a new approver
         expect(clearApprovalWorkflowStepApprover).toHaveBeenCalledWith({approverIndex: 1, currentApprovalWorkflow: mockWorkflow});
         expect(removeApprovalWorkflowApprover).not.toHaveBeenCalled();
+    });
+
+    it("keeps the first approver's remove button off when editing from a member's profile", () => {
+        // Given a workflow with a second step, opened from a member's profile
+        mockWorkflow.approvers.push({email: mockAdditionalApproverEmail, displayName: 'Additional Approver'});
+        mockWorkflow.memberWorkflow = {
+            policyID,
+            member: {email: 'moving@example.com', displayName: 'Moving Member'},
+            isConfirmed: false,
+        };
+
+        // When the editor renders
+        renderEditor();
+
+        // Then only the second step can be emptied, since emptying the first one and picking again would move the member to a new workflow without the later steps
+        const removeButtons = screen.getAllByRole('button', {name: 'workflowsApprovalPanel.removeApprover'});
+        expect(removeButtons).toHaveLength(1);
+        fireEvent.press(removeButtons[0], pressEvent);
+        expect(clearApprovalWorkflowStepApprover).toHaveBeenCalledWith({approverIndex: 1, currentApprovalWorkflow: mockWorkflow});
+    });
+
+    it('comes back to the open editor after upgrading from Advanced on a Collect workspace', () => {
+        // Given a Collect workspace whose draft first approver no longer matches the editor's route, as after picking a new first approver from a member's profile
+        mockWorkflow.originalApprovers = [{email: 'new-first@example.com', displayName: 'New First'}];
+        render(
+            <ApprovalWorkflowEditor
+                approvalWorkflow={mockWorkflow}
+                policy={{...policy, type: CONST.POLICY.TYPE.TEAM}}
+                policyID={policyID}
+                mode={CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE}
+                onModeChange={jest.fn()}
+                ref={null}
+            />,
+        );
+
+        // When the admin picks Advanced
+        fireEvent.press(screen.getByRole('tab', {name: 'workflowsApprovalPanel.advanced'}), pressEvent);
+
+        // Then the upgrade returns to the editor that is open, so a second editor isn't stacked on top of it
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias, 'active-editor-route'));
     });
 });

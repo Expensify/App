@@ -14,23 +14,31 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
+import usePersonalDetailSearchSelector from '@hooks/usePersonalDetailSearchSelector';
 import useSearchResults from '@hooks/useSearchResults';
 
-import {shouldFilterExpensifyTeam} from '@libs/PolicyUtils/expensifyTeam';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import Navigation from '@libs/Navigation/Navigation';
+import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
+import {getExcludedUsers} from '@libs/PolicyUtils';
+import {isExpensifyTeam, shouldFilterExpensifyTeam} from '@libs/PolicyUtils/expensifyTeam';
 import sortAlphabetically from '@libs/sortAlphabetically';
 import tokenizedSearch from '@libs/tokenizedSearch';
 import {getEligibleApprovalWorkflowEmployees} from '@libs/WorkflowUtils';
 
 import {close} from '@userActions/Modal';
-import {setApprovalWorkflowMembers} from '@userActions/Workflow';
+import {setWorkspaceInviteMembersDraft} from '@userActions/Policy/Member';
+import {searchInServer} from '@userActions/Report';
+import {setApprovalWorkflowMembers, setApprovalWorkflowPendingInviteMembers} from '@userActions/Workflow';
 
 import CONST from '@src/CONST';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {ApprovalWorkflowOnyx, Policy} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 
 import useConfirmApprovalWorkflowMembersChange from './useConfirmApprovalWorkflowMembersChange';
 
@@ -45,6 +53,11 @@ type MemberListItem = ListItem & {
     login: string;
 };
 
+/** A phone login is stored as the e164@expensify.sms login the invite writes into the employee list */
+function normalizeLogin(login: string | undefined): string {
+    return addSMSDomainIfPhoneNumber(login ?? '');
+}
+
 function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, onClose, ...popoverProps}: ApprovalWorkflowMembersDropdownProps) {
     const {translate, localeCompare, formatPhoneNumber} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['FallbackAvatar']);
@@ -56,11 +69,31 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
 
     // The list stays mounted while closed, so picks dismissed without Apply are dropped each time it opens or closes
     const [pickedEmails, setPickedEmails] = useState<Set<string>>();
+    // People picked from a search who aren't members yet, kept on the list once the search changes
+    const [pickedInvitees, setPickedInvitees] = useState<MemberListItem[]>([]);
     const [wasVisible, setWasVisible] = useState(isVisible);
     if (wasVisible !== isVisible) {
         setWasVisible(isVisible);
         setPickedEmails(undefined);
+        setPickedInvitees([]);
     }
+
+    const {
+        setSearchTerm: setSearchSelectorTerm,
+        debouncedSearchTerm,
+        availableOptions,
+        areOptionsInitialized,
+    } = usePersonalDetailSearchSelector({
+        selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
+        includeUserToInvite: true,
+        excludeLogins: getExcludedUsers(policy?.employeeList),
+        includeRecentReports: false,
+        shouldInitialize: isVisible,
+    });
+
+    useEffect(() => {
+        searchInServer(debouncedSearchTerm);
+    }, [debouncedSearchTerm]);
     const checkedEmails = pickedEmails ?? selectedEmails;
     const approverEmails = new Set(approvalWorkflow.approvers.map((approver) => approver?.email));
     const eligibleEmployees = getEligibleApprovalWorkflowEmployees(policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
@@ -94,11 +127,29 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
         .filter((member) => !listedEmails.has(member.email))
         .map((member) => buildMemberListItem(member.email, member.displayName, [{source: member.avatar ?? icons.FallbackAvatar, type: CONST.ICON_TYPE_AVATAR, name: member.displayName}]));
 
-    const memberItems = sortAlphabetically([...employeeItems, ...unlistedMemberItems], 'text', localeCompare);
+    const listedOrUnlistedEmails = new Set([...listedEmails, ...unlistedMemberItems.map((item) => item.login)]);
+    const inviteeItems = pickedInvitees.filter((item) => !listedOrUnlistedEmails.has(item.login)).map((item) => ({...item, isSelected: checkedEmails.has(item.login)}));
+
+    const memberItems = sortAlphabetically([...employeeItems, ...unlistedMemberItems, ...inviteeItems], 'text', localeCompare);
     const [searchValue, setSearchValue, filteredItems] = useSearchResults(
         memberItems,
         (item, searchInput) => tokenizedSearch([item], searchInput, () => [item.text ?? '', item.login]).length > 0,
     );
+
+    // Like `Expenses from`, a search also finds people who aren't members yet, so they can be invited to the workspace
+    const shouldFilterOutExpensifyTeam = shouldFilterExpensifyTeam(policy?.owner, currentUserLogin);
+    const searchedPeople = debouncedSearchTerm && areOptionsInitialized ? [availableOptions.userToInvite, ...availableOptions.personalDetails] : [];
+    const listedLogins = new Set(memberItems.map((item) => normalizeLogin(item.login)));
+    const searchedPeopleItems: MemberListItem[] = [];
+    for (const person of searchedPeople) {
+        const login = normalizeLogin(person?.login);
+        if (!person || !login || listedLogins.has(login) || (shouldFilterOutExpensifyTeam && isExpensifyTeam(person.login))) {
+            continue;
+        }
+        listedLogins.add(login);
+        searchedPeopleItems.push(buildMemberListItem(login, person.text ?? person.login, person.icons ?? []));
+    }
+    const listItems = [...filteredItems, ...searchedPeopleItems];
 
     const toggleMember = (item: MemberListItem) => {
         const nextEmails = new Set(checkedEmails);
@@ -106,13 +157,21 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
             nextEmails.delete(item.login);
         } else {
             nextEmails.add(item.login);
+            if (!listedOrUnlistedEmails.has(item.login) && !pickedInvitees.some((invitee) => invitee.login === item.login)) {
+                setPickedInvitees([...pickedInvitees, item]);
+            }
         }
         setPickedEmails(nextEmails);
     };
 
+    const changeSearch = (text: string) => {
+        setSearchValue(text);
+        setSearchSelectorTerm(text);
+    };
+
     // The list stays mounted while closed, so a search left behind would still filter it on the next open
     const closeList = () => {
-        setSearchValue('');
+        changeSearch('');
         onClose();
     };
 
@@ -127,12 +186,25 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
                 return;
             }
 
-            setApprovalWorkflowMembers(
-                nextItems.map((nextItem) => {
-                    const avatar = nextItem.icons?.at(0)?.source;
-                    return {email: nextItem.login, displayName: nextItem.text ?? nextItem.login, avatar: typeof avatar === 'string' ? avatar : undefined};
-                }),
-            );
+            const nextMembers = nextItems.map((nextItem) => {
+                const avatar = nextItem.icons?.at(0)?.source;
+                return {email: nextItem.login, displayName: nextItem.text ?? nextItem.login, avatar: typeof avatar === 'string' ? avatar : undefined};
+            });
+            const invitees = nextItems.filter((nextItem) => !policy?.employeeList?.[nextItem.login]);
+            if (!policy?.id || invitees.length === 0) {
+                setApprovalWorkflowMembers(nextMembers);
+                return;
+            }
+
+            // The invite page adds these members to the workflow only once the invitations are sent
+            setApprovalWorkflowPendingInviteMembers(nextMembers);
+            const invitedEmailsToAccountIDs: Record<string, number> = {};
+            for (const invitee of invitees) {
+                const accountID = invitee.icons?.at(0)?.id;
+                invitedEmailsToAccountIDs[invitee.login] = typeof accountID === 'number' ? accountID : CONST.DEFAULT_NUMBER_ID;
+            }
+            setWorkspaceInviteMembersDraft(policy.id, invitedEmailsToAccountIDs);
+            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_INVITE_MESSAGE.path));
         });
     };
 
@@ -147,15 +219,15 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
             backButtonSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_MEMBERS_BACK}
         >
             <SelectionList
-                data={filteredItems}
+                data={listItems}
                 onSelectRow={toggleMember}
                 ListItem={InviteMemberListItem}
                 canSelectMultiple
                 textInputOptions={{
                     label: translate('workflowsApprovalPanel.searchMembers'),
                     value: searchValue,
-                    onChangeText: setSearchValue,
-                    headerMessage: searchValue && filteredItems.length === 0 ? translate('common.noResultsFound') : undefined,
+                    onChangeText: changeSearch,
+                    headerMessage: searchValue && listItems.length === 0 ? translate('common.noResultsFound') : undefined,
                 }}
                 confirmButtonOptions={{onConfirm: applyMembers, isFooterConfirmEnabled: true}}
                 footerContent={

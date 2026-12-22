@@ -450,4 +450,21 @@ describe('WorkspaceInviteMessageComponent - "+N more" workflow edit', () => {
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email)).toEqual([ALICE_EMAIL, BOB_EMAIL, DANA_EMAIL]);
         expect(saveFastEditApprovalWorkflowMock).not.toHaveBeenCalled();
     });
+
+    it.each([`workspaces/${POLICY_ID}/workflows/approvals/new`, `workspaces/${POLICY_ID}/workflows/approvals/${encodeURIComponent(ALICE_EMAIL)}/edit`] as const)(
+        'adds the invitees to the workflow and goes back to the approval panel at %s',
+        async (panelRoute) => {
+            // Given an invite started from the panel's members list, so this page does not own its save
+            await seedHandOff({isFastEdit: false, pendingInviteMembers: [ALICE_MEMBER, DANA_MEMBER]});
+
+            // When the admin sends the invite
+            await renderAndPressInvite(panelRoute);
+
+            // Then the invitees join the panel's draft and the admin goes back to the panel, with nothing saved here
+            expect(goBackMock).toHaveBeenCalledWith(panelRoute);
+            expect(navigateMock).not.toHaveBeenCalled();
+            expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email)).toEqual([ALICE_EMAIL, DANA_EMAIL]);
+            expect(saveFastEditApprovalWorkflowMock).not.toHaveBeenCalled();
+        },
+    );
 });

@@ -76,6 +76,8 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
     const hasCondition = isOptionalOverLimitApprover(step);
     const shouldShowCondition = isAdvancedMode && hasCondition;
     const shouldShowAddCondition = isAdvancedMode && canHaveCondition && !hasCondition;
+    // From a member's profile, the first approver picks the workflow the member joins, so it is only changed through the picker
+    const canRemoveApprover = !(approvalWorkflow.memberWorkflow && stepIndex === 0);
 
     const openApproverPicker = () => Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, stepIndex));
     const openCondition = () => Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(policyID, stepIndex, !hasCondition));
@@ -173,19 +175,21 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                                     style={[styles.borderNone, styles.p0]}
                                 />
                             </PressableWithFeedback>
-                            <PressableWithFeedback
-                                onPress={removeApprover}
-                                accessibilityRole={CONST.ROLE.BUTTON}
-                                accessibilityLabel={translate('workflowsApprovalPanel.removeApprover', {approverName})}
-                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_REMOVE_APPROVER}
-                            >
-                                <Icon
-                                    src={icons.Clear}
-                                    fill={theme.icon}
-                                    width={variables.iconSizeSmall}
-                                    height={variables.iconSizeSmall}
-                                />
-                            </PressableWithFeedback>
+                            {canRemoveApprover && (
+                                <PressableWithFeedback
+                                    onPress={removeApprover}
+                                    accessibilityRole={CONST.ROLE.BUTTON}
+                                    accessibilityLabel={translate('workflowsApprovalPanel.removeApprover', {approverName})}
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_REMOVE_APPROVER}
+                                >
+                                    <Icon
+                                        src={icons.Clear}
+                                        fill={theme.icon}
+                                        width={variables.iconSizeSmall}
+                                        height={variables.iconSizeSmall}
+                                    />
+                                </PressableWithFeedback>
+                            )}
                         </View>
                     ) : (
                         <Button
