@@ -69,6 +69,24 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
+const mockNavigateToTransactionThread = jest.fn();
+jest.mock('@hooks/useNavigateToTransactionThread', () => jest.fn(() => mockNavigateToTransactionThread));
+
+// The review row opens the violation fixer only with its beta, and the old review carousel without it. Other betas
+// keep their real state.
+let mockIsViolationFixerBetaEnabled = false;
+jest.mock('@hooks/usePermissions', () => {
+    const {BETAS} = jest.requireActual<{default: {BETAS: {VIOLATION_FIXER: string}}}>('@src/CONST').default;
+    const actualUsePermissions = jest.requireActual<{default: () => {isBetaEnabled: (beta: string) => boolean}}>('@hooks/usePermissions').default;
+    return {
+        __esModule: true,
+        default: () => {
+            const permissions = actualUsePermissions();
+            return {...permissions, isBetaEnabled: (beta: string) => (beta === BETAS.VIOLATION_FIXER ? mockIsViolationFixerBetaEnabled : permissions.isBetaEnabled(beta))};
+        },
+    };
+});
+
 // useReviewFlaggedExpenses runs the flagged-expense scan only while the screen is focused. The test harness has
 // no real navigation state, so mock useIsFocused with a toggleable flag: default focused so the review row
 // renders, flip it to exercise the blurred path (scan skipped, last count retained).
@@ -268,6 +286,7 @@ describe('ForYouSection', () => {
     beforeEach(async () => {
         mockIsOffline = false;
         mockIsFocused = true;
+        mockIsViolationFixerBetaEnabled = false;
         mockUseResponsiveLayout.mockReturnValue({
             shouldUseNarrowLayout: false,
             isSmallScreenWidth: false,
@@ -721,8 +740,9 @@ describe('ForYouSection', () => {
     });
 
     describe('review row navigation', () => {
-        it('opens the violation fixer when the review row is pressed', async () => {
-            // Given two flagged expenses, so the review row shows
+        it('opens the violation fixer when the review row is pressed with the violation fixer beta', async () => {
+            // Given two flagged expenses, so the review row shows, and a user on the violation fixer beta
+            mockIsViolationFixerBetaEnabled = true;
             await act(async () => {
                 setTodoCounts(BASE_TODOS);
                 await seedFlaggedExpenses({transactionID: 't1', reportID: 'r1'}, {transactionID: 't2', reportID: 'r2'});
@@ -735,9 +755,121 @@ describe('ForYouSection', () => {
             // When the user presses the row
             pressFirstBeginButton();
 
-            // Then the fixer opens, and it builds its own queue from the same scan
+            // Then the fixer opens instead of the carousel, and it builds its own queue from the same scan
             expect(mockNavigate).toHaveBeenCalledTimes(1);
             expect(mockNavigate).toHaveBeenCalledWith(ROUTES.VIOLATION_FIXER);
+            expect(mockNavigateToTransactionThread).not.toHaveBeenCalled();
+        });
+
+        it('delegates to useNavigateToTransactionThread with the first flagged expense and all sibling transaction IDs', async () => {
+            await act(async () => {
+                setTodoCounts(BASE_TODOS);
+                await seedFlaggedExpenses({transactionID: 't1', reportID: 'r1'}, {transactionID: 't2', reportID: 'r2'});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}r1`, {
+                    action1: {
+                        reportActionID: 'action1',
+                        actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                        childReportID: 'thread-r1',
+                        message: {IOUTransactionID: 't1'},
+                    },
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            renderForYouSection();
+            await waitForBatchedUpdatesWithAct();
+
+            pressFirstBeginButton();
+
+            expect(mockNavigateToTransactionThread).toHaveBeenCalledTimes(1);
+            expect(mockNavigateToTransactionThread).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    transactionID: 't1',
+                    report: expect.objectContaining({reportID: 'r1'}),
+                    transaction: expect.objectContaining({transactionID: 't1'}),
+                    reportActions: expect.arrayContaining([expect.objectContaining({reportActionID: 'action1', childReportID: 'thread-r1'})]),
+                    siblingTransactionIDs: ['t1', 't2'],
+                    backTo: ROUTES.HOME,
+                }),
+            );
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
+
+        it('opens the flagged expense thread when a lone flagged expense sits inside a multi-transaction report', async () => {
+            // Repro of the deploy blocker: an OPEN expense report with two transactions where only one is still
+            // flagged. transactionCount is 2, so pressing the row must open the flagged expense's thread rather
+            // than the whole report (which would show both the flagged and unflagged expenses).
+            await act(async () => {
+                setTodoCounts(BASE_TODOS);
+                await Onyx.set(
+                    `${ONYXKEYS.COLLECTION.REPORT}r1`,
+                    createMockReport({
+                        reportID: 'r1',
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        ownerAccountID: ACCOUNT_ID,
+                        stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                        statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                        transactionCount: 2,
+                    }),
+                );
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}t1`, {transactionID: 't1', reportID: 'r1', amount: 100, currency: 'USD', created: '2024-01-01', merchant: 'Test Merchant'});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}t2`, {transactionID: 't2', reportID: 'r1', amount: 200, currency: 'USD', created: '2024-01-01', merchant: 'Test Merchant'});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}t1`, [
+                    {type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.MISSING_CATEGORY},
+                ] as TransactionViolations);
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            renderForYouSection();
+            await waitForBatchedUpdatesWithAct();
+
+            pressFirstBeginButton();
+
+            expect(mockNavigateToTransactionThread).toHaveBeenCalledTimes(1);
+            expect(mockNavigateToTransactionThread).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    transactionID: 't1',
+                    report: expect.objectContaining({reportID: 'r1'}),
+                    siblingTransactionIDs: ['t1'],
+                    backTo: ROUTES.HOME,
+                }),
+            );
+            // The whole-report route must not be used when the report holds more than one transaction.
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
+
+        it('opens the report directly when the lone flagged expense is the report only transaction', async () => {
+            // A genuine one-transaction report keeps the shortcut: the transaction thread would be a redundant
+            // duplicate of the report, so navigate straight to the expense report.
+            await act(async () => {
+                setTodoCounts(BASE_TODOS);
+                await Onyx.set(
+                    `${ONYXKEYS.COLLECTION.REPORT}r1`,
+                    createMockReport({
+                        reportID: 'r1',
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        ownerAccountID: ACCOUNT_ID,
+                        stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                        statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                        transactionCount: 1,
+                    }),
+                );
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}t1`, {transactionID: 't1', reportID: 'r1', amount: 100, currency: 'USD', created: '2024-01-01', merchant: 'Test Merchant'});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}t1`, [
+                    {type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.MISSING_CATEGORY},
+                ] as TransactionViolations);
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            renderForYouSection();
+            await waitForBatchedUpdatesWithAct();
+
+            pressFirstBeginButton();
+
+            // Wide layout (default in beforeEach) → EXPENSE_REPORT_RHP.
+            expect(mockNavigate).toHaveBeenCalledTimes(1);
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: 'r1', backTo: ROUTES.HOME}));
+            expect(mockNavigateToTransactionThread).not.toHaveBeenCalled();
         });
 
         it('does not render the review row or navigate when a violated transaction is not on a current-user OPEN expense report', async () => {
@@ -762,7 +894,7 @@ describe('ForYouSection', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(screen.queryByText(/homePage\.forYouSection\.reviewExpenses/)).not.toBeOnTheScreen();
-            expect(mockNavigate).not.toHaveBeenCalled();
+            expect(mockNavigateToTransactionThread).not.toHaveBeenCalled();
         });
     });
 

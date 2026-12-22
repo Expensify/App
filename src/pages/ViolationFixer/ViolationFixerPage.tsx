@@ -3,11 +3,13 @@
  * fields its violations break, until every card is saved or ignored.
  */
 import ActivityIndicator from '@components/ActivityIndicator';
+import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import Header from '@components/Header';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
+import usePermissions from '@hooks/usePermissions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -25,6 +27,7 @@ import ViolationFixerStep from './ViolationFixerStep';
 function ViolationFixerPage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
     const {queue, currentIndex, skippedCount, advance, advanceSkipped} = useViolationFixerQueue();
     const currentExpense = queue?.at(currentIndex);
     const nextExpense = queue?.at(currentIndex + 1);
@@ -66,12 +69,15 @@ function ViolationFixerPage() {
             includeSafeAreaPaddingBottom
             shouldEnableMaxHeight
         >
-            <Header>
-                <Header.BackButton onPress={() => Navigation.goBack()} />
-                <Header.Title title={translate('violationFixer.title')} />
-                {!!queue && !isDone && <Text style={styles.textLabelSupporting}>{translate('violationFixer.expensesLeft', {count: queue.length - currentIndex})}</Text>}
-            </Header>
-            <ViolationFixerLoadedThreadsContext value={loadedThreadReportIDs}>{renderContent()}</ViolationFixerLoadedThreadsContext>
+            {/* The route can be opened by URL, so it shows not found to anyone without the beta. */}
+            <FullPageNotFoundView shouldShow={!isBetaEnabled(CONST.BETAS.VIOLATION_FIXER)}>
+                <Header>
+                    <Header.BackButton onPress={() => Navigation.goBack()} />
+                    <Header.Title title={translate('violationFixer.title')} />
+                    {!!queue && !isDone && <Text style={styles.textLabelSupporting}>{translate('violationFixer.expensesLeft', {count: queue.length - currentIndex})}</Text>}
+                </Header>
+                <ViolationFixerLoadedThreadsContext value={loadedThreadReportIDs}>{renderContent()}</ViolationFixerLoadedThreadsContext>
+            </FullPageNotFoundView>
         </ScreenWrapper>
     );
 }

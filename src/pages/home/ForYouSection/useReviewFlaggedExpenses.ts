@@ -1,8 +1,13 @@
+import useNavigateToTransactionThread from '@hooks/useNavigateToTransactionThread';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
+import {CAROUSEL_SOURCE, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {getDistanceRateCustomUnitRate, getPolicyForDistanceRateID} from '@libs/PolicyUtils';
-import {getSubmitterUnfixableViolationNames, isReportEligibleForViolationFix} from '@libs/ReportUtils';
+import {getSubmitterUnfixableViolationNames, isOneTransactionReport, isReportEligibleForViolationFix} from '@libs/ReportUtils';
 import startOpenViolationFixerSpan from '@libs/telemetry/startOpenViolationFixerSpan';
 import {getVisibleTransactionViolations, isDistanceRequest} from '@libs/TransactionUtils';
 import {syncCustomUnitOutOfPolicyViolation, syncCustomUnitRateOutOfDateRangeViolation} from '@libs/Violations/ViolationsUtils';
@@ -26,7 +31,10 @@ type ReviewFlaggedExpenses = {
     /** Number of flagged expenses awaiting review, used to decide whether to render the review row */
     count: number;
 
-    /** Opens the violation fixer, which pages through the flagged expenses one card at a time */
+    /**
+     * Opens the violation fixer, which pages through the flagged expenses one card at a time. Without the violation
+     * fixer beta it opens the first flagged expense with the rest in the review carousel instead.
+     */
     reviewExpenses: () => void;
 };
 
@@ -257,12 +265,15 @@ function useFlaggedExpenses(isFocused: boolean): FlaggedExpense[] | undefined {
 }
 
 /**
- * Powers the "Review X expenses" row: counts the flagged expenses and exposes a handler that opens the violation fixer.
- * While Home is blurred the scan is skipped and the row keeps its last count.
+ * Powers the "Review X expenses" row: counts the flagged expenses and exposes a handler that opens the violation fixer,
+ * or the first flagged expense without the violation fixer beta. While Home is blurred the scan is skipped and the row
+ * keeps its last count.
  */
 function useReviewFlaggedExpenses(): ReviewFlaggedExpenses {
     const isFocused = useIsFocused();
     const flaggedExpenses = useFlaggedExpenses(isFocused);
+    const {isBetaEnabled} = usePermissions();
+    const isViolationFixerEnabled = isBetaEnabled(CONST.BETAS.VIOLATION_FIXER);
 
     // Retain the count across blur via "adjust state during render". It's a primitive, so this guard can't loop
     // and doesn't depend on the scan being referentially stable.
@@ -271,7 +282,56 @@ function useReviewFlaggedExpenses(): ReviewFlaggedExpenses {
         setCount(flaggedExpenses.length);
     }
 
+    // Only the carousel opens the first flagged expense itself, so only without the beta are its report, expense and
+    // actions read.
+    const firstFlaggedExpense = isViolationFixerEnabled ? undefined : flaggedExpenses?.at(0);
+    const [firstFlaggedReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(firstFlaggedExpense?.reportID)}`);
+    const [firstFlaggedTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(firstFlaggedExpense?.transactionID)}`);
+    const [firstFlaggedReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(firstFlaggedExpense?.reportID)}`);
+    const navigateToTransactionThread = useNavigateToTransactionThread();
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
+
+    // The row is only pressable while focused, so the live scan result is available here.
+    const openFlaggedExpensesInCarousel = () => {
+        if (!flaggedExpenses || !firstFlaggedExpense) {
+            return;
+        }
+        const siblingTransactionIDs = flaggedExpenses.map((flaggedExpense) => flaggedExpense.transactionID);
+
+        if (isOneTransactionReport(firstFlaggedReport) && (flaggedExpenses.length === 1 || !shouldUseNarrowLayout)) {
+            // A lone flagged expense has nothing to page between, so it skips seeding the carousel entirely.
+            const shouldSeedCarousel = flaggedExpenses.length > 1;
+            const openReport = () =>
+                Navigation.navigate(
+                    shouldUseNarrowLayout
+                        ? ROUTES.REPORT_WITH_ID.getRoute(firstFlaggedExpense.reportID, undefined, undefined, ROUTES.HOME)
+                        : ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: firstFlaggedExpense.reportID, backTo: ROUTES.HOME}),
+                );
+
+            if (!shouldSeedCarousel) {
+                openReport();
+                return;
+            }
+            setActiveTransactionIDs(siblingTransactionIDs, {source: CAROUSEL_SOURCE.homeReviewFlagged}).then(openReport);
+            return;
+        }
+
+        navigateToTransactionThread({
+            transactionID: firstFlaggedExpense.transactionID,
+            reportActions: Object.values(firstFlaggedReportActions ?? {}),
+            report: firstFlaggedReport,
+            transaction: firstFlaggedTransaction,
+            siblingTransactionIDs,
+            carouselSource: CAROUSEL_SOURCE.homeReviewFlagged,
+            backTo: ROUTES.HOME,
+        });
+    };
+
     const reviewExpenses = () => {
+        if (!isViolationFixerEnabled) {
+            openFlaggedExpensesInCarousel();
+            return;
+        }
         startOpenViolationFixerSpan();
         Navigation.navigate(ROUTES.VIOLATION_FIXER);
     };
