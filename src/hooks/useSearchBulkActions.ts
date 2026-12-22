@@ -29,6 +29,7 @@ import {approveMoneyRequest} from '@libs/actions/IOU/ReportWorkflow';
 import {setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
 import {openPaymentMethods} from '@libs/actions/PaymentMethods';
 import {deleteAppReport, exportReportToPDF, markAsManuallyExported, moveIOUReportToPolicy, moveIOUReportToPolicyAndInviteSubmitter} from '@libs/actions/Report';
+import type {RepricedExpenseReport} from '@libs/actions/Report';
 import {
     exportSearchItemsToCSV,
     exportToIntegrationOnSearch,
@@ -217,6 +218,7 @@ import {useAllPersonalDetails} from './usePersonalDetails';
 import usePersonalPolicy from './usePersonalPolicy';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
 import useReportPDFDownloadModal from './useReportPDFDownloadModal';
+import useRepricedReportsModal from './useRepricedReportsModal';
 import useRestrictedActionPolicyID from './useRestrictedActionPolicyID';
 import useSearchBankPaySkippedReports from './useSearchBankPaySkippedReports';
 import useSearchShouldCalculateTotals from './useSearchShouldCalculateTotals';
@@ -761,6 +763,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     // Bulk pay pays every selected report, or the reports behind the selected expenses when no report is selected
     const bulkPaySelectedOptions = useMemo(() => (selectedReports.length ? selectedReports : Object.values(selectedTransactions)), [selectedReports, selectedTransactions]);
 
+    const {showRepricedReportsModal} = useRepricedReportsModal();
     const {isBankPayBlockedForSelection, getSkippedReportsForPayment} = useSearchBankPaySkippedReports({
         bulkPaySelectedOptions,
         areAllMatchingItemsSelected,
@@ -1619,6 +1622,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             const onyxTransactionsByReportID = getTransactionsByReportID(allTransactions ?? {});
             // Selected expenses can share an IOU report, and a report can only move once.
             const movedIOUReportIDs = new Set<string>();
+            // The server rejects a payment of the total the user selected once the move changes it, so these reports are moved but not paid
+            const repricedReportsByID = new Map<string, RepricedExpenseReport>();
             const navigateToSelectedReport = (reportID: string) => Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID, backTo: activeRoute}));
             for (const item of bulkPaySelectedOptions) {
                 const itemPolicyID = item.policyID;
@@ -1690,8 +1695,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         expenseData,
                         reportTransactions,
                     );
-                    if (!invite?.policyExpenseChatReportID) {
-                        moveIOUReportToPolicy(itemReport, adminPolicy, reportPreviewAction, accountID, submitterLogin, rules, expenseData, false, reportTransactions);
+                    const move = invite?.policyExpenseChatReportID
+                        ? invite
+                        : moveIOUReportToPolicy(itemReport, adminPolicy, reportPreviewAction, accountID, submitterLogin, rules, expenseData, false, reportTransactions);
+                    if (move?.repricedExpenseReport) {
+                        repricedReportsByID.set(itemReportID, move.repricedExpenseReport);
                     }
                 }
             }
@@ -1712,9 +1720,17 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                               chatReportID: transactionReport?.chatReportID ?? transactionReport?.parentReportID,
                           };
                       })
-            ).filter((item) => !item.reportID || !bankPaySkippedReportsByID.has(item.reportID));
+            ).filter((item) => !item.reportID || (!bankPaySkippedReportsByID.has(item.reportID) && !repricedReportsByID.has(item.reportID)));
             if (bankPaySkippedReportsByID.size > 0) {
                 Log.info('[BulkPay] Skipping reports with nothing owed, which can only be marked as paid', false, {reportIDs: [...bankPaySkippedReportsByID.keys()]});
+            }
+            if (repricedReportsByID.size > 0) {
+                Log.info('[BulkPay] Skipping moved reports whose total the workspace distance rates changed', false, {reportIDs: [...repricedReportsByID.keys()]});
+                showRepricedReportsModal([...repricedReportsByID.values()]);
+                // The selection holds the totals from before the move, which would be rejected again. Paying the rest clears it on its own
+                if (itemsToPay.length === 0) {
+                    clearSelectedTransactions();
+                }
             }
 
             if (isABAPayment) {
@@ -1973,8 +1989,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
             // With a Wise quote to confirm, the skipped reports are listed once the expense reports are paid
             if (!shouldConfirmWiseQuotes) {
-                // Unless the global reimbursements flow lists them next to its own reports, they're listed here once any other report was paid or needs global reimbursements
-                if (!bankAccountFollowedForGlobalReimbursements && bankPaySkippedReportsByID.size > 0 && (paidReportCount > 0 || reportNamesNeedingGlobalReimbursements.size > 0)) {
+                // Unless the global reimbursements flow lists them next to its own reports, they're listed here once any other report was paid, moved without paying, or needs global reimbursements
+                if (
+                    !bankAccountFollowedForGlobalReimbursements &&
+                    bankPaySkippedReportsByID.size > 0 &&
+                    (paidReportCount > 0 || reportNamesNeedingGlobalReimbursements.size > 0 || repricedReportsByID.size > 0)
+                ) {
                     showBankPaySkippedReports();
                 }
                 return;
@@ -2016,6 +2036,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             hash,
             showWiseQuoteCarouselModal,
             getSkippedReportsForPayment,
+            showRepricedReportsModal,
             bulkPaySelectedOptions,
             showOfflineModal,
             areAllMatchingItemsSelected,
