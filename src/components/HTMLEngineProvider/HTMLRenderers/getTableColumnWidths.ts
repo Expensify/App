@@ -138,13 +138,13 @@ function measureColumn(cells: TNode[], fontSizes: TableFontSizes, isMeasurable: 
 
 /**
  * The narrowest a column may be squeezed to: its full width when its values have no letters, otherwise `floor`, but
- * never wider than its content.
+ * never narrower than its header label and never wider than its content.
  */
-function getMinWidth({contentWidth, hasOnlyValuesWithoutLetters}: ColumnMeasurement, floor: number): number {
+function getMinWidth({contentWidth, headerWidth, hasOnlyValuesWithoutLetters}: ColumnMeasurement, floor: number): number {
     if (hasOnlyValuesWithoutLetters) {
         return contentWidth;
     }
-    return Math.min(contentWidth, floor);
+    return Math.max(Math.min(contentWidth, floor), headerWidth);
 }
 
 /**
