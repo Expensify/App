@@ -406,7 +406,24 @@ function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorksp
                     continue;
                 }
 
-                const optimisticField = {values: field.values, keys: field.keys ?? [], disabledOptions: field.disabledOptions ?? [], externalIDs: field.externalIDs ?? []};
+                // If the member picked an option the workspace later removed, Auth keeps their answer by prepending it
+                // as a disabled entry carrying its key and external ID, so do the same instead of dropping it.
+                const selectedValue = reportField.value;
+                const isSelectedValueDropped = !!selectedValue && !policyValues.includes(selectedValue);
+                let optimisticField: Partial<PolicyReportField>;
+                if (isSelectedValueDropped) {
+                    const selectedIndex = (reportField.values ?? []).indexOf(selectedValue);
+                    const selectedKey = reportField.keys?.[selectedIndex] ?? selectedValue;
+                    const selectedExternalID = reportField.externalIDs?.[selectedIndex];
+                    optimisticField = {
+                        values: [selectedValue, ...policyValues],
+                        keys: (field.keys ?? []).length ? [selectedKey, ...(field.keys ?? [])] : [],
+                        disabledOptions: [true, ...Array.from({length: policyValues.length}, (_, index) => field.disabledOptions?.[index] ?? false)],
+                        externalIDs: (field.externalIDs ?? []).length && selectedExternalID !== undefined ? [selectedExternalID, ...(field.externalIDs ?? [])] : [],
+                    };
+                } else {
+                    optimisticField = {values: field.values, keys: field.keys ?? [], disabledOptions: field.disabledOptions ?? [], externalIDs: field.externalIDs ?? []};
+                }
                 if (deepEqual(optimisticField, {values: reportField.values, keys: reportField.keys, disabledOptions: reportField.disabledOptions, externalIDs: reportField.externalIDs})) {
                     continue;
                 }
