@@ -35,8 +35,11 @@ import {
     isTimeTrackingEnabled,
     shouldShowPolicy,
 } from '@libs/PolicyUtils';
+import {getReportFieldKeyFromName} from '@libs/SearchColumnsUtils';
+import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import type {BillingRestrictionPolicy} from '@libs/SubscriptionUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
+import {isReportFieldTargetValid} from '@libs/WorkspaceReportFieldUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -367,6 +370,25 @@ const createAllPolicyReportFieldsSelector = (policies: OnyxCollection<Policy>, l
         .sort(([aKey], [bKey]) => localeCompare(aKey, bKey));
 
     return Object.fromEntries(nonFormulaReportFields);
+};
+
+/**
+ * Names the column of every non-formula report field in the user's workspaces. Fields with the same name in different
+ * workspaces share a column, the way they share a filter. Formula fields are left out, since search can't filter by them either.
+ * The columns only show on expense reports, so invoice fields are left out too.
+ */
+const reportFieldColumnNamesSelector = (policies: OnyxCollection<Policy>): ReportFieldColumnNames => {
+    const reportFieldColumnNames: ReportFieldColumnNames = {};
+    for (const policy of Object.values(policies ?? {})) {
+        for (const field of Object.values(policy?.fieldList ?? {})) {
+            if (field.type === CONST.POLICY.DEFAULT_FIELD_LIST_TYPE || !isReportFieldTargetValid(field, CONST.REPORT_FIELD_TARGETS.EXPENSE)) {
+                continue;
+            }
+            const column = getReportFieldKeyFromName(field.name);
+            reportFieldColumnNames[column] ??= field.name;
+        }
+    }
+    return reportFieldColumnNames;
 };
 
 /**
@@ -728,19 +750,40 @@ const hasReusablePoliciesConnectedToSelector = (policies: OnyxCollection<Policy>
 // cspell:disable-next-line
 const WORKSPACE_TRANSLATIONS = 'Workspace|Espacio de trabajo|Espace de travail|Spazio di lavoro|ワークスペース|Werkruimte|Przestrzeń robocza|Espaço de trabalho|工作区';
 
+// The group workspace name of each locale is hardcoded for the same reason, so group workspaces created in another language keep the numbering.
+// en|es|fr|it|ja|nl|pl|pt-BR|zh-hans|de|el
+// cspell:disable
+const GROUP_WORKSPACE_TRANSLATIONS = [
+    'My Group Workspace',
+    'Mi Espacio de Trabajo en Grupo',
+    'Mon espace de travail de groupe',
+    'Il mio spazio di lavoro di gruppo',
+    'マイ・グループワークスペース',
+    'Mijn groepswerkruimte',
+    'Moja grupa robocza',
+    'Meu espaço de trabalho em grupo',
+    '我的群组工作区',
+    'Mein Gruppen-Arbeitsbereich',
+    'Ο χώρος εργασίας της ομάδας μου',
+];
+// cspell:enable
+const GROUP_WORKSPACE_NAME_PATTERN = GROUP_WORKSPACE_TRANSLATIONS.map(escapeRegExp).join('|');
+
 function lastWorkspaceNumberSelector(policies: OnyxCollection<Policy>, email: string, userDisplayName: string | undefined, localeTranslate: LocalizedTranslate): number | undefined {
     const emailParts = email.split('@');
     if (emailParts.length !== 2) {
         return undefined;
     }
 
-    const displayNameForWorkspace = getDisplayNameForWorkspace(email, userDisplayName, localeTranslate);
+    const displayNameForWorkspace = getDisplayNameForWorkspace(email, userDisplayName);
+    const isGroupWorkspaceName = displayNameForWorkspace === undefined;
     // find default named workspaces and increment the last number
-    const escapedName = escapeRegExp(displayNameForWorkspace);
+    const escapedName = escapeRegExp(displayNameForWorkspace ?? localeTranslate('workspace.new.myGroupWorkspace', {}));
 
-    const domain = emailParts.at(1) ?? '';
-    const isSMSDomain = `@${domain}` === CONST.SMS.DOMAIN;
-    const workspaceRegex = isSMSDomain ? new RegExp(`^${escapedName}\\s*(\\d+)?$`, 'i') : new RegExp(`^(?=.*${escapedName})(?:.*(?:${WORKSPACE_TRANSLATIONS})\\s*(\\d+)?)`, 'i');
+    // A group name matches the current translation too, so a locale missing from the hardcoded list still counts its own names.
+    const workspaceRegex = isGroupWorkspaceName
+        ? new RegExp(`^(?:${escapedName}|${GROUP_WORKSPACE_NAME_PATTERN})\\s*(\\d+)?$`, 'i')
+        : new RegExp(`^(?=.*${escapedName})(?:.*(?:${WORKSPACE_TRANSLATIONS})\\s*(\\d+)?)`, 'i');
 
     const workspaceNumbers = Object.values(policies ?? {})
         .map((policy) => workspaceRegex.exec(policy?.name ?? ''))
@@ -864,6 +907,7 @@ export type {MemberCustomFieldsByPolicyID, PolicySelector, TimeSensitiveAdminPol
 export {
     reportPreviewPolicySelector,
     createAllPolicyReportFieldsSelector,
+    reportFieldColumnNamesSelector,
     ownerPoliciesSelector,
     createOwnedPaidPoliciesCountsSelector,
     createOwnedPaidAdminPolicyIDsSelector,

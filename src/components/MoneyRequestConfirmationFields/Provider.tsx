@@ -88,9 +88,6 @@ type ProviderProps = {
     /** Reports whether the inline amount field holds input the draft can't show as the user's: a sign with no digits, or a currency the user picked */
     onUnsavedAmountInputChange?: (hasUnsavedInput: boolean) => void;
 
-    /** Records the receipt whose inline date input holds something that is not a date, or undefined once it reads as one, so submission can be blocked while it does not */
-    setDateValidationErrorTransactionID?: (transactionID: string | undefined) => void;
-
     /** Reports the field the user moved to, so cancelling the discard prompt can put the cursor back in it */
     onActiveFieldChange?: OnActiveFieldChange;
 
@@ -124,7 +121,6 @@ function Provider({
     onSubmitForm,
     setEmptyTaxAmountTransactionID,
     onUnsavedAmountInputChange,
-    setDateValidationErrorTransactionID,
     onActiveFieldChange,
     children,
 }: ProviderProps) {
@@ -154,7 +150,6 @@ function Provider({
         onSubmitForm,
         setEmptyTaxAmountTransactionID,
         onUnsavedAmountInputChange,
-        setDateValidationErrorTransactionID,
         onActiveFieldChange,
     };
     return <ConfirmationFieldsContext.Provider value={value}>{children}</ConfirmationFieldsContext.Provider>;

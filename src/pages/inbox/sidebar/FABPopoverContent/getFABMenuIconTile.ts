@@ -60,6 +60,7 @@ function getFABMenuIconTile(itemID: string, quickAction?: QuickActionName): FABM
         case CONST.FAB_MENU_ITEM_IDS.NEW_CHAT:
             return {...NEW_CHAT_TILE_COLORS, iconName: 'CommentBubbles'};
         case CONST.FAB_MENU_ITEM_IDS.INVOICE:
+        case CONST.FAB_MENU_ITEM_IDS.CREATE_BILL:
             return {tileColor: colors.ice700, iconColor: colors.ice200, iconName: 'InvoiceGeneric'};
         case CONST.FAB_MENU_ITEM_IDS.TRAVEL:
             return {tileColor: colors.tangerine700, iconColor: colors.tangerine200, iconName: 'LuggageWithLines'};

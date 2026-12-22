@@ -3,7 +3,7 @@ import CONST from '@src/CONST';
 import type {ChildNode} from 'domhandler';
 
 import render from 'dom-serializer';
-import {DataNode, Element} from 'domhandler';
+import {DataNode, Element, isText, Text} from 'domhandler';
 import {Str} from 'expensify-common';
 import {parseDocument} from 'htmlparser2';
 
@@ -20,6 +20,7 @@ const COPYABLE_TEXT_DATA_SET = {[CONST.COPYABLE_TEXT_ELEMENT]: true} as const;
 const COPYABLE_ROW_SELECTOR = `[data-${CONST.COPYABLE_ROW_ELEMENT}=true]`;
 const COPYABLE_ROW_DATA_SET = {[CONST.COPYABLE_ROW_ELEMENT]: true} as const;
 const copyableRowContinuationAttribute = `data-${CONST.COPYABLE_ROW_CONTINUATION_ELEMENT}`;
+const listItemAttribute = `data-${CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT}`;
 
 function normalizeSelectedContent(content: globalThis.DocumentFragment) {
     const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
@@ -360,7 +361,7 @@ const getHTMLOfSelection = (): string => {
  * Clears all attributes from dom elements
  * @param dom - dom htmlparser2 dom representation
  */
-const replaceNodes = (dom: ChildNode, isChildOfEditorElement: boolean): ChildNode => {
+const replaceNodes = (dom: ChildNode, isChildOfEditorElement: boolean, isInsideMarkdownElement: boolean, isInsideListItem: boolean): ChildNode => {
     // Encoding HTML chars '< >' in the text, because any HTML will be removed in stripHTML method.
     if (dom.type.toString() === 'text' && dom instanceof DataNode) {
         const clonedDom = dom.cloneNode();
@@ -375,6 +376,12 @@ const replaceNodes = (dom: ChildNode, isChildOfEditorElement: boolean): ChildNod
         const clonedDom = dom.cloneNode();
         clonedDom.attribs = {};
         const child = dom.children.at(0);
+        const isListItem = dom.attribs?.[listItemAttribute] === 'true';
+        // A list item marker and its content sit in separate flex children. Keep every div inside the item inline
+        // so the marker and its text copy on one line instead of becoming separate blocks.
+        if (isInsideListItem && !isListItem && dom.name === 'div' && !dom.attribs?.[tagAttribute]) {
+            clonedDom.name = 'span';
+        }
         if (dom.attribs?.[tagAttribute]) {
             // If it's a markdown element, rename it according to the value of data-testid, so ExpensiMark can parse it
             if (markdownElements.has(dom.attribs[tagAttribute])) {
@@ -384,10 +391,11 @@ const replaceNodes = (dom: ChildNode, isChildOfEditorElement: boolean): ChildNod
             // A pressable row can render as a <button> on web. Keep it block-level so the HTML flavor matches what Safari
             // already ships and `htmlToMarkdown` still emits a break between messages.
             clonedDom.name = 'div';
-        } else if (dom.name === 'div' && dom.children.length === 1 && isChildOfEditorElement && child) {
-            // We are excluding divs that are children of our editor element and have only one child to prevent
-            // additional newlines from being added in the HTML to Markdown conversion process.
-            return replaceNodes(child, isChildOfEditorElement);
+        } else if (clonedDom.name === 'div' && dom.children.length === 1 && isChildOfEditorElement && child && (!isText(child) || isInsideMarkdownElement)) {
+            // Unwrapping a single-child wrapper avoids an extra newline in the HTML to Markdown conversion.
+            // A text-only div outside a Markdown element is itself the line boundary, so unwrapping it would merge
+            // that line into the next one, e.g. a message timestamp and its body would copy as one run-on line.
+            return replaceNodes(child, isChildOfEditorElement, isInsideMarkdownElement, isInsideListItem);
         }
 
         // We need to preserve href attribute in order to copy links.
@@ -395,7 +403,14 @@ const replaceNodes = (dom: ChildNode, isChildOfEditorElement: boolean): ChildNod
             clonedDom.attribs.href = dom.attribs.href;
         }
 
-        const transformedChildren = dom.children.map((c) => replaceNodes(c, isChildOfEditorElement || !!dom.attribs?.[tagAttribute]));
+        const isEditorChild = isChildOfEditorElement || !!dom.attribs?.[tagAttribute];
+        const isMarkdownElement = markdownElements.has(clonedDom.name);
+        const isInsideListItemChild = isInsideListItem || isListItem;
+        const transformedChildren = dom.children.map((c) => replaceNodes(c, isEditorChild, isMarkdownElement, isInsideListItemChild));
+        if (isListItem && transformedChildren.length > 1) {
+            // The marker and its content are visually separated by layout padding, not whitespace in the DOM.
+            transformedChildren.splice(1, 0, new Text(' '));
+        }
         installTransformedChildren(clonedDom, transformedChildren);
         return clonedDom;
     }
@@ -411,7 +426,7 @@ const getCurrentSelection: GetCurrentSelection = () => {
     const domRepresentation = parsedDom.cloneNode();
     installTransformedChildren(
         domRepresentation,
-        parsedDom.children.map((item) => replaceNodes(item, false)),
+        parsedDom.children.map((item) => replaceNodes(item, false, false, false)),
     );
 
     // Newline characters need to be removed here because the HTML could contain both newlines and <br> tags, and when
