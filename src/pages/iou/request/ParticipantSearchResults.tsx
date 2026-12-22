@@ -411,8 +411,12 @@ function ParticipantSearchResults({
         }
 
         const initiallySelectedKey = initiallySelectedReportID;
-        const isSelectedItem = (item: Partial<Participant>) => String(getParticipantOptionKey(item)) === initiallySelectedKey || item.accountID === initiallySelectedParticipantAccountID;
-        if (initiallySelectedKey !== undefined || initiallySelectedParticipantAccountID !== undefined) {
+        // Chat rooms, group chats and workspace chats carry accountID 0, so only a real account ID can identify a person
+        const selectedParticipantAccountID =
+            initiallySelectedParticipantAccountID && initiallySelectedParticipantAccountID !== CONST.DEFAULT_NUMBER_ID ? initiallySelectedParticipantAccountID : undefined;
+        const isSelectedItem = (item: Partial<Participant>) =>
+            String(getParticipantOptionKey(item)) === initiallySelectedKey || (selectedParticipantAccountID !== undefined && item.accountID === selectedParticipantAccountID);
+        if (initiallySelectedKey !== undefined || selectedParticipantAccountID !== undefined) {
             if (shouldMoveSelectedToTop && debouncedSearchTerm.trim() === '') {
                 const selectedEntry = sections.flatMap((section) => section.data.map((item, index) => ({item, section, index}))).find((entry) => isSelectedItem(entry.item));
                 if (selectedEntry) {
