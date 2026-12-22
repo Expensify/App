@@ -5,6 +5,7 @@ import AttachmentCarousel from '@components/Attachments/AttachmentCarousel';
 import AttachmentView from '@components/Attachments/AttachmentView';
 import type * as AttachmentViewModule from '@components/Attachments/AttachmentView';
 import type {ButtonProps} from '@components/Button';
+import HeaderDownloadButton from '@components/Header/primitives/HeaderDownloadButton';
 import Text from '@components/Text';
 
 import useOnyx from '@hooks/useOnyx';
@@ -33,6 +34,7 @@ jest.mock('@components/Attachments/AttachmentView', () => ({
     checkIsFileImage: jest.requireActual<{default: typeof AttachmentView; checkIsFileImage: typeof AttachmentViewModule.checkIsFileImage}>('@components/Attachments/AttachmentView')
         .checkIsFileImage,
 }));
+jest.mock('@components/Header/primitives/HeaderDownloadButton', () => jest.fn(() => null));
 jest.mock('@components/Button', () => {
     const Native = jest.requireActual<typeof ReactNative>('react-native');
     return {
@@ -226,9 +228,9 @@ describe('AttachmentModalBaseContent files', () => {
         jest.mocked(useOnyx).mockImplementation((key) => [key === downloadKey ? {isDownloading: true} : undefined, {status: 'loaded'}]);
 
         // When the attachment screen shows that video
-        renderAttachmentModal({source});
+        renderAttachmentModal({source, onDownloadAttachment: jest.fn()});
 
         // Then its header Download button shows a spinner too
-        expect(jest.mocked(HeaderWithBackButton).mock.calls.at(-1)?.[0].isDownloading).toBe(true);
+        expect(jest.mocked(HeaderDownloadButton).mock.calls.at(-1)?.[0].isLoading).toBe(true);
     });
 });
