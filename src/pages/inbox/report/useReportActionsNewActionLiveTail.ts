@@ -4,6 +4,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
 import type useReportScrollManager from '@hooks/useReportScrollManager';
 
+import {waitForQueuedUpdatesToApply} from '@libs/actions/QueuedOnyxUpdates';
 import {openReport, pruneReportActionPagesToNewestWindow} from '@libs/actions/Report';
 import {subscribeToNewActionEvent} from '@libs/actions/Report/reportActionSubscribers';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -176,8 +177,13 @@ function useReportActionsNewActionLiveTail({
         liveTailJumpRef.current = {stage: 'idle'};
     };
 
+    // Also resets on unmount, so a jump that still waits for its page can't change the route afterwards.
     useEffect(() => {
-        liveTailJumpRef.current = {stage: 'idle'};
+        const resetJump = () => {
+            liveTailJumpRef.current = {stage: 'idle'};
+        };
+        resetJump();
+        return resetJump;
     }, [reportID]);
 
     // Screen-scoped, so it clears this report route's param rather than the focused route's (e.g. an open RHP).
@@ -201,9 +207,27 @@ function useReportActionsNewActionLiveTail({
             return;
         }
 
-        setTreatAsNoPaginationAnchor(true);
-        clearLinkedActionParam();
-        liveTailJumpRef.current = {stage: 'await_scroll'};
+        const jump = liveTailJumpRef.current;
+        const leaveLinkOnceNewestPageIsStored = async () => {
+            try {
+                // When the loading flag was already cleared, the load stops being pending as soon as the OpenReport leaves the queue.
+                // Its page can still wait in memory then, because a later request such as a second send delays the flush.
+                await waitForQueuedUpdatesToApply();
+            } catch {
+                // The flush logs its own error. The page never reached Onyx, so stay on the linked message and let the next send retry.
+                if (liveTailJumpRef.current === jump) {
+                    liveTailJumpRef.current = {stage: 'idle'};
+                }
+                return;
+            }
+            if (liveTailJumpRef.current !== jump) {
+                return;
+            }
+            setTreatAsNoPaginationAnchor(true);
+            clearLinkedActionParam();
+            liveTailJumpRef.current = {stage: 'await_scroll'};
+        };
+        leaveLinkOnceNewestPageIsStored();
     }, [prevIsReportLoadPending, isReportLoadPending, setTreatAsNoPaginationAnchor]);
 
     useEffect(() => {

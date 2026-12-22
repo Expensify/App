@@ -2,6 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import {FALLBACK_NAVIGATION_CONTEXT_VALUE} from '@components/withNavigationFallback';
 
+import {flushQueue, queueOnyxUpdates} from '@libs/actions/QueuedOnyxUpdates';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import * as NetworkState from '@libs/NetworkState';
 
@@ -124,6 +125,12 @@ function setInitialReportActionsLoading(reportID: string, isLoadingInitialReport
 /** Puts an OpenReport for the report in the request queue, or takes it out again. */
 function setIsOpenReportQueued(reportID: string, isQueued: boolean) {
     return Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, isQueued ? [{command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID}}] : []);
+}
+
+/** Holds the newest page in memory, as an OpenReport response does until the request queue drains. */
+function stageNewestPage(reportID: string) {
+    const newestAction = getFakeReportAction(1);
+    return queueOnyxUpdates([{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, value: {[newestAction.reportActionID]: newestAction}}]);
 }
 
 describe('useReportActionsNewActionLiveTail', () => {
@@ -268,6 +275,87 @@ describe('useReportActionsNewActionLiveTail', () => {
         // Then the chat leaves the linked message for the newest actions
         expect(mockNavigationSetParams).toHaveBeenCalledWith({reportActionID: ''});
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenCalledWith(true);
+    });
+
+    it('stays on the linked message until the newest page is stored when the loading flag cleared early', async () => {
+        // Given a send from a linked message whose loading flag an earlier failed OpenReport already cleared
+        const params = buildParams({linkedReportActionID: '2'});
+        await setIsOpenReportQueued(params.reportID, true);
+        await setInitialReportActionsLoading(params.reportID, false);
+        renderHook(() => useReportActionsNewActionLiveTail(params));
+        act(() => {
+            newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}));
+        });
+        await waitForBatchedUpdates();
+
+        // When the OpenReport leaves the queue, but its page waits in memory because a second send keeps the queue busy
+        await stageNewestPage(params.reportID);
+        await act(() => setIsOpenReportQueued(params.reportID, false));
+        await act(waitForBatchedUpdates);
+
+        // Then the chat stays on the linked message, because leaving it would show old cached messages
+        expect(mockNavigationSetParams).not.toHaveBeenCalled();
+        expect(params.setTreatAsNoPaginationAnchor).not.toHaveBeenCalled();
+
+        // When the queue drains and stores the page
+        await act(() => flushQueue());
+        await act(waitForBatchedUpdates);
+
+        // Then the chat leaves the linked message for the newest actions
+        expect(mockNavigationSetParams).toHaveBeenCalledWith({reportActionID: ''});
+        expect(params.setTreatAsNoPaginationAnchor).toHaveBeenCalledWith(true);
+    });
+
+    it('stays on the linked message when storing the newest page fails', async () => {
+        // Given a send from a linked message whose OpenReport left the queue while its page waits for the flush
+        const params = buildParams({linkedReportActionID: '2'});
+        await setIsOpenReportQueued(params.reportID, true);
+        renderHook(() => useReportActionsNewActionLiveTail(params));
+        const send = () => newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}));
+        act(send);
+        await waitForBatchedUpdates();
+        await stageNewestPage(params.reportID);
+        await act(() => setIsOpenReportQueued(params.reportID, false));
+
+        // When the flush fails, and the user sends again
+        const updateSpy = jest.spyOn(Onyx, 'update').mockRejectedValueOnce(new Error('Storage is full'));
+        await act(() => flushQueue().catch(() => {}));
+        updateSpy.mockRestore();
+
+        // Then the chat stays on the linked message, because the newest page never arrived, and the next send requests it again
+        expect(mockNavigationSetParams).not.toHaveBeenCalled();
+        act(send);
+        await waitForBatchedUpdates();
+        expect(mockOpenReport).toHaveBeenCalledTimes(2);
+    });
+
+    it('waits for a flush that is still being written when the OpenReport leaves the queue', async () => {
+        // Given a send from a linked message, and a flush with the newest page that has started but not finished
+        const params = buildParams({linkedReportActionID: '2'});
+        await setIsOpenReportQueued(params.reportID, true);
+        renderHook(() => useReportActionsNewActionLiveTail(params));
+        act(() => {
+            newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}));
+        });
+        await waitForBatchedUpdates();
+        await stageNewestPage(params.reportID);
+        const write = Promise.withResolvers<void>();
+        const updateSpy = jest.spyOn(Onyx, 'update').mockReturnValueOnce(write.promise);
+        const flush = flushQueue();
+        updateSpy.mockRestore();
+        // An empty flush in between must not end the wait
+        await flushQueue();
+
+        // When the OpenReport leaves the queue before the write finishes
+        await act(() => setIsOpenReportQueued(params.reportID, false));
+        await act(waitForBatchedUpdates);
+
+        // Then the chat stays on the linked message until the page is written, because the queue is already empty by then
+        expect(mockNavigationSetParams).not.toHaveBeenCalled();
+        write.resolve();
+        await act(() => flush);
+        await act(waitForBatchedUpdates);
+        expect(mockNavigationSetParams).toHaveBeenCalledWith({reportActionID: ''});
     });
 
     it('does not throw and still advances the live-tail jump when navigation is the withNavigationFallback stub', async () => {

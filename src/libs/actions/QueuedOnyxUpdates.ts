@@ -21,6 +21,9 @@ let flushPromise: Promise<void> | null = null;
 let resolveFlushPromise: (() => void) | undefined;
 let rejectFlushPromise: ((error: unknown) => void) | undefined;
 
+// The flush that already left the queue but is still being written to Onyx.
+let ongoingFlushPromise: Promise<void> | null = null;
+
 // We use `connectWithoutView` because it is not connected to any UI component.
 Onyx.connectWithoutView({
     key: ONYXKEYS.SESSION,
@@ -55,10 +58,18 @@ function getCurrentFlushPromise(): Promise<void> {
     return flushPromise ?? Promise.resolve();
 }
 
+/** Settles once the queued updates, or those of a flush that is still being written, are in Onyx. Rejects when that flush fails. */
+function waitForQueuedUpdatesToApply(): Promise<void> {
+    return flushPromise ?? ongoingFlushPromise ?? Promise.resolve();
+}
+
 function flushQueue(): Promise<void> {
     let copyUpdates = [...queuedOnyxUpdates];
     const resolveCurrentFlush = resolveFlushPromise;
     const rejectCurrentFlush = rejectFlushPromise;
+    const currentFlushPromise = flushPromise;
+    // A flush without queued updates must not hide an earlier one that is still being written.
+    ongoingFlushPromise = currentFlushPromise ?? ongoingFlushPromise;
 
     // Clear queue immediately to prevent race conditions with new updates during Onyx processing
     queuedOnyxUpdates = [];
@@ -92,7 +103,12 @@ function flushQueue(): Promise<void> {
     // WRITE requests gate their lastUpdateID watermark advance on this flush (see OnyxUpdates.apply), so a
     // failure here keeps the watermark back and the next reconnect can refetch and reapply the missed updates.
     return Onyx.update(copyUpdates)
-        .finally(() => endOperation(frameDropOperationID))
+        .finally(() => {
+            endOperation(frameDropOperationID);
+            if (ongoingFlushPromise === currentFlushPromise) {
+                ongoingFlushPromise = null;
+            }
+        })
         .then(() => resolveCurrentFlush?.())
         .catch((error: unknown) => {
             Log.alert('[OnyxUpdateManagerError] Deferred WRITE Onyx update failed to apply, not advancing lastUpdateID so the client can recover on the next reconnect', {
@@ -111,4 +127,4 @@ function getCurrentAccountID() {
     return currentAccountID;
 }
 
-export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, isEmpty};
+export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, isEmpty, waitForQueuedUpdatesToApply};
