@@ -28,6 +28,7 @@ import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import {
     getSearchColumnLabel,
     getSearchTableDataColumns,
+    getSearchTablePinnedColumnGroup,
     getSearchTableRowChromeWidths,
     getSearchTableRowInsetWidth,
     isSearchTableRowSlot,
@@ -107,6 +108,9 @@ type UseSearchColumnWidthsParams<TRow> = {
 
     /** Room the pinned group keeps after its last column, 0 while pins don't hold. The row spends it like a gap. */
     pinnedGroupTrailingInset?: number;
+
+    /** Pinned columns while pins hold, which narrow once they cover too much of the table. Empty otherwise. */
+    pinnedColumns?: SearchColumnType[];
 };
 
 type SearchColumnWidthsResult = {
@@ -143,6 +147,7 @@ function useSearchColumnWidths<TRow>({
     storedTableColumnWidths,
     reportFieldColumnNames,
     pinnedGroupTrailingInset = 0,
+    pinnedColumns = [],
 }: UseSearchColumnWidthsParams<TRow>): SearchColumnWidthsResult {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -326,6 +331,7 @@ function useSearchColumnWidths<TRow>({
             storedTableColumnWidths,
             tableWidth,
             rowChromeWidths,
+            cappedColumnGroup: getSearchTablePinnedColumnGroup(columns, pinnedColumns, tableWidth, pinnedGroupTrailingInset),
         }),
     };
 }

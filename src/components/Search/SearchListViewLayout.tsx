@@ -28,7 +28,7 @@ import type {SearchListItem} from './SearchList/ListItem/types';
 import type {SearchQueryJSON, SearchTableColumn} from './types';
 
 import useSearchTableSizing from './hooks/useSearchTableSizing';
-import {usePinnedGroupTrailingInset} from './PinnedColumnsContext';
+import {useHeldLeftPinnedColumns, usePinnedGroupTrailingInset} from './PinnedColumnsContext';
 import HorizontalTableScroll from './primitives/HorizontalTableScroll';
 import {canListScrollBothAxes} from './primitives/ListScrollAxesContext';
 import SearchColumnResizeScope from './SearchColumnResizeScope';
@@ -125,7 +125,9 @@ function SearchListViewLayoutContent({
     const {scrollbarWidth, measureScrollbarRef} = useVerticalScrollbarWidth();
 
     // Read here, above the list that provides whether it scrolls both ways, so the columns are sized for the pinned group too.
-    const pinnedGroupTrailingInset = usePinnedGroupTrailingInset(canListScrollBothAxes(!!shouldListScrollBothAxes, isHeaderVisible));
+    const isListScrollingBothAxes = canListScrollBothAxes(!!shouldListScrollBothAxes, isHeaderVisible);
+    const pinnedGroupTrailingInset = usePinnedGroupTrailingInset(isListScrollingBothAxes);
+    const pinnedColumns = useHeldLeftPinnedColumns(isListScrollingBothAxes);
 
     const tableSizing = useSearchTableSizing({
         columns,
@@ -140,6 +142,7 @@ function SearchListViewLayoutContent({
         storedTableColumnWidths,
         reportFieldColumnNames,
         pinnedGroupTrailingInset,
+        pinnedColumns,
     });
     const {columnWidths, resizableLayout, tableWidth} = tableSizing;
 

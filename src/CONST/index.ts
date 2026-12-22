@@ -9844,6 +9844,8 @@ const CONST = {
             LEFT: 'left',
             RIGHT: 'right',
         },
+        /** The share of the visible Spend table the checkbox and the pinned columns may cover together, so part of the columns scrolling under them always shows. */
+        PINNED_COLUMNS_MAX_TABLE_SHARE: 2 / 3,
         /** Fixed-width children of a Search table row that aren't data columns, listed beside them so the table can be sized. */
         TABLE_ROW_SLOTS: {
             SELECTION: 'rowSelection',
