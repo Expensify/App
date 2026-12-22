@@ -282,6 +282,8 @@ function InsightsRollingNumber({text, value, variant, color, delay = 0}: Insight
                             key={`text-${run.index}`}
                             variant={variant}
                             color={color}
+                            // A fading layer narrows with the number, which would wrap the text on web
+                            style={styles.flexShrink0}
                         >
                             {run.text}
                         </Text>
