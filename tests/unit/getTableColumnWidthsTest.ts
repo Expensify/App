@@ -241,6 +241,19 @@ describe('getTableColumnWidths', () => {
         }
     });
 
+    it('gives a header cell beyond the body columns a width of its own', () => {
+        // Given a header row with one more cell than the body rows
+        mockMeasuredWidths.set('Note', 30);
+        const extraHeaderTable = table([...EXPENSE_HEADERS, 'Note'], EXPENSE_ROWS);
+
+        // When it is laid out
+        const {columnWidths} = getTableColumnWidths(extraHeaderTable, WIDE_VIEWPORT_WIDTH, CHEVRON_WIDTH, FONT_SIZES);
+
+        // Then every header cell has a column, so the extra label isn't collapsed to nothing
+        expect(columnWidths).toHaveLength(4);
+        expect(columnWidths.at(3)).toBeGreaterThanOrEqual(30 + variables.htmlTableCellSpacing);
+    });
+
     it('keeps a bold amount whole, sizing its column for the wider bold face', () => {
         // Given a bold total that renders a few px wider than the same amount in the regular face, and a long merchant
         // name that makes the table squeeze its columns down to their minimums
