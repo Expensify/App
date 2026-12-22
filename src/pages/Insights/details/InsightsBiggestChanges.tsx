@@ -1,4 +1,4 @@
-/** Biggest changes section of the Details panel, listing the items whose spend in the period moved furthest from their own average. */
+/** Biggest changes section of the Details panel, listing the items whose spend or violations in the period moved furthest from their own average. */
 import ChartErrorState from '@components/Search/ChartErrorState';
 import ChartOfflineState from '@components/Search/ChartOfflineState';
 import type {ChartPeriod} from '@components/Search/comparisonBuckets';
@@ -7,14 +7,17 @@ import Text from '@components/Text';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
 
 import CONST from '@src/CONST';
-import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsSummary} from '@src/types/onyx';
+import type {TranslationPaths} from '@src/languages/types';
+import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsDetailsBiggestChange, InsightsDetailsSummary} from '@src/types/onyx';
 
 import React from 'react';
 import {View} from 'react-native';
 
+import type {InsightsBiggestChangesGroupByOption} from './getInsightsBiggestChangesGroupByOptions';
 import type {InsightsDetailsSectionState} from './insightsDetailsSectionState';
 
 import getInsightsAverageComparison, {INSIGHTS_AVERAGE_COMPARISON} from './getInsightsAverageComparison';
@@ -26,14 +29,16 @@ import InsightsDetailsSectionHeader from './InsightsDetailsSectionHeader';
 import {INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
 
 type InsightsBiggestChangesProps = {
+    dashboardID: InsightsDashboardID;
+
     /** Largest change first */
     changes: InsightsDetailsBiggestChange[] | undefined;
 
     /** The panel's Summary, which tells whether there's enough history to compare against */
     summary: InsightsDetailsSummary | undefined;
 
-    groupBy: InsightsBiggestChangesGroupBy;
-    groupByOptions: InsightsBiggestChangesGroupBy[];
+    groupByOption: InsightsBiggestChangesGroupByOption;
+    groupByOptions: InsightsBiggestChangesGroupByOption[];
     onGroupByChange: (groupBy: InsightsBiggestChangesGroupBy) => void;
     state: InsightsDetailsSectionState;
     onRetry: () => void;
@@ -44,9 +49,40 @@ type InsightsBiggestChangesProps = {
     /** The period the panel summarizes, which the panels the rows open cover too */
     period: ChartPeriod;
     periodGroupBy: InsightsTimeGroupBy;
+    violationStage: InsightsViolationStage | undefined;
 };
 
-function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGroupByChange, state, onRetry, asOfDate, period, periodGroupBy}: InsightsBiggestChangesProps) {
+/**
+ * Spenders only cover workspaces where the user can see what other members spend, and Compliance lists
+ * submitters and approvers only once they have three prior active months to compare against
+ */
+function getEmptyMessage(dashboardID: InsightsDashboardID, groupBy: InsightsBiggestChangesGroupBy): TranslationPaths {
+    if (dashboardID !== CONST.INSIGHTS.DASHBOARD.COMPLIANCE) {
+        return 'insightsPage.noSpenderData';
+    }
+    if (groupBy === CONST.SEARCH.GROUP_BY.FROM) {
+        return 'insightsPage.noSubmittersWithHistory';
+    }
+    if (groupBy === CONST.SEARCH.GROUP_BY.APPROVER) {
+        return 'insightsPage.noApproversWithHistory';
+    }
+    return 'insightsPage.noViolationData';
+}
+
+function InsightsBiggestChanges({
+    dashboardID,
+    changes,
+    summary,
+    groupByOption,
+    groupByOptions,
+    onGroupByChange,
+    state,
+    onRetry,
+    asOfDate,
+    period,
+    periodGroupBy,
+    violationStage,
+}: InsightsBiggestChangesProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const rows = changes?.slice(0, CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT) ?? [];
@@ -63,7 +99,7 @@ function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGr
         <View style={[styles.highlightBG, styles.borderRadiusComponentLarge, styles.overflowHidden]}>
             <InsightsDetailsSectionHeader title={translate('insightsPage.biggestChanges')}>
                 <InsightsBiggestChangesControl
-                    groupBy={groupBy}
+                    option={groupByOption}
                     options={groupByOptions}
                     onChange={onGroupByChange}
                 />
@@ -84,7 +120,7 @@ function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGr
                         variant="label"
                         style={[styles.textSupporting, styles.p4]}
                     >
-                        {translate('insightsPage.noSpenderData')}
+                        {translate(getEmptyMessage(dashboardID, groupByOption.groupBy))}
                     </Text>
                 )}
                 {state === INSIGHTS_DETAILS_SECTION_STATE.READY &&
@@ -94,11 +130,13 @@ function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGr
                             style={index < rows.length - 1 && styles.borderBottom}
                         >
                             <InsightsBiggestChangeRow
+                                dashboardID={dashboardID}
                                 change={change}
-                                groupBy={groupBy}
+                                groupByOption={groupByOption}
                                 asOfDate={asOfDate}
                                 period={period}
                                 periodGroupBy={periodGroupBy}
+                                violationStage={violationStage}
                             />
                         </View>
                     ))}

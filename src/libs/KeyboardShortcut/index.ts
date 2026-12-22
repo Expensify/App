@@ -18,7 +18,10 @@ type EventHandler = {
     shouldBubble: boolean | (() => void);
     excludedNodes: readonly string[];
     shouldStopPropagation: boolean;
+    shouldHandleEvent?: (event: KeyboardEvent | undefined) => boolean;
 };
+
+type ShortcutDispatchOptions = Pick<EventHandler, 'shouldHandleEvent'> & {shouldStopPropagation?: boolean};
 
 // Handlers for the various keyboard listeners we set up
 const eventHandlers: Record<string, EventHandler[]> = {};
@@ -135,6 +138,7 @@ function getPlatformEquivalentForKeys(keys: ShortcutModifiers): string[] {
  * @param [priority] The position the callback should take in the stack. 0 means top priority, and 1 means less priority than the most recently added.
  * @param [shouldPreventDefault] Should call event.preventDefault after callback?
  * @param [excludedNodes] Do not capture key events targeting excluded nodes (i.e. do not prevent default and let the event bubble)
+ * @param [dispatchOptions] Whether to stop propagation, and optionally filter which events this handler consumes
  * @returns clean up method
  */
 function subscribe(
@@ -147,8 +151,9 @@ function subscribe(
     priority = 0,
     shouldPreventDefault = true,
     excludedNodes: readonly string[] = [],
-    shouldStopPropagation = false,
+    dispatchOptions: boolean | ShortcutDispatchOptions = false,
 ) {
+    const {shouldStopPropagation = false, shouldHandleEvent} = typeof dispatchOptions === 'boolean' ? {shouldStopPropagation: dispatchOptions} : dispatchOptions;
     const platformAdjustedModifiers = getPlatformEquivalentForKeys(modifiers);
     const displayName = getDisplayName(key, platformAdjustedModifiers);
     if (!eventHandlers[displayName]) {
@@ -164,6 +169,7 @@ function subscribe(
         shouldBubble,
         excludedNodes,
         shouldStopPropagation,
+        shouldHandleEvent,
     });
 
     if (descriptionKey) {
