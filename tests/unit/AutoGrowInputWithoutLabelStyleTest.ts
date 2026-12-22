@@ -1,5 +1,7 @@
-import createStyles from '@styles/index';
-import {defaultTheme} from '@styles/theme';
+import {renderHook} from '@testing-library/react-native';
+
+import useThemeStyles from '@hooks/useThemeStyles';
+
 import variables from '@styles/variables';
 
 import type {PixelRatio as RNPixelRatio} from 'react-native';
@@ -14,7 +16,9 @@ jest.mock('react-native/Libraries/Utilities/PixelRatio', () => {
 describe('autoGrowInputWithoutLabelContainer', () => {
     it('leaves the same space above and below a single row', () => {
         // Given an auto-growing input without a label, at its one-row height
-        const styles = createStyles(defaultTheme);
+        const {
+            result: {current: styles},
+        } = renderHook(() => useThemeStyles());
 
         // When its first row is placed below the border and the top padding
         const spaceAbove = styles.textInputContainer.borderWidth + styles.autoGrowInputWithoutLabelContainer.paddingTop;
