@@ -1,5 +1,5 @@
-import type {LocaleContextProps} from '@components/LocaleContextProvider';
-import {LocaleContext} from '@components/LocaleContextProvider';
+import type {LocaleContextProps} from '@components/LocaleContext';
+import LocaleContext from '@components/LocaleContext';
 
 import {useContext} from 'react';
 

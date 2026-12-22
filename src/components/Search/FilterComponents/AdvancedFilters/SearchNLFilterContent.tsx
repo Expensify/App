@@ -13,7 +13,6 @@ import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
-import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {parseExpenseFilters} from '@libs/actions/Search';
@@ -32,6 +31,7 @@ import type {ValueOf} from 'type-fest';
 
 import React, {useEffect, useRef, useState} from 'react';
 import {Platform, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type SearchNLFilterContentProps = {
     /** Called with the destination route once the query is successfully parsed */
@@ -59,7 +59,6 @@ function SearchNLFilterContent({onSuccess, containerStyle, buttonContainerStyle,
     const [isLoading, setIsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
     const {currentSearchQueryJSON} = useSearchQueryContext();
-    const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
 
     const isMounted = useRef(true);
     useEffect(
@@ -69,7 +68,7 @@ function SearchNLFilterContent({onSuccess, containerStyle, buttonContainerStyle,
         [],
     );
 
-    const handleSubmit = () => {
+    const submitQuery = async () => {
         if (isLoading || isOffline) {
             return;
         }
@@ -79,6 +78,7 @@ function SearchNLFilterContent({onSuccess, containerStyle, buttonContainerStyle,
         }
         setIsLoading(true);
         setErrorMessage('');
+        const activePolicyID = await Onyx.get(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
         const {value: queryPolicyIDValues, isNegated: isPolicyIDNegated} = getFilterFromQuery(currentSearchQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
         const policyID = !isPolicyIDNegated && queryPolicyIDValues?.at(0) ? queryPolicyIDValues.at(0) : activePolicyID;
         parseExpenseFilters(trimmedQuery, policyID)
@@ -135,7 +135,7 @@ function SearchNLFilterContent({onSuccess, containerStyle, buttonContainerStyle,
                             return;
                         }
                         e.preventDefault();
-                        handleSubmit();
+                        submitQuery();
                     }}
                     ref={autoFocus ? (ref) => inputCallbackRef(isTextInputRef(ref) ? ref : null) : undefined}
                     autoGrowHeight
@@ -153,7 +153,7 @@ function SearchNLFilterContent({onSuccess, containerStyle, buttonContainerStyle,
                     size={size}
                     isLoading={isLoading}
                     isDisabled={isLoading || isOffline || !nlQuery.trim()}
-                    onPress={handleSubmit}
+                    onPress={submitQuery}
                 >
                     <Button.KeyboardShortcut />
                     <Button.Text>{translate('search.filters.describeSearch.buttonText')}</Button.Text>

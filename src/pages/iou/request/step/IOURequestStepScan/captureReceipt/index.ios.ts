@@ -1,13 +1,11 @@
 import {capturePhotoToPath} from '@libs/cameraCapture';
 
-import type {CaptureReceipt} from './types';
+import type {CaptureReceipt, ShouldTakePhoto} from './types';
 
 import getReceiptFilePath from './getReceiptFilePath';
 
 // VisionCamera v5 has no snapshot on iOS.
-function shouldTakePhoto(): boolean {
-    return true;
-}
+const shouldTakePhoto: ShouldTakePhoto = () => true;
 
 const captureReceipt: CaptureReceipt = (camera, photoOutput, {flash, hasFlash, isPlatformMuted, path, isInLandscapeMode, onWillCapturePhoto, transformImage}) => {
     const filePath = getReceiptFilePath(path);
