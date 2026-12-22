@@ -12,13 +12,16 @@ type AmountFormFieldCurrencyPickerProps = {
 
     /** Called with the currency the user picked. The picker closes on its own. */
     onCurrencyChange: (currency: string) => void;
+
+    /** Called when the button is pressed, before the currency list opens */
+    onPress?: () => void;
 };
 
 /**
  * The currency button inside an amount field. The currency list it opens is rendered by the field's root, outside the
  * input. Focus returns to the button when the list closes.
  */
-function AmountFormFieldCurrencyPicker({currency, onCurrencyChange}: AmountFormFieldCurrencyPickerProps) {
+function AmountFormFieldCurrencyPicker({currency, onCurrencyChange, onPress}: AmountFormFieldCurrencyPickerProps) {
     const {openCurrencyPicker} = useAmountFormFieldActions();
     const buttonRef = useRef<ComponentRef<typeof View>>(null);
 
@@ -26,7 +29,10 @@ function AmountFormFieldCurrencyPicker({currency, onCurrencyChange}: AmountFormF
         <AmountCurrencyPickerButton
             ref={buttonRef}
             currency={currency}
-            onPress={() => openCurrencyPicker({currency, onCurrencyChange, launcherRef: buttonRef})}
+            onPress={() => {
+                onPress?.();
+                openCurrencyPicker({currency, onCurrencyChange, launcherRef: buttonRef});
+            }}
             shouldUseBorderlessStyle
         />
     );
