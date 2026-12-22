@@ -12,7 +12,7 @@ import type Pages from '@src/types/onyx/Pages';
 import type {AnyOnyxUpdate, PaginatedRequest} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 
-import type {OnyxCollection, OnyxKey} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry, OnyxKey} from 'react-native-onyx';
 
 import {fastMerge} from 'expensify-common';
 import Onyx from 'react-native-onyx';
@@ -113,34 +113,26 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
             newPage.push(CONST.PAGINATION_END_ID);
         }
 
-        const resourceCollections = resources.get(resourceCollectionKey) ?? {};
+        const storedResource = resources.get(resourceCollectionKey)?.[resourceKey];
+        const storedPages = pages.get(pageCollectionKey)?.[pageKey];
         // Earlier WRITE responses are staged until the queue drains, so the Onyx snapshots alone can miss their pages and actions.
-        const existingResource = getQueuedOnyxValue(resourceKey, resourceCollections[resourceKey]);
-        const existingItems: ReportActions = isRecord(existingResource) ? existingResource : {};
-        const allItems = fastMerge(existingItems, pageItems, true);
-        const sortedAllItems = sortItems(allItems, resourceID);
-
-        const pagesCollections = pages.get(pageCollectionKey) ?? {};
-        const existingPages = getQueuedOnyxValue(pageKey, pagesCollections[pageKey]) ?? [];
+        const queuedPages = getQueuedOnyxValue(pageKey, storedPages);
 
         const isMiddleInitialSlice = type === 'initial' && !cursorID && response.hasNewerActions === true && response.hasOlderActions === true;
 
         // Only strip PAGINATION_START_ID from cached pages when the server explicitly confirms newer actions exist.
         // Some commands (e.g. GetOlderActions) don't return hasNewerActions at all — in that case, preserve the existing boundary.
         const shouldStripStartMarker = response.hasNewerActions === true;
-        const sanitizedExistingPages = shouldStripStartMarker ? existingPages.map((page) => page.filter((id) => id !== CONST.PAGINATION_START_ID)) : existingPages;
 
-        const mergedPages: Pages = isMiddleInitialSlice
-            ? mergePagesByIDOverlap(sortedAllItems, [...sanitizedExistingPages, newPage], getItemID)
-            : mergeAndSortContinuousPages(sortedAllItems, [...sanitizedExistingPages, newPage], getItemID);
+        const buildPagesUpdate = (existingResource: OnyxEntry<ReportActions>, existingPages: Pages = []): AnyOnyxUpdate => {
+            const existingItems: ReportActions = isRecord(existingResource) ? existingResource : {};
+            const sortedAllItems = sortItems(fastMerge(existingItems, pageItems, true), resourceID);
+            const sanitizedExistingPages = shouldStripStartMarker ? existingPages.map((page) => page.filter((id) => id !== CONST.PAGINATION_START_ID)) : existingPages;
+            const mergePages = isMiddleInitialSlice ? mergePagesByIDOverlap : mergeAndSortContinuousPages;
+            return {key: pageKey, onyxMethod: Onyx.METHOD.SET, value: mergePages(sortedAllItems, [...sanitizedExistingPages, newPage], getItemID)};
+        };
 
-        const paginationUpdates: AnyOnyxUpdate[] = [
-            {
-                key: pageKey,
-                onyxMethod: Onyx.METHOD.SET,
-                value: mergedPages,
-            },
-        ];
+        const cursorUpdates: AnyOnyxUpdate[] = [];
 
         // Store cursor IDs scoped to pagination direction so backfill (getOlderActions)
         // doesn't overwrite the forward cursor used by auto-pagination.
@@ -156,7 +148,7 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
             value.oldestFetchedReportActionID = oldestFetchedID;
         }
         if (Object.keys(value).length > 0) {
-            paginationUpdates.push({
+            cursorUpdates.push({
                 key: `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${resourceID}`,
                 onyxMethod: Onyx.METHOD.MERGE,
                 value,
@@ -166,13 +158,19 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
         // Write responses queue all their updates into one flush, where later updates can land long before the items.
         // OpenReport's linked-message check would then see a finished load without the linked action, so writes keep the page in onyxData.
         if (request.data?.apiRequestType === CONST.API_REQUEST_TYPE.WRITE) {
-            (response.onyxData as AnyOnyxUpdate[]).push(...paginationUpdates);
+            (response.onyxData as AnyOnyxUpdate[]).push(buildPagesUpdate(getQueuedOnyxValue(resourceKey, storedResource), queuedPages), ...cursorUpdates);
             return Promise.resolve(response);
         }
 
         // A page written in the same batch as its items can land first, and lists then show only the cached items inside its range
         response.paginationOnyxData = [];
-        (response.paginationOnyxData as AnyOnyxUpdate[]).push(...paginationUpdates);
+        (response.paginationOnyxData as AnyOnyxUpdate[]).push(buildPagesUpdate(storedResource, storedPages), ...cursorUpdates);
+
+        // The staged pages can't be written yet, because their items are still in the queue. The pages would then hide that those items are missing.
+        if (queuedPages !== storedPages) {
+            response.queuedPaginationOnyxData = [];
+            (response.queuedPaginationOnyxData as AnyOnyxUpdate[]).push(buildPagesUpdate(getQueuedOnyxValue(resourceKey, storedResource), queuedPages), ...cursorUpdates);
+        }
         return Promise.resolve(response);
     });
 }

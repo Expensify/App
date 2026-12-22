@@ -51,6 +51,12 @@ type Response<TKey extends OnyxKey> = {
     /** Pagination pages for the items in onyxData. They are applied after onyxData, and skipped whenever onyxData is skipped. */
     paginationOnyxData?: Array<OnyxUpdate<TKey>>;
 
+    /**
+     * The same pages merged with the ones that wait in the WRITE queue. Only set for a READ while the queue holds pages for the same resource.
+     * They join the queue, because its flush would otherwise overwrite paginationOnyxData with an older list.
+     */
+    queuedPaginationOnyxData?: Array<OnyxUpdate<TKey>>;
+
     /** ID of the request that triggered this response */
     requestID?: string;
 

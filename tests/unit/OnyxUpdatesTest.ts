@@ -114,6 +114,50 @@ describe('OnyxUpdatesTest', () => {
         expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT)).toBe(120);
     });
 
+    it.each([true, false])('keeps a page that a READ loads while WRITE responses are staged (second WRITE follows: %s)', async (hasSecondWrite) => {
+        // Given a cached page, and a WRITE response with a newer page that waits for the queue to drain
+        await registerReportActionsPagination();
+        const reportID = '2';
+        const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+        const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
+        const createActions = (...ids: string[]) =>
+            Object.fromEntries(ids.map((id) => [id, {reportActionID: id, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, created: `2026-08-21 12:00:0${id}.000`}]));
+        await Onyx.merge(actionsKey, createActions('6', '4'));
+        await Onyx.set(pagesKey, [['6', '4']]);
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 100);
+        await waitForBatchedUpdates();
+        const applyPage = async (command: typeof WRITE_COMMANDS.OPEN_REPORT | typeof READ_COMMANDS.GET_OLDER_ACTIONS, cursorID: string, lastUpdateID: number, ids: string[]) => {
+            const apiRequestType = command === WRITE_COMMANDS.OPEN_REPORT ? CONST.API_REQUEST_TYPE.WRITE : CONST.API_REQUEST_TYPE.READ;
+            const request = {command, resourceID: reportID, cursorID, isPaginated: true as const, data: {apiRequestType}};
+            const response = await Pagination(
+                Promise.resolve({jsonCode: 200, hasNewerActions: true, hasOlderActions: true, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: actionsKey, value: createActions(...ids)}]}),
+                request,
+                true,
+            );
+            await OnyxUpdates.apply({type: CONST.ONYX_UPDATE_TYPES.HTTPS, previousUpdateID: 100, lastUpdateID, request, response: response ?? undefined});
+        };
+        await applyPage(WRITE_COMMANDS.OPEN_REPORT, '9', 110, ['9', '7']);
+
+        // When a READ that was already running stores an older page right away, before the staged page list is flushed
+        await applyPage(READ_COMMANDS.GET_OLDER_ACTIONS, '4', 115, ['3', '1']);
+
+        // Then only pages whose actions are stored are written, because a page without its actions would hide that they are missing
+        expect(await getOnyxValue(pagesKey)).toEqual([
+            ['6', '4'],
+            ['3', '1'],
+        ]);
+
+        // When the queue drains
+        if (hasSecondWrite) {
+            await applyPage(WRITE_COMMANDS.OPEN_REPORT, '6', 120, ['6', '5']);
+        }
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then the flush keeps the older page, because without it the chat could no longer load messages around that page
+        expect(await getOnyxValue(pagesKey)).toEqual([['9', '7'], hasSecondWrite ? ['6', '5', '4'] : ['6', '4'], ['3', '1']]);
+    });
+
     it('applies Airship Onyx updates correctly', () => {
         const reportID = NumberUtils.rand64();
         const reportActionID = NumberUtils.rand64();

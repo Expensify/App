@@ -169,6 +169,11 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
         return updateHandler([...(onyxData ?? []), ...getRequestUpdates(request, response)]).then(finishApplying);
     }
 
+    // Queued before the first write below, so that a WRITE response arriving in the meantime already builds on these pages.
+    if (response.queuedPaginationOnyxData) {
+        queueOnyxUpdates(response.queuedPaginationOnyxData);
+    }
+
     const onyxDataUpdatePromise = onyxData ? updateHandler(onyxData) : Promise.resolve();
 
     if (onyxDataWithSignInFlowReset) {
@@ -183,7 +188,9 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
         .then(() => {
             // Onyx applies the updates of one batch concurrently, so pages sent together with their items could be written first.
             if (response.paginationOnyxData) {
-                return updateHandler(response.paginationOnyxData);
+                // If the queue was flushed while the items were written, Onyx already has the queued pages, and the other list would drop some of them.
+                const hasFlushedQueuedPages = !!response.queuedPaginationOnyxData && isQueuedOnyxUpdatesEmpty();
+                return updateHandler(hasFlushedQueuedPages ? (response.queuedPaginationOnyxData ?? []) : response.paginationOnyxData);
             }
             return Promise.resolve();
         })
@@ -290,7 +297,7 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
 
             // We use a spread here instead of delete because we don't want to change the response for other middlewares
             // The pages describe the skipped onyxData, so writing them without it would mark items as loaded that were never stored.
-            const {onyxData, paginationOnyxData, ...responseWithoutOnyxData} = response;
+            const {onyxData, paginationOnyxData, queuedPaginationOnyxData, ...responseWithoutOnyxData} = response;
             return applyHTTPSOnyxUpdates(request, responseWithoutOnyxData, Number(lastUpdateID));
         }
 

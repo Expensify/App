@@ -40,7 +40,7 @@ function serializeLoggingData<T extends Record<string, unknown> | undefined>(log
 }
 
 function omitOnyxData<TKey extends OnyxKey>(response: Response<TKey>) {
-    const {onyxData, paginationOnyxData, ...rest} = response;
+    const {onyxData, paginationOnyxData, queuedPaginationOnyxData, ...rest} = response;
     return rest;
 }
 
@@ -80,7 +80,7 @@ function logRequestDetails<TKey extends OnyxKey>(message: string, request: Reque
             ...request,
             data: serializeLoggingData(request.data),
         });
-        // onyxData and paginationOnyxData can hold thousands of reports and actions, and sanitizing them copies every nested object
+        // onyxData and both pagination fields can hold thousands of reports and actions, and sanitizing them copies every nested object
         // on the main thread just for a debug log entry.
         extraData.response = sanitizeLogParams(response ? omitOnyxData(response) : response);
     }
