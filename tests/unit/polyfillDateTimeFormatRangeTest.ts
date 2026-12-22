@@ -1,6 +1,9 @@
+import DateUtils from '@libs/DateUtils';
 import polyfillDateTimeFormatRange from '@libs/IntlPolyfill/polyfillDateTimeFormatRange';
 
 import {DateTimeFormat as FormatjsDateTimeFormat} from '@formatjs/intl-datetimeformat';
+import {de} from 'date-fns/locale/de';
+import {enUS} from 'date-fns/locale/en-US';
 
 // cspell:ignore Juni juin
 const NATIVE_FORMAT_RANGE = Object.getOwnPropertyDescriptor(Intl.DateTimeFormat.prototype, 'formatRange');
@@ -58,6 +61,33 @@ describe('polyfillDateTimeFormatRange', () => {
         // Then the month is kept. formatjs 8 drops it here and shows 2026年620日 – 27日, which is why 6.12.6 is pinned.
         // The engine is skipped because Node formats this Chinese date numerically, unlike Hermes.
         expect(range).toBe('2026年6月20日至27日');
+    });
+
+    it('formats compact Search ranges after switching languages without native formatRange', () => {
+        // Given Hermes-style range formatting, including a return to a previously cached language
+        installPolyfillWithoutNativeFormatRange();
+        const options: Intl.DateTimeFormatOptions = {...MONTH_DAY_IN_UTC, year: '2-digit'};
+
+        for (const locale of [de, enUS, de]) {
+            // When Search requests a compact year, the polyfill loads the language on first use
+            const label = DateUtils.getShortFormattedDateRangeForSearch('2026-06-20', '2026-06-27', locale);
+
+            // Then the label follows that language's formatjs interval rules with a two-digit year
+            const expected = new FormatjsDateTimeFormat(locale.code, options).formatRange(JUNE_20, JUNE_27);
+            expect(label).toBe(expected);
+        }
+    });
+
+    it('keeps both compact years across New Year when native formatRange is missing', () => {
+        // Given a cross-year range whose caller asks to omit the year
+        installPolyfillWithoutNativeFormatRange();
+
+        // When the native fallback builds the Search label
+        const label = DateUtils.getShortFormattedDateRangeForSearch('2025-12-29', '2026-01-04', enUS, false);
+
+        // Then both years remain unambiguous even though other chart labels can omit them
+        const expected = new FormatjsDateTimeFormat('en-US', {...MONTH_DAY_IN_UTC, year: '2-digit'}).formatRange(new Date('2025-12-29T00:00:00Z'), new Date('2026-01-04T00:00:00Z'));
+        expect(label).toBe(expected);
     });
 
     it('loads the language data the first time a range is formatted', () => {
