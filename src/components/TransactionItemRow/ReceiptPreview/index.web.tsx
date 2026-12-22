@@ -26,7 +26,7 @@ import type ReceiptPreviewProps from './types';
 
 import getAnchoredPreviewPosition from './getAnchoredPreviewPosition';
 
-function ReceiptPreview({source, hovered, isEReceipt = false, transactionItem, anchorPosition}: ReceiptPreviewProps) {
+function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isEReceipt = false, transactionItem, anchorPosition}: ReceiptPreviewProps) {
     const isDistanceEReceipt = isDistanceRequest(transactionItem) && !isManualDistanceRequest(transactionItem);
     const isPerDiemEReceipt = isPerDiemRequest(transactionItem) && !hasReceiptSource(transactionItem) && !!transactionItem.transactionID;
     const styles = useThemeStyles();
@@ -40,6 +40,7 @@ function ReceiptPreview({source, hovered, isEReceipt = false, transactionItem, a
     const hasMeasured = useRef(false);
     const {windowWidth, windowHeight} = useWindowDimensions();
     const [isLoading, setIsLoading] = useState(true);
+    const [failedSource, setFailedSource] = useState<ReceiptPreviewProps['source']>();
     // Measured preview height, used to clamp the vertical position so a tall receipt never runs off the bottom edge.
     const [previewHeight, setPreviewHeight] = useState(0);
 
@@ -79,6 +80,7 @@ function ReceiptPreview({source, hovered, isEReceipt = false, transactionItem, a
 
     const handleError = () => {
         setIsLoading(false);
+        setFailedSource(source);
     };
 
     useEffect(() => {
@@ -91,7 +93,11 @@ function ReceiptPreview({source, hovered, isEReceipt = false, transactionItem, a
 
     const shouldShowImage = source && !(isEReceipt || isDistanceEReceipt || isPerDiemEReceipt);
     const shouldShowDistanceEReceipt = isDistanceEReceipt && !isEReceipt && !isPerDiemEReceipt;
-    const sourceObject = typeof source === 'string' ? {uri: source} : source;
+    const hasSourceFailed = failedSource === source;
+    const imageSource = hasSourceFailed && fallbackSource ? fallbackSource : source;
+    const sourceObject = typeof imageSource === 'string' ? {uri: imageSource} : imageSource;
+    const shouldShowPlaceholder = (isLoading || hasSourceFailed) && !!placeholderSource;
+    const placeholderObject = typeof placeholderSource === 'string' ? {uri: placeholderSource} : placeholderSource;
 
     const anchoredPositionStyle = getAnchoredPreviewPosition(anchorPosition, windowWidth, windowHeight, previewHeight);
 
@@ -104,6 +110,15 @@ function ReceiptPreview({source, hovered, isEReceipt = false, transactionItem, a
         >
             {shouldShowImage ? (
                 <View style={[styles.w100]}>
+                    {shouldShowPlaceholder && (
+                        // eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop.
+                        <Image
+                            source={placeholderObject}
+                            style={[styles.pAbsolute, styles.w100, styles.h100]}
+                            onLoad={(e) => updateImageAspectRatio(e.nativeEvent.width, e.nativeEvent.height)}
+                            isAuthTokenRequired
+                        />
+                    )}
                     {isLoading && (
                         <View style={[StyleSheet.absoluteFill, styles.justifyContentCenter, styles.alignItemsCenter]}>
                             <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
@@ -113,6 +128,8 @@ function ReceiptPreview({source, hovered, isEReceipt = false, transactionItem, a
                     <View style={[styles.w100, {aspectRatio: imageAspectRatio ?? 1}]}>
                         {/* eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop. */}
                         <Image
+                            // A new image for the fallback, because the failed one would download the photo twice.
+                            key={imageSource === source ? 'source' : 'fallback'}
                             source={sourceObject}
                             style={[styles.w100, styles.h100]}
                             onLoadStart={() => {
