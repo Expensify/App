@@ -1072,6 +1072,8 @@ type GetPolicyNameBaseParams = {
 
 type GetPolicyNameParams = GetPolicyNameBaseParams & ({returnEmptyIfNotFound: true} | {returnEmptyIfNotFound?: false; unavailableTranslation: string});
 
+type ReportStatus = ValueOf<typeof CONST.SEARCH.STATUS.EXPENSE>;
+
 type GetReportStatusParams = {
     stateNum?: number;
     statusNum?: number;
@@ -16460,7 +16462,7 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
 }
 
 /**
- * Returns the translated, human-readable status of the report based on its state and status values.
+ * Returns the report's lifecycle status, shared by the display label and the sort rank.
  * The status is determined by the stateNum and statusNum of the report.
  * The mapping is as follows:
  * ========================================
@@ -16476,35 +16478,68 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
  * ========================================
  */
 
-function getReportStatusTranslation({stateNum, statusNum, isDeleted, translate}: GetReportStatusParams): string {
+function getReportStatus({stateNum, statusNum, isDeleted}: Omit<GetReportStatusParams, 'translate'>): ReportStatus | undefined {
     if (isDeleted) {
-        return translate('iou.deleted');
+        return CONST.SEARCH.STATUS.EXPENSE.DELETED;
     }
     if (stateNum === undefined || statusNum === undefined) {
-        return translate('common.unreported');
+        return CONST.SEARCH.STATUS.EXPENSE.UNREPORTED;
     }
 
     if (stateNum === CONST.REPORT.STATE_NUM.OPEN && statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
-        return translate('common.draft');
+        return CONST.SEARCH.STATUS.EXPENSE.DRAFTS;
     }
     if (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED) {
-        return translate('common.outstanding');
+        return CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING;
     }
     if (isDoneReportStatus(stateNum, statusNum)) {
-        return translate('common.done');
+        return CONST.SEARCH.STATUS.EXPENSE.DONE;
     }
     if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
-        return translate('iou.approved');
+        return CONST.SEARCH.STATUS.EXPENSE.APPROVED;
     }
     if (
         (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
         (stateNum === CONST.REPORT.STATE_NUM.BILLING && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
         (stateNum === CONST.REPORT.STATE_NUM.AUTOREIMBURSED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED)
     ) {
-        return translate('iou.settledExpensify');
+        return CONST.SEARCH.STATUS.EXPENSE.PAID;
     }
 
-    return '';
+    return undefined;
+}
+
+const REPORT_STATUS_TRANSLATION_KEY = {
+    [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED]: 'common.unreported',
+    [CONST.SEARCH.STATUS.EXPENSE.DRAFTS]: 'common.draft',
+    [CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING]: 'common.outstanding',
+    [CONST.SEARCH.STATUS.EXPENSE.APPROVED]: 'iou.approved',
+    [CONST.SEARCH.STATUS.EXPENSE.PAID]: 'iou.settledExpensify',
+    [CONST.SEARCH.STATUS.EXPENSE.DONE]: 'common.done',
+    [CONST.SEARCH.STATUS.EXPENSE.DELETED]: 'iou.deleted',
+} as const satisfies Record<ReportStatus, TranslationPaths>;
+
+// Keep the lifecycle order in sync with the backend Search status sort, so loaded rows and later pages agree.
+const REPORT_STATUS_SORT_RANK: Record<ReportStatus, number> = {
+    [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED]: 0,
+    [CONST.SEARCH.STATUS.EXPENSE.DRAFTS]: 1,
+    [CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING]: 2,
+    [CONST.SEARCH.STATUS.EXPENSE.APPROVED]: 3,
+    [CONST.SEARCH.STATUS.EXPENSE.PAID]: 4,
+    [CONST.SEARCH.STATUS.EXPENSE.DONE]: 5,
+    [CONST.SEARCH.STATUS.EXPENSE.DELETED]: 6,
+};
+
+/** Returns the translated status, or an empty string for unrecognized state/status combinations. */
+function getReportStatusTranslation({translate, ...params}: GetReportStatusParams): string {
+    const status = getReportStatus(params);
+    return status ? translate(REPORT_STATUS_TRANSLATION_KEY[status]) : '';
+}
+
+/** All Paid states share a rank. Unrecognized statuses get -1 so they sort before every known status. */
+function getReportStatusSortRank(params: Omit<GetReportStatusParams, 'translate'>): number {
+    const status = getReportStatus(params);
+    return status ? REPORT_STATUS_SORT_RANK[status] : -1;
 }
 
 /**
@@ -16529,35 +16564,20 @@ function getReportStatusTooltipTranslation({stateNum, statusNum, isDeleted, tran
     return '';
 }
 
+const REPORT_STATUS_BADGE_STYLE = {
+    [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED]: 'unreported',
+    [CONST.SEARCH.STATUS.EXPENSE.DRAFTS]: 'draft',
+    [CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING]: 'outstanding',
+    [CONST.SEARCH.STATUS.EXPENSE.APPROVED]: 'approved',
+    [CONST.SEARCH.STATUS.EXPENSE.PAID]: 'paid',
+    [CONST.SEARCH.STATUS.EXPENSE.DONE]: 'closed',
+    [CONST.SEARCH.STATUS.EXPENSE.DELETED]: 'deleted',
+} as const satisfies Record<ReportStatus, keyof ThemeColors['reportStatusBadge']>;
+
+/** Returns the badge colors for the report status, using the same mapping as its label so a badge never shows without text or the other way around. */
 function getReportStatusColorStyle(theme: ThemeColors, stateNum?: number, statusNum?: number, isDeleted?: boolean): {backgroundColor?: ColorValue; textColor?: ColorValue} | undefined {
-    if (isDeleted) {
-        return theme.reportStatusBadge.deleted;
-    }
-    if (stateNum === undefined || statusNum === undefined) {
-        return theme.reportStatusBadge.unreported;
-    }
-
-    if (stateNum === CONST.REPORT.STATE_NUM.OPEN && statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
-        return theme.reportStatusBadge.draft;
-    }
-    if (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED) {
-        return theme.reportStatusBadge.outstanding;
-    }
-    if (isDoneReportStatus(stateNum, statusNum)) {
-        return theme.reportStatusBadge.closed;
-    }
-    if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
-        return theme.reportStatusBadge.approved;
-    }
-    if (
-        (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
-        (stateNum === CONST.REPORT.STATE_NUM.BILLING && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
-        (stateNum === CONST.REPORT.STATE_NUM.AUTOREIMBURSED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED)
-    ) {
-        return theme.reportStatusBadge.paid;
-    }
-
-    return undefined;
+    const status = getReportStatus({stateNum, statusNum, isDeleted});
+    return status ? theme.reportStatusBadge[REPORT_STATUS_BADGE_STYLE[status]] : undefined;
 }
 
 function getStatusBadgeBackgroundColor(theme: ThemeColors, stateNum?: number, statusNum?: number, isDeleted?: boolean, isSelected?: boolean): ColorValue | undefined {
@@ -17400,6 +17420,7 @@ export {
     isWorkspaceThread,
     isMoneyRequestReportEligibleForMerge,
     getReportStatusTranslation,
+    getReportStatusSortRank,
     getReportStatusTooltipTranslation,
     getReportStatusColorStyle,
     getStatusBadgeBackgroundColor,
