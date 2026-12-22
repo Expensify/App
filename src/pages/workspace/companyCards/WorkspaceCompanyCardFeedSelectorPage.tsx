@@ -51,12 +51,14 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import {Str} from 'expensify-common';
 import React, {useState} from 'react';
 import {View} from 'react-native';
+
+/** A feed of this workspace. Only its key is read on Save, so `feed` keeps the feed name from Onyx as a plain string. */
+type WorkspaceCardFeedListItem = Omit<CardFeedListItem, 'feed'> & {feed: string};
 
 type WorkspaceCompanyCardFeedSelectorPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_SELECT_FEED>;
 
@@ -93,9 +95,9 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
 
     const isUserFromPublicDomain = isEmailPublicDomain(primaryContactMethod);
 
-    // The card feed name types leave out commercial feed names such as vcfanzfav1 or cdfbmo, so these keys and names cannot be typed yet
+    // Feed keys and names are server strings, and commercial feed names such as vcfanzfav1 or cdfbmo are an open set, so no fixed feed name union covers them
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    const feeds: CardFeedListItem[] = (Object.entries(companyCardFeeds ?? {}) as Array<[CompanyCardFeedWithDomainID, CombinedCardFeed]>).map(([feedName, feedSettings]) => {
+    const feeds: WorkspaceCardFeedListItem[] = (Object.entries(companyCardFeeds ?? {}) as Array<[CompanyCardFeedWithDomainID, CombinedCardFeed]>).map(([feedName, feedSettings]) => {
         const plaidUrl = getPlaidInstitutionIconUrl(feedSettings.feed);
         const domain = allDomains?.[`${ONYXKEYS.COLLECTION.DOMAIN}${feedSettings.domainID}`];
         const domainName = domain?.email ? Str.extractEmailDomain(domain.email) : undefined;
@@ -106,9 +108,7 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
 
         return {
             value: feedName,
-            // The card feed name types leave out commercial feed names such as vcfanzfav1 or cdfbmo, so these keys and names cannot be typed yet
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-            feed: feedSettings.feed as CompanyCardFeedWithNumber,
+            feed: feedSettings.feed,
             alternateText: domainName ?? policyName,
             text: getCustomOrFormattedFeedName(translate, feedSettings.feed, feedSettings.customFeedName),
             keyForList: feedName,
@@ -189,9 +189,9 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
     };
 
     // Other-workspace feeds are selected by the key they get in the main list once linked, so the checkmark follows the feed when it moves there on Save.
-    const getSelectionValue = (feed: CardFeedListItem<string>) => feed.selectionValue ?? feed.value;
+    const getSelectionValue = (feed: WorkspaceCardFeedListItem | OtherWorkspaceCardFeedListItem) => feed.selectionValue ?? feed.value;
 
-    const selectFeed = (feed: CardFeedListItem<string>) => {
+    const selectFeed = (feed: WorkspaceCardFeedListItem | OtherWorkspaceCardFeedListItem) => {
         setFeedWithError(undefined);
         setDraftFeed(getSelectionValue(feed));
     };
