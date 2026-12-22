@@ -1,4 +1,5 @@
 import MenuItem from '@components/MenuItem';
+import Text from '@components/Text';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -63,8 +64,9 @@ function FABFocusableMenuItem({itemId, isVisible = true, onPress, shouldPassMenu
             {!!label && (
                 // The divider above the row already adds space, so with tiles the label sits closer to it.
                 // Together with the 17px divider, 6px above and 2px below keep the label section 45px tall, as in the design
+                // Plain text, since the label sits outside the row, where the MenuItem leaves have no row to read from
                 <View style={[styles.ph5, tile ? [styles.pt1half, StyleUtils.getPaddingBottom(2)] : [styles.pt3, styles.pb2]]}>
-                    <MenuItem.Label>{label}</MenuItem.Label>
+                    <Text style={[styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting, styles.pre]}>{label}</Text>
                 </View>
             )}
             <MenuItem.Root
@@ -74,8 +76,9 @@ function FABFocusableMenuItem({itemId, isVisible = true, onPress, shouldPassMenu
                 testID={testID}
                 isFocused={isFocused}
                 onFocus={() => setFocusedIndex(itemIndex)}
-                // A tile row has the design height on every layout, which goes after the compact popover styles
-                style={tile && [StyleUtils.getMinimumHeight(shouldUseNarrowLayout ? variables.optionRowHeight : variables.optionRowHeightCompact), styles.pv0]}
+                // A tile row has the design height on every layout, which goes after the compact popover styles.
+                // Its content is centered in that height, since the compact popover only centers it on wide layouts
+                style={tile && [StyleUtils.getMinimumHeight(shouldUseNarrowLayout ? variables.optionRowHeight : variables.optionRowHeightCompact), styles.pv0, styles.alignItemsCenter]}
             >
                 <MenuItem.Row>{children}</MenuItem.Row>
             </MenuItem.Root>

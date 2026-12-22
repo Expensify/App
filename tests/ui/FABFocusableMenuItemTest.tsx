@@ -194,8 +194,9 @@ describe('FABFocusableMenuItem', () => {
         // When a tile row is rendered
         renderItem(CONST.FAB_MENU_ITEM_IDS.QUICK_ACTION, context);
 
-        // Then the row is as tall as the design asks for that layout, 64px on mobile and 52px on web, even after the compact popover styles
-        expect(screen.getByTestId(ROW_TEST_ID)).toHaveStyle({minHeight: expectedMinHeight, paddingTop: 0, paddingBottom: 0});
+        // Then the row is as tall as the design asks for that layout, 64px on mobile and 52px on web, even after the compact popover styles,
+        // with its content centered in that height
+        expect(screen.getByTestId(ROW_TEST_ID)).toHaveStyle({minHeight: expectedMinHeight, paddingTop: 0, paddingBottom: 0, alignItems: 'center'});
     });
 
     it('keeps the row height untouched when icon tiles are off', () => {
