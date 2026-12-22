@@ -6206,6 +6206,14 @@ const CONST = {
         },
         // The officeID that assigns a member to the company address, which isn't keyed in the workspace's officeLocations
         COMPANY_ADDRESS_OFFICE_ID: '1',
+
+        // Keys a failed save of a member field in the member's errors, so a later successful save of that field clears it.
+        // Sorted as strings, they stay below a real error keyed on microseconds, which still wins in getLatestErrorMessage.
+        MEMBER_FIELD_ERROR_KEY: {
+            ROLE: 10,
+            WORK_ARRANGEMENT: 11,
+            OFFICE_LOCATION: 12,
+        },
         WORK_ARRANGEMENT: {
             OFFICE_BASED: 'officeBased',
             NO_REGULAR_WORKPLACE: 'noRegularWorkplace',

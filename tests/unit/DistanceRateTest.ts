@@ -1144,6 +1144,31 @@ describe('DistanceRate', () => {
             expect(updatedPolicy?.employeeList?.[member1Email]?.hasOfficeWorkArrangement).toBe(false);
         });
 
+        it('clears a failed arrangement change once a later change of it is saved, keeping another field’s error', async () => {
+            // Given a member with no regular workspace, whose office change already failed
+            const officeError = {[CONST.POLICY.MEMBER_FIELD_ERROR_KEY.OFFICE_LOCATION]: 'Office failed'};
+            const policy: Policy = {
+                ...createRandomPolicy(26),
+                employeeList: {[member1Email]: {email: member1Email, hasOfficeWorkArrangement: false, errors: officeError, errorFields: {officeID: officeError}}},
+            };
+            await seedWorkArrangementPolicy(policy);
+            const writeSpy = mockAPIWrite();
+
+            // When the arrangement is changed to office based and back before either is saved, and the server rejects the first and accepts the second
+            setEmployeeWorkArrangement(policy, [member1AccountID], true, personalDetails);
+            await Onyx.update(writeSpy.mock.calls.at(0)?.[2]?.optimisticData ?? []);
+            setEmployeeWorkArrangement(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`), [member1AccountID], false, personalDetails);
+            await Onyx.update(writeSpy.mock.calls.at(1)?.[2]?.optimisticData ?? []);
+            await Onyx.update(writeSpy.mock.calls.at(0)?.[2]?.failureData ?? []);
+            await Onyx.update(writeSpy.mock.calls.at(1)?.[2]?.successData ?? []);
+
+            // Then the arrangement error is gone from the profile and the members list, and the office error stays in both
+            const updatedMember = (await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`))?.employeeList?.[member1Email];
+            expect(updatedMember?.errorFields?.hasOfficeWorkArrangement).toBeFalsy();
+            expect(updatedMember?.errors).toEqual(officeError);
+            expect(updatedMember?.errorFields?.officeID).toEqual(officeError);
+        });
+
         it('should update members without changelog actions when there is no admins room', async () => {
             // Given the member is in the policy but the admins room is unavailable
             const policy: Policy = {
@@ -1420,6 +1445,32 @@ describe('DistanceRate', () => {
                 },
             });
             expect(onyxData?.failureData).toHaveLength(1);
+        });
+
+        it('clears a failed office change once a later change of it is saved, keeping another field’s error', async () => {
+            // Given a member following the primary office, whose role change already failed
+            const roleError = {[CONST.POLICY.MEMBER_FIELD_ERROR_KEY.ROLE]: 'Role failed'};
+            const policy: Policy = {
+                ...createRandomPolicy(34),
+                officeLocations,
+                employeeList: {[member1Email]: {email: member1Email, errors: roleError, errorFields: {role: roleError}}},
+            };
+            await seedOfficeLocationPolicy(policy);
+            const writeSpy = mockAPIWrite();
+
+            // When the office is changed twice before either is saved, and the server rejects the first and accepts the second
+            updateEmployeeOfficeLocation(policy, [member1AccountID], 'OFFICE2', personalDetails);
+            await Onyx.update(writeSpy.mock.calls.at(0)?.[2]?.optimisticData ?? []);
+            updateEmployeeOfficeLocation(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`), [member1AccountID], CONST.POLICY.COMPANY_ADDRESS_OFFICE_ID, personalDetails);
+            await Onyx.update(writeSpy.mock.calls.at(1)?.[2]?.optimisticData ?? []);
+            await Onyx.update(writeSpy.mock.calls.at(0)?.[2]?.failureData ?? []);
+            await Onyx.update(writeSpy.mock.calls.at(1)?.[2]?.successData ?? []);
+
+            // Then the office error is gone from the profile and the members list, and the role error stays in both
+            const updatedMember = (await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`))?.employeeList?.[member1Email];
+            expect(updatedMember?.errorFields?.officeID).toBeFalsy();
+            expect(updatedMember?.errors).toEqual(roleError);
+            expect(updatedMember?.errorFields?.role).toEqual(roleError);
         });
 
         it('restores the office the server last accepted when two changes of it both fail', async () => {

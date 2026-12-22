@@ -319,6 +319,32 @@ describe('actions/PolicyMember', () => {
             expect(updatedMember?.role).toBe(CONST.POLICY.ROLE.USER);
         });
 
+        it('clears a failed role change once a later change of it is saved, keeping another field’s error', async () => {
+            // Given a member whose office change already failed
+            const memberEmail = 'member@example.com';
+            const officeError = {[CONST.POLICY.MEMBER_FIELD_ERROR_KEY.OFFICE_LOCATION]: 'Office failed'};
+            const policy: PolicyType = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
+                employeeList: {[memberEmail]: {email: memberEmail, role: CONST.POLICY.ROLE.USER, errors: officeError, errorFields: {officeID: officeError}}},
+            };
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+            await Onyx.set(policyKey, policy);
+
+            // When the role is changed twice before either is saved, and the server rejects the first and accepts the second
+            const firstChange = Member.buildUpdateWorkspaceMembersRoleOnyxData(policy, [memberEmail], [1], CONST.POLICY.ROLE.ADMIN);
+            await Onyx.update(firstChange.optimisticData);
+            const secondChange = Member.buildUpdateWorkspaceMembersRoleOnyxData(await getOnyxValue(policyKey), [memberEmail], [1], CONST.POLICY.ROLE.AUDITOR);
+            await Onyx.update(secondChange.optimisticData);
+            await Onyx.update(firstChange.failureData);
+            await Onyx.update(secondChange.successData);
+
+            // Then the role error is gone from the profile and the members list, and the office error stays in both
+            const updatedMember = (await getOnyxValue(policyKey))?.employeeList?.[memberEmail];
+            expect(updatedMember?.errorFields?.role).toBeFalsy();
+            expect(updatedMember?.errors).toEqual(officeError);
+            expect(updatedMember?.errorFields?.officeID).toEqual(officeError);
+        });
+
         it('still includes members after an empty slot in the role update data', () => {
             // Given a selection with a gap between two members
             const firstEmail = 'first@example.com';

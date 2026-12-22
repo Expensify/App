@@ -821,14 +821,17 @@ function setEmployeeWorkArrangement(policy: OnyxEntry<Policy>, employeeAccountID
             hasOfficeWorkArrangement: isOffice,
             pendingAction: update.previousPendingAction ?? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
             pendingFields: {hasOfficeWorkArrangement: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            errors: {[CONST.POLICY.MEMBER_FIELD_ERROR_KEY.WORK_ARRANGEMENT]: null},
             errorFields: {hasOfficeWorkArrangement: null},
         };
         employeeListSuccessUpdate[update.email] = {
             hasOfficeWorkArrangement: isOffice,
             ...(!update.previousPendingAction && {pendingAction: null}),
             pendingFields: {hasOfficeWorkArrangement: null},
+            errors: {[CONST.POLICY.MEMBER_FIELD_ERROR_KEY.WORK_ARRANGEMENT]: null},
+            errorFields: {hasOfficeWorkArrangement: null},
         };
-        const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
+        const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage', CONST.POLICY.MEMBER_FIELD_ERROR_KEY.WORK_ARRANGEMENT);
         employeeListFailureUpdate[update.email] = {
             ...(!update.hasPendingEdit && {hasOfficeWorkArrangement: update.previousHasOfficeWorkArrangement ?? null}),
             ...(!update.previousPendingAction && {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
@@ -924,14 +927,17 @@ function updateEmployeeOfficeLocation(policy: OnyxEntry<Policy>, employeeAccount
             officeID,
             pendingAction: update.previousPendingAction ?? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
             pendingFields: {officeID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            errors: {[CONST.POLICY.MEMBER_FIELD_ERROR_KEY.OFFICE_LOCATION]: null},
             errorFields: {officeID: null},
         };
         employeeListSuccessUpdate[update.email] = {
             officeID,
             ...(!update.previousPendingAction && {pendingAction: null}),
             pendingFields: {officeID: null},
+            errors: {[CONST.POLICY.MEMBER_FIELD_ERROR_KEY.OFFICE_LOCATION]: null},
+            errorFields: {officeID: null},
         };
-        const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
+        const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage', CONST.POLICY.MEMBER_FIELD_ERROR_KEY.OFFICE_LOCATION);
         employeeListFailureUpdate[update.email] = {
             ...(!update.hasPendingEdit && {officeID: update.previousOfficeID ?? null}),
             ...(!update.previousPendingAction && {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
