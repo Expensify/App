@@ -835,6 +835,9 @@ type WorkspaceSettingsParamList = {
         connectionName: ConnectionName;
         isIntuitEnterpriseSuite?: string;
     };
+    [SCREENS.WORKSPACE.ACCOUNTING.RETRY_FAILED_EXPORTS]: {
+        policyID: string;
+    };
     [SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_XERO_AUTO_SYNC]: {
         policyID: string;
     };

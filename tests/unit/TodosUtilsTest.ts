@@ -871,7 +871,7 @@ describe('TodosUtils export bucket', () => {
         policy: Policy,
         report = createApprovedReport(),
         allReportActions?: Record<string, Record<string, ReportAction>>,
-        allReportNameValuePairs?: Record<string, {private_isArchived?: string}>,
+        allReportNameValuePairs?: Record<string, {private_isArchived?: string; exportFailedTime?: string}>,
     ) => createTodosReportsAndTransactions(buildParams(policy, report, allReportActions, allReportNameValuePairs)).reportsToExport.map((exportedReport) => exportedReport.reportID);
 
     describe('exporter', () => {
@@ -969,28 +969,19 @@ describe('TodosUtils export bucket', () => {
             expect(exportedReportIDs).toEqual([EXPORT_REPORT_ID]);
         });
 
-        it('ignores a failure message that predates the last approval reset', () => {
-            // Given an approved report on an auto-sync connection that has an integration failure message, and a
-            // later version of it that was unapproved after that failure
-            const actionsFor = (actions: Record<string, ReportAction>) => ({[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${EXPORT_REPORT_ID}`]: actions});
-            const failureMessage = createMock<ReportAction>({
-                reportActionID: 'failureMessage',
-                actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
-                created: '2024-06-01 00:00:00.000',
-            });
-            const unapproved = createMock<ReportAction>({
-                reportActionID: 'unapproved',
-                actionName: CONST.REPORT.ACTIONS.TYPE.UNAPPROVED,
-                created: '2024-06-02 00:00:00.000',
-            });
+        it('follows the exportFailedTime name-value pair of the report', () => {
+            // Given an approved report on an auto-sync connection
+            const buildNameValuePairs = (exportFailedTime?: string) => ({[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${EXPORT_REPORT_ID}`]: {exportFailedTime}});
 
-            // When the export to-do is built while the failure is the report's latest word on the export
+            // When the export to-do is built while the report has an exportFailedTime name-value pair
             // Then the report is listed, because the failure means the exporter has to export it by hand
-            expect(getExportedReportIDs(createExportPolicy({isAutoSyncEnabled: true}), createApprovedReport(), actionsFor({failureMessage}))).toEqual([EXPORT_REPORT_ID]);
+            expect(getExportedReportIDs(createExportPolicy({isAutoSyncEnabled: true}), createApprovedReport(), undefined, buildNameValuePairs('1717200000000000'))).toEqual([
+                EXPORT_REPORT_ID,
+            ]);
 
-            // When the export to-do is built after the report was unapproved and approved again
-            // Then the report is not listed, because the reset moves it past that failure and auto-sync owns it once more
-            expect(getExportedReportIDs(createExportPolicy({isAutoSyncEnabled: true}), createApprovedReport(), actionsFor({failureMessage, unapproved}))).toEqual([]);
+            // When the export to-do is built after the server cleared the name-value pair, as after an approval reset or an ignored failure
+            // Then the report is not listed, because auto-sync owns it once more
+            expect(getExportedReportIDs(createExportPolicy({isAutoSyncEnabled: true}), createApprovedReport(), undefined, buildNameValuePairs(undefined))).toEqual([]);
         });
 
         it('includes the report when auto-sync is off', () => {

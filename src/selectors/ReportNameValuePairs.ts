@@ -88,6 +88,10 @@ function isLinkedToBillSelector(reportNameValuePairs: OnyxEntry<ReportNameValueP
     return !!reportNameValuePairs?.billID;
 }
 
+function exportFailedTimeSelector(reportNameValuePairs: OnyxEntry<ReportNameValuePairs>): string | number | undefined {
+    return reportNameValuePairs?.exportFailedTime;
+}
+
 function isCardStatementReportSelector(reportNameValuePairs: OnyxEntry<ReportNameValuePairs>): boolean {
     return !!reportNameValuePairs?.expensify_statementCardID;
 }
@@ -108,6 +112,7 @@ function tripBookingApprovalSelector(reportNameValuePairs: OnyxEntry<ReportNameV
 export {
     getAgentZeroProcessingLabel,
     agentZeroProcessingAgentIDsSelector,
+    exportFailedTimeSelector,
     hasPersistedAgentZeroProcessingLabelSelector,
     isCardStatementReportSelector,
     isLinkedToBillSelector,

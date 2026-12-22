@@ -9241,6 +9241,7 @@ export {
     getSettlementStatusBadgeProps,
     getSearchColumnTranslationKey,
     getExportCurrencyColumn,
+    getExportFailedDate,
     getSearchColumnLabel,
     getSearchTableRowInsetWidth,
     getSearchTableRowChromeWidths,

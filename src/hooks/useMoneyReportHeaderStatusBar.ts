@@ -1,3 +1,4 @@
+import {shouldShowFailedExportToRetry} from '@libs/FailedExportRetryUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
 import {getFilteredReportActionsForReportView, getOneTransactionThreadReportID, getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
@@ -22,6 +23,7 @@ import type {ValueOf} from 'type-fest';
 
 import {loginSelector} from '@selectors/PersonalDetails';
 import {getArchiveReason} from '@selectors/Report';
+import {exportFailedTimeSelector} from '@selectors/ReportNameValuePairs';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useNetwork from './useNetwork';
@@ -75,6 +77,7 @@ function useMoneyReportHeaderStatusBar(reportID: string | undefined, chatReportI
     const transactions = Object.values(reportTransactionsMap);
 
     const isArchivedReport = useReportIsArchived(moneyRequestReport?.reportID);
+    const [exportFailedTime] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(moneyRequestReport?.reportID)}`, {selector: exportFailedTimeSelector});
     const [archiveReason] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${moneyRequestReport?.reportID}`, {selector: getArchiveReason});
 
     const hasScanningReceipt = transactions.filter((t) => hasReceipt(t)).some(isScanning);
@@ -94,6 +97,7 @@ function useMoneyReportHeaderStatusBar(reportID: string | undefined, chatReportI
     const isReportSettled = isSettledReportUtils(moneyRequestReport);
     const hasDuplicates = !isReportSettled && hasDuplicateTransactions(email ?? '', accountID, moneyRequestReport, ownerLogin, policy, allTransactionViolations, transactions);
     const shouldShowMarkAsResolved = isMarkAsResolvedAction(moneyRequestReport, transactionViolations);
+    const isFailedExportToRetryReport = shouldShowFailedExportToRetry(moneyRequestReport, unfilteredReportActions, exportFailedTime, policy, email ?? '');
 
     const shouldShowStatusBar =
         hasAllPendingRTERViolations ||
@@ -103,7 +107,8 @@ function useMoneyReportHeaderStatusBar(reportID: string | undefined, chatReportI
         isPayAtEndExpense ||
         hasOnlyPendingTransactions ||
         hasDuplicates ||
-        shouldShowMarkAsResolved;
+        shouldShowMarkAsResolved ||
+        isFailedExportToRetryReport;
 
     const getStatusBarType = (): StatusBarType | undefined => {
         if (shouldShowMarkAsResolved) {
@@ -142,6 +147,9 @@ function useMoneyReportHeaderStatusBar(reportID: string | undefined, chatReportI
         }
         if (hasScanningReceipt) {
             return CONST.REPORT.STATUS_BAR_TYPE.SCANNING_RECEIPT;
+        }
+        if (isFailedExportToRetryReport) {
+            return CONST.REPORT.STATUS_BAR_TYPE.FAILED_EXPORT_TO_RETRY;
         }
         return undefined;
     };

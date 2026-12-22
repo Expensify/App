@@ -4,6 +4,7 @@ import useOnyx from '@hooks/useOnyx';
 import useTheme from '@hooks/useTheme';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
+import {getWorkingConnectionName} from '@libs/FailedExportRetryUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isGroupPolicyExpenseOrBillReport, isProcessingReport} from '@libs/ReportUtils';
 import {getUnsuppressibleBrokenConnectionTransactionID} from '@libs/TransactionUtils';
@@ -40,7 +41,7 @@ function MoneyReportHeaderStatusBarSection({reportID, statusBarType, iouTransact
     const {transactions: reportTransactionsMap, violations} = useTransactionsAndViolationsForReport(moneyRequestReport?.reportID);
     const transactions = Object.values(reportTransactionsMap);
 
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Hourglass', 'Box', 'Stopwatch', 'Flag', 'CreditCardHourglass', 'ReceiptScan']);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Hourglass', 'Box', 'Stopwatch', 'Flag', 'CreditCardHourglass', 'ReceiptScan', 'Export']);
 
     if (!statusBarType) {
         return null;
@@ -115,6 +116,14 @@ function MoneyReportHeaderStatusBarSection({reportID, statusBarType, iouTransact
                 }
             />
         );
+    }
+
+    if (statusBarType === CONST.REPORT.STATUS_BAR_TYPE.FAILED_EXPORT_TO_RETRY) {
+        const connectionName = getWorkingConnectionName(policy);
+        if (!connectionName) {
+            return null;
+        }
+        return getStatusBar(getStatusIcon(expensifyIcons.Export), translate('iou.failedExportToRetry', {integrationName: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName]}));
     }
 
     if (statusBarType === CONST.REPORT.STATUS_BAR_TYPE.PENDING_RTER) {
