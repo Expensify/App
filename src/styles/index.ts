@@ -2656,9 +2656,12 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.appBG,
         },
 
+        chatItemComposeInputGlass: {
+            marginLeft: -spacing.p1.padding,
+        },
+
         chatItemComposeBoxGlass: {
-            ...spacing.pv1,
-            ...spacing.pr1,
+            ...spacing.p1,
             borderRadius: variables.componentBorderRadiusXLarge,
             backgroundColor: theme.transparent,
             borderColor: theme.transparent,

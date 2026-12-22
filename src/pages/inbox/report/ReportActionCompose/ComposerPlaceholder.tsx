@@ -51,7 +51,7 @@ function ComposerPlaceholder() {
         styles.alignItemsCenter,
     ];
 
-    const textInputStyle = [styles.textInputComposeSpacing, {paddingVertical: 0}];
+    const textInputStyle = [styles.textInputComposeSpacing, {paddingVertical: 0}, isFloatingButtonGlassAvailable ? styles.chatItemComposeInputGlass : undefined];
 
     const placeholderTextStyle = [
         styles.textNormal,

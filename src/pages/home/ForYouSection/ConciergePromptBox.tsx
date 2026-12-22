@@ -2,6 +2,7 @@ import AttachmentPicker from '@components/AttachmentPicker';
 import Composer from '@components/Composer';
 import type {ComposerRef, TextSelection} from '@components/Composer/types';
 import ExceededCommentLength from '@components/ExceededCommentLength';
+import FloatingButtonGlass, {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import Icon from '@components/Icon';
 import PopoverMenu from '@components/PopoverMenu';
 import {PressableWithoutFeedback} from '@components/Pressable';
@@ -284,11 +285,17 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                         isFocused ? styles.chatItemComposeBoxFocusedColor : styles.chatItemComposeBoxColor,
                         styles.flexRow,
                         styles.chatItemComposeBox,
+                        isFloatingButtonGlassAvailable && styles.chatItemComposeBoxGlass,
                         isExceedingMaxLength && styles.borderColorDanger,
                     ]}
                     // Claim taps here so that the ScrollView does not and we don't lose focus on disabled Send button tap
                     onStartShouldSetResponder={() => true}
                 >
+                    <FloatingButtonGlass
+                        tintColor={theme.componentBG}
+                        style={styles.chatItemComposeBoxGlass}
+                        isInteractive={false}
+                    />
                     <View style={styles.composerButtonColumn}>
                         <View style={styles.composerButtonStack}>
                             <View style={[styles.flexGrow0, styles.flexShrink0]}>
@@ -368,14 +375,14 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                         </View>
                     </View>
                     <View
-                        style={[StyleUtils.getContainerComposeStyles(), styles.pRelative]}
+                        style={[StyleUtils.getContainerComposeStyles(), styles.pRelative, isFloatingButtonGlassAvailable && styles.chatItemComposeInputGlass]}
                         // Composer can't take a sentryLabel, so the label sits on its wrapper, which Sentry and FullStory find from the input.
                         // sentryLabelExact makes Sentry report every click inside the composer with just the label, whichever inner element was hit.
                         dataSet={{sentryLabel: CONST.SENTRY_LABEL.CONCIERGE_PROMPT_BOX.INPUT, sentryLabelExact: true}}
                     >
                         <Composer
                             ref={setComposerRef}
-                            style={[styles.textInputCompose, styles.textInputCollapseCompose]}
+                            style={[styles.textInputCompose, styles.textInputCollapseCompose, isFloatingButtonGlassAvailable && styles.bgTransparent]}
                             value={value}
                             onChangeText={(text) => {
                                 raiseIsScrollLayoutTriggered();

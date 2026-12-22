@@ -981,7 +981,7 @@ function ComposerWithSuggestions({
     return (
         <>
             <View
-                style={containerComposeStyles}
+                style={[containerComposeStyles, isFloatingButtonGlassAvailable && styles.chatItemComposeInputGlass]}
                 onTouchEndCapture={() => {
                     isTouchEndedRef.current = true;
                 }}
