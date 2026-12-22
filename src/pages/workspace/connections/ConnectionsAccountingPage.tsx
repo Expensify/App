@@ -16,6 +16,8 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
+import {isPolicyAdmin} from '@libs/PolicyUtils';
+
 import Navigation from '@navigation/Navigation';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
@@ -34,6 +36,8 @@ import ROUTES from '@src/ROUTES';
 
 import React from 'react';
 import {View} from 'react-native';
+
+import ConnectionIdentifiers from './ConnectionIdentifiers';
 
 /** Settings for the workspace's connected accounting integration, opened from the Connections page. */
 function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
@@ -56,6 +60,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
         credentialsActionText,
         openCredentialsFlow,
         connectionDetails,
+        hasAccountingConnection,
         qboTokenExpiryHint,
         netSuiteOAuthMigrationHint,
         oldDotPolicyConnectionsURL,
@@ -68,6 +73,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
     const entityPressProps = entityRow?.onPress ? {onPress: callIfAuthenticated(entityRow.onPress, session), sentryLabel: entityRow.sentryLabel} : {};
     const connectionHint = qboTokenExpiryHint ?? netSuiteOAuthMigrationHint;
     const shouldShowCredentialsButton = hasAuthError && canWriteAccounting && !isSyncInProgress;
+    const isWorkspaceAdmin = isPolicyAdmin(policy);
 
     return (
         <AccessOrNotFoundWrapper
@@ -101,7 +107,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                     {!!connectionDetails && canWriteAccounting && !isSyncInProgress && <Header.ThreeDotsMenu items={overflowMenu} />}
                 </Header>
                 <ScrollView
-                    contentContainerStyle={styles.pt3}
+                    contentContainerStyle={[styles.flexGrow1, styles.pt3]}
                     addBottomSafeAreaPadding
                 >
                     <View style={styles.flex1}>
@@ -184,7 +190,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                     </OfflineWithFeedback>
                                 );
                             })}
-                        {hasUnsupportedNDIntegration && hasSyncError && !!policyID && (
+                        {hasUnsupportedNDIntegration && !!policyID && isWorkspaceAdmin && hasSyncError && (
                             <FormHelpMessage
                                 isError
                                 style={[styles.menuItemError, styles.ph5]}
@@ -192,7 +198,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                 shouldRenderMessageAsHTML
                             />
                         )}
-                        {hasUnsupportedNDIntegration && !hasSyncError && !!policyID && (
+                        {hasUnsupportedNDIntegration && !!policyID && isWorkspaceAdmin && !hasSyncError && (
                             <FormHelpMessage
                                 shouldShowRedDotIndicator={false}
                                 style={styles.ph5}
@@ -210,7 +216,22 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                 </Text>
                             </FormHelpMessage>
                         )}
+                        {hasUnsupportedNDIntegration && !!policyID && !isWorkspaceAdmin && (
+                            <FormHelpMessage
+                                isError={hasSyncError}
+                                shouldShowRedDotIndicator={hasSyncError}
+                                style={[hasSyncError && styles.menuItemError, styles.ph5]}
+                                message={translate(hasSyncError ? 'workspace.accounting.errorODIntegrationNonAdmin' : 'workspace.accounting.goToODToSettingsNonAdmin')}
+                            />
+                        )}
                     </View>
+                    {!hasUnsupportedNDIntegration && hasAccountingConnection && (
+                        // The panel's flex1 content above pushes these to the bottom, where the design puts them
+                        <ConnectionIdentifiers
+                            policy={policy}
+                            connectionName={connectedIntegration}
+                        />
+                    )}
                 </ScrollView>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>

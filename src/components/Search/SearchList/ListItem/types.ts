@@ -125,6 +125,9 @@ type TransactionListItemType = ListItem &
          */
         reportManagerLogin: string | undefined;
 
+        /** Login of the report's owner. `from` can be the cardholder or the action author, so it can't stand in for the owner. */
+        reportOwnerLogin: string | undefined;
+
         /** final and formatted "from" value used for displaying and sorting */
         formattedFrom: string;
 
@@ -413,6 +416,9 @@ type TaskListItemProps<TItem extends ListItem> = ListItemProps<TItem> & {
 
     /** Called on long press of the row (opens the hold menu) */
     onLongPressRow?: (item: TItem, itemTransactions?: TransactionListItemType[]) => void;
+
+    /** The copilot's accountID, read once by the list so each row doesn't subscribe to it */
+    delegateAccountID: number | undefined;
 };
 
 type TaskListItemType = ListItem &

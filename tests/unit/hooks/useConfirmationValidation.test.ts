@@ -279,7 +279,7 @@ describe('useConfirmationValidation', () => {
         expect(result.current.validate()).toEqual({errorKey: 'iou.error.invalidSubrateLength'});
     });
 
-    it('returns fieldRequired for per-diem with no destination', () => {
+    it('flags the destination field for per-diem with no destination', () => {
         // Given a per diem expense submitted from the form before a destination was picked
         const {result} = renderHook(() =>
             useConfirmationValidation({
@@ -290,8 +290,9 @@ describe('useConfirmationValidation', () => {
         );
 
         // When the form is validated
-        // Then it is blocked with the error the destination row shows inline, ahead of the missing subrate
-        expect(result.current.validate()).toEqual({errorKey: 'common.error.fieldRequired'});
+        // Then it is blocked by a field error, ahead of the missing subrate, so the destination row shows it and the footer doesn't repeat it
+        expect(result.current.validate()).toEqual({isFieldError: true});
+        expect(result.current.fieldErrors).toEqual({destination: 'common.error.fieldRequired'});
     });
 
     describe('per diem move guard — moving a tracked per diem expense into a workspace', () => {

@@ -8,7 +8,7 @@ import type {isPressStartOnCopyableText as isPressStartOnCopyableTextModule} fro
 const copyableTextRowPressModule = jest.requireActual<{
     default: typeof useCopyableTextRowPressModule;
     isPressStartOnCopyableText: typeof isPressStartOnCopyableTextModule;
-}>('../../../src/hooks/useCopyableTextRowPress/index.ts');
+}>('../../../src/hooks/useCopyableTextRowPress/index.web.ts');
 const {default: useCopyableTextRowPress, isPressStartOnCopyableText} = copyableTextRowPressModule;
 const originalGetClientRectsDescriptor = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
 
