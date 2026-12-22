@@ -48,10 +48,10 @@ function getDefaultShapeSharedRoutes(sharedRoutes: readonly string[]): string[] 
  * Builds the app-only paths from the first path segments of New Expensify's routes and the shared routes.
  * The app reads the route segments from the linking config at runtime, and the service worker gets both lists from build defines.
  */
-function createAppOnlyNavigationPaths(routeFirstSegments: readonly string[], sharedRoutes: readonly string[]): RegExp[] {
+function createAppOnlyNavigationPaths(routeFirstSegments: Iterable<string>, sharedRoutes: readonly string[]): RegExp[] {
     const sharedRouteSet = new Set([...sharedRoutes, ...SHARED_ROUTES_WITH_OWN_SHAPES]);
     return [
-        ...createFirstSegmentPaths([...routeFirstSegments.filter((segment) => !sharedRouteSet.has(segment)), HOME_ALIAS_SEGMENT], SEGMENT_END),
+        ...createFirstSegmentPaths([...[...routeFirstSegments].filter((segment) => !sharedRouteSet.has(segment)), HOME_ALIAS_SEGMENT], SEGMENT_END),
 
         // The shortcut to the Concierge chat. Classic serves the directory `/concierge/`.
         /^\/concierge(?:\?|$)/,

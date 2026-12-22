@@ -44,7 +44,7 @@ jest.mock('@hooks/useLocalize', () => ({
 }));
 
 // Jest resolves the folder to index.native.tsx, and the popup logic is web-only
-const BankConnection = jest.requireActual<typeof BankConnectionModule>('@pages/workspace/companyCards/BankConnection/index.tsx').default;
+const BankConnection = jest.requireActual<typeof BankConnectionModule>('@pages/workspace/companyCards/BankConnection/index.web.tsx').default;
 
 const mockUseCardFeeds = jest.mocked(useCardFeeds);
 const mockCloseRHPFlow = jest.spyOn(Navigation, 'closeRHPFlow').mockImplementation(() => {});
@@ -57,7 +57,6 @@ const RENEWED = VALID + CONST.DATE.SECONDS_PER_DAY;
 function mockFeedExpiration(expiration: number, isLoading = false) {
     mockUseCardFeeds.mockReturnValue([
         {[FEED]: {feed: CONST.COMPANY_CARD.FEED_BANK_NAME.CAPITAL_ONE, accountList: ['card'], credentials: '', expiration, status: {isLoading}}},
-        {status: 'loaded'},
         undefined,
         {},
         0,

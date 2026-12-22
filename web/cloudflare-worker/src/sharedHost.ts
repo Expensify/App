@@ -2,12 +2,14 @@
  * Routes requests on the host that New Expensify shares with Expensify Classic. Only a Worker whose SHARED_HOST_ROLE is `shared` runs it.
  *
  * With SHARED_HOST_ROUTING `enabled`, the path and the experience cookie pick the product. Any other value, or an exception while routing,
- * switches to emergency mode, which treats every browser as one outside the beta. If that fails too, the request goes to the server
- * behind this host, as if the Worker were not there.
+ * switches to emergency mode, which treats every browser as one without the cookie. If that fails too, the request goes to the server
+ * behind this host, as if the Worker were not there. An exception while routing never removes the installed service worker.
  */
+import EXPERIENCE_COOKIE from '../../../src/libs/ExperienceCookie/EXPERIENCE_COOKIE';
 import {createAppOnlyNavigationPaths, createSharedNavigationPaths, isPathSegmentList, ROUTE_FIRST_SEGMENTS_FILE, SHARED_ROUTES_FILE} from '../../../src/libs/NavigationPaths';
-import {isHashedAssetPath} from './getCacheControl';
+import {isBuildOnlyPath} from './getCacheControl';
 import getLoggedPath from './getLoggedPath';
+import isHTMLResponse from './isHTMLResponse';
 import buildServiceWorkerKillScript from './serviceWorkerKill';
 import SERVICE_WORKER_REMOVAL_SCRIPT from './serviceWorkerRemoval';
 
@@ -17,6 +19,22 @@ type ServeApp = (path?: string) => Promise<Response>;
 type Routed = {rule: string; response: Response};
 
 type NavigationPaths = {appOnly: RegExp[]; shared: RegExp[]};
+
+/**
+ * The shared host variables that the types Wrangler generates leave out.
+ * SHARED_HOST_ROUTING is set in the Cloudflare dashboard, and a local Worker has the three only when a developer sets them.
+ */
+type SharedHostVariables = {
+    SHARED_HOST_ROLE?: string;
+    SHARED_HOST_ROUTING?: string;
+    LEGACY_NEW_ORIGIN?: string;
+};
+
+type WorkerEnv = (Env & Pick<SharedHostVariables, 'SHARED_HOST_ROUTING'>) | (DevelopmentEnv & SharedHostVariables);
+
+type Experience = (typeof EXPERIENCE_COOKIE.VALUES)[keyof typeof EXPERIENCE_COOKIE.VALUES];
+
+const EXPERIENCE_COOKIE_PATTERN = new RegExp(String.raw`(?:^|;)\s*${EXPERIENCE_COOKIE.NAME}=([^;]*)`);
 
 const SERVICE_WORKER_PATH = '/service-worker.js';
 
@@ -38,16 +56,11 @@ const APP_SHELL_PATH = '/index.html';
 
 let navigationPaths: NavigationPaths | undefined;
 
-function getVariable(env: object, name: string): string | undefined {
-    const value: unknown = (env as Record<string, unknown>)[name];
-    return typeof value === 'string' ? value : undefined;
+function isSharedHost(env: WorkerEnv): boolean {
+    return env.SHARED_HOST_ROLE === 'shared';
 }
 
-function isSharedHost(env: object): boolean {
-    return getVariable(env, 'SHARED_HOST_ROLE') === 'shared';
-}
-
-// Static Assets decodes file names, so an encoded spelling of a name must keep the same owner.
+/** Static Assets decodes file names, so an encoded spelling of a name must keep the same owner. */
 function isClassicFile(pathname: string): boolean {
     if (CLASSIC_FILES.test(pathname)) {
         return true;
@@ -71,24 +84,26 @@ function matchesAny(patterns: RegExp[], pathname: string): boolean {
 /**
  * Returns the experience cookie's value, or null for a missing or unknown value. The first cookie with the exact name counts.
  */
-function getExperience(request: Request): 'new' | 'classic' | null {
-    const experience = /(?:^|;)\s*experience=([^;]*)/.exec(request.headers.get('Cookie') ?? '')?.[1]?.trimEnd();
-    return experience === 'new' || experience === 'classic' ? experience : null;
+function getExperience(request: Request): Experience | null {
+    const experience = EXPERIENCE_COOKIE_PATTERN.exec(request.headers.get('Cookie') ?? '')?.[1]?.trimEnd();
+    return experience === EXPERIENCE_COOKIE.VALUES.NEW || experience === EXPERIENCE_COOKIE.VALUES.CLASSIC ? experience : null;
 }
 
-// Classic pages on this host need `document.domain` for their card and bank frames, so they send `?0`.
-// A browser keeps the first choice it made for an origin while related windows stay open, so New Expensify pages here make the same choice.
-function setAppHeaders(response: Response, variesByCookie = true): Response {
-    if (response.headers.get('Content-Type')?.startsWith('text/html')) {
+/**
+ * Classic pages on this host need `document.domain` for their card and bank frames, so they send `?0`.
+ * A browser keeps the first choice it made for an origin while related windows stay open, so New Expensify pages here make the same choice.
+ */
+function setAppHeaders(response: Response, shouldVaryByCookie = true): Response {
+    if (isHTMLResponse(response)) {
         response.headers.set('Origin-Agent-Cluster', '?0');
     }
-    if (variesByCookie) {
+    if (shouldVaryByCookie) {
         setCookieChoice(response.headers);
     }
     return response;
 }
 
-// The same URL serves the other product after the cookie changes, so the browser must ask again instead of reusing this response
+/** The same URL serves the other product after the cookie changes, so the browser must ask again instead of reusing this response. */
 function setCookieChoice(headers: Headers) {
     headers.append('Vary', 'Cookie');
     if (!headers.has('Cache-Control')) {
@@ -98,16 +113,16 @@ function setCookieChoice(headers: Headers) {
 
 /**
  * Serves the request when it is for a file of the current or an earlier build, or returns null.
- * A path with a content hash can only be a build file, so a missing one stays a 404, which makes a tab on an old build reload.
+ * A path with a content hash or a version can only be a build file, so a missing one stays a 404, which makes a tab on an old build reload.
  */
 async function serveAppFile(request: Request, url: URL, serveApp: ServeApp): Promise<Response | null> {
     if (!isReadMethod(request) || !FILE_PATH.test(url.pathname)) {
         return null;
     }
     const response = await serveApp();
-    const isAppShell = response.headers.get('Content-Type')?.startsWith('text/html') ?? false;
+    const isAppShell = isHTMLResponse(response);
     const isMissing = !response.ok && response.status !== 304;
-    if ((isMissing && !isHashedAssetPath(url.pathname)) || (isAppShell && url.pathname !== APP_SHELL_PATH)) {
+    if ((isMissing && !isBuildOnlyPath(url.pathname)) || (isAppShell && url.pathname !== APP_SHELL_PATH)) {
         await response.body?.cancel();
         return null;
     }
@@ -139,6 +154,7 @@ async function getNavigationPaths(serveApp: ServeApp): Promise<NavigationPaths> 
 async function fetchClassic(request: Request, isChosenByCookie = false): Promise<Response> {
     let response: Response;
     try {
+        // The browser must follow the server's redirects itself, so the Worker passes them on
         response = await fetch(new Request(request, {redirect: 'manual'}));
     } catch {
         // The server may already have processed a form, so retrying the request could submit it twice.
@@ -155,6 +171,7 @@ async function fetchClassic(request: Request, isChosenByCookie = false): Promise
         setCookieChoice(varied.headers);
     }
     if (isRedirect) {
+        // The same URL can serve the other product after the cookie changes, so the browser must not store the redirect
         varied.headers.set('Cache-Control', 'no-store');
     }
     return varied;
@@ -163,11 +180,11 @@ async function fetchClassic(request: Request, isChosenByCookie = false): Promise
 /**
  * Sends the browser to the same URL on New Expensify's own host. A missing or malformed LEGACY_NEW_ORIGIN throws, so the request moves on to the next mode.
  */
-function redirectToNewExpensify(env: object, url: URL): Response {
+function redirectToNewExpensify(env: WorkerEnv, url: URL): Response {
     // Built from the variable, never from the request's host, which a proxy in front of the Worker can change
-    const {origin} = new URL(getVariable(env, 'LEGACY_NEW_ORIGIN') ?? '');
+    const origin = new URL(env.LEGACY_NEW_ORIGIN ?? '').origin;
 
-    // Without `no-store` a browser would keep the redirect after it joins the beta
+    // Without `no-store` a browser would keep the redirect after it gets the cookie
     return new Response(null, {status: 302, headers: {Location: `${origin}${url.pathname}${url.search}`, 'Cache-Control': 'no-store'}});
 }
 
@@ -176,7 +193,7 @@ function buildServiceWorkerResponse(script: string): Response {
     return new Response(script, {headers: {'Content-Type': 'text/javascript', 'Cache-Control': 'no-store'}});
 }
 
-async function route(request: Request, url: URL, env: object, serveApp: ServeApp): Promise<Routed> {
+async function route(request: Request, url: URL, env: WorkerEnv, serveApp: ServeApp): Promise<Routed> {
     const {pathname} = url;
     const experience = getExperience(request);
 
@@ -186,7 +203,7 @@ async function route(request: Request, url: URL, env: object, serveApp: ServeApp
     }
 
     // The browser fetches this script again after each page the worker controls, so a Classic user's worker gets a script that removes it
-    if (pathname === SERVICE_WORKER_PATH && experience === 'classic') {
+    if (pathname === SERVICE_WORKER_PATH && experience === EXPERIENCE_COOKIE.VALUES.CLASSIC) {
         return {rule: 'classic-cookie', response: setAppHeaders(buildServiceWorkerResponse(SERVICE_WORKER_REMOVAL_SCRIPT))};
     }
     if (isClassicFile(pathname)) {
@@ -199,15 +216,15 @@ async function route(request: Request, url: URL, env: object, serveApp: ServeApp
 
     const {appOnly, shared} = await getNavigationPaths(serveApp);
     if (matchesAny(appOnly, pathname)) {
-        // Browsers outside the beta keep using New Expensify on its own host. Remove this rule to serve them here.
+        // A browser without the cookie keeps using New Expensify on its own host
         if (experience === null && !APP_ENTRY_PATHS.test(pathname)) {
-            return {rule: 'outside-beta', response: setAppHeaders(redirectToNewExpensify(env, url))};
+            return {rule: 'no-cookie', response: setAppHeaders(redirectToNewExpensify(env, url))};
         }
         return {rule: 'app-path', response: setAppHeaders(await serveApp())};
     }
     if (!matchesAny(shared, pathname)) {
         const isSignIn = SIGN_IN_PATH.test(pathname);
-        const classicRequest = experience === 'new' && isSignIn ? new Request(`${url.origin}/${url.search}`, request) : request;
+        const classicRequest = experience === EXPERIENCE_COOKIE.VALUES.NEW && isSignIn ? new Request(`${url.origin}/${url.search}`, request) : request;
         return {rule: 'not-app-route', response: await fetchClassic(classicRequest, isSignIn)};
     }
 
@@ -215,7 +232,7 @@ async function route(request: Request, url: URL, env: object, serveApp: ServeApp
     if (url.searchParams.has('authToken')) {
         return {rule: 'auth-token', response: await fetchClassic(request)};
     }
-    if (experience === 'new') {
+    if (experience === EXPERIENCE_COOKIE.VALUES.NEW) {
         return {rule: 'cookie-new', response: setAppHeaders(await serveApp())};
     }
     return {rule: 'default', response: await fetchClassic(request, true)};
@@ -235,12 +252,17 @@ async function getServiceWorkerPagePaths(serveApp: ServeApp): Promise<RegExp[] |
     }
 }
 
-async function routeInEmergency(request: Request, url: URL, env: object, serveApp: ServeApp): Promise<Response> {
+async function routeInEmergency(request: Request, url: URL, env: WorkerEnv, serveApp: ServeApp, isRoutingEnabled: boolean): Promise<Response> {
     const {pathname} = url;
 
-    // A redirected service worker script is rejected by the browser, so the installed worker gets a script that removes it
     if (isReadMethod(request) && pathname === SERVICE_WORKER_PATH) {
-        return buildServiceWorkerResponse(buildServiceWorkerKillScript(await getServiceWorkerPagePaths(serveApp)));
+        // Routing is on and failed for this request. A browser keeps its installed worker when it can't fetch the script.
+        if (isRoutingEnabled) {
+            return new Response(null, {status: 503, headers: {'Cache-Control': 'no-store'}});
+        }
+
+        // A redirected service worker script is rejected by the browser, so the installed worker gets a script that removes it
+        return buildServiceWorkerResponse(buildServiceWorkerKillScript(APP_ENTRY_PATHS, await getServiceWorkerPagePaths(serveApp)));
     }
     if (!isReadMethod(request) || isClassicFile(pathname)) {
         return fetchClassic(request);
@@ -257,7 +279,7 @@ function getErrorName(error: unknown): string {
     return error instanceof Error ? error.name : 'Error';
 }
 
-async function handleSharedHostRequest(request: Request, env: object, ctx: ExecutionContext, serveApp: ServeApp): Promise<Response> {
+async function handleSharedHostRequest(request: Request, env: WorkerEnv, ctx: ExecutionContext, serveApp: ServeApp): Promise<Response> {
     // An exception outside the handlers below falls through to the server behind this host instead of failing the request
     ctx.passThroughOnException();
     const url = new URL(request.url);
@@ -268,7 +290,8 @@ async function handleSharedHostRequest(request: Request, env: object, ctx: Execu
         console.log({mode, rule, method: request.method, path: getLoggedPath(url.pathname), status, ...(error === undefined ? {} : {errorName: getErrorName(error)})});
     };
 
-    if (getVariable(env, 'SHARED_HOST_ROUTING') === 'enabled') {
+    const isRoutingEnabled = env.SHARED_HOST_ROUTING === 'enabled';
+    if (isRoutingEnabled) {
         try {
             const {rule, response} = await route(request, url, env, serveApp);
             log('routing', rule, response.status);
@@ -279,7 +302,7 @@ async function handleSharedHostRequest(request: Request, env: object, ctx: Execu
     }
 
     try {
-        const response = await routeInEmergency(request, url, env, serveApp);
+        const response = await routeInEmergency(request, url, env, serveApp, isRoutingEnabled);
         log('emergency', 'emergency', response.status);
         return response;
     } catch (emergencyError) {

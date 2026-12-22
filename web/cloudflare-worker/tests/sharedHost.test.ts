@@ -33,7 +33,10 @@ const SHARED_HOST = {SHARED_HOST_ROLE: 'shared', SHARED_HOST_ROUTING: 'enabled',
 const ROUTING_ENABLED = {SHARED_HOST_ROUTING: 'enabled'};
 
 // Pages a browser can have open on the host: one only New Expensify serves, one both products serve, and one only Classic serves
-const OPEN_PAGES = ['https://expensify.com/r/123', 'https://expensify.com/inbox', 'https://expensify.com/reports?param=1'];
+const OPEN_PAGES = ['https://expensify.com/r/123', 'https://expensify.com/inbox', 'https://expensify.com/reports?param=1', 'https://expensify.com/transition?shortLivedAuthToken=used'];
+
+// The URLs the open pages reload with: a page opened on an entry path drops its query, which can hold a used sign-in token
+const RELOADED_PAGES = new Map(OPEN_PAGES.map((url) => [url, url.replace('/transition?shortLivedAuthToken=used', '/transition')]));
 
 const CLASSIC_HEADERS = {'Content-Type': 'application/json', 'X-Classic': '1'};
 
@@ -247,23 +250,34 @@ describe('shared host in production', () => {
             // When the user opens an app link
             const response = await worker.fetch('/r/123', {headers: {Cookie: cookie}});
 
-            // Then the browser is outside the beta
+            // Then the browser is treated as one without the cookie
             assert.equal(response.status, 302, cookie);
         }
     });
 
-    test('serves a previous build file before redirecting an app path outside the beta', async () => {
-        // Given a file from an earlier build under an app path
-        const path = 'r/123/previous.pdf';
-        await worker.addPreviousBuildFiles([{path, contents: 'previous file', contentType: 'application/pdf'}]);
+    test('sends a missing file without a content hash to the server behind the host, even when a previous build has it', async () => {
+        // Given a file without a content hash that only a previous build has
+        const path = 'receipts/previous.jpg';
+        await worker.addPreviousBuildFiles([{path, contents: 'previous file', contentType: 'image/jpeg'}]);
 
-        // When a browser without a product cookie requests the file
+        // When a page requests it
+        const echo = await readClassicEcho(await worker.fetch(`/${path}`));
+
+        // Then Classic answers, so its files don't wait for the previous builds and can't be replaced by them
+        assert.equal(echo.url, `/${path}`);
+    });
+
+    test('serves a file named after a version from a previous build', async () => {
+        // Given a CanvasKit binary of an earlier version, which only a previous build has
+        const path = 'canvaskit-0.40.0.wasm';
+        await worker.addPreviousBuildFiles([{path, contents: 'previous binary', contentType: 'application/wasm'}]);
+
+        // When a tab running that build requests it
         const response = await worker.fetch(`/${path}`);
 
-        // Then the file takes precedence over the navigation rule
+        // Then the previous build answers, because the tab's code only works with its own version of the binary
         assertFromApp(response);
-        assert.equal(await response.text(), 'previous file');
-        assert.ok(!variesOnCookie(response));
+        assert.equal(await response.text(), 'previous binary');
     });
 
     test('revalidates missing files on cookie-dependent app paths', async () => {
@@ -278,16 +292,18 @@ describe('shared host in production', () => {
         assert.ok(variesOnCookie(response));
     });
 
-    test('answers a missing file that has a content hash with 404', async () => {
-        // Given a bundle name that no build has
-        for (const cookie of ['', 'experience=classic', 'experience=new']) {
-            // When a tab running an earlier build requests it
-            const response = await worker.fetch('/main-fedcba9876543210.bundle.js', {headers: cookie ? {Cookie: cookie} : {}});
+    test('answers a missing file that has a content hash or a version with 404', async () => {
+        // Given a bundle and a CanvasKit binary that no build has
+        for (const path of ['/main-fedcba9876543210.bundle.js', '/canvaskit-0.39.0.wasm']) {
+            for (const cookie of ['', 'experience=classic', 'experience=new']) {
+                // When a tab running an earlier build requests it
+                const response = await worker.fetch(path, {headers: cookie ? {Cookie: cookie} : {}});
 
-            // Then the tab gets New Expensify's 404 and not a page from the server behind the host
-            assert.equal(response.status, 404, cookie);
-            assert.equal(response.headers.get('X-Classic'), null, cookie);
-            assert.equal(response.headers.get('Cache-Control'), 'no-store', cookie);
+                // Then the tab gets New Expensify's 404 and not a page from the server behind the host
+                assert.equal(response.status, 404, `${path} ${cookie}`);
+                assert.equal(response.headers.get('X-Classic'), null, `${path} ${cookie}`);
+                assert.equal(response.headers.get('Cache-Control'), 'no-store', `${path} ${cookie}`);
+            }
         }
     });
 
@@ -296,7 +312,7 @@ describe('shared host in production', () => {
         const path = '/main-fedcba9876543210.bundle.js';
 
         // When a browser opens the bundle directly
-        const response = await worker.fetch(path, {headers: {'MF-Sec-Fetch-Mode': 'navigate'}});
+        const response = await worker.fetch(path, {headers: NAVIGATION_HEADERS});
 
         // Then the missing file stays a 404 even when the browser accepts HTML
         assert.equal(response.status, 404);
@@ -348,8 +364,8 @@ describe('shared host in production', () => {
         assert.equal(variesOnCookie(response), false);
     });
 
-    test('sends a browser outside the beta to New Expensify on its own host, without storing the redirect', async () => {
-        // Given a browser outside the beta
+    test('sends a browser without the cookie to New Expensify on its own host, and the redirect is not stored', async () => {
+        // Given a browser without the cookie
         for (const method of ['GET', 'HEAD']) {
             // When the browser opens a report
             const response = await worker.fetch('/r/123?x=1', {method});
@@ -617,8 +633,8 @@ describe('shared host in production', () => {
 describe('shared host on staging', () => {
     const worker = useWorker('shared-staging', {vars: ROUTING_ENABLED});
 
-    test('sends a browser outside the beta to New Expensify on its staging host', async () => {
-        // Given a staging browser outside the beta requesting a navigation path
+    test('sends a browser without the cookie to New Expensify on its staging host', async () => {
+        // Given a staging browser without the cookie requesting a navigation path
         // When the Worker handles the request without a product cookie
         const response = await worker.fetch('/r/123?x=1', {headers: NAVIGATION_HEADERS});
 
@@ -628,7 +644,7 @@ describe('shared host on staging', () => {
     });
 
     test('serves New Expensify pages with the staging security policy', async () => {
-        // Given a staging browser in the beta requesting a navigation path
+        // Given a staging browser with the New Expensify cookie requesting a navigation path
         // When the Worker handles the request with the New Expensify cookie
         const response = await worker.fetch('/r/123', {headers: {...NAVIGATION_HEADERS, Cookie: 'experience=new'}});
 
@@ -711,6 +727,7 @@ describe('shared host in emergency mode', () => {
                     'matchAll window',
                     'navigate https://expensify.com/r/123',
                     'navigate https://expensify.com/inbox',
+                    'navigate https://expensify.com/transition',
                 ]);
                 assert.deepEqual(await activateServiceWorker(script, new Error('Cache Storage unavailable')), [
                     'skipWaiting',
@@ -719,6 +736,7 @@ describe('shared host in emergency mode', () => {
                     'matchAll window',
                     'navigate https://expensify.com/r/123',
                     'navigate https://expensify.com/inbox',
+                    'navigate https://expensify.com/transition',
                 ]);
             });
         });
@@ -764,7 +782,7 @@ describe('shared host without usable lists of route segments', () => {
                 // Then it unregisters and reloads every open page
                 assert.deepEqual(
                     calls.filter((call) => call === 'unregister' || call.startsWith('navigate')),
-                    ['unregister', ...OPEN_PAGES.map((url) => `navigate ${url}`)],
+                    ['unregister', ...OPEN_PAGES.map((url) => `navigate ${RELOADED_PAGES.get(url)}`)],
                 );
             });
         });
@@ -780,12 +798,27 @@ describe('shared host without usable lists of route segments', () => {
                 // When a browser without a cookie opens a page
                 const response = await worker.fetch('/r/123', {headers: NAVIGATION_HEADERS});
 
-                // Then the server behind the host handles it, even though the file itself is available
+                // Then the server behind the host handles it, even though a previous build has the list
                 assert.equal((await readClassicEcho(response)).url, '/r/123');
-                assert.equal(await (await worker.fetch(`/${file}`)).text(), contents);
             });
         });
     }
+
+    describe('with routing on and a service worker script it cannot route', () => {
+        const worker = useWorker('shared-production', {omittedFiles: [ROUTE_FIRST_SEGMENTS_FILE, 'service-worker.js', 'service-worker.js.br'], vars: ROUTING_ENABLED});
+
+        test('fails the request for the script, so the browser keeps its installed service worker', async () => {
+            // Given routing that is on and throws for the service worker script, which the build doesn't have
+            // When a browser checks the script for an update
+            const response = await worker.fetch('/service-worker.js', {headers: {Cookie: 'experience=new'}});
+
+            // Then the check fails without the script that removes the worker, which emergency mode serves only when routing is off
+            assert.equal(response.status, 503);
+            assert.equal(response.headers.get('Cache-Control'), 'no-store');
+            assert.equal(response.headers.get('X-Classic'), null);
+            assert.equal(await response.text(), '');
+        });
+    });
 
     describe('until the build has a valid list', () => {
         const worker = useWorker('shared-production', {files: {[ROUTE_FIRST_SEGMENTS_FILE]: '{}'}, vars: ROUTING_ENABLED});
