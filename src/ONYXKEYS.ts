@@ -745,6 +745,11 @@ const ONYXKEYS = {
     /** @deprecated The report attributes are computed through useOnyxState now. Only read by the RemoveReportAttributesDerivedValue migration. */
     LEGACY_REPORT_ATTRIBUTES: 'reportAttributes',
 
+    /** @deprecated The personal and workspace card list is computed through useOnyxState now. Only read by the RemovePersonalAndWorkspaceCardListDerivedValue migration. */
+    LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST: 'personalAndWorkspaceCardList',
+    /** @deprecated The spend data signature is computed through useOnyxState now. Only read by the RemoveSpendDataSignatureDerivedValue migration. */
+    LEGACY_SPEND_DATA_SIGNATURE: 'spendDataSignature',
+
     /** Which server environment the app talks to */
     ACTIVE_SERVER: 'activeServer',
 
@@ -1659,9 +1664,7 @@ const ONYXKEYS = {
     },
     DERIVED: {
         VISIBLE_REPORT_ACTIONS: 'visibleReportActions',
-        PERSONAL_AND_WORKSPACE_CARD_LIST: 'personalAndWorkspaceCardList',
         RAM_ONLY_SORTED_REPORT_ACTIONS: 'sortedReportActions',
-        SPEND_DATA_SIGNATURE: 'spendDataSignature',
         ONE_ON_ONE_CHAT_REPORT_IDS: 'oneOnOneChatReportIDs',
         HAS_SENT_INVOICE_REPORT: 'hasSentInvoiceReport',
         RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID: 'approvalRulesByPolicyID',
@@ -2190,6 +2193,10 @@ type OnyxValuesMapping = {
     [ONYXKEYS.LEGACY_REPORT_TRANSACTIONS_AND_VIOLATIONS]: OnyxTypes.ReportTransactionsAndViolationsByReportID;
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
     [ONYXKEYS.LEGACY_REPORT_ATTRIBUTES]: OnyxTypes.ReportAttributesDerivedValue;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST]: OnyxTypes.CardList;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_SPEND_DATA_SIGNATURE]: OnyxTypes.SpendDataSignatureDerivedValue;
     [ONYXKEYS.ACTIVE_SERVER]: ValueOf<typeof CONST.SERVER>;
     [ONYXKEYS.IS_DEBUG_MODE_ENABLED]: boolean;
     [ONYXKEYS.BETA_OVERRIDES]: OnyxTypes.BetaOverrides;
@@ -2320,9 +2327,7 @@ type OnyxValuesMapping = {
 type OnyxDerivedValuesMapping = {
     [ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID]: OnyxTypes.ApprovalRulesByPolicyIDDerivedValue;
     [ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS]: OnyxTypes.VisibleReportActionsDerivedValue;
-    [ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST]: OnyxTypes.PersonalAndWorkspaceCardListDerivedValue;
     [ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS]: OnyxTypes.SortedReportActionsDerivedValue;
-    [ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE]: OnyxTypes.SpendDataSignatureDerivedValue;
     [ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS]: OnyxTypes.OneOnOneChatReportIDsDerivedValue;
     [ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT]: boolean;
 };

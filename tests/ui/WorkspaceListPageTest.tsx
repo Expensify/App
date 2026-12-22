@@ -105,7 +105,7 @@ describe('WorkspaceListPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the new workspace button is not rendered
-        const newWorkspaceButton = screen.queryByAccessibilityHint('New');
+        const newWorkspaceButton = screen.queryByLabelText('New');
         expect(newWorkspaceButton).not.toBeOnTheScreen();
     });
 
@@ -148,7 +148,7 @@ describe('WorkspaceListPage', () => {
 
         await waitForBatchedUpdatesWithAct();
 
-        const newWorkspaceButton = screen.queryByAccessibilityHint('New');
+        const newWorkspaceButton = screen.queryByLabelText('New');
         expect(newWorkspaceButton).toBeOnTheScreen();
     });
 
@@ -198,7 +198,7 @@ describe('WorkspaceListPage', () => {
         const newDropdownButton = screen.queryByTestId('dropdown-button-new');
         expect(newDropdownButton).not.toBeOnTheScreen();
 
-        const newWorkspaceButton = screen.queryByAccessibilityHint('New');
+        const newWorkspaceButton = screen.queryByLabelText('New');
         expect(newWorkspaceButton).toBeOnTheScreen();
     });
 
