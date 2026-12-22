@@ -166,7 +166,7 @@ describe('refreshCloudflareSession', () => {
         expect(oAuthClient.refreshTokens).not.toHaveBeenCalled();
     });
 
-    it.each(['invalid_grant', 'invalid_response'])('keeps the session and resolves reauth-required on the terminal %s', async (code) => {
+    it.each(['invalid_grant', 'invalid_response'])('keeps the session in storage, reads it as none in this tab and resolves reauth-required on the terminal %s', async (code) => {
         // Given a stored session whose refresh the server rejects with a terminal OAuth error (each
         // parametrized code means this refresh token can never succeed again)
         seedSession(SESSION_A);
@@ -177,7 +177,13 @@ describe('refreshCloudflareSession', () => {
         await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toBe('reauth-required');
         // Then the session is deliberately not cleared: the store is shared across tabs and recovery is by
         // replacement. A deletion here could destroy a working rotation another tab persisted moments earlier
-        expect(sessionStorage.readCloudflareSession()).toEqual(SESSION_A);
+        expect(JSON.parse(window.localStorage.getItem(SESSION_STORAGE_KEY) ?? 'null')).toEqual(SESSION_A);
+        // Then this tab reads it as no session, so its next request does not renew the spent token again
+        expect(sessionStorage.readCloudflareSession()).toBeNull();
+
+        // When the next request asks for a renewal, Then the spent token is not sent again
+        await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toBe('reauth-required');
+        expect(oAuthClient.refreshTokens).toHaveBeenCalledTimes(1);
     });
 
     it('rethrows transient failures and keeps the session', async () => {
@@ -300,6 +306,40 @@ describe('refreshCloudflareSession', () => {
         sessionCleanup.runSessionCleanupCallbacks();
 
         // Then the renewed session is gone too, so it does not outlive the sign-out
+        expect(sessionStorage.readCloudflareSession()).toBeNull();
+    });
+});
+
+describe('a session whose renewal was refused', () => {
+    beforeEach(async () => {
+        // Given a stored session whose renewal Cloudflare refused in this tab
+        seedSession(SESSION_A);
+        jest.mocked(oAuthClient.refreshTokens).mockRejectedValue(new oAuthClient.OAuthError('invalid_grant'));
+        await SessionActions.refreshCloudflareSession(SESSION_A.accessToken);
+    });
+
+    it('is replaced by a newer session another tab saves', () => {
+        // When another tab saves a session from its own round trip
+        seedSession(SESSION_B);
+
+        // Then this tab uses it: only the refused refresh token counts as no session, not every later one
+        expect(sessionStorage.readCloudflareSession()).toEqual(SESSION_B);
+    });
+
+    it('is read again when Back restores the page from the back/forward cache', () => {
+        // When Back restores the page, which keeps its memory
+        window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+
+        // Then the page reads the stored session again, so its next request renews it, is refused, and starts
+        // the sign-in instead of going out with no session
+        expect(sessionStorage.readCloudflareSession()).toEqual(SESSION_A);
+    });
+
+    it('still reads as none after a pageshow that is not a restore', () => {
+        // When the page shows without coming from the back/forward cache, as on its first load
+        window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: false}));
+
+        // Then the mark stays: only a restored page has to forget it
         expect(sessionStorage.readCloudflareSession()).toBeNull();
     });
 });
