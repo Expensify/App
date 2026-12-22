@@ -43,12 +43,9 @@ function getRollOrders(previousText: string, text: string): number[] {
     return orders;
 }
 
-/** Returns the roll position a digit rolls to from the one on screen, going through 9 and 0 when it passes them */
+/** Returns the roll position a digit rolls to from where it is on screen, only ever moving in the number's direction and going through 9 and 0 when it passes them */
 function getRollTarget(position: number, digit: number, isIncrease: boolean): number {
-    const start = Math.round(position);
-    const startDigit = getShownDigit(start);
-    const steps = isIncrease ? getShownDigit(digit - startDigit) : -getShownDigit(startDigit - digit);
-    return start + steps;
+    return position + (isIncrease ? getShownDigit(digit - position) : -getShownDigit(position - digit));
 }
 
 /** A digit of a formatted number, or a run of the other characters between its digits */

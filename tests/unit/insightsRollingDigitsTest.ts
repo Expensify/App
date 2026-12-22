@@ -60,7 +60,21 @@ describe('insightsRollingDigits', () => {
             // Given a digit partway through rolling up from 3 to 7, showing about a 5
             // When another update sends it to 6
             // Then it keeps going from the 5 instead of starting from 3 or 7
-            expect(getRollTarget(4.8, 6, true)).toBe(6);
+            expect(getRollTarget(4.8, 6, true)).toBeCloseTo(6);
+        });
+
+        it('keeps rolling up when an interrupted digit has just passed its new target', () => {
+            // Given a digit rolling up that has just passed 4
+            // When the number keeps going up and the digit's new target is 4
+            // Then it rolls on through 9 and 0 to the next 4 instead of going back
+            expect(getRollTarget(4.2, 4, true)).toBeCloseTo(14);
+        });
+
+        it('keeps rolling down when an interrupted digit has just passed its new target', () => {
+            // Given a digit rolling down that has just passed 5
+            // When the number keeps going down and the digit's new target is 5
+            // Then it rolls on through 0 and 9 to the next 5 instead of going back
+            expect(getRollTarget(4.8, 5, false)).toBeCloseTo(-5);
         });
     });
 
