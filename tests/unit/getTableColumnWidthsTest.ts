@@ -134,4 +134,21 @@ describe('getTableColumnWidths', () => {
         expect(sumOf(columnWidths)).toBe(WIDE_VIEWPORT_WIDTH - ROW_PADDING_WIDTH - CHEVRON_WIDTH);
         expect(columnWidths.at(0)).toBeGreaterThanOrEqual(LONG_MERCHANT_WIDTH + variables.htmlTableCellSpacing);
     });
+
+    it('squeezes a long merchant name instead of scrolling, and keeps the amount in full', () => {
+        // Given a merchant name far wider than a narrow message and a large amount
+        mockMeasuredWidths.set(LONG_MERCHANT, LONG_MERCHANT_WIDTH);
+        mockMeasuredWidths.set(LARGE_AMOUNT, LARGE_AMOUNT_WIDTH);
+        const expenseTable = table(EXPENSE_HEADERS, [...EXPENSE_ROWS, [LONG_MERCHANT, '2026-11-09', LARGE_AMOUNT]]);
+
+        // When it is laid out in a narrow message
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, expenseAlignments(3), NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the merchant column gives up room, down to no less than the readable minimum, so the table still fits
+        // without scrolling, and the amount column keeps its widest value plus the cell spacing so no amount is cut off
+        expect(contentWidth).toBe(NARROW_VIEWPORT_WIDTH);
+        expect(columnWidths.at(0)).toBeGreaterThanOrEqual(variables.htmlTableColumnMinWidth);
+        expect(columnWidths.at(0)).toBeLessThan(LONG_MERCHANT_WIDTH);
+        expect(columnWidths.at(2)).toBeGreaterThanOrEqual(LARGE_AMOUNT_WIDTH + variables.htmlTableCellSpacing);
+    });
 });
