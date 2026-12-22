@@ -319,6 +319,7 @@ const CONST = {
     DNG_EXTENSION: 'dng',
     DNG_MIME_TYPE: 'image/x-adobe-dng',
     RECENT_WAYPOINTS_NUMBER: 20,
+    EXTERNAL_ATTENDEE_LOGIN_PREFIX: 'external-attendee:',
     // Validate-code action errorFields key the missing-personal-details ship-card flow writes its incorrect-magic-code
     // error under, and the ValidateCodeForm reads it back from, so the action and the page stay in sync.
     MISSING_PERSONAL_DETAILS_VALIDATE_CODE_FIELD: 'personalDetails',

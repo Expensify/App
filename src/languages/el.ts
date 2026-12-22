@@ -181,6 +181,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Διαγραφή',
         archived: 'αρχειοθετημένο',
         contacts: 'Επαφές',
+        external: 'Εξωτερικοί',
         recents: 'Πρόσφατα',
         close: 'Κλείσιμο',
         comment: 'Σχόλιο',
