@@ -111,11 +111,16 @@ let mockWriteTabMountCount = 0;
 jest.mock('@pages/workspace/rules/AgentRules/AddAgentRuleSuggestionsTab', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
     const {Pressable} = jest.requireActual<{Pressable: React.ComponentType<{accessibilityLabel?: string; onPress?: () => void}>}>('react-native');
-    return ({onSelectSuggestion}: {onSelectSuggestion: (suggestion: {id: string; title: string; prompt: string}) => void}) =>
-        ReactModule.createElement(Pressable, {
-            accessibilityLabel: 'PickSuggestion',
-            onPress: () => onSelectSuggestion({id: 'suggestion1', title: mockSuggestionTitle, prompt: mockSuggestionPrompt}),
-        });
+    return ({onSelectSuggestion, onCreateCustomRule}: {onSelectSuggestion: (suggestion: {id: string; title: string; prompt: string}) => void; onCreateCustomRule: () => void}) =>
+        ReactModule.createElement(
+            ReactModule.Fragment,
+            null,
+            ReactModule.createElement(Pressable, {
+                accessibilityLabel: 'PickSuggestion',
+                onPress: () => onSelectSuggestion({id: 'suggestion1', title: mockSuggestionTitle, prompt: mockSuggestionPrompt}),
+            }),
+            ReactModule.createElement(Pressable, {accessibilityLabel: 'CreateCustomRule', onPress: onCreateCustomRule}),
+        );
 });
 jest.mock('@pages/workspace/rules/AgentRules/AddAgentRuleWriteTab', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
@@ -382,6 +387,24 @@ describe('AddAgentRulePage', () => {
         // Then the same Write tab shows, because a remount would stop a running check and drop its warning and a tried suggestion
         expect(screen.getByText('WriteTab')).toBeVisible();
         expect(mockWriteTabMountCount).toBe(1);
+    });
+
+    it('opens the Write tab with the draft unchanged when the admin creates a custom rule from Suggestions', async () => {
+        // Given the admin typed a draft and went back to Suggestions to search
+        await setAgentRuleDraft(PROMPT);
+        renderAddAgentRulePage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByLabelText('workspace.rules.agentRules.suggestionsTab'));
+        expect(screen.queryByText('WriteTab')).toBeNull();
+
+        // When the search matches nothing and the admin chooses to create a custom rule
+        fireEvent.press(screen.getByLabelText('CreateCustomRule'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the same Write tab opens with the same draft, because the admin's text must not be lost
+        expect(screen.getByText('WriteTab')).toBeVisible();
+        expect(mockWriteTabMountCount).toBe(1);
+        expect(await Onyx.get(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM_DRAFT)).toEqual({prompt: PROMPT});
     });
 
     it('stops Enter from submitting the Write tab while the admin looks at Suggestions', async () => {

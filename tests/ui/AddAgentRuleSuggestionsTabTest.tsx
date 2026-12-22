@@ -112,6 +112,12 @@ jest.mock('@components/Pressable', () => {
             ),
     };
 });
+jest.mock('@components/RenderHTML', () => {
+    const ReactModule = jest.requireActual<typeof React>('react');
+    const {Text} = jest.requireActual<{Text: React.ComponentType<{children?: React.ReactNode; onPress?: () => void}>}>('react-native');
+    const {default: PressOverrideContext} = jest.requireActual<{default: React.Context<(() => void) | undefined>}>('@components/HTMLEngineProvider/HTMLRenderers/AnchorPressOverrideContext');
+    return ({html}: {html: string}) => ReactModule.createElement(Text, {onPress: ReactModule.useContext(PressOverrideContext)}, html);
+});
 jest.mock('@components/Text', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
     const {Text} = jest.requireActual<{Text: React.ComponentType<{children?: React.ReactNode; role?: string}>}>('react-native');
@@ -154,7 +160,12 @@ describe('AddAgentRuleSuggestionsTab', () => {
         // Given the default suggestions from the hook
 
         // When the tab renders
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={jest.fn()} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={jest.fn()}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
 
         // Then each card shows the short title to scan, and the full prompt that Next copies into the rule
         expect(screen.getByText(SUGGESTIONS.at(0)?.title ?? '')).toBeOnTheScreen();
@@ -171,7 +182,12 @@ describe('AddAgentRuleSuggestionsTab', () => {
         });
 
         // When the tab renders
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={jest.fn()} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={jest.fn()}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
 
         // Then the amount category gets one header, and the headers follow the order of the list
         const headers = screen.getAllByRole('heading');
@@ -185,7 +201,12 @@ describe('AddAgentRuleSuggestionsTab', () => {
         mockedUseSuggestedAgentRules.mockReturnValue({data: SUGGESTIONS.map(({id, title, prompt}) => ({id, title, prompt})), isLoading: false});
 
         // When the tab renders
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={jest.fn()} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={jest.fn()}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
 
         // Then the cards render as one list with no header, because there is no section name to show
         expect(screen.getByText(SUGGESTIONS.at(0)?.title ?? '')).toBeOnTheScreen();
@@ -195,7 +216,12 @@ describe('AddAgentRuleSuggestionsTab', () => {
 
     it('calls onSelectSuggestion only after a card is chosen and Next is pressed', () => {
         const onSelectSuggestion = jest.fn();
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={onSelectSuggestion} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={onSelectSuggestion}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
 
         fireEvent.press(screen.getByText('common.next'));
         expect(onSelectSuggestion).not.toHaveBeenCalled();
@@ -208,7 +234,12 @@ describe('AddAgentRuleSuggestionsTab', () => {
     });
 
     it('filters the list by search text against prompts', () => {
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={jest.fn()} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={jest.fn()}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
 
         fireEvent.changeText(screen.getByLabelText('workspace.rules.agentRules.findSuggestion'), 'gambling');
 
@@ -218,7 +249,12 @@ describe('AddAgentRuleSuggestionsTab', () => {
 
     it('removes the header of a category that the search leaves empty', () => {
         // Given one amount suggestion and one merchant suggestion
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={jest.fn()} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={jest.fn()}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
 
         // When the search matches only the merchant suggestion
         fireEvent.changeText(screen.getByLabelText('workspace.rules.agentRules.findSuggestion'), 'gambling');
@@ -230,7 +266,12 @@ describe('AddAgentRuleSuggestionsTab', () => {
 
     it('hides the suggestions of a section when its header is pressed', () => {
         // Given one amount suggestion and one merchant suggestion
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={jest.fn()} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={jest.fn()}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
 
         // When the amount header is pressed
         fireEvent.press(screen.getByLabelText(AMOUNT_CATEGORY));
@@ -243,7 +284,12 @@ describe('AddAgentRuleSuggestionsTab', () => {
 
     it('shows the suggestions of a collapsed section again when its header is pressed', () => {
         // Given the amount section is collapsed
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={jest.fn()} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={jest.fn()}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
         fireEvent.press(screen.getByLabelText(AMOUNT_CATEGORY));
 
         // When the amount header is pressed again
@@ -255,7 +301,12 @@ describe('AddAgentRuleSuggestionsTab', () => {
 
     it('expands every section when the search changes', () => {
         // Given the amount section is collapsed
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={jest.fn()} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={jest.fn()}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
         fireEvent.press(screen.getByLabelText(AMOUNT_CATEGORY));
 
         // When the admin searches for text that only the amount suggestion contains
@@ -267,7 +318,12 @@ describe('AddAgentRuleSuggestionsTab', () => {
 
     it('filters the list by search text against categories', () => {
         // Given one amount suggestion and one merchant suggestion
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={jest.fn()} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={jest.fn()}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
 
         // When the search matches a header, but no title or prompt
         fireEvent.changeText(screen.getByLabelText('workspace.rules.agentRules.findSuggestion'), 'merchant');
@@ -277,20 +333,56 @@ describe('AddAgentRuleSuggestionsTab', () => {
         expect(screen.queryByText(SUGGESTIONS.at(0)?.title ?? '')).toBeNull();
     });
 
-    it('shows a simple no-results message when search matches nothing', () => {
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={jest.fn()} />);
+    it('offers to create a custom rule when the search matches nothing', () => {
+        // Given the default suggestions from the hook
+        const onSelectSuggestion = jest.fn();
+        const onCreateCustomRule = jest.fn();
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={onSelectSuggestion}
+                onCreateCustomRule={onCreateCustomRule}
+            />,
+        );
 
+        // When the admin searches for a rule that no suggestion covers, and presses the link in the message
         fireEvent.changeText(screen.getByLabelText('workspace.rules.agentRules.findSuggestion'), 'zzz-no-match');
+        fireEvent.press(screen.getByText('workspace.rules.agentRules.noMatchingSuggestions'));
 
-        expect(screen.getByText('common.noResultsFound')).toBeOnTheScreen();
-        expect(screen.queryByText('common.noResultsFoundSubtitle')).toBeNull();
+        // Then the custom rule opens without a suggestion, because picking one would replace the admin's own text
         expect(screen.queryByText(SUGGESTIONS.at(0)?.prompt ?? '')).toBeNull();
         expect(screen.queryByText(SUGGESTIONS.at(1)?.prompt ?? '')).toBeNull();
+        expect(onCreateCustomRule).toHaveBeenCalledTimes(1);
+        expect(onSelectSuggestion).not.toHaveBeenCalled();
+    });
+
+    it('brings the suggestions back when the unmatched search is cleared', () => {
+        // Given a search that matches nothing
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={jest.fn()}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
+        fireEvent.changeText(screen.getByLabelText('workspace.rules.agentRules.findSuggestion'), 'zzz-no-match');
+        expect(screen.getByText('workspace.rules.agentRules.noMatchingSuggestions')).toBeOnTheScreen();
+
+        // When the admin clears the search
+        fireEvent.changeText(screen.getByLabelText('workspace.rules.agentRules.findSuggestion'), '');
+
+        // Then the message goes away and the suggestions return, because the message is only for a search without matches
+        expect(screen.queryByText('workspace.rules.agentRules.noMatchingSuggestions')).toBeNull();
+        expect(screen.getByText(SUGGESTIONS.at(0)?.title ?? '')).toBeOnTheScreen();
+        expect(screen.getByText(SUGGESTIONS.at(1)?.title ?? '')).toBeOnTheScreen();
     });
 
     it('disables Next when the selected suggestion is filtered out', () => {
         const onSelectSuggestion = jest.fn();
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={onSelectSuggestion} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={onSelectSuggestion}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
 
         fireEvent.press(screen.getByLabelText(getCardLabel(SUGGESTIONS.at(0))));
         fireEvent.changeText(screen.getByLabelText('workspace.rules.agentRules.findSuggestion'), 'gambling');
@@ -301,7 +393,12 @@ describe('AddAgentRuleSuggestionsTab', () => {
 
     it('shows a loading indicator while suggestions are loading', () => {
         mockedUseSuggestedAgentRules.mockReturnValue({data: [], isLoading: true});
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={jest.fn()} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={jest.fn()}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
 
         expect(screen.getByTestId('suggestions-loading-indicator')).toBeOnTheScreen();
         expect(screen.queryByText('workspace.rules.agentRules.emptySuggestionsTitle')).toBeNull();
@@ -309,7 +406,12 @@ describe('AddAgentRuleSuggestionsTab', () => {
 
     it('shows the empty state when there are no suggestions', () => {
         mockedUseSuggestedAgentRules.mockReturnValue({data: [], isLoading: false});
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={jest.fn()} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={jest.fn()}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
 
         expect(screen.getByText('workspace.rules.agentRules.emptySuggestionsTitle')).toBeOnTheScreen();
         expect(screen.getByText('workspace.rules.agentRules.emptySuggestionsSubtitle')).toBeOnTheScreen();
@@ -318,7 +420,12 @@ describe('AddAgentRuleSuggestionsTab', () => {
     it('shows the offline empty state instead of a spinner when offline and still loading', () => {
         mockedUseNetwork.mockReturnValue({isOffline: true});
         mockedUseSuggestedAgentRules.mockReturnValue({data: [], isLoading: true});
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={jest.fn()} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={jest.fn()}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
 
         expect(screen.queryByTestId('suggestions-loading-indicator')).toBeNull();
         expect(screen.getByText('workspace.rules.agentRules.emptySuggestionsTitle')).toBeOnTheScreen();
@@ -328,7 +435,12 @@ describe('AddAgentRuleSuggestionsTab', () => {
     it('shows the offline empty subtitle when offline with no suggestions', () => {
         mockedUseNetwork.mockReturnValue({isOffline: true});
         mockedUseSuggestedAgentRules.mockReturnValue({data: [], isLoading: false});
-        render(<AddAgentRuleSuggestionsTab onSelectSuggestion={jest.fn()} />);
+        render(
+            <AddAgentRuleSuggestionsTab
+                onSelectSuggestion={jest.fn()}
+                onCreateCustomRule={jest.fn()}
+            />,
+        );
 
         expect(screen.getByText('workspace.rules.agentRules.emptySuggestionsTitle')).toBeOnTheScreen();
         expect(screen.getByText('common.youAppearToBeOffline')).toBeOnTheScreen();

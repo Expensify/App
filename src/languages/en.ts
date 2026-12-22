@@ -11511,6 +11511,7 @@ const translations = {
                 findSuggestion: 'Find a rule',
                 emptySuggestionsTitle: 'No suggestions available',
                 emptySuggestionsSubtitle: 'Try writing your own rule.',
+                noMatchingSuggestions: `<muted-text-label>We couldn't find a matching rule. <a>Create your own</a>.</muted-text-label>`,
                 gotIt: 'Got it',
             },
         },

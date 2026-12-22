@@ -274,6 +274,7 @@ function AddAgentRulePage({
                         <AddAgentRuleSuggestionsTab
                             key={policyID}
                             onSelectSuggestion={selectSuggestion}
+                            onCreateCustomRule={() => setActiveTab(CONST.TAB.AGENT_RULE.WRITE)}
                         />
                     </View>
                     {/* The Write tab stays mounted on Suggestions, so that a running check and its answer stay with the admin's text */}

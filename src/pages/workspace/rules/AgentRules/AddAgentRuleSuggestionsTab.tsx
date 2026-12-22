@@ -6,8 +6,10 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import BlockingView from '@components/BlockingViews/BlockingView';
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
+import AnchorPressOverrideContext from '@components/HTMLEngineProvider/HTMLRenderers/AnchorPressOverrideContext';
 import Icon from '@components/Icon';
 import {PressableWithFeedback} from '@components/Pressable';
+import RenderHTML from '@components/RenderHTML';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -34,9 +36,12 @@ import {View} from 'react-native';
 type AddAgentRuleSuggestionsTabProps = {
     /** Called with the chosen suggestion when the user presses Next */
     onSelectSuggestion: (suggestion: SuggestedAgentRule) => void;
+
+    /** Called when the search matches no suggestion and the user presses the link to write their own rule */
+    onCreateCustomRule: () => void;
 };
 
-function AddAgentRuleSuggestionsTab({onSelectSuggestion}: AddAgentRuleSuggestionsTabProps) {
+function AddAgentRuleSuggestionsTab({onSelectSuggestion, onCreateCustomRule}: AddAgentRuleSuggestionsTabProps) {
     const {translate, localeCompare} = useLocalize();
     const styles = useThemeStyles();
     const theme = useTheme();
@@ -143,8 +148,11 @@ function AddAgentRuleSuggestionsTab({onSelectSuggestion}: AddAgentRuleSuggestion
                 keyboardShouldPersistTaps="handled"
             >
                 {hasNoFilteredSuggestions ? (
-                    <View style={[styles.ph5, styles.pb5]}>
-                        <Text style={[styles.textLabel, styles.colorMuted, styles.minHeight5]}>{translate('common.noResultsFound')}</Text>
+                    <View style={[styles.renderHTML, styles.flexRow, styles.ph5, styles.pb5]}>
+                        {/* The onLinkPress prop of RenderHTML does not handle the Enter key, so the link would not work from the keyboard */}
+                        <AnchorPressOverrideContext.Provider value={onCreateCustomRule}>
+                            <RenderHTML html={translate('workspace.rules.agentRules.noMatchingSuggestions')} />
+                        </AnchorPressOverrideContext.Provider>
                     </View>
                 ) : (
                     suggestionSections.map((section) => {
