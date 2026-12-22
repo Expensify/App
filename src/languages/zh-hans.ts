@@ -41,10 +41,15 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `将此账单发送给 ${receiver}`,
         invoiceCreated: ({sender}) => `代表 ${sender} 创建了此发票`,
         invoiceSubmitted: ({receiver}) => `将此发票发送给 ${receiver}`,
+        bill: '账单',
+        bills: '账单',
+        markAsPaid: '标记为已支付',
         paymentFailed: '无法支付此账单。请重试。',
+        createBill: '创建账单',
+        vendorEmail: '供应商邮箱',
+        createFailed: '无法创建此账单。请重试。',
     },
     common: {
-        dateSegments: {year: '年份', month: '月份', day: '天'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 天`,
             other: `${count} 天`,
@@ -572,6 +577,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: '您的浏览器不支持 WebGL。请启用该功能或更换浏览器。',
         webAssemblyNotSupported: '您的浏览器中无法使用 WebAssembly。请尝试使用其他浏览器查看图表。',
         chartFailedToLoad: '无法加载图表。请刷新页面后重试。',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `截至 ${dateTime}`,
         apiKey: 'API 密钥',
         exportsTo: '导出到',
         shareReport: '分享报表',
@@ -606,7 +612,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: '下一笔报销',
         previousReport: '上一份报表',
         nextReport: '下一份报告',
-        showCalendar: (fieldName: string) => `显示${fieldName}的日历`,
     },
     socials: {
         podcast: '在播客上关注我们',
@@ -1464,6 +1469,13 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '创建',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 小时`,
         },
+        noViolationData: '本期内无违规数据。',
+        noSubmittersWithHistory: '没有活跃满 3 个月的提交人。',
+        noApproversWithHistory: '没有活跃满 3 个月的审批人。',
+        violationTypes: '违规类型',
+        copyChartImage: '复制为图片',
+        copyChartImageError: '无法复制图片。请重试。',
+        chartImageCopied: '图像已复制',
     },
     allSettingsScreen: {
         subscription: '订阅',
@@ -3464,6 +3476,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: '与 Concierge 聊天',
             },
             approved: {title: '账户已批准', heading: '获批可在全球范围内支付', description: '无论成员身在何处，都能支付给他们。'},
+            unsupportedIndustry: {heading: '不支持该行业', description: '我们的支付合作伙伴通常不支持该行业。请与 Concierge 聊天，我们会询问是否可以例外处理。'},
             rejected: {title: '银行账户已被拒绝', heading: '我们的合作伙伴拒绝了你的银行账户', description: '与 Concierge 聊天以获取更多信息。'},
             kycReviewError: {title: '验证问题', description: '我们的支付合作方出现问题。请重试。'},
             directDebitRequired: {
@@ -5830,6 +5843,9 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: '活跃连接',
@@ -6107,6 +6123,8 @@ ${amount}，商户：${merchant} - 日期：${date}`,
                 inviteEmployeesDescription: (integrationName = 'QuickBooks Online') => `导入 ${integrationName} 员工记录并邀请员工加入此工作区。`,
                 createEntities: '自动创建实体',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') => `如果员工的供应商记录尚未在 ${integrationName} 中存在，则自动创建，并在导出发票时自动创建客户。`,
+                createVendors: (integrationName = 'QuickBooks Online') => `创建 ${integrationName} 供应商`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') => `允许工作区管理员在 Expensify 中创建新的 ${integrationName} 供应商。我们会立即将其同步到对方系统。`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') => `每当使用 Expensify ACH 支付报表时，下方 ${integrationName} 账户中将会创建相应的账单付款。`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} 账单付款账户`,
                 qboInvoiceCollectionAccount: (integrationName = 'QuickBooks Online') => `${integrationName} 发票收款账户`,
@@ -7802,6 +7820,13 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             emptySubtitle: '会计同步完成后，供应商将显示在此处。',
             findVendor: '查找供应商',
             managedInAccountingSoftware: '供应商在您的',
+            addVendor: '添加供应商',
+            createVendorFromSearch: (vendorName: string) => `创建“${vendorName}”供应商`,
+            disabledVendorSearchMessage: (vendorName: string) => `“${vendorName}”已被停用。请在“供应商”页面中启用后再使用。`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `我们将在 ${integrationName} 中创建此供应商。`,
+            vendorNameRequiredError: '供应商名称为必填项',
+            existingVendorError: '已存在使用此名称的供应商',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `我们无法在 ${integrationName} 中创建“${vendorName}”。`,
             enableVendor: '启用供应商',
             enableVendors: '启用供应商',
             disableVendor: '停用供应商',
@@ -8139,6 +8164,16 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 other: `${count} 个类别`,
             }),
             categoryVisibilityRequiredModal: {title: '成员必须至少有一个类别', description: '请选择该成员可使用的至少一个类别。'},
+            tagVisibility: (tagListName: string) => `${tagListName}可见性`,
+            allTags: '所有标签',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 个标签',
+                other: `${count} 个标签`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: '成员必须至少有一个标签',
+                description: (tagListName: string) => `请选择该成员可使用的至少一个${tagListName}标签。`,
+            },
             changeOfficeLocation: '更改办公室位置',
             changeWorkArrangement: '更改工作安排',
             editCategoryVisibility: '编辑类别可见性',
@@ -8221,6 +8256,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 deactivateConfirmation: '停用此卡将拒绝所有未来交易，且此操作无法撤销。',
             },
             searchRules: '查找支出规则',
+            deactivatedCard: {title: '卡已停用', heading: '卡已停用。要重新发一张吗？', description: '此卡已成功停用。您想为该成员开通一张新卡吗？'},
         },
         accounting: {
             settings: '设置',
@@ -8507,6 +8543,14 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                             return '正在同步税率';
                         case 'odooSyncVendors':
                             return '正在同步供应商';
+                        case 'odooSyncJournals':
+                            return '正在同步日记账';
+                        case 'odooSyncPayments':
+                            return '正在同步供应商付款';
+                        case 'odooSyncCardSettlements':
+                            return '正在同步信用卡结算';
+                        case 'odooSyncTravelSettlements':
+                            return '正在同步差旅结算';
                         case 'odooSyncConnection':
                             return '正在初始化到 Odoo 的连接';
                         case 'countSyncTitle':
@@ -10328,6 +10372,29 @@ ${reportName}`,
             defaultCompanyCardVendor: {
                 label: '默认公司卡供应商',
             },
+            noJournalsFound: '未找到银行分录',
+            noJournalsFoundDescription: '请在 Odoo 中添加一条银行日记账，然后再次同步连接',
+            autoSyncDescription: '每天自动同步 Odoo 和 Expensify。报告实时同步。',
+            accountingMethods: {
+                label: '导出方式',
+                description: '选择何时导出报销。',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '应计',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '现金',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '自付报销费用将在最终批准后导出',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '报销垫付费用将在支付后导出',
+                },
+            },
+            syncReimbursedReports: '同步已报销报表',
+            syncReimbursedReportsDescription: '当报表通过 ACH 支付时，将在此日记账中登记一笔账单付款。',
+            billPaymentJournal: {label: '账单付款分录', description: '选择当 Expensify 支付报销单时，Odoo 用于登记账单付款的银行日记账。'},
+            syncExpensifyCardSettlements: '同步 Expensify 卡结算',
+            settlementJournal: {label: 'Expensify 卡结算分录', description: '选择您的结算日记账，我们会在 Odoo 中创建这笔付款。'},
+            syncTravelBillingSettlements: '同步合并差旅结算',
+            travelBillingSettlementJournal: {label: '合并差旅账单结算日记账', description: '选择您的结算日记账，我们会在 Odoo 中创建这笔付款。'},
+            travelBillingPayableAccount: {label: '合并差旅账单应付账户'},
         },
         zohoBooks: {
             organization: 'Zoho Books 组织',
@@ -12073,6 +12140,9 @@ ${reportName}`,
                 reimbursementHeld: '在我们的合作伙伴完成审核期间，付款已暂时搁置。请留意后续更新。与 <concierge-link>Concierge</concierge-link> 聊天。',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `付款已发出，预计在 ${expectedDate} 前到账。`,
                 reimbursementReleasedWithoutDate: '付款已释放。',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `一笔${merchant ? `来自 ${merchant} 的` : ''}交易${amount ? `（${amount}）` : ''}因涉嫌欺诈而被拒绝。`;
+                },
             },
             error: {
                 invalidCredentials: '凭证无效，请检查您的连接配置。',
@@ -12099,6 +12169,7 @@ ${reportName}`,
         reason: '原因',
         workingPercentage: '工作百分比',
         dateRequired: '开始日期为必填项。',
+        workingPercentageRequired: '工作百分比为必填项。',
         endDateBeforeStart: '结束日期不能早于开始日期。',
         invalidTimeFormat: '请输入有效的 24 小时制时间（例如：14:30）。',
         enterANumber: '请输入一个数字。',
@@ -13499,6 +13570,7 @@ ${reportName}`,
         domainMembers: '域成员',
         members: {
             title: '成员',
+            accountMergeRequestDenied: '账户合并被拒绝。',
             findMember: '查找成员',
             addMember: '添加成员',
             allMembers: '所有成员',
