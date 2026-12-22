@@ -1,5 +1,3 @@
-import useThemeStyles from '@hooks/useThemeStyles';
-
 import variables from '@styles/variables';
 
 import type {CustomRendererProps, TBlock, TNode} from '@native-html/render';
@@ -36,22 +34,16 @@ function getColumnAlignments(tableNode: TNode): CellHorizontalAlignment[] {
 }
 
 function TableRenderer({tnode}: CustomRendererProps<TBlock>) {
-    const styles = useThemeStyles();
+    const columnAlignments = getColumnAlignments(tnode);
+    const linkColumnIndex = getLinkColumnIndex(tnode);
 
     // The comment-level width fills the message exactly; fall back to the HTML content width when the table is rendered
     // outside a comment. A concrete number is required because the scroller needs a fixed viewport and content width.
     const measuredContentWidth = useContext(TableContentWidthContext);
     const fallbackContentWidth = useContentWidth();
     const viewportWidth = measuredContentWidth || fallbackContentWidth;
-
-    const columnAlignments = getColumnAlignments(tnode);
-    const linkColumnIndex = getLinkColumnIndex(tnode);
     const chevronWidth = linkColumnIndex === undefined ? 0 : variables.htmlTableChevronColumnWidth;
-    const {columnWidths, contentWidth} = getTableColumnWidths(tnode, viewportWidth, chevronWidth, {
-        header: styles.htmlTableHeaderCellText.fontSize,
-        body: styles.htmlTableCellText.fontSize,
-        emoji: styles.emojisWithTextFontSize.fontSize,
-    });
+    const {columnWidths, contentWidth} = getTableColumnWidths(tnode, viewportWidth, chevronWidth);
 
     return (
         <TableColumnAlignmentContext.Provider value={columnAlignments}>
