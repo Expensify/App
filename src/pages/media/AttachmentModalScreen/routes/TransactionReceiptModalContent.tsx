@@ -457,7 +457,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         Navigation.goBack(odometerGoBackRoute || undefined);
     };
 
-    const onDownloadAttachment = useDownloadAttachment({
+    const {downloadAttachment: onDownloadAttachment, downloadingSources} = useDownloadAttachment({
         isAuthTokenRequired,
         draftTransactionID,
     });
@@ -639,10 +639,14 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     const threeDotsMenuItems: ThreeDotsMenuItemFactory = ({file, source: innerSource, isLocalSource}) => {
         const menuItems = [];
         if ((!isOffline && allowDownload && !isLocalSource) || !!draftTransactionID) {
+            const downloadSource = removeShownUpgradeFragment(innerSource);
+            const isDownloading = downloadingSources.includes(downloadSource);
             menuItems.push({
                 icon: expensifyIcons.Download,
                 text: translate('common.download'),
-                onSelected: () => onDownloadAttachment({source: removeShownUpgradeFragment(innerSource), file}),
+                onSelected: () => onDownloadAttachment({source: downloadSource, file}),
+                disabled: isDownloading,
+                shouldShowLoadingSpinnerIcon: isDownloading,
                 shouldCallAfterModalHide: true,
                 sentryLabel: CONST.SENTRY_LABEL.RECEIPT_MODAL.DOWNLOAD_RECEIPT,
             });
@@ -898,6 +902,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         shouldShowRotateButton: false,
         pdfRotation,
         onDownloadAttachment: allowDownload ? undefined : onDownloadAttachment,
+        downloadingSources,
         transaction,
         shouldMinimizeMenuButton: false,
         footerActionButtons,

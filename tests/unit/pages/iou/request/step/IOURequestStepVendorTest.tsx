@@ -40,6 +40,7 @@ jest.mock('@hooks/useThemeStyles', () => ({
 
 jest.mock('@hooks/useLazyAsset', () => ({
     useMemoizedLazyIllustrations: () => ({Telescope: 1}),
+    useMemoizedLazyExpensifyIcons: () => ({Plus: 1}),
 }));
 
 jest.mock('@hooks/usePermissions', () => ({
@@ -75,12 +76,16 @@ jest.mock('@hooks/usePolicyForTransaction', () => ({
 
 // Only the vendor helpers the page uses are mocked; sortVendors sorts by name like the real one.
 jest.mock('@libs/PolicyUtils', () => ({
+    canCreatePolicyVendor: () => false,
+    findVendorByName: () => undefined,
     hasVendorFeature: () => true,
     getVendorEmptyState: () => ({title: '', subtitle: ''}),
     sortVendors: (vendors: Array<{name: string}>) => [...vendors].sort((a, b) => a.name.localeCompare(b.name)),
 }));
 
 jest.mock('@libs/actions/Policy/Vendor', () => ({
+    createPolicyVendor: jest.fn(),
+    isOptimisticVendorID: (vendorID: string) => vendorID.startsWith('optimistic_vendor_'),
     openPolicyVendorsPage: jest.fn(),
 }));
 
