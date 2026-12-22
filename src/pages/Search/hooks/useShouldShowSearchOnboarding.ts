@@ -7,7 +7,8 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
 
-import {isDefaultExpenseReportsQuery, isDefaultExpensesQuery, isDefaultOwnQuery} from '@libs/SearchQueryUtils';
+import isDefaultOwnQuery from '@libs/SearchOwnQueryUtils';
+import {isDefaultExpenseReportsQuery, isDefaultExpensesQuery} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';

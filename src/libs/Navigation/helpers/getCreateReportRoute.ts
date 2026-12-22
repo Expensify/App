@@ -1,6 +1,7 @@
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
-import {buildCannedSearchQuery, buildSearchQueryJSON, getSearchRootParamsFromRootState, isDefaultExpenseReportsQuery, isDefaultOwnQuery} from '@libs/SearchQueryUtils';
+import isDefaultOwnQuery from '@libs/SearchOwnQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON, getSearchRootParamsFromRootState, isDefaultExpenseReportsQuery} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import type {Route} from '@src/ROUTES';
