@@ -579,7 +579,7 @@ async function requestValidateCodeAction(params?: ResendValidateCodeParams) {
     if (!email) {
         const requestingAccountID = sessionAccountID;
         const account = await Onyx.get(ONYXKEYS.ACCOUNT);
-        // Do not send to the former account if the user switches accounts during the read.
+        // A queued session update can switch accounts after Onyx reads the account but before this action resumes.
         if (requestingAccountID !== sessionAccountID) {
             return;
         }

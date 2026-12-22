@@ -28,7 +28,7 @@ const READ_ALLOWED_DIRECTORIES = ['src/components/', 'src/pages/', 'src/hooks/',
 const TEST_INFRASTRUCTURE_DIRECTORIES = [TESTS_DIRECTORY, '__mocks__/', 'jest/'];
 
 const READ_ALLOWED_FILES = new Set([
-    // A security code request reads the account once to choose a destination. A contact change must not send another code.
+    // A security code request reads the account once to choose a destination.
     'src/libs/actions/User.ts',
 ]);
 
