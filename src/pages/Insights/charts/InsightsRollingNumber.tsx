@@ -167,20 +167,24 @@ function InsightsFadingLayer({isEntering, isMovingDown, shouldAnimate, delay, li
     const progress = useSharedValue(shouldAnimate ? 0 : 1);
     const hasLaidOutRef = useRef(false);
     const endFade = useEffectEvent(() => onFadeEnd?.());
+    const hasFadeEnd = !!onFadeEnd;
 
     useEffect(() => {
+        if (!shouldAnimate) {
+            return;
+        }
         progress.set(
             withDelay(
                 delay,
                 withTiming(1, ROLL_TIMING, (isFinished) => {
-                    if (!isFinished) {
+                    if (!isFinished || !hasFadeEnd) {
                         return;
                     }
                     scheduleOnRN(endFade);
                 }),
             ),
         );
-    }, [delay, progress]);
+    }, [shouldAnimate, hasFadeEnd, delay, progress]);
 
     const animatedStyle = useAnimatedStyle(() => {
         const distance = lineHeight * SLIDE_SHARE * (isMovingDown ? 1 : -1);
