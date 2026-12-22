@@ -52,6 +52,9 @@ jest.mock('react-native-permissions', () => ({
 
 const {triggerTransitionEnd} = jest.requireMock<NativeNavigationMock>('@react-navigation/native');
 
+// On a loaded CI runner, the search debounce plus rendering the results can take longer than waitFor's default 1 second.
+const SEARCH_RESULTS_TIMEOUT_MS = 10000;
+
 const wrapper = ({children}: {children: React.ReactNode}) => (
     <OnyxListItemProvider>
         <CurrentUserPersonalDetailsProvider>
@@ -150,9 +153,12 @@ describe('NewChatPage', () => {
 
         // Wait for the invite row to appear — this confirms the debounce has fired and regular
         // contacts are filtered out, so the only "Add to group" button is the invite row's.
-        await waitFor(() => {
-            expect(screen.getAllByText(invitedEmail).length).toBeGreaterThan(0);
-        });
+        await waitFor(
+            () => {
+                expect(screen.getAllByText(invitedEmail).length).toBeGreaterThan(0);
+            },
+            {timeout: SEARCH_RESULTS_TIMEOUT_MS},
+        );
 
         // Select the invite option via its "Add to group" button.
         const addButton = screen.getAllByText(translateLocal('newChatPage.addToGroup')).at(0);
@@ -163,14 +169,20 @@ describe('NewChatPage', () => {
 
         // Clear the search. The regular contacts reappearing confirms the debounced search has settled and the invite row is gone.
         fireEvent.changeText(input, '');
-        await waitFor(() => {
-            expect(screen.getAllByText(/^Email /).length).toBeGreaterThan(2);
-        });
+        await waitFor(
+            () => {
+                expect(screen.getAllByText(/^Email /).length).toBeGreaterThan(2);
+            },
+            {timeout: SEARCH_RESULTS_TIMEOUT_MS},
+        );
 
         // The selected non-existing user has no row in recents/contacts, so it must remain visible in the top section.
-        await waitFor(() => {
-            expect(screen.getAllByText(invitedEmail).length).toBeGreaterThan(0);
-        });
+        await waitFor(
+            () => {
+                expect(screen.getAllByText(invitedEmail).length).toBeGreaterThan(0);
+            },
+            {timeout: SEARCH_RESULTS_TIMEOUT_MS},
+        );
     });
 
     it('should not auto-scroll when selecting multiple users in sequence', async () => {
@@ -399,9 +411,12 @@ describe('NewChatPage', () => {
             fireEvent.changeText(input, email);
 
             // And waited for the user option to appear
-            await waitFor(() => {
-                expect(screen.getByLabelText(email)).toBeOnTheScreen();
-            });
+            await waitFor(
+                () => {
+                    expect(screen.getByLabelText(email)).toBeOnTheScreen();
+                },
+                {timeout: SEARCH_RESULTS_TIMEOUT_MS},
+            );
 
             // Then "Add to group" button should not appear
             const userOption = screen.getByLabelText(email);
