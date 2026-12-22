@@ -984,7 +984,7 @@ function setupNewDotAfterTransitionFromOldDot(
             }
 
             Log.info('[HybridApp] User switched account on OldDot side. Clearing onyx and applying delegate data');
-            return clearOnyxForDelegateTransition()
+            return clearOnyxForDelegateTransition({accountIDs: [hybridApp?.delegateAccessData?.oldDotCurrentAccountID]})
                 .then(() =>
                     Onyx.multiSet({
                         ...stashedData,
