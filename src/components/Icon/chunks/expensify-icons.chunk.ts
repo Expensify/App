@@ -167,6 +167,7 @@ import IntuitSquare from '@assets/images/integrationicons/intuit-icon-square.svg
 import Kayak from '@assets/images/integrationicons/kayak.svg';
 import Lyft from '@assets/images/integrationicons/lyft.svg';
 import MCPSquare from '@assets/images/integrationicons/mcp-icon-square.svg';
+import MicrosoftCopilotSquare from '@assets/images/integrationicons/microsoft-copilot-icon-square.svg';
 import MicrosoftDynamicsSquare from '@assets/images/integrationicons/microsoft-dynamics-icon-square.svg';
 import NetSuiteSquare from '@assets/images/integrationicons/netsuite-icon-square.svg';
 import OdooSquare from '@assets/images/integrationicons/odoo-icon-square.svg';
@@ -325,6 +326,8 @@ import MapCurrentLocationPuck from '@components/MapView/Icons/MapCurrentLocation
 import MapStartWaypoint from '@components/MapView/Icons/MapStartWaypoint';
 import MapStopWaypoint from '@components/MapView/Icons/MapStopWaypoint';
 import MapWaypoint from '@components/MapView/Icons/MapWaypoint';
+
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {SvgProps} from 'react-native-svg';
 
@@ -582,6 +585,7 @@ const Expensicons = {
     GmailSquare,
     GrokSquare,
     MCPSquare,
+    MicrosoftCopilotSquare,
     IntacctSquare: SageIntacctSquare,
     AdvancedApprovalsSquare,
     Zoom,
@@ -671,7 +675,7 @@ function getExpensifyIcon(iconName: ExpensifyIconName): React.FC<SvgProps> {
  * Get all available ExpensifyIcon names
  * @returns Array of available icon names
  */
-const AVAILABLE_EXPENSIFY_ICONS = Object.keys(ExpensifyIcons);
+const AVAILABLE_EXPENSIFY_ICONS = ObjectUtils.typedKeys(ExpensifyIcons);
 
 /**
  * Type representing all available ExpensifyIcon names
