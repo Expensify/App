@@ -50,6 +50,7 @@ const translations: TranslationDeepObject<typeof en> = {
         createFailed: 'Nous n’avons pas pu créer cette facture. Veuillez réessayer.',
     },
     common: {
+        discard: 'Ignorer',
         durationDays: ({count}: {count: number}) => ({
             one: `${count} jour`,
             other: `${count} jours`,
@@ -4212,6 +4213,7 @@ ${amount} pour ${merchant} - ${date}`,
             deleteMultiplePrompt: 'Voulez-vous vraiment supprimer ces règles ?',
         },
         subtitle: 'Ces règles s’appliqueront à vos dépenses.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `pour appliquer automatiquement cette modification à vos futures dépenses chez ${merchant}.`,
     },
     preferencesPage: {
         appSection: {
@@ -14013,6 +14015,12 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         markAllAsRead: '<tooltip>Faites un clic droit pour <strong>tout marquer comme lu</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Faites un appui long pour <strong>tout marquer comme lu</strong>.</tooltip>',
         connectionsMoved: 'Toutes vos connexions au même endroit',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `${count} dépense mise à jour`,
+            other: `${count} dépenses mises à jour`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Ignorer les modifications ?',

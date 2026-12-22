@@ -50,6 +50,7 @@ const translations: TranslationDeepObject<typeof en> = {
         createFailed: 'この請求書を作成できませんでした。もう一度お試しください。',
     },
     common: {
+        discard: '破棄',
         durationDays: ({count}: {count: number}) => ({
             one: `1 日`,
             other: `${count} 日`,
@@ -4143,6 +4144,7 @@ ${date} の ${merchant} への ${amount}`,
             deleteMultiplePrompt: 'これらのルールを削除してもよろしいですか？',
         },
         subtitle: 'これらのルールはあなたの経費に適用されます。',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `今後の${merchant}の経費にこの変更を自動的に適用します。`,
     },
     preferencesPage: {
         appSection: {
@@ -13699,6 +13701,12 @@ ${reportName}`,
         markAllAsRead: '<tooltip>右クリックで<strong>すべて既読にする</strong>ことができます。</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>長押しで<strong>すべて既読にする</strong>ことができます。</tooltip>',
         connectionsMoved: 'すべての連携をひとまとめに',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `${count}件の経費を更新しました`,
+            other: `${count}件の経費を更新しました`,
+        }),
     },
     discardChangesConfirmation: {
         title: '変更を破棄しますか？',

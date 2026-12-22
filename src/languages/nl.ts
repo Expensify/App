@@ -50,6 +50,7 @@ const translations: TranslationDeepObject<typeof en> = {
         createFailed: 'We konden deze factuur niet maken. Probeer het opnieuw.',
     },
     common: {
+        discard: 'Weggooien',
         durationDays: ({count}: {count: number}) => ({
             one: `1 dag`,
             other: `${count} dagen`,
@@ -4188,6 +4189,7 @@ ${amount} voor ${merchant} - ${date}`,
             deleteMultiplePrompt: 'Weet je zeker dat je deze regels wilt verwijderen?',
         },
         subtitle: 'Deze regels zijn van toepassing op je uitgaven.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `om deze wijziging automatisch toe te passen op je toekomstige ${merchant}-uitgaven.`,
     },
     preferencesPage: {
         appSection: {
@@ -13876,6 +13878,12 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         markAllAsRead: '<tooltip>Klik met de rechtermuisknop om <strong>alles als gelezen te markeren</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Houd ingedrukt om <strong>alles als gelezen te markeren</strong>.</tooltip>',
         connectionsMoved: 'Al je connecties op één plek',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 uitgave bijgewerkt`,
+            other: `${count} uitgaven bijgewerkt`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Wijzigingen negeren?',

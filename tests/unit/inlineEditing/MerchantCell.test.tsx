@@ -208,7 +208,7 @@ describe('MerchantOrDescriptionCell', () => {
                 isDescription
                 canEdit
             />,
-            {createNodeMock: () => ({blur: jest.fn(), isFocused: jest.fn()})},
+            {createNodeMock: () => ({blur: jest.fn()})},
         );
 
         // When opening focus is followed by the synthetic focus that HTML paste dispatches
