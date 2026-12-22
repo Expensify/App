@@ -76,13 +76,22 @@ describe('RequireFieldRuleUtils', () => {
             expect(isRequireFieldRule(rule)).toBe(true);
         });
 
-        it('rejects a rule that only fires on report events', () => {
-            // Given a rule triggered by a report submission rather than by an expense
-            const rule = asStoredRule(buildRuleWithOverrides({triggers: toIndexMap([TRIGGER.REPORT_SUBMIT])}));
+        it('accepts a rule whose triggers are not the ones the client writes', () => {
+            // Given a requirement the server stores under a different set of triggers, as a migration can
+            const rule = asStoredRule(buildRuleWithOverrides({triggers: toIndexMap([TRIGGER.UPDATE_TRANSACTION])}));
 
             // When the kind of the rule is read
-            // Then it is not a field requirement rule, because it never sees a transaction
-            expect(isRequireFieldRule(rule)).toBe(false);
+            // Then it is still a field requirement rule, so a trigger change cannot hide a live requirement
+            expect(isRequireFieldRule(rule)).toBe(true);
+        });
+
+        it('accepts a rule with no triggers at all', () => {
+            // Given a requirement stored without triggers
+            const rule = asStoredRule(buildRuleWithOverrides({triggers: undefined}));
+
+            // When the kind of the rule is read
+            // Then the RequireField action alone decides it
+            expect(isRequireFieldRule(rule)).toBe(true);
         });
 
         it('does not overlap with the other two rule kinds', () => {

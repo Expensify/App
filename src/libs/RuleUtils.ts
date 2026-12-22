@@ -80,11 +80,11 @@ function isExpenseDefaultRule(rule: Rule | undefined): rule is Rule & ExpenseDef
 }
 
 /**
- * A field requirement rule fires on transaction creation and makes at least one expense field mandatory.
+ * A field requirement rule makes at least one expense field mandatory.
  *
- * Unlike an expense default, it is not required to match on anything: a rule with no filters requires its field of
- * every expense on the workspace. The `RequireField` action is what tells the two apart, since a rule carries
- * actions of one kind only.
+ * The `RequireField` action alone decides this, since a rule carries actions of one kind only. Neither the filters
+ * nor the triggers are read: a rule with no filters requires its field of every expense on the workspace, and
+ * narrowing on triggers would drop a rule the server later stores under a different set of them.
  */
 function isRequireFieldRule(rule: Rule | undefined): rule is Rule & RequireFieldRule {
     if (!rule) {
@@ -92,10 +92,8 @@ function isRequireFieldRule(rule: Rule | undefined): rule is Rule & RequireField
     }
 
     const actionsByIndex: RuleActionsByIndex | undefined = rule.actions;
-    const hasCreateTransactionTrigger = getRuleTriggers(rule).some((trigger) => trigger === CONST.RULES.TRIGGERS.CREATE_TRANSACTION);
-    const hasRequireFieldAction = fromIndexMap(actionsByIndex).some((action) => action?.name === CONST.RULES.ACTIONS.REQUIRE_FIELD);
 
-    return hasCreateTransactionTrigger && hasRequireFieldAction;
+    return fromIndexMap(actionsByIndex).some((action) => action?.name === CONST.RULES.ACTIONS.REQUIRE_FIELD);
 }
 
 /** Whether an unknown value read off a rule is shaped like a node of its filter tree. */
