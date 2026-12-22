@@ -2299,6 +2299,7 @@ const CONST = {
             DUPLICATE_EXPENSE: 'duplicateExpense',
             DUPLICATE_REPORT: 'duplicateReport',
             MOVE_EXPENSE: 'moveExpense',
+            REPORT_HISTORY: 'reportHistory',
         },
         PRIMARY_ACTIONS: {
             SUBMIT: 'submit',

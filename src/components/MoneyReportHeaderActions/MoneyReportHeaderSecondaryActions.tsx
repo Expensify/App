@@ -57,6 +57,8 @@ import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentat
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getPlatform from '@libs/getPlatform';
 import {getTotalAmountForIOUReportPreviewButton} from '@libs/MoneyRequestReportUtils';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import Navigation from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getIsOffline} from '@libs/NetworkState';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
@@ -72,6 +74,7 @@ import {
     hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils,
     hasViolations as hasViolationsReportUtils,
     isAllowedToApproveExpenseReport,
+    isGroupPolicyExpenseOrBillReport,
     isInvoiceReport as isInvoiceReportUtil,
     isIOUReport as isIOUReportUtil,
     navigateToDetailsPage,
@@ -84,6 +87,7 @@ import {setSingleExpenseReportView} from '@userActions/ReportLayout';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 import {loginSelector} from '@src/selectors/PersonalDetails';
 import {createMoveExpenseReportNVPSelector} from '@src/selectors/Report';
@@ -364,7 +368,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
             ? sortPoliciesByName(activeAdminPolicies, localeCompare)
             : [];
 
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Info', 'Cash', 'ArrowRight', 'Building', 'Table', 'Receipt']);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Info', 'Cash', 'ArrowRight', 'Building', 'Table', 'Receipt', 'Clock']);
 
     // Build PAY action sub-items. Workspace-policy entries carry the policy as data and have no onSelected;
     // MoneyReportHeaderKYCDropdown picks them up via onSubItemSelected where triggerKYCFlow is in scope.
@@ -474,6 +478,11 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
           })
         : [];
 
+    // Same gate as the Next steps status bar, which is the other way into the report history
+    if (isGroupPolicyExpenseOrBillReport(moneyRequestReport, policy?.type)) {
+        secondaryActions.push(CONST.REPORT.SECONDARY_ACTIONS.REPORT_HISTORY);
+    }
+
     // Merge all action implementations
     const secondaryActionsImplementation: Record<string, (typeof lifecycleActionEntries)[string]> = {
         [CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW]: {
@@ -495,6 +504,15 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.VIEW_DETAILS,
             onSelected: () => {
                 navigateToDetailsPage(moneyRequestReport, isInSidePanel);
+            },
+        },
+        [CONST.REPORT.SECONDARY_ACTIONS.REPORT_HISTORY]: {
+            value: CONST.REPORT.SECONDARY_ACTIONS.REPORT_HISTORY,
+            text: translate('reportHistoryPage.title'),
+            icon: expensifyIcons.Clock,
+            sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.REPORT_HISTORY,
+            onSelected: () => {
+                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.REPORT_HISTORY.path));
             },
         },
         ...exportActionEntries,
