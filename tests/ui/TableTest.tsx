@@ -912,8 +912,49 @@ describe('Table', () => {
             expect(row?.props.dataSet).toEqual({
                 customMarker: true,
                 tableRow: true,
+                tableRowIndex: 0,
                 [CONST.COPYABLE_ROW_ELEMENT]: true,
             });
+        });
+
+        it('should mark the rows the arrow keys pass over', () => {
+            // Given a row that can be opened, a disabled one and one that is not interactive, which all look the same to the DOM focus
+            const props = createDefaultProps();
+            const rowProps = [
+                {interactive: true, sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL},
+                {interactive: true, sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL, disabled: true},
+                {interactive: false},
+            ] as const;
+            const renderItem = ({item, index}: ListRenderItemInfo<TestItem>) => (
+                <Table.Row
+                    {...(rowProps.at(index) ?? {interactive: false})}
+                    rowIndex={index}
+                    accessibilityLabel={item.name}
+                >
+                    <Text>{item.name}</Text>
+                </Table.Row>
+            );
+
+            // When they are rendered
+            render(
+                <Table<TestItem, TestColumnKey>
+                    data={props.data.slice(0, 3)}
+                    columns={props.columns}
+                    renderItem={renderItem}
+                    keyExtractor={props.keyExtractor}
+                >
+                    <Table.Body />
+                </Table>,
+            );
+
+            // Then each row carries its index, and only the two that do nothing on Enter are marked
+            const dataSets = mockData.slice(0, 3).map<unknown>(({name}) => getHostTableRows().find((row) => row.props.accessibilityLabel === name)?.props.dataSet);
+            expect(dataSets).toEqual([
+                expect.not.objectContaining({tableRowInactive: true}),
+                expect.objectContaining({tableRowIndex: 1, tableRowInactive: true}),
+                expect.objectContaining({tableRowIndex: 2, tableRowInactive: true}),
+            ]);
+            expect(dataSets.at(0)).toEqual(expect.objectContaining({tableRowIndex: 0}));
         });
 
         it('should not let the grid of a wide row grow', () => {

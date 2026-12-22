@@ -32,6 +32,7 @@ import getGridTemplateColumns from './getGridTemplateColumns';
 import {getColumnHeaderAccessibilityProps, getRowAccessibilityProps, shouldUseTableSemantics} from './tableAccessibility';
 import TableCheckbox from './TableCheckbox';
 import {useTableContext} from './TableContext';
+import useSelectionVisibility from './useSelectionVisibility';
 
 /**
  * Number of times a column can be toggled before sorting is reset.
@@ -79,30 +80,13 @@ function TableHeader<DataType extends TableData, ColumnKey extends string = stri
     const StyleUtils = useStyleUtils();
     const {pageGutterMargin} = useLayoutSpacing();
     const {translate} = useLocalize();
-    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
-    const {shouldUseNarrowLayout, isSmallScreenWidth} = useResponsiveLayout();
-    const {
-        columns,
-        isEmptyResult,
-        title,
-        shouldUseNarrowTableLayout,
-        tableMethods,
-        selectionEnabled,
-        processedData,
-        isMobileSelectionEnabled,
-        shouldEnableSelectionInNarrowPaneModal,
-        dynamicGridTemplateColumns,
-        scrollWidth,
-        rowWidth,
-        tableListMetadata,
-    } = useTableContext<DataType, ColumnKey>();
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {isSelectionCheckboxVisible} = useSelectionVisibility();
+    const {columns, isEmptyResult, title, shouldUseNarrowTableLayout, tableMethods, selectionEnabled, processedData, dynamicGridTemplateColumns, scrollWidth, rowWidth, tableListMetadata} =
+        useTableContext<DataType, ColumnKey>();
     const columnResize = useColumnResizeController();
     const {isBetaEnabled} = usePermissions();
     const isColumnMenuEnabled = isBetaEnabled(CONST.BETAS.PINNABLE_TABLE_COLUMNS);
-    // Tables inside a narrow pane modal (RHP) opt into keying the header checkbox off the real screen size, since
-    // shouldUseNarrowLayout is always true in an RHP. Other tables keep the original behavior. Visual padding below still uses shouldUseNarrowLayout.
-    const selectionUsesNarrowLayout = shouldEnableSelectionInNarrowPaneModal ? isSmallScreenWidth : shouldUseNarrowLayout;
-    const isSelectionCheckboxVisible = selectionEnabled && (isMobileSelectionEnabled || !selectionUsesNarrowLayout);
     const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowTableLayout);
     const inertProps = isAccessibilityHidden ? {inert: true} : {};
 

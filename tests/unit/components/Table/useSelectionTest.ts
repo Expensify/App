@@ -205,6 +205,64 @@ describe('useSelection middleware', () => {
         });
     });
 
+    describe('selectAllRows', () => {
+        it('adds the rows that are missing and keeps the ones already selected', () => {
+            // Given a partial selection that also holds a key from a row the current filter hides
+            const {result, onRowSelectionChange} = renderSelection({data: createItems(), selectedKeys: ['hidden', '2']});
+
+            // When every row is selected from the keyboard
+            result.current.methods.selectAllRows();
+
+            // Then nothing is cleared, unlike the header checkbox, and the rows that can't be selected are left out
+            expect(onRowSelectionChange).toHaveBeenCalledTimes(1);
+            expect(onRowSelectionChange).toHaveBeenCalledWith(['hidden', '2', '1', '3']);
+        });
+
+        it('reports no change when every row is already selected', () => {
+            // Given everything selected
+            const {result, onRowSelectionChange} = renderSelection({data: createItems(), selectedKeys: SELECTABLE_KEYS});
+
+            // When every row is selected again
+            result.current.methods.selectAllRows();
+
+            // Then the page isn't handed a new array, which would render the whole table for nothing
+            expect(onRowSelectionChange).not.toHaveBeenCalled();
+        });
+
+        it('lets the next shift+click narrow the selection', () => {
+            // Given every row selected from the keyboard
+            const data = createItems();
+            const {result, rerender, onRowSelectionChange} = renderSelection({data, selectedKeys: []});
+            result.current.methods.selectAllRows();
+            rerender({data, selectedKeys: SELECTABLE_KEYS});
+
+            // When the second row is shift+clicked
+            result.current.methods.handleMultipleRowSelection('2');
+
+            // Then the range starts at the first row and gives back what is below, as it does after the header checkbox
+            expect(onRowSelectionChange).toHaveBeenLastCalledWith(['1', '2']);
+        });
+    });
+
+    describe('setSelectionAnchor', () => {
+        it('starts the next range at that row without selecting anything by itself', () => {
+            // Given a table with no selection, where a range would start at the first row by default
+            const {result, onRowSelectionChange} = renderSelection({data: createItems(), selectedKeys: []});
+
+            // When the anchor is set on the second row
+            result.current.methods.setSelectionAnchor('2');
+
+            // Then the selection stays as it was
+            expect(onRowSelectionChange).not.toHaveBeenCalled();
+
+            // When the range is extended to the third row
+            result.current.methods.handleMultipleRowSelection('3');
+
+            // Then it covers the anchor and the target, and not the rows above
+            expect(onRowSelectionChange).toHaveBeenCalledWith(['2', '3']);
+        });
+    });
+
     describe('handleSingleRowSelection', () => {
         it('adds a row that is not selected yet', () => {
             // Given a selection of one row

@@ -36,6 +36,7 @@ import getGridTemplateColumns from './getGridTemplateColumns';
 import {assignCellColumnIndexes, getCellAccessibilityProps, getRowAccessibilityProps, shouldUseTableSemantics} from './tableAccessibility';
 import TableCheckbox from './TableCheckbox';
 import {TableActionsContext, useTableContext, useTableRowSemanticID} from './TableContext';
+import useSelectionVisibility from './useSelectionVisibility';
 
 // An interactive row handles presses, Enter/Space and the long press that starts mobile selection on its own, even
 // without onPress, so it always needs a label. The long press is the row's own, so callers can't pass `onLongPress`.
@@ -105,7 +106,8 @@ export default function TableRow({
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
-    const {isSmallScreenWidth, shouldUseNarrowLayout, isInNarrowPaneModal} = useResponsiveLayout();
+    const {isSmallScreenWidth, isInNarrowPaneModal} = useResponsiveLayout();
+    const {selectionUsesNarrowLayout, isSelectionCheckboxVisible} = useSelectionVisibility();
     const {
         processedData,
         columns,
@@ -144,10 +146,6 @@ export default function TableRow({
     const isAccessibilityHidden = semanticRowID === null || ariaHidden === true;
     const inertProps = isAccessibilityHidden ? {inert: true} : {};
 
-    // Tables inside a narrow pane modal (RHP) opt into keying the selection UX off the real screen size (isSmallScreenWidth),
-    // because shouldUseNarrowLayout is always true in an RHP and would otherwise suppress selection entirely. All other
-    // tables keep the original shouldUseNarrowLayout behavior. Visual layout still uses shouldUseNarrowTableLayout.
-    const selectionUsesNarrowLayout = shouldEnableSelectionInNarrowPaneModal ? isSmallScreenWidth : shouldUseNarrowLayout;
     const shouldEnableMobileSelectionLongPress = isSmallScreenWidth && (shouldEnableSelectionInNarrowPaneModal || !isInNarrowPaneModal);
 
     const item = processedData.at(rowIndex);
@@ -156,10 +154,16 @@ export default function TableRow({
     // The tracks resolved from the columns' content are shared by the header and every row, so they take precedence over
     // the static ones. They're only ever set on wide web layouts.
     const gridTemplateColumns = dynamicGridTemplateColumns ? [...dynamicGridTemplateColumns] : getGridTemplateColumns(columns);
-    const isSelectionCheckboxVisible = selectionEnabled && (isMobileSelectionEnabled || !selectionUsesNarrowLayout);
-    const rowDataSet = {...dataSet, ...TABLE_ROW_DATA_SET, ...(shouldAllowTextSelection ? COPYABLE_ROW_DATA_SET : {})};
 
     const isDisabled = !!disabled || isAccessibilityHidden;
+    const rowDataSet = {
+        ...dataSet,
+        ...TABLE_ROW_DATA_SET,
+        ...(shouldAllowTextSelection ? COPYABLE_ROW_DATA_SET : {}),
+        // Read by useTableKeyboardNavigation. A row that does nothing on Enter can still take DOM focus, so it is marked to be passed over.
+        tableRowIndex: rowIndex,
+        ...(isDisabled || !interactive ? {tableRowInactive: true} : {}),
+    };
     const isFirstRow = rowIndex === 0;
     // A footer that continues the rows owns the rounded bottom corners instead of the last row.
     const doesFooterOwnBottomRadius = !!shouldFooterRenderAsLastRow && !!listProps?.ListFooterComponent;

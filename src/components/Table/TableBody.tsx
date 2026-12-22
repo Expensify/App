@@ -42,6 +42,7 @@ import {
     shouldUseTableSemantics,
 } from './tableAccessibility';
 import {TableRowSemanticIDContext, useTableContext} from './TableContext';
+import useTableKeyboardNavigation from './useTableKeyboardNavigation';
 
 /**
  * Props for the TableBody component.
@@ -172,6 +173,7 @@ function TableBodyList({contentContainerStyle, emptyMessage, onLayout, style, ..
         scrollWidth,
         tableWidth,
     } = useTableContext<TableData>();
+    useTableKeyboardNavigation();
     const {
         ListEmptyComponent,
         ListEmptyComponentStyle,
@@ -375,7 +377,7 @@ function TableBodyList({contentContainerStyle, emptyMessage, onLayout, style, ..
         contentPlacement,
         reach: listSafeAreaReach,
     } = useHorizontalSafeAreaBleed({
-        style: [styles.flex1, styles.mnh0, isBulkActionBarVisible && styles.bulkActionBarScrollPadding],
+        style: [styles.flex1, styles.mnh0],
         contentContainerStyle: [
             listContentContainerStyle,
             tableBodyContentContainerStyle,
@@ -431,6 +433,10 @@ function TableBodyList({contentContainerStyle, emptyMessage, onLayout, style, ..
     const adjustedStickyHeaderIndices = getAdjustedStickyHeaderIndices(tableListMetadata, stickyHeaderIndices);
     const canRenderStickyHeader = !shouldRenderColumnHeaderAsStickyRow || (isListLoaded && hasActivatedStickyHeader);
     const isTableHeaderSticky = activeStickyHeaderIndex === tableListMetadata.stickyTableHeaderIndex;
+
+    const scrollerOverrideProps: ColumnScrollOverrideProps | undefined = isColumnScrollEnabled ? getColumnScrollOverrideProps(styles.overflowXAuto, overrideProps) : overrideProps;
+    // FlashList puts its style prop on a box around the element that scrolls, and scroll padding only works on that element.
+    const scrollPaddingStyle = [isBulkActionBarVisible && styles.bulkActionBarScrollPadding, shouldRenderColumnHeaderInListHeader && styles.tableHeaderScrollPadding];
 
     const handleLoad: NonNullable<typeof onLoad> = (info) => {
         setIsListLoaded(true);
@@ -555,7 +561,7 @@ function TableBodyList({contentContainerStyle, emptyMessage, onLayout, style, ..
                         }}
                         {...restListProps}
                         scrollEnabled={scrollEnabled}
-                        overrideProps={isColumnScrollEnabled ? getColumnScrollOverrideProps(styles.overflowXAuto, overrideProps) : overrideProps}
+                        overrideProps={{...scrollerOverrideProps, style: [scrollerOverrideProps?.style, scrollPaddingStyle]}}
                     />
                 </HorizontalSafeAreaContext.Provider>
             </View>
