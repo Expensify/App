@@ -11,7 +11,6 @@ import useOnyx from '@hooks/useOnyx';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getReportFieldKeyFromName, getReportFieldNameAsKey} from '@libs/SearchColumnsUtils';
 import {getDateModifierTitle} from '@libs/SearchQueryUtils';
 import {getDateDisplayValue, getDatePresets} from '@libs/SearchUIUtils';
 import type {SearchDateModifier} from '@libs/SearchUIUtils';
@@ -73,10 +72,19 @@ type SelectedDateReportFieldProps = {
     onDateModifierSelected: (modifier: SearchDateModifier | null) => void;
 };
 
+function getFieldNameAsKey(fieldName: string) {
+    return fieldName.toLowerCase().replaceAll(' ', '-');
+}
+
+function getFilterKey(fieldName: string) {
+    const suffix = getFieldNameAsKey(fieldName);
+    return `${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}${suffix}` as const;
+}
+
 function SelectedReportField({ref, field, value: initialValue, footer, shouldUseScrollView, onError}: SelectedReportFieldProps) {
     const [value, setValue] = useState(initialValue);
     const fieldType = field.type as Exclude<ValueOf<typeof CONST.REPORT_FIELD_TYPES>, typeof CONST.REPORT_FIELD_TYPES.FORMULA | typeof CONST.REPORT_FIELD_TYPES.DATE>;
-    const filterKey = getReportFieldKeyFromName(field.name);
+    const filterKey = getFilterKey(field.name);
 
     const UpdateReportFieldComponent = {
         [CONST.REPORT_FIELD_TYPES.LIST]: ReportFieldList,
@@ -108,8 +116,8 @@ function SelectedReportField({ref, field, value: initialValue, footer, shouldUse
 }
 
 function SelectedDateReportField({ref, field, value: initialValue, selectedDateModifier, hasFeed, onDateModifierSelected}: SelectedDateReportFieldProps) {
-    const filterKey = getReportFieldKeyFromName(field.name);
-    const suffix = getReportFieldNameAsKey(field.name);
+    const filterKey = getFilterKey(field.name);
+    const suffix = getFieldNameAsKey(field.name);
     const onKey = `${CONST.SEARCH.REPORT_FIELD.ON_PREFIX}${suffix}` as const;
     const afterKey = `${CONST.SEARCH.REPORT_FIELD.AFTER_PREFIX}${suffix}` as const;
     const beforeKey = `${CONST.SEARCH.REPORT_FIELD.BEFORE_PREFIX}${suffix}` as const;
@@ -186,12 +194,12 @@ function ReportFieldBase({ref, values: initialValues = {}, selectedField, hasFee
     const selectedFieldRef = useRef<ReportFieldHandle>(null);
 
     const getValue = (fieldName: string) => {
-        const filterKey = getReportFieldKeyFromName(fieldName);
+        const filterKey = getFilterKey(fieldName);
         return values[filterKey]?.trim();
     };
 
     const getDateValue = (fieldName: string) => {
-        const suffix = getReportFieldNameAsKey(fieldName);
+        const suffix = getFieldNameAsKey(fieldName);
         const onKey = `${CONST.SEARCH.REPORT_FIELD.ON_PREFIX}${suffix}` as const;
         const beforeKey = `${CONST.SEARCH.REPORT_FIELD.BEFORE_PREFIX}${suffix}` as const;
         const afterKey = `${CONST.SEARCH.REPORT_FIELD.AFTER_PREFIX}${suffix}` as const;
@@ -209,7 +217,7 @@ function ReportFieldBase({ref, values: initialValues = {}, selectedField, hasFee
         getEmptyValue: () =>
             Object.values(fieldList ?? {}).reduce(
                 (acc, field) => {
-                    const suffix = getReportFieldNameAsKey(field.name);
+                    const suffix = getFieldNameAsKey(field.name);
                     const filterKey = `${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}${suffix}` as const;
                     if (field.type === CONST.REPORT_FIELD_TYPES.DATE) {
                         acc[`${CONST.SEARCH.REPORT_FIELD.ON_PREFIX}${suffix}`] = undefined;
@@ -282,7 +290,7 @@ function ReportFieldBase({ref, values: initialValues = {}, selectedField, hasFee
 
     const listItems = Object.values(fieldList ?? {}).map((field) => {
         if (field.type === CONST.REPORT_FIELD_TYPES.DATE) {
-            return {key: field.fieldID, name: field.name, value: getDateDisplayValue(getReportFieldKeyFromName(field.name), getDateValue(field.name), translate, dateFnsLocale), field};
+            return {key: field.fieldID, name: field.name, value: getDateDisplayValue(getFilterKey(field.name), getDateValue(field.name), translate, dateFnsLocale), field};
         }
 
         return {key: field.fieldID, name: field.name, value: getValue(field.name), field};
