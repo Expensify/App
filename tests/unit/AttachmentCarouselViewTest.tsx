@@ -25,7 +25,7 @@ import {GestureDetector} from 'react-native-gesture-handler';
 import createMock from '../utils/createMock';
 
 jest.mock('@components/Attachments/AttachmentCarousel/CarouselButtons', () => jest.fn(() => null));
-jest.mock('@components/Attachments/AttachmentCarousel/CarouselActions', () => jest.fn(() => null));
+jest.mock('@components/Attachments/AttachmentCarousel/CarouselActions.web', () => jest.fn(() => null));
 jest.mock('@components/Attachments/AttachmentCarousel/CarouselItem', () => jest.fn(() => null));
 jest.mock('@components/VideoPlayerContexts/FullScreenContextProvider', () => ({useFullScreenState: jest.fn()}));
 jest.mock('@libs/DeviceCapabilities', () => ({canUseTouchScreen: jest.fn()}));
@@ -37,7 +37,7 @@ jest.mock('react-native-gesture-handler', () => ({
 }));
 
 const AttachmentCarouselView = jest.requireActual<{default: typeof AttachmentCarouselViewComponent}>(
-    '../../src/components/Attachments/AttachmentCarousel/AttachmentCarouselView/index.tsx',
+    '../../src/components/Attachments/AttachmentCarousel/AttachmentCarouselView/index.web.tsx',
 ).default;
 
 const mockScrollToIndex = jest.fn();

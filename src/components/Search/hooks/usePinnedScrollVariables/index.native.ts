@@ -1,4 +1,6 @@
+import type UsePinnedScrollVariables from './types';
+
 /** Native keeps its outer horizontal ScrollView, so nothing sticks. */
-function usePinnedScrollVariables() {}
+const usePinnedScrollVariables: UsePinnedScrollVariables = () => {};
 
 export default usePinnedScrollVariables;

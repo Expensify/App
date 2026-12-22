@@ -635,7 +635,7 @@ function clearReportVirtualCardFraudForm() {
  *
  * @returns promise with card details object
  */
-function revealTravelCardDetails(cardID: number, validateCode: string): Promise<ExpensifyCardDetails> {
+function revealTravelCardDetails(cardID: number, validateCode: string): Promise<Partial<ExpensifyCardDetails>> {
     return new Promise((resolve, reject) => {
         const parameters: RevealExpensifyCardDetailsParams = {cardID, validateCode};
 
@@ -687,7 +687,7 @@ function revealTravelCardDetails(cardID: number, validateCode: string): Promise<
                     reject('cardPage.cardDetailsLoadingFailure');
                     return;
                 }
-                resolve(response as ExpensifyCardDetails);
+                resolve(response);
             })
             // eslint-disable-next-line prefer-promise-reject-errors
             .catch(() => reject('cardPage.cardDetailsLoadingFailure'));
