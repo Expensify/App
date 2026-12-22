@@ -81,6 +81,9 @@ const EXPENSE_ROWS = [
 const NARROW_VIEWPORT_WIDTH = 300;
 const WIDE_VIEWPORT_WIDTH = 1000;
 
+// Jest renders at the largest font scale, so native tests use a message a bit wider than a phone's to hold that larger text.
+const NATIVE_VIEWPORT_WIDTH = 400;
+
 // A merchant name far wider than a narrow message, and an amount wider than the short ones above.
 const LONG_MERCHANT = 'The Grand Budapest Hotel and Conference Center';
 const LONG_MERCHANT_WIDTH = 320;
@@ -192,14 +195,12 @@ describe('getTableColumnWidths', () => {
         mockCanMeasure = false;
         const expenseTable = table(EXPENSE_HEADERS, EXPENSE_ROWS);
 
-        // When the short expense table is laid out in a message far narrower than three 240px columns. Jest renders at
-        // the largest font scale, so the message is a bit wider than a phone's to hold that larger text.
-        const nativeViewportWidth = 400;
-        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, expenseAlignments(3), nativeViewportWidth, CHEVRON_WIDTH);
+        // When the short expense table is laid out in a message only a little wider than a phone's
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, expenseAlignments(3), NATIVE_VIEWPORT_WIDTH, CHEVRON_WIDTH);
 
         // Then it still fits without scrolling, and the date column is at least as wide as its estimated text, so the
         // dates aren't truncated
-        expect(contentWidth).toBe(nativeViewportWidth);
+        expect(contentWidth).toBe(NATIVE_VIEWPORT_WIDTH);
         expect(columnWidths.at(1)).toBeGreaterThanOrEqual(estimateTextWidth('2026-11-19', textVariants.text.fontSize, false) + variables.htmlTableCellSpacing);
     });
 });
