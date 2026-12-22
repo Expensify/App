@@ -137,4 +137,3 @@ const DETAILS_DISABLED_KEYS = [
 ] as string[];
 
 export {DETAILS_CONSTANT_FIELDS, DETAILS_DATETIME_FIELDS, DETAILS_DISABLED_KEYS};
-export type {DebugForms};

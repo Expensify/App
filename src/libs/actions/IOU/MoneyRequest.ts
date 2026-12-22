@@ -73,7 +73,7 @@ import type {Comment, Receipt, SplitShares} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
-import type {NullishDeep, OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxMultiSetInput} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {format} from 'date-fns';
@@ -548,11 +548,10 @@ function createDraftTransaction(transaction: Transaction) {
 }
 
 function clearMoneyRequest(transactionID: string, draftTransactionIDs: string[] | undefined, skipConfirmation = false) {
-    const onyxData: Record<string, null | boolean> = {
-        ...getRemoveDraftTransactionsByIDsData(draftTransactionIDs),
-        [`${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${transactionID}`]: skipConfirmation,
-    };
-    Onyx.multiSet(onyxData as Parameters<typeof Onyx.multiSet>[0]);
+    const onyxData: OnyxMultiSetInput = {...getRemoveDraftTransactionsByIDsData(draftTransactionIDs)};
+    const skipConfirmationKey: `${typeof ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${string}` = `${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${transactionID}`;
+    onyxData[skipConfirmationKey] = skipConfirmation;
+    Onyx.multiSet(onyxData);
 }
 
 function startMoneyRequest(

@@ -7,13 +7,14 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import {getQuickbooksOnlineIntegrationName} from '@libs/AccountingUtils';
 
 import CONST from '@src/CONST';
-import type {Policy, PolicyVendor} from '@src/types/onyx';
+import type {Policy, PolicyVendor, PolicyVendors} from '@src/types/onyx';
 import type {ConnectionName, CountVendor, Vendor} from '@src/types/onyx/Policy';
 import type {TransactionCommentVendor} from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {getConnectedIntegration} from './connections';
+import {isPolicyAdmin} from './permissions';
 
 /**
  * True when the QBO connection is exporting non-reimbursables to a card account, which is the
@@ -816,6 +817,31 @@ function getXeroSupplierByID(policy: OnyxEntry<Policy>, supplierID: string | und
 }
 
 /**
+ * Returns whether QBO vendor creation is enabled for this workspace.
+ */
+function canCreateQuickbooksOnlineVendors(policy: OnyxEntry<Policy>): boolean {
+    return isQBOVendorMatchingActive(policy) && !!policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.QBO]?.config?.canCreateVendors;
+}
+
+/**
+ * Returns whether the current user can create a vendor on this workspace.
+ */
+function canCreatePolicyVendor(policy: OnyxEntry<Policy>, currentUserEmail?: string): boolean {
+    return isPolicyAdmin(policy, currentUserEmail) && canCreateQuickbooksOnlineVendors(policy);
+}
+
+/**
+ * Finds a vendor in policyVendors by trimmed, case-insensitive name across both enabled and disabled rows.
+ */
+function findVendorByName(policyVendors: OnyxEntry<PolicyVendors>, vendorName: string): PolicyVendor | undefined {
+    const normalizedName = vendorName.trim().toLowerCase();
+    if (!normalizedName || !policyVendors) {
+        return undefined;
+    }
+    return Object.values(policyVendors).find((vendor) => vendor?.name?.trim().toLowerCase() === normalizedName);
+}
+
+/**
  * Whether a normalized vendor entry matches the workspace's configured default vendor ID.
  */
 function isDefaultVendor(vendorKey: string, externalID: string | undefined, defaultVendorID: string | undefined): boolean {
@@ -834,7 +860,9 @@ function isVendorReadOnly(vendor: PolicyVendor | undefined): boolean {
 }
 
 export {
+    canCreatePolicyVendor,
     findVendorByID,
+    findVendorByName,
     getVendorDisplayName,
     getVendorDisplayNameOrID,
     getActiveVendorMatchingIntegration,
@@ -854,6 +882,7 @@ export {
     getCountVendors,
     getZohoBooksVendors,
     getCertiniaVendors,
+    isQBOVendorMatchingActive,
     isRilletVendorMatchingActive,
     isBusinessCentralVendorMatchingActive,
     isDualEntryVendorMatchingActive,

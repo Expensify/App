@@ -57,6 +57,7 @@ describe('AccountAvatarButton', () => {
         render(<AccountAvatarButton />);
         await waitForBatchedUpdatesWithAct();
         fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON));
+        await waitForBatchedUpdatesWithAct();
 
         // Then the ordinary hover tooltip and navigation remain, without registering educational training
         expect(Tooltip).toHaveBeenCalledWith(expect.objectContaining({text: 'initialSettingsPage.account', isFocused: true}), undefined);
