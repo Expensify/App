@@ -54,7 +54,7 @@ type HeaderWithBackButtonProps = Partial<ChildrenProps> & {
     onCloseButtonPress?: () => void;
 
     /** Method to trigger when pressing back button of the header */
-    onBackButtonPress?: () => void;
+    onBackButtonPress?: () => void | Promise<void>;
 
     /** Method to trigger when pressing more options button of the header */
     onThreeDotsButtonPress?: () => void;

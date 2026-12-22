@@ -18,11 +18,15 @@ import type {ReceiptErrors} from '@src/types/onyx/Transaction';
 
 import React from 'react';
 
+import useTravelBillingSelection from './useTravelBillingSelection';
+
 type TravelBillingPayableAccountSelectPageProps = {
     policyID: string;
     displayName: string;
     title?: TranslationPaths;
     data: Array<SelectorType<string>>;
+    /** Every option when data is filtered by a search query, so a hidden saved or staged row can still be saved. Defaults to data. */
+    allData?: Array<SelectorType<string>>;
     textInputOptions?: SelectionScreenProps['textInputOptions'];
     shouldShowListEmptyContent?: boolean;
     /** Defaults to the selected row in data; searchable callers pass the key from their unfiltered list. */
@@ -45,6 +49,7 @@ function TravelBillingPayableAccountSelectPage({
     displayName,
     title = 'workspace.common.travelBillingPayableAccount',
     data,
+    allData,
     textInputOptions,
     shouldShowListEmptyContent,
     initiallyFocusedOptionKey,
@@ -63,6 +68,7 @@ function TravelBillingPayableAccountSelectPage({
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
+    const {data: draftData, selectOption, confirmButtonOptions} = useTravelBillingSelection(data, onSelect, allData);
 
     const listEmptyContent = (
         <BlockingView
@@ -83,10 +89,10 @@ function TravelBillingPayableAccountSelectPage({
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName={displayName}
             title={title}
-            data={data}
+            data={draftData}
             textInputOptions={textInputOptions}
             shouldShowListEmptyContent={shouldShowListEmptyContent}
-            onSelectRow={onSelect}
+            onSelectRow={selectOption}
             shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={initiallyFocusedOptionKey ?? data.find((option) => option.isSelected)?.keyForList}
             listEmptyContent={listEmptyContent}
@@ -96,6 +102,7 @@ function TravelBillingPayableAccountSelectPage({
             errors={errors}
             errorRowStyles={[styles.ph5, styles.pv3]}
             onClose={onClose}
+            confirmButtonOptions={confirmButtonOptions}
         />
     );
 }

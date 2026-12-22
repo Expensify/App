@@ -575,6 +575,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
         case 'transactionCount':
         case 'debitedAmount':
         case 'creditedAmount':
+        case 'expensify_statementCardID':
             return validateNumber(value);
         case 'chatType':
             return validateConstantEnum(value, CONST.REPORT.CHAT_TYPE);
@@ -822,6 +823,8 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 conciergeFeedbackForReportActionID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 supportTicketCalendarLink: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 reopenedAsReportID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_statementCardID
+                expensify_statementCardID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
             });
         case 'expensify_text_title':
             return validateObject<ObjectElement<ReportNameValuePairs, 'expensify_text_title'>>(value, {
@@ -1257,6 +1260,14 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
             return validateArray(value, 'string');
         case 'bulkEditTagChanges':
             return validateStringRecord(value);
+        case 'bulkEditPolicyID':
+            return validateString(value);
+        case 'bulkEditReportType':
+            return validateConstantEnum(value, CONST.REPORT.TYPE);
+        case 'bulkEditIOUType':
+            return validateConstantEnum(value, CONST.IOU.TYPE);
+        case 'bulkEditIsNegativeAmountAllowed':
+            return validateBoolean(value);
         case 'participants':
             return validateArray<ArrayElement<Transaction, 'participants'>>(value, {
                 accountID: 'number',
@@ -1365,6 +1376,10 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                     transactionID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     selectedTransactionIDs: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     bulkEditTagChanges: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    bulkEditPolicyID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    bulkEditReportType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    bulkEditIOUType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    bulkEditIsNegativeAmountAllowed: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     tag: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     transactionType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isFromGlobalCreate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1782,7 +1797,7 @@ function getReasonForShowingRowInLHN({
     isDefaultRoomsBetaEnabled?: boolean;
     draftComment: string | undefined;
     currentUserLogin?: string;
-    currentUserAccountID?: number;
+    currentUserAccountID: number;
     hasGuidesEmails: boolean;
     conciergeReportID: string | undefined;
     derivedIsEmptyReport: boolean | undefined;

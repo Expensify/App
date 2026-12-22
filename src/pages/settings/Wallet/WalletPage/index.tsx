@@ -5,6 +5,7 @@ import KYCWall from '@components/KYCWall';
 import {KYCWallContext} from '@components/KYCWall/KYCWallContext';
 import type {PaymentMethodType, Source} from '@components/KYCWall/types';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
+import LottieAnimations from '@components/LottieAnimations';
 import MenuItem from '@components/MenuItem';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -22,6 +23,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDocumentTitle from '@hooks/useDocumentTitle';
 import {useIsAppLoadPending} from '@hooks/useInFlightRequests';
+import useIsDefaultWorkspaceCollectingDepositAccounts from '@hooks/useIsDefaultWorkspaceCollectingDepositAccounts';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -34,6 +36,7 @@ import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useRefreshPendingDigitalWalletApproval from '@hooks/useRefreshPendingDigitalWalletApproval';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRunWhenOnline from '@hooks/useRunWhenOnline';
+import useSectionIllustrationWithMotion from '@hooks/useSectionIllustrationWithMotion';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -51,6 +54,7 @@ import {
     getDescriptionForPolicyDomainCard,
     hasActiveAdminWorkspaces,
     hasEligibleBankAccountShareRecipient,
+    isArchivedOrPendingDeletePolicy,
     isPaidGroupPolicy,
     sortPoliciesByName,
 } from '@libs/PolicyUtils';
@@ -80,16 +84,14 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {isUserValidatedSelector} from '@selectors/Account';
 import {getBankLinkedPersonalCards, hasDisplayableAssignedCardsSelector} from '@selectors/Card';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
-import {isCollectingDepositAccountsSelector} from '@selectors/Policy';
 import debounce from 'lodash/debounce';
 import isEmpty from 'lodash/isEmpty';
-import React, {useContext, useEffect, useRef, useState} from 'react';
+import {useContext, useEffect, useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import type {CardPressHandlerParams, PaymentMethodPressHandlerParams} from './types';
 
-import useWalletSectionIllustration from './useWalletSectionIllustration';
 import shouldOpenBankAccountByPolicy from './utils';
 
 const fundListSelector = (allFunds: OnyxEntry<OnyxTypes.FundList>) =>
@@ -105,7 +107,7 @@ function WalletPage() {
         selector: fundListSelector,
     });
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [isCollectingDepositAccounts = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: isCollectingDepositAccountsSelector});
+    const isCollectingDepositAccounts = useIsDefaultWorkspaceCollectingDepositAccounts();
     const [isLoadingPaymentMethods = true] = useOnyx(ONYXKEYS.IS_LOADING_PAYMENT_METHODS);
     const [userWallet] = useOnyx(ONYXKEYS.USER_WALLET);
     const [countryByIp] = useOnyx(ONYXKEYS.COUNTRY);
@@ -141,10 +143,10 @@ function WalletPage() {
         'Pencil',
     ]);
     const illustrations = useMemoizedLazyIllustrations(['VerticalCreditCards']);
-    const walletIllustration = useWalletSectionIllustration();
 
     const theme = useTheme();
     const styles = useThemeStyles();
+    const walletIllustration = useSectionIllustrationWithMotion(LottieAnimations.BankVault, 'BigVault', styles.walletStaticIllustration, styles.walletLottieIllustration);
     const StyleUtils = useStyleUtils();
     const network = useNetwork();
     const runWhenOnline = useRunWhenOnline();
@@ -153,7 +155,6 @@ function WalletPage() {
     const {paymentMethod, setPaymentMethod, resetSelectedPaymentMethodData} = usePaymentMethodState();
     const {showConfirmModal} = useConfirmModal();
     const [shouldShowLoadingSpinner, setShouldShowLoadingSpinner] = useState(false);
-    const paymentMethodButtonRef = useRef<HTMLDivElement | null>(null);
     const [selectedCard, setSelectedCard] = useState<OnyxTypes.Card | undefined>(undefined);
     const [shouldShowShareButton, setShouldShowShareButton] = useState(false);
     const [shouldShowUnshareButton, setShouldShowUnshareButton] = useState(false);
@@ -169,7 +170,7 @@ function WalletPage() {
     const hasFailedOnfido = userWallet?.hasFailedOnfido ?? false;
     const selectedBankAccountID = paymentMethod?.selectedPaymentMethod?.bankAccountID;
     const hasEligibleShareRecipient = hasEligibleBankAccountShareRecipient(allPolicies, currentUserLogin, selectedBankAccountID ? bankAccountList[selectedBankAccountID] : undefined);
-    const paidGroupPolicy = Object.values(allPolicies ?? {}).find(isPaidGroupPolicy);
+    const paidGroupPolicy = Object.values(allPolicies ?? {}).find((policy) => isPaidGroupPolicy(policy) && !isArchivedOrPendingDeletePolicy(policy));
 
     const updateShouldShowLoadingSpinner = () => {
         // In order to prevent a loop, only update state of the spinner if there is a change
@@ -184,9 +185,7 @@ function WalletPage() {
     /**
      * Display the delete/default menu, or the add payment method menu
      */
-    const paymentMethodPressed = async ({event, accountData, accountType, methodID, isDefault, icon, description}: PaymentMethodPressHandlerParams) => {
-        paymentMethodButtonRef.current = event?.currentTarget as HTMLDivElement;
-
+    const paymentMethodPressed = async ({accountData, accountType, methodID, isDefault, icon, description}: PaymentMethodPressHandlerParams) => {
         if (accountData?.state === CONST.BANK_ACCOUNT.STATE.LOCKED && accountData?.bankAccountID) {
             const [nvpLockedVbaUnlockRequested, conciergeReportID, initiatingBankAccountUnlock, introSelected, onboarding] = await Onyx.multiGet([
                 ONYXKEYS.COLLECTION.NVP_LOCKED_VBA_UNLOCK_REQUESTED,
@@ -275,7 +274,7 @@ function WalletPage() {
                     country: CONST.COUNTRY.US,
                 },
             );
-            Navigation.navigate(ROUTES.SETTINGS_UPDATE_PERSONAL_BANK_ACCOUNT.getRoute(getFirstPageName(bankAccountList, accountData.bankAccountID)));
+            Navigation.navigate(ROUTES.SETTINGS_UPDATE_PERSONAL_BANK_ACCOUNT.getRoute(getFirstPageName(bankAccountList[accountData.bankAccountID])));
             return;
         }
 
@@ -293,8 +292,7 @@ function WalletPage() {
         navigateToBankAccountRoute({bankAccountID, backTo: ROUTES.SETTINGS_WALLET});
     };
 
-    const assignedCardPressed = ({event, cardData, icon, cardID}: CardPressHandlerParams) => {
-        paymentMethodButtonRef.current = event?.currentTarget as HTMLDivElement;
+    const assignedCardPressed = ({cardData, icon, cardID}: CardPressHandlerParams) => {
         setSelectedCard(cardData);
         const isCSVImportCard = cardData?.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD;
         const cardTitle = isCSVImportCard ? (cardData?.nameValuePairs?.cardTitle ?? cardData?.cardName) : maskCardNumber(cardData?.cardName, cardData?.bank);
