@@ -54,6 +54,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     ImportedSpreadsheetMemberData,
     InvitedEmailsToAccountIDs,
+    PersonalDetailsList,
     Policy,
     PolicyCategories,
     PolicyCategory,
@@ -88,6 +89,9 @@ type WorkspaceMembersRoleData = {
 };
 
 type AddMembersToWorkspaceOptions = {
+    /** Resolves known secondary logins so success data does not recreate entries removed by the server. */
+    personalDetails?: PersonalDetailsList;
+
     /** Who the invited members submit to, instead of the workspace's default approver */
     approverEmail?: string;
 
@@ -1051,6 +1055,7 @@ function buildAddMembersToWorkspaceOnyxData(
     currentUser: CurrentUser,
     reportActionsList: OnyxCollection<ReportActions> | undefined,
     {
+        personalDetails,
         approverEmail,
         policyExpenseChatNotificationPreference,
         hasOfficeWorkArrangement,
@@ -1120,7 +1125,9 @@ function buildAddMembersToWorkspaceOnyxData(
             submitsTo: approverEmail ?? getDefaultApprover(policy),
             ...(hasOfficeWorkArrangement !== undefined ? {hasOfficeWorkArrangement} : {}),
         };
-        successMembersState[email] = {pendingAction: null};
+        // The server replaces secondary logins with the primary login before success data is applied.
+        const primaryLogin = personalDetails?.[invitedEmailsToAccountIDs[email]]?.login;
+        successMembersState[email] = primaryLogin && primaryLogin !== email ? null : {pendingAction: null};
         failureMembersState[email] = {
             pendingAction: null,
             errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.people.error.genericAdd'),
@@ -1233,6 +1240,7 @@ function addMembersToWorkspace(
     currentUser: CurrentUser,
     reportActionsList: OnyxCollection<ReportActions>,
     {
+        personalDetails,
         approverEmail,
         hasOfficeWorkArrangement,
         policyCategories,
@@ -1254,7 +1262,7 @@ function addMembersToWorkspace(
         role,
         currentUser,
         reportActionsList,
-        {approverEmail, hasOfficeWorkArrangement, policyCategories, categoryNames, categoryVisibilityMemberAccountIDs},
+        {personalDetails, approverEmail, hasOfficeWorkArrangement, policyCategories, categoryNames, categoryVisibilityMemberAccountIDs},
     );
 
     const params: AddMembersToWorkspaceParams = {

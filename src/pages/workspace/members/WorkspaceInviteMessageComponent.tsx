@@ -310,6 +310,7 @@ function WorkspaceInviteMessageComponent({
             },
             filteredReportActions,
             {
+                personalDetails: allPersonalDetails,
                 approverEmail: shouldShowApproverRow ? validatedApprover : undefined,
                 hasOfficeWorkArrangement: shouldShowWorkArrangement ? selectedHasOfficeWorkArrangement : undefined,
                 policyCategories,

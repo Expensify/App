@@ -10,7 +10,7 @@ import {generateAccountID} from '@libs/UserUtils';
 import CONST from '@src/CONST';
 import type {BankAccount, PersonalDetailsList, Policy, PolicyEmployeeList} from '@src/types/onyx';
 import type PolicyEmployee from '@src/types/onyx/PolicyEmployee';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import {isEmptyObject, isEmptyValueObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -210,8 +210,8 @@ function getIneligibleInvitees(employeeList?: PolicyEmployeeList): string[] {
     const memberEmailsToExclude: string[] = [...CONST.EXPENSIFY_EMAILS];
     for (const email of Object.keys(policyEmployeeList)) {
         const policyEmployee = policyEmployeeList?.[email];
-        // Policy members that are pending delete or have errors are not valid and we should show them in the invite options (don't exclude them).
-        if (policyEmployee?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || Object.keys(policyEmployee?.errors ?? {}).length > 0) {
+        // Empty entries left by secondary login invites are not members, just like entries pending delete or with errors.
+        if (isEmptyValueObject(policyEmployee) || policyEmployee?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || Object.keys(policyEmployee?.errors ?? {}).length > 0) {
             continue;
         }
         if (!email) {

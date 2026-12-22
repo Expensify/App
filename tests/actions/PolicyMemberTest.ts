@@ -736,6 +736,72 @@ describe('actions/PolicyMember', () => {
     describe('addMembersToWorkspace', () => {
         const currentUser = {accountID: 1, displayName: 'Current User', email: 'current@example.com'};
 
+        it('does not recreate a secondary login removed by the server when no primary login pairing is returned', async () => {
+            // Given a known account invited by its secondary login, with no stored primary login pairing
+            const primaryLogin = 'primary@example.com';
+            const secondaryLogin = 'secondary@example.com';
+            const accountID = 1234;
+            const policy = {...createRandomPolicy(1), employeeList: {}, primaryLoginsInvited: undefined};
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+            await Onyx.set(policyKey, policy);
+            mockFetch?.mockAPICommand?.(WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE, () => ({
+                onyxData: [
+                    {
+                        onyxMethod: Onyx.METHOD.MERGE,
+                        key: policyKey,
+                        value: {employeeList: {[secondaryLogin]: null, [primaryLogin]: {email: primaryLogin, role: CONST.POLICY.ROLE.USER}}},
+                    },
+                ],
+            }));
+
+            // When the server resolves the secondary login to the existing primary account
+            mockFetch?.pause?.();
+            Member.addMembersToWorkspace(
+                {[secondaryLogin]: accountID},
+                {},
+                'Welcome',
+                policy,
+                [],
+                CONST.POLICY.ROLE.USER,
+                currentUser,
+                {},
+                {
+                    personalDetails: {[accountID]: {accountID, login: primaryLogin}},
+                },
+            );
+            await waitForBatchedUpdates();
+            const optimisticPolicy = await getOnyxValue(policyKey);
+            expect(optimisticPolicy?.employeeList?.[secondaryLogin]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then success data preserves the server's deletion instead of leaving an empty secondary entry
+            const updatedPolicy = await getOnyxValue(policyKey);
+            expect(updatedPolicy?.employeeList?.[secondaryLogin]).toBeUndefined();
+            expect(updatedPolicy?.employeeList?.[primaryLogin]?.role).toBe(CONST.POLICY.ROLE.USER);
+            expect(updatedPolicy?.primaryLoginsInvited).toBeFalsy();
+        });
+
+        it.each([undefined, {}, {1234: {accountID: 1234, login: 'primary@example.com'}}])(
+            'keeps the invited member and clears pending state when personal details do not identify a secondary login (%j)',
+            async (personalDetails) => {
+                // Given an invitation using the primary login or without known personal details
+                const login = 'primary@example.com';
+                const policy = {...createRandomPolicy(1), employeeList: {}};
+                const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+                await Onyx.set(policyKey, policy);
+
+                // When the invitation succeeds without a server membership update
+                Member.addMembersToWorkspace({[login]: 1234}, {}, 'Welcome', policy, [], CONST.POLICY.ROLE.USER, currentUser, {}, {personalDetails});
+                await waitForBatchedUpdates();
+
+                // Then the optimistic member remains and is no longer pending
+                const updatedPolicy = await getOnyxValue(policyKey);
+                expect(updatedPolicy?.employeeList?.[login]?.role).toBe(CONST.POLICY.ROLE.USER);
+                expect(updatedPolicy?.employeeList?.[login]?.pendingAction).toBeFalsy();
+            },
+        );
+
         it('Add a new member to a workspace', async () => {
             const policyID = '1';
             const defaultApprover = 'approver@gmail.com';
