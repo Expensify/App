@@ -59,16 +59,20 @@ function InsightsDigitStrip({fromDigit, digit, isIncrease, delay, resizeDelay, d
     const position = useSharedValue(fromDigit);
     const width = useSharedValue(digitWidths.at(fromDigit) ?? 0);
     const targetDigitRef = useRef(fromDigit);
+    const hasRolledRef = useRef(false);
     const endRoll = useEffectEvent((rolledDigit: number) => onRollEnd(rolledDigit));
 
     useEffect(() => {
         if (targetDigitRef.current === digit) {
             return;
         }
+        // A roll that interrupts another starts at once, since the previous roll keeps going during a delay and could pass the new digit
+        const isInterrupting = hasRolledRef.current;
+        hasRolledRef.current = true;
         targetDigitRef.current = digit;
         position.set(
             withDelay(
-                delay,
+                isInterrupting ? 0 : delay,
                 withTiming(getRollTarget(position.get(), digit, isIncrease), ROLL_TIMING, (isFinished) => {
                     if (!isFinished) {
                         return;
@@ -77,7 +81,7 @@ function InsightsDigitStrip({fromDigit, digit, isIncrease, delay, resizeDelay, d
                 }),
             ),
         );
-        width.set(withDelay(resizeDelay, withTiming(digitWidths.at(digit) ?? 0, ROLL_TIMING)));
+        width.set(withDelay(isInterrupting ? 0 : resizeDelay, withTiming(digitWidths.at(digit) ?? 0, ROLL_TIMING)));
     }, [digit, isIncrease, delay, resizeDelay, position, width, digitWidths]);
 
     const cellStyle = useAnimatedStyle(() => ({width: width.get()}));
