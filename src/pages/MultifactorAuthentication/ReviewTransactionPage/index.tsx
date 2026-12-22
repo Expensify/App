@@ -91,8 +91,8 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         return card.state === CONST.EXPENSIFY_CARD.STATE.OPEN || !!card.nameValuePairs?.frozen ? card.cardID : undefined;
     };
 
-    // A card that gets terminated instead of frozen must not look frozen in the meantime
-    const cardToFreeze = transaction?.willTerminateIfNotRecognized ? undefined : card;
+    // The server terminates instead of freezing when this report would be the second one within a day
+    const shouldTerminateCard = !!transaction?.willTerminateIfNotRecognized;
 
     const showReportedFraudOutcome = (cardIDToUnfreeze: number | undefined, isCardTerminated: boolean) => {
         setOutcome(isCardTerminated ? {type: 'terminated'} : {type: 'frozen', cardID: cardIDToUnfreeze});
@@ -107,8 +107,8 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         }
         addBreadcrumb('Back-out confirmed, reporting fraud', {transactionID}, 'warning');
         const cardIDToUnfreeze = getCardIDToUnfreeze();
-        fireAndForgetReportFraudulentTransaction({transactionID, card: cardToFreeze});
-        showReportedFraudOutcome(cardIDToUnfreeze, !!transaction?.willTerminateIfNotRecognized);
+        fireAndForgetReportFraudulentTransaction({transactionID, card, shouldTerminateCard});
+        showReportedFraudOutcome(cardIDToUnfreeze, shouldTerminateCard);
     };
 
     const {isConfirmModalVisible, showConfirmModal, hideConfirmModal, confirmBackOut} = useForcedReviewScreen({
@@ -131,7 +131,7 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         addBreadcrumb('Unrecognized tapped', {transactionID});
         const cardIDToUnfreeze = getCardIDToUnfreeze();
         setIsReportingFraud(true);
-        const {reason, httpStatusCode, isCardTerminated} = await reportFraudulentTransaction({transactionID, card: cardToFreeze});
+        const {reason, httpStatusCode, isCardTerminated} = await reportFraudulentTransaction({transactionID, card, shouldTerminateCard});
         addBreadcrumb('Fraud report completed', {transactionID, reason, httpStatusCode, isCardTerminated});
         if (reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.FLOW_OUTCOMES.FRAUD_REPORTED) {
             showReportedFraudOutcome(cardIDToUnfreeze, isCardTerminated);

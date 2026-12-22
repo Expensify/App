@@ -243,7 +243,7 @@ describe('ReviewTransactionPage', () => {
         fireEvent.press(screen.getByTestId('confirm-freeze'));
 
         // Then the fraud report is sent in the background and the frozen result shows right away
-        expect(fireAndForgetReportFraudulentTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID});
+        expect(fireAndForgetReportFraudulentTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID, shouldTerminateCard: false});
         expect(screen.getByText('frozen-outcome')).toBeOnTheScreen();
     });
 
@@ -317,8 +317,8 @@ describe('ReviewTransactionPage', () => {
         fireEvent.press(screen.getByTestId('back'));
         fireEvent.press(screen.getByTestId('confirm-terminate'));
 
-        // Then the terminate drawer was used, the card isn't frozen locally since it gets terminated, and the terminated result shows right away
-        expect(fireAndForgetReportFraudulentTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID, card: undefined});
+        // Then the terminate drawer was used, the card is passed on to be terminated locally, and the terminated result shows right away
+        expect(fireAndForgetReportFraudulentTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID, card: expect.objectContaining({cardID: CARD_ID}), shouldTerminateCard: true});
         expect(screen.getByText('terminated-outcome')).toBeOnTheScreen();
     });
 });

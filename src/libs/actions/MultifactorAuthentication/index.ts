@@ -1,6 +1,6 @@
 import type {MultifactorAuthenticationScenarioParameters} from '@components/MultifactorAuthentication/config/types';
 
-import {getFraudReportFreezeOnyxData} from '@libs/actions/Card';
+import {getFraudReportFreezeOnyxData, getFraudReportTerminateOnyxData} from '@libs/actions/Card';
 import {makeRequestWithSideEffects} from '@libs/API';
 import type {DenyTransactionParams, RecordFraudFeedbackParams, RevokeMultifactorAuthenticationCredentialsParams} from '@libs/API/parameters';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
@@ -478,19 +478,23 @@ async function confirmRecognizedTransaction({
 }
 
 type ReportFraudulentTransactionParams = Pick<RecordFraudFeedbackParams, 'transactionID'> & {
-    /** Card the transaction was made with, frozen locally until the server's freeze lands */
+    /** Card the transaction was made with, frozen or terminated locally until the server's update lands */
     card?: OnyxEntry<Card>;
+
+    /** Whether the server will terminate the card instead of freezing it */
+    shouldTerminateCard?: boolean;
 };
 
-async function reportFraudulentTransaction({transactionID, card}: ReportFraudulentTransactionParams) {
-    const freezeOnyxData = card ? getFraudReportFreezeOnyxData(card) : undefined;
+async function reportFraudulentTransaction({transactionID, card, shouldTerminateCard = false}: ReportFraudulentTransactionParams) {
+    const getCardOnyxData = shouldTerminateCard ? getFraudReportTerminateOnyxData : getFraudReportFreezeOnyxData;
+    const cardOnyxData = card ? getCardOnyxData(card) : undefined;
     try {
         const response = await makeRequestWithSideEffects(
             SIDE_EFFECT_REQUEST_COMMANDS.RECORD_FRAUD_FEEDBACK,
             {transactionID, transactionRecognized: false},
             {
-                optimisticData: [...getLocallyProcessedFraudReviewOptimisticData(transactionID), ...(freezeOnyxData?.optimisticData ?? [])],
-                failureData: freezeOnyxData?.failureData,
+                optimisticData: [...getLocallyProcessedFraudReviewOptimisticData(transactionID), ...(cardOnyxData?.optimisticData ?? [])],
+                failureData: cardOnyxData?.failureData,
             },
         );
 

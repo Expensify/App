@@ -122,6 +122,20 @@ describe('fraud review actions', () => {
             expect(getCardUpdate('failureData')).toBeUndefined();
         });
 
+        it('terminates the card locally instead of freezing it and restores it if the server rejects the report', async () => {
+            // Given the backend accepts the feedback and this report terminates the already frozen card
+            mockMakeRequestWithSideEffects.mockResolvedValue({jsonCode: 200});
+
+            // When the cardholder reports the transaction made with that card
+            await reportFraudulentTransaction({transactionID: TRANSACTION_ID, card: buildCard(CONST.EXPENSIFY_CARD.STATE.STATE_SUSPENDED), shouldTerminateCard: true});
+
+            // Then the card drops out of the active cards right away, so the wallet doesn't list it after the terminated screen
+            expect(getCardUpdate('optimisticData')).toEqual({state: CONST.EXPENSIFY_CARD.STATE.STATE_DEACTIVATED});
+
+            // Then a rejected report puts the card back in its previous state
+            expect(getCardUpdate('failureData')).toEqual({state: CONST.EXPENSIFY_CARD.STATE.STATE_SUSPENDED});
+        });
+
         it('maps an already reviewed response to the already reviewed outcome', async () => {
             // Given the transaction was already reviewed on another device
             mockMakeRequestWithSideEffects.mockResolvedValue({jsonCode: 400, message: 'Transaction already reviewed'});

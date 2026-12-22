@@ -1002,6 +1002,18 @@ function getFraudReportFreezeOnyxData(card: Card): {optimisticData: CardOnyxUpda
     return {optimisticData, failureData};
 }
 
+/** Optimistic data for a fraud report that terminates the card, so it drops out of the active cards until the server's update lands */
+function getFraudReportTerminateOnyxData(card: Card): {optimisticData: CardOnyxUpdate[]; failureData: CardOnyxUpdate[]} {
+    if (card.state === CONST.EXPENSIFY_CARD.STATE.STATE_DEACTIVATED) {
+        return {optimisticData: [], failureData: []};
+    }
+
+    const workspaceAccountID = Number(card.fundID ?? CONST.DEFAULT_NUMBER_ID);
+    const optimisticData = buildCardListUpdates(workspaceAccountID, card.cardID, {state: CONST.EXPENSIFY_CARD.STATE.STATE_DEACTIVATED}, true);
+    const failureData = buildCardListUpdates(workspaceAccountID, card.cardID, {state: card.state}, true);
+    return {optimisticData, failureData};
+}
+
 function unfreezeCard(workspaceAccountID: number, card: Card, currentUserAccountID: number) {
     const cardID = card.cardID;
     const previousFrozen = card?.nameValuePairs?.frozen ?? null;
@@ -2156,6 +2168,7 @@ export {
     updateExpensifyCardLimit,
     freezeCard,
     getFraudReportFreezeOnyxData,
+    getFraudReportTerminateOnyxData,
     unfreezeCard,
     updateExpensifyCardTitle,
     updateSettlementAccount,
