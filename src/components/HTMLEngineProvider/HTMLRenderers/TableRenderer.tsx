@@ -7,9 +7,11 @@ import {useContext} from 'react';
 
 import type {CellHorizontalAlignment} from './TableColumnAlignmentContext';
 
+import getTableColumnWidths from './getTableColumnWidths';
 import HTMLTableScroll from './HTMLTableScroll';
 import TableChildrenRenderer, {getElementChildren} from './TableChildrenRenderer';
 import TableColumnAlignmentContext from './TableColumnAlignmentContext';
+import TableColumnWidthsContext from './TableColumnWidthsContext';
 import TableContentWidthContext from './TableContentWidthContext';
 import TableLinkColumnContext from './TableLinkColumnContext';
 import {getLinkColumnIndex} from './TableRowLink';
