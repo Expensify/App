@@ -3,13 +3,16 @@ import Log from '@libs/Log';
 
 import CONST from '@src/CONST';
 
-import type {Linking as LinkingWeb} from 'react-native-web';
+import type WebLinking from 'react-native-web/dist/exports/Linking/index.js';
 
 import {Linking} from 'react-native';
 
 import type AsyncOpenURL from './types';
 
 import getURLForLogging from './getURLForLogging';
+
+/** react-native-web's `Linking.openURL` also takes the window target, which React Native's type doesn't declare */
+const LinkingWeb: Pick<typeof WebLinking, 'openURL'> = Linking;
 
 /**
  * Prevents Safari from blocking pop-up window when opened within async call.
@@ -26,7 +29,7 @@ const asyncOpenURL: AsyncOpenURL = (promise, url, shouldSkipCustomSafariLogic, s
     if (!isSafari || !!shouldSkipCustomSafariLogic || !!shouldOpenInSameTab) {
         promise
             .then((params) => {
-                (Linking.openURL as LinkingWeb['openURL'])(typeof url === 'string' ? url : url(params), shouldOpenInSameTab && canOpenURLInSameTab ? '_self' : undefined);
+                LinkingWeb.openURL(typeof url === 'string' ? url : url(params), shouldOpenInSameTab && canOpenURLInSameTab ? '_self' : undefined);
             })
             .catch(() => {
                 Log.warn('[asyncOpenURL] error occurred while opening URL', {url: getURLForLogging(url)});
@@ -36,7 +39,7 @@ const asyncOpenURL: AsyncOpenURL = (promise, url, shouldSkipCustomSafariLogic, s
         promise
             .then((params) => {
                 if (!windowRef) {
-                    (Linking.openURL as LinkingWeb['openURL'])(typeof url === 'string' ? url : url(params), '_self');
+                    LinkingWeb.openURL(typeof url === 'string' ? url : url(params), '_self');
                     return;
                 }
                 windowRef.location = typeof url === 'string' ? url : url(params);

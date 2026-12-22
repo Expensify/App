@@ -75,6 +75,14 @@
 - Note: Not fully covered by the public `detachPreviousScreen` option (this also forces `activityState`). v8 replaces `detachInactiveScreens`/`detachPreviousScreen`/`freezeOnBlur` with a single `inactiveBehavior` option — re-evaluate this patch then.
 - Note: Re-ported onto 7.11.2. `STATE_TRANSITIONING_OR_BELOW_TOP` is now a module-level constant upstream, so the patch no longer declares it. 7.11.2 (https://github.com/react-navigation/react-navigation/pull/13255) removed the `overflow: active ? undefined : 'hidden'` line from `CardA11yWrapper`, so the `zIndex` hunk was re-anchored on the line above it. The added lines are unchanged. With that `overflow: hidden` gone from `CardA11yWrapper`, the Safari case the `zIndex` part was added for may no longer happen. That has not been verified, so the `zIndex` part stays.
 
+### [@react-navigation+stack+7.11.2+005+rnw-022-no-interaction-manager.patch](@react-navigation+stack+7.11.2+005+rnw-022-no-interaction-manager.patch)
+
+- Reason: react-native-web 0.22.0 removed `InteractionManager`, so the web build fails with an `ESModulesLinkingError` on the web-only `views/InteractionManager.js`, which reads it from `react-native`. The patch exports `undefined` there instead. `Card` only calls it with optional chaining, so on web it skips the interaction handle. The native `InteractionManager.native.js` is not touched.
+- Upstream PR/issue: 🛑, not reported. The patch can be dropped once `@react-navigation/stack` stops reading `InteractionManager` from `react-native` on web
+- E/App issue: [#110666](https://github.com/Expensify/App/issues/110666)
+- PR Introducing Patch: https://github.com/Expensify/App/pull/110944
+- PR Updating Patch: N/A
+
 ### [@react-navigation+bottom-tabs+7.19.2+002+active-indicator-color-precedence.patch](@react-navigation+bottom-tabs+7.19.2+002+active-indicator-color-precedence.patch)
 
 - Reason: `tabBarActiveIndicatorColor` was never applied on the native Android tab bar: a missing pair of parentheses made `??` bind to the `typeof` check, so the indicator always got `tabBarActiveTintColor` at 10% alpha. The patch restores the intended precedence, so the active indicator pill takes the color from the design. **This patch can be removed on the upgrade to React Navigation v8**, whose rewritten native tab view no longer has the bug.
