@@ -16,15 +16,15 @@ Follow the steps below to resolve your dispute quickly.
 
 # How to Dispute a Transaction
 
-If you find an incorrect charge on your Expensify Card, follow the steps below. If you are a Domain Admin, follow the steps [here](https://help.expensify.com/articles/expensify-classic/expensify-card/Deactivate-or-cancel-an-Expensify-Card#for-domain-admins) before contacting Concierge Support.
+If you find an incorrect charge on your Expensify Card, follow the steps below. If you are a Domain Admin, follow the steps [here](https://help.expensify.com/articles/expensify-classic/expensify-card/Deactivate-or-cancel-an-Expensify-Card#for-domain-admins) before requesting human support.
 
 1. If the charge is **fraudulent**, cancel your card right away (**Settings > Account > Wallet > Request a New Card**).
-2. Contact **Concierge Support**
+2. Select **Support > Talk to a human** to request filing a dispute.
 3. Provide details about the transaction, including:
     - Date and amount
     - Merchant name
     - Reason for the dispute
-4. We’ll investigate the issue and file a dispute with our card processor on your behalf.
+4. The support team can investigate the issue and advise on filing a dispute with our card processor.
 
 ---
 
@@ -70,7 +70,7 @@ These involve issues with products or services, such as:
 Expensify provides:
 - **Real-time notifications** for every transaction.
 - **Fraud detection algorithms** to block suspicious activity.
-- **Easy dispute filing** via Concierge in the Expensify app or at [concierge@expensify.com](mailto:concierge@expensify.com).
+- **Dispute-filing assistance** through **Support > Talk to a human** in Expensify.
 - **Card cancellation options** within the platform.
 
 ## How long does the dispute process take?
@@ -79,5 +79,4 @@ Disputes typically take up to **90 days**, depending on the case.
 
 ## Can I cancel a dispute?
 
-Yes, contact Concierge Support if you need to withdraw a dispute, such as when a merchant resolves the issue.
-
+Yes. Select **Support > Talk to a human** to request withdrawal of a dispute, such as when a merchant resolves the issue.
