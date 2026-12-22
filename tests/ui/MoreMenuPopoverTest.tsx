@@ -7,6 +7,7 @@ import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
 import ScrollView from '@components/ScrollView';
 
 import {willAlertModalBecomeVisible} from '@libs/actions/Modal';
+import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import {FLAT_NAV_SECTION_DEFINITIONS} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {FlatNavSavedSearchItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
@@ -19,6 +20,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
+import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {HardwareBackPressEvent} from '@src/types/utils/ReactNativeCompat';
 
@@ -27,6 +29,7 @@ import type {GestureResponderEvent} from 'react-native';
 import React from 'react';
 // eslint-disable-next-line no-restricted-imports -- The menu scrolls through the React Native scroll view the wrapper renders, so the test spies on its scrollTo
 import {BackHandler, ScrollView as RNScrollView, StyleSheet} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
 
@@ -46,6 +49,7 @@ jest.mock('@hooks/useRestoreWorkspacesTabOnNavigate', () => () => mockNavigateTo
 jest.mock('@hooks/useWorkspacesTabIndicatorStatus', () => () => ({indicatorColor: '#ff0000', status: 'hasPolicyErrors'}));
 jest.mock('@libs/telemetry/startTabNavigationSpans', () => ({startNavigateToReportsTabSpans: jest.fn()}));
 jest.mock('@libs/actions/Modal', () => ({willAlertModalBecomeVisible: jest.fn()}));
+jest.mock('@libs/interceptAnonymousUser', () => jest.fn((callback: () => void) => callback()));
 
 // A status bar inset, so the test can tell whether the card keeps clear of it.
 const MOCK_TOP_INSET = 24;
@@ -113,6 +117,11 @@ const onItemPicked = jest.fn((openItem: () => Promise<void> | void) => {
     pickedItemOpenings.push(openItem());
 });
 
+/** Waits for the lookups the picked entries handed back, so their navigation has run. */
+function waitForPickedItemOpenings() {
+    return Promise.all(pickedItemOpenings.filter((opening): opening is Promise<void> => !!opening));
+}
+
 const visibility = createMoreMenuCardVisibility();
 
 function getMenu(isVisible: boolean, focusedTabRouteName: string) {
@@ -154,6 +163,10 @@ function getMenuItem(key: string) {
 }
 
 describe('MoreMenuPopover', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
     beforeEach(() => {
         jest.clearAllMocks();
         pickedItemOpenings.length = 0;
@@ -176,8 +189,9 @@ describe('MoreMenuPopover', () => {
         });
     });
 
-    afterEach(() => {
+    afterEach(async () => {
         jest.restoreAllMocks();
+        await Onyx.clear();
     });
 
     it('highlights the entry the user is on', () => {
@@ -259,17 +273,22 @@ describe('MoreMenuPopover', () => {
         expect(useFlatNavSections).toHaveBeenLastCalledWith({isActive: isVisible});
     });
 
-    it('opens each entry the way its tab opens it', () => {
+    it('opens each entry the way its tab opens it', async () => {
         // Given the menu open over Home
         renderMenu(true, SCREENS.HOME);
 
+        const insightsNavigation = Promise.resolve();
+        mockNavigateToInsights.mockReturnValue(insightsNavigation);
         const workspacesNavigation = Promise.resolve();
         mockNavigateToWorkspaces.mockReturnValue(workspacesNavigation);
 
         // When each row is pressed
-        getMenuItem(MORE_MENU.ITEM.SAVED).onPress?.(createMock<GestureResponderEvent>({}));
-        getMenuItem(MORE_MENU.ITEM.INSIGHTS).onPress?.(createMock<GestureResponderEvent>({}));
-        getMenuItem(MORE_MENU.ITEM.WORKSPACES).onPress?.(createMock<GestureResponderEvent>({}));
+        await act(async () => {
+            getMenuItem(MORE_MENU.ITEM.SAVED).onPress?.(createMock<GestureResponderEvent>({}));
+            getMenuItem(MORE_MENU.ITEM.INSIGHTS).onPress?.(createMock<GestureResponderEvent>({}));
+            getMenuItem(MORE_MENU.ITEM.WORKSPACES).onPress?.(createMock<GestureResponderEvent>({}));
+            await waitForPickedItemOpenings();
+        });
 
         // Then Saved opens its section in Search with the Spend spans, Insights its last dashboard and Workspaces what
         // the Workspaces tab restores
@@ -280,8 +299,25 @@ describe('MoreMenuPopover', () => {
         // And each press reports the pick, which closes the menu so it does not cover the screen the row opens
         expect(onItemPicked).toHaveBeenCalledTimes(3);
         expect(onClose).not.toHaveBeenCalled();
-        // And the Workspaces pick hands over the lookup it navigates after, so the opener can wait for it
-        expect(pickedItemOpenings).toEqual([undefined, undefined, workspacesNavigation]);
+        // And every pick hands over the lookup it navigates after, so the opener can wait for it
+        expect(pickedItemOpenings.at(0)).toBeInstanceOf(Promise);
+        expect(pickedItemOpenings.at(1)).toBe(insightsNavigation);
+        expect(pickedItemOpenings.at(2)).toBe(workspacesNavigation);
+    });
+
+    it('opens a section for the stored session', async () => {
+        // Given an anonymous user and the menu open over Home
+        await Onyx.merge(ONYXKEYS.SESSION, {authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS});
+        renderMenu(true, SCREENS.HOME);
+
+        // When the Saved row is pressed
+        await act(async () => {
+            getMenuItem(MORE_MENU.ITEM.SAVED).onPress?.(createMock<GestureResponderEvent>({}));
+            await waitForPickedItemOpenings();
+        });
+
+        // Then the anonymous user check gets the session stored at the press, so it can send the user to sign in
+        expect(interceptAnonymousUser).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS}));
     });
 
     it('closes on a tap outside the card, and takes no touches or screen reader focus while closing', () => {

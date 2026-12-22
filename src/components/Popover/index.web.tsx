@@ -34,7 +34,6 @@ function Popover(props: PopoverProps) {
         animationInTiming = CONST.MENU_ANIMATION_DURATION,
         disableAnimation = true,
         withoutOverlay = false,
-        shouldAllowWithoutOverlayInNarrowPane = false,
         anchorPosition = {},
         anchorRef = () => {},
         animationIn = 'fadeIn',
@@ -134,12 +133,7 @@ function Popover(props: PopoverProps) {
         );
     }
 
-    // An overlay-free popover normally needs room beside its anchor, which a narrow pane is assumed not to have. An
-    // opting-in caller is judged on screen size alone, so it keeps the popover in the RHP on a wide screen and still
-    // gets the full modal on a small one.
-    const canSkipOverlay = shouldAllowWithoutOverlayInNarrowPane ? !isSmallScreenWidth : !shouldUseNarrowLayout;
-
-    if (withoutOverlay && canSkipOverlay) {
+    if (withoutOverlay && !shouldUseNarrowLayout) {
         return createPortal(
             <PopoverWithoutOverlay
                 {...props}
