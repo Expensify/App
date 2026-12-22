@@ -3157,8 +3157,8 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         htmlTableCell: {
-            // The table renderer sizes every column to an exact width shared by all rows, so a cell must never grow or
-            // shrink away from it, or the columns would drift out of line between rows.
+            // The table renderer sizes every column it finds to an exact width shared by all rows, so a cell must never
+            // grow or shrink away from it, or the columns would drift out of line between rows.
             flexShrink: 0,
             paddingEnd: variables.htmlTableCellSpacing,
         },
