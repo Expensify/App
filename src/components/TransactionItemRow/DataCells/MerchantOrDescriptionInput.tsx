@@ -100,4 +100,3 @@ function MerchantOrDescriptionInput({isDescription, value, onChangeText, onBlur,
 }
 
 export default MerchantOrDescriptionInput;
-export type {MerchantOrDescriptionInputProps};

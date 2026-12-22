@@ -69,4 +69,3 @@ function DraftMerchantOrDescriptionCell({merchantOrDescription, isDescription, t
 }
 
 export default DraftMerchantOrDescriptionCell;
-export type {DraftMerchantOrDescriptionCellProps};
