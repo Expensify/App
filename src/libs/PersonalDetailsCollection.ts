@@ -1,8 +1,11 @@
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
+import type {AnyOnyxUpdate, AnyRequest} from '@src/types/onyx/Request';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection} from 'react-native-onyx';
+
+import Onyx from 'react-native-onyx';
 
 import {isRecord} from './ObjectUtils';
 
@@ -38,4 +41,35 @@ function getSnapshotPersonalDetailsList(snapshotData: Record<string, unknown>): 
     return isRecord(personalDetailsList) ? personalDetailsList : undefined;
 }
 
-export {getPersonalDetailsKey, getSnapshotPersonalDetailsList, toPersonalDetailsList};
+/**
+ * Requests and responses stored by an older app version still write to the legacy key, which nothing reads anymore. Every legacy write was
+ * a merge, so each one becomes the matching collection merge. Null values are kept, because they remove people added optimistically.
+ */
+function convertLegacyPersonalDetailsUpdates(updates: AnyOnyxUpdate[]): AnyOnyxUpdate[] {
+    return updates.map((update) => {
+        if (update.key !== ONYXKEYS.PERSONAL_DETAILS_LIST || !isRecord(update.value)) {
+            return update;
+        }
+        return {
+            onyxMethod: Onyx.METHOD.MERGE_COLLECTION,
+            key: ONYXKEYS.COLLECTION.PERSONAL_DETAILS,
+            value: Object.fromEntries(Object.entries(update.value).map(([accountID, personalDetail]) => [getPersonalDetailsKey(accountID), personalDetail])),
+        };
+    });
+}
+
+/** Converts a request queued by an older app version. Other requests are returned as they are, so they keep their identity and File objects. */
+function convertLegacyPersonalDetailsInRequest(request: AnyRequest): AnyRequest {
+    const {successData, failureData, finallyData} = request;
+    if (![successData, failureData, finallyData].some((updates) => updates?.some((update) => update.key === ONYXKEYS.PERSONAL_DETAILS_LIST))) {
+        return request;
+    }
+    return {
+        ...request,
+        ...(successData && {successData: convertLegacyPersonalDetailsUpdates(successData)}),
+        ...(failureData && {failureData: convertLegacyPersonalDetailsUpdates(failureData)}),
+        ...(finallyData && {finallyData: convertLegacyPersonalDetailsUpdates(finallyData)}),
+    };
+}
+
+export {convertLegacyPersonalDetailsInRequest, convertLegacyPersonalDetailsUpdates, getPersonalDetailsKey, getSnapshotPersonalDetailsList, toPersonalDetailsList};

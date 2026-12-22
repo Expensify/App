@@ -1,5 +1,6 @@
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
+import {convertLegacyPersonalDetailsUpdates} from '@libs/PersonalDetailsCollection';
 import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
 import reconcileFailureDataWithServerErrors from '@libs/reconcileFailureDataWithServerErrors';
@@ -188,7 +189,8 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
             return Promise.resolve();
         })
         .then(() => {
-            const requestUpdates = getRequestUpdates(request, response);
+            // The request can come from a response an older app version stored while it waited for missing updates
+            const requestUpdates = convertLegacyPersonalDetailsUpdates(getRequestUpdates(request, response));
             return requestUpdates.length > 0 ? updateHandler(requestUpdates) : Promise.resolve();
         })
         .then(finishApplying);

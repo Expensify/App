@@ -2,6 +2,7 @@ import {isClientTheLeader} from '@libs/ActiveClientManager';
 import canPersistRequest from '@libs/canPersistRequest';
 import copyFileMetadataToOwnProperties from '@libs/copyFileMetadataToOwnProperties';
 import Log from '@libs/Log';
+import {convertLegacyPersonalDetailsInRequest} from '@libs/PersonalDetailsCollection';
 import sanitizeLogParams from '@libs/sanitizeLogParams';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -136,7 +137,7 @@ Onyx.connectWithoutView({
                         knownRequestIDs.add(requestIndex);
                     }
                 }
-                persistedRequests = [...persistedRequests, ...newFromOtherTabs];
+                persistedRequests = [...persistedRequests, ...newFromOtherTabs.map(convertLegacyPersonalDetailsInRequest)];
                 crossTabRequestsCallback?.();
                 return;
             }
@@ -149,7 +150,7 @@ Onyx.connectWithoutView({
         }
 
         const previousInMemoryRequests = [...persistedRequests];
-        const diskRequests = val ?? [];
+        const diskRequests = (val ?? []).map(convertLegacyPersonalDetailsInRequest);
         persistedRequests = diskRequests;
         for (const r of diskRequests) {
             const requestIndex = getClientRequestIndex(r);
@@ -221,7 +222,7 @@ Onyx.connectWithoutView({
         }
 
         const previousOngoingRequest = ongoingRequest;
-        ongoingRequest = val ?? null;
+        ongoingRequest = val ? convertLegacyPersonalDetailsInRequest(val) : null;
 
         Log.info('[PersistedRequests] ONGOING_REQUEST changed', false, {
             previousOngoingCommand: previousOngoingRequest?.command ?? 'null',
