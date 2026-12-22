@@ -47,28 +47,19 @@ type InsightsChartSummaryProps = {
     shouldShowChange: boolean;
 };
 
-/** A number in the summary and the sentence it sits in */
 type SummaryNumber = {
-    /** Function to build the translated sentence around the formatted number, which shows the number alone when left out */
     getSentence?: (formattedNumber: string) => string;
 
-    /** The formatted number */
     text: string;
-
-    /** The number `text` shows */
     value: number;
 };
 
 type InsightsChartSummaryChangeProps = {
-    /** The formatted change */
     text: string;
-
-    /** The number `text` shows */
     value: number;
     isIncrease: boolean;
 };
 
-/** Arrow and change against the previous period */
 function InsightsChartSummaryChange({text, value, isIncrease}: InsightsChartSummaryChangeProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();

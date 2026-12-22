@@ -45,13 +45,11 @@ type InsightsDigitStripProps = {
     /** Same for every digit, so the number resizes in one move */
     resizeDelay: number;
 
-    /** Width of each digit from 0 to 9 in the number's font */
     digitWidths: number[];
     lineHeight: number;
     variant: TextVariant;
     color?: string;
 
-    /** Called with the digit the strip rolled to once it stops */
     onRollEnd: (digit: number) => void;
 };
 
@@ -250,7 +248,6 @@ function InsightsRollingNumber({text, value, variant, color, delay = 0}: Insight
         }
     };
 
-    // Builds the number from rolling digit cells once their widths are known
     const renderNumber = (numberText: string, orders: number[]) => {
         if (!digitWidths) {
             return (

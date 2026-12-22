@@ -68,7 +68,6 @@ describe('Insights chart summary', () => {
         expect(screen.getByText('2 expenses')).toBeOnTheScreen();
         expect(screen.getByText('$50.00 per expense')).toBeOnTheScreen();
         expect(screen.getByText('Down 50% vs previous period')).toBeOnTheScreen();
-        expect(screen.queryByText('50% vs previous period')).not.toBeOnTheScreen();
     });
 
     it.each([

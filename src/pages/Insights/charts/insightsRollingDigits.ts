@@ -19,10 +19,7 @@ function getShownDigit(position: number): number {
     return ((position % DIGIT_COUNT) + DIGIT_COUNT) % DIGIT_COUNT;
 }
 
-/**
- * Replaces each digit with 0, so two numbers with the same result differ only in their digits and can roll from one to the other.
- * Any other change, like a digit gained or lost, needs a different animation.
- */
+/** Replaces each digit with 0, so two numbers with the same result differ only in their digits and can roll from one to the other */
 function getDigitShape(text: string): string {
     return text.replaceAll(/[0-9]/g, '0');
 }
@@ -51,7 +48,6 @@ function getRollTarget(position: number, digit: number, isIncrease: boolean): nu
 /** A digit of a formatted number, or a run of the other characters between its digits */
 type NumberRun = {index: number; digit: number} | {index: number; text: string};
 
-/** Splits a formatted number into its digits and the runs of other characters between them, each with the index it starts at */
 function splitIntoRuns(text: string): NumberRun[] {
     const runs: NumberRun[] = [];
     let staticRun: {index: number; text: string} | undefined;
@@ -126,4 +122,4 @@ function splitAroundValue(sentence: string): [string, string] | undefined {
 }
 
 export type {ShownNumber};
-export {DIGIT_COUNT, VALUE_PLACEHOLDER, finishShapeChange, getDigitShape, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitAroundValue, splitIntoRuns, splitIntoWords};
+export {DIGIT_COUNT, VALUE_PLACEHOLDER, finishShapeChange, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitAroundValue, splitIntoRuns, splitIntoWords};

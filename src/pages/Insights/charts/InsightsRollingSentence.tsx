@@ -14,7 +14,6 @@ type InsightsRollingSentenceProps = {
     /** Function to build the translated sentence around the formatted number, which shows the number alone when left out */
     getSentence?: (formattedNumber: string) => string;
 
-    /** The formatted number */
     text: string;
 
     /** The number `text` shows, which says whether its digits roll up or down */
