@@ -64,6 +64,7 @@ import {
     isCreatedDateType,
     isGroupedItemArray,
     isReportActionListItemType,
+    isReportSearchType,
     isSearchDataLoaded,
     isSearchPending,
     isSearchResultsEmpty as isSearchResultsEmptyUtil,
@@ -229,7 +230,7 @@ function Search({
     const isActionLoadingSet = useActionLoadingReportIDs();
     const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
 
-    const isExpenseReportType = type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    const isExpenseReportType = isReportSearchType(type);
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
     const {isBetaEnabled} = usePermissions();
     const shouldShowColumnMenu = isBetaEnabled(CONST.BETAS.PINNABLE_TABLE_COLUMNS);
@@ -1667,9 +1668,9 @@ function Search({
     }
 
     // Transaction lists (expense, invoice, and trip without the TravelApproval beta) render through the flat or grouped view
-    // depending on groupBy; chat, expense-report, task and trip rooms each have their own dedicated view. Every view composes
+    // depending on groupBy; chat, expense-report, bill, task and trip rooms each have their own dedicated view. Every view composes
     // BaseSearchList directly, and the snapshot, lifecycle and selection providers stay here so the data layer runs once.
-    const isTransactionListView = type !== CONST.SEARCH.DATA_TYPES.CHAT && type !== CONST.SEARCH.DATA_TYPES.TASK && type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT && !shouldReturnTripRooms;
+    const isTransactionListView = type !== CONST.SEARCH.DATA_TYPES.CHAT && type !== CONST.SEARCH.DATA_TYPES.TASK && !isReportSearchType(type) && !shouldReturnTripRooms;
 
     let searchTablePaddingRightStyle;
     if (!isTask) {
