@@ -169,4 +169,20 @@ describe('getTableColumnWidths', () => {
         expect(columnWidths.at(0)).toBeLessThan(LONG_MERCHANT_WIDTH);
         expect(columnWidths.at(1)).toBeGreaterThanOrEqual(dateWidth + variables.htmlTableCellSpacing);
     });
+
+    it('scrolls only when the columns genuinely need more room than the message has', () => {
+        // Given a table with more long free-text columns than a narrow message can hold even at their minimum widths
+        const headers = ['Merchant', 'Description', 'Category', 'Tag', 'Amount'];
+        const longCell = 'A value long enough to need squeezing';
+        mockMeasuredWidths.set(longCell, 300);
+        const wideTable = table(headers, [[longCell, longCell, longCell, longCell, '$14']]);
+
+        // When it is laid out in a narrow message
+        const {columnWidths, contentWidth} = getTableColumnWidths(wideTable, expenseAlignments(5), NARROW_VIEWPORT_WIDTH, 0);
+
+        // Then the rows are wider than the message, so the table scrolls, and they are exactly as wide as the columns
+        // need so the last column's right edge can be scrolled into view rather than clipped
+        expect(contentWidth).toBeGreaterThan(NARROW_VIEWPORT_WIDTH);
+        expect(contentWidth).toBe(sumOf(columnWidths) + ROW_PADDING_WIDTH);
+    });
 });
