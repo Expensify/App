@@ -247,10 +247,7 @@ function DynamicReviewPage() {
                     descriptors: active.descriptors ?? undefined,
                 };
             } else {
-                // The module mirror is empty in a tab that never seeded a carousel, but the stored keys can still hold one that
-                // another web tab wrote, since Onyx syncs storage across tabs. The two are written together, so the stored copy
-                // adds nothing while the mirror is set. Rebuilding from the IDs alone would drop the hash and the descriptors,
-                // which is exactly the data a snapshot-backed carousel resolves its siblings from.
+                // The mirror wins as this tab's own carousel, but it's empty here, so take another web tab's stored carousel with its hash and descriptors.
                 const [storedTransactionIDs, storedSnapshotHash, storedSiblingDescriptors] = await Onyx.multiGet([
                     ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
                     ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH,

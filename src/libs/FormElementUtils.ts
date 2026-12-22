@@ -5,7 +5,7 @@ import isHTMLElement from './isHTMLElement';
 import {isRangeInput} from './RangeInputUtils';
 
 /** A textarea or any input but a range input, a checkbox included. */
-function isTextFieldElement(target: EventTarget | null | undefined): boolean {
+function isTextFieldElement(target: unknown): boolean {
     if (!isHTMLElement(target)) {
         return false;
     }
