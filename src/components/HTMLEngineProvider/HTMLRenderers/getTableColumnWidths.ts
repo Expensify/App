@@ -2,7 +2,14 @@
  * Sizes the columns of an HTML table (e.g. the expense tables Concierge sends) from their content, so a table only
  * scrolls horizontally when its content genuinely needs more room than the message has.
  */
+import createWidestTextMeasurer from '@libs/measureTextWidth/widestTextMeasurer';
+
+import {textVariants} from '@styles/typography';
+import variables from '@styles/variables';
+
 import type {TNode} from '@native-html/render';
+
+import {getTextContent} from './TableRowLink';
 
 /**
  * Native can't measure text synchronously, so there a cell's width is estimated from its character count. Expensify
@@ -18,5 +25,24 @@ type TableColumnWidths = {
     /** Width of the table's rows: the viewport width, or wider when the columns don't fit and the table scrolls. */
     contentWidth: number;
 };
+
+/**
+ * Width the column's widest cell needs to render in full, including the cell's trailing spacing. Header cells are
+ * measured in the smaller font they render in.
+ */
+function getColumnContentWidth(cells: TNode[]): number {
+    const measurer = createWidestTextMeasurer();
+    let estimatedWidth = 0;
+
+    for (const cell of cells) {
+        const text = getTextContent(cell).trim();
+        const fontSize = cell.tagName === 'th' ? textVariants.micro.fontSize : textVariants.text.fontSize;
+        measurer.add(text, {fontSize});
+        estimatedWidth = Math.max(estimatedWidth, text.length * fontSize * ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO);
+    }
+
+    // Rounded up, since a column a fraction of a px narrower than its text would truncate text that fits.
+    return Math.ceil((measurer.getWidestWidth() ?? estimatedWidth) + variables.htmlTableCellSpacing);
+}
 
 export type {TableColumnWidths};
