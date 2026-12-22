@@ -503,22 +503,21 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
     const approvalRules: ApprovalRule[] = policy?.rules?.approvalRules ?? [];
     const optimisticApprovalRules = approvalRules.filter((rule) => !selectedMemberEmailSet.has(rule?.approver ?? ''));
 
-    const optimisticData: Array<
-        OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_METADATA | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS>
-    > = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: policyKey,
-            value: {
-                employeeList: optimisticMembersState,
-                approver: selectedMemberEmailSet.has(policy?.approver ?? '') ? findNextApproverInChain(policy, selectedMemberEmailWithDuplicatesSet) : policy?.approver,
-                rules: {
-                    ...(policy?.rules ?? {}),
-                    approvalRules: optimisticApprovalRules,
-                },
+    const optimisticPolicyUpdate: OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY> = {
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: policyKey,
+        value: {
+            employeeList: optimisticMembersState,
+            approver: selectedMemberEmailSet.has(policy?.approver ?? '') ? findNextApproverInChain(policy, selectedMemberEmailWithDuplicatesSet) : policy?.approver,
+            rules: {
+                ...(policy?.rules ?? {}),
+                approvalRules: optimisticApprovalRules,
             },
         },
-    ];
+    };
+    const optimisticData: Array<
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_METADATA | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS>
+    > = [optimisticPolicyUpdate];
     optimisticData.push(...(announceRoomMembers.optimisticData ?? []), ...(adminRoomMembers.optimisticData ?? []), ...(preferredExporterOnyxData.optimisticData ?? []));
 
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
@@ -696,7 +695,8 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
                         ]
                       : []),
               ],
-              successData: [...optimisticData, ...successData],
+              // successData is applied after the server's response, so the approver and approval rules worked out before the request would overwrite the server's
+              successData: [...optimisticData.filter((update) => update !== optimisticPolicyUpdate), ...successData],
               failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: policyKey, value: {employeeList: failureMembersState}}],
               finallyData: shouldWaitForResponse ? [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, value: false}] : [],
           }

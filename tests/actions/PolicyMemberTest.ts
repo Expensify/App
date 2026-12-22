@@ -1958,6 +1958,39 @@ describe('actions/PolicyMember', () => {
             expect(Object.keys(policyResult?.employeeList?.[userEmail]?.errors ?? {})).toHaveLength(1);
         });
 
+        it("should keep the server's approver after removing the approver from a workspace with Expensify Cards", async () => {
+            // Given a workspace with Expensify Cards whose default approver is the member being removed
+            const policyID = '56792';
+            const ownerEmail = 'owner@gmail.com';
+            const approverEmail = 'approver@gmail.com';
+            const serverApproverEmail = 'server-approver@gmail.com';
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                areExpensifyCardsEnabled: true,
+                owner: ownerEmail,
+                approver: approverEmail,
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN},
+                    [approverEmail]: {email: approverEmail, role: CONST.POLICY.ROLE.ADMIN},
+                    [serverApproverEmail]: {email: serverApproverEmail, role: CONST.POLICY.ROLE.ADMIN},
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+            // When the approver is removed and the server picks a different new approver than the app would
+            mockFetch?.mockAPICommand?.(WRITE_COMMANDS.DELETE_MEMBERS_FROM_WORKSPACE, () => ({
+                jsonCode: 200,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`, value: {approver: serverApproverEmail}}],
+            }));
+            Member.removeMembers(policy, [approverEmail], {[approverEmail]: 2});
+            await waitForBatchedUpdates();
+
+            // Then the server's approver is kept, because the app's guess from before the request isn't applied over the server's response
+            const policyResult = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(policyResult?.approver).toBe(serverApproverEmail);
+            expect(policyResult?.employeeList?.[approverEmail]).toBeUndefined();
+        });
+
         it('should ask the server to submit the Expensify Card expenses when told to', async () => {
             // Given a workspace with a member who has blocking Expensify Card expenses
             const policyID = '67890';
