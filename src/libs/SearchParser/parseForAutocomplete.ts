@@ -5,6 +5,7 @@
 import type {SearchAutocompleteQueryRange, SearchFilterKey} from '@components/Search/types';
 
 import {isRecord} from '@libs/ObjectUtils';
+import {isReportFieldColumn} from '@libs/SearchColumnsUtils';
 
 import CONST from '@src/CONST';
 
@@ -30,7 +31,7 @@ const SEARCH_FILTER_KEY_SET = new Set<string>(SEARCH_FILTER_KEYS);
 
 /** Proves a parsed key belongs to SearchFilterKey before substitution helpers read the key. */
 function isSearchFilterKey(key: string): key is SearchFilterKey {
-    return SEARCH_FILTER_KEY_SET.has(key) || key.startsWith(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX);
+    return SEARCH_FILTER_KEY_SET.has(key) || isReportFieldColumn(key);
 }
 
 /** Proves the fields read by ordinary query consumers, including optional boolean negation. Checks stay inline because worklets cannot call ObjectUtils.isRecord. */
