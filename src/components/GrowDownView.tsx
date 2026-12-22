@@ -21,8 +21,9 @@ type GrowDownViewProps = {
     children: ReactNode;
 };
 
-function GrowDownView({shouldAnimate, getDelay, children}: GrowDownViewProps) {
-    const [isAnimated] = useState(shouldAnimate);
+type AnimatedGrowDownViewProps = Omit<GrowDownViewProps, 'shouldAnimate'>;
+
+function AnimatedGrowDownView({getDelay, children}: AnimatedGrowDownViewProps) {
     const hasLaidOutRef = useRef(false);
     const height = useSharedValue(0);
     const opacity = useSharedValue(0);
@@ -32,10 +33,6 @@ function GrowDownView({shouldAnimate, getDelay, children}: GrowDownViewProps) {
         opacity: opacity.get(),
         overflow: 'hidden',
     }));
-
-    if (!isAnimated) {
-        return children;
-    }
 
     return (
         <Animated.View style={animatedStyle}>
@@ -51,6 +48,17 @@ function GrowDownView({shouldAnimate, getDelay, children}: GrowDownViewProps) {
             </View>
         </Animated.View>
     );
+}
+
+function GrowDownView({shouldAnimate, getDelay, children}: GrowDownViewProps) {
+    const [isAnimated] = useState(shouldAnimate);
+
+    // Most content never animates, so it skips the animation's shared values.
+    if (!isAnimated) {
+        return children;
+    }
+
+    return <AnimatedGrowDownView getDelay={getDelay}>{children}</AnimatedGrowDownView>;
 }
 
 export default GrowDownView;

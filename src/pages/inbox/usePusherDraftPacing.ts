@@ -87,7 +87,7 @@ function resetPusherDraftPace(runtime: PusherDraftPaceRefs) {
     finalRenderedHTMLRevealLastStageRef.current = 0;
 }
 
-function clearCachedPusherDraft(runtime: PusherDraftPaceRefs & Pick<PusherDraftPacingRuntime, 'completedReportActionIDsRef' | 'currentDraftRef' | 'reportID' | 'setDraft'>) {
+function clearCachedPusherDraft(runtime: PusherDraftPacingRuntime) {
     const {completedReportActionIDsRef, currentDraftRef, reportID, setDraft} = runtime;
 
     // Clearing the display must not let delayed Pusher events restart a completed reply.
@@ -112,19 +112,11 @@ function cacheDraftWithPusherPaceState(runtime: PusherDraftPacingRuntime, nextDr
     }
 
     const latestPusherDraftEvent = latestPusherDraftEventRef.current;
-    let nextDraftWithPusherPaceState = nextDraft;
-    if (latestPusherDraftEvent?.finalRenderedHTML && nextDraft.status !== CONCIERGE_DRAFT_STATUS.COMPLETED) {
-        nextDraftWithPusherPaceState = {
-            ...nextDraft,
-            pusherTargetEvent: latestPusherDraftEvent,
-            pusherTerminalEvent: terminalPusherDraftEventRef.current ?? undefined,
-        };
-    } else if (terminalPusherDraftEventRef.current) {
-        nextDraftWithPusherPaceState = {
-            ...nextDraftWithPusherPaceState,
-            pusherTerminalEvent: terminalPusherDraftEventRef.current,
-        };
-    }
+    const nextDraftWithPusherPaceState: ConciergeDraft = {
+        ...nextDraft,
+        pusherTargetEvent: latestPusherDraftEvent?.finalRenderedHTML && nextDraft.status !== CONCIERGE_DRAFT_STATUS.COMPLETED ? latestPusherDraftEvent : undefined,
+        pusherTerminalEvent: terminalPusherDraftEventRef.current ?? undefined,
+    };
 
     currentDraftRef.current = nextDraftWithPusherPaceState;
     setCachedDraft(reportID, nextDraftWithPusherPaceState);
