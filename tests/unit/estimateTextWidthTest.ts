@@ -53,4 +53,17 @@ describe('estimateTextWidth', () => {
         // Then the estimate is at least the rendered width, so a column sized from it doesn't truncate the text
         expect(estimatedWidth).toBeGreaterThanOrEqual(renderedWidth);
     });
+
+    it('estimates emoji no narrower than they render, and ignores the characters that join or style them', () => {
+        // Given an emoji measured in a browser at 15px, which renders wider than the font's letters
+        const renderedWidth = 19;
+
+        // When it is estimated alone and with the variation selector that asks for its emoji style
+        const emojiWidth = estimateTextWidth('✅', FONT_SIZE, false);
+        const emojiWithSelectorWidth = estimateTextWidth('✅\uFE0F', FONT_SIZE, false);
+
+        // Then the estimate is at least the rendered width, and the selector adds nothing, since it takes no space
+        expect(emojiWidth).toBeGreaterThanOrEqual(renderedWidth);
+        expect(emojiWithSelectorWidth).toBe(emojiWidth);
+    });
 });
