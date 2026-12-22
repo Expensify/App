@@ -1,6 +1,6 @@
 import type {GuidedSetupTask} from '@libs/actions/Report';
 import * as APIModule from '@libs/API';
-import {WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import GoogleTagManager from '@libs/GoogleTagManager';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
 import * as NetworkState from '@libs/NetworkState';
@@ -13,7 +13,7 @@ import IntlStore from '@src/languages/IntlStore';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import type {Part} from '@src/libs/actions/Policy/CopyPolicySettings';
 import {setWorkspaceDistanceAutoUpdate} from '@src/libs/actions/Policy/DistanceRate';
-import {askToJoinPolicy, joinAccessiblePolicy} from '@src/libs/actions/Policy/Member';
+import {askToJoinPolicy, joinAccessiblePolicy, openWorkspaceMembersPage} from '@src/libs/actions/Policy/Member';
 import * as Policy from '@src/libs/actions/Policy/Policy';
 import {getDefaultOnboardingFeaturesMap} from '@src/libs/actions/Welcome/OnboardingFeatures';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -110,6 +110,80 @@ describe('actions/Policy', () => {
         IntlStore.load(CONST.LOCALES.EN);
         jest.clearAllMocks();
         return Onyx.clear().then(waitForBatchedUpdates);
+    });
+
+    describe.each([
+        [READ_COMMANDS.OPEN_POLICY_INITIAL_PAGE, (policyID: string) => Policy.openPolicyInitialPage(policyID)],
+        [READ_COMMANDS.OPEN_POLICY_WORKFLOWS_PAGE, (policyID: string) => Policy.openPolicyWorkflowsPage(policyID)],
+        [READ_COMMANDS.OPEN_WORKSPACE, (policyID: string) => Policy.openWorkspace(policyID, [])],
+        [READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, (policyID: string) => openWorkspaceMembersPage(policyID, [])],
+        [READ_COMMANDS.OPEN_WORKSPACE_INVITE_PAGE, (policyID: string) => Policy.openWorkspaceInvitePage(policyID, [])],
+    ] as const)('member hydration through %s', (command, openPage) => {
+        it('certifies membership only after a successful response supplies the full list', async () => {
+            // Given an inactive policy initially contains only the current user
+            const policyID = '1';
+            const key = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}` as const;
+            await Onyx.set(key, createMock<PolicyType>({id: policyID, employeeList: {[TEST_EMAIL]: {email: TEST_EMAIL}}}));
+            mockFetch.mockAPICommand(command, () => ({
+                jsonCode: 200,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {employeeList: {[TEST_EMAIL_2]: {email: TEST_EMAIL_2}}}}],
+            }));
+            mockFetch.pause();
+
+            // When a full member read is in flight
+            openPage(policyID);
+            await waitForBatchedUpdates();
+
+            // Then the partial list is not treated as complete yet
+            expect((await getOnyxValue(loadingStateKey))?.hasOnceLoaded).toBeFalsy();
+
+            // When the read succeeds
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then membership validation is available with the returned employees
+            expect((await getOnyxValue(loadingStateKey))?.hasOnceLoaded).toBe(true);
+            expect((await getOnyxValue(key))?.employeeList?.[TEST_EMAIL_2]?.email).toBe(TEST_EMAIL_2);
+        });
+
+        it.each([false, true])('does not certify a failed read or discard previously loaded members (%s)', async (hasOnceLoaded) => {
+            // Given a policy either has never loaded members or has loaded them earlier in the session
+            const policyID = '1';
+            const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}` as const;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, createMock<PolicyType>({id: policyID}));
+            await Onyx.set(loadingStateKey, {hasOnceLoaded});
+            mockFetch.mockAPICommand(command, () => ({jsonCode: 400}));
+
+            // When the member request fails
+            openPage(policyID);
+            await waitForBatchedUpdates();
+
+            // Then failure neither claims completeness nor invalidates previously loaded data
+            expect((await getOnyxValue(loadingStateKey))?.hasOnceLoaded).toBe(hasOnceLoaded);
+        });
+    });
+
+    describe.each([
+        [READ_COMMANDS.OPEN_POLICY_INITIAL_PAGE, (policyID: string) => Policy.openPolicyInitialPage(policyID)],
+        [READ_COMMANDS.OPEN_WORKSPACE, (policyID: string) => Policy.openWorkspace(policyID, [])],
+        [READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, (policyID: string) => openWorkspaceMembersPage(policyID, [])],
+        [READ_COMMANDS.OPEN_WORKSPACE_INVITE_PAGE, (policyID: string) => Policy.openWorkspaceInvitePage(policyID, [])],
+    ] as const)('member hydration through %s on a deleted policy', (command, openPage) => {
+        it('does not recreate a policy the response deleted', async () => {
+            // Given the server answers the read for a deleted policy by clearing it
+            const policyID = '1';
+            const key = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            await Onyx.set(key, createMock<PolicyType>({id: policyID}));
+            mockFetch.mockAPICommand(command, () => ({jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.SET, key, value: null}]}));
+
+            // When the read succeeds
+            openPage(policyID);
+            await waitForBatchedUpdates();
+
+            // Then the success data leaves the policy deleted instead of writing a stub back into it
+            expect(await getOnyxValue(key)).toBeUndefined();
+        });
     });
 
     describe('createWorkspace', () => {
@@ -6126,6 +6200,82 @@ describe('actions/Policy', () => {
             expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.myGroupWorkspace', {}));
         });
 
+        it.each([
+            ['a C0 control', 'Esh\u0007Gupta'],
+            ['DEL', 'Esh\u007FGupta'],
+            ['a C1 control', 'Esh\u0085Gupta'],
+            ['an unpaired high surrogate', 'Esh\uD800Gupta'],
+            ['an unpaired low surrogate', 'Esh\uDC00Gupta'],
+            ['a leading tab', '\tEsh Gupta'],
+            ['a trailing line feed', 'Esh Gupta\n'],
+            ['a trailing C1 control', 'Esh Gupta\u0085'],
+            ['only control characters', '\n\t'],
+        ])('should use the group workspace name when the legacy display name has %s', (_invalidPart, legacyDisplayName) => {
+            // Given a display name saved before Auth checked name characters, which Auth now rejects in a policy name. Auth checks a name
+            // before trimming it, so a control character at either end must not be trimmed away into a name that looks valid.
+
+            // When a default name is generated for a public domain user, both without and with an earlier default workspace
+            const workspaceName = Policy.generateDefaultWorkspaceName(TEST_EMAIL, legacyDisplayName, undefined, TestHelper.translateLocal);
+            const numberedWorkspaceName = Policy.generateDefaultWorkspaceName(TEST_EMAIL, legacyDisplayName, 1, TestHelper.translateLocal);
+
+            // Then the localized group workspace name is used instead of a cleaned copy of the display name, so Auth accepts the create request
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.myGroupWorkspace', {}));
+            expect(numberedWorkspaceName).toBe(TestHelper.translateLocal('workspace.new.myGroupWorkspace', {workspaceNumber: 2}));
+        });
+
+        it.each([
+            ['a line separator', 'Esh\u2028Gupta'],
+            ['a paragraph separator', 'Esh\u2029Gupta'],
+            ['an emoji outside the Basic Multilingual Plane', 'Esh Gupta \u{1F389}'],
+            ['accented and CJK letters', 'Jos\u00E9 \u674E'],
+        ])('should keep a valid display name with %s unchanged', (_validPart, validDisplayName) => {
+            // Given a display name that Auth accepts, including a surrogate pair that must not count as an unpaired surrogate
+
+            // When a default name is generated for a public domain user
+            const workspaceName = Policy.generateDefaultWorkspaceName(TEST_EMAIL, validDisplayName, 1, TestHelper.translateLocal);
+
+            // Then the display name is used exactly as saved, because only names that Auth would reject fall back
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.workspaceName', validDisplayName, 2));
+        });
+
+        it.each([
+            ['leading and trailing spaces', '  Esh Gupta  '],
+            ['a trailing line separator', 'Esh Gupta\u2028'],
+            ['a leading paragraph separator', '\u2029Esh Gupta'],
+        ])('should trim a valid display name with %s', (_boundaryPart, validDisplayName) => {
+            // Given a display name that Auth accepts, with whitespace at either end that the default name has always trimmed
+
+            // When a default name is generated for a public domain user
+            const workspaceName = Policy.generateDefaultWorkspaceName(TEST_EMAIL, validDisplayName, undefined, TestHelper.translateLocal);
+
+            // Then the existing trim still applies to valid names, so only names that Auth rejects use the group workspace name
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.workspaceName', TEST_DISPLAY_NAME));
+        });
+
+        it('should ignore an invalid display name when the email domain is private', () => {
+            // Given a private domain user, whose default name comes from the domain, and a legacy display name that Auth rejects
+            const legacyDisplayName = 'Esh\u0007Gupta';
+
+            // When a default name is generated
+            const workspaceName = Policy.generateDefaultWorkspaceName(TEST_NON_PUBLIC_DOMAIN_EMAIL, legacyDisplayName, undefined, TestHelper.translateLocal);
+
+            // Then the domain name is used, because a display name that is not part of the default name must not force the group workspace name
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.workspaceName', 'Example'));
+        });
+
+        it.each([
+            ['the username of a public domain email', 'esh\u0001@gmail.com'],
+            ['the domain of a private domain email', 'esh@example\u009F.com'],
+        ])('should use the group workspace name when %s has a control character', (_emailPart, email) => {
+            // Given no display name, so the default name would come from the email, and an email part that Auth rejects in a policy name
+
+            // When a default name is generated
+            const workspaceName = Policy.generateDefaultWorkspaceName(email, '', undefined, TestHelper.translateLocal);
+
+            // Then the localized group workspace name is used, because the email fallback is checked the same way as the display name
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.myGroupWorkspace', {}));
+        });
+
         it('should generate a workspace name with an incremented number even if previous workspaces were created in english lang', async () => {
             await Onyx.set(ONYXKEYS.COLLECTION.POLICY, {});
             await IntlStore.load(CONST.LOCALES.ES);
@@ -6557,6 +6707,131 @@ describe('actions/Policy', () => {
             expect(policy?.achAccount?.state).toBe(FAKE_BANK_STATE);
             expect(policy?.errorFields?.reimbursementChoice).toBeDefined();
             expect(policy?.pendingFields?.reimbursementChoice).toBeFalsy();
+
+            mockFetch?.succeed?.();
+        });
+
+        it('keeps the bank currency of the workspace bank account when the caller does not pass it', async () => {
+            mockFetch?.pause?.();
+
+            // Given a workspace linked to an EUR bank account
+            const fakePolicy = createRandomPolicy(0);
+            fakePolicy.id = FAKE_POLICY_ID;
+            fakePolicy.reimbursementChoice = CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL;
+            fakePolicy.achAccount = {
+                reimburser: FAKE_REIMBURSER_EMAIL,
+                bankAccountID: FAKE_BANK_ACCOUNT_ID,
+                accountNumber: FAKE_ACCOUNT_NUMBER,
+                addressName: FAKE_ADDRESS_NAME,
+                bankName: FAKE_BANK_NAME,
+                state: FAKE_BANK_STATE,
+                routingNumber: '111000025',
+                bankCurrency: CONST.CURRENCY.EUR,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When the same account is saved again without a bank currency, as the Payments toggle and the upgrade flow do
+            Policy.setWorkspaceReimbursement({
+                policyID: FAKE_POLICY_ID,
+                currentAchAccount: fakePolicy.achAccount,
+                currentReimbursementChoice: fakePolicy.reimbursementChoice,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                bankAccountID: FAKE_BANK_ACCOUNT_ID,
+                reimburserEmail: FAKE_REIMBURSER_EMAIL,
+                accountNumber: FAKE_ACCOUNT_NUMBER,
+                addressName: FAKE_ADDRESS_NAME,
+                bankName: FAKE_BANK_NAME,
+                state: FAKE_BANK_STATE,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the optimistic account still has the EUR currency, so the workspace stays eligible for the mismatched currency exception
+            const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`);
+            expect(policy?.reimbursementChoice).toBe(CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES);
+            expect(policy?.achAccount?.bankCurrency).toBe(CONST.CURRENCY.EUR);
+
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+        });
+
+        it('does not carry the bank currency of the old workspace bank account over to another account', async () => {
+            mockFetch?.pause?.();
+
+            // Given a workspace linked to an EUR bank account
+            const fakePolicy = createRandomPolicy(0);
+            fakePolicy.id = FAKE_POLICY_ID;
+            fakePolicy.reimbursementChoice = CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES;
+            fakePolicy.achAccount = {
+                reimburser: FAKE_REIMBURSER_EMAIL,
+                bankAccountID: FAKE_BANK_ACCOUNT_ID,
+                accountNumber: FAKE_ACCOUNT_NUMBER,
+                addressName: FAKE_ADDRESS_NAME,
+                bankName: FAKE_BANK_NAME,
+                routingNumber: '111000025',
+                state: FAKE_BANK_STATE,
+                bankCurrency: CONST.CURRENCY.EUR,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When another account is saved without a bank currency
+            Policy.setWorkspaceReimbursement({
+                policyID: FAKE_POLICY_ID,
+                currentAchAccount: fakePolicy.achAccount,
+                currentReimbursementChoice: fakePolicy.reimbursementChoice,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                bankAccountID: OTHER_BANK_ACCOUNT_ID,
+                reimburserEmail: FAKE_REIMBURSER_EMAIL,
+                state: FAKE_BANK_STATE,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the optimistic account is the new account, and the old account's currency is cleared instead of reused for it
+            const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`);
+            expect(policy?.achAccount?.bankAccountID).toBe(OTHER_BANK_ACCOUNT_ID);
+            expect(policy?.achAccount?.bankCurrency).toBeFalsy();
+
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+        });
+
+        it('restores the bank currency of the workspace bank account after a failed request', async () => {
+            mockFetch?.fail?.();
+
+            // Given a workspace linked to an EUR bank account
+            const fakePolicy = createRandomPolicy(0);
+            fakePolicy.id = FAKE_POLICY_ID;
+            fakePolicy.reimbursementChoice = CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL;
+            fakePolicy.achAccount = {
+                reimburser: FAKE_REIMBURSER_EMAIL,
+                bankAccountID: FAKE_BANK_ACCOUNT_ID,
+                accountNumber: FAKE_ACCOUNT_NUMBER,
+                addressName: FAKE_ADDRESS_NAME,
+                bankName: FAKE_BANK_NAME,
+                routingNumber: '111000025',
+                state: FAKE_BANK_STATE,
+                bankCurrency: CONST.CURRENCY.EUR,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When another account is saved without a bank currency and the request fails
+            Policy.setWorkspaceReimbursement({
+                policyID: FAKE_POLICY_ID,
+                currentAchAccount: fakePolicy.achAccount,
+                currentReimbursementChoice: fakePolicy.reimbursementChoice,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                bankAccountID: OTHER_BANK_ACCOUNT_ID,
+                reimburserEmail: FAKE_REIMBURSER_EMAIL,
+                state: FAKE_BANK_STATE,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the failure data brings back the previous account together with its EUR currency
+            const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`);
+            expect(policy?.achAccount?.bankAccountID).toBe(FAKE_BANK_ACCOUNT_ID);
+            expect(policy?.achAccount?.bankCurrency).toBe(CONST.CURRENCY.EUR);
 
             mockFetch?.succeed?.();
         });
@@ -10581,6 +10856,84 @@ describe('actions/Policy', () => {
 
             // And the Total rendered for the converted report is positive rather than -$50.00
             expect(ReportUtils.getMoneyRequestSpendBreakdown(optimisticReport).totalDisplaySpend).toBe(5000);
+        });
+    });
+
+    describe('queueBulkLeavePolicy', () => {
+        it('marks the workspaces as leaving and keeps them until the backend removes them', async () => {
+            // Given two workspaces the user is a member of
+            const firstPolicy = {...createRandomPolicy(1), id: 'bulkLeave1', pendingAction: null};
+            const secondPolicy = {...createRandomPolicy(2), id: 'bulkLeave2', pendingAction: null};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${firstPolicy.id}`, firstPolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${secondPolicy.id}`, secondPolicy);
+            mockFetch?.pause?.();
+
+            // When the user leaves both at once
+            Policy.queueBulkLeavePolicy(ESH_EMAIL, [firstPolicy, secondPolicy]);
+            await waitForBatchedUpdates();
+
+            // Then both show as pending removal while the request is queued
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${firstPolicy.id}`))?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${secondPolicy.id}`))?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+
+            // And they are still there after the request succeeds, because the queued job removes them later
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${firstPolicy.id}`)).toBeDefined();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${secondPolicy.id}`)).toBeDefined();
+        });
+
+        it('restores the workspaces with an error when the request fails', async () => {
+            // Given a workspace the user is a member of
+            const policy = {...createRandomPolicy(3), id: 'bulkLeaveFail', pendingAction: null};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When leaving it fails
+            mockFetch?.fail?.();
+            Policy.queueBulkLeavePolicy(ESH_EMAIL, [policy]);
+            await waitForBatchedUpdates();
+
+            // Then the workspace is no longer pending removal and the user sees why
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
+            expect(updatedPolicy?.pendingAction).toBeFalsy();
+            expect(updatedPolicy?.employeeList?.[ESH_EMAIL]?.errors).toBeTruthy();
+        });
+    });
+
+    describe('queueBulkArchivePolicy', () => {
+        it('archives the workspaces right away', async () => {
+            // Given two workspaces the user owns
+            const firstPolicy = {...createRandomPolicy(4), id: 'bulkArchive1', archivedDate: undefined};
+            const secondPolicy = {...createRandomPolicy(5), id: 'bulkArchive2', archivedDate: undefined};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${firstPolicy.id}`, firstPolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${secondPolicy.id}`, secondPolicy);
+
+            // When both are archived at once
+            Policy.queueBulkArchivePolicy([firstPolicy.id, secondPolicy.id]);
+            await waitForBatchedUpdates();
+
+            // Then both are archived and no longer pending once the request succeeds
+            for (const policyID of [firstPolicy.id, secondPolicy.id]) {
+                const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+                expect(updatedPolicy?.archivedDate).toBeTruthy();
+                expect(updatedPolicy?.pendingAction).toBeFalsy();
+            }
+        });
+
+        it('restores the archived workspaces with an error when the request fails', async () => {
+            // Given a workspace the user owns
+            const policy = {...createRandomPolicy(6), id: 'bulkArchiveFail', archivedDate: undefined};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When archiving it fails
+            mockFetch?.fail?.();
+            Policy.queueBulkArchivePolicy([policy.id]);
+            await waitForBatchedUpdates();
+
+            // Then the workspace is active again and shows the error
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
+            expect(updatedPolicy?.archivedDate).toBeFalsy();
+            expect(updatedPolicy?.errors).toBeTruthy();
         });
     });
 

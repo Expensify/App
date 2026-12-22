@@ -31,7 +31,7 @@ Anyone with an Expensify account can connect up to two personal cards for free. 
 
 Once your card is connected, it will appear under **Cards** in the **Wallet**, and transactions will begin importing automatically.
 
-If your card is connected through Plaid, pending transactions also import. They're marked as pending and update automatically when they post. Cards connected directly through your bank's secure login import transactions after they post.
+Pending transactions also import for personal cards connected through Plaid, American Express direct, and Chase direct. They're marked as pending and update automatically when they post. Other direct connections import transactions only after they post. [Learn which connections import pending transactions](/articles/new-expensify/connect-credit-cards/connect-company-cards/Set-up-a-Direct-Connection-for-Company-Cards#do-pending-transactions-import-from-a-direct-connection).
 
 ---
 

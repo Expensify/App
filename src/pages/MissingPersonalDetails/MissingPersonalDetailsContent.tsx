@@ -18,6 +18,8 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import {findPageIndex} from '@libs/SubPageUtils';
 
+import formSpacingStyles from '@styles/formSpacingStyles';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -28,6 +30,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {CustomSubPageProps} from './types';
 
@@ -74,7 +77,6 @@ function MissingPersonalDetailsContent({privatePersonalDetails, draftValues, hea
     const [targetCard] = useOnyx(ONYXKEYS.CARD_LIST, {selector: targetCardSelector});
     const isVirtualCard = !!targetCard?.nameValuePairs?.isVirtual;
     const shouldCollectPIN = !!cardID && isUkEuExpensifyCard(targetCard) && !isVirtualCard;
-    const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const {PIN, isConfirmStep} = usePINState();
     const {setIsConfirmStep} = usePINActions();
 
@@ -88,7 +90,7 @@ function MissingPersonalDetailsContent({privatePersonalDetails, draftValues, hea
     const initialPage = getInitialSubPage(values, shouldCollectPIN, PIN);
     const startFrom = findPageIndex<CustomSubPageProps>(formPages, initialPage);
 
-    const handleFinishStep = () => {
+    const finishStep = async () => {
         if (shouldCollectPIN) {
             if (isOffline || !cardID) {
                 return;
@@ -101,6 +103,7 @@ function MissingPersonalDetailsContent({privatePersonalDetails, draftValues, hea
                 return;
             }
 
+            const countryCode = (await Onyx.get(ONYXKEYS.COUNTRY_CODE)) ?? CONST.DEFAULT_COUNTRY_CODE;
             const personalDetailsParams = buildSetPersonalDetailsAndShipExpensifyCardsParams(values, countryCode);
             executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PIN_ORDER_CARD, {
                 ...personalDetailsParams,
@@ -111,6 +114,7 @@ function MissingPersonalDetailsContent({privatePersonalDetails, draftValues, hea
             if (isOffline || !cardID) {
                 return;
             }
+            const countryCode = (await Onyx.get(ONYXKEYS.COUNTRY_CODE)) ?? CONST.DEFAULT_COUNTRY_CODE;
             const personalDetailsParams = buildSetPersonalDetailsAndShipExpensifyCardsParams(values, countryCode);
             executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PERSONAL_DETAILS_AND_REVEAL_CARD_DETAILS, {
                 ...personalDetailsParams,
@@ -125,7 +129,7 @@ function MissingPersonalDetailsContent({privatePersonalDetails, draftValues, hea
     const {CurrentPage, isEditing, currentPageName, pageIndex, prevPage, nextPage, moveTo, isRedirecting} = useSubPage<CustomSubPageProps>({
         pages: formPages,
         startFrom,
-        onFinished: handleFinishStep,
+        onFinished: finishStep,
         buildRoute: (pageName, action) => createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS.getRoute(cardID, pageName, action), basePath),
         shouldReplaceRoute: true,
     });
@@ -167,7 +171,7 @@ function MissingPersonalDetailsContent({privatePersonalDetails, draftValues, hea
                 title={headerTitle ?? translate(isVirtualCard ? 'workspace.expensifyCard.addPersonalDetails' : 'workspace.expensifyCard.addShippingDetails')}
                 onBackButtonPress={handleBackButtonPress}
             />
-            <View style={[styles.ph5, styles.mb3, styles.mt3, {height: CONST.NETSUITE_FORM_STEPS_HEADER_HEIGHT}]}>
+            <View style={[styles.ph5, formSpacingStyles.progressBar, styles.mt3, {height: CONST.NETSUITE_FORM_STEPS_HEADER_HEIGHT}]}>
                 <InteractiveStepSubPageHeader
                     stepNames={stepIndexList}
                     currentStepIndex={pageIndex}

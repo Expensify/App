@@ -129,6 +129,7 @@ autocompleteKey "key"
       / exportedToTemplate
       / exportedTo
       / exported
+      / exportFailed
       / withdrawn
       / posted
       / has

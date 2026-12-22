@@ -133,6 +133,18 @@ type SelectedTransactionInfo = {
      * one belongs to. The client cannot derive them, since the group stands for rows it never loaded. */
     groupTotalsByBreakdown?: Partial<Record<SearchFooterTotal, number>>;
 
+    /**
+     * Set on a group checked while collapsed whose expenses were then unchecked one by one under other groups, keyed like their rows, each as it was when
+     * unchecked. The group's entry stands for every other expense in it, so its count and total leave these out.
+     */
+    uncheckedRows?: Record<string, SelectedTransactionInfo>;
+
+    /**
+     * Set on an expense unchecked out of a group: the group's count then, which holds it. Once the expense is deleted or merged, the group leaves it out
+     * until that count falls, since the count and total keep it until the group's search runs again.
+     */
+    groupCountWhenUnchecked?: number;
+
     /** The group's count when the selection last covered all of it, so a rise past it means a new expense joined */
     coveredGroupCount?: number;
 
@@ -188,7 +200,8 @@ type BulkPaySelectionData = {
 };
 
 type SortOrder = ValueOf<typeof CONST.SEARCH.SORT_ORDER>;
-type SearchColumnType = ValueOf<typeof CONST.SEARCH.TABLE_COLUMNS>;
+/** Report fields are columns too, each keyed like its filter since workspaces name their own fields. */
+type SearchColumnType = ValueOf<typeof CONST.SEARCH.TABLE_COLUMNS> | ReportFieldTextKey;
 
 /** A row child that isn't a data column: the selection checkbox before the columns, or the arrow after them. */
 type SearchTableRowSlot = ValueOf<typeof CONST.SEARCH.TABLE_ROW_SLOTS>;
@@ -218,6 +231,9 @@ type TableColumnSize = ValueOf<typeof CONST.SEARCH.TABLE_COLUMN_SIZES>;
 type SearchColumnConfig = {
     columnName: SearchColumnType;
     translationKey: TranslationPaths | undefined;
+
+    /** Shown instead of a translation, for a column named after something users name themselves, like a report field */
+    label?: string;
     icon?: IconAsset;
     isColumnSortable: boolean;
     sortColumnName?: SearchSortBy;
@@ -245,7 +261,8 @@ type SearchCustomColumnIds =
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.YEAR>
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.QUARTER>
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.APPROVER>
-    | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.VIOLATION>;
+    | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.VIOLATION>
+    | ReportFieldTextKey;
 
 type SearchQueryContextValue = {
     currentSearchHash: number;
@@ -423,6 +440,7 @@ type SearchDateFilterKeys =
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED
+    | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWN
     | ReportFieldTextKey;
@@ -456,7 +474,8 @@ type SearchFilterKey =
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.LIMIT
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.COMPARE
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL
-    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT;
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS;
 
 /** A filter key the way query text spells it: its user-friendly spelling, `report-field-` plus the name for a report field, or the key itself when it has no user-friendly spelling */
 type SearchQueryTextKey =
@@ -499,6 +518,9 @@ type SearchQueryAST = {
 
     /** Encoded ancestor path for an exact level-aware tag filter; empty selects independent tags. */
     tagParent?: string;
+
+    /** Violation names left out of each expense's violations, so an expense still matches through its other violations */
+    excludedViolations?: string[];
 };
 
 type SearchQueryJSON = {

@@ -36,7 +36,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     default: {getActiveRoute: jest.fn(() => '/search'), navigate: jest.fn()},
 }));
 
-jest.mock('@libs/ReportActionsUtils', () => ({getExpenseCreationIOUActionForTransactionID: jest.fn()}));
+jest.mock('@libs/ReportActionsUtils', () => ({getExpenseCreationIOUActionForTransactionID: jest.fn(), getSentMoneyReportActionForTransactionID: jest.fn()}));
 
 jest.mock('@components/WideRHPContextProvider', () => ({useWideRHPActions: jest.fn(() => ({markReportRHPWidth: jest.fn()}))}));
 
