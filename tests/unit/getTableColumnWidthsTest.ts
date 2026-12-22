@@ -196,6 +196,19 @@ describe('getTableColumnWidths', () => {
         expect(contentWidth).toBe(sumOf(columnWidths) + ROW_PADDING_WIDTH);
     });
 
+    it('truncates long text in the last column instead of widening the row for it', () => {
+        // Given a two-column table whose last column holds a long sentence rather than an amount
+        const sentence = 'Receipts over $75 need an itemized receipt attached before the report is submitted';
+        mockMeasuredWidths.set('Rule', 30).set('Details', 45).set('Receipts', 60).set(sentence, 900);
+        const rulesTable = table(['Rule', 'Details'], [['Receipts', sentence]]);
+
+        // When it is laid out in a narrow message
+        const {contentWidth} = getTableColumnWidths(rulesTable, NARROW_VIEWPORT_WIDTH, 0, FONT_SIZES);
+
+        // Then the sentence is squeezed like any other text, so the row fits the message instead of scrolling to it
+        expect(contentWidth).toBe(NARROW_VIEWPORT_WIDTH);
+    });
+
     it('keeps a bold amount whole, sizing its column for the wider bold face', () => {
         // Given a bold total that renders a few px wider than the same amount in the regular face, and a long merchant
         // name that makes the table squeeze its columns down to their minimums
