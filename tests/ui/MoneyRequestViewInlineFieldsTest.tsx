@@ -14,6 +14,7 @@ import TaxAmountInputField from '@components/ReportActionItem/MoneyRequestViewFi
 import ScrollView from '@components/ScrollView';
 import TextInput from '@components/TextInput';
 
+import type UseDiscardChangesConfirmationOptions from '@hooks/useDiscardChangesConfirmation/types';
 import type {DuplicateTransactionsAndViolations} from '@hooks/useDuplicateTransactionsAndViolations';
 import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import type {MoneyRequestUpdateParams} from '@hooks/useMoneyRequestUpdateParams';
@@ -53,6 +54,18 @@ jest.mock('@userActions/IOU/UpdateMoneyRequest', () => ({
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
     useIsFocused: jest.fn(() => true),
+}));
+// A real focus event names the focused input, which the field keeps to tell whether the keyboard opens for it.
+const FOCUS_EVENT = {nativeEvent: {target: 1}};
+// The prompt itself is covered by the useDiscardChangesConfirmation tests; here only what a field asks it and does with
+// the answer matters. The latest field to render is the one a test drives.
+let mockDiscardPrompt: UseDiscardChangesConfirmationOptions | undefined;
+jest.mock('@hooks/useDiscardChangesConfirmation', () => ({
+    __esModule: true,
+    default: (options: UseDiscardChangesConfirmationOptions) => {
+        mockDiscardPrompt = options;
+        return {suppressDiscardPrompt: jest.fn()};
+    },
 }));
 // The test renderer counts as a touch device; a test turns this off to stand in for a hardware keyboard.
 let mockCanUseTouchScreen = true;
@@ -135,6 +148,14 @@ function Providers({children}: {children: React.ReactNode}) {
 
 const renderField = (field: React.ReactElement) => render(<Providers>{field}</Providers>);
 
+const openDiscardPrompt = () => act(() => mockDiscardPrompt?.onVisibilityChange?.(true));
+const answerDiscardPrompt = async (shouldDiscard: boolean) => {
+    await act(async () => {
+        mockDiscardPrompt?.onVisibilityChange?.(false);
+        await (shouldDiscard ? mockDiscardPrompt?.onConfirm?.() : mockDiscardPrompt?.onCancel?.());
+    });
+};
+
 describe('saved expense inline fields', () => {
     // What each field saves with, read the way the expense view reads it and hands it down
     let updateParams: MoneyRequestUpdateParams;
@@ -177,7 +198,7 @@ describe('saved expense inline fields', () => {
             const {rerender} = renderMerchant();
             await waitForBatchedUpdatesWithAct();
             const input = screen.getByLabelText('Merchant');
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT);
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -200,7 +221,7 @@ describe('saved expense inline fields', () => {
             expect(input.props.value).toBe('Coffee Shop');
 
             // When a new merchant is typed with spaces around it and the input is left
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, '  Tea House  ');
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -217,7 +238,7 @@ describe('saved expense inline fields', () => {
             const input = screen.getByLabelText('Merchant');
 
             // When a merchant pasted with zero-width spaces around it is typed and the input is left
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, '\u200BTea House\u200B');
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -234,7 +255,7 @@ describe('saved expense inline fields', () => {
             const input = screen.getByLabelText('Merchant');
 
             // When only a trailing space is typed and the input is left
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, 'Coffee Shop ');
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -247,7 +268,7 @@ describe('saved expense inline fields', () => {
             // Given the merchant input focused but not typed in
             const {rerender} = renderMerchant();
             await waitForBatchedUpdatesWithAct();
-            fireEvent(screen.getByLabelText('Merchant'), 'focus');
+            fireEvent(screen.getByLabelText('Merchant'), 'focus', FOCUS_EVENT);
 
             // When the merchant is changed elsewhere, such as on another device, and the input is then left
             rerender(
@@ -273,7 +294,7 @@ describe('saved expense inline fields', () => {
             const input = screen.getByLabelText('Merchant');
 
             // When the placeholder for a missing merchant is typed and the input is left
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT);
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -281,6 +302,67 @@ describe('saved expense inline fields', () => {
             // Then the field reports it under the input and the expense keeps its merchant
             expect(screen.getByText('Please enter a valid merchant')).toBeOnTheScreen();
             expect(updateMoneyRequestMerchant).not.toHaveBeenCalled();
+        });
+
+        it('keeps the error and the refused merchant when the input is focused and left again without typing', async () => {
+            // Given a saved expense whose merchant was replaced by one the field refused
+            renderMerchant();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Merchant');
+            fireEvent(input, 'focus', FOCUS_EVENT);
+            fireEvent.changeText(input, CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT);
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // When the input is focused and left again without typing
+            fireEvent(input, 'focus', FOCUS_EVENT);
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error and the refused merchant stay until a valid merchant is typed, rather than the saved merchant
+            // coming back as if the edit had gone through
+            expect(screen.getByText('Please enter a valid merchant')).toBeOnTheScreen();
+            expect(screen.getByLabelText('Merchant').props.value).toBe(CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT);
+            expect(updateMoneyRequestMerchant).not.toHaveBeenCalled();
+        });
+
+        it('asks before the expense is left with a typed merchant, but not with one that would not be saved', async () => {
+            // Given a merchant input the user is typing in
+            renderMerchant();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Merchant');
+            fireEvent(input, 'focus', FOCUS_EVENT);
+
+            // When only a trailing space is typed
+            fireEvent.changeText(input, 'Coffee Shop ');
+
+            // Then there is nothing to ask about, since leaving the input would save nothing
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(false);
+
+            // When a new merchant is typed
+            fireEvent.changeText(input, 'Tea House');
+
+            // Then leaving the expense asks first, since a back press on a phone leaves before the blur that saves it
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(true);
+        });
+
+        it('drops a typed merchant the user discards without saving it on the blur behind the prompt', async () => {
+            // Given a merchant input with a new merchant typed in it
+            renderMerchant();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Merchant');
+            fireEvent(input, 'focus', FOCUS_EVENT);
+            fireEvent.changeText(input, 'Tea House');
+
+            // When the user tries to leave, so the prompt opens and the input loses focus behind it, and then picks Discard
+            openDiscardPrompt();
+            fireEvent(input, 'blur');
+            await answerDiscardPrompt(true);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is saved and the input shows the saved merchant again
+            expect(updateMoneyRequestMerchant).not.toHaveBeenCalled();
+            expect(screen.getByLabelText('Merchant').props.value).toBe('Coffee Shop');
         });
 
         it('shows the violation it is handed while the typed value is fine', async () => {
@@ -358,7 +440,7 @@ describe('saved expense inline fields', () => {
             // When the user opens the editor and leaves it without changing the Markdown
             const input = editDescription();
             expect(input.props.value).toBe(markdown);
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
 
@@ -368,6 +450,74 @@ describe('saved expense inline fields', () => {
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
 
+        it('asks before the expense is left with a typed description', async () => {
+            // Given a description editor
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = editDescription();
+            fireEvent(input, 'focus', FOCUS_EVENT);
+
+            // When only a trailing space is typed
+            fireEvent.changeText(input, 'Team lunch ');
+
+            // Then there is nothing to ask about, since leaving the input would save nothing
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(false);
+
+            // When a new description is typed
+            fireEvent.changeText(input, 'Client dinner');
+
+            // Then leaving the expense asks first, since a back press on a phone leaves before the blur that saves it
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(true);
+        });
+
+        it('holds a typed description while the discard prompt is open and saves it once the user stays', async () => {
+            // Given a description editor with a new description typed in it
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = editDescription();
+            fireEvent(input, 'focus', FOCUS_EVENT);
+            fireEvent.changeText(input, 'Client dinner');
+
+            // When the user tries to leave, so the prompt opens and the input loses focus behind it
+            openDiscardPrompt();
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is saved while the prompt asks whether to throw the edit away, and the editor stays open
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+            expect(screen.getByLabelText('Description').props.value).toBe('Client dinner');
+
+            // When the user cancels and then leaves the input
+            await answerDiscardPrompt(false);
+            fireEvent(screen.getByLabelText('Description'), 'focus', FOCUS_EVENT);
+            fireEvent(screen.getByLabelText('Description'), 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the description is saved, the same as if the prompt had never opened
+            expect(updateMoneyRequestDescription).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({comment: 'Client dinner'}));
+        });
+
+        it('drops a typed description the user discards', async () => {
+            // Given a description editor with a new description typed in it
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = editDescription();
+            fireEvent(input, 'focus', FOCUS_EVENT);
+            fireEvent.changeText(input, 'Client dinner');
+
+            // When the user tries to leave and picks Discard
+            openDiscardPrompt();
+            fireEvent(input, 'blur');
+            await answerDiscardPrompt(true);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is saved and the saved description shows again, so a late blur has no edit left to save
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+            expect(screen.queryByLabelText('Description')).not.toBeOnTheScreen();
+            expect(screen.getByText('Team lunch')).toBeOnTheScreen();
+        });
+
         it('lets an empty description be opened and saved', async () => {
             // Given an expense without a description
             render(descriptionField(undefined, ''));
@@ -375,7 +525,7 @@ describe('saved expense inline fields', () => {
 
             // When the placeholder is activated and a description is entered
             const input = editDescription();
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, 'Client dinner');
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -390,7 +540,7 @@ describe('saved expense inline fields', () => {
             const {rerender} = renderDescription();
             await waitForBatchedUpdatesWithAct();
             const input = editDescription();
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
 
             // When another device updates the description before the editor loses focus
             rerender(descriptionField(undefined, '<a href="https://google.com">Search</a>'));
@@ -419,7 +569,7 @@ describe('saved expense inline fields', () => {
             const {rerender} = renderDescription();
             await waitForBatchedUpdatesWithAct();
             const input = editDescription();
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1));
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -453,7 +603,7 @@ describe('saved expense inline fields', () => {
             expect(input.props.value).toBe('Team lunch');
 
             // When a new description is typed with spaces around it and the input is left
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, ' Client dinner ');
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -472,7 +622,7 @@ describe('saved expense inline fields', () => {
             const input = editDescription();
 
             // When the input is focused and left as it was
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
 
@@ -488,7 +638,7 @@ describe('saved expense inline fields', () => {
             const input = editDescription();
 
             // When the input is focused and left without typing
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
 
@@ -503,7 +653,7 @@ describe('saved expense inline fields', () => {
             const input = editDescription();
 
             // When a description longer than the limit is typed and the input is left
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1));
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -511,6 +661,29 @@ describe('saved expense inline fields', () => {
             // Then the field reports it under the input and the expense keeps its description
             expect(screen.getByLabelText('Description').props.value).toBe('a'.repeat(CONST.DESCRIPTION_LIMIT + 1));
             expect(screen.getByText(/This description is too long/)).toBeOnTheScreen();
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
+
+        it('keeps the error and the refused description when the input is focused and left again without typing', async () => {
+            // Given a saved expense whose description was replaced by one over the length limit, which the field refused
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = editDescription();
+            const tooLongDescription = 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1);
+            fireEvent(input, 'focus', FOCUS_EVENT);
+            fireEvent.changeText(input, tooLongDescription);
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // When the input is focused and left again without typing
+            fireEvent(input, 'focus', FOCUS_EVENT);
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error and the refused description stay until a valid one is typed, rather than the saved
+            // description coming back as if the edit had gone through
+            expect(screen.getByText(/This description is too long/)).toBeOnTheScreen();
+            expect(screen.getByLabelText('Description').props.value).toBe(tooLongDescription);
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
 
@@ -578,7 +751,7 @@ describe('saved expense inline fields', () => {
 
             // When an amount is then typed and the input is left
             const input = screen.getByLabelText('Amount');
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, '500');
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -592,7 +765,7 @@ describe('saved expense inline fields', () => {
             // Given a saved expense of $10.75 whose amount input is focused, with nothing typed
             const {rerender} = renderAmount(1075);
             await waitForBatchedUpdatesWithAct();
-            fireEvent(screen.getByLabelText('Amount'), 'focus');
+            fireEvent(screen.getByLabelText('Amount'), 'focus', FOCUS_EVENT);
 
             // When another tab changes the expense to ¥20, and the input is then left
             rerender(amountField(2000, 'JPY'));
@@ -609,7 +782,7 @@ describe('saved expense inline fields', () => {
             // Given a saved expense of $10.75 whose amount input is focused with $12.75 typed in it
             const {rerender} = renderAmount(1075);
             await waitForBatchedUpdatesWithAct();
-            fireEvent(screen.getByLabelText('Amount'), 'focus');
+            fireEvent(screen.getByLabelText('Amount'), 'focus', FOCUS_EVENT);
             fireEvent.changeText(screen.getByLabelText('Amount'), '12.75');
 
             // When another tab changes the expense to ¥20, and the input is then left
@@ -652,7 +825,7 @@ describe('saved expense inline fields', () => {
             expect(input.props.value).toBe('50.00');
 
             // When a new amount is typed and the input is left
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, '72.5');
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -671,7 +844,7 @@ describe('saved expense inline fields', () => {
             const input = screen.getByLabelText('Amount');
 
             // When the same amount is typed without its trailing zeros and the input is left
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, '50');
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -688,12 +861,51 @@ describe('saved expense inline fields', () => {
             const input = screen.getByLabelText('Amount');
 
             // When the amount is deleted and the input is left
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, '');
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
 
             // Then nothing is sent and the saved amount shows again, since an expense always has an amount
+            expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
+            expect(screen.getByLabelText('Amount').props.value).toBe('50.00');
+        });
+
+        it('asks before the expense is left with a typed amount, but not with one worth the saved amount', async () => {
+            // Given an amount input the user is typing in
+            renderAmount();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Amount');
+            fireEvent(input, 'focus', FOCUS_EVENT);
+
+            // When the saved amount is typed without its trailing zeros
+            fireEvent.changeText(input, '50');
+
+            // Then there is nothing to ask about, since leaving the input would save nothing
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(false);
+
+            // When a new amount is typed
+            fireEvent.changeText(input, '72.5');
+
+            // Then leaving the expense asks first, since a back press on a phone leaves before the blur that saves it
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(true);
+        });
+
+        it('drops a typed amount the user discards without saving it on the blur behind the prompt', async () => {
+            // Given an amount input with a new amount typed in it
+            renderAmount();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Amount');
+            fireEvent(input, 'focus', FOCUS_EVENT);
+            fireEvent.changeText(input, '72.5');
+
+            // When the user tries to leave, so the prompt opens and the input loses focus behind it, and then picks Discard
+            openDiscardPrompt();
+            fireEvent(input, 'blur');
+            await answerDiscardPrompt(true);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is saved and the input shows the saved amount again
             expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
             expect(screen.getByLabelText('Amount').props.value).toBe('50.00');
         });
@@ -705,12 +917,21 @@ describe('saved expense inline fields', () => {
             const input = screen.getByLabelText('Amount');
 
             // When zero is typed and the input is left
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, '0');
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
 
             // Then the field reports it under the input and the expense keeps its amount
+            expect(screen.getByText('Please enter a valid amount before continuing')).toBeOnTheScreen();
+            expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
+
+            // When the input is focused and left again without typing
+            fireEvent(input, 'focus', FOCUS_EVENT);
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error stays until a valid amount is typed
             expect(screen.getByText('Please enter a valid amount before continuing')).toBeOnTheScreen();
             expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
         });
@@ -758,7 +979,7 @@ describe('saved expense inline fields', () => {
             expect(input.props.value).toBe('3.00');
 
             // When a new tax amount within what the tax rate allows is typed and the input is left
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, '4.5');
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -775,7 +996,7 @@ describe('saved expense inline fields', () => {
             const input = screen.getByLabelText('Tax amount');
 
             // When a tax amount within what the default rate allows is typed and the input is left
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, '4.5');
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -791,7 +1012,7 @@ describe('saved expense inline fields', () => {
             const input = screen.getByLabelText('Tax amount');
 
             // When a larger tax amount is typed and the input is left
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent.changeText(input, '9');
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
@@ -808,7 +1029,7 @@ describe('saved expense inline fields', () => {
             const input = screen.getByLabelText('Tax amount');
 
             // When the input is focused and left without typing
-            fireEvent(input, 'focus');
+            fireEvent(input, 'focus', FOCUS_EVENT);
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
 

@@ -1,7 +1,7 @@
 import UserAvatar from '@components/Avatar/UserAvatar';
 import AvatarWithImagePicker from '@components/AvatarWithImagePicker';
 import Badge from '@components/Badge';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -135,7 +135,7 @@ function NewChatConfirmPage() {
     const isInLandscapeMode = useIsInLandscapeMode();
     const optimisticReportID = useRef<string>(generateReportID());
     const [avatarFile, setAvatarFile] = useState<File | CustomRNImageManipulatorResult | undefined>();
-    const {translate, localeCompare} = useLocalize();
+    const {translate, localeCompare, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
     const personalData = useCurrentUserPersonalDetails();
     const [allPersonalDetails] = useAllPersonalDetails();
@@ -149,7 +149,7 @@ function NewChatConfirmPage() {
     const participants = newGroupDraft?.participants ?? [];
 
     const selectedOptions: Participant[] = participants.map((participant) =>
-        getParticipantsOption({accountID: participant.accountID, login: participant?.login, reportID: ''}, allPersonalDetails, translate),
+        getParticipantsOption({accountID: participant.accountID, login: participant?.login, reportID: ''}, allPersonalDetails, translate, formatPhoneNumber),
     );
 
     const selectedParticipants: ListItem[] = selectedOptions
@@ -223,7 +223,7 @@ function NewChatConfirmPage() {
 
     return (
         <ScreenWrapper testID="NewChatConfirmPage">
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('common.group')}
                 onBackButtonPress={navigateBack}
             />

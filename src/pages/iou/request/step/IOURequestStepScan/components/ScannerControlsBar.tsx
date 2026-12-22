@@ -15,6 +15,8 @@ import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
+import type {ReactNode} from 'react';
+
 import React from 'react';
 import {View} from 'react-native';
 import {RESULTS} from 'react-native-permissions';
@@ -56,6 +58,9 @@ type ScannerControlsBarProps = {
     /** Triggers photo capture from the camera */
     capturePhoto: () => void;
 
+    /** Whether the shutter is off, e.g. because the receipt can't take another page */
+    isShutterDisabled?: boolean;
+
     /** Toggles multi-scan mode on or off */
     toggleMultiScan?: () => void;
 
@@ -69,6 +74,9 @@ type ScannerControlsBarProps = {
 
     /** Sentry label for the shutter button. Defaults to the scan label */
     shutterSentryLabel?: SentryLabel;
+
+    /** Drawn over the shutter button, such as the auto-capture ring */
+    children?: ReactNode;
 };
 
 function ScannerControlsBar({
@@ -84,11 +92,13 @@ function ScannerControlsBar({
     onAttachmentPickerStatusChange,
     onPicked,
     capturePhoto,
+    isShutterDisabled = false,
     toggleMultiScan,
     isReceiptEnhancementEnabled = false,
     toggleReceiptEnhancement,
     gallerySentryLabel,
     shutterSentryLabel = CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.SHUTTER,
+    children,
 }: ScannerControlsBarProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -138,6 +148,10 @@ function ScannerControlsBar({
                         accessibilityLabel={translate('receipt.gallery')}
                         sentryLabel={gallerySentryLabel ?? (shouldAcceptMultipleFiles ? CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.CHOOSE_FILES : CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.CHOOSE_FILE)}
                         style={[styles.alignItemsStart, isMultiScanEnabled && styles.opacity0]}
+                        // Hidden in multi-scan, so it must not open the picker either
+                        disabled={isMultiScanEnabled}
+                        accessible={!isMultiScanEnabled}
+                        aria-hidden={isMultiScanEnabled}
                         onPress={() =>
                             openPicker({
                                 onPicked,
@@ -163,7 +177,8 @@ function ScannerControlsBar({
                 role={CONST.ROLE.BUTTON}
                 accessibilityLabel={translate('receipt.shutter')}
                 sentryLabel={shutterSentryLabel}
-                style={[styles.alignItemsCenter]}
+                style={[styles.alignItemsCenter, isShutterDisabled && styles.opacitySemiTransparent]}
+                disabled={isShutterDisabled}
                 onPress={capturePhoto}
             >
                 <ImageSVG
@@ -172,6 +187,7 @@ function ScannerControlsBar({
                     width={CONST.RECEIPT.SHUTTER_SIZE}
                     height={CONST.RECEIPT.SHUTTER_SIZE}
                 />
+                {children}
             </PressableWithFeedback>
             {hasReceiptEnhancementButton && (
                 <PressableWithFeedback

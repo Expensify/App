@@ -4,9 +4,8 @@ import {endSpan, getSpan, getSpanByPrefix, getUniqueSpanByPrefix, startSpan} fro
 import detectOnyxDerivedLoop from '@libs/telemetry/detectOnyxDerivedLoop';
 
 import CONST from '@src/CONST';
-import IntlStore from '@src/languages/IntlStore';
 import type {OnyxKey} from '@src/ONYXKEYS';
-import ONYXKEYS from '@src/ONYXKEYS';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {OnyxCollection, OnyxValue} from 'react-native-onyx';
@@ -24,6 +23,7 @@ import OnyxKeys from 'react-native-onyx/dist/OnyxKeys';
 
 import type {DerivedValueContext} from './types';
 
+import dropUnchangedCollectionMembers from './dropUnchangedCollectionMembers';
 import ONYX_DERIVED_VALUES from './ONYX_DERIVED_VALUES';
 import {setDerivedValue} from './utils';
 
@@ -36,7 +36,7 @@ function getSharedCollectionDelta(collectionKey: OnyxKey, current: OnyxCollectio
     if (cached && cached.current === current && cached.previous === previous) {
         return cached.delta;
     }
-    const delta = getCollectionDelta<unknown>(current, previous);
+    const delta = dropUnchangedCollectionMembers(getCollectionDelta<unknown>(current, previous), previous);
     lastCollectionDeltas.set(collectionKey, {current, previous, delta});
     return delta;
 }
@@ -182,14 +182,23 @@ function init() {
                 let sourceValues: Record<string, unknown> | undefined;
                 const stagedBaselines: Array<[number, OnyxCollection<unknown>]> = [];
 
-                // Every dependency that fired this flush, regardless of whether it produced a delta. Configs use
+                const commitFlush = () => {
+                    for (const [index, value] of stagedBaselines) {
+                        lastFlushedCollectionValues[index] = value;
+                    }
+                    hasFlushedOnce = true;
+                    pendingDependencyIndexes.clear();
+                };
+
+                // Every dependency that fired this flush, except collections whose members all kept their value. Configs use
                 // this (not sourceValues) to detect which dependencies triggered — see hasKeyTriggeredCompute.
                 const triggeredKeys = new Set<OnyxKey>();
                 for (const index of pendingDependencyIndexes) {
                     triggeredKeys.add(dependencies[index]);
                 }
 
-                detectOnyxDerivedLoop(key, triggeredKeys);
+                // A copy, because the detector keeps the set and unchanged collections are removed from it below.
+                detectOnyxDerivedLoop(key, new Set(triggeredKeys));
 
                 if (hasFlushedOnce) {
                     for (const index of pendingDependencyIndexes) {
@@ -198,7 +207,9 @@ function init() {
                             const currentValue = readCollectionDependency(index);
                             const delta = getSharedCollectionDelta(dependencyOnyxKey, currentValue, lastFlushedCollectionValues.at(index));
                             stagedBaselines.push([index, currentValue]);
-                            if (delta !== undefined) {
+                            if (delta === undefined || isEmptyObject(delta)) {
+                                triggeredKeys.delete(dependencyOnyxKey);
+                            } else {
                                 sourceValues ??= {};
                                 sourceValues[dependencyOnyxKey] = delta;
                             }
@@ -221,6 +232,15 @@ function init() {
                     }
                 }
 
+                // Configs read a dependency that fired without a delta as a reason to recompute everything. When every
+                // dependency that fired is a collection whose members are all deep-equal to their previous values, as
+                // after a full ReconnectApp that changed nothing, there is nothing to recompute, so the compute is skipped.
+                // Unless a clear that preserved every dependency dropped the key without notifying this config (see runCompute).
+                if (hasFlushedOnce && triggeredKeys.size === 0 && OnyxCache.hasCacheForKey(key)) {
+                    commitFlush();
+                    return;
+                }
+
                 try {
                     runCompute(sourceValues, triggeredKeys);
                 } catch (error) {
@@ -231,11 +251,7 @@ function init() {
                 }
 
                 // Commit only after a successful compute.
-                for (const [index, value] of stagedBaselines) {
-                    lastFlushedCollectionValues[index] = value;
-                }
-                hasFlushedOnce = true;
-                pendingDependencyIndexes.clear();
+                commitFlush();
             };
 
             const recomputeDerivedValue = (triggeredByIndex: number) => {
@@ -294,26 +310,6 @@ function init() {
                         callback: (value, collectionKey) => {
                             Log.info(`[OnyxDerived] dependency ${collectionKey} for derived key ${key} changed, recomputing`);
                             setDependencyValue(dependencyIndex, value as Parameters<typeof compute>[0][typeof dependencyIndex]);
-                            recomputeDerivedValue(dependencyIndex);
-                        },
-                    });
-                } else if (dependencyOnyxKey === ONYXKEYS.NVP_PREFERRED_LOCALE) {
-                    // Special case for locale, we want to recompute derived values when the locale change actually loads.
-                    Onyx.connectWithoutView({
-                        key: ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING,
-                        callback: (value) => {
-                            if (value ?? true) {
-                                Log.info(`[OnyxDerived] translations are still loading, not recomputing derived value for ${key}`);
-                                return;
-                            }
-                            Log.info(`[OnyxDerived] translations loaded, recomputing derived value for ${key}`);
-                            const localeValue = IntlStore.getCurrentLocale();
-                            if (!localeValue) {
-                                Log.info(`[OnyxDerived] No locale found for derived key ${key}, skipping recompute`);
-                                return;
-                            }
-                            Log.info(`[OnyxDerived] dependency ${dependencyOnyxKey} for derived key ${key} changed, recomputing`);
-                            setDependencyValue(dependencyIndex, localeValue as Parameters<typeof compute>[0][typeof dependencyIndex]);
                             recomputeDerivedValue(dependencyIndex);
                         },
                     });

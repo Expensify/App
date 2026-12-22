@@ -13,7 +13,7 @@ jest.mock('@libs/getPlatform', () => ({
 }));
 
 // Jest resolves the native variant by default, so the web variant is loaded by its explicit file name.
-const suppressNextEscapeKeyup = jest.requireActual<{default: typeof suppressNextEscapeKeyupType}>('@components/MultifactorAuthentication/suppressNextEscapeKeyup/index.ts').default;
+const suppressNextEscapeKeyup = jest.requireActual<{default: typeof suppressNextEscapeKeyupType}>('@components/MultifactorAuthentication/suppressNextEscapeKeyup/index.web.ts').default;
 
 function releaseEscape() {
     document.body.dispatchEvent(new KeyboardEvent('keyup', {key: 'Escape', bubbles: true, cancelable: true}));

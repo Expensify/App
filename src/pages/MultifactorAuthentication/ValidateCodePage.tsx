@@ -1,7 +1,7 @@
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import Button from '@components/Button';
 import FormHelpMessage from '@components/FormHelpMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {useMultifactorAuthenticationInternal} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationInternalApiContext';
 import addMFABreadcrumb from '@components/MultifactorAuthentication/observability/breadcrumbs';
 import MultifactorAuthenticationValidateCodeResendButton from '@components/MultifactorAuthentication/ValidateCodeResendButton';
@@ -247,10 +247,9 @@ function MultifactorAuthenticationValidateCodePage() {
                 },
             }}
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('multifactorAuthentication.letsVerifyItsYou')}
                 onBackButtonPress={requestCancel}
-                shouldShowBackButton
             />
             {/* The form works offline. Only a submitted code waiting to be sent swaps it for the offline view. */}
             {isWaitingForNetwork ? <FullPageOfflineBlockingView>{form}</FullPageOfflineBlockingView> : form}

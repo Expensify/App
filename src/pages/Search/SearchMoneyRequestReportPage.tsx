@@ -15,10 +15,11 @@ import useHomeTodoReportTransition from '@hooks/useHomeTodoReportTransition';
 import useIsReportReadyToDisplay from '@hooks/useIsReportReadyToDisplay';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOptimisticTransactionThreadOffline from '@hooks/useOptimisticTransactionThreadOffline';
 import useParentReportAction from '@hooks/useParentReportAction';
 import usePermissions from '@hooks/usePermissions';
 import usePrevious from '@hooks/usePrevious';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
@@ -153,7 +154,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
 
     const reportID = report?.reportID;
 
-    const derivedReportName = useDerivedReportNameByReportID(reportID);
+    const derivedReportName = useReportName(reportID);
     useDocumentTitle(getReportName(report, derivedReportName));
 
     const doesReportIDLookValid = isValidReportIDFromPath(reportID);
@@ -229,6 +230,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
                 iouReport: report,
                 iouReportAction: iouAction,
                 personalDetails,
+                hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
                 fullPolicySnapshotLastModified,
             });
             return;
@@ -254,6 +256,8 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
         // We don't want this hook to re-run on the every report change
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [reportIDFromRoute, transactionThreadReportID, oneTransactionID]);
+
+    useOptimisticTransactionThreadOffline(report, reportActions, transactionThreadReportID);
 
     useEffect(() => {
         hasCreatedLegacyThreadRef.current = false;

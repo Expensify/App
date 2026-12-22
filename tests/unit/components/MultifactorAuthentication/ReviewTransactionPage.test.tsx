@@ -19,6 +19,7 @@ const CONFIRM_BUTTON = 'confirm-report';
 const TRANSACTION_CONTENT = 'transaction-content';
 const RECOGNIZED_BUTTON = 'recognized-button';
 const UNRECOGNIZED_BUTTON = 'unrecognized-button';
+const FROZEN_CARD_OUTCOME = 'frozen-card-outcome';
 
 type PressableProps = {testID: string; accessibilityRole: 'button'; onPress?: () => void; disabled?: boolean};
 
@@ -67,6 +68,10 @@ jest.mock('@pages/MultifactorAuthentication/AuthorizeTransactionPage/AuthorizeTr
         />
     );
     return Actions;
+});
+jest.mock('@pages/MultifactorAuthentication/ReviewTransactionPage/FrozenCardOutcomeScreen', () => {
+    const {View} = jest.requireActual<ReactNativeMock>('react-native');
+    return () => <View testID="frozen-card-outcome" />;
 });
 jest.mock('@components/Header', () => {
     const {Pressable} = jest.requireActual<ReactNativeMock>('react-native');
@@ -132,9 +137,10 @@ describe('ReviewTransactionPage', () => {
         // When the user confirms
         fireEvent.press(screen.getByTestId(CONFIRM_BUTTON));
 
-        // Then the report is sent and the review closes
+        // Then the report is sent and the page stays open to tell the user their card is frozen
         expect(fireAndForgetReportFraudulentTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID});
-        expect(Navigation.closeRHPFlow).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId(FROZEN_CARD_OUTCOME)).toBeOnTheScreen();
+        expect(Navigation.closeRHPFlow).not.toHaveBeenCalled();
     });
 
     it('keeps the transaction on screen and disables both answers offline', async () => {

@@ -18,6 +18,7 @@ import useLocalize from '@hooks/useLocalize';
 import useMoneyRequestPolicyTagsForReport from '@hooks/useMoneyRequestPolicyTagsForReport';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOutstandingReportsByPolicyID from '@hooks/useOutstandingReportsByPolicyID';
 import useParticipantsPolicyTags from '@hooks/useParticipantsPolicyTags';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
@@ -36,6 +37,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useThrottledButtonState from '@hooks/useThrottledButtonState';
 import useTransactionViolations from '@hooks/useTransactionViolations';
+import useWorkspaceCreationParams from '@hooks/useWorkspaceCreationParams';
 
 import {navigateAwayFromDeletedLastExpenseReport} from '@libs/actions/IOU/DeleteMoneyRequest';
 import {duplicateExpenseTransaction as duplicateTransactionAction} from '@libs/actions/IOU/Duplicate';
@@ -45,9 +47,11 @@ import {setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransacti
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
 import initSplitExpense from '@libs/actions/SplitExpenses';
 import {setNameValuePair} from '@libs/actions/User';
+import type {WriteReadyBarrier} from '@libs/API';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getExistingTransactionID} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import getTopmostFullScreenRoute from '@libs/Navigation/helpers/getTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
@@ -99,6 +103,7 @@ import {loginSelector} from '@selectors/PersonalDetails';
 import {billingRestrictionPolicySelector, createFilteredPoliciesInfoSelector, createHasWorkspaceToSubmitToSelector} from '@selectors/Policy';
 import {validTransactionDraftsSelector} from '@selectors/TransactionDraft';
 import React, {useRef} from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {ButtonWithDropdownMenuRef, DropdownOption} from './ButtonWithDropdownMenu/types';
 
@@ -131,6 +136,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {login: currentUserLogin, email: currentUserEmail, accountID, localCurrencyCode, displayName: currentUserDisplayName} = currentUserPersonalDetails;
     const delegateAccountID = useDelegateAccountID();
+    const workspaceCreationParams = useWorkspaceCreationParams();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     const expensifyIcons = useMemoizedLazyExpensifyIcons([
@@ -178,20 +184,15 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
 
     // NVP subscriptions
-    const [policyRecentlyUsedCurrencies] = useOnyx(ONYXKEYS.RECENTLY_USED_CURRENCIES);
     const [dismissedRejectUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION);
     const [dismissedHoldUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION);
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [recentWaypoints] = useOnyx(ONYXKEYS.NVP_RECENT_WAYPOINTS);
     const [shouldFailAllRequests] = useOnyx(ONYXKEYS.NETWORK, {selector: shouldFailAllRequestsSelector});
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const [isSelfTourViewed = false] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const splitEffectivePolicy = useSplitEffectivePolicy(report, undefined, transaction);
     const personalPolicy = usePersonalPolicy();
@@ -255,8 +256,6 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     });
     const duplicateTargetPolicy = canDuplicateIntoSourceReport ? iouPolicy : defaultExpensePolicy;
     const duplicateTargetReport = canDuplicateIntoSourceReport ? iouReport : activePolicyExpenseChat;
-    const [duplicateTargetPolicyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`);
-    const [duplicateTargetPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`);
 
     const isPerDiemRequestOnNonDefaultWorkspace = isPerDiemRequest(transaction) && duplicateTargetPolicy?.id !== policy?.id;
     const hasCustomUnitOutOfPolicyViolation = hasCustomUnitOutOfPolicyViolationTransactionUtils(transactionViolations);
@@ -272,7 +271,6 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     const shouldShowSplitIndicator = isExpenseSplit && (hasMultipleSplits || isReportOpen);
     const shouldShowEditSplitOnDeleteAction = !!transaction?.transactionID && shouldOpenSplitExpenseEditFlowOnDelete([transaction.transactionID]);
     const isReportSubmitter = isCurrentUserSubmitter(chatIOUReport);
-    const targetPolicyTags = duplicateTargetPolicyTags ?? {};
 
     const policyTagList = useMoneyRequestPolicyTagsForReport({report: duplicateTargetReport, currentUserAccountID: accountID});
     const participants = getMoneyRequestParticipantsFromReport(duplicateTargetReport, accountID);
@@ -288,10 +286,32 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     };
     const [isDuplicateActive, temporarilyDisableDuplicateAction] = useThrottledButtonState(handleDuplicateReset);
 
-    const duplicateTransaction = (transactions: Transaction[]) => {
+    const duplicateTransaction = async (transactions: Transaction[]) => {
         if (!transactions.length) {
             return;
         }
+
+        const [
+            quickAction,
+            recentWaypoints,
+            policyRecentlyUsedCurrencies,
+            conciergeChat,
+            duplicateTargetPolicyCategories,
+            duplicateTargetPolicyTags,
+            duplicateTargetPolicyDraft,
+            onboarding,
+        ] = await Onyx.multiGet([
+            ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+            ONYXKEYS.NVP_RECENT_WAYPOINTS,
+            ONYXKEYS.RECENTLY_USED_CURRENCIES,
+            `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+            `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
+            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
+            `${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
+            ONYXKEYS.NVP_ONBOARDING,
+        ]);
+        const isSelfTourViewed = hasSeenTourSelector(onboarding);
+        const targetPolicyTags = duplicateTargetPolicyTags ?? {};
 
         const optimisticChatReportID = generateReportID();
         const optimisticIOUReportID = generateReportID();
@@ -318,6 +338,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                 targetPolicyCategories: activePolicyCategoriesMap,
                 targetReport: duplicateTargetReport,
                 existingTransactionDraft,
+                optimisticTransactionDraft: transactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
                 personalDetails,
                 recentWaypoints,
                 targetPolicyTags,
@@ -331,6 +352,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                 participantsPolicyTags,
                 conciergeChat,
                 rules,
+                policyDraft: duplicateTargetPolicyDraft,
             });
         }
     };
@@ -651,21 +673,36 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                             deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash, true);
                             return;
                         }
-                        afterDelete = () => {
-                            const deleteResult = deleteTransactions(
+                        const deleteExpense = (writeBarrier?: WriteReadyBarrier) =>
+                            deleteTransactions(
                                 [transaction.transactionID],
                                 duplicateTransactions,
                                 duplicateTransactionViolations,
                                 isReportInSearch ? currentSearchHash : undefined,
                                 true,
+                                undefined,
+                                writeBarrier,
                             );
 
-                            if (deleteResult.action === 'redirected') {
-                                return;
-                            }
+                        if (getTopmostFullScreenRoute()?.name === SCREENS.INSIGHTS) {
+                            // Claims the read gate before navigating, so GetInsights waits for the delete. See https://github.com/Expensify/App/issues/108501
+                            const {promise: deleteReleased, resolve: releaseDelete} = Promise.withResolvers<void>();
+                            // The split edit flow returned above, so this delete never redirects
+                            deleteExpense(() => deleteReleased);
 
-                            removeTransaction(transaction.transactionID, {isDeleted: true});
-                        };
+                            afterDelete = () => {
+                                releaseDelete();
+                                removeTransaction(transaction.transactionID, {isDeleted: true});
+                            };
+                        } else {
+                            afterDelete = () => {
+                                if (deleteExpense().action === 'redirected') {
+                                    return;
+                                }
+
+                                removeTransaction(transaction.transactionID, {isDeleted: true});
+                            };
+                        }
                     }
                     // Deleting the last expense also deletes its report, so going back to the screen under this expense
                     // would show the "Not here" page. The expense is deleted only after leaving, so the report is never shown deleted.
@@ -764,6 +801,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                 createDraftTransactionAndNavigateToParticipantSelector({
                     ...sendTrackedExpenseParams,
                     submitDestination: CONST.IOU.SUBMIT_DESTINATION.EMPLOYER,
+                    workspaceCreationParams,
                     defaultWorkspaceName: generateDefaultWorkspaceName(currentUserEmail ?? '', currentUserDisplayName, lastWorkspaceNumber, translate),
                 });
             },

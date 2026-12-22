@@ -7,8 +7,9 @@
 /* eslint-disable max-classes-per-file -- two fake DOM globals (`FakeAuthenticatorAttestationResponse`, `PublicKeyCredential`) are each simplest as a class expression. */
 import type * as WebBiometricsOperations from '@components/MultifactorAuthentication/biometrics/operations/index';
 
+import {PASSKEY_AUTH_TYPE} from '@libs/MultifactorAuthentication/Passkeys/VALUES';
 import type * as WebAuthnModule from '@libs/MultifactorAuthentication/Passkeys/WebAuthn';
-import {arrayBufferToBase64URL, extractAAGUID, PASSKEY_AUTH_TYPE} from '@libs/MultifactorAuthentication/Passkeys/WebAuthn';
+import {arrayBufferToBase64URL, extractAAGUID} from '@libs/MultifactorAuthentication/Passkeys/WebAuthn';
 import type {AuthenticationChallenge, RegistrationChallenge} from '@libs/MultifactorAuthentication/shared/challengeTypes';
 
 import type * as PasskeyActionsModule from '@userActions/Passkey';
@@ -48,7 +49,7 @@ jest.mock('@userActions/Passkey', () => ({
 
 // jest-expo resolves the native variant by default, so load the web entry point explicitly.
 const {areLocalCredentialsKnownToServer, authorize, createCredential, deleteLocalCredentials, deviceCheckFailureReason, deviceVerificationType, doesDeviceSupportAuthenticationMethod} =
-    jest.requireActual<typeof WebBiometricsOperations>('@components/MultifactorAuthentication/biometrics/operations/index.ts');
+    jest.requireActual<typeof WebBiometricsOperations>('@components/MultifactorAuthentication/biometrics/operations/index.web.ts');
 
 const ACCOUNT_ID = 12345;
 const LOCAL_PASSKEY_ID = 'local-passkey-credential-id';

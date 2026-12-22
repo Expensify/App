@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- test fixtures use backend-shaped object keys that don't follow camelCase: email addresses for PolicyEmployeeList entries and human-readable names / 'GL Code' for PolicyCategories */
 import {act, renderHook, waitFor} from '@testing-library/react-native';
 
+import DateUtils from '@libs/DateUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import useGettingStartedItems from '@pages/home/GettingStartedSection/hooks/useGettingStartedItems';
@@ -307,19 +308,19 @@ describe('useGettingStartedItems', () => {
             expect(result.current.shouldShowSection).toBe(true);
         });
 
-        it('should be hidden when NVP_FIRST_DAY_FREE_TRIAL is in the future (pre-trial)', async () => {
-            const tenDaysFromNow = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().split('T').at(0) ?? '';
-            const fortyDaysFromNow = new Date(Date.now() + 40 * 24 * 60 * 60 * 1000).toISOString().split('T').at(0) ?? '';
+        it('should be visible when the trial has just started and the device clock is behind', async () => {
+            // Given a new workspace whose trial start, stamped by the server, is a minute ahead of the device clock
             await setupManageTeamScenario({
                 accounting: CONST.POLICY.CONNECTIONS.NAME.QBO,
-                firstDayTrial: tenDaysFromNow,
-                lastDayTrial: fortyDaysFromNow,
+                firstDayTrial: DateUtils.getDBTime(Date.now() + CONST.DATE.SECONDS_PER_MINUTE * CONST.MILLISECONDS_PER_SECOND),
             });
 
+            // When Home renders
             const {result} = renderHook(() => useGettingStartedItems());
             await waitForBatchedUpdates();
 
-            expect(result.current.shouldShowSection).toBe(false);
+            // Then the section shows right away, because Home doesn't render again when the device clock reaches the start
+            expect(result.current.shouldShowSection).toBe(true);
         });
 
         it('should be hidden when NVP_FIRST_DAY_FREE_TRIAL is not set (not a new sign-up)', async () => {
@@ -379,6 +380,32 @@ describe('useGettingStartedItems', () => {
     });
 
     describe('row 2a - Connect to [accounting system]', () => {
+        it.each(['dualEntry', 'campfire', 'digits', 'zohoBooks', 'businessCentral', 'odoo', 'count'] as const)(
+            'keeps the Connect step for client-side %s identity after transient state resets',
+            async (connectionName) => {
+                // Given the server stores Other while the submitted client-side selection keeps the connector ID
+                await setupManageTeamScenario({accounting: 'other', policy: {areConnectionsEnabled: true}});
+                await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {userReportedIntegration: 'other'});
+                await Onyx.set(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION, connectionName);
+                const firstVisit = renderHook(() => useGettingStartedItems());
+                await waitForBatchedUpdates();
+                const connectItem = firstVisit.result.current.items.find((item) => item.key === 'connectAccounting');
+                expect(connectItem?.label).toContain(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName]);
+                expect(connectItem?.isComplete).toBe(false);
+
+                // When transient onboarding fields are cleared and Home remounts
+                firstVisit.unmount();
+                await Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, null);
+                await Onyx.set(ONYXKEYS.ONBOARDING_POLICY_ID, null);
+                const nextVisit = renderHook(() => useGettingStartedItems());
+                await waitForBatchedUpdates();
+
+                // Then the local preference still offers Connect without pretending that a connection succeeded
+                expect(nextVisit.result.current.items.find((item) => item.key === 'connectAccounting')?.label).toContain(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName]);
+                expect(nextVisit.result.current.items.find((item) => item.key === 'connectAccounting')?.isComplete).toBe(false);
+            },
+        );
+
         const directConnectIntegrations = [
             {key: CONST.POLICY.CONNECTIONS.NAME.QBO, name: 'QuickBooks Online'},
             {key: CONST.POLICY.CONNECTIONS.NAME.QBD, name: 'QuickBooks Desktop'},

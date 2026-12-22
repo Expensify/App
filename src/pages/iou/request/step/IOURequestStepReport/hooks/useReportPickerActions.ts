@@ -7,6 +7,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useHydrateReportsFromSnapshot from '@hooks/useHydrateReportsFromSnapshot';
 import useOnyx from '@hooks/useOnyx';
 import useOptimisticDraftTransactions from '@hooks/useOptimisticDraftTransactions';
+import useOutstandingReportsForPolicy from '@hooks/useOutstandingReportsForPolicy';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
@@ -16,6 +17,7 @@ import {createNewReport} from '@libs/actions/Report';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {
     getDefaultMoneyRequestReport,
@@ -48,7 +50,6 @@ import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import {createOutstandingReportsForPolicySelector} from '@selectors/Report';
 
 import useCreateReportRestrictionCheck from './useCreateReportRestrictionCheck';
 import usePerDiemPolicyData from './usePerDiemPolicyData';
@@ -142,10 +143,21 @@ function useReportPickerActions({
     const participantReportID = transaction?.participants?.at(0)?.reportID;
     const [participantReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${participantReportID}`);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const shouldUseTransactionReport = (!!transactionReport && isReportOutstanding(transactionReport, transactionReport?.policyID, rules, reportNameValuePair)) || isUnreported;
+    const personalDetails = usePersonalDetails();
+    const shouldUseTransactionReport =
+        (!!transactionReport &&
+            isReportOutstanding(
+                transactionReport,
+                transactionReport?.policyID,
+                rules,
+                getLoginByAccountID(transactionReport?.ownerAccountID, personalDetails),
+                getLoginByAccountID(transactionReport?.managerID, personalDetails),
+                reportNameValuePair,
+            )) ||
+        isUnreported;
     const [chatIOUReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(participantReport?.iouReportID)}`);
     const isASAPSubmitBetaEnabled = useIsASAPSubmitBetaEnabled();
-    const [outstandingReportsForPolicy] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID, {selector: createOutstandingReportsForPolicySelector(participantReport?.policyID)});
+    const outstandingReportsForPolicy = useOutstandingReportsForPolicy(participantReport?.policyID);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     // Start from the same report the Report field does, so the picker marks the report it shows.
     const candidateReport = getMoneyRequestReportCandidate(
@@ -153,7 +165,9 @@ function useReportPickerActions({
         action,
         participantReport?.policyID,
         participantReport?.ownerAccountID,
+        getLoginByAccountID(participantReport?.ownerAccountID, personalDetails),
         rules,
+        personalDetails,
         reportNameValuePairs,
         outstandingReportsForPolicy,
     );
@@ -176,7 +190,6 @@ function useReportPickerActions({
     const isCreateReport = action === CONST.IOU.ACTION.CREATE;
     const isFromGlobalCreate = !!transaction?.isFromGlobalCreate;
     const session = useSession();
-    const personalDetails = usePersonalDetails();
     const ownerAccountID = isUnreported
         ? iouActions?.find((iouAction) => getOriginalMessage(iouAction)?.IOUTransactionID === transaction.transactionID)?.actorAccountID
         : selectedReport?.ownerAccountID;

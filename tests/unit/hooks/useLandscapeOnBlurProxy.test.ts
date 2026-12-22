@@ -2,7 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useLandscapeOnBlurProxy from '@hooks/useLandscapeOnBlurProxy/index.android';
 
-import type {FocusEvent, HostInstance, ScaledSize} from 'react-native';
+import type {DisplayMetrics, FocusEvent, HostInstance} from 'react-native';
 import type {KeyboardEventData} from 'react-native-keyboard-controller';
 
 import {Dimensions, TextInput} from 'react-native';
@@ -31,12 +31,12 @@ jest.mock('react-native-keyboard-controller', () => ({
 const mockedDimensionsAddEventListener = jest.mocked(Dimensions.addEventListener);
 
 const PORTRAIT_WINDOW = Dimensions.get('window');
-const LANDSCAPE_WINDOW: ScaledSize = {...PORTRAIT_WINDOW, width: PORTRAIT_WINDOW.height, height: PORTRAIT_WINDOW.width};
+const LANDSCAPE_WINDOW: DisplayMetrics = {...PORTRAIT_WINDOW, width: PORTRAIT_WINDOW.height, height: PORTRAIT_WINDOW.width};
 const REFOCUS_DELAY_MS = 100;
 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the proxy only forwards the event, it never reads it
 const blurEvent = {} as FocusEvent;
 
-function setWindow(window: ScaledSize) {
+function setWindow(window: DisplayMetrics) {
     mockedDimensionsAddEventListener.mock.calls.at(-1)?.[1]({window, screen: window});
 }
 
@@ -97,7 +97,7 @@ describe('useLandscapeOnBlurProxy', () => {
         expect(focus).not.toHaveBeenCalled();
     });
 
-    it.each<[name: string, window: ScaledSize]>([
+    it.each<[name: string, window: DisplayMetrics]>([
         ['portrait to landscape', LANDSCAPE_WINDOW],
         ['landscape to portrait', {...PORTRAIT_WINDOW, width: PORTRAIT_WINDOW.width - 1}],
     ])('re-focuses when the %s width change lands after the blur', (_name, window) => {

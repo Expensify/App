@@ -38,7 +38,7 @@ jest.mock(
 );
 jest.mock('@pages/MultifactorAuthentication/AuthorizeTransactionPage/AuthorizeTransactionContent', () => () => null);
 jest.mock('@pages/MultifactorAuthentication/AuthorizeTransactionPage/AuthorizeTransactionActions', () => () => null);
-jest.mock('@components/HeaderWithBackButton', () => {
+jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => {
     const {Pressable} = jest.requireActual<ReactNativeMock>('react-native');
     return ({onBackButtonPress}: {onBackButtonPress: () => void}) => (
         <Pressable

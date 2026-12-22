@@ -14,7 +14,8 @@ import {
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OutstandingReportsByPolicyIDDerivedValue, PersonalDetailsList, Report, ReportActions, ReportNameValuePairs, Transaction} from '@src/types/onyx';
+import type {PersonalDetailsList, Report, ReportActions, ReportNameValuePairs, Transaction} from '@src/types/onyx';
+import type {OutstandingReportsByPolicyID} from '@src/types/onyx/Report';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {TupleToUnion, ValueOf} from 'type-fest';
@@ -180,6 +181,13 @@ function reportPolicyAndChatReportIDsSelector(report: OnyxEntry<Report>): Pick<R
     return {policyID: report.policyID, chatReportID: report.chatReportID};
 }
 
+function reportLastVisibleActionCreatedSelector(report: OnyxEntry<Report>): Pick<Report, 'lastVisibleActionCreated'> | undefined {
+    if (!report) {
+        return undefined;
+    }
+    return {lastVisibleActionCreated: report.lastVisibleActionCreated};
+}
+
 const policyIDsWithEmptyReportsSelector =
     (accountID: number | undefined, transactionsByReportID: Record<string, Transaction[]>, hasDismissedEmptyReportsConfirmation: boolean) => (reports: OnyxCollection<Report>) => {
         if (hasDismissedEmptyReportsConfirmation || !accountID) {
@@ -217,17 +225,11 @@ const policyChatRoomsSelector =
         return list;
     };
 
-/** Selects the outstanding reports that belong to the given policy. */
-const createOutstandingReportsForPolicySelector =
-    (policyID: string | undefined) =>
-    (outstandingReportsByPolicyID: OnyxEntry<OutstandingReportsByPolicyIDDerivedValue>): OnyxCollection<Report> =>
-        outstandingReportsByPolicyID?.[policyID ?? CONST.DEFAULT_NUMBER_ID];
-
 /**
  * Selects archived report NVPs for the current report and possible "Move expense" destination reports.
  * This limits updates to data used to determine whether each destination report is archived.
  */
-const createMoveExpenseReportNVPSelector = (outstandingReportsByPolicyID: OnyxEntry<OutstandingReportsByPolicyIDDerivedValue>, currentReportID: string | undefined) => {
+const createMoveExpenseReportNVPSelector = (outstandingReportsByPolicyID: OnyxEntry<OutstandingReportsByPolicyID>, currentReportID: string | undefined) => {
     const moveExpenseReportIDs = new Set<string>();
     if (currentReportID) {
         moveExpenseReportIDs.add(currentReportID);
@@ -446,6 +448,29 @@ function reportParentChainSelector(reportID: string | undefined) {
     };
 }
 
+/**
+ * Creates a selector telling whether the report sits anywhere below the Concierge chat, so replies nested in a Concierge thread count too.
+ */
+function isConciergeDescendantSelector(reportID: string | undefined, conciergeReportID: string | undefined) {
+    return function selectIsConciergeDescendant(reports: OnyxCollection<Report>): boolean {
+        if (!reportID || !conciergeReportID || reportID === conciergeReportID) {
+            return false;
+        }
+        const visitedReportIDs = new Set<string>();
+        let currentReportID: string | undefined = reportID;
+        // Stop at an already visited report in case the links form a cycle
+        while (currentReportID && !visitedReportIDs.has(currentReportID)) {
+            visitedReportIDs.add(currentReportID);
+            const parentReportID: string | undefined = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReportID}`]?.parentReportID;
+            if (parentReportID === conciergeReportID) {
+                return true;
+            }
+            currentReportID = parentReportID;
+        }
+        return false;
+    };
+}
+
 const policyExpenseChatSelector = (ownerAccountID: number | undefined, policyID: string | undefined) => (reports: OnyxCollection<Report>) =>
     getPolicyExpenseChat(ownerAccountID, policyID, reports ?? {});
 
@@ -479,16 +504,17 @@ export {
     reportAvatarFieldsSelector,
     reportAvatarKindSelector,
     reportPolicyAndChatReportIDsSelector,
+    reportLastVisibleActionCreatedSelector,
     reportPolicyFieldsSelector,
     reportTypeAndParentIDsSelector,
     roomAvatarFieldsSelector,
     createMoveExpenseReportNVPSelector,
-    createOutstandingReportsForPolicySelector,
     openExpenseReportIDsSelector,
     getStableReportSelector,
     isDraftReportSelector,
     hasDraftCommentSelector,
     reportParentChainSelector,
+    isConciergeDescendantSelector,
     policyExpenseChatSelector,
     reportsByIDsSelector,
 };

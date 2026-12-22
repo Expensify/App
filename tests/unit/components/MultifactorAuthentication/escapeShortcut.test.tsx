@@ -36,7 +36,7 @@ jest.mock('@libs/actions/User', () => jest.requireActual<typeof MfaRealUiMocks>(
 
 jest.mock('react-native-key-command', () => jest.requireActual<typeof KeyboardShortcutMock>('tests/utils/keyboardShortcutMock').keyCommandMock());
 // Escape is a web concern, and only the web binder honours `captureOnInputs`, so the stack runs with it here.
-jest.mock('@libs/KeyboardShortcut/bindHandlerToKeydownEvent', () => jest.requireActual<Record<string, unknown>>('@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index.ts'));
+jest.mock('@libs/KeyboardShortcut/bindHandlerToKeydownEvent', () => jest.requireActual<Record<string, unknown>>('@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index.web.ts'));
 
 const TEST_ID = CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID;
 const NO_CREDENTIALS = {hasServerCredentials: false, hasLocalCredentials: false, hasEverAcceptedSoftPrompt: false};

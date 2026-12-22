@@ -1,4 +1,4 @@
-import {useWideRHPState} from '@components/WideRHPContextProvider';
+import {useWideRHPActions, useWideRHPState} from '@components/WideRHPContextProvider';
 
 import useOnyx from '@hooks/useOnyx';
 
@@ -50,6 +50,7 @@ function EscapeHandler() {
     const [modal] = useOnyx(ONYXKEYS.MODAL);
     const {shouldRenderSecondaryOverlayForWideRHP, shouldRenderSecondaryOverlayForRHPOnWideRHP, shouldRenderSecondaryOverlayForRHPOnSuperWideRHP, shouldRenderTertiaryOverlay} =
         useWideRHPState();
+    const {getRHPScreenCountToClose} = useWideRHPActions();
 
     useEffect(() => {
         const shortcutConfig = CONST.KEYBOARD_SHORTCUTS.ESCAPE;
@@ -66,6 +67,12 @@ function EscapeHandler() {
 
                 // The MFA modal handles Escape with its own shortcut.
                 if (getIsMfaModalVisible()) {
+                    return;
+                }
+
+                const rhpScreenCountToClose = getRHPScreenCountToClose();
+                if (rhpScreenCountToClose > 0) {
+                    Navigation.closeRHPFlow(rhpScreenCountToClose);
                     return;
                 }
 
@@ -109,6 +116,7 @@ function EscapeHandler() {
     }, [
         modal?.disableDismissOnEscape,
         modal?.willAlertModalBecomeVisible,
+        getRHPScreenCountToClose,
         shouldRenderSecondaryOverlayForRHPOnSuperWideRHP,
         shouldRenderSecondaryOverlayForRHPOnWideRHP,
         shouldRenderSecondaryOverlayForWideRHP,

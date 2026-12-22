@@ -1,7 +1,7 @@
 import type suppressNextEscapeKeyupType from '@components/MultifactorAuthentication/suppressNextEscapeKeyup';
 
 // Jest resolves the native variant by default, so each variant is loaded by its explicit file name.
-const suppressNextEscapeKeyupWeb = jest.requireActual<{default: typeof suppressNextEscapeKeyupType}>('@components/MultifactorAuthentication/suppressNextEscapeKeyup/index.ts').default;
+const suppressNextEscapeKeyupWeb = jest.requireActual<{default: typeof suppressNextEscapeKeyupType}>('@components/MultifactorAuthentication/suppressNextEscapeKeyup/index.web.ts').default;
 const suppressNextEscapeKeyupNative = jest.requireActual<{default: typeof suppressNextEscapeKeyupType}>(
     '@components/MultifactorAuthentication/suppressNextEscapeKeyup/index.native.ts',
 ).default;

@@ -10,22 +10,22 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {CustomRendererProps, TBlock} from '@native-html/render';
-import type {GestureResponderEvent} from 'react-native';
 
 import React from 'react';
 import {View} from 'react-native';
 
 type PreRendererProps = CustomRendererProps<TBlock> & {
     /** Press in handler for the code block */
-    onPressIn?: (event?: GestureResponderEvent | KeyboardEvent) => void;
+    onPressIn?: (event?: PressEvent) => void;
 
     /** Press out handler for the code block */
-    onPressOut?: (event?: GestureResponderEvent | KeyboardEvent) => void;
+    onPressOut?: (event?: PressEvent) => void;
 
     /** Long press handler for the code block */
-    onLongPress?: (event?: GestureResponderEvent | KeyboardEvent) => void;
+    onLongPress?: (event?: PressEvent) => void;
 
     /** The position of this React element relative to the parent React element, starting at 0 */
     renderIndex: number;
@@ -38,7 +38,7 @@ function PreRenderer({TDefaultRenderer, onPressIn, onPressOut, onLongPress, ...d
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
-    const {anchor, report, action, isDisabled, shouldDisplayContextMenu, originalReportID} = useShowContextMenuState();
+    const {anchor, report, action, isDisabled, shouldDisplayContextMenu, originalReportID, isInSidePanel} = useShowContextMenuState();
     const {onShowContextMenu, checkIfContextMenuActive} = useShowContextMenuActions();
     const isLast = defaultRendererProps.renderIndex === defaultRendererProps.renderLength - 1;
 
@@ -73,7 +73,7 @@ function PreRenderer({TDefaultRenderer, onPressIn, onPressOut, onLongPress, ...d
                                     if (isDisabled || !shouldDisplayContextMenu) {
                                         return;
                                     }
-                                    return showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID);
+                                    return showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel);
                                 });
                             }}
                             shouldUseHapticsOnLongPress
