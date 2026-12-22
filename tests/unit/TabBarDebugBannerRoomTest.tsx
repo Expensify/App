@@ -1,5 +1,6 @@
 import {renderHook} from '@testing-library/react-native';
 
+import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import useTabBarCoveredHeight from '@components/Navigation/TabBarBottomContent/useTabBarCoveredHeight/index.ios';
 import useAndroidTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps/index.android';
 import useTabRootScrollProps from '@components/Navigation/TabBarBottomContent/useTabRootScrollProps/index.ios';
@@ -83,7 +84,7 @@ describe('room for the iOS debug mode banner', () => {
 
 describe('room for the Android debug mode banner', () => {
     function getSpacerHeight(debugBannerHeight: number) {
-        const {result} = renderHook(() => useAndroidTabRootScreenWrapperProps(), {wrapper: wrapWithDebugBanner(debugBannerHeight)});
+        const {result} = renderHook(() => useAndroidTabRootScreenWrapperProps(NAVIGATION_TABS.HOME), {wrapper: wrapWithDebugBanner(debugBannerHeight)});
         const bottomContent = result.current.bottomContent;
         if (!isValidElement<{style: ViewStyle}>(bottomContent)) {
             throw new Error('Expected the wrapper props to render a spacer under the content');
