@@ -1,9 +1,12 @@
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isCreatedDateType} from '@libs/SearchUIUtils';
+import {isReportFieldColumn} from '@libs/SearchColumnsUtils';
+import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
+import {getSearchColumnLabel, isCreatedDateType, isReportSearchType} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -728,6 +731,7 @@ function getSearchColumns(
         case CONST.SEARCH.DATA_TYPES.TASK:
             return taskHeaders;
         case CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT:
+        case CONST.SEARCH.DATA_TYPES.BILL:
             return getExpenseReportHeaders(icons.Profile);
         case CONST.SEARCH.DATA_TYPES.CHAT:
         default:
@@ -760,6 +764,9 @@ type SearchTableHeaderProps = {
     /** True when the action column should render in its wider variant (e.g. tasks, deleted expenses). */
     isActionColumnWide?: boolean;
 
+    /** Each report field column's workspace field name, so its heading shows the name as the workspace saved it. */
+    reportFieldColumnNames?: ReportFieldColumnNames;
+
     /** Room the rows' trailing arrow takes, kept at the header's end. */
     trailingArrowInsetStyle?: StyleProp<ViewStyle>;
 
@@ -787,6 +794,7 @@ function SearchTableHeader({
     groupBy,
     isExpenseReportView,
     isActionColumnWide,
+    reportFieldColumnNames,
     trailingArrowInsetStyle,
     children,
 }: SearchTableHeaderProps) {
@@ -797,17 +805,28 @@ function SearchTableHeader({
     const {isSmallScreenWidth, isMediumScreenWidth} = useResponsiveLayout();
     const displayNarrowVersion = isMediumScreenWidth || isSmallScreenWidth;
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
+    const {translate} = useLocalize();
 
-    // Receipt heads the expense columns; the avatar icons only load for EXPENSE_REPORT type or grouped transactions
-    const icons = useMemoizedLazyExpensifyIcons(
-        type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || !!groupBy ? ['Profile', 'Bank', 'CreditCard', 'Receipt'] : ['Receipt'],
-    ) satisfies SearchHeaderIcons;
+    // Receipt heads the expense columns; the avatar icons only load for EXPENSE_REPORT or BILL type or grouped transactions
+    const icons = useMemoizedLazyExpensifyIcons(isReportSearchType(type) || !!groupBy ? ['Profile', 'Bank', 'CreditCard', 'Receipt'] : ['Receipt']) satisfies SearchHeaderIcons;
 
     const shouldShowColumn = (columnName: SearchColumnType) => {
         return columns.includes(columnName);
     };
 
-    const columnConfig = getSearchColumns(type, icons, groupBy, isExpenseReportView, shouldReturnTripRooms);
+    const searchColumnConfig = getSearchColumns(type, icons, groupBy, isExpenseReportView, shouldReturnTripRooms);
+
+    // Report field columns are named after workspace fields, so getSearchColumns can't list them. Their headers are built from the columns the user turned on.
+    const reportFieldColumnConfig: SearchColumnConfig[] =
+        type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT
+            ? columns.filter(isReportFieldColumn).map((column) => ({
+                  columnName: column,
+                  translationKey: undefined,
+                  label: getSearchColumnLabel(column, translate, reportFieldColumnNames),
+                  isColumnSortable: true,
+              }))
+            : [];
+    const columnConfig = searchColumnConfig ? [...searchColumnConfig, ...reportFieldColumnConfig] : null;
 
     let orderedColumnConfig;
     if (!columnConfig) {
