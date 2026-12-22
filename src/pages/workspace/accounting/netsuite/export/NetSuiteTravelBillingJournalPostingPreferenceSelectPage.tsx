@@ -1,6 +1,5 @@
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
-import type {SelectorType} from '@components/SelectionScreen';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -60,7 +59,7 @@ function NetSuiteTravelBillingJournalPostingPreferenceSelectPage({policy}: WithP
             displayName="NetSuiteTravelBillingJournalPostingPreferenceSelectPage"
             title="workspace.netsuite.journalPostingPreference.label"
             data={data}
-            onSelectRow={(selection: SelectorType) => selectPostingPreference(selection as MenuListItem)}
+            onSelectRow={selectPostingPreference}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
