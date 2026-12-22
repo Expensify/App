@@ -1,5 +1,6 @@
 import sansSymbolsFontAsset from '@assets/fonts/NotoSans-Symbols.ttf';
 import sansScMonthsFontAsset from '@assets/fonts/NotoSansSC-Months.ttf';
+import sansScTimestampsFontAsset from '@assets/fonts/NotoSansSC-Timestamps.ttf';
 import customEmojiFontAsset from '@assets/fonts/web/CustomEmojiWebFont.ttf';
 import expensifyMonoBoldAsset from '@assets/fonts/web/ExpensifyMono-Bold.woff2';
 import expensifyMonoBoldItalicAsset from '@assets/fonts/web/ExpensifyMono-BoldItalic.woff2';
@@ -31,6 +32,7 @@ const EXPENSIFY_NEW_KANSAS_MEDIUM_ITALIC = chartWebFont(expensifyNewKansasMedium
 const CUSTOM_EMOJI_FONT = chartWebFont(customEmojiFontAsset);
 const SANS_SYMBOLS_FONT = chartWebFont(sansSymbolsFontAsset);
 const SANS_SC_MONTHS_FONT = chartWebFont(sansScMonthsFontAsset);
+const SANS_SC_TIMESTAMPS_FONT = chartWebFont(sansScTimestampsFontAsset);
 
 const CHART_SKIA_TYPEFACE_ASSETS: Record<ChartSkiaTypefaceKey, DataModule | string> = {
     MONOSPACE: EXPENSIFY_MONO_REGULAR,
@@ -46,9 +48,10 @@ const CHART_SKIA_TYPEFACE_ASSETS: Record<ChartSkiaTypefaceKey, DataModule | stri
     CUSTOM_EMOJI_FONT,
 };
 
-const CHART_FONT_MGR_SUPPLEMENTAL_ASSETS: Record<'NotoSansSymbols' | 'NotoSansSCMonths', DataModule | string> = {
+const CHART_FONT_MGR_SUPPLEMENTAL_ASSETS: Record<'NotoSansSymbols' | 'NotoSansSCMonths' | 'NotoSansSCTimestamps', DataModule | string> = {
     NotoSansSymbols: SANS_SYMBOLS_FONT,
     NotoSansSCMonths: SANS_SC_MONTHS_FONT,
+    NotoSansSCTimestamps: SANS_SC_TIMESTAMPS_FONT,
 };
 
 export {CHART_FONT_MGR_SUPPLEMENTAL_ASSETS, CHART_SKIA_TYPEFACE_ASSETS};

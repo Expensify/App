@@ -352,7 +352,7 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                                     {section.items.map((item) => {
                                         const isConnectionsItem = item.screenName === SCREENS.WORKSPACE.CONNECTIONS;
                                         const isItemFocused = getItemScreenNames(item).some((screenName) => activeRoute?.startsWith(screenName));
-                                        const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle} = getFlatNavRowProps(isItemFocused);
+                                        const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle, pressedStyle} = getFlatNavRowProps(isItemFocused);
                                         const onPress = () => {
                                             if (isConnectionsItem) {
                                                 hideConnectionsTooltip();
@@ -370,6 +370,7 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                                                 brickRoadIndicator={item.brickRoadIndicator}
                                                 wrapperStyle={[menuItemWrapperStyle, selectedStyle]}
                                                 hoveredStyle={hoveredStyle}
+                                                pressedStyle={pressedStyle}
                                                 shouldShowBasicTitle={shouldShowBasicTitle}
                                                 titleStyle={titleStyle}
                                                 hoveredTitleStyle={hoveredTitleStyle}

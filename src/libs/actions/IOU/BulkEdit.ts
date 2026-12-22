@@ -33,8 +33,10 @@ import {
     getAmount,
     getClearedPendingFields,
     getCurrency,
+    getDefaultTaxCode,
     getTaxValue,
     getUpdatedTransaction,
+    hasReceipt,
     isDistanceRequest,
     isFailedScanAmountPlaceholder,
     isOnHold,
@@ -44,6 +46,7 @@ import {
 import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 
 import CONST from '@src/CONST';
+import type {IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {BulkEditActionContext} from '@src/types/onyx/Request';
@@ -60,7 +63,22 @@ import lodashUnionBy from 'lodash/unionBy';
 import Onyx from 'react-native-onyx';
 
 import {getRecentAttendees} from '.';
+import {
+    setDraftHasUserEdits,
+    setMoneyRequestAmount,
+    setMoneyRequestAttendees,
+    setMoneyRequestBillable,
+    setMoneyRequestCategory,
+    setMoneyRequestCreated,
+    setMoneyRequestCurrency,
+    setMoneyRequestDescription,
+    setMoneyRequestMerchant,
+    setMoneyRequestReimbursable,
+    setMoneyRequestTag,
+    setMoneyRequestTaxRateValues,
+} from './MoneyRequest';
 import {getUpdatedMoneyRequestReportData} from './MoneyRequestBuilder';
+import {updateSplitSharesForNewTotal} from './Split';
 
 type BulkEditWriteOnyxData = {
     optimisticData: Array<
@@ -111,12 +129,29 @@ function mergeBulkEditOnyxData(first: BulkEditWriteOnyxData, second: BulkEditWri
     };
 }
 
-type UpdateMultipleMoneyRequestsParams = {
+type UpdateMultipleMoneyRequestsChanges =
+    | {
+          /** The expenses to edit */
+          transactionIDs: string[];
+
+          /** The same changes for every expense, from the bulk-edit page */
+          changes: TransactionChanges;
+
+          /** Per-level tag edits from the bulk-edit draft, keyed by tag list index. */
+          bulkEditTagChanges?: Record<string, string>;
+          changesByTransactionID?: never;
+      }
+    | {
+          transactionIDs?: never;
+          changes?: never;
+          bulkEditTagChanges?: never;
+
+          /** Different changes for each expense, keyed by the expenses to edit, from table edit mode. An empty description is a real edit that clears it. */
+          changesByTransactionID: Record<string, TransactionChanges>;
+      };
+
+type UpdateMultipleMoneyRequestsParams = UpdateMultipleMoneyRequestsChanges & {
     translate: LocaleContextProps['translate'];
-    transactionIDs: string[];
-    changes: TransactionChanges;
-    /** Per-level tag edits from the bulk-edit draft, keyed by tag list index. */
-    bulkEditTagChanges?: Record<string, string>;
     policy: OnyxEntry<OnyxTypes.Policy>;
     reports: OnyxCollection<OnyxTypes.Report>;
     transactions: OnyxCollection<OnyxTypes.Transaction>;
@@ -162,11 +197,13 @@ function writeBulkEditMoneyRequestAttendees(
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_ATTENDEES, params, onyxData);
 }
 
+/** Returns the IDs of the expenses it sent an update for. It skips an expense it can't find or that has nothing to change. */
 function updateMultipleMoneyRequests({
     translate,
     transactionIDs,
-    changes,
+    changes: sharedChanges,
     bulkEditTagChanges,
+    changesByTransactionID,
     policy,
     reports,
     transactions,
@@ -186,7 +223,8 @@ function updateMultipleMoneyRequests({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
-}: UpdateMultipleMoneyRequestsParams) {
+}: UpdateMultipleMoneyRequestsParams): string[] {
+    const updatedTransactionIDs: string[] = [];
     // Per-report running state so iterations in the same report see earlier edits (totals, transactions, snapshot).
     const optimisticReportsByID: Record<string, OnyxTypes.Report> = {};
     const optimisticTransactionsByReportID: Record<string, Record<string, OnyxTypes.Transaction>> = {};
@@ -209,9 +247,13 @@ function updateMultipleMoneyRequests({
         return iouActionsByTransactionID.get(transactionID);
     };
 
-    for (const transactionID of transactionIDs) {
+    // The bulk edit page treats an empty description as "leave unchanged". Only table edit mode (changesByTransactionID) can clear one.
+    const isDescriptionEdit = (comment: string | undefined): comment is string => comment !== undefined && (!!changesByTransactionID || !!comment);
+
+    for (const transactionID of changesByTransactionID ? Object.keys(changesByTransactionID) : (transactionIDs ?? [])) {
         const transaction = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
-        if (!transaction) {
+        const changes = changesByTransactionID?.[transactionID] ?? sharedChanges;
+        if (!transaction || !changes) {
             continue;
         }
 
@@ -361,7 +403,7 @@ function updateMultipleMoneyRequests({
             }
             addChangedField('tag', reconstructedTag);
         }
-        if (changes.comment && canEditField(CONST.EDIT_REQUEST_FIELD.DESCRIPTION)) {
+        if (isDescriptionEdit(changes.comment) && canEditField(CONST.EDIT_REQUEST_FIELD.DESCRIPTION)) {
             addChangedField('comment', getParsedComment(changes.comment));
         }
         if (changes.taxCode && supportsExpenseFields && !isSplitChild && canEditField(CONST.EDIT_REQUEST_FIELD.TAX_RATE)) {
@@ -411,7 +453,7 @@ function updateMultipleMoneyRequests({
         if (transactionChanges.tag) {
             updates.tag = transactionChanges.tag;
         }
-        if (transactionChanges.comment) {
+        if (isDescriptionEdit(transactionChanges.comment)) {
             updates.comment = transactionChanges.comment;
         }
         if (transactionChanges.taxCode) {
@@ -449,6 +491,8 @@ function updateMultipleMoneyRequests({
         if (!hasGenericUpdates && !serializedAttendees) {
             continue;
         }
+
+        updatedTransactionIDs.push(transactionID);
 
         // Generate optimistic report action ID
         const modifiedExpenseReportActionID = NumberUtils.rand64();
@@ -1017,6 +1061,118 @@ function updateMultipleMoneyRequests({
             );
         }
     }
+    return updatedTransactionIDs;
+}
+
+type UpdateMultipleDraftMoneyRequestsParams = {
+    /** The expenses being created, which are only drafts until the user confirms them */
+    transactions: OnyxTypes.Transaction[];
+    changes: TransactionChanges;
+    /** Per-level tag edits from the bulk-edit draft, keyed by tag list index. */
+    bulkEditTagChanges?: Record<string, string>;
+    policy: OnyxEntry<OnyxTypes.Policy>;
+    policyTags: OnyxEntry<OnyxTypes.PolicyTagLists>;
+    iouType: IOUType | undefined;
+    currentUserAccountID: number;
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+};
+
+/** Where the expenses of a bulk edit are being created, which decides the rules their fields follow */
+type BulkEditDraftDestination = Pick<OnyxTypes.Transaction, 'bulkEditReportType' | 'bulkEditIOUType' | 'bulkEditIsNegativeAmountAllowed'>;
+
+/** The tax code a draft should have after a bulk edit that didn't pick a rate. Returns undefined when the tax needs no update. */
+function getDraftTaxCodeAfterBulkEdit(transaction: OnyxTypes.Transaction, changes: TransactionChanges, policy: OnyxEntry<OnyxTypes.Policy>) {
+    if (!transaction.taxCode) {
+        return undefined;
+    }
+    const isCurrencyChanged = !!changes.currency && changes.currency !== getCurrency(transaction);
+    // A workspace has a separate default rate for foreign currencies, so a draft still on the old currency's default moves to the new one
+    if (isCurrencyChanged && transaction.taxCode === getDefaultTaxCode(policy, transaction)) {
+        return getDefaultTaxCode(policy, transaction, changes.currency) ?? transaction.taxCode;
+    }
+    return isCurrencyChanged || changes.amount !== undefined ? transaction.taxCode : undefined;
+}
+
+/**
+ * Applies a bulk edit to expenses that are still being created. Each value goes through the same draft write as
+ * picking it on the confirmation page, so it counts as the user's choice and SmartScan leaves it alone.
+ */
+function updateMultipleDraftMoneyRequests({
+    transactions,
+    changes,
+    bulkEditTagChanges,
+    policy,
+    policyTags,
+    iouType,
+    currentUserAccountID,
+    getCurrencyDecimals,
+}: UpdateMultipleDraftMoneyRequestsParams) {
+    const editedTagIndexes = Object.keys(bulkEditTagChanges ?? {})
+        .map(Number)
+        .sort((first, second) => first - second);
+    const policyHasDependentTags = hasDependentTags(policy, policyTags);
+
+    for (const transaction of transactions) {
+        const {transactionID} = transaction;
+        const shouldStopSmartscan = hasReceipt(transaction);
+
+        if (changes.amount !== undefined) {
+            setMoneyRequestAmount(transactionID, changes.amount, changes.currency ?? getCurrency(transaction));
+        } else if (changes.currency) {
+            setMoneyRequestCurrency(transactionID, changes.currency, false, true);
+        }
+        if (changes.amount !== undefined || changes.currency) {
+            updateSplitSharesForNewTotal(transaction, iouType, changes.amount ?? transaction.amount, changes.currency ?? getCurrency(transaction), currentUserAccountID, getCurrencyDecimals);
+        }
+        if (changes.merchant) {
+            setMoneyRequestMerchant(transactionID, changes.merchant, true, shouldStopSmartscan);
+        }
+        if (changes.comment) {
+            setMoneyRequestDescription(transactionID, changes.comment, true, shouldStopSmartscan);
+        }
+        if (changes.created) {
+            setMoneyRequestCreated(transactionID, changes.created, true, shouldStopSmartscan);
+        }
+        if (changes.category) {
+            setMoneyRequestCategory(transactionID, changes.category, policy);
+        }
+        if (editedTagIndexes.length > 0) {
+            // Rebuild from each expense's own tag so the levels the user didn't edit keep their values
+            let tag = transaction.tag ?? '';
+            for (const editedIndex of editedTagIndexes) {
+                tag = getUpdatedTransactionTag({
+                    transactionTag: tag,
+                    selectedTagName: bulkEditTagChanges?.[editedIndex] ?? '',
+                    currentTag: '',
+                    tagListIndex: editedIndex,
+                    policyTags,
+                    hasDependentTags: policyHasDependentTags,
+                    hasMultipleTagLists: policy?.hasMultipleTagLists ?? false,
+                });
+            }
+            setMoneyRequestTag(transactionID, tag);
+        }
+
+        // The tax amount follows the amount and the currency's decimals, so it is worked out again when the rate, the amount or the currency changes
+        const taxCode = changes.taxCode ?? getDraftTaxCodeAfterBulkEdit(transaction, changes, policy);
+        const taxValue = taxCode ? getTaxValue(policy, transaction, taxCode) : undefined;
+        if (taxCode && taxValue) {
+            const amount = Math.abs(changes.amount ?? getAmount(transaction));
+            const taxAmount = calculateTaxAmount(taxValue, amount, getCurrencyDecimals(changes.currency ?? getCurrency(transaction)));
+            setMoneyRequestTaxRateValues(transactionID, {taxCode, taxValue, taxAmount: convertToBackendAmount(taxAmount)});
+        }
+
+        if (changes.billable !== undefined) {
+            setMoneyRequestBillable(transactionID, changes.billable);
+        }
+        if (changes.reimbursable !== undefined) {
+            setMoneyRequestReimbursable(transactionID, changes.reimbursable);
+        }
+        if (changes.attendees) {
+            setMoneyRequestAttendees(transactionID, changes.attendees, true);
+        }
+        setDraftHasUserEdits(transactionID);
+    }
 }
 
 /**
@@ -1025,10 +1181,12 @@ function updateMultipleMoneyRequests({
  * then apply those edits to each real transaction later. The placeholder ID is
  * just the storage key and never equals any actual transactionID.
  */
-function initBulkEditDraftTransaction(selectedTransactionIDs: string[]) {
+function initBulkEditDraftTransaction(selectedTransactionIDs: string[], bulkEditPolicyID?: string, draftDestination?: BulkEditDraftDestination) {
     Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`, {
         transactionID: CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID,
         selectedTransactionIDs,
+        bulkEditPolicyID,
+        ...draftDestination,
     });
 }
 
@@ -1046,4 +1204,4 @@ function updateBulkEditDraftTransaction(transactionChanges: NullishDeep<OnyxType
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`, transactionChanges);
 }
 
-export {updateMultipleMoneyRequests, initBulkEditDraftTransaction, clearBulkEditDraftTransaction, updateBulkEditDraftTransaction};
+export {updateMultipleMoneyRequests, updateMultipleDraftMoneyRequests, initBulkEditDraftTransaction, clearBulkEditDraftTransaction, updateBulkEditDraftTransaction};

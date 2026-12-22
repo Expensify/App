@@ -34,7 +34,7 @@ jest.mock('@hooks/useIsScreenFocused', () => ({
 
 const {default: useScreenInitialFocus} = require<{
     default: (node: HTMLElement | null, options?: {shouldSkip?: boolean; shouldClaimOnlyForScreenReader?: boolean}) => void;
-}>('../../src/hooks/useScreenInitialFocus/index.ts');
+}>('../../src/hooks/useScreenInitialFocus/index.web.ts');
 const {resetCycle: resetArbiter, tryClaim: arbiterClaim, Priorities: arbiterPriorities} = require<{
     resetCycle: () => void;
     tryClaim: (priority: 1 | 2 | 3) => boolean;
