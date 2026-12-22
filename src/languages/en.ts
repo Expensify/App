@@ -11639,6 +11639,7 @@ const translations = {
             )})`;
         },
         addCategory: (categoryName: string) => `added the category "${categoryName}"`,
+        addVendor: (vendorName: string) => `added the vendor "${vendorName}"`,
         deleteCategory: (categoryName: string) => `removed the category "${categoryName}"`,
         updateCategory: (categoryName: string, oldValue: boolean) => `${oldValue ? 'disabled' : 'enabled'} the category "${categoryName}"`,
         updateCategoryPayrollCode: (categoryName: string, newValue?: string, oldValue?: string) => {
