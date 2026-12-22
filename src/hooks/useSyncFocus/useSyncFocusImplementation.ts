@@ -3,26 +3,19 @@ import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperS
 import blurActiveElement from '@libs/Accessibility/blurActiveElement';
 import DomUtils from '@libs/DomUtils';
 
-import type {ComponentRef, RefObject} from 'react';
+import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
 
 import {useContext, useLayoutEffect} from 'react';
+
+import type UseSyncFocus from './types';
+import type {FocusableRef} from './types';
 
 // This mutable ref holds the currently focused item's ref.
 // It enables external actions like calling .focus() from outside this hook,
 // as demonstrated in this PR: https://github.com/Expensify/App/pull/59206
 // eslint-disable-next-line import/no-mutable-exports
 let focusedItemRef: ComponentRef<typeof View> | HTMLElement | null;
-
-type FocusableRef = RefObject<ComponentRef<typeof View> | HTMLElement | null>;
-
-type UseSyncFocusOptions = {
-    /** Whether the element takes browser focus when its item is focused */
-    shouldSyncFocus?: boolean;
-
-    /** Whether a recycled list cell hands browser focus to the cell now showing the focused item, or gives it up, when its item loses focus */
-    shouldHandBackFocusOnRecycle?: boolean;
-};
 
 // The opted-in elements whose item is focused. A list can briefly render one item in two cells, so it can't rely on a
 // single element.
@@ -83,7 +76,7 @@ function scheduleHandBackFocus(unfocusedElementRef: FocusableRef) {
  * When the user navigates through the app using the arrows and then the tab button, the focus on the element and the native focus of the browser differs.
  * To maintain consistency when an element is focused in the app, the focus() method is additionally called on the focused element to eliminate the difference between native browser focus and application focus.
  */
-const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, {shouldSyncFocus = true, shouldHandBackFocusOnRecycle = false}: UseSyncFocusOptions = {}) => {
+const useSyncFocusImplementation: UseSyncFocus = (ref, isFocused, {shouldSyncFocus = true, shouldHandBackFocusOnRecycle = false} = {}) => {
     // this hook can be used outside ScreenWrapperStatusContext (eg. in Popovers). So we to check if the context is present.
     // If we are outside context we don't have to look at transition status
     const contextValue = useContext(ScreenWrapperStatusContext);

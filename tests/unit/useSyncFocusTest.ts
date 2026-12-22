@@ -14,7 +14,7 @@ jest.mock('@libs/DomUtils', () => ({
         getActiveElement: () => global.document.activeElement,
     },
 }));
-jest.mock('@libs/Accessibility/blurActiveElement', () => jest.requireActual<{default: unknown}>('../../src/libs/Accessibility/blurActiveElement/index.ts'));
+jest.mock('@libs/Accessibility/blurActiveElement', () => jest.requireActual<{default: unknown}>('../../src/libs/Accessibility/blurActiveElement/index.web.ts'));
 
 describe('useSyncFocus', () => {
     it('marks focus synchronization only while calling focus', () => {

@@ -1,5 +1,6 @@
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {PolicyFeature} from '@libs/PolicyUtils';
@@ -35,7 +36,11 @@ type SelectorType<T = string> = ListItem & {
     onPress?: () => void;
 };
 
-type SelectionScreenProps<T = string> = {
+/**
+ * `TItem` is the row type. It defaults to `SelectorType<T>`. A page whose rows carry more fields passes a handler
+ * that takes its own row type, and `TItem` is inferred from that handler.
+ */
+type SelectionScreenProps<T = string, TItem extends SelectorType<T> = SelectorType<T>> = {
     /** Used to set the testID for tests */
     displayName: string;
 
@@ -48,15 +53,15 @@ type SelectionScreenProps<T = string> = {
     listFooterContent?: React.JSX.Element | null;
 
     /** Sections for the section list */
-    data: Array<SelectorType<T>>;
+    data: Array<SelectorType<T> & NoInfer<TItem>>;
 
     /** Renderer for every item in the list. Defaults to SingleSelectListItem. */
-    ListItem?: ListItemComponent<SelectorType<T>>;
+    ListItem?: ListItemComponent<SelectorType<T> & NoInfer<TItem>>;
 
     /** Item `keyForList` to focus initially */
     initiallyFocusedOptionKey?: string | undefined;
 
-    onSelectRow: (item: SelectorType<T>) => void;
+    onSelectRow: (item: TItem) => void;
     onBackButtonPress?: () => void;
     policyID?: string;
 
@@ -115,10 +120,10 @@ type SelectionScreenProps<T = string> = {
     };
 
     /** Footer save button. When omitted, tapping a row still commits immediately. */
-    confirmButtonOptions?: ConfirmButtonOptions<SelectorType<T>>;
+    confirmButtonOptions?: ConfirmButtonOptions<SelectorType<T> & NoInfer<TItem>>;
 };
 
-function SelectionScreen<T = string>({
+function SelectionScreen<T = string, TItem extends SelectorType<T> = SelectorType<T>>({
     displayName,
     title,
     headerContent,
@@ -148,9 +153,10 @@ function SelectionScreen<T = string>({
     titleNumberOfLines,
     alternateNumberOfSupportedLines = 2,
     confirmButtonOptions,
-}: SelectionScreenProps<T>) {
+}: SelectionScreenProps<T, TItem>) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const shouldFooterBeInsideList = useShouldFooterBeInsideList();
 
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const isConnectionEmpty = isEmpty(policy?.connections?.[connectionName]);
@@ -205,6 +211,7 @@ function SelectionScreen<T = string>({
                         titleNumberOfLines={titleNumberOfLines}
                         addBottomSafeAreaPadding
                         confirmButtonOptions={confirmButtonOptions}
+                        shouldFooterBeInsideList={shouldFooterBeInsideList}
                     >
                         <ErrorMessageRow
                             errors={errors}

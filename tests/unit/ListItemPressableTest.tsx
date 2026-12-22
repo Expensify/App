@@ -134,6 +134,35 @@ describe('ListItemPressable', () => {
         expect(onSelectRow).toHaveBeenCalledTimes(expectedSelections);
     });
 
+    it.each([
+        ['selects the row when the row itself has focus', 'div', 1],
+        ['leaves Enter to a text field typed into inside the row', 'input', 0],
+        ['leaves Enter to a multiline text field typed into inside the row', 'textarea', 0],
+    ])('Enter handled by the row %s', (_case, targetTagName, expectedSelections) => {
+        // Given a row that handles Enter itself, as rows of a list with its Enter shortcut off do
+        const onSelectRow = jest.fn();
+        render(
+            <ListItemComposed
+                item={{keyForList: '1', text: 'Item text'}}
+                onSelectRow={onSelectRow}
+                shouldShowTooltip={false}
+                isFocused
+            />,
+        );
+
+        // When Enter reaches the row from the row or from a text field nested in it
+        const preventDefault = jest.fn();
+        fireEvent(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}1`), 'keyDown', {
+            nativeEvent: {key: CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey},
+            target: document.createElement(targetTagName),
+            preventDefault,
+        });
+
+        // Then the row takes the key only when it was not meant for the text field, so a textarea still gets its newline
+        expect(onSelectRow).toHaveBeenCalledTimes(expectedSelections);
+        expect(preventDefault).toHaveBeenCalledTimes(expectedSelections);
+    });
+
     it('should keep the button role for a navigational row when shouldUseOptionRole is false', () => {
         render(
             <ListItemComposed
