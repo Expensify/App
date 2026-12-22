@@ -1,4 +1,4 @@
-import {getTabBarHorizontalInset} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions/index.ios';
+import {getTabBarHorizontalInset, getTabBarSideGap} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions/index.ios';
 
 import variables from '@styles/variables';
 
@@ -61,5 +61,44 @@ describe('getTabBarHorizontalInset on iOS', () => {
 
         // Then the card stays within the screen, at the inset it has in portrait
         expect(inset).toBe(variables.iosNativeTabBarEdgeInset);
+    });
+});
+
+describe('getTabBarSideGap on iOS', () => {
+    beforeEach(() => {
+        jest.mocked(isLiquidGlassAvailable).mockReturnValue(true);
+    });
+
+    it('is the free strip on each side of a bar as wide as its items on a phone in landscape', () => {
+        // Given the liquid glass bar in landscape, which UIKit sizes to its items and centers
+        // When the strip beside it is read
+        const sideGap = getTabBarSideGap({windowWidth: WINDOW_WIDTH, isInLandscapeMode: true, isTabBarVertical: false, itemIconWidths: ITEM_ICON_WIDTHS});
+
+        // Then it ends where the bar UIKit drew starts, so a tap there never lands on the bar
+        expect(sideGap).toBe((WINDOW_WIDTH - MEASURED_BAR_WIDTH) / 2);
+    });
+
+    it.each([
+        ['in portrait', {isInLandscapeMode: false, isTabBarVertical: false, itemIconWidths: ITEM_ICON_WIDTHS}],
+        ['as a column on a foldable', {isInLandscapeMode: true, isTabBarVertical: true, itemIconWidths: ITEM_ICON_WIDTHS}],
+        ['when its items are wider than the window', {isInLandscapeMode: true, isTabBarVertical: false, itemIconWidths: ITEM_ICON_WIDTHS.map((width) => width * 3)}],
+    ])('is zero for a bar %s', (_, layout) => {
+        // Given a bar whose edges sit at the edge inset or beside the content, with no strip worth covering
+        // When the strip beside it is read
+        const sideGap = getTabBarSideGap({windowWidth: WINDOW_WIDTH, ...layout});
+
+        // Then there is none, so nothing drawn over the bar's edges takes their taps
+        expect(sideGap).toBe(0);
+    });
+
+    it('is zero in landscape below iOS 26', () => {
+        // Given the classic bar, which spans the window in landscape too
+        jest.mocked(isLiquidGlassAvailable).mockReturnValue(false);
+
+        // When the strip beside it is read
+        const sideGap = getTabBarSideGap({windowWidth: WINDOW_WIDTH, isInLandscapeMode: true, isTabBarVertical: false, itemIconWidths: ITEM_ICON_WIDTHS});
+
+        // Then there is none
+        expect(sideGap).toBe(0);
     });
 });

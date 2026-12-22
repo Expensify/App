@@ -39,19 +39,37 @@ const getFloatingButtonsBottom = (bottomInset: number) => variables.iosNativeTab
  */
 const getTabBarTop = (bottomInset: number, isTabBarVertical = false) => (isTabBarVertical ? bottomInset : getFloatingButtonsBottom(bottomInset));
 
-/**
- * The liquid glass bar of a phone in landscape is only as wide as its items and sits in the middle of the window. UIKit
- * sizes each of those items to its icon, which carries the label. Every other bar spans the window.
- */
-const getTabBarHorizontalInset: GetTabBarHorizontalInset = ({windowWidth, isInLandscapeMode, isTabBarVertical, itemIconWidths}) => {
+/** Width of the liquid glass bar of a phone in landscape, which is only as wide as its items. UIKit sizes each of those items to its icon, which carries the label. Undefined for every other bar, which spans the window. */
+function getLandscapeLiquidGlassBarWidth({isInLandscapeMode, isTabBarVertical, itemIconWidths}: Parameters<GetTabBarHorizontalInset>[0]): number | undefined {
     const itemCount = itemIconWidths.length;
     if (!isLiquidGlassAvailable() || !isInLandscapeMode || isTabBarVertical || itemCount === 0) {
-        return variables.iosNativeTabBarEdgeInset;
+        return undefined;
     }
     const itemsWidth = itemIconWidths.reduce((width, iconWidth) => width + iconWidth + variables.iosNativeTabBarLandscapeItemPadding, 0);
-    const barWidth = 2 * variables.iosNativeTabBarPadding + itemsWidth + (itemCount - 1) * variables.iosNativeTabBarLandscapeItemSpacing;
+    return 2 * variables.iosNativeTabBarPadding + itemsWidth + (itemCount - 1) * variables.iosNativeTabBarLandscapeItemSpacing;
+}
+
+/** The liquid glass bar of a phone in landscape sits in the middle of the window. */
+const getTabBarHorizontalInset: GetTabBarHorizontalInset = (params) => {
+    const barWidth = getLandscapeLiquidGlassBarWidth(params);
+    if (barWidth === undefined) {
+        return variables.iosNativeTabBarEdgeInset;
+    }
     // Items too wide for the window leave the bar the room it has in portrait.
-    return Math.max(variables.iosNativeTabBarEdgeInset, (windowWidth - barWidth) / 2);
+    return Math.max(variables.iosNativeTabBarEdgeInset, (params.windowWidth - barWidth) / 2);
+};
+
+/**
+ * Width of the free strip on each side of the liquid glass bar of a phone in landscape, which is narrower than the
+ * window. Zero for every other bar, and when the items leave the bar no narrower than in portrait.
+ */
+const getTabBarSideGap: GetTabBarHorizontalInset = (params) => {
+    const barWidth = getLandscapeLiquidGlassBarWidth(params);
+    if (barWidth === undefined) {
+        return 0;
+    }
+    const sideGap = (params.windowWidth - barWidth) / 2;
+    return sideGap > variables.iosNativeTabBarEdgeInset ? sideGap : 0;
 };
 
 /**
@@ -244,4 +262,4 @@ function useNativeTabBarOptions({isTabBarVertical, dotColors, tabLabels}: Native
 }
 
 export default useNativeTabBarOptions;
-export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset};
+export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset, getTabBarSideGap};
