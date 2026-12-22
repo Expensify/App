@@ -1,16 +1,18 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {addErrorMessage} from '@libs/ErrorUtils';
+import StringUtils from '@libs/StringUtils';
 
 import Navigation from '@navigation/Navigation';
 import type {PlatformStackScreenProps} from '@navigation/PlatformStackNavigation/types';
@@ -28,7 +30,7 @@ import INPUT_IDS from '@src/types/form/DomainGroupEditNameForm';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import {domainSecurityGroupSettingPendingActionSelector, selectGroupByID} from '@selectors/Domain';
-import React, {useRef} from 'react';
+import React from 'react';
 
 type DomainGroupEditNamePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.DOMAIN.GROUP_EDIT_NAME>;
 
@@ -46,7 +48,7 @@ function DomainGroupEditNamePage({route}: DomainGroupEditNamePageProps) {
         selector: domainSecurityGroupSettingPendingActionSelector('deleteGroup', groupID),
     });
 
-    const inputRef = useRef<AnimatedTextInputRef>(null);
+    const {inputCallbackRef} = useAutoFocusInput(true);
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_DOMAIN_GROUP_NAME_FORM>): Errors => {
         const errors = {};
@@ -69,7 +71,6 @@ function DomainGroupEditNamePage({route}: DomainGroupEditNamePageProps) {
             }}
         >
             <ScreenWrapper
-                onEntryTransitionEnd={() => inputRef.current?.focus()}
                 shouldEnableMaxHeight
                 shouldUseCachedViewportHeight
                 testID="DomainGroupEditNamePage"
@@ -80,15 +81,17 @@ function DomainGroupEditNamePage({route}: DomainGroupEditNamePageProps) {
                     onBackButtonPress={() => Navigation.goBack(ROUTES.DOMAIN_GROUP_DETAILS.getRoute(domainAccountID, groupID))}
                 />
                 <FormProvider
+                    shouldConstrainWebContentHeight
+                    submitFlexEnabled={false}
                     formID={ONYXKEYS.FORMS.EDIT_DOMAIN_GROUP_NAME_FORM}
-                    validate={validate}
+                    validate={(values) => validate({...values, [INPUT_IDS.NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.NAME])})}
                     onSubmit={(values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_DOMAIN_GROUP_NAME_FORM>) => {
                         if (!group) {
                             return;
                         }
 
-                        if (values.name !== group.name) {
-                            updateDomainSecurityGroup(domainAccountID, groupID, group, {name: values.name}, 'name');
+                        if (StringUtils.lineBreaksToSpaces(values.name) !== group.name) {
+                            updateDomainSecurityGroup(domainAccountID, groupID, group, {name: StringUtils.lineBreaksToSpaces(values.name)}, 'name');
                         }
                         Navigation.goBack(ROUTES.DOMAIN_GROUP_DETAILS.getRoute(domainAccountID, groupID));
                     }}
@@ -96,18 +99,24 @@ function DomainGroupEditNamePage({route}: DomainGroupEditNamePageProps) {
                     enabledWhenOffline
                     style={[styles.flex1, styles.ph5, styles.pb3]}
                 >
-                    <InputWrapper
-                        InputComponent={TextInput}
-                        label={translate('common.name')}
-                        aria-label={translate('common.name')}
-                        role={CONST.ROLE.PRESENTATION}
-                        inputID={INPUT_IDS.NAME}
-                        defaultValue={group?.name ?? ''}
-                        autoCapitalize="none"
-                        spellCheck={false}
-                        enterKeyHint="done"
-                        ref={inputRef}
-                    />
+                    <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                        {(maxAutoGrowHeight) => (
+                            <InputWrapper
+                                InputComponent={TextInput}
+                                label={translate('common.name')}
+                                aria-label={translate('common.name')}
+                                role={CONST.ROLE.PRESENTATION}
+                                inputID={INPUT_IDS.NAME}
+                                defaultValue={group?.name ?? ''}
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                enterKeyHint="done"
+                                ref={inputCallbackRef}
+                                maxAutoGrowHeight={maxAutoGrowHeight}
+                                autoGrowSingleLine
+                            />
+                        )}
+                    </AutoGrowHeightInputContainer>
                 </FormProvider>
             </ScreenWrapper>
         </DomainNotFoundPageWrapper>

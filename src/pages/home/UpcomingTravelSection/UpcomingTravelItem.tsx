@@ -84,7 +84,7 @@ function UpcomingTravelItem({reservation: upcomingReservation}: UpcomingTravelIt
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {cardPaddingHorizontal} = useLayoutSpacing();
+    const {cardRowHoverInset} = useLayoutSpacing();
     const expensifyIcons = useMemoizedLazyExpensifyIcons([
         'Plane',
         'PlaneCircleSlash',
@@ -114,7 +114,7 @@ function UpcomingTravelItem({reservation: upcomingReservation}: UpcomingTravelIt
             sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.UPCOMING_TRAVEL_ITEM}
             accessibilityLabel={isCancelled ? `${formatCancelledDescription(translate('iou.canceled'), subtitle, isCancelled)} ${title}` : undefined}
             onPress={handlePress}
-            style={cardPaddingHorizontal}
+            style={[cardRowHoverInset, styles.br2]}
             isCompact
         >
             <MenuItem.Row>
