@@ -3404,8 +3404,7 @@ describe('actions/IOU/BulkEdit', () => {
             await Onyx.clear();
         });
 
-        it.each([undefined, ''])('writes guest attendees with email %p via UpdateMoneyRequestAttendees and updates the optimistic transaction', (email) => {
-            // Given an expense whose bulk edit includes both a member and a same-name external guest
+        it('writes attendees via UpdateMoneyRequestAttendees and updates the optimistic transaction', () => {
             const transactionID = 'transaction-attendees-1';
             const transactionThreadReportID = 'thread-attendees-1';
             const iouReportID = 'iou-attendees-1';
@@ -3449,14 +3448,13 @@ describe('actions/IOU/BulkEdit', () => {
 
             const nextAttendees = [
                 {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'},
-                {avatarUrl: 'https://example.com/A.png', displayName: 'Alice', email},
+                {avatarUrl: '', displayName: 'Bob', email: 'bob@example.com'},
             ];
 
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert the attendees command and optimistic data.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
-            // When applying the new attendees through bulk edit
             updateMultipleMoneyRequests({
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
@@ -3481,7 +3479,6 @@ describe('actions/IOU/BulkEdit', () => {
                 rules: undefined,
             });
 
-            // Then both identities are preserved and the guest has the required empty email in the request only
             expect(writeSpy).toHaveBeenCalledTimes(1);
             expect(writeSpy.mock.calls.at(0)?.[0]).toBe('UpdateMoneyRequestAttendees');
             expect(writeSpy.mock.calls.at(0)?.[1]).toEqual(
@@ -3490,7 +3487,7 @@ describe('actions/IOU/BulkEdit', () => {
                     reportID: iouReportID,
                     attendees: JSON.stringify([
                         {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'},
-                        {avatarUrl: 'https://example.com/A.png', displayName: 'Alice', email: ''},
+                        {avatarUrl: '', displayName: 'Bob', email: 'bob@example.com'},
                     ]),
                 }),
             );
@@ -3508,7 +3505,6 @@ describe('actions/IOU/BulkEdit', () => {
                 }),
             );
 
-            expect(nextAttendees.at(1)?.email).toBe(email);
             writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();
         });

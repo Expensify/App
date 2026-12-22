@@ -42,6 +42,7 @@ import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import useNetwork from '@hooks/useNetwork';
 import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
+import useOutstandingReportsByPolicyID from '@hooks/useOutstandingReportsByPolicyID';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail, usePersonalDetailsForLogins} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
@@ -311,7 +312,7 @@ function MoneyRequestView({
     const allTransactionViolations = useAllTransactionViolations(transaction?.transactionID);
     // Read once here and handed to every field that saves in place, rather than once per field.
     const updateParams = useMoneyRequestUpdateParams(transaction?.transactionID, transactionThreadReport);
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const currentUserAccountIDParam = currentUserPersonalDetails.accountID;

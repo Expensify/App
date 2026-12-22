@@ -61,9 +61,9 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
 import type {TransactionChanges} from '@src/types/onyx/Transaction';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
-import type {GestureResponderEvent} from 'react-native';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -340,7 +340,7 @@ function EditMultipleExpensesForm({
         updateBulkEditDraftTransaction({created: newDate || null});
     };
 
-    const save = (event?: GestureResponderEvent | KeyboardEvent, startWithLoading?: StartWithLoading) => {
+    const save = (event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (!draftTransaction || isSaving || hasFieldError) {
             return;
         }

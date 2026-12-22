@@ -187,6 +187,7 @@ const WRITE_COMMANDS = {
     UPDATE_POLICY_MEMBER_DISPLAY_NAME: 'UpdatePolicyMemberDisplayName',
     UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS: 'UpdatePolicyMembersCustomFields',
     SET_WORKSPACE_CATEGORIES_ENABLED: 'SetWorkspaceCategoriesEnabled',
+    CREATE_POLICY_VENDOR: 'CreatePolicyVendor',
     SET_POLICY_VENDORS_ENABLED: 'SetPolicyVendorsEnabled',
     MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER: 'MoveIOUReportToPolicyAndInviteSubmitter',
     SET_POLICY_TAGS_ENABLED: 'SetPolicyTagsEnabled',
@@ -636,6 +637,15 @@ const WRITE_COMMANDS = {
     UPDATE_ODOO_EXPORT_DATE: 'UpdateOdooExportDate',
     UPDATE_ODOO_DEFAULT_VENDOR: 'UpdateOdooDefaultVendor',
     UPDATE_ODOO_CREDIT_CARD_ACCOUNT: 'UpdateOdooCreditCardAccount',
+    UPDATE_ODOO_AUTO_SYNC: 'UpdateOdooAutoSync',
+    UPDATE_ODOO_ACCOUNTING_METHOD: 'UpdateOdooAccountingMethod',
+    UPDATE_ODOO_SYNC_REIMBURSED_REPORTS: 'UpdateOdooSyncReimbursedReports',
+    UPDATE_ODOO_BILL_PAYMENT_JOURNAL: 'UpdateOdooBillPaymentJournal',
+    UPDATE_ODOO_SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'UpdateOdooSyncExpensifyCardSettlements',
+    UPDATE_ODOO_SETTLEMENTS_JOURNAL: 'UpdateOdooSettlementsJournal',
+    UPDATE_ODOO_SYNC_TRAVEL_INVOICING_SETTLEMENTS: 'UpdateOdooSyncTravelInvoicingSettlements',
+    UPDATE_ODOO_TRAVEL_INVOICING_SETTLEMENTS_JOURNAL: 'UpdateOdooTravelInvoicingSettlementsJournal',
+    UPDATE_ODOO_TRAVEL_INVOICING_PAYABLE_ACCOUNT: 'UpdateOdooTravelInvoicingPayableAccount',
     UPDATE_COUNT_ENABLE_NEW_CATEGORIES: 'UpdateCountEnableNewCategories',
     UPDATE_COUNT_FIELD_MAPPING: 'UpdateCountFieldMapping',
     UPDATE_COUNT_EXPORTER: 'UpdateCountExporter',
@@ -1068,6 +1078,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS]: Parameters.UpdatePolicyMembersCustomFieldsParams;
     [WRITE_COMMANDS.MOVE_IOU_REPORT_TO_EXISTING_POLICY]: Parameters.MoveIOUReportToExistingPolicyParams;
     [WRITE_COMMANDS.SET_WORKSPACE_CATEGORIES_ENABLED]: Parameters.SetWorkspaceCategoriesEnabledParams;
+    [WRITE_COMMANDS.CREATE_POLICY_VENDOR]: Parameters.CreatePolicyVendorParams;
     [WRITE_COMMANDS.SET_POLICY_VENDORS_ENABLED]: Parameters.SetPolicyVendorsEnabledParams;
     [WRITE_COMMANDS.MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER]: Parameters.MoveIOUReportToPolicyAndInviteSubmitterParams;
     [WRITE_COMMANDS.CREATE_WORKSPACE_CATEGORIES]: Parameters.CreateWorkspaceCategoriesParams;
@@ -1502,6 +1513,15 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_ODOO_EXPORT_DATE]: Parameters.UpdateOdooExportDateParams;
     [WRITE_COMMANDS.UPDATE_ODOO_DEFAULT_VENDOR]: Parameters.UpdateOdooDefaultVendorParams;
     [WRITE_COMMANDS.UPDATE_ODOO_CREDIT_CARD_ACCOUNT]: Parameters.UpdateOdooCreditCardAccountParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_AUTO_SYNC]: Parameters.UpdateOdooAutoSyncParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_ACCOUNTING_METHOD]: Parameters.UpdateOdooAccountingMethodParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_SYNC_REIMBURSED_REPORTS]: Parameters.UpdateOdooSyncReimbursedReportsParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_BILL_PAYMENT_JOURNAL]: Parameters.UpdateOdooBillPaymentJournalParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_SYNC_EXPENSIFY_CARD_SETTLEMENTS]: Parameters.UpdateOdooSyncExpensifyCardSettlementsParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_SETTLEMENTS_JOURNAL]: Parameters.UpdateOdooSettlementsJournalParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_SYNC_TRAVEL_INVOICING_SETTLEMENTS]: Parameters.UpdateOdooSyncTravelInvoicingSettlementsParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_TRAVEL_INVOICING_SETTLEMENTS_JOURNAL]: Parameters.UpdateOdooTravelInvoicingSettlementsJournalParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_TRAVEL_INVOICING_PAYABLE_ACCOUNT]: Parameters.UpdateOdooTravelInvoicingPayableAccountParams;
     [WRITE_COMMANDS.UPDATE_COUNT_ENABLE_NEW_CATEGORIES]: Parameters.UpdateCountEnableNewCategoriesParams;
     [WRITE_COMMANDS.UPDATE_COUNT_FIELD_MAPPING]: Parameters.UpdateCountFieldMappingParams;
     [WRITE_COMMANDS.UPDATE_COUNT_EXPORTER]: Parameters.UpdateCountExporterParams;

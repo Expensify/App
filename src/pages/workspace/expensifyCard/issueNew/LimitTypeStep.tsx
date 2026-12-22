@@ -16,7 +16,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setIssueNewCardStepAndData} from '@libs/actions/Card';
-import {getDefaultExpensifyCardLimitType} from '@libs/CardUtils';
+import {getDefaultExpensifyCardLimitType, isExpensifyCardLimitType} from '@libs/CardUtils';
 import {convertToBackendAmount, convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
 import {canMemberRead, getApprovalWorkflow, isPolicyFeatureEnabled} from '@libs/PolicyUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
@@ -26,7 +26,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/IssueNewExpensifyCardForm';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {CardLimitType} from '@src/types/onyx/Card';
 import KeyboardUtils from '@src/utils/keyboard';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -201,7 +200,10 @@ function LimitTypeStep({policy, stepNames, startStepIndex}: LimitTypeStepProps) 
                     defaultValue={defaultType}
                     items={data}
                     onValueChange={(value) => {
-                        setTypeSelected(value as CardLimitType);
+                        if (!isExpensifyCardLimitType(value)) {
+                            return;
+                        }
+                        setTypeSelected(value);
                     }}
                     shouldShowModal={false}
                     addBottomSafeAreaPadding={false}
