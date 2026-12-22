@@ -1775,6 +1775,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         isTrackIntentUser,
                         rules,
                         additionalOnyxData: getSearchPayOnyxData(hash, item.reportID, currentSearchKey),
+                        shouldPlaySuccessSound: false,
                     });
                     paidReportCount += 1;
                     continue;
