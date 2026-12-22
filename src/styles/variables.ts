@@ -331,7 +331,9 @@ export default {
     tableRowPaddingHorizontal: 12,
     htmlTableRowMinHeight: 40,
     htmlTableHeaderRowMinHeight: 30,
-    htmlTableColumnMinWidth: 120,
+    // About ten characters. Narrow enough that a Concierge expense table with a long merchant name still fits a phone or the
+    // narrowest side panel by truncating the merchant, since tapping the row opens the full expense.
+    htmlTableColumnMinWidth: 80,
     htmlTableColumnMaxWidth: 240,
     htmlTableChevronColumnWidth: 20,
     htmlTableCellSpacing: 8,
