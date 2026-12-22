@@ -710,8 +710,7 @@ jobs:
         run: echo "version=$(cat "$GITHUB_WORKSPACE/.nvmrc")" >> "$GITHUB_OUTPUT"
 
       - name: Restore Node from cache
-        # v5.0.1
-        uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb
+        uses: actions/cache/restore@v5.0.1
         with:
           path: ${{ runner.tool_cache }}/node/${{ steps.node-version.outputs.version }}
           key: ${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node-version.outputs.version }}
