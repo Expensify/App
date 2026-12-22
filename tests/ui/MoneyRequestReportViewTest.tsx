@@ -34,6 +34,7 @@ import type {LayoutChangeEvent} from 'react-native';
 
 import {pendingNewTransactionsSelector} from '@selectors/ReportMetaData';
 import React, {useEffect} from 'react';
+import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -170,7 +171,7 @@ describe('MoneyRequestReportView', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockOneTransactionThreadCommentRedirectHandler.mockImplementation(() => null);
-        mockReportActionsListBody.mockImplementation(() => null);
+        mockReportActionsListBody.mockImplementation(() => <View />);
 
         mockUseNetwork.mockReturnValue({isOffline: false});
         mockUseIsAppLoadPending.mockReturnValue(false);
