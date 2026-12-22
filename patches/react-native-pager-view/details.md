@@ -13,4 +13,4 @@
 
 - Upstream PR/issue: https://github.com/callstack/react-native-pager-view/issues/1286
 - E/App issue: 🛑
-- PR Introducing Patch: 🛑
+- PR Introducing Patch: https://github.com/Expensify/App/pull/110852
