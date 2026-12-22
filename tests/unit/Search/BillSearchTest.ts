@@ -1,6 +1,6 @@
 import {translate} from '@libs/Localize';
 import {navigationRef} from '@libs/Navigation/Navigation';
-import {buildSearchQueryJSON, isFilterSupported} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, getSearchQueryError, isFilterSupported} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 import {getDisplayValue, getSections, isTransactionReportGroupListItemType} from '@libs/SearchUIUtils';
 
@@ -209,5 +209,19 @@ describe('Bill Search', () => {
         expect(searches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE].searchQuery).toContain(`to:${accountID}`);
         expect(searches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY].searchQuery).toContain(`payer:${accountID}`);
         expect(new Set([bills?.hash, approval?.hash, payment?.hash]).size).toBe(3);
+    });
+
+    it('accepts report syntax filters such as status, action, and footer-count on bill searches', () => {
+        // Given a bill search query that uses report syntax filters supported by Auth
+        const queryJSON = buildSearchQueryJSON('type:bill status:approved action:pay footer-count:expenses');
+        if (!queryJSON) {
+            throw new Error('Expected the bill search query to parse');
+        }
+
+        // When the client validates the query syntax
+        const error = getSearchQueryError(queryJSON);
+
+        // Then the query passes validation without reporting unsupported filters
+        expect(error).toBeUndefined();
     });
 });
