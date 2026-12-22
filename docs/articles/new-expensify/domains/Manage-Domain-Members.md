@@ -1,8 +1,8 @@
 ---
 title: Manage Domain Members
 description: Learn how to manage domain members in New Expensify.
-internalScope: Audience is Domain Admins. Covers inviting/adding domain members, closing accounts, promoting members to Domain Admin, and moving a member between domain groups (including Workspace Admin restrictions). Does not cover domain verification, SAML setup, Domain Groups configuration, or account access troubleshooting.
-keywords: [New Expensify, Workspaces, Domains, domain members, verify domain, domain admin, domain control, remove domain member, deactivate domain user, invite domain user, promote to domain admin, workspace admins, move member to group, domain group]
+internalScope: Audience is Domain Admins. Covers inviting/adding domain members, signing members out on all devices, closing accounts, promoting members to Domain Admin, and moving a member between domain groups (including Workspace Admin restrictions). Does not cover domain verification, SAML setup, Domain Groups configuration, or account access troubleshooting.
+keywords: [New Expensify, Workspaces, Domains, domain members, verify domain, domain admin, domain control, remove domain member, deactivate domain user, invite domain user, promote to domain admin, workspace admins, move member to group, domain group, sign out domain member, sign out on all devices, sign out all sessions]
 ---
 
 # Manage Domain Members
@@ -17,7 +17,7 @@ There are two types of members within Domain Settings:
 
 ## Who can manage Domain Members
 
-Only Domain Admins can invite, remove, deactivate, or promote Domain Members.
+Only domain admins can invite, remove, deactivate, promote, or sign out domain members.
 
 Your domain must be verified before you can invite and manage members. Learn how to [claim and verify a domain](https://help.expensify.com/articles/new-expensify/domains/Claim-and-Verify-a-Domain).
 
@@ -59,6 +59,27 @@ Domain Admins can close a member’s account when they leave the company.
 5. Click **Close account**.
 
 **Note:** Closed accounts can be reopened by reinviting the member from the Domain Members page.
+
+---
+
+## How to sign a domain member out on all devices
+
+Domain admins can sign a member out of Expensify on every device, for example if the member loses a device or their account may be compromised. This option only appears for verified domains.
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > Domains > [domain name] > Domain members**.
+2. Select the member.
+3. Select **Sign out on all devices**.
+4. Select **Sign out on all devices** again to confirm.
+
+You stay signed in, and a message confirms that the member has been signed out on all devices.
+
+If the sign-out fails, an error appears in the confirmation. Select **Sign out on all devices** to try again, or select **Cancel**.
+
+## What a domain member sees after being signed out on all devices
+
+The member is signed out of Expensify on every device and must sign in again to keep using Expensify.
+
+After they sign in, the member sees a message from Concierge that names the admin who signed them out: "You were signed out on all devices by [admin name]. You can sign in again."
 
 ---
 
@@ -138,4 +159,12 @@ No. To remove a Domain Member, you must deactivate (close) the account. However,
 ## Can I add or remove a vacation delegate for a Domain Member?
 
 Yes. As a Domain Admin, you can add or remove a Vacation Delegate on behalf of a domain member. This is a great option if the member is already out of office, but forgot to set their own delegate.
+
+## What happens if I sign myself out on all devices from Domain members?
+
+You're signed out of Expensify on every device, including the one you're using, and must sign in again. This works the same as signing out from **Device management**. [Learn how to manage logged-in devices](/articles/new-expensify/settings/Manage-Logged-in-Devices).
+
+## Can a copilot sign out a domain member on all devices?
+
+No. You must be signed in to your own domain admin account to sign a member out on all devices.
 

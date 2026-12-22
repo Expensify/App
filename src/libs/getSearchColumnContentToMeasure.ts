@@ -21,13 +21,14 @@ import type {OnyxCollection} from 'react-native-onyx';
 
 import type {MeasurableFont} from './measureTextWidth/types';
 
-import {getCompanyCardDescription} from './CardUtils';
+import {formatSearchFeedLabel, getCompanyCardDescription} from './CardUtils';
 import {getCategoryGLCode, getDecodedLeafCategoryName, isCategoryMissing} from './CategoryUtils';
 import getBase62ReportID from './getBase62ReportID';
 import measureMicroStrongTextWidth from './measureTextWidth/measureMicroStrongTextWidth';
 import {getTagGLCode, getVendorDisplayName} from './PolicyUtils';
 import {getReportName} from './ReportNameUtils';
 import {getPolicyName, getReportStatusTranslation} from './ReportUtils';
+import {isReportFieldColumn} from './SearchColumnsUtils';
 import {
     getTransactionPolicyID,
     isTransactionCategoryGroupListItemType,
@@ -132,11 +133,17 @@ const DYNAMICALLY_SIZED_SEARCH_COLUMNS = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.TAX_RATE,
     CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE,
     CONST.SEARCH.TABLE_COLUMNS.CARD,
+    CONST.SEARCH.TABLE_COLUMNS.FEED,
     CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE,
     CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE,
     CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME,
     CONST.SEARCH.TABLE_COLUMNS.TRAVELER,
 ]);
+
+/** Whether a column is sized from its content. Report field columns hold free text too, but each is named after its field, so they can't be listed above. */
+function isDynamicallySizedSearchColumn(column: SearchColumnType): boolean {
+    return DYNAMICALLY_SIZED_SEARCH_COLUMNS.has(column) || isReportFieldColumn(column);
+}
 
 /**
  * Columns sized to fit their content exactly rather than sharing the row's spare space. Their content is a fixed-size
@@ -179,6 +186,7 @@ const SEARCH_COLUMN_HEADER_TRANSLATION_KEYS: Partial<Record<SearchColumnType, Tr
     [CONST.SEARCH.TABLE_COLUMNS.TAX_RATE]: 'iou.taxRate',
     [CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE]: 'common.exchangeRate',
     [CONST.SEARCH.TABLE_COLUMNS.CARD]: 'common.card',
+    [CONST.SEARCH.TABLE_COLUMNS.FEED]: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
     [CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE]: 'common.categoryGLCode',
     [CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE]: 'common.tagGLCode',
     [CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME]: 'search.trip.tripName',
@@ -286,6 +294,8 @@ function getTransactionColumnContentToMeasure(
             return [{text: getTagGLCode(context.policyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getTransactionPolicyID(item, context.fallbackPolicyID)}`], item.tag)}];
         case CONST.SEARCH.TABLE_COLUMNS.CARD:
             return [{text: getCompanyCardDescription(translate, item.cardName, item.cardID, context.nonPersonalAndWorkspaceCards, item.feedCountry)}];
+        case CONST.SEARCH.TABLE_COLUMNS.FEED:
+            return [{text: formatSearchFeedLabel(translate, item.feedLabel, item.feedName)}];
         default:
             return [];
     }
@@ -298,6 +308,9 @@ function getTransactionColumnContentToMeasure(
  * title, and the formatted display names the row was built with for the people columns.
  */
 function getExpenseReportColumnContentToMeasure(column: SearchColumnType, item: ExpenseReportListItemType, translate: LocalizedTranslate): SearchColumnContent[] {
+    if (isReportFieldColumn(column)) {
+        return [{text: item.reportFieldValues?.[column] ?? undefined}];
+    }
     switch (column) {
         case CONST.SEARCH.TABLE_COLUMNS.STATUS:
             // The status renders in a badge rather than the row's own text style, so it is measured in the badge's font.
@@ -452,7 +465,7 @@ function measureSearchHeaderLabelWidth(text: string, labelGap: number): number |
 export default getSearchColumnContentToMeasure;
 export {
     getTransactionColumnContentToMeasure,
-    DYNAMICALLY_SIZED_SEARCH_COLUMNS,
+    isDynamicallySizedSearchColumn,
     HUGGED_SEARCH_COLUMNS,
     SEARCH_COLUMN_HEADER_TRANSLATION_KEYS,
     getSearchColumnEditButtonReserve,
