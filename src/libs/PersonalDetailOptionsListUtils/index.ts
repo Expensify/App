@@ -2,10 +2,12 @@ import FallbackAvatar from '@assets/images/avatars/fallback-avatar.svg';
 
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
+import {isNameOnlyAttendee, normalizeAttendeeName} from '@libs/AttendeeUtils';
 import {appendCountryCode, getPhoneNumberWithoutSpecialChars} from '@libs/LoginUtils';
 import {optionsOrderBy, personalDetailsComparator, processSearchString} from '@libs/OptionsListUtils';
 import {addSMSDomainIfPhoneNumber, parsePhoneNumber} from '@libs/PhoneNumber';
 import {getDisplayNameForParticipant} from '@libs/ReportUtils';
+import {getDefaultAvatarURL, getLetterAvatarURLForName} from '@libs/UserAvatarUtils';
 import {generateAccountID} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
@@ -94,6 +96,26 @@ function createOption(
     return result;
 }
 
+/** Builds a stable selection identity separate from real accounts, preserving the entered capitalization. */
+function createNameOnlyAttendeeOption(displayName: string, avatarUrl?: string): OptionData {
+    const name = normalizeAttendeeName(displayName);
+    const login = `external-attendee:${name.toLowerCase()}`;
+    const accountID = generateAccountID(login);
+    return {
+        text: name,
+        alternateText: '',
+        login,
+        accountID,
+        // List keys become DOM attributes, so do not include the guest's name in the key.
+        keyForList: `external-attendee:${accountID}`,
+        searchText: deburr(name.toLocaleLowerCase()),
+        isNameOnlyAttendee: true,
+        isOptimisticPersonalDetail: true,
+        // Names with no letters (e.g. only an emoji) have no initials, so use the same default avatar other accounts without a photo get.
+        icons: [{source: avatarUrl || getLetterAvatarURLForName(name) || getDefaultAvatarURL({accountID}), name, type: CONST.ICON_TYPE_AVATAR, id: accountID}],
+    };
+}
+
 /**
  * We create a new user option if the following conditions are satisfied:
  * - There's no matching recent report and personal detail option
@@ -102,7 +124,7 @@ function createOption(
  * - The searchValue isn't the current personal detail login
  */
 function getUserToInviteOption({searchValue, countryCode, formatPhoneNumber, loginList = {}, loginsToExclude = {}, shouldAcceptName = false}: GetUserToInviteConfig): OptionData | null {
-    if (!searchValue) {
+    if (!searchValue.trim()) {
         return null;
     }
 
@@ -119,6 +141,10 @@ function getUserToInviteOption({searchValue, countryCode, formatPhoneNumber, log
 
     if ((!isValidEmail && !isValidPhoneNumber && !shouldAcceptName) || isInOptionToExclude || isCurrentUserLogin || hasInvalidCharacters) {
         return null;
+    }
+
+    if (shouldAcceptName && !isValidEmail && !isValidPhoneNumber) {
+        return createNameOnlyAttendeeOption(searchValue);
     }
 
     const inviteLogin = isValidPhoneNumber && parsedPhoneNumber.number?.e164 ? parsedPhoneNumber.number.e164 : searchValue.toLowerCase();
@@ -216,6 +242,15 @@ function filterUserToInvite(options: Omit<Options, 'userToInvite'>, currentUserL
         return null;
     }
 
+    // A guest may share a contact's name, but must not duplicate a selected or recent external attendee.
+    if (config.shouldAcceptName) {
+        const nameOnlyOption = getUserToInviteOption(config);
+        if (nameOnlyOption?.isNameOnlyAttendee) {
+            const hasExistingGuest = [...options.selectedOptions, ...options.recentOptions].some((option) => option.accountID === nameOnlyOption.accountID);
+            return hasExistingGuest ? null : nameOnlyOption;
+        }
+    }
+
     const canCreateOptimisticDetail = canCreateOptimisticPersonalDetailOption({
         recentOptions: options.recentOptions,
         selectedOptions: options.selectedOptions,
@@ -306,7 +341,9 @@ function getValidOptions(
         extendedOptions = [...options, ...filteredExtraOptions];
     }
 
-    const searchTerms = processSearchString(searchString);
+    // Guest search must use the same whitespace as guest identities, including pasted tabs and non-breaking spaces.
+    const normalizedSearchString = shouldAcceptName ? normalizeAttendeeName(searchString ?? '') : searchString;
+    const searchTerms = processSearchString(normalizedSearchString);
     const selectedFilteringFunction = (personalDetail: OptionData) => {
         if (
             !personalDetail.isSelected ||
@@ -366,10 +403,10 @@ function getValidOptions(
                 // If we don't have the personal detail for the recent attendee, we create an optimistic option
                 const newOption = filterOption(
                     getUserToInviteOption({searchValue: login, formatPhoneNumber, countryCode, loginList, loginsToExclude, shouldAcceptName: true}) ?? undefined,
-                    searchString,
+                    normalizedSearchString,
                 );
 
-                if (newOption) {
+                if (newOption && !loginsToExclude[newOption.login ?? '']) {
                     recentOptions.push(newOption);
                 }
             }
@@ -551,28 +588,29 @@ function getFilteredRecentAttendees(attendees: Attendee[], recentAttendees: Atte
         allRecentAttendees.push({email: currentUserEmail, displayName: currentUserEmail, avatarUrl: ''});
     }
 
-    const selectedAttendeeEmails = new Set(attendees.map(({email}) => email));
-    const selectedAttendeeDisplayNames = new Set(attendees.map(({displayName}) => displayName));
+    const selectedAttendeeEmails = new Set(attendees.filter((attendee) => !isNameOnlyAttendee(attendee)).map(({email}) => email));
+    const selectedAttendeeDisplayNames = new Set(attendees.filter(isNameOnlyAttendee).map(({displayName}) => normalizeAttendeeName(displayName).toLowerCase()));
     const seenAttendees = new Set<string>();
-    return (
-        allRecentAttendees
-            .filter((attendee) => {
-                // Deduplicate: use email for regular users, displayName for name-only attendees
-                const key = attendee.email || attendee.displayName || '';
-                if (!key || seenAttendees.has(key)) {
-                    return false;
-                }
-                seenAttendees.add(key);
-                return true;
-            })
-            .filter((attendee) => (attendee.email ? !selectedAttendeeEmails.has(attendee.email) : !selectedAttendeeDisplayNames.has(attendee.displayName)))
-            // Use || to fall back to displayName for name-only attendees (empty email)
-            .map((attendee) => attendee.email || attendee.displayName)
-    );
+    return allRecentAttendees
+        .filter((attendee) => {
+            const isGuest = isNameOnlyAttendee(attendee);
+            const identity = isGuest ? normalizeAttendeeName(attendee.displayName ?? '').toLowerCase() : attendee.email;
+            const key = `${isGuest ? 'name' : 'email'}:${identity}`;
+            if (!identity || seenAttendees.has(key)) {
+                return false;
+            }
+            seenAttendees.add(key);
+            return true;
+        })
+        .filter((attendee) =>
+            isNameOnlyAttendee(attendee) ? !selectedAttendeeDisplayNames.has(normalizeAttendeeName(attendee.displayName).toLowerCase()) : !selectedAttendeeEmails.has(attendee.email),
+        )
+        .map((attendee) => (isNameOnlyAttendee(attendee) ? normalizeAttendeeName(attendee.displayName) : (attendee.email ?? '')));
 }
 
 export {
     createOption,
+    createNameOnlyAttendeeOption,
     getContactOption,
     canCreateOptimisticPersonalDetailOption,
     filterOption,
