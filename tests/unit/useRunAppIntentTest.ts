@@ -6,6 +6,7 @@ import {initGpsDraft} from '@libs/actions/GPSDraftDetails';
 import {initMoneyRequest, setMoneyRequestMerchant, startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
 import {signOutAndRedirectToSignIn} from '@libs/actions/Session';
 import type * as SessionActions from '@libs/actions/Session';
+import {stopGpsTrip} from '@libs/GPSDraftDetailsUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
@@ -36,6 +37,7 @@ jest.mock('@pages/iou/request/step/IOURequestStepDistanceGPS/const', () => ({
 }));
 jest.mock('@pages/iou/request/step/IOURequestStepDistanceGPS/GPSNotifications', () => ({startGpsTripNotification: jest.fn()}));
 jest.mock('@libs/actions/GPSDraftDetails', () => ({initGpsDraft: jest.fn()}));
+jest.mock('@libs/GPSDraftDetailsUtils', () => ({...jest.requireActual<Record<string, unknown>>('@libs/GPSDraftDetailsUtils'), stopGpsTrip: jest.fn()}));
 jest.mock('@libs/actions/IOU/MoneyRequest', () => ({
     clearMoneyRequest: jest.fn(),
     initMoneyRequest: jest.fn(),
@@ -117,6 +119,29 @@ describe('useRunAppIntent', () => {
         // Then nothing is tracked, and the GPS screen opens so its Start button can ask for precise location
         expect(startLocationUpdatesAsync).not.toHaveBeenCalled();
         expect(initGpsDraft).not.toHaveBeenCalled();
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops a running trip and opens it so the user can save the distance expense', async () => {
+        // Given a trip that is recording
+        const gpsPoints = [[{lat: 1, long: 1}]];
+        await Onyx.set(ONYXKEYS.GPS_DRAFT_DETAILS, {gpsPoints, distanceInMeters: 0, isTracking: true, reportID: 'running'});
+
+        // When Siri is asked to stop the trip
+        await runAppIntent(buildInvocation(APP_INTENT_NAMES.STOP_TRIP));
+
+        // Then tracking stops with the recorded points, and the trip opens where the user saves it
+        expect(stopGpsTrip).toHaveBeenCalledWith(expect.any(Boolean), gpsPoints);
+        expect(Navigation.navigate).toHaveBeenCalledWith(getGpsRoute('running'));
+    });
+
+    it('only opens the GPS screen when Siri is asked to stop a trip that is not running', async () => {
+        // Given no trip
+        // When Siri is asked to stop the trip
+        await runAppIntent(buildInvocation(APP_INTENT_NAMES.STOP_TRIP));
+
+        // Then nothing is stopped, since Siri can be asked to stop a trip that never started, and the GPS screen opens
+        expect(stopGpsTrip).not.toHaveBeenCalled();
         expect(Navigation.navigate).toHaveBeenCalledTimes(1);
     });
 
