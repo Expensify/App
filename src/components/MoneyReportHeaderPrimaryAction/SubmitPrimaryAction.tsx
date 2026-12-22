@@ -37,7 +37,7 @@ import {
     shouldBlockSubmitDueToStrictPolicyRules,
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
-import {hasOnlyPendingCardTransactions, showPendingCardTransactionsBlockModal} from '@libs/TransactionUtils';
+import {getSubmitBlockReason, showSubmitBlockModal} from '@libs/TransactionUtils';
 
 import {retractReport, setPreferredReportSubmissionMethod, submitReport} from '@userActions/IOU/ReportWorkflow';
 
@@ -46,9 +46,9 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {ValueOf} from 'type-fest';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getArchiveReason} from '@selectors/Report';
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import React from 'react';
 
 const ANCHOR_ALIGNMENT = {
@@ -103,11 +103,13 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
     const delegateAccountID = useDelegateAccountID();
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [preferredSubmissionMethod] = useOnyx(`${ONYXKEYS.COLLECTION.NVP_PREFERRED_REPORT_SUBMISSION_METHOD}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
+    const [isCardStatementReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(moneyRequestReport?.reportID)}`, {
+        selector: isCardStatementReportSelector,
+    });
 
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
@@ -169,8 +171,9 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
             return;
         }
 
-        if (hasOnlyPendingCardTransactions(transactions)) {
-            showPendingCardTransactionsBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy);
+        const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
+        if (submitBlockReason) {
+            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy);
             return;
         }
 
@@ -226,7 +229,7 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                                     email ?? '',
                                     hasViolations,
                                     isASAPSubmitBetaEnabled,
-                                    delegateEmail,
+                                    delegateAccountID,
                                     isTrackIntentUser,
                                     rules,
                                 );
@@ -235,7 +238,6 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                         }
                     },
                     ownerBillingGracePeriodEnd,
-                    delegateEmail,
                     delegateAccountID,
                     shouldExportToPDF,
                     submitterLogin,

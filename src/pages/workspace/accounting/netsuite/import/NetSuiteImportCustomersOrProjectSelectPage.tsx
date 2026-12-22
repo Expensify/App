@@ -71,7 +71,7 @@ function NetSuiteImportCustomersOrProjectSelectPage({policy}: WithPolicyConnecti
             displayName="NetSuiteImportCustomersOrProjectSelectPage"
             data={inputSectionData}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.NETSUITE}
-            onSelectRow={(selection: SelectorType) => updateImportMapping(selection as ImportListItem)}
+            onSelectRow={updateImportMapping}
             initiallyFocusedOptionKey={inputSectionData.find((inputOption) => inputOption.isSelected)?.keyForList}
             onBackButtonPress={() => Navigation.goBack(ROUTES.POLICY_ACCOUNTING_NETSUITE_IMPORT_CUSTOMERS_OR_PROJECTS.getRoute(policyID))}
             title="workspace.common.displayedAs"

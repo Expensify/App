@@ -73,8 +73,8 @@ import INPUT_IDS from '@src/types/form/WorkspaceInviteMessageForm';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type Policy from '@src/types/onyx/Policy';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {GestureResponderEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import policyCategoriesVisibilitySelector from '@selectors/PolicyCategories';
@@ -335,6 +335,7 @@ function WorkspaceInviteMessageComponent({
                 if (approvalWorkflowDraft?.pendingInviteMembers) {
                     setApprovalWorkflowMembers(approvalWorkflowDraft.pendingInviteMembers);
                 }
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the nested backTo is a route string read from the backTo URL, and no check can prove it is a known route
                 Navigation.goBack(nestedBackTo as Routes);
             } else if (approvalWorkflow?.isFastEdit) {
                 const invitedEmails = new Set(Object.keys(invitedEmailsToAccountIDsDraft ?? {}));
@@ -375,7 +376,7 @@ function WorkspaceInviteMessageComponent({
     };
 
     /** Opens privacy url as an external link */
-    const openPrivacyURL = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const openPrivacyURL = (event: PressEvent | undefined) => {
         event?.preventDefault();
         openExternalLink(CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL);
     };
@@ -538,7 +539,7 @@ function WorkspaceInviteMessageComponent({
                             inputID={INPUT_IDS.WELCOME_MESSAGE}
                             label={translate('workspace.inviteMessage.personalMessagePrompt')}
                             accessibilityLabel={translate('workspace.inviteMessage.personalMessagePrompt')}
-                            autoCompleteType="off"
+                            autoComplete="off"
                             type="markdown"
                             autoCorrect={false}
                             autoGrowHeight

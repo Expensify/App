@@ -73,7 +73,7 @@ import type {Comment, Receipt, SplitShares} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
-import type {NullishDeep, OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxMultiSetInput} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {format} from 'date-fns';
@@ -82,7 +82,7 @@ import Onyx from 'react-native-onyx';
 import type BasePolicyParams from './types/BasePolicyParams';
 import type {GPSPoint as GpsPoint} from './types/TrackExpenseTransactionParams';
 
-import {commitRequestMoney, planRequestMoney, trackExpense} from './TrackExpense';
+import {commitRequestMoney, commitTrackExpense, planRequestMoney, planTrackExpense} from './TrackExpense';
 
 type CreateTransactionParams = {
     transactions: Transaction[];
@@ -205,7 +205,7 @@ function createTransaction({
             iouType,
         });
         if (iouType === CONST.IOU.TYPE.TRACK && report) {
-            const result = trackExpense({
+            const trackExpensePlan = planTrackExpense({
                 report,
                 existingIOUReport,
                 existingReportPreviewAction,
@@ -249,10 +249,14 @@ function createTransaction({
                 reportActionsList: undefined,
                 getCurrencyDecimals,
                 rules,
+                personalDetailsByLogins,
                 shouldDeferAutoSubmit,
             });
-            existingIOUReport = result?.iouReport;
-            existingReportPreviewAction = result?.reportPreviewAction;
+            if (trackExpensePlan) {
+                commitTrackExpense(trackExpensePlan);
+            }
+            existingIOUReport = trackExpensePlan?.iouReport;
+            existingReportPreviewAction = trackExpensePlan?.reportPreviewAction;
         } else {
             const existingTransactionID = getExistingTransactionID(transaction?.linkedTrackedExpenseReportAction);
             const existingTransactionDraft = existingTransactionID ? allTransactionDrafts?.[existingTransactionID] : undefined;
@@ -304,6 +308,7 @@ function createTransaction({
                 getCurrencyDecimals,
                 rules,
                 personalDetailsByLogins,
+                currentUserPersonalDetails,
             });
             if (requestMoneyPlan) {
                 commitRequestMoney(requestMoneyPlan);
@@ -543,11 +548,10 @@ function createDraftTransaction(transaction: Transaction) {
 }
 
 function clearMoneyRequest(transactionID: string, draftTransactionIDs: string[] | undefined, skipConfirmation = false) {
-    const onyxData: Record<string, null | boolean> = {
-        ...getRemoveDraftTransactionsByIDsData(draftTransactionIDs),
-        [`${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${transactionID}`]: skipConfirmation,
-    };
-    Onyx.multiSet(onyxData as Parameters<typeof Onyx.multiSet>[0]);
+    const onyxData: OnyxMultiSetInput = {...getRemoveDraftTransactionsByIDsData(draftTransactionIDs)};
+    const skipConfirmationKey: `${typeof ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${string}` = `${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${transactionID}`;
+    onyxData[skipConfirmationKey] = skipConfirmation;
+    Onyx.multiSet(onyxData);
 }
 
 function startMoneyRequest(
