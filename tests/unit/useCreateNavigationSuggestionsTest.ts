@@ -116,6 +116,11 @@ jest.mock('@hooks/useOnyx', () => ({
     default: (key: string, options?: MockOnyxOptions) => mockUseOnyx(key, options),
 }));
 
+jest.mock('@hooks/useOnyxState', () => ({
+    __esModule: true,
+    default: (selector: (state: Record<string, unknown>) => unknown) => selector(Object.fromEntries(mockOnyxValues)),
+}));
+
 jest.mock('@hooks/usePermissions', () => ({
     __esModule: true,
     default: () => mockPermissions,
