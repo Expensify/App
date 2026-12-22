@@ -4,6 +4,7 @@ import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getSearchTitleColumnTranslationKey from '@libs/getSearchTitleColumnTranslationKey';
 import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import {getSearchColumnLabel, isLabelMatchingSearchValue} from '@libs/SearchUIUtils';
 
@@ -104,7 +105,8 @@ function ColumnsSettingsList({
     const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['DragHandles']);
     const {translate, localeCompare} = useLocalize();
-    const getColumnLabel = (columnId: SearchCustomColumnIds) => getSearchColumnLabel(columnId, translate, reportFieldColumnNames, type);
+    const getColumnLabel = (columnId: SearchCustomColumnIds) =>
+        columnId === CONST.SEARCH.TABLE_COLUMNS.TITLE ? translate(getSearchTitleColumnTranslationKey(type)) : getSearchColumnLabel(columnId, translate, reportFieldColumnNames, type);
 
     const isGrouped = !!groupBy;
     const [searchValue, setSearchValue] = useState('');

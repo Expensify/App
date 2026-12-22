@@ -16,10 +16,19 @@ import {getSearchTableRowChromeWidths} from '@libs/SearchUIUtils';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
+import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
 import React from 'react';
 
+import type * as TestHelper from '../../utils/TestHelper';
+
 import {buildTransactionRow} from '../../utils/collections/searchListItems';
+
+jest.mock('@hooks/useLocalize', () => {
+    const {translateLocal} = jest.requireActual<typeof TestHelper>('../../utils/TestHelper');
+    return () => ({translate: translateLocal});
+});
 
 // Text renders 10px per character, so a column's width follows its heading.
 jest.mock('@libs/measureTextWidth', () => ({
@@ -31,6 +40,10 @@ jest.mock('@libs/measureTextWidth', () => ({
 const COLUMNS: SearchColumnType[] = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION, CONST.SEARCH.TABLE_COLUMNS.STATUS];
 
 const TABLE_WIDTH = 1200;
+
+beforeAll(async () => {
+    await IntlStore.load('en');
+});
 
 function renderSearchColumnWidths(isColumnResizingEnabled: boolean, columns: SearchTableColumn[] = COLUMNS, data: SearchListItem[] = [], pinnedGroupTrailingInset = 0) {
     return renderHook(() =>
@@ -48,6 +61,31 @@ function renderSearchColumnWidths(isColumnResizingEnabled: boolean, columns: Sea
 }
 
 describe('useSearchColumnWidths', () => {
+    it.each([CONST.SEARCH.DATA_TYPES.INVOICE, CONST.SEARCH.DATA_TYPES.TRIP, undefined])('reserves the longer title heading only for Expenses, compared with %s', (searchType) => {
+        // Given an empty title column, so its heading determines its minimum width
+        const measureTitle = (type?: SearchDataTypes) =>
+            renderHook(() =>
+                useSearchColumnWidths({
+                    columns: [CONST.SEARCH.TABLE_COLUMNS.TITLE],
+                    data: [],
+                    getColumnContent: () => [],
+                    tableWidth: 50,
+                    isEnabled: true,
+                    isColumnResizingEnabled: false,
+                    storedTableColumnWidths: undefined,
+                    searchType: type,
+                }),
+            ).result.current.columnWidths[CONST.SEARCH.TABLE_COLUMNS.TITLE];
+
+        // When Expenses and another table measure their respective headings
+        const expenseTitle = measureTitle(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        const genericTitle = measureTitle(searchType);
+
+        // Then Expenses reserves the extra seven characters, even when the table is constrained
+        expect(expenseTitle?.minWidth).toBe((genericTitle?.minWidth ?? 0) + 70);
+        expect(expenseTitle?.width).toBe(expenseTitle?.minWidth);
+    });
+
     it('sizes the columns exactly as before when resizing is off', () => {
         // Given a table of a fixed date, two free-text columns and a status badge
 

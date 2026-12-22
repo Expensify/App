@@ -5,6 +5,7 @@ import type {SearchCustomColumnIds} from '@components/Search/types';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
+import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
@@ -23,11 +24,24 @@ const ALL_COLUMNS: SearchCustomColumnIds[] = [
     CONST.SEARCH.TABLE_COLUMNS.CATEGORY,
     CONST.SEARCH.TABLE_COLUMNS.TAG,
     CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT,
+    CONST.SEARCH.TABLE_COLUMNS.TITLE,
 ];
 const DEFAULT_COLUMNS: SearchCustomColumnIds[] = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT];
 const GROUP_COLUMNS: SearchCustomColumnIds[] = [CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES, CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL];
 
-function renderColumnsList({onSave = jest.fn(), isGrouped = false, currentColumns = DEFAULT_COLUMNS, defaultSelectedColumns = DEFAULT_COLUMNS} = {}) {
+function renderColumnsList({
+    onSave = jest.fn(),
+    isGrouped = false,
+    currentColumns = DEFAULT_COLUMNS,
+    defaultSelectedColumns = DEFAULT_COLUMNS,
+    type = CONST.SEARCH.DATA_TYPES.EXPENSE,
+}: {
+    onSave?: jest.Mock;
+    isGrouped?: boolean;
+    currentColumns?: SearchCustomColumnIds[];
+    defaultSelectedColumns?: SearchCustomColumnIds[];
+    type?: SearchDataTypes;
+} = {}) {
     render(
         <NavigationContainer>
             <ColumnsSettingsList
@@ -36,7 +50,7 @@ function renderColumnsList({onSave = jest.fn(), isGrouped = false, currentColumn
                 currentColumns={currentColumns}
                 requiredColumns={new Set([CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT])}
                 onSave={onSave}
-                type={CONST.SEARCH.DATA_TYPES.EXPENSE}
+                type={type}
                 groupBy={isGrouped ? CONST.SEARCH.GROUP_BY.CATEGORY : undefined}
                 groupColumns={isGrouped ? GROUP_COLUMNS : undefined}
                 defaultGroupColumns={isGrouped ? GROUP_COLUMNS : undefined}
@@ -55,6 +69,32 @@ beforeAll(async () => {
 });
 
 describe('ColumnsSettingsList search', () => {
+    it('finds Report title and saves the existing title column identifier', () => {
+        // Given an Expenses columns menu with the title column unchecked
+        const onSave = renderColumnsList();
+        expect(screen.queryByText('Title')).not.toBeOnTheScreen();
+
+        // When the user searches for the new label, selects it and saves
+        search('report title');
+        fireEvent.press(screen.getByText('Report title'));
+        fireEvent.press(screen.getByText('Save'));
+
+        // Then the saved selection still uses the existing title identifier
+        expect(onSave).toHaveBeenCalledWith([...DEFAULT_COLUMNS, CONST.SEARCH.TABLE_COLUMNS.TITLE]);
+    });
+
+    it('keeps the generic title label outside Expenses', () => {
+        // Given an Invoices columns menu
+        renderColumnsList({type: CONST.SEARCH.DATA_TYPES.INVOICE});
+
+        // When the user searches for the unchanged title label
+        search('title');
+
+        // Then only the generic title label is shown
+        expect(screen.getByText('Title')).toBeOnTheScreen();
+        expect(screen.queryByText('Report title')).not.toBeOnTheScreen();
+    });
+
     it('shows only the columns whose name contains the search text', () => {
         // Given the columns page with several columns
         renderColumnsList();
