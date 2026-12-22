@@ -504,7 +504,7 @@ describe('FlatNavSpendSections', () => {
 
             // Then a screen reader hears that the selected tab opened a list below it, and not that it opens a popup
             expect(getRow(REPORTS()).props.accessibilityState).toMatchObject({selected: true, expanded: true});
-            expect(getRow(REPORTS()).props.accessibilityHasPopup).toBeUndefined();
+            expect(getRow(REPORTS()).props['aria-haspopup']).toBeUndefined();
             expect(getRow(EXPENSES()).props.accessibilityState).toMatchObject({selected: false, expanded: undefined});
         });
 

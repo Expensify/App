@@ -61,10 +61,12 @@ To be assigned a **Partner Manager**, you must complete the **ExpensifyApproved!
 
 **Role:** Provide ongoing support for client accounts.
 
+Account managers are available only to companies with **100+ paid users**. If a client does not have an assigned account manager, they can select **Support > Talk to a human** for human support. This eligibility requirement is separate from partner-manager and account-executive support.
+
 **Responsibilities:**
 - Address daily product-related inquiries.
 - Guide clients in optimizing their **Expensify experience**.
-- To contact your **Client Account Manager**, log in and go to `Support`.
+- If you have an assigned **Client Account Manager**, log in and go to **Support** to contact them.
 
 ---
 
@@ -80,4 +82,3 @@ To be assigned a **Partner Manager**, you must complete the **ExpensifyApproved!
 ---
 
 Expensify's Partner Support ensures you and your clients receive elevated support in Expensify. If you need further guidance, reach out via **Support** in your Expensify account or connect directly with your Partner Manager!
-

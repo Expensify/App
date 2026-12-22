@@ -154,6 +154,16 @@ const ROLE_PERMISSION_BUNDLES: Record<string, Partial<Record<PolicyFeature, Poli
         [CONST.POLICY.POLICY_FEATURE.CREATE_EXPENSES]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
         [CONST.POLICY.POLICY_FEATURE.ALL_REPORTS]: CONST.POLICY.POLICY_FEATURE_ACCESS.READ,
     },
+    [CONST.POLICY.ROLE.INTEGRATION_ADMIN]: {
+        [CONST.POLICY.POLICY_FEATURE.OVERVIEW]: CONST.POLICY.POLICY_FEATURE_ACCESS.READ,
+        [CONST.POLICY.POLICY_FEATURE.MEMBERS]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
+        [CONST.POLICY.POLICY_FEATURE.AGENTS]: CONST.POLICY.POLICY_FEATURE_ACCESS.READ,
+        [CONST.POLICY.POLICY_FEATURE.ASSIGN_ELEVATED_ROLES]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
+        [CONST.POLICY.POLICY_FEATURE.ROOMS]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
+        [CONST.POLICY.POLICY_FEATURE.ACCOUNTING]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
+        [CONST.POLICY.POLICY_FEATURE.CREATE_EXPENSES]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
+        [CONST.POLICY.POLICY_FEATURE.ALL_REPORTS]: CONST.POLICY.POLICY_FEATURE_ACCESS.READ,
+    },
 };
 
 const CONTROL_POLICY_ONLY_ROLES = [
@@ -162,6 +172,7 @@ const CONTROL_POLICY_ONLY_ROLES = [
     CONST.POLICY.ROLE.CARD_ADMIN,
     CONST.POLICY.ROLE.PEOPLE_ADMIN,
     CONST.POLICY.ROLE.PAYMENTS_ADMIN,
+    CONST.POLICY.ROLE.INTEGRATION_ADMIN,
     CONST.POLICY.ROLE.APPROVE_ONLY,
 ];
 
@@ -296,6 +307,7 @@ function getPolicyRole(policy: OnyxInputOrEntry<Policy>, currentUserLogin?: stri
  */
 const POLICY_ROLE_RANKING = [
     CONST.POLICY.ROLE.ADMIN,
+    CONST.POLICY.ROLE.INTEGRATION_ADMIN,
     CONST.POLICY.ROLE.PAYMENTS_ADMIN,
     CONST.POLICY.ROLE.CARD_ADMIN,
     CONST.POLICY.ROLE.PEOPLE_ADMIN,
@@ -328,6 +340,13 @@ function canRolePay(role: string | undefined): boolean {
 }
 
 /**
+ * Whether the given role can manage workspace accounting connections and act as preferred exporter.
+ */
+function canRoleWriteAccounting(role: string | undefined): boolean {
+    return !!role && ROLE_PERMISSION_BUNDLES[role]?.[CONST.POLICY.POLICY_FEATURE.ACCOUNTING] === CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE;
+}
+
+/**
  * The roles that are allowed to pay (reimburse) on a workspace, derived from the WORKFLOWS_PAYMENTS permission. The
  * Authorized Payer (reimburser) must always hold one of these, so any role change for a payer is restricted to this set.
  */
@@ -340,6 +359,17 @@ function canReimburserChangeRole(policy: OnyxInputOrEntry<Policy>, login: string
 
 function canRoleCreateExpenses(role: string | undefined): boolean {
     return !!role && ROLE_PERMISSION_BUNDLES[role]?.[CONST.POLICY.POLICY_FEATURE.CREATE_EXPENSES] === CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE;
+}
+
+/**
+ * Role-only counterpart of `canMemberWrite` for the members feature, for callers that have a workspace's role and type
+ * but not the full policy, such as the workspaces list.
+ */
+function canRoleWriteMembers(role: string | undefined, policyType: string | undefined): boolean {
+    if (isControlPolicyOnlyRole(role) && policyType !== CONST.POLICY.TYPE.CORPORATE) {
+        return false;
+    }
+    return !!role && ROLE_PERMISSION_BUNDLES[role]?.[CONST.POLICY.POLICY_FEATURE.MEMBERS] === CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE;
 }
 
 const EXPENSE_CREATOR_ROLES = Object.values(CONST.POLICY.ROLE).filter(canRoleCreateExpenses);
@@ -442,6 +472,7 @@ function canSetInvitedMembersCategoryVisibility(policy: OnyxEntry<Policy>): bool
 
 export {
     isPolicyAdmin,
+    isPolicyEditor,
     isPolicyOwner,
     canLeaveWorkspace,
     POLICY_ROLE_RANKING,
@@ -458,8 +489,10 @@ export {
     getPolicyRole,
     getHighestPolicyRole,
     canRolePay,
+    canRoleWriteAccounting,
     canReimburserChangeRole,
     canRoleCreateExpenses,
+    canRoleWriteMembers,
     canCreateExpensesOnPolicy,
     canCreateRoomsOnPolicy,
     canSubmitOwnReportOnPolicy,

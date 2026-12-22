@@ -14,10 +14,9 @@ import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Ses
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 import type WithTestID from '@src/types/utils/TestID';
-
-import type {GestureResponderEvent} from 'react-native';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
@@ -31,7 +30,7 @@ type MenuItemNavigationProps = WithRequiredSentryLabel &
         icon: IconAsset;
 
         /** Function to fire when the row is pressed */
-        onPress: (event: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+        onPress: (event: PressEvent) => void | Promise<void>;
 
         /** Renders the row as a link to this route on web, so it can be opened in a new tab */
         linkRoute?: Route;
