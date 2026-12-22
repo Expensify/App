@@ -1202,10 +1202,10 @@ function formatAverageDuration(
     return formatDurationCount(days, 'common.dayCount', 'common.dayAbbreviation', translateParam, numberFormat, shouldUseCompactNotation);
 }
 
-/** Below this many hours, a duration written in hours reads as "<0.1 hours" rather than rounding to zero */
-const MIN_WRITTEN_HOURS = 0.1;
+/** Below this many hours or days, a duration reads as "<0.1 hours" or "<0.1 days" rather than rounding to zero */
+const MIN_WRITTEN_HOURS_OR_DAYS = 0.1;
 
-/** Writes a duration in hours when the longest compared one is under a day ("2.4 hours", "<0.1 hours", "0 hours"), in days otherwise. */
+/** Writes a duration in hours when the longest compared one is under a day ("2.4 hours", "<0.1 hours", "0 hours"), in days otherwise ("4.2 days", "<0.1 days"). */
 function formatDurationInHoursOrDays(
     durationInSeconds: number,
     maxDurationInSeconds: number,
@@ -1213,14 +1213,18 @@ function formatDurationInHoursOrDays(
     numberFormat: LocaleContextProps['numberFormat'],
     shouldUseCompactNotation = false,
 ): string {
+    const formattedMinimum = numberFormat(MIN_WRITTEN_HOURS_OR_DAYS, {maximumFractionDigits: MAX_AVERAGE_DURATION_FRACTION_DIGITS});
     // Unlike formatAverageDuration it never switches to minutes, so the rows of a ranking or table share one unit
     if (maxDurationInSeconds >= CONST.DATE.SECONDS_PER_DAY) {
+        const exactDays = durationInSeconds / CONST.DATE.SECONDS_PER_DAY;
+        if (exactDays > 0 && exactDays < MIN_WRITTEN_HOURS_OR_DAYS) {
+            return shouldUseCompactNotation ? `<${formattedMinimum}${translateParam('common.dayAbbreviation')}` : translateParam('insightsPage.handledBy.lessThanDays', formattedMinimum);
+        }
         const days = roundDuration(durationInSeconds, CONST.DATE.SECONDS_PER_DAY);
         return formatDurationCount(days, 'common.dayCount', 'common.dayAbbreviation', translateParam, numberFormat, shouldUseCompactNotation);
     }
     const exactHours = durationInSeconds / CONST.DATE.SECONDS_PER_HOUR;
-    if (exactHours > 0 && exactHours < MIN_WRITTEN_HOURS) {
-        const formattedMinimum = numberFormat(MIN_WRITTEN_HOURS, {maximumFractionDigits: MAX_AVERAGE_DURATION_FRACTION_DIGITS});
+    if (exactHours > 0 && exactHours < MIN_WRITTEN_HOURS_OR_DAYS) {
         return shouldUseCompactNotation ? `<${formattedMinimum}${translateParam('common.hourAbbreviation')}` : translateParam('insightsPage.handledBy.lessThanHours', formattedMinimum);
     }
     const hours = roundDuration(durationInSeconds, CONST.DATE.SECONDS_PER_HOUR);

@@ -1608,6 +1608,7 @@ const translations = {
             setUp: 'Set up',
             create: 'Create',
             lessThanHours: (formattedHours: string) => `<${formattedHours} hours`,
+            lessThanDays: (formattedDays: string) => `<${formattedDays} days`,
         },
         exclude: {
             title: 'Exclude',

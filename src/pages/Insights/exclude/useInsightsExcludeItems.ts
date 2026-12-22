@@ -77,6 +77,12 @@ function useInsightsExcludeItems({dashboardID, chart, selectedItemKeys, initialS
     const isPeople = PEOPLE_RANKED_ITEMS.has(chart.rankedItems);
     const itemsWithData = (rankedItems ?? []).filter((item) => item.count > 0 && hasChartedValue(item, chart.metric));
     const keysWithData = new Set(itemsWithData.map(getExclusionItemKey));
+    // Excluded items and those past the chart's limit are left out, so the unit matches the one the chart picks
+    const savedExcludedKeys = new Set<string | undefined>(savedExcludedItemKeys);
+    const chartedItems = itemsWithData.filter((item) => !savedExcludedKeys.has(getExclusionItemKey(item))).slice(0, chart.limit);
+    // With every item excluded the chart plots nothing, so the unit comes from the whole list
+    const unitItems = chartedItems.length > 0 ? chartedItems : itemsWithData;
+    const maxDuration = Math.max(0, ...unitItems.map((item) => getAverageDuration(item) ?? 0));
     // An exclusion with no data stays listed after the user unchecks it, so it can be checked again before saving
     const excludedKeysWithoutData = [...new Set([...initialSelectedItemKeys, ...selectedItemKeys])].filter((key) => !keysWithData.has(key));
     const [personalDetails] = usePersonalDetailsByIDs(isPeople ? excludedKeysWithoutData.map(Number) : undefined);
@@ -88,7 +94,7 @@ function useInsightsExcludeItems({dashboardID, chart, selectedItemKeys, initialS
             return formatChartCount(item.count, countDimension, translate, numberFormat);
         }
         if (chart.metric === CONST.SEARCH.CHART_METRIC.DURATION) {
-            return DateUtils.formatAverageDuration(getAverageDuration(item) ?? 0, translate, numberFormat);
+            return DateUtils.formatDurationInHoursOrDays(getAverageDuration(item) ?? 0, maxDuration, translate, numberFormat);
         }
         return convertToDisplayString(item.total ?? 0, item.currency);
     };
