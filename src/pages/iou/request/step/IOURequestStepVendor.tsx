@@ -298,6 +298,43 @@ function IOURequestStepVendor({
               ]
             : undefined;
 
+    let content: React.ReactNode;
+    if (isAddingVendor && canCreateVendor) {
+        content = (
+            <VendorForm
+                policyVendors={policyVendors}
+                integrationName={integrationName}
+                onSubmit={createVendorFromForm}
+                addBottomSafeAreaPadding={false}
+            />
+        );
+    } else if (isLoading) {
+        content = (
+            <ActivityIndicator
+                size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
+                style={[styles.flex1]}
+            />
+        );
+    } else {
+        content = (
+            <SelectionList
+                data={data}
+                onSelectRow={selectOrCreateVendor}
+                confirmButtonOptions={confirmButtonOptions}
+                textInputOptions={{
+                    label: translate('common.search'),
+                    value: searchValue,
+                    onChangeText: setSearchValue,
+                    headerMessage,
+                }}
+                shouldScrollToFocusedIndexOnMount={false}
+                ListItem={SingleSelectListItem}
+                listEmptyContent={listEmptyContent}
+                shouldSingleExecuteRowSelect
+            />
+        );
+    }
+
     return (
         <StepScreenWrapper
             headerTitle={isAddingVendor ? translate('workspace.vendors.addVendor') : translate('common.vendor')}
@@ -309,35 +346,7 @@ function IOURequestStepVendor({
             threeDotsMenuItems={createVendorMenuItems}
             shouldMinimizeMenuButton
         >
-            {isAddingVendor && canCreateVendor ? (
-                <VendorForm
-                    policyVendors={policyVendors}
-                    integrationName={integrationName}
-                    onSubmit={createVendorFromForm}
-                    addBottomSafeAreaPadding={false}
-                />
-            ) : isLoading ? (
-                <ActivityIndicator
-                    size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
-                    style={[styles.flex1]}
-                />
-            ) : (
-                <SelectionList
-                    data={data}
-                    onSelectRow={selectOrCreateVendor}
-                    confirmButtonOptions={confirmButtonOptions}
-                    textInputOptions={{
-                        label: translate('common.search'),
-                        value: searchValue,
-                        onChangeText: setSearchValue,
-                        headerMessage,
-                    }}
-                    shouldScrollToFocusedIndexOnMount={false}
-                    ListItem={SingleSelectListItem}
-                    listEmptyContent={listEmptyContent}
-                    shouldSingleExecuteRowSelect
-                />
-            )}
+            {content}
         </StepScreenWrapper>
     );
 }
