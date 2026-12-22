@@ -58,7 +58,7 @@ If you couldn't verify something, say so and name what stopped you. "Inconclusiv
 The agent that wrote the change doesn't get to judge it. Spawn two reviewers with no memory of this conversation, in parallel:
 
 1. Bug hunt: give it [references/review-prompt.md](references/review-prompt.md) with `<base>` and `<triage-file>` filled in.
-2. Rules: have it check the local diff (`git diff $(git merge-base upstream/main HEAD)`, since there is no PR for `gh pr diff` yet) against every rule in `.claude/skills/app-coding-standards/rules/`. claude-review applies the same rules once the PR is out of draft, so fixing them now saves a review round.
+2. Rules: have it check the local diff (`git diff $(git merge-base upstream/main HEAD)`, since there is no PR for `gh pr diff` yet, plus every untracked file `git status` lists) against every rule in `.claude/skills/app-coding-standards/rules/`. claude-review applies the same rules once the PR is out of draft, so fixing them now saves a review round.
 
 Don't fix anything yet. Show the human every `critical` and `important` finding with:
 

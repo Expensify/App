@@ -7,7 +7,7 @@
 CI enforces the `app-coding-standards` rules with the `code-inline-reviewer` agent. Follow these steps for every code change:
 
 1. **Before writing or editing code**, load the `app-coding-standards` skill (`.claude/skills/app-coding-standards/SKILL.md`) and read the full rule file in `rules/` for every rule category that applies to the files you touch (`PERF-*`, `CONSISTENCY-*`, `CLEAN-REACT-PATTERNS-*`, `UI-*`, `PRIVACY-*`, and `ONYX-*`). `SKILL.md` is only an index: the conditions, exceptions, and required fixes are in the rule files.
-2. **To open a PR**, follow the `ship-pr` skill (`.claude/skills/ship-pr/SKILL.md`). It runs the checks CI runs, verifies the change in the app, has fresh-context reviewers check the diff for bugs and against these rules, and opens the PR.
+2. **To open a PR**, follow the `ship-pr` skill (`.claude/skills/ship-pr/SKILL.md`). It runs the checks CI runs, verifies the change in the app, has fresh-context reviewers check the diff for bugs and against these rules, and opens the PR. Before pushing more commits to an open PR, rerun its checks and its rules review on the new changes.
 
 ## HybridApp Architecture
 
