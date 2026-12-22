@@ -9,17 +9,22 @@ import CONST from '@src/CONST';
 import type {TNode} from '@native-html/render';
 
 // Text measurement is a web-only canvas call, so it is mocked to return whatever each test declares, keyed by the
-// measured string, with bold text read from its own map. Setting `mockCanMeasure` to false stands in for native, where
+// measured string, with bold text and emoji read from their own maps. Setting `mockCanMeasure` to false stands in for native, where
 // measurement returns null.
 const mockMeasuredWidths = new Map<string, number>();
 const mockBoldMeasuredWidths = new Map<string, number>();
+const mockEmojiMeasuredWidths = new Map<string, number>();
 const mockBoldFontWeight = String(FontUtils.fontWeight.bold);
+const mockEmojiFontSize = variables.fontSizeEmojisWithinText;
 let mockCanMeasure = true;
 jest.mock('@libs/measureTextWidth', () => ({
     __esModule: true,
-    default: (measuredText: string, font?: {fontWeight?: string}) => {
+    default: (measuredText: string, font?: {fontWeight?: string; fontSize?: number}) => {
         if (!mockCanMeasure) {
             return null;
+        }
+        if (font?.fontSize === mockEmojiFontSize) {
+            return mockEmojiMeasuredWidths.get(measuredText) ?? 0;
         }
         const widths = font?.fontWeight === mockBoldFontWeight ? mockBoldMeasuredWidths : mockMeasuredWidths;
         return widths.get(measuredText) ?? 0;
@@ -101,6 +106,7 @@ beforeEach(() => {
     mockCanMeasure = true;
     mockMeasuredWidths.clear();
     mockBoldMeasuredWidths.clear();
+    mockEmojiMeasuredWidths.clear();
     for (const [measuredText, width] of [
         ['Merchant', 50],
         ['Date', 30],
