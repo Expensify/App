@@ -298,7 +298,7 @@ function useSelectionModePayment({
     }, [hasPayAction]);
 
     const billPaymentOptions = useBillPaymentOptions({
-        report: isBillReport ? moneyRequestReport : undefined,
+        report: moneyRequestReport,
         onPaymentComplete,
     });
 
@@ -309,10 +309,10 @@ function useSelectionModePayment({
         formattedAmount,
         policyID: moneyRequestReport?.policyID,
         onPress: (params: PaymentActionParams) => confirmPaymentRef.current(params),
-        shouldHidePaymentOptions: shouldHidePaymentOptions || isBillReport,
+        shouldHidePaymentOptions,
         shouldShowApproveButton: false,
         shouldDisableApproveButton: false,
-        onlyShowPayElsewhere: isBillReport ? false : onlyShowPayElsewhere,
+        onlyShowPayElsewhere,
     });
 
     const workspacePolicyOptions = (() => {
@@ -336,8 +336,7 @@ function useSelectionModePayment({
 
     const paymentSubMenuItems: PopoverMenuItem[] = (() => {
         if (isBillReport) {
-            // Omit value so SelectionBulkActionBar's KYCWall handler does not intercept bill options that handle payment in onSelected.
-            return billPaymentOptions.map(({value, ...item}) => item);
+            return billPaymentOptions;
         }
         if (!workspacePolicyOptions.length) {
             return Object.values(paymentButtonOptions);
@@ -398,7 +397,7 @@ function useSelectionModePayment({
     };
 
     const hasActualPaymentOptions = paymentButtonOptions.some((opt) => Object.values(CONST.IOU.PAYMENT_TYPE).some((type) => type === opt.value));
-    // Bills handle payment through their own menu options without KYCWall, so selection dropdowns stay plain ButtonWithDropdownMenu.
+    // Keep bills off KYCWall here because usePaymentOptions still produces options for USD bills.
     const hasPayInSelectionMode = !isBillReport && allExpensesSelected && hasPayAction && hasActualPaymentOptions;
 
     return {

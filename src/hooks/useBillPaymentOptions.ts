@@ -34,7 +34,7 @@ import useThemeStyles from './useThemeStyles';
 import useVerifyAccountAndResume from './useVerifyAccountAndResume';
 
 type UseBillPaymentOptionsParams = {
-    /** The bill to pay. Pass undefined for non-bill reports so the hook skips building options. */
+    /** The report to build bill payment options for. Returns an empty list when the report is not a bill. */
     report: OnyxEntry<Report>;
 
     /** Extra Onyx updates for the payment, built when the user pays, such as the updates of the Search row that pays the bill */
@@ -70,7 +70,8 @@ function useBillPaymentOptions({report, getAdditionalOnyxData, onPaymentComplete
     const {getCurrencyDecimals} = useCurrencyListActions();
     const delegateAccountID = useDelegateAccountID();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
-    const policy = usePolicy(report?.policyID);
+    const isBill = isBillReport(report);
+    const policy = usePolicy(isBill ? report?.policyID : undefined);
     const [payableBankAccounts] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: payableBankAccountsSelector});
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
@@ -80,7 +81,7 @@ function useBillPaymentOptions({report, getAdditionalOnyxData, onPaymentComplete
         retry?.();
     });
 
-    if (!isBillReport(report)) {
+    if (!isBill) {
         return [];
     }
 

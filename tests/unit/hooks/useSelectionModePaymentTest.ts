@@ -8,7 +8,6 @@ import type * as BillPayActions from '@libs/actions/BillPay';
 import {openPaymentMethods} from '@libs/actions/PaymentMethods';
 import type * as Localize from '@libs/Localize';
 import Navigation from '@libs/Navigation/Navigation';
-import {isSecondaryActionAPaymentOption} from '@libs/PaymentUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import type * as SubscriptionUtils from '@libs/SubscriptionUtils';
 
@@ -160,11 +159,10 @@ describe('useSelectionModePayment for bills', () => {
         // When useSelectionModePayment computes the selection submenu options
         const {result} = await renderBillSelectionPayment(bill);
 
-        // Then the submenu lists the business bank account before Mark as paid, bypasses KYCWall, and keeps SelectionBulkActionBar from intercepting the items
+        // Then the submenu lists the business bank account before Mark as paid and bypasses KYCWall
         expect(openPaymentMethods).toHaveBeenCalledTimes(1);
         expect(result.current.hasPayInSelectionMode).toBe(false);
         expect(result.current.paymentSubMenuItems.map((item) => item.text)).toEqual(['Citibank', 'Mark as paid']);
-        expect(result.current.paymentSubMenuItems.some((item) => isSecondaryActionAPaymentOption(item))).toBe(false);
 
         // When the payer selects the business bank account
         await act(async () => {
@@ -211,9 +209,8 @@ describe('useSelectionModePayment for bills', () => {
         // When useSelectionModePayment computes the selection submenu options
         const {result} = await renderBillSelectionPayment(bill);
 
-        // Then it shows Pay with business account and Mark as paid, neither matching the KYCWall payment interceptor
+        // Then it shows Pay with business account and Mark as paid
         expect(result.current.paymentSubMenuItems.map((item) => item.text)).toEqual(['Pay with business account', 'Mark as paid']);
-        expect(result.current.paymentSubMenuItems.some((item) => isSecondaryActionAPaymentOption(item))).toBe(false);
 
         // When the payer chooses Pay with business account
         act(() => {
