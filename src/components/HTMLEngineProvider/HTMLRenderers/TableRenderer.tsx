@@ -34,14 +34,14 @@ function getColumnAlignments(tableNode: TNode): CellHorizontalAlignment[] {
 }
 
 function TableRenderer({tnode}: CustomRendererProps<TBlock>) {
-    const columnAlignments = getColumnAlignments(tnode);
-    const linkColumnIndex = getLinkColumnIndex(tnode);
-
     // The comment-level width fills the message exactly; fall back to the HTML content width when the table is rendered
     // outside a comment. A concrete number is required because the scroller needs a fixed viewport and content width.
     const measuredContentWidth = useContext(TableContentWidthContext);
     const fallbackContentWidth = useContentWidth();
     const viewportWidth = measuredContentWidth || fallbackContentWidth;
+
+    const columnAlignments = getColumnAlignments(tnode);
+    const linkColumnIndex = getLinkColumnIndex(tnode);
     const chevronWidth = linkColumnIndex === undefined ? 0 : variables.htmlTableChevronColumnWidth;
     const columnsWidth = columnAlignments.length * variables.htmlTableColumnMaxWidth + 2 * variables.tableRowPaddingHorizontal + chevronWidth;
     const contentWidth = Math.max(viewportWidth, columnsWidth);
