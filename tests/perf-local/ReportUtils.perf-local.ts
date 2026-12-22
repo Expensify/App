@@ -324,7 +324,7 @@ describe('ReportUtils', () => {
                 requiresCategory: true,
                 requiresTag: true,
             },
-            transactionsAndViolations: reports.reduce<ReportTransactionsAndViolationsDerivedValue>((acc, report, reportIndex) => {
+            transactionsAndViolations: reports.reduce<ReportTransactionsAndViolationsByReportID>((acc, report, reportIndex) => {
                 acc[report.reportID] = {transactions: {}, violations: {}};
                 for (let i = 0; i < 3; i++) {
                     const transactionID = reportIndex * 3 + i;
