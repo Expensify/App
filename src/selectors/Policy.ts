@@ -35,6 +35,7 @@ import {
     isTimeTrackingEnabled,
     shouldShowPolicy,
 } from '@libs/PolicyUtils';
+import {getReportFieldsWithoutFailedAdds} from '@libs/ReportUtils';
 import {getReportFieldKeyFromName} from '@libs/SearchColumnsUtils';
 import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import type {BillingRestrictionPolicy} from '@libs/SubscriptionUtils';
@@ -357,12 +358,12 @@ const createHasWorkspaceToSubmitToSelector =
         getActivePoliciesWithExpenseChat(policies, currentUserLogin).length > 0;
 
 /**
- * Creates a selector that aggregates all non-formula policy report fields from all policies,
+ * Creates a selector that aggregates all non-formula policy report fields from all policies, except the ones that failed to be created,
  * sorted alphabetically by field key using the provided locale compare function
  */
 const createAllPolicyReportFieldsSelector = (policies: OnyxCollection<Policy>, localeCompare: (a: string, b: string) => number) => {
     const allPolicyReportFields = Object.values(policies ?? {}).reduce<Record<string, PolicyReportField>>((acc, policy) => {
-        Object.assign(acc, policy?.fieldList ?? {});
+        Object.assign(acc, getReportFieldsWithoutFailedAdds(policy?.fieldList));
         return acc;
     }, {});
 
@@ -382,7 +383,7 @@ const createAllPolicyReportFieldsSelector = (policies: OnyxCollection<Policy>, l
 const reportFieldColumnNamesSelector = (policies: OnyxCollection<Policy>): ReportFieldColumnNames => {
     const reportFieldColumnNames: ReportFieldColumnNames = {};
     for (const policy of Object.values(policies ?? {})) {
-        for (const field of Object.values(policy?.fieldList ?? {})) {
+        for (const field of Object.values(getReportFieldsWithoutFailedAdds(policy?.fieldList))) {
             if (field.type === CONST.POLICY.DEFAULT_FIELD_LIST_TYPE || !isReportFieldTargetValid(field, CONST.REPORT_FIELD_TARGETS.EXPENSE)) {
                 continue;
             }
