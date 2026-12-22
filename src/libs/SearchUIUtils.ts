@@ -896,8 +896,9 @@ function getSuggestedSearchesVisibility(
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>,
     shouldShowRejectedSuggestion = false,
     shouldShowHeldSuggestion = false,
-    hasBillAwaitingApproval = false,
+    billSearchVisibility: {hasBills?: boolean; hasBillAwaitingApproval?: boolean} = {},
 ): {visibility: Record<ValueOf<typeof CONST.SEARCH.SEARCH_KEYS>, boolean>; hasEligibleGroupPolicies: boolean; shouldShowExpensifyCard: boolean} {
+    const {hasBills = false, hasBillAwaitingApproval = false} = billSearchVisibility;
     let shouldShowSubmitSuggestion = false;
     let shouldShowPaySuggestion = false;
     let shouldShowBillsApproveSuggestion = hasBillAwaitingApproval;
@@ -948,7 +949,7 @@ function getSuggestedSearchesVisibility(
 
         const isEligibleForSubmitSuggestion = isGroupPolicyEligible;
         const isEligibleForPaySuggestion = isPaidPolicy && isPayer;
-        const isEligibleForBillsPaySuggestion = isPaidPolicy && isPaymentEnabled && isBillPayer(policy, currentUserEmail ?? '');
+        const isEligibleForBillsPaySuggestion = hasBills && isPaidPolicy && isPaymentEnabled && isBillPayer(policy, currentUserEmail ?? '');
         // A sync error does not stop the user exporting by hand, and the server still lists those reports
         const isEligibleForExportSuggestion = isExporter && !!getValidConnectedIntegration(policy);
         const isEligibleForStatementsSuggestion = isPaidPolicy && (hasCardFeed || !!defaultExpensifyCard);
@@ -973,7 +974,7 @@ function getSuggestedSearchesVisibility(
         shouldShowSubmitSuggestion ||= isEligibleForSubmitSuggestion;
         shouldShowPaySuggestion ||= isEligibleForPaySuggestion;
         shouldShowBillsPaySuggestion ||= isEligibleForBillsPaySuggestion;
-        if (!shouldShowApproveSuggestion || !shouldShowBillsApproveSuggestion) {
+        if (!shouldShowApproveSuggestion || (hasBills && !shouldShowBillsApproveSuggestion)) {
             const isPolicyApproveEligible = isPolicyEligibleForApproveSuggestion(policy, currentUserEmail);
             shouldShowBillsApproveSuggestion ||= isPolicyApproveEligible;
             shouldShowApproveSuggestion ||= isPolicyApproveEligible;
@@ -1004,9 +1005,9 @@ function getSuggestedSearchesVisibility(
             // The same users the saved search of this name was seeded for
             [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.REPORTS]: true,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS]: false,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: shouldShowBillsApproveSuggestion,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: shouldShowBillsPaySuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS]: hasBills,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: hasBills && shouldShowBillsApproveSuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: hasBills && shouldShowBillsPaySuggestion,
             [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: shouldShowPaySuggestion,
@@ -5904,7 +5905,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         policyCategories,
         shouldShowRejectedSuggestion,
         shouldShowHeldSuggestion,
-        hasBillAwaitingApproval,
+        {hasBills, hasBillAwaitingApproval},
     );
     const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard, activeExpensifyCardFeedID);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
@@ -5983,7 +5984,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         }
     }
 
-    if (hasBills) {
+    if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS]) {
         const billMenuItems = [suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS]];
 
         // Needs approval shows only when the user is in an approval workflow or has a bill awaiting their approval
@@ -6420,11 +6421,13 @@ function getViolationsForTransaction(
 /**
  * @param hasSentInvoiceReport - Keeps the invoice option for a user who sent invoices but can't send them anymore, so they
  * can still filter for the invoices they sent. Received invoices don't count, since a `type:invoice` search never returns them.
+ * @param hasBills - Shows the bill option for a user with the newDotBillPay beta who has at least one bill.
  */
-function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<OnyxTypes.Policy>, currentUserLogin?: string, hasSentInvoiceReport = false) {
+function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<OnyxTypes.Policy>, currentUserLogin?: string, hasSentInvoiceReport = false, hasBills = false) {
     const typeOptions: Array<SingleSelectItem<SearchDataTypes>> = [
         {text: translate('common.expense'), value: CONST.SEARCH.DATA_TYPES.EXPENSE},
         {text: translate('common.expenseReport'), value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
+        {text: translate('billPay.bill'), value: CONST.SEARCH.DATA_TYPES.BILL},
         {text: translate('common.chat'), value: CONST.SEARCH.DATA_TYPES.CHAT},
         {text: translate('common.invoice'), value: CONST.SEARCH.DATA_TYPES.INVOICE},
         {text: translate('common.trip'), value: CONST.SEARCH.DATA_TYPES.TRIP},
@@ -6432,8 +6435,15 @@ function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<
     ];
     const shouldHideInvoiceOption = !hasSentInvoiceReport && !canSendInvoice(policies, currentUserLogin);
 
-    // Remove the invoice option if the user is not allowed to send invoices
-    return shouldHideInvoiceOption ? typeOptions.filter((typeOption) => typeOption.value !== CONST.SEARCH.DATA_TYPES.INVOICE) : typeOptions;
+    return typeOptions.filter((typeOption) => {
+        if (shouldHideInvoiceOption && typeOption.value === CONST.SEARCH.DATA_TYPES.INVOICE) {
+            return false;
+        }
+        if (!hasBills && typeOption.value === CONST.SEARCH.DATA_TYPES.BILL) {
+            return false;
+        }
+        return true;
+    });
 }
 
 function getSortByOptions(columns: SearchColumnType[], translate: LocalizedTranslate, type?: SearchDataTypes, reportFieldColumnNames?: ReportFieldColumnNames) {

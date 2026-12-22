@@ -13050,7 +13050,17 @@ describe('SearchUIUtils', () => {
     });
 
     describe('getTypeOptions', () => {
-        const getTypeValues = ({role, areInvoicesEnabled, hasSentInvoiceReport}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean; hasSentInvoiceReport: boolean}) =>
+        const getTypeValues = ({
+            role,
+            areInvoicesEnabled,
+            hasSentInvoiceReport,
+            hasBills = false,
+        }: {
+            role: ValueOf<typeof CONST.POLICY.ROLE>;
+            areInvoicesEnabled: boolean;
+            hasSentInvoiceReport: boolean;
+            hasBills?: boolean;
+        }) =>
             SearchUIUtils.getTypeOptions(
                 translateLocal,
                 {
@@ -13064,6 +13074,7 @@ describe('SearchUIUtils', () => {
                 },
                 adminEmail,
                 hasSentInvoiceReport,
+                hasBills,
             ).map((option) => option.value);
 
         it('should offer the invoice type to an admin of a workspace with invoices enabled', () => {
@@ -13092,6 +13103,17 @@ describe('SearchUIUtils', () => {
             // Then the invoice type is hidden while the other types stay, since there is nothing for them to filter
             expect(values).not.toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
             expect(values).toContain(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        });
+
+        it('should offer the bill type to a user with bills and hide it otherwise', () => {
+            // Given a policy member with bills and a policy member without bills
+            // When the type filter lists its options for each user
+            const optionsWithBills = SearchUIUtils.getTypeOptions(translateLocal, {}, adminEmail, false, true);
+            const valuesWithoutBills = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: false, hasSentInvoiceReport: false, hasBills: false});
+
+            // Then the bill type is offered with the Bill label only when the user has bills
+            expect(optionsWithBills).toContainEqual({text: translateLocal('billPay.bill'), value: CONST.SEARCH.DATA_TYPES.BILL});
+            expect(valuesWithoutBills).not.toContain(CONST.SEARCH.DATA_TYPES.BILL);
         });
     });
 

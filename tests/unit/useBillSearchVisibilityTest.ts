@@ -4,7 +4,7 @@ import useBillSearchVisibility from '@hooks/useBillSearchVisibility';
 import usePermissions from '@hooks/usePermissions';
 
 import {buildSearchQueryJSON, getSearchQueryError} from '@libs/SearchQueryUtils';
-import {createTypeMenuSections} from '@libs/SearchUIUtils';
+import {createTypeMenuSections, getSuggestedSearchesVisibility} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -369,6 +369,49 @@ describe('Spend > Bills', () => {
 
         // Then there is no Bills section
         expect(sections.some((section) => section.translationPath === 'billPay.bills')).toBe(false);
+    });
+
+    it('uses hasBills in getSuggestedSearchesVisibility as the source of truth for bill keys', () => {
+        // Given a policy admin who approves and pays bills
+        const policies = {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy};
+
+        // When suggested search visibility is computed with and without bills
+        const withBills = getSuggestedSearchesVisibility(email, {}, policies, undefined, false, false, undefined, false, false, {hasBills: true, hasBillAwaitingApproval: false}).visibility;
+        const withoutBills = getSuggestedSearchesVisibility(email, {}, policies, undefined, false, false, undefined, false, false, {
+            hasBills: false,
+            hasBillAwaitingApproval: true,
+        }).visibility;
+
+        // Then bill keys are visible only when hasBills is true
+        expect(withBills[CONST.SEARCH.SEARCH_KEYS.BILLS]).toBe(true);
+        expect(withBills[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]).toBe(true);
+        expect(withBills[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]).toBe(true);
+        expect(withoutBills[CONST.SEARCH.SEARCH_KEYS.BILLS]).toBe(false);
+        expect(withoutBills[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]).toBe(false);
+        expect(withoutBills[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]).toBe(false);
+    });
+
+    it('evaluates Bills Needs approval independently when an expense report awaits approval', () => {
+        // Given a user with bills, an expense report awaiting their approval, and no bill awaiting approval
+        const approverPolicies = {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy};
+        const nonApproverPolicies = {
+            [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: {...policy, role: CONST.POLICY.ROLE.USER, approver: otherEmail, reimburser: otherEmail},
+        };
+
+        // When suggested search visibility runs with hasReportAwaitingApproval set to true
+        const approverVisibility = getSuggestedSearchesVisibility(email, {}, approverPolicies, undefined, true, false, undefined, false, false, {
+            hasBills: true,
+            hasBillAwaitingApproval: false,
+        }).visibility;
+        const nonApproverVisibility = getSuggestedSearchesVisibility(email, {}, nonApproverPolicies, undefined, true, false, undefined, false, false, {
+            hasBills: true,
+            hasBillAwaitingApproval: false,
+        }).visibility;
+
+        // Then workflow approvers still see Bills Needs approval, and non-approvers only see expense Approve
+        expect(approverVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]).toBe(true);
+        expect(nonApproverVisibility[CONST.SEARCH.SEARCH_KEYS.APPROVE]).toBe(true);
+        expect(nonApproverVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]).toBe(false);
     });
 
     it('produces valid search queries for every Bills menu item and rejects unsupported bill filters', () => {

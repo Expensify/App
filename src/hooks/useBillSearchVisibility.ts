@@ -5,6 +5,7 @@ import {isProcessingReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {OnyxStateView} from 'react-native-onyx';
 
@@ -66,8 +67,10 @@ function useBillSearchVisibility(shouldWatch = true, shouldStayIdleWhileNotWatch
     const {isBetaEnabled} = usePermissions();
     const isBillPayEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
     const [frozen, setFrozen] = useState<BillSearchVisibility | null>(null);
-    const isIdle = !shouldWatch && (shouldStayIdleWhileNotWatching || frozen !== null);
-    const visibility = useOnyxState(isBillPayEnabled && !isIdle ? getBillSearchVisibility : getNoBills, LIVE_DATA_OPTIONS);
+    const isIdle = shouldStayIdleWhileNotWatching && !shouldWatch;
+    const isFrozen = !shouldWatch && frozen !== null;
+    // The scan runs inside useOnyxState rather than after an early return, so both idle and frozen states switch to getNoBills.
+    const visibility = useOnyxState(isBillPayEnabled && !isIdle && !isFrozen ? getBillSearchVisibility : getNoBills, LIVE_DATA_OPTIONS);
 
     if (!isBillPayEnabled) {
         return NO_BILLS;
@@ -77,8 +80,13 @@ function useBillSearchVisibility(shouldWatch = true, shouldStayIdleWhileNotWatch
         return frozen ?? NO_BILLS;
     }
 
+    if (!shouldWatch && frozen !== null) {
+        return frozen;
+    }
+
     // Store the latest value so the hook can keep returning it after it unsubscribes while unfocused.
-    if (frozen?.hasBills !== visibility.hasBills || frozen?.hasBillAwaitingApproval !== visibility.hasBillAwaitingApproval) {
+    const hasChanged = ObjectUtils.typedKeys(visibility).some((key) => frozen?.[key] !== visibility[key]);
+    if (hasChanged) {
         setFrozen(visibility);
     }
 
