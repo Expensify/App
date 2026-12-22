@@ -284,7 +284,7 @@ describe('DynamicContactMethodDetailsPage', () => {
                     <BaseValidateCodeForm
                         validateCodeActionErrorField="validateLogin"
                         validateError={errorSource === 'flow' ? staleError : undefined}
-                        sendValidateCode={() => UserActions.requestValidateCodeAction()}
+                        sendValidateCode={() => UserActions.requestValidateCodeAction({email: '', reasonCode: null})}
                         clearError={jest.fn()}
                         handleSubmitForm={jest.fn()}
                     />

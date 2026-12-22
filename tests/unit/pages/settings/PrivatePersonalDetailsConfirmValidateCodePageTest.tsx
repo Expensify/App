@@ -53,8 +53,8 @@ describe('PrivatePersonalDetailsConfirmValidateCodePage', () => {
 
     it.each([
         {name: 'uses the work email when the session still holds the old phone', primaryLogin: WORK_EMAIL, sessionEmail: PHONE_LOGIN, expectedEmail: WORK_EMAIL},
-        {name: 'uses a full phone login when the primary contact is a phone', primaryLogin: PHONE_NUMBER, sessionEmail: PHONE_LOGIN, expectedEmail: PHONE_LOGIN},
-        {name: 'leaves the destination unset when both contacts are missing', primaryLogin: undefined, sessionEmail: undefined, expectedEmail: undefined},
+        {name: 'passes the primary phone number for the action to normalize', primaryLogin: PHONE_NUMBER, sessionEmail: PHONE_LOGIN, expectedEmail: PHONE_NUMBER},
+        {name: 'passes an empty destination when both contacts are missing', primaryLogin: undefined, sessionEmail: undefined, expectedEmail: ''},
     ])('$name', ({primaryLogin, sessionEmail, expectedEmail}) => {
         // Given the primary contact and session email for a user saving personal details
         mockPrimaryLogin = primaryLogin;
@@ -75,6 +75,6 @@ describe('PrivatePersonalDetailsConfirmValidateCodePage', () => {
 
         // Then the request uses the primary contact when available and keeps the personal details reason
         const reasonCode = COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS;
-        expect(requestValidateCodeAction).toHaveBeenCalledWith(expectedEmail ? {email: expectedEmail, reasonCode} : {reasonCode});
+        expect(requestValidateCodeAction).toHaveBeenCalledWith({email: expectedEmail, reasonCode});
     });
 });

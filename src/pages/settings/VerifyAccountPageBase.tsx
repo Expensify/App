@@ -51,7 +51,7 @@ function VerifyAccountPageBase({navigateBackTo, navigateForwardTo, handleClose, 
 
     useEffect(() => () => clearUnvalidatedNewContactMethodAction(), []);
 
-    const sendValidateCode = () => requestValidateCodeAction({email: contactMethod || undefined, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT});
+    const sendValidateCode = () => requestValidateCodeAction({email: contactMethod, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT});
 
     const handleSubmitForm = (validateCode: string) => {
         validateSecondaryLogin(contactMethod, validateCode);

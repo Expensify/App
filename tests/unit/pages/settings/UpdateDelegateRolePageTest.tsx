@@ -206,9 +206,9 @@ describe('Copilot access account verification', () => {
         validateAccount();
         act(() => getCodeForm().sendValidateCode());
 
-        // Then the role-change code is requested for the original copilot, and submitting it updates the intended role
+        // Then the code goes to the owner and submitting it updates the same copilot's role
         expect(getCodeForm().validateCodeReasonCode).toBe(COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_DELEGATE);
-        expect(requestValidateCodeAction).toHaveBeenCalledWith({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_DELEGATE, reasonTargetEmail: LOGIN});
+        expect(requestValidateCodeAction).toHaveBeenCalledWith({email: OWNER_LOGIN, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_DELEGATE, reasonTargetEmail: LOGIN});
         act(() => getCodeForm().handleSubmitForm(VALIDATE_CODE));
         expect(updateDelegateRole).toHaveBeenCalledWith({email: LOGIN, role: CONST.DELEGATE_ROLE.ALL, validateCode: VALIDATE_CODE, delegatedAccess: mockAccount.delegatedAccess});
     });

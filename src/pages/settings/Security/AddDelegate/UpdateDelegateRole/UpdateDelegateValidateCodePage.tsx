@@ -2,6 +2,7 @@ import ValidateCodeActionContent from '@components/ValidateCodeActionModal/Valid
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {getPrimaryContactMethod} from '@hooks/usePrimaryContactMethod';
 
 import {requestValidateCodeAction} from '@libs/actions/User';
 import Navigation from '@libs/Navigation/Navigation';
@@ -43,6 +44,8 @@ function UpdateDelegateValidateCodePageContent({route}: UpdateDelegateValidateCo
         Navigation.goBack(ROUTES.SETTINGS_COPILOT);
     }, [login, currentDelegate?.role, currentDelegate?.pendingFields?.role, updateDelegateErrors, newRole]);
 
+    const primaryContact = getPrimaryContactMethod(account?.primaryLogin, session?.email);
+
     const clearError = () => {
         if (isEmptyObject(updateDelegateErrors) && isEmptyObject(validateCodeAction?.errorFields)) {
             return;
@@ -57,10 +60,10 @@ function UpdateDelegateValidateCodePageContent({route}: UpdateDelegateValidateCo
             onClose={() => Navigation.goBack(ROUTES.SETTINGS_UPDATE_DELEGATE_ROLE.getRoute(login, currentDelegate?.role ?? ''))}
             validateError={updateDelegateErrors}
             title={translate('delegate.makeSureItIsYou')}
-            sendValidateCode={() => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_DELEGATE, reasonTargetEmail: login})}
+            sendValidateCode={() => requestValidateCodeAction({email: primaryContact, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_DELEGATE, reasonTargetEmail: login})}
             validateCodeReasonCode={COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_DELEGATE}
             handleSubmitForm={(validateCode) => updateDelegateRole({email: login, role: newRole, validateCode, delegatedAccess: account?.delegatedAccess})}
-            descriptionPrimary={translate('delegate.enterSecurityCode', account?.primaryLogin ?? session?.email ?? '')}
+            descriptionPrimary={translate('delegate.enterSecurityCode', primaryContact)}
         />
     );
 }

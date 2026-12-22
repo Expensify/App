@@ -116,14 +116,14 @@ describe('VerifyAccountPageBase', () => {
         expect(descriptionSecondary).toBe(`contacts.enterSecurityCode ${workEmail}`);
     });
 
-    it('leaves the destination unset when no primary contact is available', () => {
+    it('passes an empty destination when no contact is available', () => {
         // Given the screen does not have a primary contact yet
         render(<VerifyAccountPageBase />);
 
         // When the screen requests a security code
         act(() => getContentProps().sendValidateCode());
 
-        // Then the request leaves the destination unset so the existing fallback can apply
-        expect(requestValidateCodeAction).toHaveBeenCalledWith({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT});
+        // Then the empty destination lets the request fall back to the session login
+        expect(requestValidateCodeAction).toHaveBeenCalledWith({email: '', reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT});
     });
 });

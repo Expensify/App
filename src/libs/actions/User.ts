@@ -9,7 +9,6 @@ import type {
     DeleteContactMethodParams,
     GetStatementPDFParams,
     RequestContactMethodValidateCodeParams,
-    ResendValidateCodeParams,
     RevokeDeviceParams,
     SetAlertContactMethodParams,
     SetContactMethodAsDefaultParams,
@@ -570,29 +569,12 @@ function addNewContactMethod(contactMethod: string, validateCode = '') {
 }
 
 /**
- * Requests a validateCode to verify current user
+ * Requests a security code to verify the current user.
+ * @param params - Pass an empty email if the network layer should use the session login.
  */
-async function requestValidateCodeAction(params?: ResendValidateCodeParams) {
+function requestValidateCodeAction(params: ResendValidateCodeReasonParams & {email: string}) {
     const requestedAt = Date.now();
-    let email = params?.email;
-
-    if (!email) {
-        const requestingAccountID = sessionAccountID;
-        const account = await Onyx.get(ONYXKEYS.ACCOUNT);
-        // A queued session update can switch accounts after Onyx reads the account but before this action resumes.
-        if (requestingAccountID !== sessionAccountID) {
-            return;
-        }
-        email = addSMSDomainIfPhoneNumber(account?.primaryLogin) || undefined;
-    }
-
-    // Leave the destination unset when the network layer needs to supply the session login.
-    let requestParams: ResendValidateCodeParams | null = null;
-    if (params) {
-        requestParams = {...params, email};
-    } else if (email) {
-        requestParams = {email, reasonCode: null};
-    }
+    const requestParams = {...params, email: addSMSDomainIfPhoneNumber(params.email) || undefined};
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.VALIDATE_ACTION_CODE>> = [
         {
@@ -600,7 +582,7 @@ async function requestValidateCodeAction(params?: ResendValidateCodeParams) {
             key: ONYXKEYS.VALIDATE_ACTION_CODE,
             value: {
                 lastValidateCodeRequestedAt: requestedAt,
-                lastValidateCodeReason: params?.reasonCode ?? null,
+                lastValidateCodeReason: params.reasonCode,
                 isLoading: true,
                 pendingFields: {
                     actionVerified: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,

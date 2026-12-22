@@ -27,10 +27,7 @@ const READ_ALLOWED_DIRECTORIES = ['src/components/', 'src/pages/', 'src/hooks/',
 // __mocks__/react-native-onyx.ts does. A nested __mocks__/ directory does not count.
 const TEST_INFRASTRUCTURE_DIRECTORIES = [TESTS_DIRECTORY, '__mocks__/', 'jest/'];
 
-const READ_ALLOWED_FILES = new Set([
-    // A security code request reads the account once to choose a destination.
-    'src/libs/actions/User.ts',
-]);
+const READ_ALLOWED_FILES = new Set([]);
 
 // Hooks that run their callback after render, mapped to the argument index of that callback
 const EFFECT_HOOK_CALLBACK_INDICES = new Map([
