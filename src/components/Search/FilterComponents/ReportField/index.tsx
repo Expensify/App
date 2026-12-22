@@ -4,6 +4,7 @@ import MenuItem from '@components/MenuItem';
 import ScrollView from '@components/ScrollView';
 import DateFilterBase from '@components/Search/FilterComponents/DateFilterBase';
 import type {DateFilterBaseHandle} from '@components/Search/FilterComponents/DateFilterBase';
+import RangeDateInputs from '@components/Search/FilterComponents/RangeDateInputs';
 import type {ReportFieldDateKey, ReportFieldTextKey} from '@components/Search/types';
 
 import useLocalize from '@hooks/useLocalize';
@@ -166,6 +167,7 @@ function SelectedDateReportField({ref, field, value: initialValue, selectedDateM
                 presets={getDatePresets(filterKey, hasFeed)}
                 onSubmit={() => {}}
                 shouldShowActionButtons={false}
+                RangePicker={RangeDateInputs}
             />
         </>
     );
