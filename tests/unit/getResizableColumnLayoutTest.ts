@@ -382,7 +382,7 @@ describe('getResizableColumnLayout with a capped column group', () => {
             resizedColumnKeys: [],
             tableWidth: 600,
             rowChromeWidths,
-            cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300},
+            cappedGroup: {cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300}},
         });
 
         // Then both narrow to three quarters, so the wider one gives up more, and the columns after them keep their widths
@@ -402,7 +402,7 @@ describe('getResizableColumnLayout with a capped column group', () => {
             resizedColumnKeys: [],
             tableWidth: 1200,
             rowChromeWidths,
-            cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300},
+            cappedGroup: {cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300}},
         });
 
         // Then the group still takes only its 300px, so the columns after it always get the rest of the table, and the last
@@ -423,7 +423,7 @@ describe('getResizableColumnLayout with a capped column group', () => {
             resizedColumnKeys: [],
             tableWidth: 600,
             rowChromeWidths,
-            cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 200},
+            cappedGroup: {cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 200}},
         });
 
         // Then the narrow one stops at the drag bound and the wide one takes what's left of the cap
@@ -443,7 +443,7 @@ describe('getResizableColumnLayout with a capped column group', () => {
             resizedColumnKeys: ['a', 'b', 'c'],
             tableWidth: 600,
             rowChromeWidths,
-            cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300},
+            cappedGroup: {cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300}},
         });
 
         // Then the first column is raised to its 120px floor and stays there, so the other one gives up the 120px the group is over its cap
