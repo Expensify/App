@@ -17,7 +17,7 @@ import type {ExpenseReportListItemType} from './types';
 import ExpenseReportListItemRowNarrow from './ExpenseReportListItemRow/ExpenseReportListItemRowNarrow';
 import UserInfoAndActionButtonRow from './UserInfoAndActionButtonRow';
 
-/** A merge-reports row is built from a stored report, so it has no search-only fields and its people can be partial details */
+/** A merge-reports row can come from a Search snapshot or a locally stored report, so its people can be partial details and its Search-only fields are optional */
 type SearchMergeReportsListItemType = ListItem &
     ExpenseReportListItemRowNarrowProps['item'] &
     Partial<Pick<ExpenseReportListItemType, 'stateNum' | 'statusNum'>> & {

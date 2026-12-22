@@ -29,8 +29,8 @@ type UserInfoAndActionButtonRowProps = {
     item: Pick<ExpenseReportListItemType, 'formattedFrom'> & {from: Partial<PersonalDetails>; to: Partial<PersonalDetails>} & Partial<Pick<Report, 'reportID'>>;
     shouldShowUserInfo: boolean;
     containerStyles?: StyleProp<ViewStyle>;
-    stateNum: ExpenseReportListItemType['stateNum'] | undefined;
-    statusNum: ExpenseReportListItemType['statusNum'] | undefined;
+    stateNum: ExpenseReportListItemType['stateNum'];
+    statusNum: ExpenseReportListItemType['statusNum'];
     isSelected?: boolean;
     shouldAllowStatusTextSelection?: boolean;
 };
