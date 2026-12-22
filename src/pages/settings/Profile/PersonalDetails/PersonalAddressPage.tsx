@@ -1,3 +1,6 @@
+import AddressForm from '@components/AddressForm';
+
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
@@ -32,6 +35,7 @@ function updateAddress(values: FormOnyxValues<typeof ONYXKEYS.FORMS.HOME_ADDRESS
 
 function PersonalAddressPage() {
     const {translate} = useLocalize();
+    const {inputCallbackRef} = useAutoFocusInput();
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const [defaultCountry] = useOnyx(ONYXKEYS.COUNTRY);
@@ -45,7 +49,9 @@ function PersonalAddressPage() {
             updateAddress={(values) => updateAddress(values, privatePersonalDetails?.addresses ?? [])}
             title={translate('privatePersonalDetails.address')}
             forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-        />
+        >
+            <AddressForm.Fields ref={inputCallbackRef} />
+        </AddressPage>
     );
 }
 

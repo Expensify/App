@@ -39,7 +39,8 @@ function checkIfScreenHasMatchingNameToSetValues<T extends string>(screen: strin
         return false;
     }
 
-    return set.has(screen as T);
+    const values: ReadonlySet<string> = set;
+    return values.has(screen);
 }
 
 function isOnboardingFlowName(screen: string | undefined) {
