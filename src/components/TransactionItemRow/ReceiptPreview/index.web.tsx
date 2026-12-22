@@ -94,6 +94,7 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
         canChooseByShape && !!placeholderAspectRatio && THUMBNAIL_LONGEST_SIDE * Math.min(placeholderAspectRatio, 1) < variables.receiptPreviewWidth * PixelRatio.get();
 
     // Once the 1024px thumbnail has failed, the preview loads the full photo and doesn't go back to the thumbnail, even if the full photo fails too.
+    // A long receipt never tries the thumbnail, so its full photo counts as the fallback here as well.
     const hasThumbnailFailed = failedSource === source || (!!fallbackSource && failedSource === fallbackSource);
     const imageSource = (hasThumbnailFailed || isThumbnailTooNarrow) && fallbackSource ? fallbackSource : source;
     const willLoadFallback = imageSource === source && !!fallbackSource && fallbackSource !== source;
@@ -112,7 +113,7 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
         });
     };
 
-    const handlePlaceholderLoad = (e: ImageOnLoadEvent) => {
+    const savePlaceholderShape = (e: ImageOnLoadEvent) => {
         const {width, height} = e.nativeEvent;
         updateImageAspectRatio(width, height);
         setPlaceholderLoadResult({
@@ -161,9 +162,10 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
                         <Image
                             source={placeholderObject}
                             style={[styles.pAbsolute, styles.w100, styles.h100]}
-                            onLoad={handlePlaceholderLoad}
+                            onLoad={savePlaceholderShape}
                             // Without the small image's shape the preview loads the 1024px thumbnail, and the full photo if that fails.
-                            onError={() => setPlaceholderLoadResult({source: placeholderSource})}
+                            // A shape read on an earlier hover is kept, so a later failure doesn't switch a long receipt to the thumbnail.
+                            onError={() => setPlaceholderLoadResult((currentResult) => (currentResult?.source === placeholderSource ? currentResult : {source: placeholderSource}))}
                             isAuthTokenRequired
                         />
                     )}

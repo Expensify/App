@@ -12,6 +12,7 @@ import React from 'react';
 import {PixelRatio} from 'react-native';
 
 const RECEIPT_URL = 'https://www.expensify.com/receipts/w_receipt';
+const OTHER_RECEIPT_URL = 'https://www.expensify.com/receipts/w_other';
 const LOCAL_RECEIPT_URI = 'blob:https://new.expensify.com/receipt';
 const mockLocalThumbnailURI = 'blob:https://new.expensify.com/thumbnail';
 
@@ -71,7 +72,7 @@ function buildReceipt(source: string, filename: string): Transaction['receipt'] 
 
 /** Renders the cell and keeps the pointer on it until the preview opens. */
 function hoverReceipt(overrides: Partial<Transaction>) {
-    render(
+    const renderResult = render(
         <ReceiptCell
             transactionItem={buildTransaction(overrides)}
             isSelected={false}
@@ -81,6 +82,7 @@ function hoverReceipt(overrides: Partial<Transaction>) {
     act(() => {
         jest.advanceTimersByTime(CONST.TIMING.SHOW_HOVER_PREVIEW_DELAY);
     });
+    return renderResult;
 }
 
 /** Checks which images the preview holds, from back to front. */
@@ -159,6 +161,60 @@ describe('ReceiptCell hover preview', () => {
 
         // Then the preview loads the full photo, so the receipt isn't stretched and blurry
         expectPreviewImages([`${RECEIPT_URL}.jpg.320.jpg`, `${RECEIPT_URL}.jpg`]);
+    });
+
+    it('keeps the 1024px thumbnail for a phone photo taken upright', () => {
+        // Given an open preview of a 3:4 phone photo, whose 768px wide thumbnail is just enough for the preview on a 2x screen
+        hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+
+        // When the row's small image loads and shows the receipt's shape
+        fireSmallImageEvent('load', {nativeEvent: {width: 240, height: 320}});
+
+        // Then the preview loads the 1024px thumbnail, not the full photo
+        expectPreviewImages([`${RECEIPT_URL}.jpg.320.jpg`, `${RECEIPT_URL}.jpg.1024.jpg`]);
+    });
+
+    it('goes straight to the full photo when a long receipt is hovered again', () => {
+        // Given a long receipt whose full photo the preview has shown
+        hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+        fireSmallImageEvent('load', {nativeEvent: {width: 107, height: 320}});
+        fireLargeImageEvent('load', {nativeEvent: {width: 2880, height: 8640}});
+
+        // When the user moves the pointer away and points at the receipt again
+        fireEvent(screen.getByTestId('row-image'), 'mouseLeave');
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.SHOW_HOVER_PREVIEW_DELAY);
+        });
+        fireEvent(screen.getByTestId('row-image'), 'mouseEnter');
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.SHOW_HOVER_PREVIEW_DELAY);
+        });
+
+        // Then the preview remembers the receipt's shape and loads the full photo without waiting for the small image
+        expectPreviewImages([`${RECEIPT_URL}.jpg`]);
+    });
+
+    it('waits for the new small image when the receipt changes while the preview is open', () => {
+        // Given an open preview of a long receipt
+        const {rerender} = hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+        fireSmallImageEvent('load', {nativeEvent: {width: 107, height: 320}});
+
+        // When the expense gets another receipt, e.g. the user replaced it
+        rerender(
+            <ReceiptCell
+                transactionItem={buildTransaction({receipt: buildReceipt(`${OTHER_RECEIPT_URL}.jpg`, 'w_other.jpg')})}
+                isSelected={false}
+            />,
+        );
+
+        // Then the preview doesn't reuse the old receipt's shape, and waits for the new small image
+        expectPreviewImages([`${OTHER_RECEIPT_URL}.jpg.320.jpg`]);
+
+        // When the new small image loads with the shape of an ordinary photo
+        loadOrdinarySmallImage();
+
+        // Then the preview loads the new receipt's 1024px thumbnail
+        expectPreviewImages([`${OTHER_RECEIPT_URL}.jpg.320.jpg`, `${OTHER_RECEIPT_URL}.jpg.1024.jpg`]);
     });
 
     it('keeps the 1024px thumbnail for a long receipt on a 1x screen', () => {
