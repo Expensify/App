@@ -28,6 +28,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -74,7 +75,7 @@ import {
     unfreezeCard as unfreezeCardAction,
     updateSelectedExpensifyCardFeed,
 } from '@userActions/Card';
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -145,6 +146,7 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
     ]);
     const illustrations = useMemoizedLazyIllustrations(['ExpensifyCardImage']);
     const styles = useThemeStyles();
+    const buildDynamicRoute = useScreenBoundDynamicRoute();
     const StyleUtils = useStyleUtils();
     const {showConfirmModal} = useConfirmModal();
     const {showOfflineModal} = useAlertModals();
@@ -248,7 +250,7 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                 card,
                 cardholder?.login ?? '',
                 currency,
-                getSpendRuleByCardID(expensifyCardSettings, cardID)?.ruleID,
+                getSpendRuleByCardID(expensifyCardSettings, cardID)?.formValues,
                 cardholder?.timezone?.selected,
             );
 
@@ -365,6 +367,10 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
         return <NotFoundPage />;
     }
 
+    const cardNameRoute = buildDynamicRoute(DYNAMIC_ROUTES.EXPENSIFY_CARD_NAME.path);
+    const cardLimitRoute = buildDynamicRoute(DYNAMIC_ROUTES.EXPENSIFY_CARD_LIMIT.path);
+    const cardExportRoute = buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(getCardFeedWithDomainID(card.bank, card.fundID ?? defaultFundID), String(card.cardID)));
+
     return (
         <AccessOrNotFoundWrapper
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
@@ -453,7 +459,8 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                         <MenuItemField
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.DETAILS_CARD_NAME}
                             name={translate('workspace.card.issueNewCard.cardName')}
-                            onPress={canWriteExpensifyCard ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.EXPENSIFY_CARD_NAME.path)) : undefined}
+                            onPress={canWriteExpensifyCard ? () => Navigation.navigate(cardNameRoute) : undefined}
+                            linkRoute={cardNameRoute}
                             value={card?.nameValuePairs?.cardTitle}
                         />
                     </OfflineWithFeedback>
@@ -489,8 +496,9 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                         <MenuItem.Root
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.DETAILS_LIMIT_TYPE}
                             onPress={
-                                canWriteExpensifyCard ? callIfAuthenticated(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.EXPENSIFY_CARD_LIMIT_TYPE.path)), session) : undefined
+                                canWriteExpensifyCard ? callIfAuthenticated(() => Navigation.navigate(buildDynamicRoute(DYNAMIC_ROUTES.EXPENSIFY_CARD_LIMIT_TYPE.path)), session) : undefined
                             }
+                            linkRoute={getLinkRouteIfAuthenticated(buildDynamicRoute(DYNAMIC_ROUTES.EXPENSIFY_CARD_LIMIT_TYPE.path), session)}
                         >
                             <MenuItemField.Row
                                 name={translate('workspace.card.issueNewCard.limitType')}
@@ -507,7 +515,8 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                         <MenuItemField
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.DETAILS_LIMIT}
                             name={translate('workspace.expensifyCard.cardLimit')}
-                            onPress={canWriteExpensifyCard ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.EXPENSIFY_CARD_LIMIT.path)) : undefined}
+                            onPress={canWriteExpensifyCard ? () => Navigation.navigate(cardLimitRoute) : undefined}
+                            linkRoute={cardLimitRoute}
                             value={formattedLimit}
                         />
                     </OfflineWithFeedback>
@@ -548,22 +557,8 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                                 }}
                             >
                                 <MenuItem.Root
-                                    onPress={
-                                        canWriteExpensifyCard
-                                            ? callIfAuthenticated(
-                                                  () =>
-                                                      Navigation.navigate(
-                                                          createDynamicRoute(
-                                                              DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(
-                                                                  getCardFeedWithDomainID(card.bank, card?.fundID ?? defaultFundID),
-                                                                  String(card.cardID),
-                                                              ),
-                                                          ),
-                                                      ),
-                                                  session,
-                                              )
-                                            : undefined
-                                    }
+                                    onPress={canWriteExpensifyCard ? callIfAuthenticated(() => Navigation.navigate(cardExportRoute), session) : undefined}
+                                    linkRoute={canWriteExpensifyCard ? getLinkRouteIfAuthenticated(cardExportRoute, session) : undefined}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.CARD_EXPORT}
                                     forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                                 >
