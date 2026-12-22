@@ -3,17 +3,27 @@ import getTableColumnWidths from '@components/HTMLEngineProvider/HTMLRenderers/g
 import type {CellHorizontalAlignment} from '@components/HTMLEngineProvider/HTMLRenderers/TableColumnAlignmentContext';
 
 import {textVariants} from '@styles/typography';
+import FontUtils from '@styles/utils/FontUtils';
 import variables from '@styles/variables';
 
 import type {TNode} from '@native-html/render';
 
 // Text measurement is a web-only canvas call, so it is mocked to return whatever each test declares, keyed by the
-// measured string. Setting `mockCanMeasure` to false stands in for native, where measurement returns null.
+// measured string, with bold text read from its own map. Setting `mockCanMeasure` to false stands in for native, where
+// measurement returns null.
 const mockMeasuredWidths = new Map<string, number>();
+const mockBoldMeasuredWidths = new Map<string, number>();
+const mockBoldFontWeight = String(FontUtils.fontWeight.bold);
 let mockCanMeasure = true;
 jest.mock('@libs/measureTextWidth', () => ({
     __esModule: true,
-    default: (measuredText: string) => (mockCanMeasure ? (mockMeasuredWidths.get(measuredText) ?? 0) : null),
+    default: (measuredText: string, font?: {fontWeight?: string}) => {
+        if (!mockCanMeasure) {
+            return null;
+        }
+        const widths = font?.fontWeight === mockBoldFontWeight ? mockBoldMeasuredWidths : mockMeasuredWidths;
+        return widths.get(measuredText) ?? 0;
+    },
     canMeasureText: () => mockCanMeasure,
 }));
 
@@ -42,8 +52,8 @@ function text(data: string): FakeNode {
     return {data, children: []};
 }
 
-/** A table with the given header labels and body rows of plain-text cells. */
-function table(headers: string[], rows: string[][]): TNode {
+/** A table with the given header labels and body rows, whose cells are plain text or a given node. */
+function table(headers: string[], rows: Array<Array<string | FakeNode>>): TNode {
     const headerRow = node(
         'tr',
         headers.map((header) => node('th', [text(header)])),
@@ -51,7 +61,7 @@ function table(headers: string[], rows: string[][]): TNode {
     const bodyRows = rows.map((cells) =>
         node(
             'tr',
-            cells.map((cell) => node('td', [text(cell)])),
+            cells.map((cell) => node('td', [typeof cell === 'string' ? text(cell) : cell])),
         ),
     );
     return asTNode(node('table', [node('thead', [headerRow]), node('tbody', bodyRows)]));
@@ -93,6 +103,7 @@ const LARGE_AMOUNT_WIDTH = 80;
 beforeEach(() => {
     mockCanMeasure = true;
     mockMeasuredWidths.clear();
+    mockBoldMeasuredWidths.clear();
     for (const [measuredText, width] of [
         ['Merchant', 50],
         ['Date', 30],
