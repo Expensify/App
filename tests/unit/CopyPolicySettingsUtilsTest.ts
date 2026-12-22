@@ -521,16 +521,16 @@ describe('CopyPolicySettingsUtils', () => {
     });
 
     describe('hasAutomaticJoiningToCopy', () => {
-        function makePolicyWithAutomaticJoining(automaticJoiningEnabled: boolean | undefined): Policy {
-            return {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), automaticJoiningEnabled};
+        function makePolicyWithAutomaticJoining(automaticJoiningEnabled: boolean | undefined, overrides: Partial<Policy> = {}): Policy {
+            return {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), owner: 'owner@acme.com', automaticJoiningEnabled, ...overrides};
         }
 
         it('returns true for a new workspace when the source has pre-approval off', () => {
-            // Given a source with pre-approval off
+            // Given a private domain source with pre-approval off
             const source = makePolicyWithAutomaticJoining(false);
 
             // When duplicating it into a new workspace, which starts with pre-approval on
-            const result = hasAutomaticJoiningToCopy(source, true);
+            const result = hasAutomaticJoiningToCopy(source, true, false);
 
             // Then there is a value to copy
             expect(result).toBe(true);
@@ -541,21 +541,43 @@ describe('CopyPolicySettingsUtils', () => {
             const source = makePolicyWithAutomaticJoining(true);
 
             // When duplicating it into a new workspace, which already starts with pre-approval on
-            const result = hasAutomaticJoiningToCopy(source, true);
+            const result = hasAutomaticJoiningToCopy(source, true, false);
 
             // Then copying would change nothing
             expect(result).toBe(false);
         });
 
-        it('treats a missing source value as off for a new workspace', () => {
-            // Given a source without the value, which the backend treats as off
+        it('returns false when the source value is not loaded', () => {
+            // Given a source without the value, so its Share page hides the toggle
             const source = makePolicyWithAutomaticJoining(undefined);
 
             // When duplicating it into a new workspace
-            const result = hasAutomaticJoiningToCopy(source, true);
+            const result = hasAutomaticJoiningToCopy(source, true, false);
 
-            // Then the off value is worth copying
-            expect(result).toBe(true);
+            // Then members isn't offered for a value the admin never saw
+            expect(result).toBe(false);
+        });
+
+        it('returns false when the account is on a public domain', () => {
+            // Given a source with pre-approval off, duplicated by a public domain account that never sees the toggle
+            const source = makePolicyWithAutomaticJoining(false);
+
+            // When duplicating it into a new workspace
+            const result = hasAutomaticJoiningToCopy(source, true, true);
+
+            // Then members isn't offered for a setting the admin can't see
+            expect(result).toBe(false);
+        });
+
+        it('returns false for a Submit source', () => {
+            // Given a Submit source, where the backend rejects turning pre-approval off
+            const source = makePolicyWithAutomaticJoining(false, {type: CONST.POLICY.TYPE.SUBMIT});
+
+            // When duplicating it into a new workspace
+            const result = hasAutomaticJoiningToCopy(source, true, false);
+
+            // Then members isn't offered for it
+            expect(result).toBe(false);
         });
 
         it('returns false for existing workspaces', () => {
@@ -563,7 +585,7 @@ describe('CopyPolicySettingsUtils', () => {
             const source = makePolicyWithAutomaticJoining(false);
 
             // When copying settings into existing workspaces
-            const result = hasAutomaticJoiningToCopy(source, false);
+            const result = hasAutomaticJoiningToCopy(source, false, false);
 
             // Then members isn't offered for it, because copying members removes the target's other members
             expect(result).toBe(false);
@@ -572,7 +594,7 @@ describe('CopyPolicySettingsUtils', () => {
         it('returns false when the source is not loaded', () => {
             // Given no source policy yet
             // When duplicating it into a new workspace
-            const result = hasAutomaticJoiningToCopy(undefined, true);
+            const result = hasAutomaticJoiningToCopy(undefined, true, false);
 
             // Then there is nothing to copy
             expect(result).toBe(false);

@@ -9,7 +9,7 @@ import type {Part} from './actions/Policy/CopyPolicySettings';
 
 import {isAuthenticationError} from './actions/connections';
 import {PART_TO_POLICY_FEATURE} from './actions/Policy/CopyPolicySettings';
-import {canPolicyAccessFeature, isCollectPolicy, isInvoiceFieldsEnabled, isPolicyProvisionedForTravel, isTimeTrackingEnabled} from './PolicyUtils';
+import {canPolicyAccessFeature, isCollectPolicy, isInvoiceFieldsEnabled, isPolicyProvisionedForTravel, isPreApproveJoinRequestsAvailable, isTimeTrackingEnabled} from './PolicyUtils';
 
 type FeatureRow = {
     part: Part;
@@ -267,11 +267,11 @@ function hasCurrencyConflictWithAnyTarget(source: Policy | undefined, targets: R
 
 /**
  * Returns true when a duplicate needs the Members part to copy pre-approve join requests. New workspaces start
- * with it on and the backend treats a missing value as off. Existing workspaces are skipped because copying
+ * with it on, so only a source showing it off needs copying. Existing workspaces are skipped because copying
  * members removes target members who aren't on the source.
  */
-function hasAutomaticJoiningToCopy(source: Policy | undefined, isNewPolicy: boolean): boolean {
-    return isNewPolicy && !!source && !(source.automaticJoiningEnabled ?? false);
+function hasAutomaticJoiningToCopy(source: Policy | undefined, isNewPolicy: boolean, isFromPublicDomain: boolean | undefined): boolean {
+    return isNewPolicy && isPreApproveJoinRequestsAvailable(source, isFromPublicDomain) && source?.automaticJoiningEnabled === false;
 }
 
 /**
