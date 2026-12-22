@@ -90,6 +90,7 @@ const translations = {
             `@${billingOwnerEmail}, could you renew our Expensify subscription early? We'd get up to 2 months free. Claim it here: [subscription page](${subscriptionURL})`,
     },
     common: {
+        discard: 'Discard',
         durationDays: ({count}: {count: number}) => ({
             one: '1 day',
             other: `${count} days`,
@@ -4376,6 +4377,7 @@ const translations = {
             report: (value: string) => `add to a report named "${value}"`,
         },
         newRule: 'New rule',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `to automatically apply this change to your future ${merchant} expenses.`,
         addRule: {
             title: 'Add rule',
             expenseContains: 'If expense contains:',
@@ -14435,6 +14437,12 @@ const translations = {
         markAllAsRead: '<tooltip>Right-click to <strong>mark all as read</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Long-press to <strong>mark all as read</strong>.</tooltip>',
         connectionsMoved: 'All your connections in one place',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 expense updated`,
+            other: `${count} expenses updated`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Discard changes?',

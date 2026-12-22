@@ -46,6 +46,7 @@ const translations: TranslationDeepObject<typeof en> = {
         createFailed: 'Δεν μπορέσαμε να δημιουργήσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
     },
     common: {
+        discard: 'Απόρριψη',
         durationDays: ({count}: {count: number}) => ({
             one: `1 ημέρα`,
             other: `${count} ημέρες`,
@@ -4257,6 +4258,7 @@ ${amount} για ${merchant} - ${date}`,
             deleteSinglePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτόν τον κανόνα;',
             deleteMultiplePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτούς τους κανόνες;',
         },
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `για να εφαρμόζετε αυτόματα αυτήν την αλλαγή στα μελλοντικά σας έξοδα στο ${merchant}.`,
     },
     preferencesPage: {
         appSection: {
@@ -14175,6 +14177,12 @@ ${reportName}`,
         markAllAsRead: '<tooltip>Δεξί κλικ για <strong>επισήμανση όλων ως αναγνωσμένων</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Παρατεταμένο πάτημα για <strong>επισήμανση όλων ως αναγνωσμένων</strong>.</tooltip>',
         connectionsMoved: 'Όλες οι συνδέσεις σας σε ένα σημείο',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 δαπάνη ενημερώθηκε`,
+            other: `${count} δαπάνες ενημερώθηκαν`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Απόρριψη αλλαγών;',
