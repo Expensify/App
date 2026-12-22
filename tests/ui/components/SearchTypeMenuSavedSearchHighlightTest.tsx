@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -127,10 +127,12 @@ describe('Search saved-search tab highlight', () => {
         fireEvent.press(screen.getByRole('tab', {name: 'Needs approval'}));
 
         // Then navigation retains the edited query rather than restoring the default To restriction
-        expect(dispatch).toHaveBeenCalledWith({
-            type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS,
-            payload: {params: {q: normalizeDatePresetsInQuery(editedQuery), name: undefined, rawQuery: undefined, searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE}},
-        });
+        await waitFor(() =>
+            expect(dispatch).toHaveBeenCalledWith({
+                type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS,
+                payload: {params: {q: normalizeDatePresetsInQuery(editedQuery), name: undefined, rawQuery: undefined, searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE}},
+            }),
+        );
     });
 
     it("keeps saved search selected in static narrow menu when it's selected", async () => {
