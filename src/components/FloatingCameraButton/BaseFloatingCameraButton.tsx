@@ -36,6 +36,7 @@ import type {OnyxCollection} from 'react-native-onyx';
 
 import React, {useEffect, useState} from 'react';
 import {Platform, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type FloatingCameraButtonProps = {
     /** Where the button sits. Without it the button floats over the corner the tab bar leaves free. */
@@ -50,7 +51,6 @@ type BaseFloatingCameraButtonProps = FloatingCameraButtonProps & {
 };
 
 function BaseFloatingCameraButton({icon, style, buttonStyle}: BaseFloatingCameraButtonProps) {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
     const {textLight, success} = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -63,10 +63,6 @@ function BaseFloatingCameraButton({icon, style, buttonStyle}: BaseFloatingCamera
 
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [reportID] = useState(() => generateReportID());
 
     const policyChatForActivePolicySelector = (reports: OnyxCollection<OnyxTypes.Report>) => {
@@ -78,7 +74,15 @@ function BaseFloatingCameraButton({icon, style, buttonStyle}: BaseFloatingCamera
     };
     const [policyChatForActivePolicy] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: policyChatForActivePolicySelector});
 
-    const onPress = () => {
+    const startScan = async () => {
+        const [session, draftTransactions, userBillingGracePeriodEnds, ownerBillingGracePeriodEnd, amountOwed] = await Onyx.multiGet([
+            ONYXKEYS.SESSION,
+            ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+        ]);
+        const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
         interceptAnonymousUser(() => {
             if (policyChatForActivePolicy?.policyID && shouldRestrictUserBillableActions(activePolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
                 Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policyChatForActivePolicy.policyID));
@@ -117,7 +121,7 @@ function BaseFloatingCameraButton({icon, style, buttonStyle}: BaseFloatingCamera
                 style ?? styles.floatingCameraButton,
             ]}
             accessibilityLabel={translate('sidebarScreen.fabScanReceiptExplained')}
-            onPress={onPress}
+            onPress={startScan}
             role={CONST.ROLE.BUTTON}
             testID="floating-camera-button"
             sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLOATING_CAMERA_BUTTON}
