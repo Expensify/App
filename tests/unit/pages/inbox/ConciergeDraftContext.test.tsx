@@ -290,8 +290,7 @@ describe('ConciergeDraftContext', () => {
         }
         setCachedDraft(REPORT_ID, {
             ...visibleDraft,
-            pusherTargetFinalRenderedHTML: FINAL_RENDERED_HTML,
-            pusherTargetSequence: 2,
+            pusherTargetEvent: createDraftEvent({sequence: 2, finalRenderedHTML: FINAL_RENDERED_HTML}),
         });
 
         // When the provider remounts
@@ -616,7 +615,7 @@ describe('ConciergeDraftContext', () => {
 
         // Then the older chunk is ignored
         expect(getFirstMessageText(result.current.draftReportAction)).not.toBe('Wrong delayed chunk');
-        expect(getCachedDraft(REPORT_ID)?.pusherTargetFinalRenderedHTML).toBe('<comment>Here</comment>');
+        expect(getCachedDraft(REPORT_ID)?.pusherTargetEvent?.finalRenderedHTML).toBe('<comment>Here</comment>');
 
         unmount();
     });
@@ -652,7 +651,7 @@ describe('ConciergeDraftContext', () => {
 
         // Then it is ignored
         expect(getFirstMessageText(result.current.draftReportAction)).not.toBe('Wrong delayed chunk');
-        expect(getCachedDraft(REPORT_ID)?.pusherTargetFinalRenderedHTML).toBe('<comment>Here</comment>');
+        expect(getCachedDraft(REPORT_ID)?.pusherTargetEvent?.finalRenderedHTML).toBe('<comment>Here</comment>');
 
         unmount();
     });
@@ -682,7 +681,7 @@ describe('ConciergeDraftContext', () => {
             act(() => {
                 jest.advanceTimersByTime(100);
             });
-            expect(getCachedDraft(REPORT_ID)?.pusherTargetFinalRenderedHTML).toBe(bodyHTML);
+            expect(getCachedDraft(REPORT_ID)?.pusherTargetEvent?.finalRenderedHTML).toBe(bodyHTML);
 
             // When completion is missing or has no content, the saved action supplies the final HTML
             if (completionEvent === 'content-free') {
@@ -775,8 +774,8 @@ describe('ConciergeDraftContext', () => {
         // Then the draft reveals the newest update in the batch
         expect(result.current.draftReportAction).not.toBeNull();
         await waitFor(() => {
-            expect(getCachedDraft(REPORT_ID)?.pusherTargetFinalRenderedHTML).toBe('<comment>Hello</comment>');
-            expect(getCachedDraft(REPORT_ID)?.pusherTargetSequence).toBe(2);
+            expect(getCachedDraft(REPORT_ID)?.pusherTargetEvent?.finalRenderedHTML).toBe('<comment>Hello</comment>');
+            expect(getCachedDraft(REPORT_ID)?.pusherTargetEvent?.sequence).toBe(2);
         });
 
         unmount();

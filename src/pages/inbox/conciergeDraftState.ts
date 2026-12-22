@@ -8,12 +8,8 @@ import CONST from '@src/CONST';
 import type {PersonalDetailsList, ReportAction} from '@src/types/onyx';
 
 type ConciergeDraft = {
-    /** Current server-rendered HTML snapshot held by the Pusher pacer so remounts can resume revealing banked text. */
-    pusherTargetFinalRenderedHTML?: string;
-    /** Whether that HTML snapshot is a streamed draft update rather than the finished reply. */
-    isPusherTargetDraftUpdate?: boolean;
-    /** Server event sequence for the current Pusher target snapshot. */
-    pusherTargetSequence?: number;
+    /** Pusher event whose HTML is being revealed, so a remount can resume revealing it. */
+    pusherTargetEvent?: ConciergeDraftEvent;
     /** Terminal lifecycle event used to reject stale chunks after a content-free completion. */
     pusherTerminalEvent?: ConciergeDraftEvent;
     reportAction: ReportAction;

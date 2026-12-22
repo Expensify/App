@@ -57,28 +57,6 @@ const PUSHER_DRAFT_EVENT_TYPES = [
     Pusher.TYPE.CONCIERGE_DRAFT_CLEARED,
 ] as const;
 
-function buildPusherDraftEventFromCachedDraft(
-    reportID: string,
-    draft: ConciergeDraft | null,
-    status: ConciergeDraftEvent['status'] = CONCIERGE_DRAFT_STATUS.UPDATED,
-): ConciergeDraftEvent | null {
-    if (!draft?.pusherTargetFinalRenderedHTML) {
-        return null;
-    }
-
-    return {
-        reportID,
-        reportActionID: draft.reportAction.reportActionID,
-        streamSessionID: draft.streamSessionID,
-        sequence: draft.pusherTargetSequence ?? 0,
-        status,
-        created: draft.reportAction.created,
-        finalRenderedHTML: draft.pusherTargetFinalRenderedHTML,
-        bodyHTML: draft.isPusherTargetDraftUpdate ? draft.pusherTargetFinalRenderedHTML : undefined,
-        terminalReason: draft.terminalReason,
-    };
-}
-
 function stopFinalRenderedHTMLReveal(runtime: PusherDraftPaceRefs) {
     const {finalRenderedHTMLRevealIntervalRef} = runtime;
 
@@ -138,9 +116,7 @@ function cacheDraftWithPusherPaceState(runtime: PusherDraftPacingRuntime, nextDr
     if (latestPusherDraftEvent?.finalRenderedHTML && nextDraft.status !== CONCIERGE_DRAFT_STATUS.COMPLETED) {
         nextDraftWithPusherPaceState = {
             ...nextDraft,
-            pusherTargetFinalRenderedHTML: latestPusherDraftEvent.finalRenderedHTML,
-            isPusherTargetDraftUpdate: !!latestPusherDraftEvent.bodyHTML,
-            pusherTargetSequence: latestPusherDraftEvent.sequence,
+            pusherTargetEvent: latestPusherDraftEvent,
             pusherTerminalEvent: terminalPusherDraftEventRef.current ?? undefined,
         };
     } else if (terminalPusherDraftEventRef.current) {
@@ -477,7 +453,7 @@ function usePusherDraftPacing(reportID: string, isActive: boolean) {
     const currentDraftRef = useRef<ConciergeDraft | null>(draft);
     const completedReportActionIDsRef = useRef(new Set<string>());
     const visibleSequenceRef = useRef(draft?.sequence ?? 0);
-    const latestPusherDraftEventRef = useRef<ConciergeDraftEvent | null>(buildPusherDraftEventFromCachedDraft(reportID, draft));
+    const latestPusherDraftEventRef = useRef<ConciergeDraftEvent | null>(draft?.pusherTargetEvent ?? null);
     const terminalPusherDraftEventRef = useRef<ConciergeDraftEvent | null>(draft?.pusherTerminalEvent ?? null);
     const finalRenderedHTMLRevealDurationRef = useRef(0);
     const finalRenderedHTMLRevealIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -496,32 +472,28 @@ function usePusherDraftPacing(reportID: string, isActive: boolean) {
         selector: (pendingResponse) => pendingResponse?.reportAction.reportActionID,
     });
 
+    const runtime: PusherDraftPacingRuntime = {
+        personalDetailsListRef,
+        completedReportActionIDsRef,
+        currentDraftRef,
+        finalRenderedHTMLRevealDurationRef,
+        finalRenderedHTMLRevealIntervalRef,
+        finalRenderedHTMLRevealLastStageRef,
+        finalRenderedHTMLRevealStartedAtRef,
+        finalRenderedHTMLRevealTokensRef,
+        latestPusherDraftEventRef,
+        terminalPusherDraftEventRef,
+        reportID,
+        setDraft,
+        visibleSequenceRef,
+    };
+
     const clearDraft = () => {
-        clearCachedPusherDraft({
-            completedReportActionIDsRef,
-            currentDraftRef,
-            finalRenderedHTMLRevealDurationRef,
-            finalRenderedHTMLRevealIntervalRef,
-            finalRenderedHTMLRevealLastStageRef,
-            finalRenderedHTMLRevealStartedAtRef,
-            finalRenderedHTMLRevealTokensRef,
-            latestPusherDraftEventRef,
-            terminalPusherDraftEventRef,
-            reportID,
-            setDraft,
-        });
+        clearCachedPusherDraft(runtime);
     };
 
     const dispatchLocalDraftEvent = (event: ConciergeDraftEvent) => {
-        resetPusherDraftPace({
-            finalRenderedHTMLRevealDurationRef,
-            finalRenderedHTMLRevealIntervalRef,
-            finalRenderedHTMLRevealLastStageRef,
-            finalRenderedHTMLRevealStartedAtRef,
-            finalRenderedHTMLRevealTokensRef,
-            latestPusherDraftEventRef,
-            terminalPusherDraftEventRef,
-        });
+        resetPusherDraftPace(runtime);
         setDraft((currentDraft) => {
             const next = applyConciergeDraftEvent(currentDraft, event, reportID, personalDetailsListRef.current);
             currentDraftRef.current = next;
@@ -559,21 +531,7 @@ function usePusherDraftPacing(reportID: string, isActive: boolean) {
 
         const sequence = Math.max(currentDraft.sequence, latestPusherDraftEvent?.sequence ?? 0, visibleSequenceRef.current) + 1;
         startFinalRenderedHTMLReveal(
-            {
-                personalDetailsListRef,
-                completedReportActionIDsRef,
-                currentDraftRef,
-                finalRenderedHTMLRevealDurationRef,
-                finalRenderedHTMLRevealIntervalRef,
-                finalRenderedHTMLRevealLastStageRef,
-                finalRenderedHTMLRevealStartedAtRef,
-                finalRenderedHTMLRevealTokensRef,
-                latestPusherDraftEventRef,
-                terminalPusherDraftEventRef,
-                reportID,
-                setDraft,
-                visibleSequenceRef,
-            },
+            runtime,
             {
                 reportID,
                 reportActionID: reportAction.reportActionID,
@@ -593,7 +551,7 @@ function usePusherDraftPacing(reportID: string, isActive: boolean) {
             return;
         }
 
-        const runtime = {
+        const subscriptionRuntime = {
             personalDetailsListRef,
             completedReportActionIDsRef,
             currentDraftRef,
@@ -610,20 +568,20 @@ function usePusherDraftPacing(reportID: string, isActive: boolean) {
         };
         const channelName = getReportChannelName(reportID);
         const unregisterResubscribe = Pusher.onChannelResubscribe(channelName, () => {
-            clearCachedPusherDraft(runtime);
+            clearCachedPusherDraft(subscriptionRuntime);
         });
 
         const draftEventSubscriptions = [
             {
                 eventType: Pusher.TYPE.CONCIERGE_DRAFT_EVENTS,
                 listener: Pusher.subscribe(channelName, Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, (eventData: ConciergeDraftEventsEvent) => {
-                    handlePusherDraftEvents(runtime, {...eventData, events: eventData.events.map(getDraftEventToReveal)});
+                    handlePusherDraftEvents(subscriptionRuntime, {...eventData, events: eventData.events.map(getDraftEventToReveal)});
                 }),
             },
             ...PUSHER_DRAFT_EVENT_TYPES.map((eventType) => ({
                 eventType,
                 listener: Pusher.subscribe(channelName, eventType, (eventData: ConciergeDraftEvent) => {
-                    handlePusherDraftEvent(runtime, getDraftEventToReveal(eventData));
+                    handlePusherDraftEvent(subscriptionRuntime, getDraftEventToReveal(eventData));
                 }),
             })),
         ];
@@ -636,18 +594,18 @@ function usePusherDraftPacing(reportID: string, isActive: boolean) {
             return listener;
         });
 
-        resumeCachedPusherDraftPace(runtime);
+        resumeCachedPusherDraftPace(subscriptionRuntime);
         const unsubscribeVisibility = Visibility.onVisibilityChange(() => {
             if (!Visibility.isVisible() || !finalRenderedHTMLRevealIntervalRef.current) {
                 return;
             }
 
-            tickFinalRenderedHTMLReveal(runtime);
+            tickFinalRenderedHTMLReveal(subscriptionRuntime);
         });
 
         return () => {
             unsubscribeVisibility();
-            stopFinalRenderedHTMLReveal(runtime);
+            stopFinalRenderedHTMLReveal(subscriptionRuntime);
             unregisterResubscribe();
             for (const subscription of subscriptions) {
                 subscription.unsubscribe();
