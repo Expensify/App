@@ -16,15 +16,9 @@ import type {TNode} from '@native-html/render';
 
 import type {CellHorizontalAlignment} from './TableColumnAlignmentContext';
 
+import estimateTextWidth from './estimateTextWidth';
 import {getElementChildren} from './TableChildrenRenderer';
 import {getTextContent} from './TableRowLink';
-
-/**
- * Native can't measure text synchronously, so there a cell's width is estimated from its character count. Expensify
- * Neue's digits and capitals, which make up the dates, amounts and merchant names these tables hold, average a little
- * over half the font size, so a short expense table still fits a phone-width message without scrolling.
- */
-const ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO = 0.6;
 
 type TableColumnWidths = {
     /** Px width of each column, in column order. */
@@ -46,7 +40,7 @@ function getColumnContentWidth(cells: TNode[]): number {
         const text = getTextContent(cell).trim();
         const fontSize = cell.tagName === 'th' ? textVariants.micro.fontSize : textVariants.text.fontSize;
         measurer.add(text, {fontSize});
-        estimatedWidth = Math.max(estimatedWidth, text.length * fontSize * ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO);
+        estimatedWidth = Math.max(estimatedWidth, estimateTextWidth(text, fontSize, false));
     }
 
     // Rounded up, since a column a fraction of a px narrower than its text would truncate text that fits.
@@ -96,4 +90,3 @@ function getTableColumnWidths(tableNode: TNode, columnAlignments: CellHorizontal
 }
 
 export default getTableColumnWidths;
-export {ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO};
