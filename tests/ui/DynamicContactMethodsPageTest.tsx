@@ -383,4 +383,37 @@ describe('DynamicContactMethodsPage', () => {
         expect(screen.queryByText(errorMessage)).toBeNull();
         expect(screen.queryByTestId('contact-method-indicator')).toBeNull();
     });
+
+    it('passes shouldClearAlertLogin=false when removing a default-fallback WhatsApp row with no explicit isAlertLogin flag', async () => {
+        // Given a beta user whose default login is a WhatsApp-connected phone with no explicit isAlertLogin flag
+        const defaultE164 = '+14155550199';
+        const defaultPhone = `${defaultE164}${CONST.SMS.DOMAIN}`;
+        const toggleSpy = jest.spyOn(UserActions, 'setContactMethodWhatsAppPreference').mockImplementation(jest.fn());
+
+        await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
+        await Onyx.merge(ONYXKEYS.SESSION, {email: defaultPhone});
+        await Onyx.merge(ONYXKEYS.LOGINS, {
+            [`1_${defaultPhone}`]: {partnerID: 1, partnerUserID: defaultPhone, validatedDate: '2024-01-01'},
+        });
+        await Onyx.merge(ONYXKEYS.NVP_WHATSAPP_PHONES, {[defaultE164]: true});
+        await waitForBatchedUpdates();
+
+        try {
+            // When the user removes the WhatsApp row
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const moreButtons = screen.getAllByLabelText(translate(CONST.LOCALES.EN, 'common.more'));
+            // Row [0] is the default plain phone row (has Use for alerts); row [1] is the active WhatsApp row (has Remove)
+            fireEvent.press(moreButtons[1], {nativeEvent: {}});
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'common.remove')), {nativeEvent: {}});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then shouldClearAlertLogin is false (so failureData will not fabricate isAlertLogin: true) while preserving previousWhatsAppPreference=true
+            expect(toggleSpy).toHaveBeenCalledWith(defaultPhone, false, false, true);
+        } finally {
+            toggleSpy.mockRestore();
+        }
+    });
 });

@@ -201,7 +201,8 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
             return;
         }
         if (isWhatsApp) {
-            setContactMethodWhatsAppPreference(partnerUserID, false, isAlert, whatsAppPreference);
+            const hasExplicitAlertFlag = isAlert && !!loginList?.[partnerUserID]?.isAlertLogin;
+            setContactMethodWhatsAppPreference(partnerUserID, false, hasExplicitAlertFlag, whatsAppPreference);
             return;
         }
         deleteContactMethod(partnerUserID, loginList ?? {});

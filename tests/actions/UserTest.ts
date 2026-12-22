@@ -618,6 +618,7 @@ describe('actions/User', () => {
                 expect(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: rollbackValue});
                 const failedLogins = JSON.stringify(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value);
                 expect(failedLogins).toContain('"whatsAppPreference":{"0":"contacts.genericFailureMessages.setWhatsAppPreference"}');
+                expect(failedLogins).not.toContain('isAlertLogin');
             },
         );
 
