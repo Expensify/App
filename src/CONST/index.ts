@@ -2929,6 +2929,9 @@ const CONST = {
         MAX_LINES: 16,
         MAX_LINES_SMALL_SCREEN: 6,
         MAX_LINES_LANDSCAPE_MODE: 2,
+        // The fewest lines that leave room for the expand button above the create button
+        MAX_LINES_LANDSCAPE_MODE_WITHOUT_KEYBOARD: 4,
+        TEXT_AREA_VERTICAL_PADDING: 8,
         // The minimum height needed to enable the full screen composer
         FULL_COMPOSER_MIN_HEIGHT: 60,
         // Max number of animation frames to wait for the composer's clearWorklet ref to re-attach before giving up.

@@ -1257,12 +1257,12 @@ function getEmojiPickerListHeight(isRenderingShortcutRow: boolean, windowHeight:
  * Returns vertical padding based on number of lines.
  */
 function getComposeTextAreaPadding(isComposerFullSize: boolean, textContainsOnlyEmojis: boolean): TextStyle {
-    let paddingTop = 8;
-    let paddingBottom = 8;
+    let paddingTop: number = CONST.COMPOSER.TEXT_AREA_VERTICAL_PADDING;
+    let paddingBottom: number = CONST.COMPOSER.TEXT_AREA_VERTICAL_PADDING;
     // Issue #26222: If isComposerFullSize paddingValue will always be 5 to prevent padding jumps when adding multiple lines.
     if (!isComposerFullSize) {
-        paddingTop = 8;
-        paddingBottom = 8;
+        paddingTop = CONST.COMPOSER.TEXT_AREA_VERTICAL_PADDING;
+        paddingBottom = CONST.COMPOSER.TEXT_AREA_VERTICAL_PADDING;
     }
     // We need to reduce the top padding because emojis have a bigger font height.
     if (textContainsOnlyEmojis) {
@@ -2354,8 +2354,9 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
 
     /**
      * Returns a style that sets the maximum height of the composer based on the number of lines and whether the composer is full size or not.
+     * Pass the vertical padding when the input has its own, because the maximum height includes it.
      */
-    getComposerMaxHeightStyle: (maxLines: number | undefined, isComposerFullSize: boolean): TextStyle => {
+    getComposerMaxHeightStyle: (maxLines: number | undefined, isComposerFullSize: boolean, verticalPadding = 0): TextStyle => {
         if (isComposerFullSize || maxLines == null) {
             return {};
         }
@@ -2363,7 +2364,7 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         const composerLineHeight = variables.lineHeightXLarge ?? 0;
 
         return {
-            maxHeight: maxLines * composerLineHeight,
+            maxHeight: maxLines * composerLineHeight + verticalPadding,
         };
     },
 
