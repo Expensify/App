@@ -2,6 +2,7 @@ import ListSelectionButton from '@components/SelectionList/components/ListSelect
 import type {ListItem} from '@components/SelectionList/ListItem/types';
 import {useListItemContext} from '@components/SelectionList/ListItemContext';
 
+import useIsFSMasked from '@hooks/useIsFSMasked';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
@@ -9,6 +10,7 @@ import CONST from '@src/CONST';
 import type {ValueOf} from 'type-fest';
 
 import React from 'react';
+import {View} from 'react-native';
 
 type ListItemSelectionButtonProps<TItem extends ListItem> = {
     /** The item the button selects */
@@ -26,19 +28,24 @@ type ListItemSelectionButtonProps<TItem extends ListItem> = {
 
 /** A checkbox (multi-select) or radio (single-select) selection button */
 function ListItemSelectionButton<TItem extends ListItem>({item, onPress, canSelectMultiple = false, position = CONST.SELECTION_BUTTON_POSITION.RIGHT}: ListItemSelectionButtonProps<TItem>) {
-    const {isDisabled} = useListItemContext();
+    const {isDisabled, shouldDisableAccessibleGrouping} = useListItemContext();
     const styles = useThemeStyles();
 
+    // A masked button has no label, so hide it from screen readers when the row already announces the name and selected state
+    const isHiddenFromAccessibility = useIsFSMasked() && !shouldDisableAccessibleGrouping;
+
     return (
-        <ListSelectionButton
-            role={canSelectMultiple ? CONST.ROLE.CHECKBOX : CONST.ROLE.RADIO}
-            item={item}
-            onSelectRow={onPress}
-            disabled={isDisabled || !!item.isDisabledCheckbox}
-            // Radio buttons are removed from the tab order - the row itself is the single-select tab stop.
-            tabIndex={canSelectMultiple ? undefined : -1}
-            style={position === CONST.SELECTION_BUTTON_POSITION.LEFT ? styles.mr3 : styles.ml3}
-        />
+        <View aria-hidden={isHiddenFromAccessibility}>
+            <ListSelectionButton
+                role={canSelectMultiple ? CONST.ROLE.CHECKBOX : CONST.ROLE.RADIO}
+                item={item}
+                onSelectRow={onPress}
+                disabled={isDisabled || !!item.isDisabledCheckbox}
+                // Radio buttons are removed from the tab order - the row itself is the single-select tab stop.
+                tabIndex={canSelectMultiple ? undefined : -1}
+                style={position === CONST.SELECTION_BUTTON_POSITION.LEFT ? styles.mr3 : styles.ml3}
+            />
+        </View>
     );
 }
 
