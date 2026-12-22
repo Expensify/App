@@ -646,6 +646,8 @@ function MoneyReportHeaderSecondaryActions({reportID, primaryAction, isReportInS
                 // RHPReportScreen remounts this tree on setParams arrow-nav without firing a transition,
                 // so we must not wait for one — see https://github.com/Expensify/App/issues/88931.
                 waitForUpcomingTransition={false}
+                // A preloaded Inbox tab freezes right after its first render, so a deferred menu would mount during the tap that opens it.
+                shouldMountInPreloadedTab
             >
                 <MoneyReportHeaderSecondaryActionsInner
                     reportID={reportID}
