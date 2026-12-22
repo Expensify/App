@@ -88,6 +88,7 @@ function AddDateToMatchPage({route}: AddDateToMatchPageProps) {
                 <View style={[styles.mb5, styles.ph5]}>
                     <InputWrapper
                         InputComponent={DatePicker}
+                        wrapperStyle={styles.mv2}
                         inputID={MERCHANT_RULE_INPUT_IDS.DATE_TO_MATCH}
                         label={translate('common.date')}
                         defaultValue={currentValue}

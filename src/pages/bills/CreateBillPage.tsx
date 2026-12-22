@@ -153,6 +153,7 @@ function CreateBillPage() {
                         />
                         <InputWrapper
                             InputComponent={DatePicker}
+                            wrapperStyle={styles.mv2}
                             inputID={INPUT_IDS.DATE}
                             label={translate('common.date')}
                             defaultValue={defaultDate}

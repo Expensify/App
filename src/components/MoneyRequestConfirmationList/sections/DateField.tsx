@@ -149,6 +149,7 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
                 style={[styles.mh4, !shouldUseDropdownRows && styles.mb2]}
             >
                 <DatePicker
+                    wrapperStyle={styles.mv2}
                     inputID={INPUT_IDS.MONEY_REQUEST_CREATED}
                     value={shouldShowEmptyDate ? '' : iouCreated}
                     defaultValue={format(new Date(), CONST.DATE.FNS_FORMAT_STRING)}

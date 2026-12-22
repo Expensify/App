@@ -118,6 +118,7 @@ function PolicyDistanceRateDateEditPage({route}: PolicyDistanceRateDateEditPageP
                         <InputWrapper
                             autoFocus
                             InputComponent={DatePicker}
+                            wrapperStyle={styles.mv2}
                             inputID={inputID}
                             label={translate(titleKey)}
                             defaultValue={rate[fieldName] ?? ''}
