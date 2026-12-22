@@ -459,7 +459,7 @@ An incoming single-use code request (`SigninUserWithLink`, `UnlinkLogin`) uses `
 
 **Sharp edges.**
 - **Index fragility.** `replace`/`delete` carry **numeric indices** computed by the resolver at `push` time, but `handleConflictActions` applies them **asynchronously** (awaiting between positional operations). Meanwhile `processNextRequest` (`slice(1)`), `endRequestAndRemoveFromQueue` (splice), and cross-tab merges can shift indices. An index computed against one snapshot may point at a different request by the time it is applied.
-- **The generic conflict check sees only the queue, never the in-flight `ongoingRequest`.** A new write cannot dedupe against a request that is already being sent. The three exceptions are the resolvers above, which consult the ongoing request for an incoming `ReconnectApp`, `OpenApp` and single-use code request; every other command still dedupes against the waiting queue alone.
+- **The generic conflict check sees only the queue, never the in-flight `ongoingRequest`.** A new write cannot dedupe against a request that is already being sent. The three exceptions are the resolvers above, which consult the ongoing request for an incoming `ReconnectApp`, `OpenApp`, and single-use code request (`SigninUserWithLink` or `UnlinkLogin`); every other command still dedupes against the waiting queue alone.
 - The resolver is expected to be pure, but production resolvers are not: `resolveCommentDeletionConflicts` performs an `Onyx.update`, and because `prepareRequest` invokes the **same** closure, the side effect fires on **both** evaluations (twice per write; an idempotent merge today). `resolveEditCommentWithNewAddCommentRequest` goes further and mutates the queued request's `data` in place during evaluation.
 
 ---
