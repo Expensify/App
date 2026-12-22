@@ -191,7 +191,7 @@ function getRevealStageForCurrentDraft(runtime: PusherDraftPacingRuntime, event:
         return stage;
     }
 
-    // A finished reveal shows the server's HTML, and serializing it into stages changes some characters into entities, like ’ into &rsquo;.
+    // A finished reveal shows the server's HTML, and serializing it into stages turns some characters, like ’, into entities.
     const serializedStage = findRevealStage(tokens, tokenizeForReveal(currentHTML).at(-1) ?? '');
 
     // When the HTML on screen came from another renderer, show the whole reply at once so it does not start over.
