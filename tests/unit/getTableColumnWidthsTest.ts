@@ -1,5 +1,5 @@
-import type {CellHorizontalAlignment} from '@components/HTMLEngineProvider/HTMLRenderers/TableColumnAlignmentContext';
 import getTableColumnWidths, {ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO} from '@components/HTMLEngineProvider/HTMLRenderers/getTableColumnWidths';
+import type {CellHorizontalAlignment} from '@components/HTMLEngineProvider/HTMLRenderers/TableColumnAlignmentContext';
 
 import {textVariants} from '@styles/typography';
 import variables from '@styles/variables';
