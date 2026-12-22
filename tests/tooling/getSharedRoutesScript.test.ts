@@ -118,7 +118,7 @@ describe('getSharedRoutes.sh', () => {
         const result = runScript({});
 
         // Then it starts the workflow on Classic's staging branch and passes the route segments
-        expect(result.calls).toContain('repos/Expensify/Web-Expensify/actions/workflows/generateSharedRoutes.yml/dispatches');
+        expect(result.calls).toContain('repos/Expensify/Web-Expensify/actions/workflows/generate-shared-routes.yml/dispatches');
         expect(result.calls).toContain('ref=staging');
         expect(result.calls).toContain(`inputs[routeSegments]=${ROUTE_SEGMENTS}`);
     });
