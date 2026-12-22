@@ -773,6 +773,7 @@ export type {default as QueueBulkRejectExpensesParams} from './QueueBulkRejectEx
 export type {default as QueueBulkChangeReportPolicyParams} from './QueueBulkChangeReportPolicyParams';
 export type {default as QueueBulkDeleteReportsParams} from './QueueBulkDeleteReportsParams';
 export type {default as QueueBulkDeleteExpensesParams} from './QueueBulkDeleteExpensesParams';
+export type {default as QueueBulkEditExpensesParams} from './QueueBulkEditExpensesParams';
 export type {default as QueueBulkMarkAsExportedParams} from './QueueBulkMarkAsExportedParams';
 export type {default as AssignReportToMeParams} from './AssignReportToMeParams';
 export type {default as AddReportApproverParams} from './AddReportApproverParams';

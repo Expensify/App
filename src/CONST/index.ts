@@ -731,6 +731,7 @@ const CONST = {
             FAILED: 'failed',
         },
         DELETE_EXPENSES: 'deleteExpenses',
+        EDIT_EXPENSES: 'editExpenses',
 
         /** Why a bulk bank payment left a report unpaid, as the backend groups the skipped reports */
         SKIP_REASON: {
