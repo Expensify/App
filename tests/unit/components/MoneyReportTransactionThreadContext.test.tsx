@@ -90,6 +90,7 @@ describe('MoneyReportTransactionThreadContext', () => {
             transactionThreadReportID: undefined,
             transactionThreadReport: undefined,
             reportActions: [],
+            moneyRequestReportActions: undefined,
         });
     });
 
@@ -128,6 +129,7 @@ describe('MoneyReportTransactionThreadContext', () => {
         expect(result.current.transactionThreadReportID).toBe(THREAD_REPORT_ID);
         expect(result.current.isSingleExpenseTableView).toBe(true);
         expect(result.current.reportActions).toEqual(filteredReportActions);
+        expect(result.current.moneyRequestReportActions).toBe(reportActionsForParent);
         expect(result.current.requestParentReportAction).toEqual(parentReportAction);
         expect(result.current.iouTransactionID).toBe(IOU_TRANSACTION_ID);
     });

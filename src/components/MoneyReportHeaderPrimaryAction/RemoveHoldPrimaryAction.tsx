@@ -1,5 +1,6 @@
 import Button from '@components/Button';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactionThreadContext';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
@@ -33,6 +34,7 @@ function RemoveHoldPrimaryAction({reportID, chatReportID, isDisabled}: SimpleAct
     const {login: currentUserLogin, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const {moneyRequestReport, isOffline, reportActions, transactionThreadReportID, requestParentReportAction} = useTransactionThreadData(reportID, chatReportID);
+    const {moneyRequestReportActions} = useMoneyReportTransactionThread();
     const parentReportAction = useParentReportAction(moneyRequestReport);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
@@ -65,6 +67,7 @@ function RemoveHoldPrimaryAction({reportID, chatReportID, isDisabled}: SimpleAct
                             reportAction: action,
                             iouTransaction: linkedTransaction,
                             iouTransactionReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${linkedTransaction?.reportID}`],
+                            iouTransactionReportActions: moneyRequestReportActions,
                             reportActionChildReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${action?.childReportID}`],
                             policy,
                             isOffline,
@@ -90,6 +93,7 @@ function RemoveHoldPrimaryAction({reportID, chatReportID, isDisabled}: SimpleAct
                     reportAction: moneyRequestAction,
                     iouTransaction: linkedTransaction,
                     iouTransactionReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${linkedTransaction?.reportID}`],
+                    iouTransactionReportActions: moneyRequestReportActions,
                     reportActionChildReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${moneyRequestAction?.childReportID}`],
                     policy,
                     isOffline,

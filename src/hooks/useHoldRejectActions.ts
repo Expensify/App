@@ -51,7 +51,7 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
-    const {iouTransactionID, requestParentReportAction} = useMoneyReportTransactionThread();
+    const {iouTransactionID, requestParentReportAction, moneyRequestReportActions} = useMoneyReportTransactionThread();
     const {login: currentUserLogin, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
 
@@ -106,6 +106,7 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
                         reportAction: requestParentReportAction,
                         iouTransaction: transaction,
                         iouTransactionReport: transactionReport,
+                        iouTransactionReportActions: moneyRequestReportActions,
                         reportActionChildReport: requestParentReportActionChildReport,
                         policy,
                         isOffline,
@@ -146,6 +147,7 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
                     reportAction: requestParentReportAction,
                     iouTransaction: transaction,
                     iouTransactionReport: transactionReport,
+                    iouTransactionReportActions: moneyRequestReportActions,
                     reportActionChildReport: requestParentReportActionChildReport,
                     policy,
                     isOffline,
