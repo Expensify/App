@@ -29,6 +29,9 @@ const BOLD_TAG_NAMES = new Set(['strong', 'b']);
 /** Tag the comment wraps emoji in, which renders them larger than the text around them. */
 const EMOJI_TAG_NAME = 'emoji';
 
+/** Matches any letter, in any script. */
+const LETTER_PATTERN = /\p{L}/u;
+
 /** Font sizes the table's text renders at, read from the styles that render it so measurements can't drift from them. */
 type TableFontSizes = {
     header: number;
@@ -97,6 +100,58 @@ function getCellTextWidth(runs: TextRun[], fontSize: number, emojiFontSize: numb
         const font: MeasurableFont = isBold ? {...boldFont, fontSize: runFontSize} : {fontSize: runFontSize};
         return total + (measureTextWidth(text, font) ?? 0);
     }, 0);
+}
+
+/** What a column's sizing bounds are derived from. */
+type ColumnMeasurement = {
+    /** Width the column's widest cell, header included, needs to render in full, with the cell's trailing spacing. */
+    contentWidth: number;
+
+    /** Width the header label needs, so squeezing the column never truncates it. */
+    headerWidth: number;
+
+    /**
+     * Whether every value in the column is a date, amount, count or other value without letters. Truncating one of those
+     * hides the value itself, so such a column always keeps its full width.
+     */
+    hasOnlyValuesWithoutLetters: boolean;
+};
+
+function measureColumn(cells: TNode[], fontSizes: TableFontSizes, isMeasurable: boolean): ColumnMeasurement {
+    let widestCellWidth = 0;
+    let headerWidth = 0;
+    let hasOnlyValuesWithoutLetters = true;
+
+    for (const cell of cells) {
+        const isHeaderCell = cell.tagName === 'th';
+        const runs = getCellTextRuns(cell);
+        const cellWidth = getCellTextWidth(runs, isHeaderCell ? fontSizes.header : fontSizes.body, fontSizes.emoji, isMeasurable);
+
+        widestCellWidth = Math.max(widestCellWidth, cellWidth);
+        if (isHeaderCell) {
+            headerWidth = Math.max(headerWidth, cellWidth);
+        } else if (runs.some((run) => LETTER_PATTERN.test(run.text))) {
+            hasOnlyValuesWithoutLetters = false;
+        }
+    }
+
+    // Rounded up, since a column a fraction of a px narrower than its text would truncate text that fits.
+    return {
+        contentWidth: Math.ceil(widestCellWidth + variables.htmlTableCellSpacing),
+        headerWidth: headerWidth > 0 ? Math.ceil(headerWidth + variables.htmlTableCellSpacing) : 0,
+        hasOnlyValuesWithoutLetters,
+    };
+}
+
+/**
+ * The narrowest a column may be squeezed to: its full width when its values have no letters, otherwise `floor`, but
+ * never wider than its content.
+ */
+function getMinWidth({contentWidth, hasOnlyValuesWithoutLetters}: ColumnMeasurement, floor: number): number {
+    if (hasOnlyValuesWithoutLetters) {
+        return contentWidth;
+    }
+    return Math.min(contentWidth, floor);
 }
 
 /** Whether any of the node's text renders bold. */
