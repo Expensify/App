@@ -17,7 +17,7 @@ import type {KYCFlowEvent, TriggerKYCFlow} from '@libs/PaymentUtils';
 import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {getReportPrimaryAction} from '@libs/ReportPrimaryActionUtils';
 import {getSecondaryReportActions} from '@libs/ReportSecondaryActionUtils';
-import {canIOUBePaid as canIOUBePaidAction, getReimbursableTotal, hasUpdatedTotal, shouldShowMarkAsDone} from '@libs/ReportUtils';
+import {canIOUBePaid as canIOUBePaidAction, hasUpdatedTotal, shouldShowMarkAsDone} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -119,9 +119,7 @@ function useSelectionModeReportActions({
     const shouldShowPayButton = canIOUBePaid || onlyShowPayElsewhere;
     const canAllowSettlement = hasUpdatedTotal(report, policy);
 
-    const totalAmount = isBillReport(report)
-        ? convertToDisplayString(Math.abs(getReimbursableTotal(report)), report?.currency)
-        : getTotalAmountForIOUReportPreviewButton(report, policy, CONST.REPORT.PRIMARY_ACTIONS.PAY, nonPendingDeleteTransactions, convertToDisplayString);
+    const totalAmount = getTotalAmountForIOUReportPreviewButton(report, policy, CONST.REPORT.PRIMARY_ACTIONS.PAY, nonPendingDeleteTransactions, convertToDisplayString);
 
     const openHoldMenu = (requestType: ActionHandledType, paymentType?: PaymentMethodType, methodID?: number, onConfirm?: () => void, paymentMethod?: PaymentMethod) => {
         // Wait one frame so the current touch animation finishes before the modal opens

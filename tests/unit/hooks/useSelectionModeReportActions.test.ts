@@ -42,15 +42,6 @@ const TEST_POLICY_ID = '3';
 
 const mockClearSelectedTransactions = jest.fn();
 
-jest.mock('@hooks/useCurrencyList', () => {
-    const {CURRENCY} = jest.requireActual<{default: typeof CONST}>('@src/CONST').default;
-    return {
-        useCurrencyListActions: () => ({
-            convertToDisplayString: (amount = 0, currency: string = CURRENCY.USD) => `${currency === CURRENCY.USD ? '$' : `${currency} `}${(amount / 100).toFixed(2)}`,
-        }),
-    };
-});
-
 jest.mock('@hooks/useLocalize', () => ({
     __esModule: true,
     default: jest.fn(() => ({
@@ -542,11 +533,11 @@ describe('useSelectionModeReportActions', () => {
                 chatReport: undefined,
             });
 
-            // Then the selection menu offers Pay with the bill's reimbursable total
+            // Then the selection menu offers Pay with the formatted total
             const payAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.PAY);
             expect(result.current.hasPayAction).toBe(true);
             expect(payAction).toBeDefined();
-            expect(payAction?.text).toBe('Pay $125.00');
+            expect(payAction?.text).toBe('Pay $100.00');
             expect(payAction?.disabled).toBeUndefined();
         });
 
