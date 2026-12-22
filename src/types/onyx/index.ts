@@ -65,7 +65,6 @@ import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
 import type {
     SpendDataSignatureDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
     ReportAttributesDerivedValue,
     SortedReportActionsDerivedValue,
     VisibleReportActionsDerivedValue,
@@ -593,7 +592,6 @@ export type {
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
     SpendDataSignatureDerivedValue,
     ScheduleCallDraft,
     ValidateUserAndGetAccessiblePolicies,
