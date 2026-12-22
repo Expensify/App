@@ -1,6 +1,6 @@
 import type * as AuthServerMetadataModule from '@libs/CloudflareAccess/AuthServerMetadata.web';
 import type * as ConfigModule from '@libs/CloudflareAccess/Config/index.web.ts';
-import type * as PKCEModule from '@libs/CloudflareAccess/generatePKCE.web';
+import type * as PKCEModule from '@libs/CloudflareAccess/generatePKCE';
 import type * as OAuthClientModule from '@libs/CloudflareAccess/OAuthClient.web';
 import type * as PendingAuthFlowStorageModule from '@libs/CloudflareAccess/PendingAuthFlowStorage.web';
 
@@ -44,7 +44,7 @@ const {getQAResource, isQAAuthConfigured, isQAServerRequest} = require<typeof Co
 const {consumePendingAuthFlow, savePendingAuthFlow, sweepExpiredPendingAuthFlows} = require<typeof PendingAuthFlowStorageModule>('@libs/CloudflareAccess/PendingAuthFlowStorage.web');
 const {buildAuthorizeURL, exchangeCode, OAuthError, refreshTokens} = require<typeof OAuthClientModule>('@libs/CloudflareAccess/OAuthClient.web');
 const {default: getAuthServerEndpoints} = require<typeof AuthServerMetadataModule>('@libs/CloudflareAccess/AuthServerMetadata.web');
-const {generatePKCEPair, generateState} = require<typeof PKCEModule>('@libs/CloudflareAccess/generatePKCE.web');
+const {generatePKCEPair, generateState} = require<typeof PKCEModule>('@libs/CloudflareAccess/generatePKCE');
 const getWebCrypto = require<{default: {getRandomValues: jest.Mock; sha256: jest.Mock}}>('@libs/CloudflareAccess/getWebCrypto').default;
 
 function resetQAAuthConfig() {

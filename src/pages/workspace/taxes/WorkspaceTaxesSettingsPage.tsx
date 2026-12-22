@@ -38,6 +38,7 @@ function WorkspaceTaxesSettingsPage({
             title: policy?.taxRates?.name,
             description: translate('workspace.taxes.customTaxName'),
             sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAXES.SETTINGS_ROW.CUSTOM_TAX_NAME,
+            linkRoute: ROUTES.WORKSPACE_TAXES_SETTINGS_CUSTOM_TAX_NAME.getRoute(policyID),
             action: () => Navigation.navigate(ROUTES.WORKSPACE_TAXES_SETTINGS_CUSTOM_TAX_NAME.getRoute(policyID)),
             pendingAction: policy?.taxRates?.pendingFields?.name,
         },
@@ -45,6 +46,7 @@ function WorkspaceTaxesSettingsPage({
             title: policy?.taxRates?.taxes?.[policy?.taxRates?.defaultExternalID]?.name,
             description: translate('workspace.taxes.workspaceDefault'),
             sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAXES.SETTINGS_ROW.WORKSPACE_DEFAULT,
+            linkRoute: ROUTES.WORKSPACE_TAXES_SETTINGS_WORKSPACE_CURRENCY_DEFAULT.getRoute(policyID),
             action: () => Navigation.navigate(ROUTES.WORKSPACE_TAXES_SETTINGS_WORKSPACE_CURRENCY_DEFAULT.getRoute(policyID)),
             pendingAction: policy?.taxRates?.pendingFields?.defaultExternalID,
         },
@@ -52,6 +54,7 @@ function WorkspaceTaxesSettingsPage({
             title: policy?.taxRates?.taxes?.[policy?.taxRates?.foreignTaxDefault]?.name,
             description: translate('workspace.taxes.foreignDefault'),
             sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAXES.SETTINGS_ROW.FOREIGN_DEFAULT,
+            linkRoute: ROUTES.WORKSPACE_TAXES_SETTINGS_FOREIGN_CURRENCY_DEFAULT.getRoute(policyID),
             action: () => Navigation.navigate(ROUTES.WORKSPACE_TAXES_SETTINGS_FOREIGN_CURRENCY_DEFAULT.getRoute(policyID)),
             pendingAction: policy?.taxRates?.pendingFields?.foreignTaxDefault,
         },
@@ -84,6 +87,7 @@ function WorkspaceTaxesSettingsPage({
                                     value={item.title}
                                     name={item.description}
                                     onPress={item.action}
+                                    linkRoute={item.linkRoute}
                                 />
                             </OfflineWithFeedback>
                         ))}

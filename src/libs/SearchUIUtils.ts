@@ -123,6 +123,7 @@ import {deepEqual} from 'fast-equals';
 
 import type {TransactionPreviewData} from './actions/Search';
 import type {CardFeedForDisplay} from './CardFeedUtils';
+import type {ReportFieldColumnNames} from './SearchColumnsUtils';
 import type {ReportKey, SearchKey} from './SearchKeyUtils';
 import type {SearchTypeMenuItem} from './SearchSuggestionUtils';
 
@@ -194,6 +195,7 @@ import {getReportName} from './ReportNameUtils';
 import {isExportAction} from './ReportPrimaryActionUtils';
 import {isChangeWorkspaceAction} from './ReportSecondaryActionUtils';
 import {
+    canApproveBill,
     canApproveIOU,
     canIOUBePaid,
     canSubmitReport,
@@ -212,6 +214,7 @@ import {
     getReportOrDraftReport,
     getReportStatusTooltipTranslation,
     getReportStatusTranslation,
+    getReportStatusSortRank,
     getTransactionDisplayAmount,
     getTransactionPolicyConvertedDisplayAmount,
     hasHeldExpenses,
@@ -235,7 +238,15 @@ import {
     shouldReportShowSubscript,
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
-import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
+import {
+    getCustomColumns,
+    getReportFieldNameFromKey,
+    getSortByForColumn,
+    groupByRequiredColumns,
+    isColumnAvailableForViolationFilter,
+    isCustomColumn,
+    isReportFieldColumn,
+} from './SearchColumnsUtils';
 import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
@@ -986,6 +997,9 @@ function getSuggestedSearchesVisibility(
             // The same users the saved search of this name was seeded for
             [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.REPORTS]: true,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS]: false,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: false,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: false,
             [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: shouldShowPaySuggestion,
@@ -2559,18 +2573,22 @@ function getActions(
 
     const ownerLogin = getLoginByAccountID(report.ownerAccountID, data.personalDetailsList);
 
-    const canApprove = canApproveIOU(report, policy, reportMetadata, currentUserAccountID, allReportTransactions);
+    // canApproveIOU covers expense reports only, so bills use the bill check that the report header uses.
+    const canApprove = isBillReport(report)
+        ? canApproveBill(report, policy, reportMetadata, currentUserAccountID, allReportTransactions)
+        : canApproveIOU(report, policy, reportMetadata, currentUserAccountID, allReportTransactions);
     const canSubmit =
         isGroupPolicy(policy) &&
         canSubmitReport(report, ownerLogin, policy, allReportTransactions, allViolations, isArchivedOrPendingDeletePolicy(policy), currentUserLogin, currentUserAccountID);
 
-    // Resolving the submit-to route scans the workspace approval rules, so skip it when neither action can apply.
-    const isSubmittedToOwner = canApprove || canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
-    const isAllowedToApproveExpenseReport = isApproverAllowedToApprove(policy, isSubmittedToOwner);
-
-    if (canApprove && isAllowedToApproveExpenseReport) {
+    // canApproveIOU only passes for the report's current approver, so check that the current user may approve their own report.
+    // The submitter's submit-to route can't answer this: a workflow edit can leave the report with its submitter while the route still points elsewhere.
+    if (canApprove && isAllowedToApproveExpenseReportUtils(report, currentUserAccountID, policy)) {
         allActions.push(CONST.SEARCH.ACTION_TYPES.APPROVE);
     }
+
+    // Resolving the submit-to route scans the workspace approval rules, so skip it when Submit can't apply.
+    const isSubmittedToOwner = canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
 
     // We check submit eligibility separately from approve: on Submit workspaces the popover picks
     // the manager, so don't block Submit when the default submit-to route is the owner.
@@ -3232,7 +3250,15 @@ function getReportSections({
     const mergedPersonalDetails = mergePersonalDetailsLists(onyxPersonalDetailsList, data.personalDetailsList);
 
     for (const key of orderedKeys) {
-        if (isReportEntry(key) && (data[key].type === CONST.REPORT.TYPE.IOU || data[key].type === CONST.REPORT.TYPE.EXPENSE || data[key].type === CONST.REPORT.TYPE.INVOICE)) {
+        // The bill receiver pays the vendor's invoice through its linked bill, so that invoice gets no row and the bill shows once.
+        if (
+            isReportEntry(key) &&
+            !data[key].isHiddenForBillReceiver &&
+            (data[key].type === CONST.REPORT.TYPE.IOU ||
+                data[key].type === CONST.REPORT.TYPE.EXPENSE ||
+                data[key].type === CONST.REPORT.TYPE.INVOICE ||
+                data[key].type === CONST.REPORT.TYPE.BILL)
+        ) {
             const reportItem = {...data[key]} as OnyxTypes.Report;
             const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportItem.reportID}`;
             const transactions = reportIDToTransactions[reportKey]?.transactions ?? [];
@@ -3265,9 +3291,9 @@ function getReportSections({
                     allReportTransactions,
                 );
 
-                const ownerAccountID = reportItem.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
+                const fromAccountID = reportItem.billSenderAccountID ?? reportItem.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
                 // getPersonalDetailsForAccountID returns {} or an optimistic stub without an accountID when it has no details. The default ID keeps such a row's From cell blank, since the cells treat a falsy accountID as no user
-                const fromDetails = mergedPersonalDetails?.[ownerAccountID] ?? {accountID: CONST.DEFAULT_NUMBER_ID, ...getPersonalDetailsForAccountID(ownerAccountID)};
+                const fromDetails = mergedPersonalDetails?.[fromAccountID] ?? {accountID: CONST.DEFAULT_NUMBER_ID, ...getPersonalDetailsForAccountID(fromAccountID)};
                 const toDetails = !shouldShowBlankTo && reportItem.managerID ? mergedPersonalDetails?.[reportItem.managerID] : emptyPersonalDetails;
 
                 // First approver/approved come from the earliest APPROVED/FORWARDED report action; blank when the report has no approval.
@@ -3275,8 +3301,13 @@ function getReportSections({
                 const firstApproverAccountID = firstApprovedAction?.actorAccountID;
                 const firstApproverDetails = firstApproverAccountID ? mergedPersonalDetails?.[firstApproverAccountID] : undefined;
                 const firstApproved = firstApprovedAction?.created ?? '';
-                const formattedFrom = temporaryGetDisplayNameOrDefault({passedPersonalDetails: fromDetails, translate, formatPhoneNumber});
-                const formattedTo = !shouldShowBlankTo ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: toDetails, translate, formatPhoneNumber}) : '';
+                // Bill rows show emails, because the vendor is an outside sender that the receiver knows by its billing address.
+                const formattedFrom =
+                    currentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL
+                        ? (fromDetails?.login ?? '')
+                        : temporaryGetDisplayNameOrDefault({passedPersonalDetails: fromDetails, translate, formatPhoneNumber});
+                const toDisplayName = !shouldShowBlankTo ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: toDetails, translate, formatPhoneNumber}) : '';
+                const formattedTo = currentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL ? (toDetails?.login ?? '') : toDisplayName;
                 const formattedFirstApprover = firstApproverAccountID ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: firstApproverDetails, translate, formatPhoneNumber}) : '';
 
                 // The paid-by user is the actor on the latest payment action. It stays blank until the report is paid.
@@ -3449,7 +3480,10 @@ function getReportSections({
                 const reportSection = reportIDToTransactions[reportKey];
                 const hadTransactions = reportSection.transactions.length > 0;
                 reportSection.transactions.push(transaction);
-                reportSection.from = data?.personalDetailsList?.[data?.[reportKey]?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID] ?? emptyPersonalDetails;
+                // A bill comes from its vendor, not from the policy that owns it, so From keeps the bill sender.
+                const sectionReport = data?.[reportKey];
+                const fromAccountID = sectionReport?.billSenderAccountID ?? sectionReport?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
+                reportSection.from = data?.personalDetailsList?.[fromAccountID] ?? emptyPersonalDetails;
                 reportSection.isAllScanning = hadTransactions ? !!reportSection.isAllScanning && isScanning(transaction) : isScanning(transaction);
             }
         }
@@ -4497,7 +4531,7 @@ function getSections({
         return [...getTripSections(data, formatPhoneNumber, translate), false];
     }
 
-    if (type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
+    if (isReportSearchType(type)) {
         return getReportSections({
             data,
             currentSearch,
@@ -4656,7 +4690,7 @@ function getSortedSections(
     if (type === CONST.SEARCH.DATA_TYPES.TASK) {
         return getSortedTaskData(data, localeCompare, sortBy, sortOrder);
     }
-    if (type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
+    if (isReportSearchType(type)) {
         return data.every(isTransactionReportGroupListItemType) ? getSortedReportData(data, localeCompare, translate, sortBy, sortOrder) : data;
     }
     if (type === CONST.SEARCH.DATA_TYPES.TRIP && options?.shouldReturnTripRooms) {
@@ -4868,8 +4902,8 @@ function getSortedTransactionData(
             const aReport = a.report;
             const bReport = b.report;
 
-            const aValue = getReportStatusTranslation({stateNum: aReport?.stateNum, statusNum: aReport?.statusNum, translate});
-            const bValue = getReportStatusTranslation({stateNum: bReport?.stateNum, statusNum: bReport?.statusNum, translate});
+            const aValue = getReportStatusSortRank({stateNum: aReport?.stateNum, statusNum: aReport?.statusNum, isDeleted: isDeletedTransaction(a)});
+            const bValue = getReportStatusSortRank({stateNum: bReport?.stateNum, statusNum: bReport?.statusNum, isDeleted: isDeletedTransaction(b)});
             return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
         });
     }
@@ -5107,11 +5141,23 @@ function getSortedReportData(
         });
     }
 
+    if (isReportFieldColumn(sortBy)) {
+        return data.sort((a, b) => compareValues(a.reportFieldValues?.[sortBy], b.reportFieldValues?.[sortBy], sortOrder, sortBy, localeCompare));
+    }
+
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.DECLINED) {
         return data.sort((a, b) => {
             // Ranked as 'yes'/'no' to match the backend, with a report that never got the field ranked as not rejected.
             const aValue = a.declined ? CONST.SEARCH.BOOLEAN.YES : CONST.SEARCH.BOOLEAN.NO;
             const bValue = b.declined ? CONST.SEARCH.BOOLEAN.YES : CONST.SEARCH.BOOLEAN.NO;
+            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
+        });
+    }
+
+    if (sortBy === CONST.SEARCH.TABLE_COLUMNS.STATUS) {
+        return data.sort((a, b) => {
+            const aValue = getReportStatusSortRank({stateNum: a.stateNum, statusNum: a.statusNum});
+            const bValue = getReportStatusSortRank({stateNum: b.stateNum, statusNum: b.statusNum});
             return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
         });
     }
@@ -5196,7 +5242,7 @@ function isSearchResultsEmpty(searchResults: SearchResults, groupBy?: SearchGrou
         return !Object.keys(searchResults?.data).some((key) => isGroupEntry(key));
     }
 
-    if (searchResults?.search?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
+    if (isReportSearchType(searchResults?.search?.type)) {
         return !Object.keys(searchResults?.data).some((key) => isReportEntry(key) && searchResults?.data[key]?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
     }
 
@@ -5277,6 +5323,7 @@ function getCustomColumnDefault(value?: SearchDataTypes | SearchGroupBy): Search
         case CONST.SEARCH.DATA_TYPES.EXPENSE:
             return CONST.SEARCH.TYPE_DEFAULT_COLUMNS.EXPENSE;
         case CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT:
+        case CONST.SEARCH.DATA_TYPES.BILL:
             return CONST.SEARCH.TYPE_DEFAULT_COLUMNS.EXPENSE_REPORT;
         case CONST.SEARCH.DATA_TYPES.INVOICE:
             return CONST.SEARCH.TYPE_DEFAULT_COLUMNS.INVOICE;
@@ -5358,9 +5405,14 @@ function getExportCurrencyColumn(column: SearchColumnType): ExportCurrencyColumn
     }
 }
 
-/** Expense reports and tasks show a non-editable created timestamp in their date column, so it's labelled "Created"/"Created date" instead of "Date". */
+/** Whether the search lists reports, one row per report. Bills use the expense report table. */
+function isReportSearchType(type?: SearchDataTypes): boolean {
+    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.BILL;
+}
+
+/** Expense reports, bills and tasks show a non-editable created timestamp in their date column, so it's labelled "Created"/"Created date" instead of "Date". */
 function isCreatedDateType(type?: SearchDataTypes): boolean {
-    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.TASK;
+    return isReportSearchType(type) || type === CONST.SEARCH.DATA_TYPES.TASK;
 }
 
 function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTypes, shouldReturnTripRooms = false): TranslationPaths {
@@ -5557,6 +5609,27 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
     }
 }
 
+/**
+ * Returns the label a column shows under. A report field column is labelled with its field's name. A field no workspace of the
+ * user's still has gets a name rebuilt from its column key, the way its filter is described.
+ */
+function getSearchColumnLabel(
+    column: SearchSortBy,
+    translate: LocalizedTranslate,
+    reportFieldColumnNames: ReportFieldColumnNames | undefined,
+    type?: SearchDataTypes,
+    shouldReturnTripRooms = false,
+): string {
+    if (!isReportFieldColumn(column)) {
+        return translate(getSearchColumnTranslationKey(column, type, shouldReturnTripRooms));
+    }
+    const columnName = reportFieldColumnNames?.[column];
+    if (columnName) {
+        return columnName;
+    }
+    return getReportFieldNameFromKey(column.slice(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX.length));
+}
+
 function isColumnSortable(column: SearchColumnType) {
     return !nonSortableColumns.has(column);
 }
@@ -5602,6 +5675,9 @@ const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchK
     [CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.VIOLATIONS_BY_SUBMITTER,
     [CONST.SEARCH.SEARCH_KEYS.TRIPS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TRIPS,
     [CONST.SEARCH.SEARCH_KEYS.INVOICES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.INVOICES,
+    [CONST.SEARCH.SEARCH_KEYS.BILLS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.BILLS,
+    [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.BILLS_APPROVE,
+    [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.BILLS_PAY,
 };
 
 /** Saved searches share one label, because their keys come from user data. */
@@ -5637,6 +5713,9 @@ const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearch
     [CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.VIOLATIONS_BY_SUBMITTER,
     [CONST.SEARCH.SEARCH_KEYS.TRIPS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TRIPS,
     [CONST.SEARCH.SEARCH_KEYS.INVOICES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.INVOICES,
+    [CONST.SEARCH.SEARCH_KEYS.BILLS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.BILLS,
+    [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.BILLS_APPROVE,
+    [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.BILLS_PAY,
 };
 
 /** Saved searches share one label, because their keys come from user data. */
@@ -6120,6 +6199,7 @@ function omitAccountingWorkflowsMenuItems(sections: SearchTypeMenuSection[]): Se
 const SAVED_SEARCH_TYPE_TO_ICON_NAME = {
     [CONST.SEARCH.DATA_TYPES.EXPENSE]: 'ReceiptBookmark',
     [CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT]: 'DocumentBookmark',
+    [CONST.SEARCH.DATA_TYPES.BILL]: 'InvoiceBookmark',
     [CONST.SEARCH.DATA_TYPES.CHAT]: 'CommentBubbleBookmark',
     [CONST.SEARCH.DATA_TYPES.INVOICE]: 'InvoiceBookmark',
     [CONST.SEARCH.DATA_TYPES.TRIP]: 'LuggageBookmark',
@@ -6209,6 +6289,7 @@ function getStatusOptions(translate: LocalizedTranslate, type: SearchDataTypes, 
         case CONST.SEARCH.DATA_TYPES.TASK:
             return getTaskStatusOptions(translate);
         case CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT:
+        case CONST.SEARCH.DATA_TYPES.BILL:
             return getExpenseReportedStatusOptions(translate);
         case CONST.SEARCH.DATA_TYPES.EXPENSE:
         default:
@@ -6352,11 +6433,11 @@ function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<
     return shouldHideInvoiceOption ? typeOptions.filter((typeOption) => typeOption.value !== CONST.SEARCH.DATA_TYPES.INVOICE) : typeOptions;
 }
 
-function getSortByOptions(columns: SearchColumnType[], translate: LocalizedTranslate, type?: SearchDataTypes) {
+function getSortByOptions(columns: SearchColumnType[], translate: LocalizedTranslate, type?: SearchDataTypes, reportFieldColumnNames?: ReportFieldColumnNames) {
     const sortableColumns: Array<SingleSelectItem<SearchSortBy>> = [];
     for (const column of columns) {
         if (isColumnSortable(column)) {
-            sortableColumns.push({text: translate(getSearchColumnTranslationKey(column, type)), value: getSortByForColumn(column)});
+            sortableColumns.push({text: getSearchColumnLabel(column, translate, reportFieldColumnNames, type), value: getSortByForColumn(column)});
         }
     }
     return sortableColumns;
@@ -7231,15 +7312,14 @@ function getReportFieldDisplayValue(form: Partial<SearchAdvancedFiltersForm>, tr
             continue;
         }
 
-        const fieldName = fieldKey
-            .replace(CONST.SEARCH.REPORT_FIELD.ON_PREFIX, '')
-            .replace(CONST.SEARCH.REPORT_FIELD.AFTER_PREFIX, '')
-            .replace(CONST.SEARCH.REPORT_FIELD.BEFORE_PREFIX, '')
-            .replace(CONST.SEARCH.REPORT_FIELD.RANGE_PREFIX, '')
-            .replace(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX, '')
-            .split('-')
-            .map((word, index) => (index === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word))
-            .join(' ');
+        const fieldName = getReportFieldNameFromKey(
+            fieldKey
+                .replace(CONST.SEARCH.REPORT_FIELD.ON_PREFIX, '')
+                .replace(CONST.SEARCH.REPORT_FIELD.AFTER_PREFIX, '')
+                .replace(CONST.SEARCH.REPORT_FIELD.BEFORE_PREFIX, '')
+                .replace(CONST.SEARCH.REPORT_FIELD.RANGE_PREFIX, '')
+                .replace(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX, ''),
+        );
 
         if (fieldKey.startsWith(CONST.SEARCH.REPORT_FIELD.ON_PREFIX)) {
             const dateString = isSearchDatePreset(fieldValue) ? translate(`search.filters.date.presets.${fieldValue}`) : translate('search.filters.date.on', fieldValue);
@@ -7285,6 +7365,9 @@ function getDisplayValue(
         const filterValue = form[key];
         if (filterValue === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
             return translate('common.expenseReport');
+        }
+        if (filterValue === CONST.SEARCH.DATA_TYPES.BILL) {
+            return translate('billPay.bill');
         }
         return filterValue ? translate(`common.${filterValue}`) : undefined;
     }
@@ -7921,7 +8004,7 @@ function getColumnsToShow({
         return !!getReportCustomColumnValue(column, reportToCheck);
     };
 
-    if (type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
+    if (isReportSearchType(type)) {
         const defaultReportColumns: SearchColumnType[] = [
             CONST.SEARCH.TABLE_COLUMNS.AVATAR,
             CONST.SEARCH.TABLE_COLUMNS.DATE,
@@ -7934,9 +8017,7 @@ function getColumnsToShow({
         ];
 
         // If there are no visible columns, everything should be visible
-        const filteredVisibleColumns = visibleColumns.filter((column) => {
-            return Object.values(CONST.SEARCH.TYPE_CUSTOM_COLUMNS.EXPENSE_REPORT).some((customColumn) => customColumn === column);
-        });
+        const filteredVisibleColumns = visibleColumns.filter((column) => isCustomColumn(column, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT));
 
         if (!filteredVisibleColumns.length) {
             return defaultReportColumns;
@@ -9161,6 +9242,7 @@ export {
     getSearchColumnTranslationKey,
     getExportCurrencyColumn,
     getExportFailedDate,
+    getSearchColumnLabel,
     getSearchTableRowInsetWidth,
     getSearchTableRowChromeWidths,
     getSearchTableDataColumns,
@@ -9206,6 +9288,7 @@ export {
     isFilterMatchingSearchValue,
     getMatchingFilters,
     isCreatedDateType,
+    isReportSearchType,
     doesSearchItemMatchSort,
     isPolicyEligibleForSpendOverTime,
     isPolicyEligibleForTopSpenders,
