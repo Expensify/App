@@ -68,5 +68,8 @@ function useNativeTabBarOptions({dotColors, tabLabels}: NativeTabBarOptionsParam
     return {screenOptions, getTabOptions};
 }
 
+/** Material's bar spans the window, so it leaves no free strip beside it. */
+const getTabBarSideGap: GetTabBarHorizontalInset = () => 0;
+
 export default useNativeTabBarOptions;
-export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset};
+export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset, getTabBarSideGap};

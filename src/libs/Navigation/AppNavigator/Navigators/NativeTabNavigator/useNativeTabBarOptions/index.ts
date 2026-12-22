@@ -24,5 +24,8 @@ const getTabBarTop: (bottomInset: number, isTabBarVertical?: boolean) => number 
 
 const getTabBarHorizontalInset: GetTabBarHorizontalInset = () => variables.floatingTabBarHorizontalInset;
 
+/** Other platforms have no native bar to leave a strip beside. */
+const getTabBarSideGap: GetTabBarHorizontalInset = () => 0;
+
 export default useNativeTabBarOptions;
-export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset};
+export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset, getTabBarSideGap};

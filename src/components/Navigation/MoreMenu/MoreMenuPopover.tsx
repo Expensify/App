@@ -27,7 +27,7 @@ import useWorkspacesTabIndicatorStatus from '@hooks/useWorkspacesTabIndicatorSta
 
 import {willAlertModalBecomeVisible} from '@libs/actions/Modal';
 import isTabHostFullWidth from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/isTabHostFullWidth';
-import {getTabBarHorizontalInset, getTabBarTop} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions';
+import {getTabBarHorizontalInset, getTabBarSideGap, getTabBarTop} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions';
 import type {FlatNavSection} from '@libs/Navigation/FlatNav/types';
 import useActiveFlatNavItem from '@libs/Navigation/FlatNav/useActiveFlatNavItem';
 import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
@@ -192,98 +192,120 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
     }, [visibility]);
     const {cardStyle, rowsStyle} = getMoreMenuCardMotionStyles(visibility, isFloatingButtonGlassAvailable);
     const rowStyle = styles.moreMenuRow(isFloatingButtonGlassAvailable);
+    const tabBarTop = getTabBarTop(bottomInset);
+    const tabBarSideGap = hasVerticalBar ? 0 : getTabBarSideGap({windowWidth, isInLandscapeMode, isTabBarVertical: hasVerticalBar, itemIconWidths: tabBarItemIconWidths});
+    // A tap beside a bar narrower than the window would otherwise reach the screen under the menu.
+    const barSideBackdropSides = tabBarSideGap > 0 ? (['left', 'right'] as const) : [];
+    const backdropLabel = translate('modal.backdropLabel');
 
     return (
-        // The area ends above the bar, or beside it when the bar is a column, so a tap on the bar reaches it: the tab opens and the menu closes.
-        <View
-            style={styles.moreMenuArea(hasVerticalBar ? 0 : getTabBarTop(bottomInset), areaSideInsets.left, areaSideInsets.right)}
-            pointerEvents="box-none"
-        >
-            {isVisible && (
-                <PressableWithoutFeedback
-                    style={StyleSheet.absoluteFill}
-                    // Closes on touch down, as the backdrop of a modal does.
-                    onPressIn={onClose}
-                    accessibilityLabel={translate('modal.backdropLabel')}
-                    sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU_BACKDROP}
-                />
-            )}
-            {/* The exit runs on the native driver, which starts on the UI thread before React renders the tab a bar
+        <>
+            {isVisible &&
+                barSideBackdropSides.map((side) => (
+                    <PressableWithoutFeedback
+                        key={side}
+                        style={styles.moreMenuBarSideBackdrop(side, tabBarSideGap, tabBarTop)}
+                        onPressIn={onClose}
+                        // The backdrop above the bar already gives screen readers a way to close the menu.
+                        accessibilityElementsHidden
+                        importantForAccessibility="no-hide-descendants"
+                        accessibilityLabel={backdropLabel}
+                        sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU_BACKDROP}
+                        testID={`MoreMenuBarSideBackdrop-${side}`}
+                    />
+                ))}
+            {/* The area ends above the bar, or beside it when the bar is a column, so a tap on the bar reaches it: the tab
+                opens and the menu closes. */}
+            <View
+                style={styles.moreMenuArea(hasVerticalBar ? 0 : tabBarTop, areaSideInsets.left, areaSideInsets.right)}
+                pointerEvents="box-none"
+            >
+                {isVisible && (
+                    <PressableWithoutFeedback
+                        style={StyleSheet.absoluteFill}
+                        // Closes on touch down, as the backdrop of a modal does.
+                        onPressIn={onClose}
+                        accessibilityLabel={backdropLabel}
+                        sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU_BACKDROP}
+                    />
+                )}
+                {/* The exit runs on the native driver, which starts on the UI thread before React renders the tab a bar
                 press opens. A closing card takes no touches and is hidden from screen readers, so the screen under it
                 takes them again. */}
-            <NativeDrivenAnimated.View
-                pointerEvents={isVisible ? 'box-none' : 'none'}
-                accessibilityElementsHidden={!isVisible}
-                importantForAccessibility={isVisible ? 'auto' : 'no-hide-descendants'}
-                testID="MoreMenuCard"
-            >
                 <NativeDrivenAnimated.View
-                    style={[
-                        styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, tabBarHorizontalInset, cardLeftInset, cardRightInset, areaSideInsets.left, areaSideInsets.right),
-                        styles.moreMenuCardTransformOrigin(isVerticalBarOnLeft(verticalBarEdge)),
-                        isFloatingButtonGlassAvailable && styles.moreMenuCardGlass,
-                        styles.p2,
-                        cardStyle,
-                    ]}
+                    pointerEvents={isVisible ? 'box-none' : 'none'}
+                    accessibilityElementsHidden={!isVisible}
+                    importantForAccessibility={isVisible ? 'auto' : 'no-hide-descendants'}
+                    testID="MoreMenuCard"
                 >
-                    {/* The card above the glass bar is made of the same material as the bar and the floating buttons. */}
-                    <FloatingButtonGlass
-                        tintColor={theme.componentBG}
-                        tintOpacity={variables.moreMenuCardGlassTintOpacity}
-                        style={styles.moreMenuCardGlass}
-                        isInteractive={false}
-                    />
-                    <NativeDrivenAnimated.View style={rowsStyle}>
-                        {items.map((item, index) => {
-                            const indicatorColor = 'indicatorColor' in item ? item.indicatorColor : undefined;
-                            const text = translate(item.translationPath);
-                            const isFocused = focusedIndex === index;
-                            const isPressed = !item.isActive && pressedItemID === item.id;
-                            return (
-                                <FocusableMenuItem
-                                    key={item.id}
-                                    title={text}
-                                    accessibilityLabel={getTabAccessibilityLabel(text, !!indicatorColor, translate)}
-                                    // The highlight and the bold title only show the active entry to the eye.
-                                    accessibilityState={{selected: item.isActive}}
-                                    role={CONST.ROLE.BUTTON}
-                                    focused={isFocused}
-                                    onFocus={() => setFocusedIndex(index)}
-                                    // The icon is drawn by the row itself, with the dot the bar draws on its tab and the bar's selected color.
-                                    leftComponent={
-                                        <MoreMenuItemIcon
-                                            itemID={item.id}
-                                            src={icons[item.iconName]}
-                                            fill={getTabIconFill(item.isActive, isPressed, theme)}
-                                            indicatorColor={indicatorColor}
-                                            backgroundColor={getMoreMenuRowBackgroundColor(item.isActive, isPressed, theme)}
-                                            testID={`MoreMenuItemStatusIndicator-${item.id}`}
-                                        />
-                                    }
-                                    innerContainerStyle={styles.alignItemsCenter}
-                                    wrapperStyle={[
-                                        rowStyle,
-                                        isPressed
-                                            ? styles.highlightBG
-                                            : StyleUtils.getItemBackgroundColorStyle(item.isActive, isFocused, false, theme.activeComponentBG, theme.hoverComponentBG),
-                                    ]}
-                                    shouldRemoveHoverBackground={item.isActive}
-                                    onPressIn={() => setPressedItemID(item.id)}
-                                    onPressOut={() => setPressedItemID((previousItemID) => (previousItemID === item.id ? undefined : previousItemID))}
-                                    shouldShowBasicTitle={!item.isActive}
-                                    titleStyle={[styles.flex1, !item.isActive && !isPressed && styles.textSupporting]}
-                                    badgeText={'badgeText' in item ? item.badgeText : undefined}
-                                    // The badge is a todo count, which is green everywhere else it is shown.
-                                    isBadgeSuccess
-                                    sentryLabel={SENTRY_LABELS[item.id]}
-                                    onPress={() => selectItem(item)}
-                                />
-                            );
-                        })}
+                    <NativeDrivenAnimated.View
+                        style={[
+                            styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, tabBarHorizontalInset, cardLeftInset, cardRightInset, areaSideInsets.left, areaSideInsets.right),
+                            styles.moreMenuCardTransformOrigin(isVerticalBarOnLeft(verticalBarEdge)),
+                            isFloatingButtonGlassAvailable && styles.moreMenuCardGlass,
+                            styles.p2,
+                            cardStyle,
+                        ]}
+                    >
+                        {/* The card above the glass bar is made of the same material as the bar and the floating buttons. */}
+                        <FloatingButtonGlass
+                            tintColor={theme.componentBG}
+                            tintOpacity={variables.moreMenuCardGlassTintOpacity}
+                            style={styles.moreMenuCardGlass}
+                            isInteractive={false}
+                        />
+                        <NativeDrivenAnimated.View style={rowsStyle}>
+                            {items.map((item, index) => {
+                                const indicatorColor = 'indicatorColor' in item ? item.indicatorColor : undefined;
+                                const text = translate(item.translationPath);
+                                const isFocused = focusedIndex === index;
+                                const isPressed = !item.isActive && pressedItemID === item.id;
+                                return (
+                                    <FocusableMenuItem
+                                        key={item.id}
+                                        title={text}
+                                        accessibilityLabel={getTabAccessibilityLabel(text, !!indicatorColor, translate)}
+                                        // The highlight and the bold title only show the active entry to the eye.
+                                        accessibilityState={{selected: item.isActive}}
+                                        role={CONST.ROLE.BUTTON}
+                                        focused={isFocused}
+                                        onFocus={() => setFocusedIndex(index)}
+                                        // The icon is drawn by the row itself, with the dot the bar draws on its tab and the bar's selected color.
+                                        leftComponent={
+                                            <MoreMenuItemIcon
+                                                itemID={item.id}
+                                                src={icons[item.iconName]}
+                                                fill={getTabIconFill(item.isActive, isPressed, theme)}
+                                                indicatorColor={indicatorColor}
+                                                backgroundColor={getMoreMenuRowBackgroundColor(item.isActive, isPressed, theme)}
+                                                testID={`MoreMenuItemStatusIndicator-${item.id}`}
+                                            />
+                                        }
+                                        innerContainerStyle={styles.alignItemsCenter}
+                                        wrapperStyle={[
+                                            rowStyle,
+                                            isPressed
+                                                ? styles.highlightBG
+                                                : StyleUtils.getItemBackgroundColorStyle(item.isActive, isFocused, false, theme.activeComponentBG, theme.hoverComponentBG),
+                                        ]}
+                                        shouldRemoveHoverBackground={item.isActive}
+                                        onPressIn={() => setPressedItemID(item.id)}
+                                        onPressOut={() => setPressedItemID((previousItemID) => (previousItemID === item.id ? undefined : previousItemID))}
+                                        shouldShowBasicTitle={!item.isActive}
+                                        titleStyle={[styles.flex1, !item.isActive && !isPressed && styles.textSupporting]}
+                                        badgeText={'badgeText' in item ? item.badgeText : undefined}
+                                        // The badge is a todo count, which is green everywhere else it is shown.
+                                        isBadgeSuccess
+                                        sentryLabel={SENTRY_LABELS[item.id]}
+                                        onPress={() => selectItem(item)}
+                                    />
+                                );
+                            })}
+                        </NativeDrivenAnimated.View>
                     </NativeDrivenAnimated.View>
                 </NativeDrivenAnimated.View>
-            </NativeDrivenAnimated.View>
-        </View>
+            </View>
+        </>
     );
 }
 

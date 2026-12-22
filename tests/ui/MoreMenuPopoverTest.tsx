@@ -63,6 +63,11 @@ jest.mock('@hooks/useKeyboardShortcut', () => ({
 
 // The arrow keys move the focus through key events too, so the row they would have reached is set directly.
 let mockFocusedIndex = -1;
+let mockTabBarSideGap = 0;
+jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions'),
+    getTabBarSideGap: () => mockTabBarSideGap,
+}));
 jest.mock('@hooks/useArrowKeyFocusManager', () => () => [mockFocusedIndex, jest.fn()]);
 
 /** The More menu lists a section only when it has a search to open, and any item that can be opened will do here. */
@@ -161,6 +166,7 @@ describe('MoreMenuPopover', () => {
         jest.mocked(useFlatNavSections).mockReturnValue(SECTIONS);
         mockShortcutHandlers.clear();
         mockFocusedIndex = -1;
+        mockTabBarSideGap = 0;
         hardwareBackHandlers.length = 0;
         jest.spyOn(BackHandler, 'addEventListener').mockImplementation((event, handler) => {
             hardwareBackHandlers.push(handler);
@@ -325,6 +331,38 @@ describe('MoreMenuPopover', () => {
         expect(screen.getByTestId('MoreMenuCard', {includeHiddenElements: true})).toHaveProp('pointerEvents', 'none');
         // And screen readers no longer reach its rows, which would otherwise tap the screen under the fading card
         expect(screen.getByTestId('MoreMenuCard', {includeHiddenElements: true})).toHaveProp('importantForAccessibility', 'no-hide-descendants');
+    });
+
+    it('closes on a tap beside a bar narrower than the window, and takes no touches there while closing', () => {
+        // Given the open menu over a bar that leaves a free strip on each side of the window
+        mockTabBarSideGap = 200;
+        const {rerender} = renderMenu(true, SCREENS.HOME);
+
+        // When the user taps beside the bar, on either side
+        fireEvent(screen.getByTestId('MoreMenuBarSideBackdrop-left', {includeHiddenElements: true}), 'pressIn');
+        fireEvent(screen.getByTestId('MoreMenuBarSideBackdrop-right', {includeHiddenElements: true}), 'pressIn');
+
+        // Then the menu closes, as on a tap above the bar, so the screen under the menu takes no tap there
+        expect(onClose).toHaveBeenCalledTimes(2);
+
+        // When the menu is closing
+        rerender(getMenu(false, SCREENS.HOME));
+
+        // Then nothing beside the bar takes touches, so the screen under it gets them again
+        expect(screen.queryByTestId('MoreMenuBarSideBackdrop-left', {includeHiddenElements: true})).toBeNull();
+        expect(screen.queryByTestId('MoreMenuBarSideBackdrop-right', {includeHiddenElements: true})).toBeNull();
+    });
+
+    it('covers nothing beside a bar that spans the window', () => {
+        // Given a bar with no free strip beside it, whose edges would lose their taps to anything drawn over them
+        mockTabBarSideGap = 0;
+
+        // When the menu is open
+        renderMenu(true, SCREENS.HOME);
+
+        // Then nothing is drawn beside the bar
+        expect(screen.queryByTestId('MoreMenuBarSideBackdrop-left', {includeHiddenElements: true})).toBeNull();
+        expect(screen.queryByTestId('MoreMenuBarSideBackdrop-right', {includeHiddenElements: true})).toBeNull();
     });
 
     it('closes on Android back while open, and leaves the press to the screen while closing', () => {

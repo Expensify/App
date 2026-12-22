@@ -7561,6 +7561,17 @@ const dynamicStyles = (theme: ThemeColors) =>
                 justifyContent: 'flex-end',
             }) satisfies ViewStyle,
 
+        // Covers the side of the window beside a floating bar, from the bottom up to the bar's top edge.
+        moreMenuBarSideBackdrop: (side: 'left' | 'right', width: number, height: number) =>
+            ({
+                position: 'absolute',
+                bottom: 0,
+                [side]: 0,
+                width,
+                height,
+                zIndex: variables.moreMenuAreaZIndex,
+            }) satisfies ViewStyle,
+
         // The card is as wide as the bar under it, short of the inset a floating bar keeps from the screen's sides where the bar
         // spans the window. The area the card sits in can already keep out of a side inset, so the card's margins count from
         // the area's edges.
