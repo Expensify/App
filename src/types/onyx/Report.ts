@@ -287,6 +287,12 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
         hasReportBeenRetracted?: boolean;
         hasReportBeenReopened?: boolean;
 
+        /**
+         * Accounts that have approved the report in the current approval round.
+         * Only sends on SUBMITTED expense reports.
+         */
+        approvedAccountIDs?: number[];
+
         /** Whether the report has been exported to integration */
         isExportedToIntegration?: boolean;
 

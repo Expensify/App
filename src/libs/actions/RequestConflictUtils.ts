@@ -103,7 +103,12 @@ function resolveOpenAppDuplicationConflictAction(persistedRequests: AnyRequest[]
 function resolveOpenReportDuplicationConflictAction<TKey extends OnyxKey>(persistedRequests: Array<OnyxRequest<TKey>>, parameters: OpenReportParams): ConflictActionData {
     for (let index = 0; index < persistedRequests.length; index++) {
         const request = persistedRequests.at(index);
-        if (request?.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === parameters.reportID && request.data?.emailList === parameters.emailList) {
+        // A request for a linked message loads the page around that message, and a request without one loads the newest page.
+        // They are not duplicates, so replacing one with the other would mean one of the pages is never loaded.
+        // A cleared route param leaves an empty reportActionID, which also asks for the newest page.
+        const queuedReportActionID = request?.data?.reportActionID;
+        const isSamePage = queuedReportActionID === parameters.reportActionID || (!queuedReportActionID && !parameters.reportActionID);
+        if (request?.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === parameters.reportID && request.data?.emailList === parameters.emailList && isSamePage) {
             // If the previous request had guided setup data, we can safely ignore the new request
             if (request.data.guidedSetupData) {
                 return {

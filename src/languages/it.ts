@@ -41,12 +41,16 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `ha inviato questa fattura a ${receiver}`,
         invoiceCreated: ({sender}) => `ha creato questa fattura per conto di ${sender}`,
         invoiceSubmitted: ({receiver}) => `ha inviato questa fattura a ${receiver}`,
+        bill: 'Fattura da pagare',
+        bills: 'Fatture da pagare',
+        markAsPaid: 'Segna come pagata',
         paymentFailed: 'Non è stato possibile pagare questa fattura. Riprova.',
         createBill: 'Crea fattura da pagare',
         vendorEmail: 'Email del fornitore',
         createFailed: 'Non è stato possibile creare questa fattura. Riprova.',
     },
     common: {
+        discard: 'Scarta',
         durationDays: ({count}: {count: number}) => ({
             one: `1 giorno`,
             other: `${count} giorni`,
@@ -173,6 +177,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Elimina',
         archived: 'archiviato',
         contacts: 'Contatti',
+        external: 'Esterni',
         recents: 'Recenti',
         close: 'Chiudi',
         comment: 'Commento',
@@ -1674,6 +1679,11 @@ const translations: TranslationDeepObject<typeof en> = {
         processingReceipt: 'Elaborazione della ricevuta...',
         receiptCaptured: 'Ricevuta acquisita',
         autoCaptureHoldStill: 'Resta fermo, acquisizione della ricevuta in corso',
+        autoCapturePointAtReceipt: 'Inquadra una ricevuta con la fotocamera',
+        autoCaptureMoveCloser: 'Avvicinati',
+        autoCaptureMoveBack: 'Allontanati per inquadrare tutta la ricevuta',
+        autoCaptureMoveAway: 'Sposta la fotocamera per scansionare di nuovo',
+        autoCaptureHoldSteady: 'Tieni fermo il telefono',
         shutter: 'Scatta foto',
         gallery: 'Galleria',
         deleteReceipt: 'Elimina ricevuta',
@@ -4178,6 +4188,7 @@ ${amount} per ${merchant} - ${date}`,
             deleteMultiplePrompt: 'Sei sicuro di voler eliminare queste regole?',
         },
         subtitle: 'Queste regole verranno applicate alle tue spese.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `per applicare automaticamente questa modifica alle tue future spese presso ${merchant}.`,
     },
     preferencesPage: {
         appSection: {
@@ -6033,6 +6044,9 @@ ${amount} per ${merchant} - ${date}`,
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {
@@ -11109,6 +11123,37 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             noAccountsFoundDescription: 'Aggiungi conti bancari o carte di credito in COUNT e sincronizza di nuovo la connessione',
             cardFeedsWithBankFeed:
                 'Attiva i flussi di carte aziendali che hanno già un flusso bancario in COUNT. Le loro spese vengono esportate come ricevute di spesa, le altre come transazioni.',
+            autoSyncDescription: 'Sincronizza COUNT ed Expensify automaticamente, ogni giorno. I report si sincronizzano in tempo reale.',
+            accountingMethods: {
+                label: 'Metodo di esportazione',
+                description: 'Scegli quando esportare le spese.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Competenza',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Contanti',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Le spese anticipate verranno esportate una volta approvate definitivamente',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Le spese anticipate verranno esportate al momento del pagamento',
+                },
+            },
+            syncReimbursedReports: 'Sincronizza i report rimborsati',
+            syncReimbursedReportsDescription: 'Quando un report viene pagato tramite ACH o contrassegnato come pagato, verrà generato un pagamento fattura in questo conto.',
+            billPaymentAccount: {label: 'Conto pagamento fatture', description: 'Scegli da dove pagare le fatture e creeremo il pagamento in COUNT.'},
+            billPaymentAccountHasFeed: {
+                label: 'Ha un flusso bancario in COUNT',
+                description:
+                    'Attiva questa opzione se il conto per il pagamento delle fatture ha già un flusso bancario in COUNT. I pagamenti arriveranno tramite questo flusso, quindi non li creeremo.',
+            },
+            syncExpensifyCardSettlements: 'Sincronizza le liquidazioni della Carta Expensify',
+            settlementAccount: {label: 'Conto di regolamento Carta Expensify', description: 'Scegli il tuo conto di regolamento e creeremo il pagamento in COUNT.'},
+            syncTravelBillingSettlements: 'Sincronizza le liquidazioni della fatturazione di viaggio consolidata',
+            travelBillingSettlementAccount: {
+                label: 'Conto di regolamento per fatturazione viaggi consolidata',
+                description: 'Scegli il tuo conto di regolamento e creeremo il pagamento in COUNT.',
+            },
+            travelBillingPayableAccount: {label: 'Conto debiti per fatturazione viaggi consolidata'},
+            noBankAccountsFoundDescription: 'Aggiungi i conti bancari in COUNT e sincronizza di nuovo la connessione',
+            noPayableAccountsFoundDescription: 'Aggiungi conti di carte di credito o passività correnti in COUNT e sincronizza di nuovo la connessione',
         },
     },
     getAssistancePage: {
@@ -13907,6 +13952,12 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         markAllAsRead: '<tooltip>Fai clic destro per <strong>segnare tutto come letto</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Tieni premuto per <strong>segnare tutto come letto</strong>.</tooltip>',
         connectionsMoved: 'Tutte le tue connessioni in un unico posto',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 spesa aggiornata`,
+            other: `${count} spese aggiornate`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Scartare le modifiche?',

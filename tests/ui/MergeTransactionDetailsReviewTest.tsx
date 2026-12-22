@@ -4,7 +4,7 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import {setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
+import * as MergeTransactionActions from '@libs/actions/MergeTransaction';
 import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
@@ -15,13 +15,15 @@ import CONST from '@src/CONST';
 import type {IOURequestType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type {Policy, Report, Transaction} from '@src/types/onyx';
+import type {Policy, Report, Rule, Transaction} from '@src/types/onyx';
 
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
+import createRandomPolicyCategories from '../utils/collections/policyCategory';
+import createRandomPolicyTags from '../utils/collections/policyTags';
 import {createRandomReport} from '../utils/collections/reports';
 import {createRandomDistanceRequestTransaction} from '../utils/collections/transaction';
 import getOnyxValue from '../utils/getOnyxValue';
@@ -227,7 +229,7 @@ describe('Merging identical distance expenses without conflicts', () => {
         await waitForBatchedUpdatesWithAct();
 
         await act(async () => {
-            setupMergeTransactionDataAndNavigate(
+            MergeTransactionActions.setupMergeTransactionDataAndNavigate(
                 MERGE_TRANSACTION_ID,
                 [firstExpense, secondExpense],
                 (a: string, b: string) => a.localeCompare(b),
@@ -326,5 +328,95 @@ describe('Merging identical distance expenses without conflicts', () => {
         // Then the details stay on screen with the reason, because the merge can't be sent
         expect(screen.getByText(TestHelper.translateLocal('transactionMerge.confirmationPage.sourceExpenseDeleted'))).toBeOnTheScreen();
         expect(screen.getByLabelText(/^Distance, 10\.20 (mi|miles)$/)).toBeOnTheScreen();
+    });
+});
+
+describe('Confirming a merge', () => {
+    const THREAD_REPORT_ID = '6666';
+    const RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}mergeRule` as const;
+    const rule: Rule = {
+        scope: CONST.RULES.SCOPE.POLICY,
+        scopeID: PLAIN_POLICY_ID,
+        triggers: Object.fromEntries([['1', CONST.RULES.TRIGGERS.REPORT_SUBMIT]]),
+        filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: ['submitter@test.com']},
+        actions: Object.fromEntries([['1', {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'approver@test.com'}]]),
+    };
+    const expensePolicyTags = createRandomPolicyTags('Expense workspace tags', 2);
+    const threadParentPolicyTags = createRandomPolicyTags('Thread parent workspace tags', 3);
+    const expensePolicyCategories = createRandomPolicyCategories(2);
+    const keptExpense: Transaction = {...targetExpense, transactionThreadReportID: THREAD_REPORT_ID};
+
+    let mergeTransactionRequestSpy: jest.SpyInstance;
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        mergeTransactionRequestSpy = jest.spyOn(MergeTransactionActions, 'mergeTransactionRequest').mockImplementation(jest.fn());
+        await act(async () => {
+            await Onyx.clear();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${EXCLUDING_POLICY_ID}`, excludingPolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${PLAIN_POLICY_ID}`, plainPolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${EXCLUDING_REPORT_ID}`, buildReport(EXCLUDING_REPORT_ID, EXCLUDING_POLICY_ID, 'Report that deducts'));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PLAIN_REPORT_ID}`, buildReport(PLAIN_REPORT_ID, PLAIN_POLICY_ID, 'Report that does not deduct'));
+            // The kept expense's thread hangs off a report on the other workspace, so its tags can be told apart from the expense's own
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {
+                ...createRandomReport(Number(THREAD_REPORT_ID)),
+                reportID: THREAD_REPORT_ID,
+                parentReportID: EXCLUDING_REPORT_ID,
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${PLAIN_POLICY_ID}`, expensePolicyTags);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${EXCLUDING_POLICY_ID}`, threadParentPolicyTags);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${PLAIN_POLICY_ID}`, expensePolicyCategories);
+            await Onyx.set(RULE_KEY, rule);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${keptExpense.transactionID}`, keptExpense);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${sourceExpense.transactionID}`, sourceExpense);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${MERGE_TRANSACTION_ID}`, {
+                targetTransactionID: keptExpense.transactionID,
+                sourceTransactionID: sourceExpense.transactionID,
+                reportID: PLAIN_REPORT_ID,
+                eligibleTransactions: [keptExpense, sourceExpense],
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    afterEach(() => {
+        mergeTransactionRequestSpy.mockRestore();
+    });
+
+    it('sends the stored tags, categories and rules of the right workspaces with the merge', async () => {
+        // Given the confirmation page of a merge whose kept expense and thread parent report are on different workspaces
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <NavigationContainer ref={navigationRef}>
+                    <Stack.Navigator>
+                        <Stack.Screen
+                            name={SCREENS.MERGE_TRANSACTION.DYNAMIC_CONFIRMATION_PAGE}
+                            component={DynamicConfirmationPage}
+                            initialParams={{transactionID: MERGE_TRANSACTION_ID}}
+                        />
+                    </Stack.Navigator>
+                </NavigationContainer>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user confirms the merge
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('transactionMerge.confirmationPage.confirmButton')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the merge gets the kept expense's workspace tags and categories, the thread parent's workspace tags, and the stored rules,
+        // because each one is read from storage on press and swapping them would code the merged expense against the wrong workspace
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(1);
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledWith(
+            expect.objectContaining({
+                policyTags: expensePolicyTags,
+                reportPolicyTags: threadParentPolicyTags,
+                policyCategories: expensePolicyCategories,
+                rules: {[RULE_KEY]: rule},
+            }),
+        );
     });
 });

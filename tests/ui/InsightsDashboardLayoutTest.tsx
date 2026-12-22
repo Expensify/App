@@ -25,6 +25,7 @@ import type {InsightsDashboard as InsightsDashboardRecord, SearchResults} from '
 import type * as NativeNavigation from '@react-navigation/native';
 import type {ScrollViewProps, View as NativeView} from 'react-native';
 import type {OnyxKey} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import {PortalProvider} from '@gorhom/portal';
 import React from 'react';
@@ -77,13 +78,13 @@ jest.mock('@pages/Insights/states/InsightsUpsellState', () => () => <MockText>Up
 jest.mock('@pages/Insights/useInsightsFilters', () => ({__esModule: true, default: () => ({filters: {policyIDs: [], date: {preset: 'this-month'}}})}));
 jest.mock('@pages/Insights/useInsightsExport', () => () => ({captureContext: {isCapturing: false}}));
 
-const DASHBOARDS = [CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.COMPLIANCE];
+const DASHBOARDS = [CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.EFFICIENCY, CONST.INSIGHTS.DASHBOARD.COMPLIANCE];
 
-function getDashboard() {
+function getDashboard(dashboardID: ValueOf<typeof CONST.INSIGHTS.DASHBOARD> = CONST.INSIGHTS.DASHBOARD.SPEND) {
     return (
         <PortalProvider>
             <InsightsDashboard
-                dashboardID={CONST.INSIGHTS.DASHBOARD.SPEND}
+                dashboardID={dashboardID}
                 accessibleDashboards={DASHBOARDS}
             />
         </PortalProvider>
@@ -146,6 +147,46 @@ describe('Insights dashboard header layout', () => {
 
         // Then its header stays outside the chart scroller
         expectHeaderPlacement(false);
+    });
+});
+
+describe('Insights dashboard scroll position', () => {
+    let scrollTo: jest.Mock;
+    let scrollView: ReturnType<typeof screen.UNSAFE_getByType>;
+    let rerender: ReturnType<typeof render>['rerender'];
+
+    beforeEach(() => {
+        // Given a mounted Spend dashboard whose scroller the user may already have scrolled
+        mockLayout(false);
+        jest.spyOn(dashboardState, 'getDashboardState').mockReturnValue(dashboardState.INSIGHTS_DASHBOARD_STATE.READY);
+        ({rerender} = render(getDashboard(CONST.INSIGHTS.DASHBOARD.SPEND)));
+        scrollTo = jest.fn();
+        scrollView = screen.UNSAFE_getByType(ScrollView);
+        // The test renderer exposes no native scroller, so the instance method is replaced to observe the reset
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+        scrollView.instance.scrollTo = scrollTo;
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('resets the scroll position to the top when the dashboard changes', () => {
+        // Given the mounted Spend dashboard from the setup
+        // When the user switches to Efficiency without the dashboard remounting
+        rerender(getDashboard(CONST.INSIGHTS.DASHBOARD.EFFICIENCY));
+
+        // Then the same scroller jumps back to the top without animation
+        expect(screen.UNSAFE_getByType(ScrollView)).toBe(scrollView);
+        expect(scrollTo).toHaveBeenCalledTimes(1);
+        expect(scrollTo).toHaveBeenCalledWith({y: 0, animated: false});
+    });
+
+    it('keeps the scroll position when the dashboard rerenders with the same ID', () => {
+        // Given the mounted Spend dashboard from the setup
+        // When it rerenders with the same dashboard ID
+        rerender(getDashboard(CONST.INSIGHTS.DASHBOARD.SPEND));
+
+        // Then the scroll position is not reset
+        expect(scrollTo).not.toHaveBeenCalled();
     });
 });
 
