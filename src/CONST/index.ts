@@ -664,6 +664,12 @@ const CONST = {
         REIMBURSABLE: 'reimbursable',
     },
 
+    /** The kind of rule an edit can be offered as */
+    MERCHANT_RULE_SUGGESTION_TARGET: {
+        WORKSPACE: 'workspace',
+        PERSONAL: 'personal',
+    },
+
     MASKED_PAN_PREFIX: 'XXXXXXXXXXXX',
 
     REQUEST_PREVIEW: {
@@ -5187,6 +5193,27 @@ const CONST = {
         DEFAULT_VENDORID: 'defaultVendorID',
         CREDIT_CARD_ACCOUNT_ID: 'creditCardAccountID',
         CARD_HAS_FEED_PREFIX: 'cardHasFeed_',
+        ACCOUNTING_METHOD: 'accountingMethod',
+        AUTO_SYNC: 'autoSync',
+        SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
+        BILL_PAYMENT_ACCOUNT_ID: 'billPaymentAccountID',
+        BILL_PAYMENT_ACCOUNT_HAS_FEED: 'billPaymentAccountHasFeed',
+        SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'syncExpensifyCardSettlements',
+        SETTLEMENTS_BANK_ACCOUNT_ID: 'settlementsBankAccountID',
+        SYNC_TRAVEL_BILLING_SETTLEMENTS: 'syncTravelInvoicingSettlements',
+        TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID: 'travelInvoicingSettlementsBankAccountID',
+        TRAVEL_BILLING_PAYABLE_ACCOUNT_ID: 'travelInvoicingPayableAccountID',
+    },
+
+    // The COUNT account classifications that the Advanced account pickers filter on
+    COUNT_ACCOUNT_SUB_TYPE: {
+        // COUNT's docs name the bank subtype `Bank` in one place and `Cash and Bank` in another, and the subtype list depends
+        // on the workspace's country, so the bank pickers accept all three names
+        CASH_AND_BANK: 'Cash & Bank',
+        CASH_AND_BANK_IN_WORDS: 'Cash and Bank',
+        BANK: 'Bank',
+        CREDIT_CARDS: 'Credit Cards',
+        CURRENT_LIABILITIES: 'Current Liabilities',
     },
 
     COUNT_EXPORT_DATE: {
