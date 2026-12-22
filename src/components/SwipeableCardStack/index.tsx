@@ -188,8 +188,15 @@ function StackedCard({index, isTop, progress, cardHeights, translateX, stackWidt
     }));
 
     // The card's height comes from its content, so the card behind can take the top card's height and grow into its own.
+    // The top card and the card behind can lay out in the same frame, for example when a saved card drops the card that
+    // was behind it, so each height is merged on the UI thread, where one update can't overwrite the other.
     const saveContentHeight = (event: LayoutChangeEvent) => {
-        cardHeights.set({...cardHeights.get(), [index]: event.nativeEvent.layout.height});
+        const height = event.nativeEvent.layout.height;
+        cardHeights.modify((heights) => {
+            'worklet';
+
+            return {...heights, [index]: height};
+        });
     };
 
     return (
