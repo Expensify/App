@@ -33,7 +33,6 @@ import type {OnyxData} from '@src/types/onyx/Request';
 
 import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
-import {deepEqual} from 'fast-equals';
 import cloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
 
@@ -382,53 +381,8 @@ function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorksp
                     continue;
                 }
 
-                const reportEnabledValues = new Set<string>();
-                const reportDisabledValues = new Set<string>();
-                const reportValues = reportField.values ?? [];
-                for (let index = 0; index < reportValues.length; index++) {
-                    if (reportField.disabledOptions?.[index]) {
-                        reportDisabledValues.add(reportValues[index]);
-                    } else {
-                        reportEnabledValues.add(reportValues[index]);
-                    }
-                }
-                const policyEnabledValues = new Set<string>();
-                const policyValues = field.values ?? [];
-                for (let index = 0; index < policyValues.length; index++) {
-                    if (!field.disabledOptions?.[index]) {
-                        policyEnabledValues.add(policyValues[index]);
-                    }
-                }
-
-                const wouldReEnableHiddenOrDisabledOption =
-                    reportEnabledValues.size === 0 ? policyEnabledValues.size > 0 : [...policyEnabledValues].some((value) => reportDisabledValues.has(value));
-                if (wouldReEnableHiddenOrDisabledOption) {
-                    continue;
-                }
-
-                // If the member picked an option the workspace later removed, Auth keeps their answer by prepending it
-                // as a disabled entry carrying its key and external ID, so do the same instead of dropping it.
-                const selectedValue = reportField.value;
-                const isSelectedValueDropped = !!selectedValue && !policyValues.includes(selectedValue);
-                let optimisticField: Partial<PolicyReportField>;
-                if (isSelectedValueDropped) {
-                    const reportExternalIDs = reportField.externalIDs ?? [];
-                    // Duplicate labels can carry different external IDs, so resolve the chosen option by its saved external ID and fall back to the label.
-                    const selectedExternalID = reportField.externalID;
-                    const selectedByExternalID = selectedExternalID != null ? reportExternalIDs.indexOf(selectedExternalID) : -1;
-                    const selectedIndex = selectedByExternalID !== -1 ? selectedByExternalID : (reportField.values ?? []).indexOf(selectedValue);
-                    const selectedKey = reportField.keys?.[selectedIndex] ?? selectedValue;
-                    const selectedOptionExternalID = reportExternalIDs[selectedIndex];
-                    optimisticField = {
-                        values: [selectedValue, ...policyValues],
-                        keys: (field.keys ?? []).length ? [selectedKey, ...(field.keys ?? [])] : [],
-                        disabledOptions: [true, ...Array.from({length: policyValues.length}, (_, index) => field.disabledOptions?.[index] ?? false)],
-                        externalIDs: (field.externalIDs ?? []).length && selectedOptionExternalID !== undefined ? [selectedOptionExternalID, ...(field.externalIDs ?? [])] : [],
-                    };
-                } else {
-                    optimisticField = {values: field.values, keys: field.keys ?? [], disabledOptions: field.disabledOptions ?? [], externalIDs: field.externalIDs ?? []};
-                }
-                if (deepEqual(optimisticField, {values: reportField.values, keys: reportField.keys, disabledOptions: reportField.disabledOptions, externalIDs: reportField.externalIDs})) {
+                const optimisticField = WorkspaceReportFieldUtils.getPreservedListFieldOptions(field, reportField);
+                if (!optimisticField) {
                     continue;
                 }
 

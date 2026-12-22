@@ -11,6 +11,8 @@ import type {PolicyReportField, PolicyReportFieldType} from '@src/types/onyx/Pol
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {deepEqual} from 'fast-equals';
+
 import {addErrorMessage} from './ErrorUtils';
 import {FORMULA_PART_TYPES, parse} from './FormulaParser';
 import {isRequiredFulfilled} from './ValidationUtils';
@@ -259,6 +261,66 @@ function getUnsupportedReportFieldFormulaParts(initialValue?: string): string[] 
     return unsupported;
 }
 
+/**
+ * Builds the list options to preserve on a report when its policy field is deleted, matching how Auth reconciles the
+ * report on its side. Returns the new options, or `undefined` when the report should be left untouched.
+ */
+function getPreservedListFieldOptions(policyField: PolicyReportField, reportField: PolicyReportField): Partial<PolicyReportField> | undefined {
+    const reportEnabledValues = new Set<string>();
+    const reportDisabledValues = new Set<string>();
+    const reportValues = reportField.values ?? [];
+    for (let index = 0; index < reportValues.length; index++) {
+        if (reportField.disabledOptions?.[index]) {
+            reportDisabledValues.add(reportValues[index]);
+        } else {
+            reportEnabledValues.add(reportValues[index]);
+        }
+    }
+
+    const policyEnabledValues = new Set<string>();
+    const policyValues = policyField.values ?? [];
+    for (let index = 0; index < policyValues.length; index++) {
+        if (!policyField.disabledOptions?.[index]) {
+            policyEnabledValues.add(policyValues[index]);
+        }
+    }
+
+    // Auth keeps the report's own options instead of the policy's when adopting the policy's would re-enable an option
+    // this report had disabled, or bring back a field the report hid, so skip those reports here too.
+    const wouldReEnableHiddenOrDisabledOption = reportEnabledValues.size === 0 ? policyEnabledValues.size > 0 : [...policyEnabledValues].some((value) => reportDisabledValues.has(value));
+    if (wouldReEnableHiddenOrDisabledOption) {
+        return undefined;
+    }
+
+    const selectedValue = reportField.value;
+    const isSelectedValueDropped = !!selectedValue && !policyValues.includes(selectedValue);
+    let optimisticField: Partial<PolicyReportField>;
+    if (isSelectedValueDropped) {
+        const reportExternalIDs = reportField.externalIDs ?? [];
+        // Duplicate labels can carry different external IDs, so resolve the chosen option by its saved external ID and fall back to the label.
+        const selectedExternalID = reportField.externalID;
+        const selectedByExternalID = selectedExternalID != null ? reportExternalIDs.indexOf(selectedExternalID) : -1;
+        const selectedIndex = selectedByExternalID !== -1 ? selectedByExternalID : reportValues.indexOf(selectedValue);
+        const selectedKey = reportField.keys?.[selectedIndex] ?? selectedValue;
+        const selectedOptionExternalID = reportExternalIDs[selectedIndex];
+        // Auth keeps the member's answer by prepending the removed option as a disabled entry carrying its key and external ID.
+        optimisticField = {
+            values: [selectedValue, ...policyValues],
+            keys: (policyField.keys ?? []).length ? [selectedKey, ...(policyField.keys ?? [])] : [],
+            disabledOptions: [true, ...Array.from({length: policyValues.length}, (_, index) => policyField.disabledOptions?.[index] ?? false)],
+            externalIDs: (policyField.externalIDs ?? []).length && selectedOptionExternalID !== undefined ? [selectedOptionExternalID, ...(policyField.externalIDs ?? [])] : [],
+        };
+    } else {
+        optimisticField = {values: policyField.values, keys: policyField.keys ?? [], disabledOptions: policyField.disabledOptions ?? [], externalIDs: policyField.externalIDs ?? []};
+    }
+
+    if (deepEqual(optimisticField, {values: reportField.values, keys: reportField.keys, disabledOptions: reportField.disabledOptions, externalIDs: reportField.externalIDs})) {
+        return undefined;
+    }
+
+    return optimisticField;
+}
+
 export {
     getReportFieldTypeTranslationKey,
     getReportFieldAlternativeTextTranslationKey,
@@ -271,4 +333,5 @@ export {
     isReportFieldTargetValid,
     getReportFieldsForTarget,
     isReportFieldImportedFromIntegration,
+    getPreservedListFieldOptions,
 };

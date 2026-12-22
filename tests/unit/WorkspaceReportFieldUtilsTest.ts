@@ -1,4 +1,10 @@
-import {getExistingReportFieldByName, getUnsupportedReportFieldFormulaParts, hasFormulaPartsInInitialValue, isReportFieldImportedFromIntegration} from '@libs/WorkspaceReportFieldUtils';
+import {
+    getExistingReportFieldByName,
+    getPreservedListFieldOptions,
+    getUnsupportedReportFieldFormulaParts,
+    hasFormulaPartsInInitialValue,
+    isReportFieldImportedFromIntegration,
+} from '@libs/WorkspaceReportFieldUtils';
 
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
@@ -148,5 +154,75 @@ describe('WorkspaceReportFieldUtils.isReportFieldImportedFromIntegration', () =>
         expect(isReportFieldImportedFromIntegration(reportFieldWithOrigin('automatedAction'), connectedPolicy)).toBe(false);
         expect(isReportFieldImportedFromIntegration(undefined, connectedPolicy)).toBe(false);
         expect(isReportFieldImportedFromIntegration(null, connectedPolicy)).toBe(false);
+    });
+});
+
+describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
+    function listField(overrides: Partial<PolicyReportField> = {}): PolicyReportField {
+        return {
+            name: 'List field',
+            fieldID: 'list',
+            type: CONST.REPORT_FIELD_TYPES.LIST,
+            defaultValue: 'A',
+            values: ['A', 'B'],
+            disabledOptions: [false, false],
+            orderWeight: 1,
+            deletable: false,
+            keys: ['key-a', 'key-b'],
+            externalIDs: ['id-a', 'id-b'],
+            isTax: false,
+            ...overrides,
+        };
+    }
+
+    it('refreshes a report to the policy options when nothing would be re-enabled', () => {
+        // Given a report snapshot that still enables an option the policy has since disabled
+        const policyField = listField({disabledOptions: [false, true]});
+        const reportField = listField({disabledOptions: [false, false]});
+
+        // Then the report adopts the policy options
+        expect(getPreservedListFieldOptions(policyField, reportField)).toEqual({values: ['A', 'B'], keys: ['key-a', 'key-b'], disabledOptions: [false, true], externalIDs: ['id-a', 'id-b']});
+    });
+
+    it('skips a report when the policy would re-enable an option it disabled', () => {
+        // Given a report that disabled B while the policy enables it (a swap also disabling A)
+        const policyField = listField({disabledOptions: [true, false]});
+        const reportField = listField({disabledOptions: [false, true]});
+
+        expect(getPreservedListFieldOptions(policyField, reportField)).toBeUndefined();
+    });
+
+    it('skips a hidden report when the policy still offers an option', () => {
+        // Given a report with every option disabled (field hidden)
+        const policyField = listField({disabledOptions: [false, false]});
+        const reportField = listField({disabledOptions: [true, true]});
+
+        expect(getPreservedListFieldOptions(policyField, reportField)).toBeUndefined();
+    });
+
+    it('prepends a removed selected option as disabled, resolving its identity by external ID across duplicate labels', () => {
+        // Given a report whose selected value C is gone from the policy and shares its label with an older option
+        const policyField = listField();
+        const reportField = listField({
+            values: ['A', 'C', 'C'],
+            keys: ['key-a', 'key-c-old', 'key-c-current'],
+            externalIDs: ['id-a', 'id-c-old', 'id-c-current'],
+            disabledOptions: [false, false, false],
+            value: 'C',
+            externalID: 'id-c-current',
+        });
+
+        // Then C is prepended disabled with the selected option's own key and external ID
+        expect(getPreservedListFieldOptions(policyField, reportField)).toEqual({
+            values: ['C', 'A', 'B'],
+            keys: ['key-c-current', 'key-a', 'key-b'],
+            disabledOptions: [true, false, false],
+            externalIDs: ['id-c-current', 'id-a', 'id-b'],
+        });
+    });
+
+    it('skips a report whose options already match the policy', () => {
+        // Given a report snapshot identical to the policy field
+        expect(getPreservedListFieldOptions(listField(), listField())).toBeUndefined();
     });
 });
