@@ -7,12 +7,14 @@ import Log from '@libs/Log';
 
 import CONST from '@src/CONST';
 
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 import type UseCachedAuthImage from './types';
 
 const useCachedAuthImage: UseCachedAuthImage = (uri, isEnabled) => {
     const [result, setResult] = useState<{uri: string; cachedUri?: string}>();
+    // Kept outside the state because the image can unmount before React renders with the copy, and it still has to be released
+    const createdUriRef = useRef<string>(undefined);
     const cachedUri = result?.cachedUri;
     const hasResult = !!uri && result?.uri === uri;
     const isChecking = isEnabled && !!uri && !hasResult;
@@ -35,7 +37,8 @@ const useCachedAuthImage: UseCachedAuthImage = (uri, isEnabled) => {
             if (isCancelled) {
                 return;
             }
-            setResult({uri, cachedUri: blob && URL.createObjectURL(blob)});
+            createdUriRef.current = blob && URL.createObjectURL(blob);
+            setResult({uri, cachedUri: createdUriRef.current});
         };
         findCachedCopy();
 
@@ -44,16 +47,19 @@ const useCachedAuthImage: UseCachedAuthImage = (uri, isEnabled) => {
         };
     }, [uri, isChecking]);
 
-    useEffect(() => {
-        if (!cachedUri) {
-            return;
-        }
-        return () => {
-            URL.revokeObjectURL(cachedUri);
+    useEffect(
+        () => () => {
+            const createdUri = createdUriRef.current;
+            if (!createdUri) {
+                return;
+            }
+            createdUriRef.current = undefined;
+            URL.revokeObjectURL(createdUri);
             // React can hide a screen and show it again with its old state, so don't leave the released URL in it
-            setResult((current) => (current?.cachedUri === cachedUri ? undefined : current));
-        };
-    }, [cachedUri]);
+            setResult((current) => (current?.cachedUri === createdUri ? undefined : current));
+        },
+        [uri],
+    );
 
     useEffect(() => {
         if (!isEnabled) {

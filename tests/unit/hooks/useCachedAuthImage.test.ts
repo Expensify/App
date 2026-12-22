@@ -1,4 +1,4 @@
-import {renderHook, waitFor} from '@testing-library/react-native';
+import {act, renderHook, waitFor} from '@testing-library/react-native';
 
 import useCachedAuthImage from '@hooks/useCachedAuthImage/index.web';
 
@@ -116,5 +116,30 @@ describe('useCachedAuthImage', () => {
 
         unmount();
         expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:2');
+    });
+
+    it('releases the copy when the image unmounts before showing it', async () => {
+        // Given a lookup that is still reading the image
+        let finishReading: (blob: Blob) => void = () => {};
+        const reading = new Promise<Blob>((resolve) => {
+            finishReading = resolve;
+        });
+        mockCacheMatch.mockResolvedValue({blob: () => reading});
+        const {unmount} = renderHook(() => useCachedAuthImage(MOCK_URI, true));
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        // When the copy is created but the row scrolls away before React renders with it
+        await act(async () => {
+            finishReading(MOCK_BLOB);
+            while (!mockCreateObjectURL.mock.calls.length) {
+                await Promise.resolve();
+            }
+            unmount();
+        });
+
+        // Then its memory is released, because no later cleanup knows about this copy
+        expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:1');
     });
 });
