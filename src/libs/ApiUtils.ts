@@ -151,4 +151,4 @@ function doServersShareDatabase(server1: Server, server2: Server): boolean {
 }
 
 export type {ActiveServerState, Server};
-export {doServersShareDatabase, getApiRoot, getCommandURL, isQAServerActive, isUsingNonProductionAPI, resolveActiveServer};
+export {doServersShareDatabase, getApiRoot, getCommandURL, getCurrentActiveServerState, isQAServerActive, isUsingNonProductionAPI, resolveActiveServer};

@@ -253,9 +253,12 @@ describe('useFreeTrial', () => {
             expect(mockedShouldShowDiscountBanner).toHaveBeenCalledWith(true, true, 'team', firstDayFreeTrial, lastDayFreeTrial, userBillingFundID);
         });
 
-        it('should call calculateRemainingFreeTrialDays with lastDayFreeTrial', async () => {
+        it('should call calculateRemainingFreeTrialDays with correct trial dates from Onyx', async () => {
+            // Given a user on a free trial without a payment card
+            const firstDayFreeTrial = '2026-03-01 00:00:00';
             const lastDayFreeTrial = '2026-03-31 00:00:00';
 
+            await Onyx.merge(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, firstDayFreeTrial);
             await Onyx.merge(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, lastDayFreeTrial);
             await waitForBatchedUpdates();
 
@@ -263,9 +266,11 @@ describe('useFreeTrial', () => {
             mockedDoesUserHavePaymentCardAdded.mockReturnValue(false);
             mockedCalculateRemainingFreeTrialDays.mockReturnValue(20);
 
+            // When the hook renders
             renderHook(() => useFreeTrial());
 
-            expect(mockedCalculateRemainingFreeTrialDays).toHaveBeenCalledWith(lastDayFreeTrial);
+            // Then both dates are passed, because the days left can't be capped without the trial start
+            expect(mockedCalculateRemainingFreeTrialDays).toHaveBeenCalledWith(firstDayFreeTrial, lastDayFreeTrial);
         });
     });
 
