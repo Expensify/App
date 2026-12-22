@@ -423,11 +423,16 @@ describe('useMergeReportsSuggestion', () => {
         // When the caller checks the move
         await result.current.suggestMergeReports(getParams());
 
-        // Then display is persisted before opening the modal, which can scroll when large text overflows
+        // Then display is persisted before opening a scrollable sheet that leaves room to tap the backdrop
         expect(mockDismissProductTraining).toHaveBeenCalledWith(CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL);
         expect(mockDismissProductTraining.mock.invocationCallOrder.at(0)).toBeLessThan(mockShowFeatureTrainingModal.mock.invocationCallOrder.at(0) ?? 0);
         expect(mockShowFeatureTrainingModal).toHaveBeenCalledWith(
-            expect.objectContaining({id: CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL, modalInnerContainerStyle: {paddingTop: 0}, shouldUseScrollView: true}),
+            expect.objectContaining({
+                id: CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL,
+                modalInnerContainerStyle: {paddingTop: 0},
+                shouldUseScrollView: true,
+                portraitMaxHeightRatio: CONST.MODAL_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO,
+            }),
         );
         expect(mockTrackFullstoryEvent).toHaveBeenCalledWith('Merge_reports_suggestion', {outcome: 'shown'});
     });
