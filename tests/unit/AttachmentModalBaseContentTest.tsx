@@ -228,7 +228,7 @@ describe('AttachmentModalBaseContent files', () => {
         jest.mocked(useOnyx).mockImplementation((key) => [key === downloadKey ? {isDownloading: true} : undefined, {status: 'loaded'}]);
 
         // When the attachment screen shows that video
-        renderAttachmentModal({source, onDownloadAttachment: jest.fn()});
+        renderAttachmentModal({source, onDownloadAttachment: jest.fn(), shouldAllowDownloadOutsideReportContext: true});
 
         // Then its header Download button shows a spinner too
         expect(jest.mocked(HeaderDownloadButton).mock.calls.at(-1)?.[0].isLoading).toBe(true);
