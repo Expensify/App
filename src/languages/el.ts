@@ -10470,7 +10470,7 @@ ${reportName}`,
                 findRule: 'Εύρεση κανόνα',
                 typeLabel: 'Σημαία',
                 conditionCategoryAndAmount: (category: string, amount: string) => `Η κατηγορία είναι «${category}» και το ποσό πάνω από ${amount}`,
-                conditionCategoryAndDailyAmount: (category: string, amount: string) => `Η κατηγορία είναι «${category}» και το ημερήσιο σύνολο κατηγορίας είναι πάνω από ${amount}`,
+                conditionCategoryAndDailyAmount: (category: string, amount: string) => `Σύνολο κατηγορίας «${category}» άνω των ${amount} ανά υποβάλλοντα ανά ημέρα σε όλες τις αναφορές`,
                 flagForReview: 'Σημείωση για έλεγχο',
             },
             flagForReviewEmptyState: {
@@ -10513,7 +10513,7 @@ ${reportName}`,
                     expenseSubtitle:
                         'Επισήμανση ποσών εξόδων ανά κατηγορία. Αυτός ο κανόνας παρακάμπτει τον γενικό κανόνα χώρου εργασίας για το μέγιστο ποσό εξόδου. Οι κρατήσεις πολλών ημερών αξιολογούνται με βάση τον μέσο όρο ανά διανυκτέρευση.',
                     daily: 'Σύνολο κατηγορίας',
-                    dailySubtitle: 'Σήμανση συνολικής ημερήσιας δαπάνης ανά κατηγορία για κάθε αναφορά εξόδων.',
+                    dailySubtitle: 'Επισημάνετε τα συνολικά έξοδα ενός υποβάλλοντος σε αυτήν την κατηγορία με την ίδια ημερομηνία εξόδου σε όλες τις αναφορές του χώρου εργασίας.',
                 },
                 requireReceiptsOver: 'Απαίτηση αποδείξεων για ποσά άνω των',
                 requireReceiptsOverList: {
@@ -10532,7 +10532,8 @@ ${reportName}`,
                     `Μεταβείτε στις [Περισσότερες λειτουργίες](${moreFeaturesLink}) και ενεργοποιήστε τις ροές εργασιών, έπειτα προσθέστε εγκρίσεις για να ενεργοποιήσετε αυτή τη λειτουργία.`,
                 createNewRule: 'Δημιουργία νέου κανόνα',
                 contextualFlagForReview: (amount: string) => `Αν το ποσό είναι πάνω από ${amount}, επισημάνετε για έλεγχο`,
-                contextualFlagForReviewDaily: (amount: string) => `Αν το ημερήσιο σύνολο κατηγορίας είναι πάνω από ${amount}, επισημάνετε για έλεγχο`,
+                contextualFlagForReviewDaily: (amount: string) =>
+                    `Αν το ημερήσιο σύνολο κατηγορίας ενός υποβάλλοντος σε όλες τις αναφορές του χώρου εργασίας είναι πάνω από ${amount}, επισημάνετε για έλεγχο`,
             },
             customRules: {
                 title: 'Πολιτική εξόδων',

@@ -10040,7 +10040,7 @@ Fordern Sie Spesendetails wie Belege und Beschreibungen an, legen Sie Limits und
                     expenseSubtitle:
                         'Beträge von Ausgaben nach Kategorie kennzeichnen. Diese Regel überschreibt die allgemeine Arbeitsbereichsregel für den maximalen Ausgabenbetrag. Mehrtägige Reservierungen werden anhand des Durchschnitts pro Nacht bewertet.',
                     daily: 'Kategoriesumme',
-                    dailySubtitle: 'Markiere die gesamte tägliche Kategorienaussage pro Spesenbericht.',
+                    dailySubtitle: 'Markiere die Gesamtausgaben einer einreichenden Person in dieser Kategorie am selben Ausgabendatum über alle Berichte des Arbeitsbereichs hinweg.',
                 },
                 requireReceiptsOver: 'Belege erforderlich über',
                 requireReceiptsOverList: {
@@ -10059,7 +10059,8 @@ Fordern Sie Spesendetails wie Belege und Beschreibungen an, legen Sie Limits und
                     `Gehe zu [Weitere Funktionen](${moreFeaturesLink}) und aktiviere Workflows, füge dann Genehmigungen hinzu, um diese Funktion freizuschalten.`,
                 createNewRule: 'Neue Regel erstellen',
                 contextualFlagForReview: (amount: string) => `Wenn der Betrag ${amount} übersteigt, zur Überprüfung markieren`,
-                contextualFlagForReviewDaily: (amount: string) => `Wenn die tägliche Kategoriesumme über ${amount} liegt, zur Überprüfung kennzeichnen`,
+                contextualFlagForReviewDaily: (amount: string) =>
+                    `Wenn die tägliche Kategoriesumme einer einreichenden Person über alle Berichte des Arbeitsbereichs hinweg über ${amount} liegt, zur Überprüfung markieren`,
             },
             customRules: {
                 title: 'Spesenrichtlinie',
@@ -10409,7 +10410,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 findRule: 'Regel finden',
                 typeLabel: 'Markierung',
                 conditionCategoryAndAmount: (category: string, amount: string) => `Kategorie ist „${category}" und Betrag über ${amount}`,
-                conditionCategoryAndDailyAmount: (category: string, amount: string) => `Kategorie ist „${category}" und tägliche Kategoriesumme über ${amount}`,
+                conditionCategoryAndDailyAmount: (category: string, amount: string) => `„${category}“ insgesamt über ${amount} pro einreichende Person und Tag über alle Berichte hinweg`,
                 flagForReview: 'Zur Überprüfung markieren',
             },
             flagForReviewEmptyState: {

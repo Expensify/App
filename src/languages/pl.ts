@@ -10053,7 +10053,7 @@ Wymagaj szczegółów wydatków, takich jak paragony i opisy, ustawiaj limity i 
                     expenseSubtitle:
                         'Oznaczaj kwoty wydatków według kategorii. Ta reguła zastępuje ogólną regułę obszaru roboczego dotyczącą maksymalnej kwoty wydatku. Rezerwacje wielodniowe są oceniane na podstawie średniej za noc.',
                     daily: 'Suma kategorii',
-                    dailySubtitle: 'Oznaczaj łączną dzienną kwotę wydatków według kategorii dla każdego raportu wydatków.',
+                    dailySubtitle: 'Oznacz łączną kwotę wydatków osoby składającej raport w tej kategorii z tą samą datą wydatku we wszystkich raportach w przestrzeni roboczej.',
                 },
                 requireReceiptsOver: 'Wymagaj paragonów powyżej',
                 requireReceiptsOverList: {
@@ -10072,7 +10072,8 @@ Wymagaj szczegółów wydatków, takich jak paragony i opisy, ustawiaj limity i 
                     `Przejdź do [Więcej funkcji](${moreFeaturesLink}) i włącz przepływy pracy, a następnie dodaj zatwierdzenia, aby odblokować tę funkcję.`,
                 createNewRule: 'Utwórz nową regułę',
                 contextualFlagForReview: (amount: string) => `Jeśli kwota przekracza ${amount}, oznacz do sprawdzenia`,
-                contextualFlagForReviewDaily: (amount: string) => `Jeśli dzienny łączny wydatek w danej kategorii przekracza ${amount}, oznacz do sprawdzenia`,
+                contextualFlagForReviewDaily: (amount: string) =>
+                    `Jeśli dzienna suma wydatków osoby składającej raport w danej kategorii we wszystkich raportach w przestrzeni roboczej przekracza ${amount}, oznacz do sprawdzenia`,
             },
             customRules: {
                 title: 'Polityka wydatków',
@@ -10422,7 +10423,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                 findRule: 'Znajdź regułę',
                 typeLabel: 'Zgłoś',
                 conditionCategoryAndAmount: (category: string, amount: string) => `Kategoria to „${category}" i kwota powyżej ${amount}`,
-                conditionCategoryAndDailyAmount: (category: string, amount: string) => `Kategoria to „${category}" i dzienny łączny koszt w tej kategorii powyżej ${amount}`,
+                conditionCategoryAndDailyAmount: (category: string, amount: string) =>
+                    `Łączna kwota w kategorii „${category}” powyżej ${amount} dziennie na osobę składającą raport, we wszystkich raportach`,
                 flagForReview: 'Oznacz do przejrzenia',
             },
             flagForReviewEmptyState: {

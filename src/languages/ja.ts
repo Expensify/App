@@ -9839,7 +9839,7 @@ ${reportName}`,
                     expenseSubtitle:
                         'カテゴリごとに経費金額にフラグを付けます。このルールは、経費金額の上限に関するワークスペース全体の一般ルールを上書きします。複数日にわたる予約は、1泊あたりの平均額で評価されます。',
                     daily: 'カテゴリ合計',
-                    dailySubtitle: '経費レポートごとに、カテゴリ別の1日あたり合計支出をフラグ設定する。',
+                    dailySubtitle: 'ワークスペース内のすべてのレポートを対象に、同じ経費日付のこのカテゴリの支出を申請者ごとに合計してフラグを付けます。',
                 },
                 requireReceiptsOver: '～以上の領収書を必須',
                 requireReceiptsOverList: {
@@ -9857,7 +9857,8 @@ ${reportName}`,
                 enableWorkflows: (moreFeaturesLink: string) => `[その他の機能](${moreFeaturesLink})に移動してワークフローを有効にし、承認を追加してこの機能を有効化してください。`,
                 createNewRule: '新しいルールを作成',
                 contextualFlagForReview: (amount: string) => `金額が${amount}を超える場合は、確認のためフラグを付けます`,
-                contextualFlagForReviewDaily: (amount: string) => `日別カテゴリ合計が ${amount} を超える場合は、確認のためフラグを付けます`,
+                contextualFlagForReviewDaily: (amount: string) =>
+                    `ワークスペース内のすべてのレポートで、申請者ごとの1日あたりのカテゴリ合計が ${amount} を超える場合は、確認のためフラグを付けます`,
             },
             customRules: {
                 title: '経費ポリシー',
@@ -10206,7 +10207,7 @@ ${reportName}`,
                 findRule: 'ルールを検索',
                 typeLabel: 'フラグ',
                 conditionCategoryAndAmount: (category: string, amount: string) => `カテゴリが「${category}」で、金額が ${amount} を超える場合`,
-                conditionCategoryAndDailyAmount: (category: string, amount: string) => `カテゴリが「${category}」で、1日のカテゴリ合計が${amount}を超える場合`,
+                conditionCategoryAndDailyAmount: (category: string, amount: string) => `すべてのレポートで、「${category}」の合計が申請者1人あたり1日 ${amount} を超える場合`,
                 flagForReview: '確認のためにフラグを付ける',
             },
             flagForReviewEmptyState: {
