@@ -218,7 +218,7 @@ function DynamicNewContactMethodPage() {
                             </View>
                         )}
                         {isAlertContactMethodEnabled && whatsAppDeliveryMode === 'required' && (
-                            <Text style={[styles.textLabelSupporting, styles.mt4]}>{translate('contacts.whatsAppOnlyDisclosure')}</Text>
+                            <Text style={[styles.textLabelSupporting, styles.mt2]}>{translate('contacts.whatsAppOnlyDisclosure')}</Text>
                         )}
                     </View>
                 </FormProvider>
