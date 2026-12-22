@@ -101,7 +101,7 @@ function AmountInputField({
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {updateAmount} = useUpdateTransactionAmount({transaction, updateParams, duplicates, policy, policyCategories});
     const currencyButtonRef = useRef<ComponentRef<typeof View>>(null);
-    const {fieldRef, centerField} = useCenterFocusedField();
+    const {fieldRef, centerField, prepareCentering, stopCentering} = useCenterFocusedField();
     const {doesFlipLabelFit, measureField, measureLabel, measureButtons} = useFlipLabelFit();
 
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
@@ -151,6 +151,7 @@ function AmountInputField({
             />
             <View
                 ref={fieldRef}
+                onTouchStart={prepareCentering}
                 style={[styles.mh4, styles.mv2]}
                 onLayout={measureField}
             >
@@ -178,9 +179,9 @@ function AmountInputField({
                         ref={inputRef}
                         label={label}
                         prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, shownCurrency) ?? ''}
-                        onFocus={() => {
+                        onFocus={(event) => {
                             startEditing();
-                            centerField();
+                            centerField(event);
                         }}
                         onBlur={saveTypedAmount}
                         onSubmitEditing={blurInput}
@@ -201,7 +202,12 @@ function AmountInputField({
                                 <AmountFormField.CurrencyPickerButton
                                     ref={currencyButtonRef}
                                     currency={shownCurrency}
-                                    onPress={() => setIsCurrencyPickerVisible(true)}
+                                    onPress={() => {
+                                        // The touch on this button prepared the field for centering, but the keyboard that
+                                        // opens next is for the picker's search, and the list must not follow it
+                                        stopCentering();
+                                        setIsCurrencyPickerVisible(true);
+                                    }}
                                     shouldUseBorderlessStyle
                                 />
                             )}

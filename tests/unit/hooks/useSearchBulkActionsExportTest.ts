@@ -238,18 +238,20 @@ jest.mock('@libs/SearchUIUtils', () => {
         getColumnsToShow,
         getExportCurrencyColumn,
         getTransactionsByReportID,
+        isReportSearchType,
         replaceIncludedFilterValues,
     } = jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils');
     const actualCONSTForSearchUIUtils = jest.requireActual<{default: typeof CONSTType}>('@src/CONST').default;
     return {
         getAllMatchingExpenseActionQuery,
         getAllMatchingExportQueryAndExclusions,
+        isReportSearchType,
         shouldShowDeleteOption: () => false,
         canDeleteAnyLoadedItem: () => false,
         getSelectedGroupFilterEntry: jest.fn(),
         isGroupEntry: (key: string) => key.startsWith(actualCONSTForSearchUIUtils.SEARCH.GROUP_PREFIX),
         navigateToSearchRHP: jest.fn(),
-        getSearchColumnLabel: jest.fn((column: string) => column),
+        getSearchColumnTranslationKey: jest.fn((column: string) => column),
         getExportCurrencyColumn,
         canChangeWorkspaceOfSearchReport,
         canPolicyAdminChangeApprover,
@@ -2738,7 +2740,7 @@ describe('useSearchBulkActions - export options', () => {
         expect(expectedColumns).toContain(CONST.SEARCH.TABLE_COLUMNS.FROM);
         expect(query).toEqual(expect.objectContaining({columns: expectedColumns, groupColumns: expectedGroupColumns}));
 
-        // translate and the column label are both mocked as the identity here, so every column
+        // translate and the column translation key are both mocked as the identity here, so every column
         // carries a label of its own name - what matters is that a label is sent for each one. The amount and the
         // group total are exported as plain numbers, so the currency columns that follow them get labels too.
         expect(columnLabels).toEqual({

@@ -45,7 +45,7 @@ function ApproveActionCell({isLoading, reportID, policyID, hash, shouldDisablePo
 
     // The button reads the report and transactions from the hook, so its options match what gets approved.
     const {
-        onApprove,
+        approveExpenseReport,
         isAnyTransactionOnHold,
         moneyRequestReport: iouReport,
         transactions,
@@ -96,7 +96,8 @@ function ApproveActionCell({isLoading, reportID, policyID, hash, shouldDisablePo
         <ExpenseHeaderApprovalButton
             isAnyTransactionOnHold={isAnyTransactionOnHold}
             isDelegateAccessRestricted={isDelegateAccessRestricted}
-            onApprove={onApprove}
+            onApprove={approveExpenseReport}
+            shouldPassMenuHidden
             anchorAlignment={{
                 horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
                 vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
