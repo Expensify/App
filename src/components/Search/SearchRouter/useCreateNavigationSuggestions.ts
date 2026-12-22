@@ -37,14 +37,13 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {primaryLoginSelector} from '@src/selectors/Account';
-import {isTrackIntentUserSelector} from '@src/selectors/Onboarding';
 import {createHasTravelEnabledPolicySelector} from '@src/selectors/Policy';
 import {emailSelector} from '@src/selectors/Session';
 import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
-import type {Policy} from '@src/types/onyx';
+import type {Policy, Rule} from '@src/types/onyx';
 import type IconAsset from '@src/types/utils/IconAsset';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
 import {useState} from 'react';
@@ -124,14 +123,12 @@ function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSugg
     const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
     const [travelSettings] = useOnyx(ONYXKEYS.NVP_TRAVEL_SETTINGS);
 
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [isLoading = false] = useOnyx(ONYXKEYS.IS_LOADING_APP);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const matchTerms = useCreateNavigationMatchTerms();
 
     const createReport = useCreateReport({
-        onCreateReport: (policy: OnyxEntry<Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {
+        onCreateReport: (policy: OnyxEntry<Policy>, isTrackIntentUser: boolean, rules: OnyxCollection<Rule>, shouldDismissEmptyReportsConfirmation?: boolean) => {
             if (!policy?.id) {
                 return;
             }

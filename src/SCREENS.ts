@@ -369,6 +369,7 @@ const SCREENS = {
 
     MONEY_REQUEST: {
         CREATE: 'Money_Request_Create',
+        CREATE_BILL: 'Money_Request_Create_Bill',
         DYNAMIC_HOLD_REASON: 'Dynamic_Money_Request_Hold_Reason',
         REJECT: 'Money_Request_Reject_Reason',
         REPORT_REJECT: 'Money_Request_Report_Reject',
@@ -839,6 +840,12 @@ const SCREENS = {
             ODOO_VENDOR_BILL_DATE: 'Policy_Accounting_Odoo_Vendor_Bill_Date',
             ODOO_DEFAULT_COMPANY_CARD_VENDOR: 'Policy_Accounting_Odoo_Default_Company_Card_Vendor',
             ODOO_COMPANY_CARD_ACCOUNT: 'Policy_Accounting_Odoo_Company_Card_Account',
+            ODOO_ADVANCED: 'Policy_Accounting_Odoo_Advanced',
+            ODOO_EXPORT_METHOD: 'Policy_Accounting_Odoo_Export_Method',
+            ODOO_BILL_PAYMENT_JOURNAL: 'Policy_Accounting_Odoo_Bill_Payment_Journal',
+            ODOO_EXPENSIFY_CARD_SETTLEMENT_JOURNAL: 'Policy_Accounting_Odoo_Expensify_Card_Settlement_Journal',
+            ODOO_TRAVEL_BILLING_SETTLEMENT_JOURNAL: 'Policy_Accounting_Odoo_Travel_Billing_Settlement_Journal',
+            ODOO_TRAVEL_BILLING_PAYABLE_ACCOUNT: 'Policy_Accounting_Odoo_Travel_Billing_Payable_Account',
             COUNT_OAUTH: 'Policy_Accounting_Count_OAuth',
             COUNT_EXISTING_CONNECTIONS: 'Policy_Accounting_Count_Existing_Connections',
             COUNT_IMPORT: 'Policy_Accounting_Count_Import',
@@ -967,6 +974,7 @@ const SCREENS = {
         INVITE_MESSAGE_APPROVER: 'Workspace_Invite_Message_Approver',
         CATEGORIES: 'Workspace_Categories',
         VENDORS: 'Workspace_Vendors',
+        VENDOR_CREATE: 'Workspace_Vendor_Create',
         VENDOR_DETAILS: 'Workspace_Vendor_Details',
         TAGS: 'Workspace_Tags',
         DYNAMIC_TAGS_EDIT: 'Dynamic_Tags_Edit',

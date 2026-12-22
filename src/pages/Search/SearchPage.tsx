@@ -3,6 +3,7 @@ import {useSearchQueryContext, useSearchResultsActions, useSearchResultsContext,
 import type {SearchParams, SearchQueryJSON} from '@components/Search/types';
 import {usePlaybackActionsContext} from '@components/VideoPlayerContexts/PlaybackContext';
 
+import useDiscardExpenseTableEditOnLeave from '@hooks/useDiscardExpenseTableEditOnLeave';
 import useDocumentTitle from '@hooks/useDocumentTitle';
 import useEndSubmitNavigationSpans from '@hooks/useEndSubmitNavigationSpans';
 import useHasFilterBars from '@hooks/useHasFilterBars';
@@ -63,6 +64,8 @@ function SearchPage({route}: SearchPageProps) {
     // Spend tab reopens.
     const hasSpendBeenShown = useHasTabBeenShown(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
     useSearchPageSetup(hasSpendBeenShown ? currentSearchQueryJSON : undefined);
+    // Gated like the setup: a preloaded Spend tab can hold a default query, not the search the session started on.
+    useDiscardExpenseTableEditOnLeave(hasSpendBeenShown ? currentSearchQueryJSON?.recentSearchHash : undefined);
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     // With flat nav the search is a fixed Expenses item instead of a saved one. Seeding waits for the betas, so a beta user
     // doesn't get a saved search that is deleted right after.

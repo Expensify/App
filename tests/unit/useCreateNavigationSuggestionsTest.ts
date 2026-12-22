@@ -18,14 +18,17 @@ import {clearLastSearchParams} from '@userActions/ReportNavigation';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {Rule} from '@src/types/onyx';
 
 import type {NavigationState} from '@react-navigation/native';
 import type {ReactNode} from 'react';
 
 import React from 'react';
 
+import createMock from '../utils/createMock';
+
 type MockUseCreateReportParams = {
-    onCreateReport: (policy: unknown, shouldDismissEmptyReportsConfirmation?: boolean) => void;
+    onCreateReport: (policy: unknown, isTrackIntentUser: boolean, rules: unknown, shouldDismissEmptyReportsConfirmation?: boolean) => void;
     onNavigateToWorkspaceSelection: () => void;
     shouldHandleNavigationBack: boolean;
 };
@@ -230,7 +233,6 @@ function setupUseOnyx() {
         [ONYXKEYS.NVP_ACTIVE_POLICY_ID, submitPolicy.id],
         [`${ONYXKEYS.COLLECTION.POLICY}${submitPolicy.id}`, submitPolicy],
         [ONYXKEYS.NVP_TRAVEL_SETTINGS, undefined],
-        [ONYXKEYS.NVP_INTRO_SELECTED, false],
         [ONYXKEYS.IS_LOADING_APP, false],
     ]);
 
@@ -358,7 +360,7 @@ describe('useCreateNavigationSuggestions', () => {
         const onCreateReport = mockUseCreateReport.mock.calls.at(0)?.at(0)?.onCreateReport;
 
         // When the hook resolves no workspace and calls back with undefined
-        act(() => onCreateReport?.(undefined));
+        act(() => onCreateReport?.(undefined, false, undefined));
 
         // Then no report is created and nothing navigates, rather than creating a report with no workspace
         expect(createNewReport).not.toHaveBeenCalled();
@@ -523,7 +525,8 @@ describe('useCreateNavigationSuggestions', () => {
         const onCreateReport = mockUseCreateReport.mock.calls.at(0)?.at(0)?.onCreateReport;
 
         // When the hook resolves a workspace and calls back with it
-        act(() => onCreateReport?.(submitPolicy, true));
+        const rules = {[`${ONYXKEYS.COLLECTION.RULE}rule-1`]: createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: submitPolicy.id})};
+        act(() => onCreateReport?.(submitPolicy, true, rules, true));
 
         // Then the report is created on that workspace with the personal details from the context, and the Reports root is pushed first so back returns to the list
         expect(createNewReport).toHaveBeenCalledWith(
@@ -531,9 +534,9 @@ describe('useCreateNavigationSuggestions', () => {
                 hasViolations: false,
                 isASAPSubmitBetaEnabled: true,
                 policy: submitPolicy,
-                isTrackIntentUser: false,
+                isTrackIntentUser: true,
                 getCurrencyDecimals: mockGetCurrencyDecimals,
-                rules: undefined,
+                rules,
                 personalDetailsByLogins,
                 shouldDismissEmptyReportsConfirmation: true,
             }),
@@ -551,7 +554,7 @@ describe('useCreateNavigationSuggestions', () => {
 
         // When the create and workspace-selector callbacks run
         const createReportParams = mockUseCreateReport.mock.calls.at(0)?.at(0);
-        act(() => createReportParams?.onCreateReport(submitPolicy));
+        act(() => createReportParams?.onCreateReport(submitPolicy, false, undefined));
         act(() => createReportParams?.onNavigateToWorkspaceSelection());
 
         // Then the route is read at action time, so both replace the Search report page instead of stacking on it

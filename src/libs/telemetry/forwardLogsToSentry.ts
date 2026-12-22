@@ -170,9 +170,14 @@ function flattenNestedParameters(parameters: Record<string, unknown>, prefix = '
     return result;
 }
 
-function prepareParametersForSentry(parameters: Record<string, unknown> | undefined, prefix: ForwardedLogPrefix): Record<string, unknown> | undefined {
+function prepareParametersForSentry(parameters: unknown, prefix: ForwardedLogPrefix): Record<string, unknown> | undefined {
     if (!parameters) {
         return undefined;
+    }
+
+    if (!isPlainObject(parameters)) {
+        // Logger accepts truthy non-object parameter values (such as strings or arrays); return an empty map so Sentry logs and breadcrumbs preserve the same empty metadata as before.
+        return {};
     }
 
     return filterWhitelistedParameters(flattenNestedParameters(parameters), prefix);
@@ -183,14 +188,9 @@ function forwardLogsToSentry(logPacket: string | undefined) {
         return;
     }
 
-    let parsedPacket:
-        | Array<{
-              message?: string;
-              parameters?: Record<string, unknown> | undefined;
-          }>
-        | undefined;
+    let parsedPacket: unknown;
     try {
-        parsedPacket = JSON.parse(logPacket) as typeof parsedPacket;
+        parsedPacket = JSON.parse(logPacket);
     } catch {
         Sentry.logger.warn('Failed to parse log packet for Sentry forwarding', {
             logPacket,
@@ -202,8 +202,9 @@ function forwardLogsToSentry(logPacket: string | undefined) {
         return;
     }
 
-    for (const logLine of parsedPacket) {
-        if (!logLine || typeof logLine.message !== 'string') {
+    const logLines: unknown[] = parsedPacket;
+    for (const logLine of logLines) {
+        if (!isPlainObject(logLine) || typeof logLine.message !== 'string') {
             continue;
         }
         const prefix = getMatchedForwardPrefix(logLine.message);
