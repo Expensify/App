@@ -8,6 +8,7 @@ import type handleWalletStatementNavigationDefault from '@components/WalletState
 
 import {buildAccountIDToNameMap, getMentionedAccountIDs} from '@hooks/useAccountIDToNameMap';
 import useAncestors from '@hooks/useAncestors';
+import useMarkAllMessagesAsRead from '@hooks/useMarkAllMessagesAsRead';
 
 import type {GuidedSetupData, TaskForParameters} from '@libs/actions/Report';
 import markAllMessagesAsRead from '@libs/actions/Report/MarkAllMessageAsRead';
@@ -17,6 +18,7 @@ import {getOnboardingMessages} from '@libs/actions/Welcome/OnboardingFlow';
 import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import * as API from '@libs/API';
 import type ChangeReportPolicyParams from '@libs/API/parameters/ChangeReportPolicyParams';
+import type MoveIOUReportToExistingPolicyParams from '@libs/API/parameters/MoveIOUReportToExistingPolicyParams';
 import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import trackConciergeResponse from '@libs/ConciergeResponseIndicator';
 import {trackFullstoryEvent} from '@libs/Fullstory/utils';
@@ -27,6 +29,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
+import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import {getCombinedReportActions, getOriginalMessage, getReportActionMessage, isActionOfType, isDeletedAction} from '@libs/ReportActionsUtils';
 import {buildReportIDToNameMap, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
@@ -44,6 +47,7 @@ import * as User from '@src/libs/actions/User';
 import DateUtils from '@src/libs/DateUtils';
 import Log from '@src/libs/Log';
 import * as SequentialQueue from '@src/libs/Network/SequentialQueue';
+import * as NetworkState from '@src/libs/NetworkState';
 import {setHasRadio} from '@src/libs/NetworkState';
 import * as ReportUtils from '@src/libs/ReportUtils';
 import type * as SearchQueryUtilsType from '@src/libs/SearchQueryUtils';
@@ -59,6 +63,7 @@ import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import {addMinutes, addSeconds, format, subMinutes} from 'date-fns';
 import {toZonedTime} from 'date-fns-tz';
+import {DeviceEventEmitter} from 'react-native';
 import Onyx from 'react-native-onyx';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
 
@@ -284,6 +289,8 @@ const emptyChangePolicyExpenseData = {
     getCurrencySymbol: TestHelper.getCurrencySymbolLocal,
     isVendorMatchingBetaEnabled: false,
 };
+
+const emptyMoveIOUReportExpenseData = {...emptyChangePolicyExpenseData, getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal};
 
 /**
  * Seeds a report with an older comment, a newer whisper aimed at `whisperTargetAccountID`, and the actionable whisper
@@ -2135,6 +2142,55 @@ describe('actions/Report', () => {
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
     });
 
+    it('should record the result of an OpenReport opened on a linked message for other tabs', async () => {
+        const REPORT_ID = 'openReport_linkedResult';
+        const isResultKey = (key: unknown) => typeof key === 'string' && key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT);
+
+        // Given the app is offline, so the OpenReport requests stay in the queue where we can read them
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+
+        // When the report is opened on a linked message, and again without one
+        Report.openReport({
+            conciergeChat: undefined,
+            hasReportActions: true,
+            reportID: REPORT_ID,
+            reportActionID: '100',
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+        });
+        const linkedRequest = PersistedRequests.getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
+        PersistedRequests.clear();
+        Report.openReport({
+            conciergeChat: undefined,
+            hasReportActions: true,
+            reportID: REPORT_ID,
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+        });
+        const plainRequest = PersistedRequests.getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
+
+        // Then the linked one records one result for success and failure under a key of its own, flagged on failure, and the plain one sends no flush data
+        expect(linkedRequest).toBeDefined();
+        expect(plainRequest).toBeDefined();
+        const successResult = linkedRequest?.queueFlushedData?.find((update) => isResultKey(update.key));
+        const failureResult = linkedRequest?.failureData?.find((update) => isResultKey(update.key));
+        expect(successResult?.value).toEqual({id: expect.any(String), created: expect.any(Number)});
+        expect(successResult?.key).toBe(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${linkedRequest ? Report.getExpectedOpenReportResultID(linkedRequest) : undefined}`);
+        expect(failureResult?.key).toBe(successResult?.key);
+        expect(failureResult?.value).toEqual({...successResult?.value, hasFailed: true});
+        expect(plainRequest?.queueFlushedData).toBeUndefined();
+        expect(plainRequest?.failureData?.some((update) => isResultKey(update.key)) ?? false).toBe(false);
+
+        PersistedRequests.clear();
+        setHasRadio(true);
+        await waitForBatchedUpdates();
+    });
+
     it('should not optimistically inject default report name when report has no known name', async () => {
         const REPORT_ID = 'openReport_noKnownName';
 
@@ -3086,7 +3142,7 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // Then the side panel opens the thread and the main pane stays where it is
-        expect(openInSidePanel).toHaveBeenCalledWith('9005', undefined);
+        expect(openInSidePanel).toHaveBeenCalledWith('9005');
         expect(mockNavigation.navigate).not.toHaveBeenCalled();
         AgentZeroOptimisticStore.clear('9005', CONST.ACCOUNT_ID.CONCIERGE);
     });
@@ -3118,53 +3174,7 @@ describe('actions/Report', () => {
         AgentZeroOptimisticStore.clear('9004', CONST.ACCOUNT_ID.CONCIERGE);
     });
 
-    it('shows a preloaded Concierge answer in the new thread and rolls it back if the question fails', async () => {
-        // Given a Concierge chat while offline so the optimistic question and answer remain in the queue.
-        setHasRadio(false);
-        await waitForBatchedUpdates();
-        const report = {...createRandomReport(1, undefined), reportID: '100'};
-        const replyReportID = '9002';
-        const answer = '<strong>Travel</strong> increased <em>about</em> 20%.<ul><li>Flights</li></ul><ol><li>Review</li></ol><table><tr><td>£200</td></tr></table>';
-
-        // When Explain posts a question with an answer that was preloaded.
-        const initialReportActionID = Report.addComment({
-            report,
-            notifyReportID: report.reportID,
-            ancestors: [],
-            text: 'Explain this insight',
-            preloadedResponse: answer,
-            timezoneParam: CONST.DEFAULT_TIME_ZONE,
-            currentUserAccountID: 1,
-            delegateAccountID: undefined,
-            conciergeReportID: report.reportID,
-            conciergeThreadReportID: replyReportID,
-            openInSidePanel: () => {},
-        });
-        await waitForBatchedUpdates();
-        const request = PersistedRequests.getAll().find((item) => item.command === WRITE_COMMANDS.ADD_COMMENT);
-        const answerID = String(request?.data?.optimisticConciergeReportActionID);
-        expect(initialReportActionID).toBe(answerID);
-        const questionActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}` as const);
-        const replyActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}` as const);
-        const question = questionActions?.[String(request?.data?.reportActionID)];
-
-        // Then the reply is visible immediately in the thread, after its question, using the server's reserved identity.
-        expect(AgentZeroOptimisticStore.getEntry(replyReportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
-        expect(replyActions?.[answerID]).toMatchObject({actorAccountID: CONST.ACCOUNT_ID.CONCIERGE, reportID: replyReportID});
-        expect(replyActions?.[answerID]?.created).toBe(request?.data?.optimisticConciergeCreated);
-        expect((replyActions?.[answerID]?.created ?? '') > (question?.created ?? '')).toBe(true);
-        expect(questionActions?.[answerID]).toBeUndefined();
-        expect(request?.data?.pregeneratedResponse).toBe(answer);
-        expect(replyActions?.[answerID]?.message).toEqual([expect.objectContaining({html: answer})]);
-        expect(replyActions?.[answerID]?.originalMessage).toMatchObject({html: answer});
-
-        // When sending the question fails, then remove its optimistic reply from the thread as well.
-        await Onyx.update(request?.failureData ?? []);
-        const failedReplyActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}` as const);
-        expect(failedReplyActions?.[answerID]).toBeFalsy();
-    });
-
-    it('starts the thinking indicator in the new thread when an Insights question has no cached answer', () => {
+    it('starts the thinking indicator in the new thread for an Insights question', () => {
         // Given an online user with an Insights question that still needs a live answer.
         const report = {...createRandomReport(1, undefined), reportID: '100'};
         const replyReportID = '9003';
@@ -4416,7 +4426,7 @@ describe('actions/Report', () => {
             isOriginalReportArchived: undefined,
             currentEmail: '',
             isOffline: false,
-            currentUserAccountID: 1,
+            currentUserAccountID,
         });
         Report.deleteReportComment({
             report,
@@ -4428,7 +4438,7 @@ describe('actions/Report', () => {
             isOriginalReportArchived: undefined,
             currentEmail: '',
             isOffline: false,
-            currentUserAccountID: 1,
+            currentUserAccountID,
         });
 
         await waitForBatchedUpdates();
@@ -4436,6 +4446,57 @@ describe('actions/Report', () => {
         report = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
 
         expect(report?.lastMentionedTime).toBeUndefined();
+    });
+
+    it('keeps lastMentionedTime on the newest remaining mention that is visible to the current user', async () => {
+        const reportID = '3880';
+        const currentUserAccountID = 3881;
+        const mentionHtml = 'hey <mention-user accountID="3881"></mention-user>';
+
+        const whisperedMention = createMock<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT>>({
+            reportActionID: '1',
+            reportID,
+            created: '2024-01-01 00:00:00.000',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            message: [{type: 'COMMENT', html: mentionHtml, text: mentionHtml, whisperedTo: [currentUserAccountID]}],
+            originalMessage: {html: mentionHtml, whisperedTo: [currentUserAccountID], mentionedAccountIDs: [currentUserAccountID]},
+        });
+        const deletedMention = createMock<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT>>({
+            reportActionID: '2',
+            reportID,
+            created: '2024-01-02 00:00:00.000',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            message: [{type: 'COMMENT', html: mentionHtml, text: mentionHtml}],
+            originalMessage: {html: mentionHtml, mentionedAccountIDs: [currentUserAccountID]},
+        });
+        const originalReportActions = {[whisperedMention.reportActionID]: whisperedMention, [deletedMention.reportActionID]: deletedMention};
+
+        // Given a report whose last mention of the current user by account ID is about to be deleted, with an older whisper to them that also mentions them by account ID, while the session belongs to another account
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID + 1});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, originalReportActions);
+        const report = {...createRandomReport(Number(reportID), undefined), lastMentionedTime: deletedMention.created};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
+        await waitForBatchedUpdates();
+        const {result: ancestors} = renderHook(() => useAncestors(report));
+
+        // When the newest mention is deleted by the mentioned account
+        Report.deleteReportComment({
+            report,
+            reportAction: deletedMention,
+            originalReportActions,
+            reportActions: undefined,
+            ancestors: ancestors.current,
+            isReportArchived: undefined,
+            isOriginalReportArchived: undefined,
+            currentEmail: '',
+            isOffline: false,
+            currentUserAccountID,
+        });
+        await waitForBatchedUpdates();
+
+        // Then lastMentionedTime moves to the whisper, because the passed account is both mentioned in it and its target
+        const updatedReport = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+        expect(updatedReport?.lastMentionedTime).toBe(whisperedMention.created);
     });
 
     describe('deleteReportComment SEARCH_REPORT navigation', () => {
@@ -5392,7 +5453,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // When marking everything as read for an anonymous session passed by the caller
-            markAllMessagesAsRead(undefined, undefined, undefined, {authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS});
+            markAllMessagesAsRead(undefined, undefined, undefined, {authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
             await waitForBatchedUpdates();
 
             // Then the passed session decides: anonymous users can't mark reports read, so the report keeps its read time
@@ -5408,7 +5469,7 @@ describe('actions/Report', () => {
             const isUnreadSpy = jest.spyOn(require('@libs/ReportUtils'), 'isUnread');
 
             // When marking everything as read for a signed-in session passed by the caller
-            markAllMessagesAsRead(undefined, undefined, undefined, {accountID: 1, email: 'user@example.com'});
+            markAllMessagesAsRead(undefined, undefined, undefined, {accountID: 1, email: 'user@example.com'}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
 
             // Then the passed session decides: the action is not blocked as anonymous and goes on to check the reports
             expect(isUnreadSpy).toHaveBeenCalled();
@@ -5436,7 +5497,7 @@ describe('actions/Report', () => {
             await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, reportCollections);
 
             // When mark all reports as read
-            markAllMessagesAsRead(undefined, undefined, undefined, {accountID: 1});
+            markAllMessagesAsRead(undefined, undefined, undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
 
             await waitForBatchedUpdates();
 
@@ -5455,6 +5516,179 @@ describe('actions/Report', () => {
                 }),
             );
             expect(isUnreadCollection.some(Boolean)).toBe(false);
+        });
+
+        it('should tell open chats how far they are read, including chats that were already read', async () => {
+            // Given one unread chat and one chat the user already read by opening it
+            const currentTime = DateUtils.getDBTime();
+            const olderTime = DateUtils.subtractMillisecondsFromDateTime(currentTime, 1000);
+            const unreadReport: OnyxTypes.Report = {
+                ...createRandomReport(1, undefined),
+                lastMessageText: 'test',
+                lastReadTime: olderTime,
+                lastVisibleActionCreated: currentTime,
+            };
+            const openedReport: OnyxTypes.Report = {
+                ...createRandomReport(2, undefined),
+                lastMessageText: 'test',
+                lastReadTime: currentTime,
+                lastVisibleActionCreated: olderTime,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${unreadReport.reportID}`, unreadReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${openedReport.reportID}`, openedReport);
+            const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
+
+            // When the user marks all as read
+            markAllMessagesAsRead(undefined, [unreadReport.reportID, openedReport.reportID], undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
+            await waitForBatchedUpdates();
+
+            // Then both chats are in the event: the unread one read up to its newest message, the opened one up to the time it was already read
+            expect(emitSpy).toHaveBeenCalledWith(CONST.EVENTS.MARK_ALL_AS_READ, {
+                [unreadReport.reportID]: currentTime,
+                [openedReport.reportID]: currentTime,
+            });
+            emitSpy.mockRestore();
+        });
+
+        it('should tell open chats they are read up to their newest message, not the device time', async () => {
+            // Given an unread chat, and a device clock that runs ahead of the server
+            const currentTime = DateUtils.getDBTime();
+            const unreadReport: OnyxTypes.Report = {
+                ...createRandomReport(10, undefined),
+                lastMessageText: 'test',
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(currentTime, 1000),
+                lastVisibleActionCreated: currentTime,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${unreadReport.reportID}`, unreadReport);
+            const futureTime = DateUtils.getDBTime(Date.now() + 60 * 60 * 1000);
+            jest.spyOn(NetworkState, 'getDBTimeWithSkew').mockReturnValue(futureTime);
+            const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
+
+            // When the user marks all as read
+            markAllMessagesAsRead(undefined, [unreadReport.reportID], undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
+            await waitForBatchedUpdates();
+
+            // Then the open chat is read up to its newest message, so a message sent after this still shows the "New" line
+            expect(emitSpy).toHaveBeenCalledWith(CONST.EVENTS.MARK_ALL_AS_READ, {[unreadReport.reportID]: currentTime});
+            jest.restoreAllMocks();
+        });
+
+        it('should include the transaction thread of a single-expense report in the time it is read up to', async () => {
+            // Given a single-expense report that is read, but whose transaction thread has a newer comment shown inline
+            const currentTime = DateUtils.getDBTime();
+            const olderTime = DateUtils.subtractMillisecondsFromDateTime(currentTime, 1000);
+            const expenseReport: OnyxTypes.Report = {
+                ...createRandomReport(11, undefined),
+                lastReadTime: olderTime,
+                lastVisibleActionCreated: olderTime,
+            };
+            const transactionThread: OnyxTypes.Report = {
+                ...createRandomReport(12, undefined),
+                lastReadTime: currentTime,
+                lastVisibleActionCreated: currentTime,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThread.reportID}`, transactionThread);
+            jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportID').mockReturnValue(transactionThread.reportID);
+            const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
+
+            // When the user marks all as read
+            markAllMessagesAsRead(undefined, [expenseReport.reportID], undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
+            await waitForBatchedUpdates();
+
+            // Then the expense report is read up to the thread's newest comment, so that comment loses its "New" line
+            expect(emitSpy).toHaveBeenCalledWith(CONST.EVENTS.MARK_ALL_AS_READ, {[expenseReport.reportID]: currentTime});
+            jest.restoreAllMocks();
+        });
+
+        it('should still tell open chats when there is nothing to mark as read', async () => {
+            // Given only a chat that is already read
+            const currentTime = DateUtils.getDBTime();
+            const openedReport: OnyxTypes.Report = {
+                ...createRandomReport(3, undefined),
+                lastMessageText: 'test',
+                lastReadTime: currentTime,
+                lastVisibleActionCreated: currentTime,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${openedReport.reportID}`, openedReport);
+            global.fetch = TestHelper.createGlobalFetchMock();
+            const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
+
+            // When the user marks all as read
+            markAllMessagesAsRead(undefined, [openedReport.reportID], undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
+            await waitForBatchedUpdates();
+
+            // Then no API call is made, but the open chat still gets the event
+            TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.MARK_ALL_MESSAGES_AS_READ, 0);
+            expect(emitSpy).toHaveBeenCalledWith(CONST.EVENTS.MARK_ALL_AS_READ, {[openedReport.reportID]: currentTime});
+            emitSpy.mockRestore();
+        });
+
+        it('should clear the manual unread anchor of the chats it marks as read', async () => {
+            // Given a chat the user marked unread from one of its messages
+            const currentTime = DateUtils.getDBTime();
+            const markedUnreadReport: OnyxTypes.Report = {
+                ...createRandomReport(4, undefined),
+                lastMessageText: 'test',
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(currentTime, 1000),
+                lastVisibleActionCreated: currentTime,
+                lastActorAccountID: 2,
+                manuallyMarkedUnreadReportActionID: 'markedAction',
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${markedUnreadReport.reportID}`, markedUnreadReport);
+
+            // When the user marks all as read
+            markAllMessagesAsRead(undefined, [markedUnreadReport.reportID], undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
+            await waitForBatchedUpdates();
+
+            // Then the anchor is gone, so the open chat no longer shows the "New" line on that message
+            const report = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${markedUnreadReport.reportID}`);
+            expect(ReportUtils.isUnread(report, undefined, undefined, undefined)).toBe(false);
+            expect(report?.manuallyMarkedUnreadReportActionID).toBeFalsy();
+        });
+
+        it('should clear the manual unread anchor of a chat that was auto-read after the user marked it unread', async () => {
+            // Given a chat the user marked unread, which the app then auto-read when a new message arrived
+            const currentTime = DateUtils.getDBTime();
+            const autoReadReport: OnyxTypes.Report = {
+                ...createRandomReport(5, undefined),
+                lastMessageText: 'test',
+                lastReadTime: currentTime,
+                lastVisibleActionCreated: currentTime,
+                manuallyMarkedUnreadReportActionID: 'markedAction',
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${autoReadReport.reportID}`, autoReadReport);
+            global.fetch = TestHelper.createGlobalFetchMock();
+
+            // When the user marks all as read
+            markAllMessagesAsRead(undefined, [autoReadReport.reportID], undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
+            await waitForBatchedUpdates();
+
+            // Then nothing is sent, since the chat is read already, but its old "New" line anchor is cleared
+            TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.MARK_ALL_MESSAGES_AS_READ, 0);
+            const report = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${autoReadReport.reportID}`);
+            expect(report?.manuallyMarkedUnreadReportActionID).toBeFalsy();
+        });
+
+        it('should mark the reports in Onyx as read on the first call from the hook', async () => {
+            // Given an unread chat that is only in Onyx, as on native where the action module first loads when the user taps
+            const currentTime = DateUtils.getDBTime();
+            const unreadReport: OnyxTypes.Report = {
+                ...createRandomReport(6, undefined),
+                lastMessageText: 'test',
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(currentTime, 1000),
+                lastVisibleActionCreated: currentTime,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${unreadReport.reportID}`, unreadReport);
+            const {result} = renderHook(() => useMarkAllMessagesAsRead());
+
+            // When the user marks all as read for the first time
+            result.current(undefined, undefined, undefined, {accountID: 1});
+            await waitForBatchedUpdates();
+
+            // Then the chat is read, because the hook reads the reports from Onyx at tap time
+            const report = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${unreadReport.reportID}`);
+            expect(ReportUtils.isUnread(report, undefined, undefined, undefined)).toBe(false);
         });
     });
 
@@ -6714,7 +6948,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
 
             // When moving iou to a workspace
-            Report.moveIOUReportToPolicy(iouReport, policy, undefined, TestHelper.getCurrencyDecimalsLocal, undefined);
+            Report.moveIOUReportToPolicy(iouReport, policy, undefined, CONST.DEFAULT_NUMBER_ID, undefined, undefined, emptyMoveIOUReportExpenseData);
             await waitForBatchedUpdates();
 
             // Then MOVED report action should be added to the expense report
@@ -6736,7 +6970,7 @@ describe('actions/Report', () => {
                 type: CONST.REPORT.TYPE.EXPENSE,
             };
             const policy: OnyxTypes.Policy = {...createRandomPolicy(1), role: CONST.POLICY.ROLE.ADMIN};
-            const result = Report.moveIOUReportToPolicy(expenseReport, policy, undefined, TestHelper.getCurrencyDecimalsLocal, undefined);
+            const result = Report.moveIOUReportToPolicy(expenseReport, policy, undefined, CONST.DEFAULT_NUMBER_ID, undefined, undefined, emptyMoveIOUReportExpenseData);
             expect(result).toBeUndefined();
         });
 
@@ -6761,7 +6995,7 @@ describe('actions/Report', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport.reportID}`, {[iouReportAction.reportActionID]: iouReportAction});
             await waitForBatchedUpdates();
 
-            const result = Report.moveIOUReportToPolicy(iouReport, policy, undefined, TestHelper.getCurrencyDecimalsLocal, undefined, false);
+            const result = Report.moveIOUReportToPolicy(iouReport, policy, undefined, CONST.DEFAULT_NUMBER_ID, undefined, undefined, emptyMoveIOUReportExpenseData, false);
             expect(result).toBeUndefined();
         });
 
@@ -6798,7 +7032,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // When isFromSettlementButton is true, it should proceed despite hasRequestFromCurrentAccount being true
-            const result = Report.moveIOUReportToPolicy(iouReport, policy, undefined, TestHelper.getCurrencyDecimalsLocal, undefined, true);
+            const result = Report.moveIOUReportToPolicy(iouReport, policy, undefined, CONST.DEFAULT_NUMBER_ID, undefined, undefined, emptyMoveIOUReportExpenseData, true);
             expect(result).toBeDefined();
             expect(result?.policyExpenseChatReportID).toBeDefined();
         });
@@ -6834,8 +7068,10 @@ describe('actions/Report', () => {
                     policyID,
                     'expenseChat123',
                     undefined,
-                    TestHelper.getCurrencyDecimalsLocal,
+                    CONST.DEFAULT_NUMBER_ID,
                     undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
                     [],
                 );
 
@@ -6875,8 +7111,10 @@ describe('actions/Report', () => {
                     policyID,
                     'expenseChat124',
                     undefined,
-                    TestHelper.getCurrencyDecimalsLocal,
+                    CONST.DEFAULT_NUMBER_ID,
                     undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
                     [],
                 );
 
@@ -6913,7 +7151,18 @@ describe('actions/Report', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
 
                 // When converting the IOU report to an expense report
-                const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policyID, 'expenseChat302', undefined, TestHelper.getCurrencyDecimalsLocal, undefined, []);
+                const result = Report.convertIOUReportToExpenseReport(
+                    iouReport,
+                    policy,
+                    policyID,
+                    'expenseChat302',
+                    undefined,
+                    CONST.DEFAULT_NUMBER_ID,
+                    undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
+                    [],
+                );
 
                 // Then every total column flips sign together with `total`
                 const reportUpdate = result.optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
@@ -6957,7 +7206,18 @@ describe('actions/Report', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
 
                 // When converting the IOU report to an expense report
-                const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policyID, 'expenseChat303', undefined, TestHelper.getCurrencyDecimalsLocal, undefined, []);
+                const result = Report.convertIOUReportToExpenseReport(
+                    iouReport,
+                    policy,
+                    policyID,
+                    'expenseChat303',
+                    undefined,
+                    CONST.DEFAULT_NUMBER_ID,
+                    undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
+                    [],
+                );
 
                 // Then only `total` is negated. Writing the missing siblings as -0 would make `getReimbursableTotal`
                 // return -0 instead of falling back to `total`, and the Total would render as $0.00.
@@ -7001,7 +7261,18 @@ describe('actions/Report', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
 
                 // When converting the IOU report to an expense report
-                const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policyID, 'expenseChat305', undefined, TestHelper.getCurrencyDecimalsLocal, undefined, []);
+                const result = Report.convertIOUReportToExpenseReport(
+                    iouReport,
+                    policy,
+                    policyID,
+                    'expenseChat305',
+                    undefined,
+                    CONST.DEFAULT_NUMBER_ID,
+                    undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
+                    [],
+                );
 
                 // Then the expense report is open, because Auth always reopens a moved IOU so the workspace's approval workflow can run on it
                 const reportUpdate = result.optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
@@ -7045,7 +7316,18 @@ describe('actions/Report', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
 
                 // When converting the IOU report to an expense report
-                const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policyID, 'expenseChat304', undefined, TestHelper.getCurrencyDecimalsLocal, undefined, []);
+                const result = Report.convertIOUReportToExpenseReport(
+                    iouReport,
+                    policy,
+                    policyID,
+                    'expenseChat304',
+                    undefined,
+                    CONST.DEFAULT_NUMBER_ID,
+                    undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
+                    [],
+                );
 
                 // Then the unheld columns flip on their own value rather than tracking `total`
                 const reportUpdate = result.optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
@@ -7086,7 +7368,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
 
             // When moving iou to a workspace and invite the submitter
-            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, TestHelper.getCurrencyDecimalsLocal, undefined);
+            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, undefined, emptyMoveIOUReportExpenseData);
             await waitForBatchedUpdates();
 
             // Then MOVED report action should be added to the expense report
@@ -7151,7 +7433,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // Call moveIOUReportToPolicyAndInviteSubmitter
-            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, TestHelper.getCurrencyDecimalsLocal, undefined);
+            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, undefined, emptyMoveIOUReportExpenseData);
             await waitForBatchedUpdates();
 
             // Simulate network failure
@@ -7209,9 +7491,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
 
             // When moving IOU to a workspace with reportTransactions
-            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, TestHelper.getCurrencyDecimalsLocal, undefined, [
-                transaction,
-            ]);
+            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, undefined, emptyMoveIOUReportExpenseData, [transaction]);
             await waitForBatchedUpdates();
 
             // Then the transaction amounts should be negated optimistically
@@ -7257,9 +7537,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
 
             // When moving IOU to a workspace with transactions
-            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, TestHelper.getCurrencyDecimalsLocal, undefined, [
-                transaction,
-            ]);
+            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, undefined, emptyMoveIOUReportExpenseData, [transaction]);
             await waitForBatchedUpdates();
 
             // Then the report should be converted to an expense report with the new policyID
@@ -7287,7 +7565,7 @@ describe('actions/Report', () => {
 
         it('should return undefined when iouReport is missing', () => {
             const policy: OnyxTypes.Policy = {...createRandomPolicy(1), role: CONST.POLICY.ROLE.ADMIN};
-            const result = Report.moveIOUReportToPolicyAndInviteSubmitter(undefined, policy, {}, undefined, TEST_USER_ACCOUNT_ID, '', false, TestHelper.getCurrencyDecimalsLocal, undefined);
+            const result = Report.moveIOUReportToPolicyAndInviteSubmitter(undefined, policy, {}, undefined, TEST_USER_ACCOUNT_ID, '', false, undefined, emptyMoveIOUReportExpenseData);
             expect(result).toBeUndefined();
         });
     });
@@ -7866,6 +8144,41 @@ describe('actions/Report', () => {
             }
         });
 
+        it('posts the expense explanation in the thread of the live IOU action when a deleted one comes first', async () => {
+            // Given an expense moved out of the report and back, so a deleted IOU action with its own thread comes before the live one
+            const transaction = createDistanceTransaction();
+            const iouActionFields = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: 1,
+                originalMessage: {IOUTransactionID: transaction.transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+            } as const;
+            const deletedIOUAction: OnyxTypes.ReportAction = {
+                ...iouActionFields,
+                reportActionID: 'deletedDistanceIOUAction',
+                created: '2026-03-14 00:00:00.000',
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: '', text: '', deleted: '2026-03-14 01:00:00.000'}],
+                childReportID: 'deletedDistanceThread',
+            };
+            const liveIOUAction: OnyxTypes.ReportAction = {
+                ...iouActionFields,
+                reportActionID: 'liveDistanceIOUAction',
+                created: '2026-03-15 00:00:00.000',
+                childReportID: 'liveDistanceThread',
+            };
+
+            // When the move needs an expense explanation
+            const {threadMap} = await changeWorkspace({
+                transactions: [transaction],
+                reportActions: {[deletedIOUAction.reportActionID]: deletedIOUAction, [liveIOUAction.reportActionID]: liveIOUAction},
+            });
+
+            // Then the explanation goes to the live action's thread, which the expense shows, and nothing is added to the deleted one
+            const entry = threadMap[transaction.transactionID];
+            const liveThreadActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}liveDistanceThread`);
+            expect(liveThreadActions?.[entry.modifiedExpenseReportActionID]?.actionName).toBe(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}deletedDistanceThread`)).toBeUndefined();
+        });
+
         it.each(['USD', 'EUR'])('preserves pending deletion when repricing into a %s report', async (outputCurrency) => {
             // Given deletion tombstones before an active expense, including an ordinary expense in the destination currency
             const deletedDistance = {
@@ -7937,28 +8250,18 @@ describe('actions/Report', () => {
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject(originalTotals);
         });
 
-        it('updates a pending waypoint rate without repricing and restores its metadata on failure', async () => {
-            // Given an expense awaiting waypoints with manually edited price fields
-            const transaction = {
-                ...createDistanceTransaction(),
-                pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                modifiedAmount: -700,
-                modifiedMerchant: 'Edited distance',
-                modifiedCurrency: 'EUR',
-            };
+        it('keeps the rate of an expense awaiting waypoints and posts no rate message', async () => {
+            // Given an expense awaiting waypoints, whose price on the workspace rate needs their distance
+            const transaction = {...createDistanceTransaction(), pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
 
-            // When changing workspace before the waypoint response, then failing the move
-            const {threadMap} = await changeWorkspace({transactions: [transaction]});
+            // When changing workspace before the waypoint response
+            const {params, threadMap} = await changeWorkspace({transactions: [transaction]});
+
+            // Then the expense keeps its rate and nothing announces a new one, because the new price rounds to zero
             const updated = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
-            expect(updated).toMatchObject({amount: -500, modifiedAmount: -700, modifiedMerchant: 'Edited distance', modifiedCurrency: 'EUR'});
-            expect(updated?.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
+            expect(updated?.comment?.customUnit?.customUnitRateID).toBe('sourceRate');
+            expect(params.distanceRateUpdatedReportActionID).toBeUndefined();
             expect(threadMap).toEqual({});
-            mockFetch.fail();
-            await mockFetch.resume();
-            await waitForBatchedUpdates();
-
-            // Then neither the original metadata nor the pending price fields are lost
-            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`)).toEqual(transaction);
         });
 
         it('counts only unheld non-reimbursable expenses in their subtotal and restores totals on failure', async () => {
@@ -8230,6 +8533,351 @@ describe('actions/Report', () => {
             expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(-500);
             const actions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
             expect(params.distanceRateUpdatedReportActionID && actions?.[params.distanceRateUpdatedReportActionID]).toBeUndefined();
+        });
+    });
+
+    describe.each([false, true])('IOU report distance rates (invite submitter: %s)', (inviteSubmitter) => {
+        const reportID = 'iouDistanceReport';
+        const transactionID = 'iouDistanceExpense';
+        const ownerLogin = 'iou-distance-owner@example.com';
+        const adminAccountID = 2;
+        let mockFetch: MockFetch;
+
+        function createDestinationPolicy(rate: number, currency: string): OnyxTypes.Policy {
+            return {
+                ...createRandomPolicy(3),
+                id: 'iouDestination',
+                name: 'IOU destination',
+                type: CONST.POLICY.TYPE.TEAM,
+                role: CONST.POLICY.ROLE.ADMIN,
+                outputCurrency: currency,
+                employeeList: inviteSubmitter ? {} : {[ownerLogin]: {email: ownerLogin, role: CONST.POLICY.ROLE.USER}},
+                customUnits: {
+                    distance: {
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        customUnitID: 'distance',
+                        enabled: true,
+                        attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                        rates: {destinationRate: {customUnitRateID: 'destinationRate', name: 'Distance rate', enabled: true, currency, rate}},
+                    },
+                },
+            };
+        }
+
+        function createP2PDistanceTransaction(): OnyxTypes.Transaction {
+            return {
+                transactionID,
+                reportID,
+                created: '2026-03-15',
+                amount: 500,
+                currency: 'USD',
+                merchant: '10.00 mi @ $0.50 / mi',
+                reimbursable: true,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL,
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        customUnitRateID: CONST.CUSTOM_UNITS.FAKE_P2P_ID,
+                        defaultP2PRate: 50,
+                        quantity: 10,
+                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                    },
+                },
+            };
+        }
+
+        const iouAction: OnyxTypes.ReportAction = {
+            reportActionID: 'iouDistanceAction',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: 1,
+            created: '2026-03-15 00:00:00.000',
+            originalMessage: {IOUTransactionID: transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, amount: 500, currency: 'USD'},
+        };
+
+        async function moveIOUReport({
+            rate = 80,
+            workspaceCurrency = 'USD',
+            transaction = createP2PDistanceTransaction(),
+            transactionViolations = {},
+            reportTotals = {},
+        }: {
+            rate?: number;
+            workspaceCurrency?: string;
+            transaction?: OnyxTypes.Transaction;
+            transactionViolations?: OnyxCollection<OnyxTypes.TransactionViolations>;
+            reportTotals?: Pick<OnyxTypes.Report, 'total' | 'unheldTotal' | 'reimbursableTotal' | 'nonReimbursableTotal' | 'transactionCount'>;
+        } = {}) {
+            const policy = createDestinationPolicy(rate, workspaceCurrency);
+            const iouReport: OnyxTypes.Report = {
+                ...createRandomReport(1, undefined),
+                reportID,
+                chatReportID: 'iouDistanceChat',
+                type: CONST.REPORT.TYPE.IOU,
+                currency: 'USD',
+                total: 500,
+                unheldTotal: 500,
+                transactionCount: 1,
+                ...reportTotals,
+                ownerAccountID: 1,
+                managerID: adminAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            };
+            const reportActions = {[iouAction.reportActionID]: iouAction};
+            mockFetch = TestHelper.createGlobalFetchMock();
+            global.fetch = mockFetch;
+            mockFetch.pause();
+            await Promise.all([
+                Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {1: {accountID: 1, login: ownerLogin}}),
+                Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, iouReport),
+                Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy),
+                Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, reportActions),
+                Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction),
+                Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, transactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`] ?? null),
+            ]);
+            await waitForBatchedUpdates();
+            const expenseData = {
+                policyCategories: {},
+                policyTagList: {},
+                transactionViolations,
+                reportActions,
+                getCurrencySymbol: TestHelper.getCurrencySymbolLocal,
+                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+                isVendorMatchingBetaEnabled: false,
+            };
+            if (inviteSubmitter) {
+                Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, adminAccountID, ownerLogin, true, undefined, expenseData, [transaction]);
+            } else {
+                Report.moveIOUReportToPolicy(iouReport, policy, undefined, adminAccountID, ownerLogin, undefined, expenseData, false, [transaction]);
+            }
+            await waitForBatchedUpdates();
+            const command = inviteSubmitter ? WRITE_COMMANDS.MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER : WRITE_COMMANDS.MOVE_IOU_REPORT_TO_EXISTING_POLICY;
+            const call = apiWriteSpy.mock.calls.find(([name]) => name === command);
+            function isMoveParams(value: unknown): value is MoveIOUReportToExistingPolicyParams {
+                return !!value && typeof value === 'object' && 'iouReportID' in value && 'policyID' in value && 'changePolicyReportActionID' in value;
+            }
+            type ThreadMap = Record<string, {modifiedExpenseReportActionID: string; transactionThreadReportID?: string; transactionThreadCreatedReportActionID?: string}>;
+            function isThreadMap(value: unknown): value is ThreadMap {
+                return (
+                    !!value &&
+                    typeof value === 'object' &&
+                    Object.values(value).every(
+                        (entry: unknown) => !!entry && typeof entry === 'object' && 'modifiedExpenseReportActionID' in entry && typeof entry.modifiedExpenseReportActionID === 'string',
+                    )
+                );
+            }
+            const params = call?.[1];
+            if (!isMoveParams(params)) {
+                throw new Error('Expected move IOU report API parameters');
+            }
+            const threadMap: unknown = JSON.parse(params.transactionIDToReportActionAndThreadData ?? '{}');
+            if (!isThreadMap(threadMap)) {
+                throw new Error('Expected transaction thread map');
+            }
+            return {params, threadMap, requestData: call?.[2], transaction};
+        }
+
+        afterEach(async () => {
+            mockFetch?.succeed();
+            await mockFetch?.resume();
+        });
+
+        it('reprices a P2P distance expense onto the default rate and sends the optimistic action IDs', async () => {
+            // Given an IOU distance expense on a $0.50 P2P rate and a workspace whose only rate is $0.80
+            // When the IOU report moves to that workspace
+            const {params, threadMap, requestData} = await moveIOUReport();
+
+            // Then the expense uses the workspace rate and is repriced
+            const updatedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+            expect(updatedTransaction?.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
+            expect(updatedTransaction?.comment?.customUnit?.defaultP2PRate).toBeUndefined();
+            expect(updatedTransaction?.modifiedAmount).toBe(-800);
+            expect(updatedTransaction?.modifiedCurrency).toBe('USD');
+            expect(updatedTransaction?.modifiedMerchant).toContain('0.80');
+
+            // And the expense report total includes the new price
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(-800);
+
+            // And the report explains the fallback after the moved action, with the ID sent in the request
+            const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+            const distanceRateAction = params.distanceRateUpdatedReportActionID ? reportActions?.[params.distanceRateUpdatedReportActionID] : undefined;
+            const movedAction = Object.values(reportActions ?? {}).find((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.MOVED);
+            expect(distanceRateAction?.actionName).toBe(CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE);
+            expect(movedAction && distanceRateAction && distanceRateAction.created > movedAction.created).toBe(true);
+
+            // And the expense thread, which didn't exist yet, gets the Concierge explanation and its IDs are sent in the request
+            const entry = threadMap[transactionID];
+            expect(entry?.transactionThreadReportID).toBeDefined();
+            expect(entry?.transactionThreadCreatedReportActionID).toBeDefined();
+            const threadActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${entry?.transactionThreadReportID}`);
+            expect(entry && threadActions?.[entry.modifiedExpenseReportActionID]?.actionName).toBe(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE);
+
+            // And the expense's violations are recalculated for the workspace
+            expect(requestData?.optimisticData?.some((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`)).toBe(true);
+        });
+
+        it('adds the new price to the reimbursable subtotal when the expense has no reimbursable flag', async () => {
+            // Given an IOU with cached reimbursement subtotals and an expense without the optional reimbursable flag, which defaults to reimbursable
+            // When the IOU report moves to a workspace that reprices the expense from $5.00 to $8.00
+            await moveIOUReport({
+                transaction: {...createP2PDistanceTransaction(), reimbursable: undefined},
+                reportTotals: {reimbursableTotal: 500, nonReimbursableTotal: 0},
+            });
+
+            // Then the $3.00 difference goes to the reimbursable subtotal, so the reimbursement amount matches the total
+            const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(expenseReport?.reimbursableTotal).toBe(-800);
+            expect(expenseReport?.nonReimbursableTotal).toBe(0);
+        });
+
+        it('totals the report in the workspace currency when the new price is in it', async () => {
+            // Given a USD IOU with a $5.00 distance expense
+            // When the IOU report moves to a CAD workspace whose rate reprices the expense to CA$8.00
+            await moveIOUReport({workspaceCurrency: 'CAD'});
+
+            // Then the report total is CA$8.00 like the expense, since the report switches to the workspace currency
+            const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(expenseReport).toMatchObject({currency: 'CAD', total: -800, unheldTotal: -800});
+
+            // When the server rejects the move
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the IOU gets its USD total back
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'USD', total: 500});
+        });
+
+        it('counts an expense in another currency at its new price when the new price is in the report currency', async () => {
+            // Given a USD IOU with a €5.00 distance expense cached as $6.00
+            const transaction = {...createP2PDistanceTransaction(), currency: 'EUR', convertedAmount: 600};
+
+            // When the IOU report moves to a USD workspace whose rate reprices the expense to $8.00
+            await moveIOUReport({transaction, reportTotals: {reimbursableTotal: 600}});
+
+            // Then the report total is $8.00, because the new price no longer needs a conversion
+            const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(expenseReport).toMatchObject({currency: 'USD', total: -800, reimbursableTotal: -800});
+        });
+
+        it('adds the price change to the cached total when only some of the expenses are loaded', async () => {
+            // Given a $25.00 IOU with a $5.00 distance expense and a $20.00 expense that isn't loaded
+            // When the IOU report moves to a workspace that reprices the distance expense to $8.00
+            await moveIOUReport({reportTotals: {total: 2500, unheldTotal: 2500, transactionCount: 2}});
+
+            // Then the total is $28.00, because the expense that isn't loaded still counts
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'USD', total: -2800, unheldTotal: -2800});
+        });
+
+        it('keeps the total pending until the server totals an expense repriced into another currency', async () => {
+            // Given a US$25.00 IOU with a $5.00 distance expense and a $20.00 expense that isn't loaded
+            // When the IOU report moves to a CAD workspace that reprices the distance expense to CA$8.00
+            await moveIOUReport({workspaceCurrency: 'CAD', reportTotals: {total: 2500, unheldTotal: 2500, transactionCount: 2}});
+
+            // Then the US$25.00 total can't include the CA$8.00 price yet, so it shows as pending instead of final
+            const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(expenseReport).toMatchObject({currency: 'USD', total: -2500});
+            expect(expenseReport?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // When the server accepts the move
+            mockFetch.succeed();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the total is no longer pending
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.pendingFields?.total).toBeUndefined();
+        });
+
+        it('clears the cached conversion of an expense with an unchanged price when the report currency changes', async () => {
+            // Given a USD IOU with a €5.00 distance expense cached as $6.00
+            const transaction = {...createP2PDistanceTransaction(), currency: 'EUR', convertedAmount: 600};
+
+            // When the IOU report moves to a EUR workspace whose rate keeps the price
+            await moveIOUReport({rate: 50, workspaceCurrency: 'EUR', transaction});
+
+            // Then the report is in EUR and the $6.00 conversion is gone, so it doesn't show next to a €5.00 total
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'EUR', total: -500});
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBeUndefined();
+        });
+
+        it('clears the subtotals the move added when the move fails', async () => {
+            // Given an IOU without a reimbursable subtotal
+            // When the IOU report moves to a workspace that reprices its expense, which adds the subtotal
+            await moveIOUReport();
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.reimbursableTotal).toBe(-800);
+
+            // When the server rejects the move
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the IOU has no reimbursable subtotal again, so readers fall back to its total
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.reimbursableTotal).toBeUndefined();
+        });
+
+        it('clears the cached conversion of a repriced expense and restores it when the move fails', async () => {
+            // Given an IOU distance expense with a cached conversion of its $5.00 price
+            // When the IOU report moves to a workspace that reprices the expense to $8.00
+            await moveIOUReport({transaction: {...createP2PDistanceTransaction(), convertedAmount: 500}});
+
+            // Then the old conversion is gone, so the Total column doesn't show $5.00 next to an $8.00 report total
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBeUndefined();
+
+            // When the server rejects the move
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the expense gets its original conversion back
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBe(500);
+        });
+
+        it('keeps the price of an expense that matches a workspace rate and sends no Concierge action IDs', async () => {
+            // Given a workspace rate equal to the expense's $0.50 P2P rate
+            // When the IOU report moves to that workspace
+            const {params, threadMap} = await moveIOUReport({rate: 50});
+
+            // Then the expense points at the matching rate without a new price
+            const updatedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+            expect(updatedTransaction?.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
+            expect(updatedTransaction?.amount).toBe(-500);
+            expect(updatedTransaction?.modifiedMerchant).toBeUndefined();
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(-500);
+
+            // And the request has no IDs, because a matching rate gets no Concierge messages
+            expect(params.distanceRateUpdatedReportActionID).toBeUndefined();
+            expect(threadMap).toEqual({});
+        });
+
+        it('restores the IOU expense, its violations and the new thread when the move fails', async () => {
+            // Given an IOU distance expense with an existing violation that will be repriced by the move
+            const originalViolations: OnyxTypes.TransactionViolations = [{name: CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE, type: CONST.VIOLATION_TYPES.VIOLATION}];
+            const {params, threadMap, transaction} = await moveIOUReport({
+                transactionViolations: {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`]: originalViolations},
+            });
+            const entry = threadMap[transactionID];
+
+            // When the server rejects the move
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the expense is back on its P2P rate with its positive IOU amount and no repriced fields
+            const restoredTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+            expect(restoredTransaction?.amount).toBe(transaction.amount);
+            expect(restoredTransaction?.comment?.customUnit).toEqual(transaction.comment?.customUnit);
+            expect(restoredTransaction?.modifiedMerchant).toBeUndefined();
+            expect(restoredTransaction?.modifiedCurrency).toBeUndefined();
+            expect(restoredTransaction?.transactionThreadReportID).toBeUndefined();
+            expect(restoredTransaction?.pendingAction).toBeUndefined();
+
+            // And its violations, the IOU total, the new thread and the Concierge action are restored or removed
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`)).toEqual(originalViolations);
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(500);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${entry?.transactionThreadReportID}`)).toBeUndefined();
+            const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+            expect(params.distanceRateUpdatedReportActionID && reportActions?.[params.distanceRateUpdatedReportActionID]).toBeUndefined();
         });
     });
 

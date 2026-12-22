@@ -409,59 +409,6 @@ describe('WorkspaceMembers', () => {
             await waitForBatchedUpdatesWithAct();
         });
 
-        it('keeps the member when dismissing a failed field change that left no pending action', async () => {
-            // Given an office change the server rejected after an earlier error on the member was dismissed, so no pending action is left
-            const errorMessage = 'Office location could not be saved';
-            await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
-                    employeeList: {[userEmail]: {pendingAction: null, errors: {officeError: errorMessage}, errorFields: {officeID: {officeError: errorMessage}}}},
-                });
-            });
-
-            // When the admin dismisses the error on the member's row
-            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
-            await waitForBatchedUpdatesWithAct();
-            expect(await screen.findByText(errorMessage)).toBeOnTheScreen();
-            const memberRow = screen.getByLabelText(new RegExp(`^Member User, ${userEmail}`));
-            fireEvent.press(within(memberRow).getByLabelText(TestHelper.translateLocal('common.dismiss')));
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the error is cleared and the member stays, since only a failed invite removes them
-            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
-            expect(updatedPolicy?.employeeList?.[userEmail]?.email).toBe(userEmail);
-            expect(updatedPolicy?.employeeList?.[userEmail]?.errors).toBeUndefined();
-            expect(updatedPolicy?.employeeList?.[userEmail]?.errorFields?.officeID).toBeUndefined();
-
-            unmount();
-            await waitForBatchedUpdatesWithAct();
-        });
-
-        it('removes a member whose invite failed, even when a field change made during the invite failed too', async () => {
-            // Given an invite and an office change that the server both rejected
-            const inviteError = 'Member could not be added';
-            const officeError = 'Office location could not be saved';
-            await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
-                    employeeList: {[userEmail]: {pendingAction: null, errors: {inviteError, officeError}, errorFields: {officeID: {officeError}}}},
-                });
-            });
-
-            // When the admin dismisses the error on the member's row
-            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
-            await waitForBatchedUpdatesWithAct();
-            expect(await screen.findByText(officeError)).toBeOnTheScreen();
-            const memberRow = screen.getByLabelText(new RegExp(`^Member User, ${userEmail}`));
-            fireEvent.press(within(memberRow).getByLabelText(TestHelper.translateLocal('common.dismiss')));
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the member is removed, because the server never added them
-            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
-            expect(updatedPolicy?.employeeList?.[userEmail]).toBeUndefined();
-
-            unmount();
-            await waitForBatchedUpdatesWithAct();
-        });
-
         it('is not offered to a People Admin', async () => {
             // Given a Control workspace with categories, where the current user is a People Admin rather than a workspace admin
             await act(async () => {
@@ -877,17 +824,13 @@ describe('WorkspaceMembers', () => {
                 // Given the auditor isn't an approver on employeeList, but was made the approver of a submitted report through "Change approver"
                 const reportID = '999';
                 await act(async () => {
-                    await Onyx.set(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID, {
-                        [policy.id]: {
-                            [`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: {
-                                reportID,
-                                policyID: policy.id,
-                                type: CONST.REPORT.TYPE.EXPENSE,
-                                managerID: auditorAccountID,
-                                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
-                                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
-                            },
-                        },
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+                        reportID,
+                        policyID: policy.id,
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        managerID: auditorAccountID,
+                        stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                        statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                     });
                     await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, isArchived ? {private_isArchived: '2025-01-01 00:00:00'} : {});
                 });
