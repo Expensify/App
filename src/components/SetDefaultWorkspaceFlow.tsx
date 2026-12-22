@@ -104,7 +104,7 @@ function SetDefaultWorkspaceFlow({policyID, onChanged, onDismiss}: SetDefaultWor
             return;
         }
 
-        // Closes the row popover, if it's still open, before showing the confirmation.
+        // Closes the bulk actions menu, if it's still open, before showing the confirmation.
         close(() => {
             showConfirmModal({
                 title: translate('workspace.common.changeDefaultWorkspace.title'),

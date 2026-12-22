@@ -11,18 +11,19 @@ import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddi
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import useCompanyCardNumberSearch, {normalizeCardNumber} from '@hooks/useCompanyCardNumberSearch';
 import type {UseCompanyCardsResult} from '@hooks/useCompanyCards';
+import useHasOtherCompanyCardFeeds from '@hooks/useHasOtherCompanyCardFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearCompanyCardErrorField, resetFailedWorkspaceCompanyCardUnassignment} from '@libs/actions/CompanyCards';
 import {renameCompanyCardInline} from '@libs/actions/Policy/InlineEdit';
-import {formatMaskedCardName, getCardLastUpdated, getCompanyCardCustomName, getDefaultCardName} from '@libs/CardUtils';
+import {formatMaskedCardName, getCardLastUpdated, getDefaultCardName} from '@libs/CardUtils';
 import DateUtils from '@libs/DateUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import {getConnectedIntegration} from '@libs/PolicyUtils';
@@ -43,7 +44,6 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ListRenderItemInfo} from '@shopify/flash-list';
 
-import {companyCardCustomNamesSelector} from '@selectors/Card';
 import {Str} from 'expensify-common';
 import React, {useImperativeHandle, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -124,12 +124,11 @@ function WorkspaceCompanyCardsTable({
     const policy = usePolicy(policyID);
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
     const [countryByIp] = useOnyx(ONYXKEYS.COUNTRY);
-    const [customCardNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
     const [selectedCardKeys, setSelectedCardKeys] = useState<string[]>([]);
     const clearCardSelection = () => setSelectedCardKeys([]);
     useImperativeHandle(ref, () => ({clearSelection: clearCardSelection}));
-    const [personalDetails] = useAllPersonalDetails();
-    const [sharedCardCustomNames] = useOnyx(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainOrWorkspaceAccountID}`, {selector: companyCardCustomNamesSelector});
+    // Only the people the cards are assigned to are shown, so writes to anyone else's profile skip this table
+    const [personalDetails] = usePersonalDetailsByIDs((companyCardEntries ?? []).map(({assignedCard}) => assignedCard?.accountID));
     const [companyCardsLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_LOADING_STATE}${domainOrWorkspaceAccountID}`);
     const [pageLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${policyID}`);
 
@@ -140,11 +139,11 @@ function WorkspaceCompanyCardsTable({
 
     const hasNoAssignedCard = Object.keys(assignedCards ?? {}).length === 0;
 
-    // Keep settled page failures actionable even before the workspace account ID resolves. A workspace whose account ID
-    // resolved to 0 can't show feeds, since Onyx discards collection writes for member ID '0', so it keeps the error even
-    // after a page request succeeds. Hide it during requests so retries can load.
     const hasNoWorkspaceAccount = domainOrWorkspaceAccountID === CONST.DEFAULT_NUMBER_ID && isPolicyLoaded;
-    const shouldShowWorkspaceFeedsLoadError = !isOffline && !isPageRequestLoading && (hasPageLoadError || hasNoWorkspaceAccount);
+    // A nonzero-account empty state still needs availability to choose between linking and adding new cards.
+    const hasOtherFeeds = useHasOtherCompanyCardFeeds(policyID, companyCards.companyCardFeeds, hasNoWorkspaceAccount || !!isNoFeed);
+    // Account-less workspaces can still link domain feeds. Keep genuine failures and the retry path when there is nothing to link.
+    const shouldShowWorkspaceFeedsLoadError = !isOffline && !isPageRequestLoading && (hasPageLoadError || (hasNoWorkspaceAccount && !hasOtherFeeds));
     const workspaceCardFeedsErrors = shouldShowWorkspaceFeedsLoadError
         ? {
               [CONST.COMPANY_CARDS.WORKSPACE_FEEDS_LOAD_ERROR]: translate('workspace.companyCards.error.workspaceFeedsCouldNotBeLoadedMessage'),
@@ -304,7 +303,7 @@ function WorkspaceCompanyCardsTable({
             const isCardDeleted = assignedCard?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
             const cardID = assignedCard?.cardID;
             // The cell shows a placeholder when the card was never renamed. Rollback uses the stored name so a failed rename does not persist that placeholder.
-            const storedCardName = getCompanyCardCustomName(cardID, sharedCardCustomNames, customCardNames);
+            const storedCardName = assignedCard?.nameValuePairs?.cardTitle;
             const customCardName = storedCardName ?? getDefaultCardName(cardholder?.displayName ?? '');
             const canEditName = canWriteCompanyCards && !!bankName && isAssigned && cardID !== undefined && !isCardDeleted && !isSelectionModeActive;
             const transactionStartDateErrors = getLatestErrorField(assignedCard ?? {}, 'scrapeMinDate');
@@ -617,6 +616,7 @@ function WorkspaceCompanyCardsTable({
                     <View style={styles.flex1}>
                         <WorkspaceCompanyCardPageEmptyState
                             policyID={policyID}
+                            hasOtherFeeds={hasOtherFeeds}
                             shouldShowGBDisclaimer={shouldShowGBDisclaimer}
                             canWriteCompanyCards={canWriteCompanyCards}
                         />
