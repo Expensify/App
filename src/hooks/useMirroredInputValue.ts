@@ -15,6 +15,9 @@ type UseMirroredInputValueResult = {
     /** Whether the input is being edited */
     isFocused: boolean;
 
+    /** Whether the input is being edited and holds something `finishEditing` would hand back */
+    isEdited: boolean;
+
     /** Starts an edit. Outside changes to the stored value are held off while the input holds something other than the stored value */
     startEditing: () => void;
 
@@ -23,6 +26,9 @@ type UseMirroredInputValueResult = {
      * `undefined` when it does not, in which case the input goes back to showing the stored value.
      */
     finishEditing: () => string | undefined;
+
+    /** Ends the edit and drops what the input holds, so it shows the stored value again */
+    discardEditing: () => void;
 };
 
 /**
@@ -64,7 +70,12 @@ function useMirroredInputValue(storedValue: string, onStoredValueShown?: () => v
         return undefined;
     };
 
-    return {inputValue, setInputValue, isFocused, startEditing, finishEditing};
+    const discardEditing = () => {
+        setIsFocused(false);
+        setInputValue(storedValue);
+    };
+
+    return {inputValue, setInputValue, isFocused, isEdited: isFocused && inputValue !== valueAtFocus, startEditing, finishEditing, discardEditing};
 }
 
 export default useMirroredInputValue;

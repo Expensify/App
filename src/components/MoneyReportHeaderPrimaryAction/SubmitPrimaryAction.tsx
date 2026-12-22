@@ -50,6 +50,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getArchiveReason} from '@selectors/Report';
 import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 const ANCHOR_ALIGNMENT = {
     horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
@@ -99,9 +100,6 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
     const [submitterPersonalDetails] = usePersonalDetail(moneyRequestReport?.ownerAccountID);
     const submitterLogin = submitterPersonalDetails?.login;
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const delegateAccountID = useDelegateAccountID();
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
@@ -159,10 +157,17 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
 
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Send', 'Document']);
 
-    const handleSubmit = (shouldExportToPDF = false, shouldDeferForPopoverDismiss = false) => {
+    const submitExpenseReport = async (shouldExportToPDF = false, shouldDeferForPopoverDismiss = false, menuHidden?: Promise<void>) => {
         if (!moneyRequestReport || shouldBlockSubmit) {
             return;
         }
+
+        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+        ]);
+        await menuHidden;
 
         // The PDF is rendered server-side, so Submit via PDF can't work offline. Show the offline modal instead of
         // opening a PDF modal that would spin indefinitely (mirrors the Download PDF action's offline handling).
@@ -270,9 +275,10 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                 text: translate('common.submit'),
                 icon: expensifyIcons.Send,
                 sentryLabel: CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_SUBMIT_MENU.SUBMIT,
-                onSelected: () => {
+                shouldPassMenuHidden: true,
+                onSelected: (menuHidden?: Promise<void>) => {
                     setPreferredReportSubmissionMethod(moneyRequestReport?.policyID, CONST.REPORT.SUBMISSION_METHOD.SUBMIT);
-                    handleSubmit(false, true);
+                    return submitExpenseReport(false, true, menuHidden);
                 },
             },
             {
@@ -280,9 +286,10 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                 text: translate('common.submitViaPDF'),
                 icon: expensifyIcons.Document,
                 sentryLabel: CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_SUBMIT_MENU.SUBMIT_VIA_PDF,
-                onSelected: () => {
+                shouldPassMenuHidden: true,
+                onSelected: (menuHidden?: Promise<void>) => {
                     setPreferredReportSubmissionMethod(moneyRequestReport?.policyID, CONST.REPORT.SUBMISSION_METHOD.SUBMIT_VIA_PDF);
-                    handleSubmit(true, true);
+                    return submitExpenseReport(true, true, menuHidden);
                 },
             },
         ];
@@ -299,7 +306,7 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                 defaultSelectedIndex={defaultSelectedIndex}
                 onPress={(event, value) => {
                     setPreferredReportSubmissionMethod(moneyRequestReport?.policyID, value);
-                    handleSubmit(value === CONST.REPORT.SUBMISSION_METHOD.SUBMIT_VIA_PDF);
+                    submitExpenseReport(value === CONST.REPORT.SUBMISSION_METHOD.SUBMIT_VIA_PDF);
                 }}
             />
         );
@@ -311,7 +318,7 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             text={shouldShowMarkAsDoneCopy ? translate('common.markAsDone') : translate('common.submit')}
             shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
-            onPress={() => handleSubmit()}
+            onPress={() => submitExpenseReport()}
             isSubmittingAnimationRunning={isSubmittingAnimationRunning}
             onAnimationFinish={stopAnimation}
             isDisabled={shouldBlockSubmit || isDisabled}
