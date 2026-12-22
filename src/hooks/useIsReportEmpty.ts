@@ -7,5 +7,4 @@ function useIsReportEmpty(reportID: string | undefined) {
     return useReportAttributesSelector((attributes) => reportIsEmptySelector(attributes, reportID));
 }
 
-// eslint-disable-next-line import/prefer-default-export -- callers import this hook by name, the file is named after the report part it reads
-export {useIsReportEmpty};
+export default useIsReportEmpty;
