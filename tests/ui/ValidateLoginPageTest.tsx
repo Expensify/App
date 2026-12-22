@@ -247,7 +247,7 @@ describe('ValidateLoginPage', () => {
         fireEvent.press(screen.getByText(translateLocal('validateCodeModal.signInHere')), {preventDefault: () => {}});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the stored locale and the whole stored session reach the sign-in, because the server needs both to sign this browser in
+        // Then the stored locale and the whole stored session reach the sign-in, because the server needs the locale and the session is used to clean up an anonymous user
         expect(signInWithValidateCode).toHaveBeenCalledTimes(1);
         expect(signInWithValidateCode).toHaveBeenCalledWith(1, '123456', CONST.LOCALES.ES, expect.objectContaining(session));
     });

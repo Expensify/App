@@ -257,7 +257,7 @@ describe('useAskConcierge', () => {
         });
 
         it('passes the stored quick action to the task creation', async () => {
-            // Given a loaded Concierge report and a quick action the user saved earlier, which the task creation uses to clear a stale one
+            // Given a loaded Concierge report and a quick action the user saved earlier, which the task creation restores if the request fails
             await seedReports();
             await Onyx.set(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, QUICK_ACTION);
             mockCreateTaskFromMarkdown.mockReturnValueOnce(true);
