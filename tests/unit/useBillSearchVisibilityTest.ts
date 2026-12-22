@@ -3,6 +3,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import useBillSearchVisibility from '@hooks/useBillSearchVisibility';
 import usePermissions from '@hooks/usePermissions';
 
+import {buildSearchQueryJSON, getSearchQueryError} from '@libs/SearchQueryUtils';
 import {createTypeMenuSections} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -368,5 +369,18 @@ describe('Spend > Bills', () => {
 
         // Then there is no Bills section
         expect(sections.some((section) => section.translationPath === 'billPay.bills')).toBe(false);
+    });
+
+    it('produces valid search queries for every Bills menu item and rejects unsupported bill filters', () => {
+        // Given a payer and approver with bills so all three Bills menu items show
+        const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy}).find((section) => section.translationPath === 'billPay.bills');
+        const invalidBillQuery = buildSearchQueryJSON('type:bill merchant:Vendor');
+
+        // When the client validates each Bills menu query and a bill query with an expense-only filter
+        const menuQueryErrors = billsSection?.menuItems.map((item) => (item.searchQueryJSON ? getSearchQueryError(item.searchQueryJSON) : 'missing'));
+
+        // Then every Bills menu item validates cleanly while unsupported filters still fail client validation
+        expect(menuQueryErrors).toEqual([undefined, undefined, undefined]);
+        expect(invalidBillQuery ? getSearchQueryError(invalidBillQuery) : undefined).toBe('search.searchResults.unsupportedFilterForType');
     });
 });
