@@ -226,6 +226,41 @@ describe('WorkspaceSettlementFrequencyPage', () => {
         expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Save'})).toBeDisabled();
     });
 
+    it('switches to daily when the admin confirms the queued partial settlement warning', async () => {
+        // Given a workspace on monthly settlement with a $4.00 partial settlement queued for the next run
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CURRENCY_LIST, currencyList);
+            await Onyx.merge(cardSettingsKey, {
+                [programKey]: {isMonthlySettlementAllowed: true, monthlySettlementDate: existingSettlementDay},
+            });
+            await Onyx.set(manualBillingKey, {type: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, amount: 400});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // When the admin selects Daily, presses Save and confirms the warning
+        renderWorkspaceSettlementFrequencyPage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText('Daily'));
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText('Save'));
+        await waitForBatchedUpdatesWithAct();
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.UPDATE_CARD_SETTLEMENT_FREQUENCY, 0);
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CONFIRM});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the switch to daily is sent once for this card program, and the workspace no longer settles monthly
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.UPDATE_CARD_SETTLEMENT_FREQUENCY, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_CARD_SETTLEMENT_FREQUENCY, 0, {
+            policyAccountID: WORKSPACE_ACCOUNT_ID,
+            settlementFrequency: CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.DAILY,
+            feedCountry: programKey,
+        });
+        const cardSettings = await getOnyxValue(cardSettingsKey);
+        expect(cardSettings?.[programKey]?.monthlySettlementDate).toBeUndefined();
+    });
+
     it('blocks the page when the workspace already settles daily and monthly is not selectable', async () => {
         // Given a workspace that settles daily and cannot switch to monthly, so the page has nothing to offer
         await act(async () => {
