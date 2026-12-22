@@ -8612,7 +8612,8 @@ function deleteAppReport({
 }
 
 /**
- * Moves an IOU report to a policy by converting it to an expense report
+ * Moves an IOU report to a policy by converting it to an expense report.
+ * Returns the moved report as repricedExpenseReport when the workspace's distance rates or currency change the amount to pay.
  */
 function moveIOUReportToPolicy(
     iouReport: OnyxEntry<Report>,
@@ -8624,7 +8625,7 @@ function moveIOUReportToPolicy(
     expenseData: MoveIOUReportExpenseData,
     isFromSettlementButton?: boolean,
     reportTransactions: Transaction[] = [],
-): {policyExpenseChatReportID?: string; useTemporaryOptimisticExpenseChatReportID: boolean} | undefined {
+): {policyExpenseChatReportID?: string; useTemporaryOptimisticExpenseChatReportID: boolean; repricedExpenseReport?: RepricedExpenseReport} | undefined {
     // This flow only works for IOU reports
     if (!policy || !iouReport || !isIOUReportUsingReport(iouReport)) {
         return;
@@ -8643,19 +8644,27 @@ function moveIOUReportToPolicy(
     const useTemporaryOptimisticExpenseChatReportID = !expenseChatReportId;
     const optimisticExpenseChatReportID = expenseChatReportId ?? generateReportID();
 
-    const {optimisticData, successData, failureData, movedExpenseReportAction, movedReportAction, distanceRateUpdatedReportActionID, transactionIDToReportActionAndThreadData} =
-        convertIOUReportToExpenseReport(
-            iouReport,
-            policy,
-            policyID,
-            optimisticExpenseChatReportID,
-            reportPreviewAction,
-            currentUserAccountID,
-            submitterLogin,
-            rules,
-            expenseData,
-            reportTransactions,
-        );
+    const {
+        optimisticData,
+        successData,
+        failureData,
+        movedExpenseReportAction,
+        movedReportAction,
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData,
+        repricedExpenseReport,
+    } = convertIOUReportToExpenseReport(
+        iouReport,
+        policy,
+        policyID,
+        optimisticExpenseChatReportID,
+        reportPreviewAction,
+        currentUserAccountID,
+        submitterLogin,
+        rules,
+        expenseData,
+        reportTransactions,
+    );
 
     const parameters: MoveIOUReportToExistingPolicyParams = {
         iouReportID,
@@ -8668,11 +8677,12 @@ function moveIOUReportToPolicy(
     };
 
     API.write(WRITE_COMMANDS.MOVE_IOU_REPORT_TO_EXISTING_POLICY, parameters, {optimisticData, successData, failureData});
-    return {policyExpenseChatReportID: optimisticExpenseChatReportID, useTemporaryOptimisticExpenseChatReportID};
+    return {policyExpenseChatReportID: optimisticExpenseChatReportID, useTemporaryOptimisticExpenseChatReportID, repricedExpenseReport};
 }
 
 /**
- * Moves an IOU report to a policy by converting it to an expense report and invites the submitter
+ * Moves an IOU report to a policy by converting it to an expense report and invites the submitter.
+ * Returns the moved report as repricedExpenseReport when the workspace's distance rates or currency change the amount to pay.
  */
 function moveIOUReportToPolicyAndInviteSubmitter(
     iouReport: OnyxEntry<Report>,
@@ -8685,7 +8695,7 @@ function moveIOUReportToPolicyAndInviteSubmitter(
     rules: OnyxCollection<Rule>,
     expenseData: MoveIOUReportExpenseData,
     reportTransactions: Transaction[] = [],
-): {policyExpenseChatReportID?: string} | undefined {
+): {policyExpenseChatReportID?: string; repricedExpenseReport?: RepricedExpenseReport} | undefined {
     if (!policy || !iouReport) {
         return;
     }
@@ -8821,6 +8831,7 @@ function moveIOUReportToPolicyAndInviteSubmitter(
         movedReportAction,
         distanceRateUpdatedReportActionID,
         transactionIDToReportActionAndThreadData,
+        repricedExpenseReport,
     } = convertIOUReportToExpenseReport(
         iouReport,
         policy,
@@ -8850,7 +8861,7 @@ function moveIOUReportToPolicyAndInviteSubmitter(
     };
 
     API.write(WRITE_COMMANDS.MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER, parameters, {optimisticData, successData, failureData});
-    return {policyExpenseChatReportID: optimisticPolicyExpenseChatReportID};
+    return {policyExpenseChatReportID: optimisticPolicyExpenseChatReportID, repricedExpenseReport};
 }
 
 function convertIOUReportToExpenseReport(
@@ -8933,14 +8944,18 @@ function convertIOUReportToExpenseReport(
         updatedTransactions.every((transaction) => getCurrency(transaction) === policy.outputCurrency);
     const reportCurrency = isEveryExpenseInWorkspaceCurrency ? policy.outputCurrency : iouReport.currency;
     const isReportCurrencyChanged = reportCurrency !== iouReport.currency;
+    // A repriced expense can keep its price and only get a new merchant, which leaves the amount to pay unchanged
+    const isAmountToPayChanged = isReportCurrencyChanged || updatedTransactions.some((transaction, index) => hasPolicyMoveChangedPrice(negatedTransactions[index], transaction));
+    let isNewTotalKnown = false;
     if (reportCurrency && (isReportCurrencyChanged || hasRepricedTransaction)) {
-        const newTotals = getPolicyChangeReportTotals({
+        const {totals: newTotals, isTotalKnown} = getPolicyChangeReportTotals({
             report: expenseReport,
             originalTransactions: negatedTransactions,
             updatedTransactions,
             sourceCurrency: iouReport.currency,
             destinationCurrency: reportCurrency,
         });
+        isNewTotalKnown = isTotalKnown;
         const {optimisticValue, successValue} = getPolicyChangeReportTotalsOnyxValues(iouReport, reportCurrency, newTotals);
         Object.assign(expenseReport, optimisticValue);
         successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: successValue});
@@ -9083,7 +9098,16 @@ function convertIOUReportToExpenseReport(
         value: {[movedReportAction.reportActionID]: null},
     });
 
-    return {optimisticData, successData, failureData, movedExpenseReportAction, movedReportAction, distanceRateUpdatedReportActionID, transactionIDToReportActionAndThreadData};
+    return {
+        optimisticData,
+        successData,
+        failureData,
+        movedExpenseReportAction,
+        movedReportAction,
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData,
+        repricedExpenseReport: isAmountToPayChanged ? {report: expenseReport, isTotalKnown: isNewTotalKnown} : undefined,
+    };
 }
 
 /**
@@ -9199,6 +9223,14 @@ type ChangePolicyExpenseData = {
 /** Data for repricing and violations when an IOU report moves to a workspace. `reportActions` holds the IOU report's actions. */
 type MoveIOUReportExpenseData = Omit<ChangePolicyExpenseData, 'sourcePolicy' | 'policies'>;
 
+/** An IOU report a move changed the amount to pay of, as an expense report */
+type RepricedExpenseReport = {
+    report: Report;
+
+    /** False while the total leaves out an expense the app can't value in the report currency, until the server totals the report */
+    isTotalKnown: boolean;
+};
+
 type DistanceRateThreadData = Pick<TransactionThreadInfo, 'modifiedExpenseReportActionID' | 'transactionThreadReportID' | 'transactionThreadCreatedReportActionID'>;
 
 /** Whether moving an expense to another workspace changed its price, given both in expense report amounts. */
@@ -9229,8 +9261,8 @@ function addTransactionAmountToReportTotals(totals: ReportTotals, transaction: T
 }
 
 /**
- * Calculates a report's totals after its expenses move to a workspace in another currency or get repriced.
- * The original and updated transactions must be in the same order and use expense report amounts.
+ * Calculates a report's totals after its expenses move to a workspace in another currency or get repriced, and whether the total
+ * counts every expense at its new price. The original and updated transactions must be in the same order and use expense report amounts.
  */
 function getPolicyChangeReportTotals({
     report,
@@ -9244,7 +9276,7 @@ function getPolicyChangeReportTotals({
     updatedTransactions: Transaction[];
     sourceCurrency: string | undefined;
     destinationCurrency: string;
-}): ReportTotals {
+}): {totals: ReportTotals; isTotalKnown: boolean} {
     const isReportCurrencyUnchanged = sourceCurrency === destinationCurrency;
     const isEveryTransactionLoaded = isEveryReportTransactionLoaded(report, originalTransactions);
     const getReportCurrencyAmount = (transaction: Transaction, canUseConversion: boolean): number | undefined => {
@@ -9274,6 +9306,8 @@ function getPolicyChangeReportTotals({
               unheldReimbursableTotal: report.unheldReimbursableTotal,
           }
         : {total: 0, unheldTotal: 0, nonReimbursableTotal: 0, unheldNonReimbursableTotal: 0, reimbursableTotal: 0, unheldReimbursableTotal: 0};
+    // An expense the app can't value in the report currency is left out until the server totals the report
+    let hasLeftOutTransaction = false;
 
     for (const [index, transaction] of updatedTransactions.entries()) {
         const originalTransaction = originalTransactions[index];
@@ -9286,18 +9320,20 @@ function getPolicyChangeReportTotals({
             }
             const originalAmount = getReportCurrencyAmount(originalTransaction, true);
             if (originalAmount === undefined || updatedAmount === undefined) {
+                hasLeftOutTransaction = true;
                 continue;
             }
             transactionAmount = updatedAmount - originalAmount;
         }
         if (transactionAmount === undefined) {
+            hasLeftOutTransaction = true;
             continue;
         }
 
         // Keep the signed hold and reimbursement subtotals in step with the same contribution or delta.
         newTotals = addTransactionAmountToReportTotals(newTotals, transaction, -transactionAmount);
     }
-    return newTotals;
+    return {totals: newTotals, isTotalKnown: !hasLeftOutTransaction && newTotals.total !== undefined};
 }
 
 /**
@@ -10025,7 +10061,7 @@ function buildOptimisticChangePolicyData({
 
     // 7. Repricing can change totals even when the report's output currency stays the same.
     if (destinationCurrency && (isReportCurrencyChanged || hasRepricedTransaction)) {
-        const newTotals = getPolicyChangeReportTotals({
+        const {totals: newTotals} = getPolicyChangeReportTotals({
             report,
             originalTransactions: activeReportTransactions,
             updatedTransactions: updatedReportTransactions,
@@ -10696,7 +10732,7 @@ function saveConciergePromptDraft(draft: string | null) {
     Onyx.set(ONYXKEYS.CONCIERGE_PROMPT_DRAFT, draft);
 }
 
-export type {Video, GuidedSetupData, GuidedSetupTask, TaskForParameters, IntroSelected, OpenReportActionParams};
+export type {Video, GuidedSetupData, GuidedSetupTask, TaskForParameters, IntroSelected, OpenReportActionParams, RepricedExpenseReport};
 
 export {
     addAttachmentWithComment,

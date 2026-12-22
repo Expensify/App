@@ -8655,11 +8655,9 @@ describe('actions/Report', () => {
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 isVendorMatchingBetaEnabled: false,
             };
-            if (inviteSubmitter) {
-                Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, adminAccountID, ownerLogin, true, undefined, expenseData, [transaction]);
-            } else {
-                Report.moveIOUReportToPolicy(iouReport, policy, undefined, adminAccountID, ownerLogin, undefined, expenseData, false, [transaction]);
-            }
+            const moveResult = inviteSubmitter
+                ? Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, adminAccountID, ownerLogin, true, undefined, expenseData, [transaction])
+                : Report.moveIOUReportToPolicy(iouReport, policy, undefined, adminAccountID, ownerLogin, undefined, expenseData, false, [transaction]);
             await waitForBatchedUpdates();
             const command = inviteSubmitter ? WRITE_COMMANDS.MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER : WRITE_COMMANDS.MOVE_IOU_REPORT_TO_EXISTING_POLICY;
             const call = apiWriteSpy.mock.calls.find(([name]) => name === command);
@@ -8684,7 +8682,7 @@ describe('actions/Report', () => {
             if (!isThreadMap(threadMap)) {
                 throw new Error('Expected transaction thread map');
             }
-            return {params, threadMap, requestData: call?.[2], transaction};
+            return {params, threadMap, requestData: call?.[2], transaction, moveResult};
         }
 
         afterEach(async () => {
@@ -8724,6 +8722,33 @@ describe('actions/Report', () => {
 
             // And the expense's violations are recalculated for the workspace
             expect(requestData?.optimisticData?.some((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`)).toBe(true);
+        });
+
+        it('returns the moved report with its new total when the new price changes the amount to pay', async () => {
+            // Given an IOU distance expense on a $0.50 P2P rate and a workspace whose only rate is $0.80
+            // When the IOU report moves to that workspace
+            const {moveResult} = await moveIOUReport();
+
+            // Then the move hands back the report with its $8.00 total, since a payment of the $5.00 the caller had is rejected
+            expect(moveResult?.repricedExpenseReport).toMatchObject({report: {reportID, currency: 'USD', total: -800}, isTotalKnown: true});
+        });
+
+        it("returns the repriced report with an unknown total when the new price is in a currency the total can't count", async () => {
+            // Given a US$25.00 IOU with a $5.00 distance expense and a $20.00 expense that isn't loaded
+            // When the IOU report moves to a CAD workspace that reprices the distance expense to CA$8.00
+            const {moveResult} = await moveIOUReport({workspaceCurrency: 'CAD', reportTotals: {total: 2500, unheldTotal: 2500, transactionCount: 2}});
+
+            // Then the report is still handed back, but its total is marked unknown, since it can't include CA$8.00 until the server totals it
+            expect(moveResult?.repricedExpenseReport).toMatchObject({report: {reportID}, isTotalKnown: false});
+        });
+
+        it('returns no repriced report when the workspace rate keeps the price', async () => {
+            // Given an IOU distance expense on a $0.50 P2P rate and a workspace whose only rate is also $0.50
+            // When the IOU report moves to that workspace
+            const {moveResult} = await moveIOUReport({rate: 50});
+
+            // Then the move hands back no repriced report, so the caller can still pay the total it had
+            expect(moveResult?.repricedExpenseReport).toBeUndefined();
         });
 
         it('adds the new price to the reimbursable subtotal when the expense has no reimbursable flag', async () => {
