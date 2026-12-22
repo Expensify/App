@@ -65,6 +65,7 @@ function createFirstSegmentPaths(segments: readonly string[], rest: string): Reg
     return segments.length > 0 ? [new RegExp(String.raw`^\/(?:${segments.join('|')})${rest}`)] : [];
 }
 
+/** Leaves out the routes that the patterns in this file describe, whatever the shared routes hold. */
 function filterOutRoutesWithOwnShapes(segments: readonly string[]): string[] {
     return segments.filter((segment) => !ROUTES_WITH_OWN_SHAPES.has(segment));
 }
@@ -109,5 +110,14 @@ function createSharedNavigationPaths({shared}: SharedRoutes): RegExp[] {
  */
 const SIGN_OUT_NAVIGATION_PATHS: RegExp[] = [/^\/signout(?:\.php|\/*)(?:\?|$)/i, /^\/authentication\/saml\/logoutCallback(?:\.php)?\/*(?:\?|$)/i];
 
-export {createAppOnlyNavigationPaths, createSharedNavigationPaths, isPathSegmentList, isSharedRoutes, ROUTE_FIRST_SEGMENTS_FILE, SHARED_ROUTES_FILE, SIGN_OUT_NAVIGATION_PATHS};
+export {
+    createAppOnlyNavigationPaths,
+    createSharedNavigationPaths,
+    filterOutRoutesWithOwnShapes,
+    isPathSegmentList,
+    isSharedRoutes,
+    ROUTE_FIRST_SEGMENTS_FILE,
+    SHARED_ROUTES_FILE,
+    SIGN_OUT_NAVIGATION_PATHS,
+};
 export type {SharedRoutes};

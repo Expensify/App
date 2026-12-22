@@ -64,6 +64,19 @@ describe('getSharedRoutes', () => {
         expect(warn).not.toHaveBeenCalled();
     });
 
+    test('warns about a route that only Expensify Classic can serve', () => {
+        // Given shared routes in which Classic serves every path under two of the build's routes, one of which has patterns of its own
+        writeSharedRoutesFile(JSON.stringify({shared: ['inbox'], classicPages: [], classicPrefixes: ['search', 'u']}));
+        const warn = spyOnWarnings();
+
+        // When the build reads the shared routes
+        getSharedRoutes(ROUTE_FIRST_SEGMENTS);
+
+        // Then it names the route that can't open on the shared host, and not the one its patterns describe
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls.at(0)?.at(0)).toContain("New Expensify's routes under /search can't open");
+    });
+
     test('leaves out a shared route that is not a route of the build', () => {
         // Given a shared routes file with names that only Expensify Classic serves
         writeSharedRoutesFile(JSON.stringify({shared: ['inbox', 'signin'], classicPages: ['policy'], classicPrefixes: ['api']}));
