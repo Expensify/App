@@ -18,9 +18,10 @@ import DateUtils from '@libs/DateUtils';
 import {canUseTouchScreen as canUseTouchScreenDeviceCapabilities} from '@libs/DeviceCapabilities';
 
 import CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
-import type {GestureResponderEvent, TextInput} from 'react-native';
+import type {TextInput} from 'react-native';
 
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -622,7 +623,7 @@ function TimePicker({defaultValue = '', onSubmit, onInputChange = () => {}, shou
         shouldPreventDefault: false,
     };
 
-    const arrowLeftCallback = (e?: GestureResponderEvent | KeyboardEvent) => {
+    const arrowLeftCallback = (e?: PressEvent) => {
         if (minuteInputRef.current?.isFocused() && selectionMinute.start === 0) {
             // Check e to be truthy to avoid crashing on Android (e is undefined there)
             e?.preventDefault();
@@ -639,7 +640,7 @@ function TimePicker({defaultValue = '', onSubmit, onInputChange = () => {}, shou
             focusSecondInputOnLastCharacter();
         }
     };
-    const arrowRightCallback = (e?: GestureResponderEvent | KeyboardEvent) => {
+    const arrowRightCallback = (e?: PressEvent) => {
         if (hourInputRef.current?.isFocused() && selectionHour.start === 2) {
             // Check e to be truthy to avoid crashing on Android (e is undefined there)
             e?.preventDefault();

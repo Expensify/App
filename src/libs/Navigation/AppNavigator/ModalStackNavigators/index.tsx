@@ -213,6 +213,7 @@ function createModalStackNavigator<ParamList extends ParamListBase>(screens: Scr
 }
 
 const MoneyRequestModalStackNavigator = createModalStackNavigator<MoneyRequestNavigatorParamList>({
+    [SCREENS.MONEY_REQUEST.CREATE_BILL]: () => require<ReactComponentModule>('../../../../pages/bills/CreateBillPage').default,
     [SCREENS.MONEY_REQUEST.START]: () => require<ReactComponentModule>('../../../../pages/iou/request/IOURequestRedirectToStartPage').default,
     [SCREENS.MONEY_REQUEST.CREATE]: () => require<ReactComponentModule>('../../../../pages/iou/request/IOURequestStartPage').default,
     [SCREENS.MONEY_REQUEST.STEP_CONFIRMATION]: () => require<ReactComponentModule>('../../../../pages/iou/request/step/IOURequestStepConfirmation').default,
@@ -656,6 +657,7 @@ const SettingsModalStackNavigator = createModalStackNavigator<SettingsNavigatorP
     [SCREENS.WORKSPACE.ROOM_CREATE]: () => require<ReactComponentModule>('../../../../pages/workspace/rooms/WorkspaceRoomCreatePage').default,
     [SCREENS.WORKSPACE.MEMBER_DETAILS_ROLE]: () => require<ReactComponentModule>('../../../../pages/workspace/members/WorkspaceMemberDetailsRolePage').default,
     [SCREENS.WORKSPACE.MEMBER_DETAILS_CATEGORY_VISIBILITY]: () => require<ReactComponentModule>('../../../../pages/workspace/members/WorkspaceMemberCategoryVisibilityPage').default,
+    [SCREENS.WORKSPACE.MEMBER_DETAILS_TAG_VISIBILITY]: () => require<ReactComponentModule>('../../../../pages/workspace/members/WorkspaceMemberTagVisibilityPage').default,
     [SCREENS.WORKSPACE.MEMBERS_BULK_CATEGORY_VISIBILITY]: () => require<ReactComponentModule>('../../../../pages/workspace/members/WorkspaceMemberCategoryVisibilityPage').default,
     [SCREENS.WORKSPACE.MEMBERS_ROLE]: () => require<ReactComponentModule>('../../../../pages/workspace/members/WorkspaceMembersRolePage').default,
     [SCREENS.WORKSPACE.MEMBER_WORK_ARRANGEMENT]: () => require<ReactComponentModule>('../../../../pages/workspace/members/WorkArrangementPage').default,
@@ -667,6 +669,7 @@ const SettingsModalStackNavigator = createModalStackNavigator<SettingsNavigatorP
     [SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_SUCCESS]: () => require<ReactComponentModule>('../../../../pages/workspace/members/DynamicWorkspaceOwnerChangeSuccessPage').default,
     [SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_ERROR]: () => require<ReactComponentModule>('../../../../pages/workspace/members/DynamicWorkspaceOwnerChangeErrorPage').default,
     [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_CREATE]: () => require<ReactComponentModule>('../../../../pages/workspace/categories/DynamicCreateCategoryPage').default,
+    [SCREENS.WORKSPACE.VENDOR_CREATE]: () => require<ReactComponentModule>('../../../../pages/workspace/vendors/WorkspaceCreateVendorPage').default,
     [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_EDIT]: () => require<ReactComponentModule>('../../../../pages/workspace/categories/DynamicEditCategoryPage').default,
     [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_PAYROLL_CODE]: () => require<ReactComponentModule>('../../../../pages/workspace/categories/CategoryPayrollCodePage').default,
     [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_GL_CODE]: () => require<ReactComponentModule>('../../../../pages/workspace/categories/CategoryGLCodePage').default,
@@ -1179,9 +1182,24 @@ const SettingsModalStackNavigator = createModalStackNavigator<SettingsNavigatorP
     [SCREENS.WORKSPACE.ACCOUNTING.ODOO_DEFAULT_COMPANY_CARD_VENDOR]: () =>
         require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/export/OdooDefaultCompanyCardVendorPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.ODOO_COMPANY_CARD_ACCOUNT]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/export/OdooCompanyCardAccountPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_ADVANCED]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooAdvancedPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXPORT_METHOD]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooExportMethodPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_BILL_PAYMENT_JOURNAL]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooBillPaymentJournalPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXPENSIFY_CARD_SETTLEMENT_JOURNAL]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooExpensifyCardSettlementJournalPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_TRAVEL_BILLING_SETTLEMENT_JOURNAL]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooTravelBillingSettlementJournalPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_TRAVEL_BILLING_PAYABLE_ACCOUNT]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooTravelBillingPayableAccountPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.COUNT_OAUTH]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/count/CountOAuthPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.COUNT_EXISTING_CONNECTIONS]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/count/CountExistingConnectionsPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.COUNT_IMPORT]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/count/import/CountImportPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.COUNT_EXPORT]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/count/export/CountExportPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.COUNT_PREFERRED_EXPORTER]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/count/export/CountPreferredExporterPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.COUNT_VENDOR_BILL_DATE]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/count/export/CountVendorBillDatePage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.COUNT_DEFAULT_COMPANY_CARD_VENDOR]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/accounting/count/export/CountDefaultCompanyCardVendorPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.COUNT_COMPANY_CARD_ACCOUNT]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/count/export/CountCompanyCardAccountPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_COMPANY_SELECTOR]: () =>
         require<ReactComponentModule>('../../../../pages/workspace/accounting/businessCentral/BusinessCentralCompanySelector').default,
     [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_IMPORT]: () =>

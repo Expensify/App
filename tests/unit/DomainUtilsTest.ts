@@ -63,6 +63,42 @@ describe('DomainUtils', () => {
             };
             expect(hasDomainErrors(domainErrors)).toBe(true);
         });
+
+        it('should return true when an account merge request denial failed and its request is still reviewable', () => {
+            // Given a failed denial left a retryable error on the merge-request errors key
+            const domainErrors: DomainErrors = {
+                errors: {},
+                accountMergeRequestErrors: {merge1: {errors: {timestamp1: 'Account merge denial failed'}}},
+            };
+
+            // When checking whether the domain has errors while its request is still reviewable
+            // Then the domain reports an error so its row shows the red indicator while the denial stays retryable
+            expect(hasDomainErrors(domainErrors, undefined, ['merge1'])).toBe(true);
+        });
+
+        it('should return false when the failed denial request is no longer reviewable', () => {
+            // Given a failed denial whose request another admin already resolved, so it is no longer reviewable
+            const domainErrors: DomainErrors = {
+                errors: {},
+                accountMergeRequestErrors: {merge1: {errors: {timestamp1: 'Account merge denial failed'}}},
+            };
+
+            // When checking whether the domain has errors with no reviewable request for that error
+            // Then the domain reports no error, so a denial that can no longer be retried never leaves an undismissable red indicator
+            expect(hasDomainErrors(domainErrors, undefined, [])).toBe(false);
+        });
+
+        it('should return false when an account merge request error entry is empty', () => {
+            // Given a merge-request error entry whose errors were cleared, for a still-reviewable request
+            const domainErrors: DomainErrors = {
+                errors: {},
+                accountMergeRequestErrors: {merge1: {errors: {}}},
+            };
+
+            // When checking whether the domain has errors
+            // Then the domain reports no error so no stale red indicator lingers
+            expect(hasDomainErrors(domainErrors, undefined, ['merge1'])).toBe(false);
+        });
     });
 
     describe('hasDomainAdminsErrors', () => {
