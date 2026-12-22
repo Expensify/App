@@ -219,7 +219,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
     const isExpensePaneLoading = !shouldDisplayMoneyRequestActionsList && visibleTransactions.length === 1 && !isSmallScreenWidth && !!transactionThreadReportID && !transactionThreadReport;
     // A skeleton moves in right away, so a report that has not loaded yet shows its loading state instead of an empty RHP.
     const isHomeTodoSwapContentReady = shouldShowLoadingSkeleton || !isExpensePaneLoading;
-    const homeTodoContentSwapStyle = useHomeTodoReportContentSwap(route.key, reportIDFromRoute, isHomeTodoSwapContentReady);
+    const {fadeStyle: homeTodoContentFadeStyle, shiftStyle: homeTodoContentShiftStyle} = useHomeTodoReportContentSwap(route.key, reportIDFromRoute, isHomeTodoSwapContentReady);
     const newTransactions = useReportNewTransactions({
         report,
         reportTransactions: transactions,
@@ -247,7 +247,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
     // The skeleton moves with the content during a Home review swap. Otherwise it would show at full opacity while the
     // swap still hides the report.
     if (loadingSkeleton) {
-        return <Reanimated.View style={[styles.flex1, homeTodoContentSwapStyle]}>{loadingSkeleton}</Reanimated.View>;
+        return <Reanimated.View style={[styles.flex1, homeTodoContentFadeStyle, homeTodoContentShiftStyle]}>{loadingSkeleton}</Reanimated.View>;
     }
 
     if (!report) {
@@ -255,7 +255,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
     }
 
     return (
-        <Reanimated.View style={[styles.flex1, homeTodoContentSwapStyle]}>
+        <Reanimated.View style={[styles.flex1, homeTodoContentFadeStyle]}>
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable={shouldDisplayMoneyRequestActionsList}
                 hasOneExpense={visibleTransactions.length === 1}
@@ -272,56 +272,58 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
                     <CollapsibleHeaderOnKeyboard>{reportHeaderView}</CollapsibleHeaderOnKeyboard>
                 </OfflineWithFeedback>
             </CollapsibleReportHeader>
-            <OfflineWithFeedback
-                pendingAction={reportPendingAction}
-                errors={reportErrors}
-                onClose={dismissReportCreationError}
-                needsOffscreenAlphaCompositing
-                style={styles.flex1}
-                contentContainerStyle={styles.flex1}
-                errorRowStyles={[styles.ph5, styles.mv2]}
-            >
-                <View style={[styles.flex1, styles.flexRow]}>
-                    {shouldShowWideRHPReceipt && (
-                        <Animated.View style={styles.wideRHPMoneyRequestReceiptViewContainer}>
-                            <ScrollView contentContainerStyle={styles.wideRHPMoneyRequestReceiptViewScrollViewContainer}>
-                                <MoneyRequestReceiptView
-                                    report={transactionThreadReport}
-                                    fillSpace
-                                    isDisplayedInWideRHP
-                                    hasParentPendingAction={!!reportPendingAction}
-                                />
-                            </ScrollView>
-                        </Animated.View>
-                    )}
-                    {/* Concierge can be mentioned here, so both feed branches need the AgentZero
-                        status context that drives the thinking indicator. */}
-                    <AgentZeroStatusProvider reportID={report.reportID}>
-                        <View style={[styles.overflowHidden, styles.justifyContentEnd, styles.flex1]}>
-                            {shouldDisplayMoneyRequestActionsList ? (
-                                <MoneyRequestReportActionsList
-                                    onLayout={onLayout}
-                                    newTransactions={newTransactions}
-                                />
-                            ) : (
-                                <>
-                                    <ReportActionsList
-                                        reportID={report.reportID}
-                                        onLayout={onLayout}
+            <Reanimated.View style={[styles.flex1, homeTodoContentShiftStyle]}>
+                <OfflineWithFeedback
+                    pendingAction={reportPendingAction}
+                    errors={reportErrors}
+                    onClose={dismissReportCreationError}
+                    needsOffscreenAlphaCompositing
+                    style={styles.flex1}
+                    contentContainerStyle={styles.flex1}
+                    errorRowStyles={[styles.ph5, styles.mv2]}
+                >
+                    <View style={[styles.flex1, styles.flexRow]}>
+                        {shouldShowWideRHPReceipt && (
+                            <Animated.View style={styles.wideRHPMoneyRequestReceiptViewContainer}>
+                                <ScrollView contentContainerStyle={styles.wideRHPMoneyRequestReceiptViewScrollViewContainer}>
+                                    <MoneyRequestReceiptView
+                                        report={transactionThreadReport}
+                                        fillSpace
+                                        isDisplayedInWideRHP
+                                        hasParentPendingAction={!!reportPendingAction}
                                     />
-                                    <UserTypingEventListener report={report} />
-                                </>
-                            )}
-                            {shouldDisplayReportFooter ? (
-                                <>
-                                    <ReportFooter />
-                                    <PortalHost name="suggestions" />
-                                </>
-                            ) : null}
-                        </View>
-                    </AgentZeroStatusProvider>
-                </View>
-            </OfflineWithFeedback>
+                                </ScrollView>
+                            </Animated.View>
+                        )}
+                        {/* Concierge can be mentioned here, so both feed branches need the AgentZero
+                            status context that drives the thinking indicator. */}
+                        <AgentZeroStatusProvider reportID={report.reportID}>
+                            <View style={[styles.overflowHidden, styles.justifyContentEnd, styles.flex1]}>
+                                {shouldDisplayMoneyRequestActionsList ? (
+                                    <MoneyRequestReportActionsList
+                                        onLayout={onLayout}
+                                        newTransactions={newTransactions}
+                                    />
+                                ) : (
+                                    <>
+                                        <ReportActionsList
+                                            reportID={report.reportID}
+                                            onLayout={onLayout}
+                                        />
+                                        <UserTypingEventListener report={report} />
+                                    </>
+                                )}
+                                {shouldDisplayReportFooter ? (
+                                    <>
+                                        <ReportFooter />
+                                        <PortalHost name="suggestions" />
+                                    </>
+                                ) : null}
+                            </View>
+                        </AgentZeroStatusProvider>
+                    </View>
+                </OfflineWithFeedback>
+            </Reanimated.View>
         </Reanimated.View>
     );
 }

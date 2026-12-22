@@ -46,7 +46,7 @@ jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
     useRoute: () => ({key: 'route-key', name: 'route', params: {}}),
 }));
-jest.mock('@hooks/useHomeTodoReportContentSwap', () => jest.fn(() => undefined));
+jest.mock('@hooks/useHomeTodoReportContentSwap', () => jest.fn(() => ({fadeStyle: undefined, shiftStyle: undefined})));
 jest.mock('@hooks/useInFlightRequests', () => ({
     useIsAppLoadPending: jest.fn(),
     useIsReportLoadPending: jest.fn(),
