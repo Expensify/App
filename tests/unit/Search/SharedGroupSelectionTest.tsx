@@ -4,16 +4,17 @@ import {useSearchRowSelectionActions, useSearchSelectionActions, useSearchSelect
 import {SearchContextProvider} from '@components/Search/SearchContextProvider';
 import type {TransactionCategoryGroupListItemType, TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import SearchWriteActionsProvider from '@components/Search/SearchWriteActionsProvider';
-import {getGroupCheckboxState, getGroupKeysSelectedViaGroup, mergeRowsIntoPartlyLoadedGroups} from '@components/Search/selectionBuilders';
-import type {SelectedTransactions} from '@components/Search/types';
+import {getCheckedGroupCount, getGroupCheckboxState, getGroupKeysSelectedViaGroup, mergeRowsIntoPartlyLoadedGroups, uncheckRowInGroupEntries} from '@components/Search/selectionBuilders';
+import type {SelectedTransactionInfo, SelectedTransactions} from '@components/Search/types';
 
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {SearchResults} from '@src/types/onyx';
+import type {SearchResults, Transaction} from '@src/types/onyx';
 
 import type * as ReactNavigation from '@react-navigation/native';
+import type {OnyxCollection} from 'react-native-onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -77,6 +78,9 @@ function buildGroups({isMissingCategoryLoaded, isReceiptRequiredLoaded}: {isMiss
 /** Whether the search still returns Receipt required, which a refresh drops once no expense carries the violation. */
 let hasReceiptRequiredGroup = true;
 
+/** The transactions in Onyx, where deleting an expense marks it pending and removes it once the delete goes through. */
+let onyxTransactions: OnyxCollection<Transaction>;
+
 /** The groups' own figures as the search returns them, which count every expense in each group, loaded or not. */
 function buildSearchData(): SearchResults['data'] {
     const data: SearchResults['data'] = {};
@@ -98,7 +102,7 @@ function SharedGroupsWrapper({children}: {children: React.ReactNode}) {
                 totalSelectableItemsCount={3}
                 searchResults={createMock<SearchResults>({data})}
                 searchHash={1}
-                transactions={undefined}
+                transactions={onyxTransactions}
                 isMobileSelectionModeEnabled={false}
                 type={CONST.SEARCH.DATA_TYPES.EXPENSE}
                 areItemsGrouped
@@ -205,6 +209,22 @@ async function checkMissingCategoryAndUncheckXListedWithY() {
     return rendered;
 }
 
+/**
+ * Checks Missing category, which holds a third expense, while it's collapsed, unchecks X under Receipt required, then collapses Receipt required and starts
+ * deleting X, which marks its Onyx copy pending.
+ */
+async function checkMissingCategoryUncheckXAndStartDeletingIt() {
+    missingCategoryCount = 3;
+    const rendered = await checkMissingCategoryAndUncheckX();
+    const deletedTransaction = rendered.result.current.selectedTransactions[MISSING_CATEGORY_KEY]?.uncheckedRows?.X?.transaction;
+    if (!deletedTransaction) {
+        throw new Error('Expected Missing category to list X as unchecked');
+    }
+    onyxTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${deletedTransaction.transactionID}`]: {...deletedTransaction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}};
+    await refresh(rendered.rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
+    return {...rendered, deletedTransaction};
+}
+
 /** Checks both groups through their headers with both loaded, Missing category first. */
 async function checkBothLoadedGroups(result: RenderedSelection['result']) {
     await toggleGroup(result, missingCategoryGroup);
@@ -219,6 +239,7 @@ describe('Selecting violation groups that share an expense', () => {
         missingCategoryCount = 2;
         buildGroups({isMissingCategoryLoaded: true, isReceiptRequiredLoaded: true});
         hasReceiptRequiredGroup = true;
+        onyxTransactions = undefined;
         await act(async () => {
             await Onyx.clear();
             await waitForBatchedUpdatesWithAct();
@@ -403,6 +424,84 @@ describe('Selecting violation groups that share an expense', () => {
         // no longer includes it, which would let unchecking its next expense uncheck the whole group
         expect(result.current.selectedTransactions[MISSING_CATEGORY_KEY]).toEqual(expect.objectContaining({isSelected: true}));
         expect(result.current.selectedTransactions[MISSING_CATEGORY_KEY]?.uncheckedRows).toBeUndefined();
+        expect(getMissingCategoryCheckboxState(result.current.selectedTransactions)).toEqual({isSelectAllChecked: true, isIndeterminate: false});
+    });
+
+    it('stops leaving out an expense unchecked out of a collapsed group once its delete goes through', async () => {
+        // Given Missing category checked while collapsed with a third expense, and X unchecked under Receipt required and then deleted, which is pending
+        const {result, rerender} = await checkMissingCategoryUncheckXAndStartDeletingIt();
+
+        // Then X stays left out while its delete is pending, since the group's count still includes it, so two of its three expenses are selected
+        const pendingEntry = result.current.selectedTransactions[MISSING_CATEGORY_KEY];
+        expect(Object.keys(pendingEntry?.uncheckedRows ?? {})).toEqual(['X']);
+        expect(getCheckedGroupCount(missingCategoryCount, pendingEntry)).toBe(2);
+
+        // When the delete goes through, which removes X from Onyx before the group's search runs again, so Missing category's count still includes X
+        onyxTransactions = undefined;
+        await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
+
+        // Then X stays left out, so the selection doesn't take X's place in a count and total that still include it
+        const deletedEntry = result.current.selectedTransactions[MISSING_CATEGORY_KEY];
+        expect(Object.keys(deletedEntry?.uncheckedRows ?? {})).toEqual(['X']);
+        expect(getCheckedGroupCount(missingCategoryCount, deletedEntry)).toBe(2);
+
+        // When the search runs again without X, so Receipt required goes and Missing category's count falls to 2
+        missingCategoryCount = 2;
+        hasReceiptRequiredGroup = false;
+        await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
+
+        // Then Missing category no longer leaves X out, so both of its expenses stay selected and it reads fully checked, rather than taking X off a count
+        // that no longer includes it
+        const entry = result.current.selectedTransactions[MISSING_CATEGORY_KEY];
+        expect(entry?.uncheckedRows).toBeUndefined();
+        expect(getCheckedGroupCount(missingCategoryCount, entry)).toBe(2);
+        expect(getMissingCategoryCheckboxState(result.current.selectedTransactions)).toEqual({isSelectAllChecked: true, isIndeterminate: false});
+
+        // When Y is then unchecked while Missing category is still collapsed, as it is when Y shows under another expanded group
+        const afterUncheckingY = uncheckRowInGroupEntries(
+            result.current.selectedTransactions,
+            'Y',
+            createMock<SelectedTransactionInfo>({isSelected: false}),
+            [MISSING_CATEGORY_KEY],
+            () => missingCategoryCount,
+        );
+
+        // Then the group keeps its check on Z, which it would have ended had X still been listed against a count of 2
+        expect(Object.keys(afterUncheckingY[MISSING_CATEGORY_KEY]?.uncheckedRows ?? {})).toEqual(['Y']);
+    });
+
+    it('keeps an expense unchecked out of a collapsed group when its delete fails', async () => {
+        // Given Missing category checked while collapsed with a third expense, and X unchecked under Receipt required and then deleted, which is pending
+        const {result, rerender, deletedTransaction} = await checkMissingCategoryUncheckXAndStartDeletingIt();
+
+        // When the delete fails, which clears the pending delete on X's Onyx copy, so X stays in the search and in both groups
+        onyxTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${deletedTransaction.transactionID}`]: {...deletedTransaction, pendingAction: null}};
+        await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
+        onyxTransactions = undefined;
+        await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
+
+        // Then X stays unchecked out of Missing category, even once its Onyx copy is gone, since the group's count still holds it
+        const entry = result.current.selectedTransactions[MISSING_CATEGORY_KEY];
+        expect(Object.keys(entry?.uncheckedRows ?? {})).toEqual(['X']);
+        expect(getCheckedGroupCount(missingCategoryCount, entry)).toBe(2);
+    });
+
+    it('stops leaving out an expense unchecked out of a collapsed group once it leaves the search without a pending delete being seen', async () => {
+        // Given Missing category checked while collapsed with a third expense, and X unchecked under Receipt required, which is collapsed again
+        missingCategoryCount = 3;
+        const {result, rerender} = await checkMissingCategoryAndUncheckX();
+        await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
+
+        // When X leaves the search with no pending delete seen, as when it's merged into another expense, or deleted while Search isn't focused, so
+        // Receipt required goes and Missing category's count falls to 2
+        missingCategoryCount = 2;
+        hasReceiptRequiredGroup = false;
+        await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
+
+        // Then Missing category no longer leaves X out, so both of its expenses stay selected and it reads fully checked
+        const entry = result.current.selectedTransactions[MISSING_CATEGORY_KEY];
+        expect(entry?.uncheckedRows).toBeUndefined();
+        expect(getCheckedGroupCount(missingCategoryCount, entry)).toBe(2);
         expect(getMissingCategoryCheckboxState(result.current.selectedTransactions)).toEqual({isSelectAllChecked: true, isIndeterminate: false});
     });
 

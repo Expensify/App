@@ -8,16 +8,17 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
-import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {StyleProp, ViewStyle} from 'react-native';
 
 type HeaderTooltipIconButtonProps = WithRequiredSentryLabel & {
     /** Tooltip text, also used as the accessibility label. */
     tooltipText: string;
 
     /** Method to trigger when pressing the button. */
-    onPress?: (event?: GestureResponderEvent | KeyboardEvent) => void;
+    onPress?: (event?: PressEvent) => void;
 
     /** Icon to display inside the button. */
     iconSrc: IconAsset;

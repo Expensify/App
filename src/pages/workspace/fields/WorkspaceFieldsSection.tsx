@@ -25,7 +25,7 @@ import {getCurrentAccountingIntegrationName} from '@pages/workspace/accounting/u
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
 import {setInitialCreateReportFieldsForm} from '@userActions/Policy/ReportField';
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -168,6 +168,7 @@ function WorkspaceFieldsSection({
                 sentryLabel={rowSentryLabel}
                 style={cardPaddingHorizontal}
                 onPress={!item.isDisabled && canWrite ? callIfAuthenticated(() => navigateToFieldSettings(item), session) : undefined}
+                linkRoute={getLinkRouteIfAuthenticated(getSettingsRoute(policyID, item.fieldID), session)}
                 isDisabled={item.isDisabled}
             >
                 <MenuItem.Row>

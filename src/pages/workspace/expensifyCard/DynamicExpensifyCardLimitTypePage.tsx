@@ -32,6 +32,7 @@ import {
     getDefaultExpensifyCardLimitType,
     getExpensifyCardLimitTypeChangeWarningKey,
     getVisibleExpensifyCardLimitTypes,
+    isExpensifyCardLimitType,
     shouldConfirmExpensifyCardLimitTypeChange,
 } from '@libs/CardUtils';
 import DateUtils from '@libs/DateUtils';
@@ -49,7 +50,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/EditExpensifyCardLimitTypeForm';
-import type {CardLimitType} from '@src/types/onyx/Card';
 
 import {useFocusEffect} from '@react-navigation/native';
 import {emailSelector} from '@selectors/Session';
@@ -259,7 +259,10 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
                             defaultValue={initialLimitType}
                             items={data}
                             onValueChange={(value) => {
-                                setTypeSelected(value as CardLimitType);
+                                if (!isExpensifyCardLimitType(value)) {
+                                    return;
+                                }
+                                setTypeSelected(value);
                             }}
                             shouldShowModal={false}
                             addBottomSafeAreaPadding={false}

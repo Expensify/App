@@ -173,6 +173,10 @@ jest.mock('../modules/background-task/src/NativeReactNativeBackgroundTask', () =
     onBackgroundTaskExecution: jest.fn(),
 }));
 
+jest.mock('../modules/bootsplash/src/NativeBootSplash', () => ({
+    hide: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock('../modules/hybrid-app/src/NativeReactNativeHybridApp', () => ({
     isHybridApp: jest.fn(),
     closeReactNativeApp: jest.fn(),
@@ -352,6 +356,7 @@ jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRa
     __esModule: true,
     default: jest.fn(() => undefined),
     getTabIcon: jest.fn(() => undefined),
+    measureTabIcon: jest.fn(() => ({iconWidth: 0, minWidth: 0, labelWidth: 0})),
 }));
 
 jest.mock('@sbaiahmed1/react-native-biometrics', () => ({
