@@ -151,7 +151,7 @@ function WalletPage() {
     const network = useNetwork();
     const runWhenOnline = useRunWhenOnline();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {cardPaddingHorizontal, cardEdgeToEdge} = useLayoutSpacing();
+    const {cardRowHoverInset, cardEdgeToEdge} = useLayoutSpacing();
     const {paymentMethod, setPaymentMethod, resetSelectedPaymentMethodData} = usePaymentMethodState();
     const {showConfirmModal} = useConfirmModal();
     const [shouldShowLoadingSpinner, setShouldShowLoadingSpinner] = useState(false);
@@ -776,7 +776,7 @@ function WalletPage() {
                                 onAddBankAccountPress={addBankAccountPressed}
                                 onThreeDotsMenuPress={paymentMethodPressed}
                                 style={[styles.mt5, cardEdgeToEdge]}
-                                listItemStyle={cardPaddingHorizontal}
+                                listItemStyle={[cardRowHoverInset, styles.br2]}
                                 shouldShowBankAccountSections
                                 shouldShowConnectionStatus
                                 shouldShowWiseSetupInProgress={isWiseGlobalReimbursementsEnabled}
@@ -798,7 +798,7 @@ function WalletPage() {
                                     onPress={assignedCardPressed}
                                     threeDotsMenuItems={cardThreeDotsMenuItems}
                                     style={[styles.mt5, cardEdgeToEdge]}
-                                    listItemStyle={cardPaddingHorizontal}
+                                    listItemStyle={[cardRowHoverInset, styles.br2]}
                                     shouldShowConnectionStatus
                                 />
                                 <MenuItemSectionRoot

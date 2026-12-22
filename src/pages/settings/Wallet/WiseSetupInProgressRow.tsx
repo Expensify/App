@@ -54,6 +54,8 @@ function WiseSetupInProgressRow({bankAccountID, isInReview, isOnboardingSubmitte
             actionAccessibilityLabel={`${actionText} ${bankAccountLabel}`}
             onActionPress={openSetup}
             actionSentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.WISE_SETUP_IN_PROGRESS_CONTINUE_LINK}
+            // The bank account row's group already pads the messages under it
+            shouldIncludeHorizontalPadding={false}
         />
     );
 }

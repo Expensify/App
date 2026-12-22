@@ -5,6 +5,7 @@ import CHART_GROUP_BY_CONFIG from '@components/Search/chartGroupByConfig';
 import type {GroupedItem, SearchChartCountDimension, SearchGroupBy, SearchQueryJSON} from '@components/Search/types';
 import Text from '@components/Text';
 
+import useHoveredRowSeparators from '@hooks/useHoveredRowSeparators';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -81,6 +82,7 @@ function InsightsRankingTable({
     const {translate, numberFormat} = useLocalize();
     const {cardPadding, cardPaddingHorizontal, cardPaddingBottom} = useLayoutSpacing();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {isSeparatorAfterRowHidden, getRowHoverHandlers} = useHoveredRowSeparators();
 
     if (isLoading) {
         return (
@@ -159,6 +161,9 @@ function InsightsRankingTable({
                         tableSpec={tableSpec}
                         averageWidthPercent={averageWidthPercent}
                         rowIndex={index}
+                        // The separators touching the hovered row disappear, so the rounded hover background doesn't sit between two lines
+                        isSeparatorHidden={isSeparatorAfterRowHidden(index - 1)}
+                        {...getRowHoverHandlers(index)}
                     >
                         <Text style={styles.breakWord}>{getLabel(row.item)}</Text>
                     </InsightsRankingTableRow>

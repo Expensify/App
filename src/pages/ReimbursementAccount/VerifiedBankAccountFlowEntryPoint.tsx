@@ -1,7 +1,8 @@
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import Icon from '@components/Icon';
 import LottieAnimations from '@components/LottieAnimations';
-import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
+import MenuItem from '@components/MenuItem';
+import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -35,11 +36,13 @@ import {
     setReimbursementAccountOptionPressed,
     updateReimbursementAccount,
 } from '@userActions/ReimbursementAccount';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import {authTokenTypeSelector} from '@src/selectors/Session';
 import type {ReimbursementAccountForm} from '@src/types/form';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 import type * as OnyxTypes from '@src/types/onyx';
@@ -97,6 +100,7 @@ function VerifiedBankAccountFlowEntryPoint({
 }: VerifiedBankAccountFlowEntryPointProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
+    const [authTokenType] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Bank', 'Connect', 'Lightbulb', 'Lock', 'RotateLeft']);
 
@@ -279,51 +283,100 @@ function VerifiedBankAccountFlowEntryPoint({
                                 }
                                 errorRowStyles={styles.mt2}
                                 shouldShowErrorMessages
-                                contentContainerStyle={styles.mhn5}
                                 onClose={reimbursementAccount?.maxAttemptsReached ? undefined : resetReimbursementAccount}
                             >
-                                <MenuItemNavigation
+                                <MenuItemSectionRoot
                                     sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.ENTRY_POINT_CONTINUE_WITH_SETUP}
-                                    title={translate('workspace.bankAccount.continueWithSetup')}
-                                    icon={expensifyIcons.Connect}
-                                    onPress={onContinuePress}
+                                    onPress={callIfAuthenticated(onContinuePress, authTokenType)}
                                     isDisabled={!!pendingAction || (!isEmptyObject(errors) && !reimbursementAccount?.maxAttemptsReached)}
-                                />
+                                >
+                                    <MenuItem.Row>
+                                        <MenuItem.Leading>
+                                            <MenuItem.Icon src={expensifyIcons.Connect} />
+                                        </MenuItem.Leading>
+                                        <MenuItem.Content>
+                                            <MenuItem.Title>{translate('workspace.bankAccount.continueWithSetup')}</MenuItem.Title>
+                                        </MenuItem.Content>
+                                        <MenuItem.Trailing>
+                                            <MenuItem.Chevron />
+                                        </MenuItem.Trailing>
+                                    </MenuItem.Row>
+                                </MenuItemSectionRoot>
                                 {shouldShowChangeBankAccount && (
-                                    <MenuItemNavigation
+                                    <MenuItemSectionRoot
                                         sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.ENTRY_POINT_CHANGE_BANK_ACCOUNT}
-                                        title={translate('workspace.bankAccount.changeBankAccount')}
-                                        icon={expensifyIcons.Bank}
-                                        onPress={handleChangeBankAccount}
+                                        onPress={callIfAuthenticated(handleChangeBankAccount, authTokenType)}
                                         isDisabled={!!pendingAction || (!isEmptyObject(errors) && !reimbursementAccount?.maxAttemptsReached)}
-                                    />
+                                    >
+                                        <MenuItem.Row>
+                                            <MenuItem.Leading>
+                                                <MenuItem.Icon src={expensifyIcons.Bank} />
+                                            </MenuItem.Leading>
+                                            <MenuItem.Content>
+                                                <MenuItem.Title>{translate('workspace.bankAccount.changeBankAccount')}</MenuItem.Title>
+                                            </MenuItem.Content>
+                                            <MenuItem.Trailing>
+                                                <MenuItem.Chevron />
+                                            </MenuItem.Trailing>
+                                        </MenuItem.Row>
+                                    </MenuItemSectionRoot>
                                 )}
-                                <MenuItemNavigation
+                                <MenuItemSectionRoot
                                     sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.ENTRY_POINT_START_OVER}
-                                    title={translate('workspace.bankAccount.startOver')}
-                                    icon={expensifyIcons.RotateLeft}
-                                    onPress={requestResetBankAccount}
+                                    onPress={callIfAuthenticated(requestResetBankAccount, authTokenType)}
                                     isDisabled={!!pendingAction || (!isEmptyObject(errors) && !reimbursementAccount?.maxAttemptsReached)}
-                                />
+                                >
+                                    <MenuItem.Row>
+                                        <MenuItem.Leading>
+                                            <MenuItem.Icon src={expensifyIcons.RotateLeft} />
+                                        </MenuItem.Leading>
+                                        <MenuItem.Content>
+                                            <MenuItem.Title>{translate('workspace.bankAccount.startOver')}</MenuItem.Title>
+                                        </MenuItem.Content>
+                                        <MenuItem.Trailing>
+                                            <MenuItem.Chevron />
+                                        </MenuItem.Trailing>
+                                    </MenuItem.Row>
+                                </MenuItemSectionRoot>
                             </OfflineWithFeedback>
                         ) : (
-                            <View style={styles.mhn5}>
+                            <>
                                 {!isNonUSDWorkspace && !shouldShowContinueSetupButton && (
-                                    <MenuItemNavigation
+                                    <MenuItemSectionRoot
                                         sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.ENTRY_POINT_CONNECT_WITH_PLAID}
-                                        title={translate('bankAccount.connectOnlineWithPlaid')}
-                                        icon={expensifyIcons.Bank}
+                                        onPress={callIfAuthenticated(handleConnectPlaid, authTokenType)}
                                         isDisabled={!!isPlaidDisabled}
-                                        onPress={handleConnectPlaid}
-                                    />
+                                    >
+                                        <MenuItem.Row>
+                                            <MenuItem.Leading>
+                                                <MenuItem.Icon src={expensifyIcons.Bank} />
+                                            </MenuItem.Leading>
+                                            <MenuItem.Content>
+                                                <MenuItem.Title>{translate('bankAccount.connectOnlineWithPlaid')}</MenuItem.Title>
+                                            </MenuItem.Content>
+                                            <MenuItem.Trailing>
+                                                <MenuItem.Chevron />
+                                            </MenuItem.Trailing>
+                                        </MenuItem.Row>
+                                    </MenuItemSectionRoot>
                                 )}
-                                <MenuItemNavigation
+                                <MenuItemSectionRoot
                                     sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.ENTRY_POINT_CONNECT_MANUALLY}
-                                    title={translate('bankAccount.connectManually')}
-                                    icon={expensifyIcons.Connect}
-                                    onPress={handleConnectManually}
-                                />
-                            </View>
+                                    onPress={callIfAuthenticated(handleConnectManually, authTokenType)}
+                                >
+                                    <MenuItem.Row>
+                                        <MenuItem.Leading>
+                                            <MenuItem.Icon src={expensifyIcons.Connect} />
+                                        </MenuItem.Leading>
+                                        <MenuItem.Content>
+                                            <MenuItem.Title>{translate('bankAccount.connectManually')}</MenuItem.Title>
+                                        </MenuItem.Content>
+                                        <MenuItem.Trailing>
+                                            <MenuItem.Chevron />
+                                        </MenuItem.Trailing>
+                                    </MenuItem.Row>
+                                </MenuItemSectionRoot>
+                            </>
                         )}
                     </View>
                 </Section>
