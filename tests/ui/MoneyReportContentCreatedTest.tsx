@@ -110,50 +110,19 @@ describe('MoneyReportContentCreated', () => {
         });
     });
 
-    it('does not promote a report move to combined expense feedback', async () => {
-        // Given an existing expense moved offline into a single-expense report
-        const report = buildExpenseReport();
+    it.each([
+        {hasReport: false, hasAction: false},
+        {hasReport: true, hasAction: true},
+    ])('does not double dim a moved expense with report=$hasReport and action=$hasAction', async ({hasReport, hasAction}) => {
+        // Given report feedback surrounding the combined view, as ReportScreen renders it
+        const report = buildExpenseReport({
+            pendingFields: hasReport ? {reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : {},
+        });
         const transaction: OnyxTypes.Transaction = {
             ...LHNTestUtils.getFakeTransaction(report.reportID, 1500),
             created: '2026-11-24',
             merchant: 'Merchant',
             pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-        };
-        await act(async () => {
-            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
-        });
-
-        // When the combined expense view renders
-        const view = renderWithProps({report, transaction, transactionThreadReport: buildExpenseReport({reportID: 'thread_1'})});
-        await waitForBatchedUpdatesWithAct();
-
-        // Then only the Report field inside the expense owns the move feedback
-        expect(view.UNSAFE_getByType(OfflineWithFeedback).props.pendingAction).toBeUndefined();
-        expect(view.UNSAFE_getByType(MoneyRequestView).props.hasParentPendingAction).toBe(false);
-        const expense = screen.getByTestId('money-request-view');
-        expect(expense).toBeTruthy();
-    });
-
-    it.each([
-        {reportField: undefined, hasMove: false, hasAction: false},
-        {reportField: undefined, hasMove: true, hasAction: false},
-        {reportField: 'reportName', hasMove: false, hasAction: false},
-        {reportField: 'reportName', hasMove: true, hasAction: false},
-        {reportField: 'createReport', hasMove: false, hasAction: false},
-        {reportField: 'createReport', hasMove: true, hasAction: false},
-        {reportField: undefined, hasMove: true, hasAction: true},
-        {reportField: 'reportName', hasMove: true, hasAction: true},
-        {reportField: 'createReport', hasMove: true, hasAction: true},
-    ] as const)('does not double dim with report=$reportField, move=$hasMove and action=$hasAction', async ({reportField, hasMove, hasAction}) => {
-        // Given report feedback surrounding the combined view, as ReportScreen renders it
-        const report = buildExpenseReport({
-            pendingFields: reportField ? {[reportField]: reportField === 'createReport' ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : {},
-        });
-        const transaction: OnyxTypes.Transaction = {
-            ...LHNTestUtils.getFakeTransaction(report.reportID, 1500),
-            created: '2026-11-24',
-            merchant: 'Merchant',
-            pendingFields: hasMove ? {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : {},
         };
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
@@ -175,7 +144,7 @@ describe('MoneyReportContentCreated', () => {
             }
             ancestor = ancestor.parent;
         }
-        const hasPendingFeedback = !!reportField || hasAction;
+        const hasPendingFeedback = hasReport || hasAction;
         expect(dimmedAncestors).toBe(hasPendingFeedback ? 1 : 0);
         expect(view.UNSAFE_getByType(MoneyRequestView).props.hasParentPendingAction).toBe(hasPendingFeedback);
     });

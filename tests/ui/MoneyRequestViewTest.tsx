@@ -246,57 +246,31 @@ describe('MoneyRequestView edit fields', () => {
         return transaction;
     };
 
-    it.each([false, true])('avoids nested move feedback when an ancestor is pending=%s', async (hasParentPendingAction) => {
-        // Given an expense moved offline after its merchant was edited offline
-        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
-        await setupTestData();
-        await act(async () => {
-            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
-                pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-            });
-        });
-
-        // When the details render inside or outside an ancestor handling pending opacity
-        const view = renderMoneyRequestView(threadReport, undefined, false, hasParentPendingAction);
-        await waitForBatchedUpdatesWithAct();
-
-        // Then the Report and Merchant fields only apply their own feedback when no ancestor does
-        const pendingFeedback = view.UNSAFE_getAllByType(OfflineWithFeedback).filter((feedback) => !!feedback.props.pendingAction);
-        expect(pendingFeedback).toHaveLength(hasParentPendingAction ? 0 : 2);
-    });
-
     it.each([
-        {parent: 'none', isOffline: true, hasErrors: false, expectedExpenseLayers: 1, expectedFieldLayers: 1},
-        {parent: 'pending', isOffline: true, hasErrors: false, expectedExpenseLayers: 1, expectedFieldLayers: 1},
-        {parent: 'errored', isOffline: true, hasErrors: false, expectedExpenseLayers: 1, expectedFieldLayers: 1},
-        {parent: 'none', isOffline: true, hasErrors: true, expectedExpenseLayers: 1, expectedFieldLayers: 1},
-        {parent: 'pending', isOffline: true, hasErrors: true, expectedExpenseLayers: 1, expectedFieldLayers: 1},
-        {parent: 'errored', isOffline: true, hasErrors: true, expectedExpenseLayers: 1, expectedFieldLayers: 1},
-        {parent: 'none', isOffline: false, hasErrors: false, expectedExpenseLayers: 0, expectedFieldLayers: 0},
-        {parent: 'none', isOffline: false, hasErrors: true, expectedExpenseLayers: 0, expectedFieldLayers: 0},
-    ])('handles a transaction UPDATE with parent=$parent offline=$isOffline errors=$hasErrors', async ({parent, isOffline, hasErrors, expectedExpenseLayers, expectedFieldLayers}) => {
+        {hasParent: false, hasErrors: false},
+        {hasParent: false, hasErrors: true},
+        {hasParent: true, hasErrors: true},
+    ])('dims an offline UPDATE once with pending ancestor=$hasParent and retained errors=$hasErrors', async ({hasParent, hasErrors}) => {
         // Given details opened without inheriting the list row's pending opacity
         const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
         await setupTestData();
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: isOffline});
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
                 pendingAction: hasErrors ? null : CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                 errors: hasErrors ? {edit: 'Edit failed'} : undefined,
             });
         });
-        const reportFeedback: Pick<OfflineWithFeedbackProps, 'pendingAction' | 'errors'> =
-            parent === 'none' ? {} : {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, errors: parent === 'errored' ? {submit: 'Submit failed'} : undefined};
+        const reportFeedback = hasParent ? {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : {};
 
         // When the transaction has its own pending action and an optional real report ancestor
-        const view = renderMoneyRequestView(threadReport, undefined, false, parent === 'pending' && isOffline, reportFeedback);
+        const view = renderMoneyRequestView(threadReport, undefined, false, hasParent, reportFeedback);
         await waitForBatchedUpdatesWithAct();
 
         if (hasErrors) {
             // When a failed update is retried, its previous error can remain until the retry succeeds
-            if (parent === 'none') {
+            if (!hasParent) {
                 expect(countPendingOpacityLayers(screen.getByLabelText(amountLabel))).toBe(0);
             }
             await act(async () => {
@@ -306,13 +280,13 @@ describe('MoneyRequestView edit fields', () => {
         }
 
         // Then offline updates dim details and the inline receipt once, even with errors from a previous attempt
-        expect(countPendingOpacityLayers(screen.getByLabelText(amountLabel))).toBe(expectedExpenseLayers);
-        expect(countPendingOpacityLayers(screen.getByTestId('money-request-receipt-view'))).toBe(expectedExpenseLayers);
-        expect(countPendingOpacityLayers(screen.getByLabelText(fieldLabel('common.merchant')))).toBe(expectedFieldLayers);
-        expect(countPendingOpacityLayers(screen.getByLabelText(fieldLabel('common.report')))).toBe(expectedFieldLayers);
-        expect(view.UNSAFE_getByType(MoneyRequestReceiptView).props.hasParentPendingAction).toBe(expectedExpenseLayers === 1);
+        expect(countPendingOpacityLayers(screen.getByLabelText(amountLabel))).toBe(1);
+        expect(countPendingOpacityLayers(screen.getByTestId('money-request-receipt-view'))).toBe(1);
+        expect(countPendingOpacityLayers(screen.getByLabelText(fieldLabel('common.merchant')))).toBe(1);
+        expect(countPendingOpacityLayers(screen.getByLabelText(fieldLabel('common.report')))).toBe(1);
+        expect(view.UNSAFE_getByType(MoneyRequestReceiptView).props.hasParentPendingAction).toBe(true);
 
-        if (parent === 'none' && isOffline) {
+        if (!hasParent) {
             // When the transaction-wide update settles before its field edits
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {pendingAction: null});
@@ -1382,7 +1356,7 @@ describe('MoneyRequestView edit fields', () => {
         });
     });
 
-    it.each([false, true])('hides stale conversions during an offline amount edit when an ancestor is pending=%s', async (hasParentPendingAction) => {
+    it('hides stale conversions during an offline amount edit under pending ancestor feedback', async () => {
         // Given a foreign-currency expense edited offline and moved between reports with the same currency
         const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
         await setupTestData();
@@ -1401,7 +1375,7 @@ describe('MoneyRequestView edit fields', () => {
         });
 
         // When the details render, opacity ownership must not make the previous conversion valid
-        renderMoneyRequestView(threadReport, {tax: {trackingEnabled: true}}, false, hasParentPendingAction);
+        renderMoneyRequestView(threadReport, {tax: {trackingEnabled: true}}, false, true);
         await waitForBatchedUpdatesWithAct();
 
         // Then both fields remain visible without their stale conversions

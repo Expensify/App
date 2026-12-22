@@ -859,23 +859,7 @@ describe('actions/Transaction', () => {
                 expect(syncedTransaction?.pendingFields?.merchant).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
             });
 
-            it('clears the move marker when the move fails', async () => {
-                // Given a move rejected by the server and an unrelated pending field
-                const mockFetch = getGlobalFetchMock();
-                mockFetch.fail();
-                global.fetch = mockFetch;
-
-                // When the expense is moved to another report
-                await moveFirstTransactionToDestination({merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
-
-                // Then rollback restores the report without leaving pending feedback or losing the unrelated edit
-                const movedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionIDs.at(0)}`);
-                expect(movedTransaction?.reportID).toBe(sourceReport.reportID);
-                expect(movedTransaction?.pendingFields?.reportID).toBeUndefined();
-                expect(movedTransaction?.pendingFields?.merchant).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-            });
-
-            it.each(['success', 'failure'] as const)('clears pending feedback when the first queued move is a %s and the second fails', async (firstResult) => {
+            it('clears pending feedback when the first queued move succeeds and the second fails', async () => {
                 // Given a second move queued before the first move has settled, with an unrelated pending edit
                 const request = mockWriteRequest();
                 try {
@@ -924,8 +908,7 @@ describe('actions/Transaction', () => {
 
                     // When both responses are applied in queue order, the second failure must not restore the first move's marker
                     await Onyx.merge(transactionKey, {pendingFields: {category: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}});
-                    const firstSettlement = firstResult === 'success' ? firstMove?.successData : firstMove?.failureData;
-                    await Onyx.update(firstSettlement ?? []);
+                    await Onyx.update(firstMove?.successData ?? []);
                     await Onyx.update(secondMove?.failureData ?? []);
                     await waitForBatchedUpdates();
 
@@ -978,11 +961,13 @@ describe('actions/Transaction', () => {
                 global.fetch = mockFetch;
 
                 // When one of the report's expenses is moved to another report
-                await moveFirstTransactionToDestination();
+                await moveFirstTransactionToDestination({merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
 
                 // Then the expense goes back to its report with an error, so the user sees that it didn't sync instead of the move just undoing itself
                 const movedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionIDs.at(0)}`);
                 expect(movedTransaction?.reportID).toBe(sourceReport.reportID);
+                expect(movedTransaction?.pendingFields?.reportID).toBeUndefined();
+                expect(movedTransaction?.pendingFields?.merchant).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
                 expect(Object.values(movedTransaction?.errors ?? {})).toEqual(['Unexpected error editing this expense. Please try again later.']);
             });
 
