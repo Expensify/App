@@ -45,7 +45,7 @@
 ### [@react-navigation+core+7.22.1+005+lazy-path-matchers.patch](@react-navigation+core+7.22.1+005+lazy-path-matchers.patch)
 
 - Reason: Build each route's path regex the first time `getStateFromPath` tries to match that route, instead of building the regexes of every route in the linking config on the first call. Hermes compiles a regex when it's created, so with our large linking config the up-front work slows down the app start, while matching only ever needs a few of them.
-- Upstream PR/issue: N/A
+- Upstream PR/issue: https://github.com/react-navigation/react-navigation/pull/13373
 - E/App issue: N/A
 - PR Introducing Patch: [#110802](https://github.com/Expensify/App/pull/110802)
 
