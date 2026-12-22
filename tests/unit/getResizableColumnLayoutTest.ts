@@ -449,4 +449,24 @@ describe('getResizableColumnLayout with a capped column group', () => {
         // Then the first column is raised to its 120px floor and stays there, so the other one gives up the 120px the group is over its cap
         expect(resolvedColumnWidths).toMatchObject({a: 120, b: 180});
     });
+
+    it("fits a column only as wide as its group's cap allows, so the next click resets it", () => {
+        // Given a group at its 300px cap whose first column's content needs 500px
+        const columns = [column('a', {contentWidth: 500}), column('b'), column('c')];
+        const widths = {a: 150, b: 150, c: 300};
+
+        // When the layout is built
+        const {getTargetColumnWidth} = getResizableColumnLayout({
+            columns,
+            resolvedColumnWidths: widths,
+            freshColumnWidths: widths,
+            resizedColumnKeys: [],
+            tableWidth: 600,
+            rowChromeWidths,
+            cappedGroup: {cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300}},
+        });
+
+        // Then its fit is the cap less the other column at the drag bound, the widest a drag could take it
+        expect(getTargetColumnWidth('a', CONST.TABLES.COLUMN_RESIZE.WIDTH_TARGET.FIT)).toBe(300 - MIN_WIDTH);
+    });
 });

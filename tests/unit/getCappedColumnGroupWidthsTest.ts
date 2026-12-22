@@ -1,4 +1,4 @@
-import getCappedColumnGroupWidths from '@components/Table/columnResize/getCappedColumnGroupWidths';
+import getCappedColumnGroupWidths, {getDraggedGroupColumnWidths} from '@components/Table/columnResize/getCappedColumnGroupWidths';
 import type {ResizableColumn} from '@components/Table/columnResize/resolveDraggedColumnWidths';
 import {getFixedColumn} from '@components/Table/columnResize/resolveDraggedColumnWidths';
 
@@ -240,5 +240,172 @@ describe('getCappedColumnGroupWidths', () => {
         // Then the call returns whole px widths inside the cap. Rounding counts the first column as at its floor in one pass and
         // above it in the next, and the passes still end
         expect(cappedWidths).toEqual({a: MIN_WIDTH, b: 85});
+    });
+});
+
+describe('getDraggedGroupColumnWidths', () => {
+    const cappedColumnGroup = {columnKeys: ['a', 'b', 'c'], maxWidth: 300};
+    const startWidths = {a: 100, b: 100, c: 100, d: 300};
+
+    it("takes a widened column's room out of the group's columns after it, so the columns before it and its edge stay put", () => {
+        // Given a group at its cap
+        // When its middle column is dragged 30px wider
+        const groupWidths = getDraggedGroupColumnWidths({columns, startWidths, uncappedWidths: startWidths, cappedColumnGroup, availableColumnsWidth: 600, columnKey: 'b', width: 130});
+
+        // Then the column after it gives those 30px and the first one keeps its width, so the group stays within its cap
+        expect(groupWidths).toEqual({b: 130, c: 70});
+    });
+
+    it('stops the column growing once the column after it is at its own drag floor', () => {
+        // Given a group that fills its 300px cap, whose second column can't be dragged below 150px
+        const columnsWithDragFloor = [contentColumn('a'), {...contentColumn('b'), dragMinWidth: 150}, contentColumn('c')];
+        const widths = {a: 100, b: 200, c: 300};
+
+        // When the first column is dragged to 250px
+        const groupWidths = getDraggedGroupColumnWidths({
+            columns: columnsWithDragFloor,
+            startWidths: widths,
+            uncappedWidths: widths,
+            cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300},
+            availableColumnsWidth: 600,
+            columnKey: 'a',
+            width: 250,
+        });
+
+        // Then it grows only into the 50px the second column can give up above its drag floor
+        expect(groupWidths).toEqual({a: 150, b: 150});
+    });
+
+    it('gives the columns after it back the room the cap took, when the column narrows', () => {
+        // Given a group at its cap whose last column the cap narrowed from 200px to 100px
+        const uncappedWidths = {...startWidths, c: 200};
+
+        // When its middle column is dragged 30px narrower
+        const groupWidths = getDraggedGroupColumnWidths({columns, startWidths, uncappedWidths, cappedColumnGroup, availableColumnsWidth: 600, columnKey: 'b', width: 70});
+
+        // Then the last column grows by those 30px, toward the width it had before the cap
+        expect(groupWidths).toEqual({b: 70, c: 130});
+    });
+
+    it('gives the columns after it back no more than the cap took from them', () => {
+        // Given a group at its cap whose last column the cap narrowed from 120px to 100px
+        const uncappedWidths = {...startWidths, c: 120};
+
+        // When its middle column is dragged 50px narrower
+        const groupWidths = getDraggedGroupColumnWidths({columns, startWidths, uncappedWidths, cappedColumnGroup, availableColumnsWidth: 600, columnKey: 'b', width: 50});
+
+        // Then the last column takes back only its 20px, so it never ends wider than it was before the cap
+        expect(groupWidths).toEqual({b: 50, c: 120});
+    });
+
+    it('takes nothing from the columns after it while the group stays inside its cap', () => {
+        // Given a group 30px inside its 300px cap, whose middle column is still 100px short of its uncapped width
+        const insideCapWidths = {a: 100, b: 100, c: 70, d: 300};
+        const uncappedWidths = {...insideCapWidths, b: 200};
+
+        // When its first column is dragged 20px wider, which the group has room for
+        const groupWidths = getDraggedGroupColumnWidths({columns, startWidths: insideCapWidths, uncappedWidths, cappedColumnGroup, availableColumnsWidth: 600, columnKey: 'a', width: 120});
+
+        // Then the columns after it keep their widths, because the drag fits in the 30px the group has under its cap
+        expect(groupWidths).toEqual({a: 120, b: 100, c: 70});
+    });
+
+    it("doesn't let the group's last column grow past the cap, because no column after it in the group can make room", () => {
+        // Given a group at its cap
+        // When its last column is dragged 50px wider
+        const groupWidths = getDraggedGroupColumnWidths({columns, startWidths, uncappedWidths: startWidths, cappedColumnGroup, availableColumnsWidth: 600, columnKey: 'c', width: 150});
+
+        // Then it keeps its width, because the group is at its cap and no column after it can give room
+        expect(groupWidths).toEqual({c: 100});
+    });
+
+    it('leaves a fixed column after the dragged one at its width, so only the columns that resize make room', () => {
+        // Given a group at its 300px cap whose middle column is a fixed 80px one, like a date
+        const dateColumns = [contentColumn('a'), getFixedColumn('date', 80), contentColumn('c'), contentColumn('d')];
+        const dateStartWidths = {a: 110, date: 80, c: 110, d: 300};
+
+        // When its first column is dragged far wider
+        const groupWidths = getDraggedGroupColumnWidths({
+            columns: dateColumns,
+            startWidths: dateStartWidths,
+            uncappedWidths: dateStartWidths,
+            cappedColumnGroup: {columnKeys: ['a', 'date', 'c'], maxWidth: 300},
+            availableColumnsWidth: 600,
+            columnKey: 'a',
+            width: 400,
+        });
+
+        // Then only the last column goes to its floor, and the dragged one stops where the group is at its cap with the date still at 80px
+        expect(groupWidths).toEqual({a: 300 - 80 - MIN_WIDTH, c: MIN_WIDTH});
+    });
+
+    it("gives the columns after it nothing when the cap didn't narrow them", () => {
+        // Given a group at its cap whose columns all show their uncapped width
+        // When its first column is dragged 30px narrower
+        const groupWidths = getDraggedGroupColumnWidths({columns, startWidths, uncappedWidths: startWidths, cappedColumnGroup, availableColumnsWidth: 600, columnKey: 'a', width: 70});
+
+        // Then the two columns after it keep their 100px, because they have no room to take back
+        expect(groupWidths).toEqual({a: 70, b: 100, c: 100});
+    });
+
+    it('gives the room back in proportion to what each column after it is short of its uncapped width', () => {
+        // Given a group at its cap whose middle column is 100px short of its uncapped width and whose last column is 50px short
+        const uncappedWidths = {...startWidths, b: 200, c: 150};
+
+        // When its first column is dragged 30px narrower
+        const groupWidths = getDraggedGroupColumnWidths({columns, startWidths, uncappedWidths, cappedColumnGroup, availableColumnsWidth: 600, columnKey: 'a', width: 70});
+
+        // Then the middle column takes back 20px and the last one 10px
+        expect(groupWidths).toEqual({a: 70, b: 120, c: 110});
+    });
+
+    it('takes no more than the cap for the group while the row has room to spare', () => {
+        // Given a group at its cap in a row with 300px to spare
+        // When its middle column is dragged far wider
+        const groupWidths = getDraggedGroupColumnWidths({columns, startWidths, uncappedWidths: startWidths, cappedColumnGroup, availableColumnsWidth: 900, columnKey: 'b', width: 400});
+
+        // Then it grows only into what the column after it frees, and none of the room the row has left goes to the group
+        expect(groupWidths).toEqual({b: 200 - MIN_WIDTH, c: MIN_WIDTH});
+    });
+
+    it('leaves a group that is past its cap with every column at its floor where it is when a drag starts', () => {
+        // Given a group whose three columns are at the drag bound, which together is more than its 120px cap
+        const flooredWidths = {a: MIN_WIDTH, b: MIN_WIDTH, c: MIN_WIDTH, d: 300};
+
+        // When a drag starts on its middle column, before the pointer moves
+        const groupWidths = getDraggedGroupColumnWidths({
+            columns,
+            startWidths: flooredWidths,
+            uncappedWidths: {a: 200, b: 200, c: 200, d: 300},
+            cappedColumnGroup: {...cappedColumnGroup, maxWidth: 120},
+            availableColumnsWidth: 600,
+            columnKey: 'b',
+            width: MIN_WIDTH,
+        });
+
+        // Then it keeps its width, instead of jumping narrower to bring the group back under the cap
+        expect(groupWidths).toEqual({b: MIN_WIDTH, c: MIN_WIDTH});
+    });
+
+    it('lets a dragged column take the room the row has left when the group holds every headed column, until the columns after it are at their floor', () => {
+        // Given two 200px columns that may take only 300px and are the only columns, in a row with 300px to spare
+        const columnWidths = {a: 200, b: 200};
+        const groupParams = {
+            columns: columns.slice(0, 2),
+            startWidths: columnWidths,
+            uncappedWidths: columnWidths,
+            cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300},
+            availableColumnsWidth: 700,
+        };
+
+        // When the first column is dragged 400px wider, and then as far as the pointer goes
+        const draggedWidths = getDraggedGroupColumnWidths({...groupParams, columnKey: 'a', width: 600});
+        const stoppedWidths = getDraggedGroupColumnWidths({...groupParams, columnKey: 'a', width: 900});
+
+        // Then it takes the 300px the row had left and 100px from the column after it, because no column after the group could use that room
+        expect(draggedWidths).toEqual({a: 600, b: 100});
+
+        // And it stops where that column is at its floor and the row ends at the table's edge
+        expect(stoppedWidths).toEqual({a: 700 - MIN_WIDTH, b: MIN_WIDTH});
     });
 });
