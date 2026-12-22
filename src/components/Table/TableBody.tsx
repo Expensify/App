@@ -235,7 +235,8 @@ function TableBodyList({contentContainerStyle, emptyMessage, onLayout, style, ..
     // Only tables keeping their filter bar in the list scroll here. The rest are scrolled by an ancestor (see
     // `TableSemanticContainer`). Web-only: native can't measure text, so it never content-sizes columns.
     const isColumnScrollEnabled = !!scrollWidth && tableListMetadata.hasPageHeader && hasRows;
-    const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowTableLayout);
+    // Keep a primitive boolean so React Compiler can cache the page header across the hooks below.
+    const isTableSemanticsEnabled = !!shouldUseTableSemantics(shouldUseNarrowTableLayout);
     // Keep ownership stable when search removes every row, so the focused input stays in the same accessibility subtree.
     const shouldOwnPageHeader = isTableSemanticsEnabled && tableListMetadata.hasPageHeader;
     // Only own the persistent page header. Owning recycled rows can cause VoiceOver focus and scroll jumps.
