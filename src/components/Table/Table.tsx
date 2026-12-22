@@ -66,7 +66,7 @@ function isTableListHeaderElement(child: React.ReactNode): child is ReactElement
 
 /**
  * Builds the handle exposed through the Table's ref: the table methods, plus the FlashList methods callers use.
- * Row indexes are shifted past the synthetic rows (page header, column header) that the list renders before the data.
+ * Row indexes are shifted past the sticky column header row, which the list renders before the data.
  */
 function createTableHandle<DataType extends TableData, ColumnKey extends string = string, FilterKey extends string = string>(
     tableMethods: TableMethods<ColumnKey, FilterKey>,

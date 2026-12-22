@@ -225,6 +225,8 @@ describe('DebugUtils', () => {
             ['a single value', {currency: 'USD'}, 'USD'],
             ['an empty value, which clears the field', {currency: ''}, ''],
             ['the first value when the URL repeats the name', {currency: ['USD', 'EUR']}, 'USD'],
+            ['an empty first value when the URL repeats the name', {currency: ['', 'USD']}, ''],
+            ['undefined when a repeated name starts with a bare key (?currency&currency=USD)', {currency: [null, 'USD']}, undefined],
             ['undefined when the param is missing', {}, undefined],
             ['undefined when the route has no params', undefined, undefined],
         ])('returns %s', (_description, routeParams, expected) => {
