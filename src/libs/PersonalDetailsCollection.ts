@@ -1,10 +1,12 @@
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
 import type {AnyOnyxUpdate, AnyRequest} from '@src/types/onyx/Request';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
+import {shallowEqual} from 'fast-equals';
 import Onyx from 'react-native-onyx';
 
 import {isRecord} from './ObjectUtils';
@@ -13,6 +15,10 @@ const PREFIX_LENGTH = ONYXKEYS.COLLECTION.PERSONAL_DETAILS.length;
 
 function getPersonalDetailsKey(accountID: number | string | undefined) {
     return `${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${accountID}` as const;
+}
+
+function isPersonalDetailsKey(key: string): key is ReturnType<typeof getPersonalDetailsKey> {
+    return key.startsWith(ONYXKEYS.COLLECTION.PERSONAL_DETAILS);
 }
 
 // Whole-map subscribers share one Onyx collection object, so they share one re-keyed copy too
@@ -39,6 +45,41 @@ function toPersonalDetailsList(collection: OnyxCollection<PersonalDetails>): Per
 function getSnapshotPersonalDetailsList(snapshotData: Record<string, unknown>): Record<string, unknown> | undefined {
     const personalDetailsList = snapshotData[ONYXKEYS.PERSONAL_DETAILS_LIST];
     return isRecord(personalDetailsList) ? personalDetailsList : undefined;
+}
+
+/** One person from a Search snapshot, which can carry people as `personalDetails_` keys, as the legacy `personalDetailsList` map, or both */
+function getSnapshotPersonalDetail(snapshotData: SearchResultDataType, accountID: number | undefined): PersonalDetails | undefined {
+    if (accountID === undefined) {
+        return undefined;
+    }
+    return snapshotData[getPersonalDetailsKey(accountID)] ?? snapshotData.personalDetailsList?.[accountID];
+}
+
+let lastSnapshotPersonalDetails: Record<string, PersonalDetails> | undefined;
+
+/**
+ * Everyone in a Search snapshot, keyed by accountID, with the `personalDetails_` keys winning over the legacy map. Callers cache by
+ * reference, so the previous list is returned while its people are unchanged.
+ */
+function getAllSnapshotPersonalDetails(snapshotData: SearchResultDataType): Record<string, PersonalDetails> | undefined {
+    const personalDetails: Record<string, PersonalDetails> = {};
+    for (const key of Object.keys(snapshotData)) {
+        if (!isPersonalDetailsKey(key)) {
+            continue;
+        }
+        const personalDetail = snapshotData[key];
+        if (personalDetail) {
+            personalDetails[key.slice(PREFIX_LENGTH)] = personalDetail;
+        }
+    }
+    if (isEmptyObject(personalDetails)) {
+        return snapshotData.personalDetailsList;
+    }
+    const allPersonalDetails = {...snapshotData.personalDetailsList, ...personalDetails};
+    if (!shallowEqual(lastSnapshotPersonalDetails, allPersonalDetails)) {
+        lastSnapshotPersonalDetails = allPersonalDetails;
+    }
+    return lastSnapshotPersonalDetails;
 }
 
 /**
@@ -72,4 +113,12 @@ function convertLegacyPersonalDetailsInRequest(request: AnyRequest): AnyRequest 
     };
 }
 
-export {convertLegacyPersonalDetailsInRequest, convertLegacyPersonalDetailsUpdates, getPersonalDetailsKey, getSnapshotPersonalDetailsList, toPersonalDetailsList};
+export {
+    convertLegacyPersonalDetailsInRequest,
+    convertLegacyPersonalDetailsUpdates,
+    getAllSnapshotPersonalDetails,
+    getPersonalDetailsKey,
+    getSnapshotPersonalDetail,
+    getSnapshotPersonalDetailsList,
+    toPersonalDetailsList,
+};

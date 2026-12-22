@@ -75,7 +75,7 @@ import createRandomPolicy from '../../utils/collections/policies';
 import createRandomTransaction from '../../utils/collections/transaction';
 import createMock from '../../utils/createMock';
 import getOnyxValue from '../../utils/getOnyxValue';
-import {mergePersonalDetailsList} from '../../utils/PersonalDetailsTestUtils';
+import {buildPersonalDetailsCollection, mergePersonalDetailsList} from '../../utils/PersonalDetailsTestUtils';
 import {convertToDisplayString, formatPhoneNumber, getCurrencyDecimalsLocal, localeCompare, translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
@@ -3269,6 +3269,71 @@ describe('SearchUIUtils', () => {
     });
 
     describe('Test getSections', () => {
+        describe.each([
+            {name: 'chats', type: CONST.SEARCH.DATA_TYPES.CHAT, groupBy: undefined, data: () => searchResults.data},
+            {name: 'expenses', type: CONST.SEARCH.DATA_TYPES.EXPENSE, groupBy: undefined, data: () => searchResults.data},
+            {name: 'expense reports', type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, groupBy: undefined, data: () => searchResults.data},
+            {name: 'members', type: CONST.SEARCH.DATA_TYPES.EXPENSE, groupBy: CONST.SEARCH.GROUP_BY.FROM, data: () => searchResultsGroupByFrom.data},
+            {name: 'cards', type: CONST.SEARCH.DATA_TYPES.EXPENSE, groupBy: CONST.SEARCH.GROUP_BY.CARD, data: () => searchResultsGroupByCard.data},
+            {
+                name: 'tasks',
+                type: CONST.SEARCH.DATA_TYPES.TASK,
+                groupBy: undefined,
+                data: () =>
+                    createMock<OnyxTypes.SearchResults['data']>({
+                        personalDetailsList: {
+                            11: {accountID: 11, avatar: '', displayName: 'Task Creator', login: 'creator@test.com'},
+                            22: {accountID: 22, avatar: '', displayName: 'Task Assignee', login: 'assignee@test.com'},
+                        },
+                        [`${ONYXKEYS.COLLECTION.REPORT}task` as const]: createMock<SearchTask>({
+                            type: CONST.REPORT.TYPE.TASK,
+                            accountID: 11,
+                            managerID: 22,
+                            reportID: 'task',
+                            parentReportID: 'parent',
+                        }),
+                        [`${ONYXKEYS.COLLECTION.REPORT}parent` as const]: createMock<OnyxTypes.Report>({
+                            type: CONST.REPORT.TYPE.CHAT,
+                            reportID: 'parent',
+                            participants: {11: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+                        }),
+                    }),
+            },
+        ])('personal details formats for $name', ({type, groupBy, data: getData}) => {
+            const buildSections = (data: OnyxTypes.SearchResults['data']) =>
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type,
+                    groupBy,
+                    data,
+                    currentAccountID: 2074551,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributes: {},
+                });
+
+            it('builds the same rows from the legacy list, the collection, or both', () => {
+                // Given the same people in each format a snapshot can carry
+                const legacyData = getData();
+                const {personalDetailsList, ...dataWithoutPeople} = legacyData;
+                const collection = buildPersonalDetailsCollection(personalDetailsList ?? {});
+
+                // When the rows are built from each of them
+                const legacySections = buildSections(legacyData);
+
+                // Then they match, because Search can drop the legacy list without names or avatars going missing
+                expect(Object.keys(collection).length).toBeGreaterThan(0);
+                expect(buildSections({...dataWithoutPeople, ...collection})).toStrictEqual(legacySections);
+                expect(buildSections({...legacyData, ...collection})).toStrictEqual(legacySections);
+                expect(buildSections(dataWithoutPeople)).not.toStrictEqual(legacySections);
+            });
+        });
+
         it('should return getReportActionsSections result when type is CHAT', () => {
             const [filteredReportActions, allReportActionsLength] = SearchUIUtils.getSections({
                 dateFnsLocale: undefined,
@@ -19277,6 +19342,19 @@ describe('Trip search', () => {
             reportAttributes: undefined,
             shouldReturnTripRooms,
         });
+
+    it('shows the traveler from a snapshot that only has the personal details collection', () => {
+        // Given trip results from a server that dropped the legacy list
+        const {personalDetailsList, ...dataWithoutPeople} = tripData;
+
+        // When the trip rows are built from the collection
+        const [legacyRows] = getTripSections(true);
+        const [rows] = getTripSections(true, {...dataWithoutPeople, ...buildPersonalDetailsCollection(personalDetailsList ?? {})});
+
+        // Then they match the rows built from the legacy list, because the traveler comes only from the snapshot
+        expect(rows).toStrictEqual(legacyRows);
+        expect(getTripSections(true, dataWithoutPeople).at(0)).not.toStrictEqual(legacyRows);
+    });
 
     it('builds one row per trip room with its traveler', () => {
         // Given a trip search with the TravelApproval beta, which returns trip rooms
