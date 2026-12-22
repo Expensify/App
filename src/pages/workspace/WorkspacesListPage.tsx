@@ -132,26 +132,7 @@ function WorkspacesListPage() {
     const [selectedPolicyIDs, setSelectedPolicyIDs] = useState<string[]>([]);
     const clearSelection = () => setSelectedPolicyIDs([]);
 
-    const exitSelectionMode = () => {
-        clearSelection();
-        turnOffMobileSelectionMode();
-    };
-
-    // Selection mode is app wide, so leaving it on would carry it over to the next tab.
-    // A list that mounts in the background has not owned selection mode yet, so it must not exit another screen's.
-    const hasBeenFocusedRef = useRef(false);
-    useEffect(() => {
-        if (!isFocused) {
-            return;
-        }
-        hasBeenFocusedRef.current = true;
-    }, [isFocused]);
-    useCleanupSelectedOptions(() => {
-        if (!hasBeenFocusedRef.current) {
-            return;
-        }
-        exitSelectionMode();
-    });
+    useCleanupSelectedOptions(clearSelection);
 
     // Another screen can leave selection mode on, for example when an iOS swipe back skips its back button.
     const wasFocused = usePrevious(isFocused);
@@ -518,6 +499,11 @@ function WorkspacesListPage() {
         );
 
     const isNarrowSelectionMode = shouldUseNarrowLayout && isMobileSelectionModeEnabled;
+
+    const exitSelectionMode = () => {
+        clearSelection();
+        turnOffMobileSelectionMode();
+    };
 
     // Archived workspaces stay in the table data while the default view hides them, so the table can't tell the list is empty.
     // The archive flows hold on to this callback while their modal is open, so the rows are read from the table when the user confirms.
