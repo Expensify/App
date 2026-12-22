@@ -196,6 +196,7 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
     const tabBarSideGap = hasVerticalBar ? 0 : getTabBarSideGap({windowWidth, isInLandscapeMode, isTabBarVertical: hasVerticalBar, itemIconWidths: tabBarItemIconWidths});
     // A tap beside a bar narrower than the window would otherwise reach the screen under the menu.
     const barSideBackdropSides = tabBarSideGap > 0 ? (['left', 'right'] as const) : [];
+    const backdropLabel = translate('modal.backdropLabel');
 
     return (
         <>
@@ -208,7 +209,7 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
                         // The backdrop above the bar already gives screen readers a way to close the menu.
                         accessibilityElementsHidden
                         importantForAccessibility="no-hide-descendants"
-                        accessibilityLabel={translate('modal.backdropLabel')}
+                        accessibilityLabel={backdropLabel}
                         sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU_BACKDROP}
                         testID={`MoreMenuBarSideBackdrop-${side}`}
                     />
@@ -224,7 +225,7 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
                         style={StyleSheet.absoluteFill}
                         // Closes on touch down, as the backdrop of a modal does.
                         onPressIn={onClose}
-                        accessibilityLabel={translate('modal.backdropLabel')}
+                        accessibilityLabel={backdropLabel}
                         sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU_BACKDROP}
                     />
                 )}
