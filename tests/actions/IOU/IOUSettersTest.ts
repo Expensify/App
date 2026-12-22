@@ -10,8 +10,9 @@ import {
     setMoneyRequestTaxAmount,
     setMoneyRequestTaxRate,
 } from '@libs/actions/IOU/MoneyRequest';
-import {resetSplitShares, setSplitShares} from '@libs/actions/IOU/Split';
+import {resetSplitShares, setSplitShares, updateSplitSharesForNewTotal} from '@libs/actions/IOU/Split';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type Transaction from '@src/types/onyx/Transaction';
 
@@ -407,6 +408,33 @@ describe('IOU setter functions', () => {
 
             const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`);
             expect(draft).toBeUndefined();
+        });
+    });
+
+    describe('updateSplitSharesForNewTotal', () => {
+        it('should not give a share to a key that is not an account ID when a split gets a new total', async () => {
+            // Given a split draft saved with a share under "undefined", from a participant that had no account ID
+            const transaction = createRandomTransaction(1);
+            transaction.transactionID = TRANSACTION_ID;
+            transaction.amount = 6000;
+            transaction.currency = 'USD';
+            transaction.splitShares = Object.fromEntries([
+                [String(USER_ACCOUNT_ID), {amount: 3000, isModified: false}],
+                [String(PARTICIPANT_ACCOUNT_ID), {amount: 3000, isModified: false}],
+                ['undefined', {amount: 3000, isModified: false}],
+            ]);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, transaction);
+            await waitForBatchedUpdates();
+
+            // When the split total changes
+            updateSplitSharesForNewTotal(transaction, CONST.IOU.TYPE.SPLIT, 8000, 'USD', USER_ACCOUNT_ID, getCurrencyDecimalsLocal);
+            await waitForBatchedUpdates();
+
+            // Then only the two real participants keep a share, and together they cover the new total
+            const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`);
+            const shares = draft?.splitShares ?? {};
+            expect(Object.keys(shares).sort()).toEqual([String(USER_ACCOUNT_ID), String(PARTICIPANT_ACCOUNT_ID)].sort());
+            expect(Object.values(shares).reduce((total, share) => total + (share?.amount ?? 0), 0)).toBe(8000);
         });
     });
 });
