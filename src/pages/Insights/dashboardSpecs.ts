@@ -426,7 +426,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             ...VIOLATION_STAGE_FILTERS[CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED],
             hasViolationStageControl: true,
             metric: CONST.SEARCH.CHART_METRIC.COUNT,
-            detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY],
+            detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES],
         },
         supportingCharts: [
             {

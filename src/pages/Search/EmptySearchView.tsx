@@ -38,13 +38,13 @@ import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {PersonalDetails, Policy, Report, Transaction} from '@src/types/onyx';
+import type {PersonalDetails, Policy, Report, Rule, Transaction} from '@src/types/onyx';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
 import type {ImageStyle, NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextStyle, ViewStyle} from 'react-native';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
+import {hasSeenTourSelector} from '@selectors/Onboarding';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import React from 'react';
 import {Linking, View} from 'react-native';
@@ -106,10 +106,8 @@ function EmptySearchView({similarSearchHash, type, hasResults, queryJSON, violat
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     // A new report has no expenses yet, so it can't have violations.
     const hasViolations = false;
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
-    const handleCreateWorkspaceReport = (policy: OnyxEntry<Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {
+    const handleCreateWorkspaceReport = (policy: OnyxEntry<Policy>, isTrackIntentUser: boolean, rules: OnyxCollection<Rule>, shouldDismissEmptyReportsConfirmation?: boolean) => {
         if (!policy?.id) {
             return;
         }
@@ -310,6 +308,7 @@ function EmptySearchViewContent({
                 };
                 break;
             case CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT:
+            case CONST.SEARCH.DATA_TYPES.BILL:
                 if (!isFilteredWorkspaceAccessible) {
                     content = getEmptyResultsContent();
                 } else if (hasResults && (!queryJSON || !isDefaultExpenseReportsQuery(queryJSON) || hasExpenseReports)) {

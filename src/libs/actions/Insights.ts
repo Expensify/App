@@ -239,8 +239,11 @@ function getInsightsBiggestChanges(hash: number, jsonQuery: string, groupBy: Ins
 }
 
 /** Saves what Biggest changes groups by, which the next Details request fetches and sends to the backend */
-function setInsightsBiggestChangesGroupBy(groupBy: InsightsBiggestChangesGroupBy) {
-    Onyx.set(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY, groupBy);
+function setInsightsBiggestChangesGroupBy(
+    key: typeof ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY | typeof ONYXKEYS.NVP_INSIGHTS_COMPLIANCE_BIGGEST_CHANGES_GROUP_BY,
+    groupBy: InsightsBiggestChangesGroupBy,
+) {
+    Onyx.set(key, groupBy);
 }
 
 function setInsightsFilters(searchKey: InsightsSearchKey, query: SearchQueryString) {
