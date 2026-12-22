@@ -1,6 +1,10 @@
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {WebElement} from '@src/types/utils/PlatformTypes';
+
+import type {ComponentRef} from 'react';
+
 import React, {useRef} from 'react';
 import {View} from 'react-native';
 
@@ -16,7 +20,7 @@ function FloatingActionButtonAndPopover() {
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {isCreateMenuActive, isCreateMenuVisible, hideCreateMenu, toggleCreateMenu} = useCreateMenuVisibility();
-    const fabRef = useRef<HTMLDivElement>(null);
+    const fabRef = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement>>(null);
 
     return (
         <View style={[styles.justifyContentCenter, styles.flexGrow1, styles.gap3, shouldUseNarrowLayout ? styles.w100 : styles.pv4]}>
