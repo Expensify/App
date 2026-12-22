@@ -1,4 +1,4 @@
-import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
+import {useShowContextMenuActions} from '@components/ShowContextMenuContext';
 import Text from '@components/Text';
 
 import useEnterKeyHandler from '@hooks/useEnterKeyHandler';
@@ -14,8 +14,7 @@ import ExplainLinkPressContext from './ExplainLinkPressContext';
 
 /** Renders the "Explain" link of a message. It runs an action and has no URL, so it is not an anchor and offers no URL to copy. */
 function ExplainLinkRenderer({tnode, style}: CustomRendererProps<TText | TPhrasing>) {
-    const {anchor, report, action, isDisabled, shouldDisplayContextMenu, originalReportID, isInSidePanel} = useShowContextMenuState();
-    const {onShowContextMenu, checkIfContextMenuActive} = useShowContextMenuActions();
+    const {showMessageContextMenu} = useShowContextMenuActions();
     const onExplainPress = useContext(ExplainLinkPressContext);
     const explainMessage = () => onExplainPress?.();
     const handleKeyDown = useEnterKeyHandler(explainMessage);
@@ -25,12 +24,7 @@ function ExplainLinkRenderer({tnode, style}: CustomRendererProps<TText | TPhrasi
             style={style}
             onPress={explainMessage}
             // This stays set when there is no menu to open, because without it a long press counts as a press and asks for the explanation
-            onLongPress={(event) => {
-                if (isDisabled || !shouldDisplayContextMenu) {
-                    return;
-                }
-                onShowContextMenu(() => showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel));
-            }}
+            onLongPress={(event) => showMessageContextMenu?.(event)}
             sentryLabel={CONST.SENTRY_LABEL.HTML_RENDERER.EXPLAIN_LINK}
             onKeyDown={handleKeyDown}
             suppressHighlighting

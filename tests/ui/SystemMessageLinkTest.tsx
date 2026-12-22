@@ -1,13 +1,15 @@
 import {act, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ExportIntegration from '@components/ReportActionItem/ExportIntegration';
 import IssueCardMessage from '@components/ReportActionItem/IssueCardMessage';
-import {ShowContextMenuStateContext} from '@components/ShowContextMenuContext';
+import {ShowContextMenuActionsContext} from '@components/ShowContextMenuContext';
+import {PlaybackContextProvider} from '@components/VideoPlayerContexts/PlaybackContext';
 
 import useTheme from '@hooks/useTheme';
 
@@ -16,31 +18,41 @@ import Navigation from '@libs/Navigation/Navigation';
 import PolicyChangeLogContent from '@pages/inbox/report/actionContents/PolicyChangeLogContent';
 import WisePaymentDetailsMessage from '@pages/inbox/report/actionContents/WisePaymentDetailsMessage';
 import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
+import ReportActionItem from '@pages/inbox/report/ReportActionItem';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {ReportAction} from '@src/types/onyx';
+import type {Report, ReportAction} from '@src/types/onyx';
 import type {OriginalMessageExportIntegration} from '@src/types/onyx/OriginalMessage';
 
 import type * as ReactNavigation from '@react-navigation/native';
 import type {ReactElement} from 'react';
 
+import {PortalProvider} from '@gorhom/portal';
 import React from 'react';
 import {Linking} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import {createRandomExpensifyCard} from '../utils/collections/card';
 import createMock from '../utils/createMock';
+import {getViewPrototype} from '../utils/ReactNativeMockUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigation>('@react-navigation/native'),
     useIsFocused: () => true,
     useFocusEffect: () => {},
+    useNavigation: () => ({}),
     useRoute: () => ({key: 'report', name: 'Report', params: {}}),
 }));
-jest.mock('@pages/inbox/report/ContextMenu/ReportActionContextMenu', () => ({showContextMenu: jest.fn(), hideContextMenu: jest.fn()}));
+jest.mock('@pages/inbox/report/ContextMenu/ReportActionContextMenu', () => ({
+    showContextMenu: jest.fn(),
+    hideContextMenu: jest.fn(),
+    isActiveReportAction: () => false,
+    clearActiveReportAction: jest.fn(),
+    hideDeleteModal: jest.fn(),
+}));
 jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () => (path: string) => path);
 
 const EXPORT_URL = 'https://example.app.netsuite.com/app/common/search/searchresults.nl?searchtype=Transaction&copy_id=1&Transaction_TYPE=ExpRept';
@@ -63,6 +75,31 @@ function createExportAction(originalMessage?: Partial<OriginalMessageExportInteg
 async function renderMessage(message: ReactElement) {
     render(<ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, HTMLEngineProvider]}>{message}</ComposeProviders>);
     await waitForBatchedUpdatesWithAct();
+}
+
+async function renderReportAction(action: ReportAction, report: Report, isThreadReportParentAction: boolean) {
+    // A message measures itself before it opens its menu, and the default mock never reports a measurement
+    jest.spyOn(getViewPrototype(), 'measureInWindow').mockImplementation((onMeasured) => onMeasured(0, 0, 100, 20));
+    await renderMessage(
+        <CurrencyListContextProvider>
+            <PlaybackContextProvider>
+                <PortalProvider>
+                    <ReportActionItem
+                        report={report}
+                        action={action}
+                        isThreadReportParentAction={isThreadReportParentAction}
+                        reportsParentHierarchy={undefined}
+                        chatReport={undefined}
+                        transactionThreadReport={undefined}
+                        parentReportAction={undefined}
+                        displayAsGroup={false}
+                        shouldDisplayNewMarker={false}
+                        isFirstVisibleReportAction={false}
+                    />
+                </PortalProvider>
+            </PlaybackContextProvider>
+        </CurrencyListContextProvider>,
+    );
 }
 
 describe('Links in system messages', () => {
@@ -130,39 +167,57 @@ describe('Links in system messages', () => {
         expect(screen.queryAllByRole(CONST.ROLE.LINK)).toHaveLength(0);
     });
 
-    it('opens the menu of the message for its Explain link', async () => {
-        // Given an export message in a report, with an Explain link, which runs an action and has no URL
-        const action = createExportAction({reasoning: EXPORT_REASONING});
-        await renderMessage(
-            <ShowContextMenuStateContext.Provider value={{anchor: null, report: {reportID: '10'}, action, isDisabled: false, shouldDisplayContextMenu: true}}>
-                <ExportIntegration
-                    action={action}
-                    originalReport={undefined}
-                />
-            </ShowContextMenuStateContext.Provider>,
-        );
+    it.each([
+        ['in a chat', {}, false],
+        ['at the top of its own thread', {}, true],
+        ['in a report the user can only read', {permissions: [CONST.REPORT.PERMISSIONS.READ]}, false],
+    ])('opens the menu of the message for its Explain link %s', async (_description, reportFields, isThreadReportParentAction) => {
+        // Given an export message with an Explain link, in a place that decides which options its menu offers
+        await renderReportAction(createExportAction({reasoning: EXPORT_REASONING}), {reportID: '10', type: CONST.REPORT.TYPE.CHAT, ...reportFields}, isThreadReportParentAction);
 
-        // When the user long presses Explain
+        // When the user long presses the text of the message, and then its Explain link
+        fireEvent(screen.getByText(/successfully created a record for/), 'longPress', {preventDefault: jest.fn()});
         fireEvent(screen.getByText('Explain'), 'longPress', {preventDefault: jest.fn()});
 
-        // Then the menu is the message's own, because there is no URL to copy
-        expect(showContextMenu).toHaveBeenCalledTimes(1);
-        expect(showContextMenu).toHaveBeenCalledWith(expect.objectContaining({type: CONST.CONTEXT_MENU_TYPES.REPORT_ACTION, reportAction: {reportActionID: action.reportActionID}}));
+        // Then both open the same menu, because options hidden for the message, such as replying in the thread it already heads, must not come back on its link
+        const [messageMenu, explainMenu] = jest.mocked(showContextMenu).mock.calls.map(([menu]) => menu);
+        expect(messageMenu).toMatchObject({type: CONST.CONTEXT_MENU_TYPES.REPORT_ACTION, reportAction: {isThreadReportParentAction}});
+        expect(explainMenu).toMatchObject({
+            type: messageMenu?.type,
+            report: messageMenu?.report,
+            reportAction: messageMenu?.reportAction,
+            disabledOptions: messageMenu?.disabledOptions,
+        });
     });
 
-    it('opens no menu for the Explain link where the message has none', async () => {
-        // Given an export message with an Explain link, shown where messages have no menu
+    it('handles a long press on the Explain link itself', async () => {
+        // Given an export message with an Explain link, without the message around it that would handle a long press the link ignores
+        const showMessageContextMenu = jest.fn();
         await renderMessage(
-            <ExportIntegration
-                action={createExportAction({reasoning: EXPORT_REASONING})}
-                originalReport={undefined}
-            />,
+            <ShowContextMenuActionsContext.Provider value={{checkIfContextMenuActive: () => {}, onShowContextMenu: () => {}, showMessageContextMenu}}>
+                <ExportIntegration
+                    action={createExportAction({reasoning: EXPORT_REASONING})}
+                    originalReport={undefined}
+                />
+            </ShowContextMenuActionsContext.Provider>,
         );
 
         // When the user long presses Explain
         fireEvent(screen.getByText('Explain'), 'longPress', {preventDefault: jest.fn()});
 
-        // Then nothing opens, because the link must not offer actions that the message itself does not
+        // Then the link asks for the menu, because on a phone a link that ignores a long press treats it as a press and asks for the explanation
+        expect(showMessageContextMenu).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens no menu for the Explain link of a message that has none', async () => {
+        // Given an export message with an Explain link that failed, so the message offers no menu
+        await renderReportAction({...createExportAction({reasoning: EXPORT_REASONING}), errors: {failed: 'The export failed'}}, {reportID: '10', type: CONST.REPORT.TYPE.CHAT}, false);
+
+        // When the user long presses the text of the message, and then its Explain link
+        fireEvent(screen.getByText(/successfully created a record for/), 'longPress', {preventDefault: jest.fn()});
+        fireEvent(screen.getByText('Explain'), 'longPress', {preventDefault: jest.fn()});
+
+        // Then neither opens a menu, because the link must not offer actions that the message itself does not
         expect(showContextMenu).not.toHaveBeenCalled();
     });
 
