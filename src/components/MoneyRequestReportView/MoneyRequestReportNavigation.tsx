@@ -35,6 +35,13 @@ type LastSeenReport = {
     reportID: string | undefined;
     index: number;
     isLastResult: boolean;
+    previousReportID: string | undefined;
+    total: number;
+};
+
+type QueuedNext = {
+    reportID: string;
+    isRetryingFailedPage: boolean;
 };
 
 const selectExpenseReportSearchHash = (lastSearchQuery: OnyxEntry<LastSearchParams>): number | undefined =>
@@ -74,7 +81,7 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
     const [fallbackReportIDs, setFallbackReportIDs] = useState<Array<string | undefined>>([]);
     const shouldUseFallbackReports = sortedReportIDs.length === 0 && expenseReportSearchHash === currentSearchHash;
     const isReportInResults = !!reportID && !!currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-    const onFallbackReportsChange = (reportIDs: Array<string | undefined>) =>
+    const saveFallbackReportIDs = (reportIDs: Array<string | undefined>) =>
         setFallbackReportIDs((previousReportIDs) => (isSameReportList(previousReportIDs, reportIDs) ? previousReportIDs : reportIDs));
     const allReportIDs = shouldUseFallbackReports ? fallbackReportIDs : sortedReportIDs;
     const reports = useFilterPendingDeleteReports(allReportIDs).filter(isNavigableReportID);
@@ -84,20 +91,28 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
     const hasListCaughtUp = rowCount > nextPageState.loadedOffset;
 
     const liveIndex = reportID ? reports.indexOf(reportID) : -1;
-    const [lastSeenReport, setLastSeenReport] = useState<LastSeenReport>({reportID, index: -1, isLastResult: false});
+    const [lastSeenReport, setLastSeenReport] = useState<LastSeenReport>({reportID, index: -1, isLastResult: false, previousReportID: undefined, total: 0});
     // A first page refetch reports more pages one render before its shorter list is published, so a report seen as the last
     // result stays the last one until another report follows it.
     const wasSeenAsLastResult = lastSeenReport.reportID === reportID && lastSeenReport.index === liveIndex && lastSeenReport.isLastResult;
     const isLastLiveResult = liveIndex === reports.length - 1 && (wasSeenAsLastResult || (!nextPageState.canLoadNextPage && hasListCaughtUp));
-    if (liveIndex !== -1 && (lastSeenReport.reportID !== reportID || lastSeenReport.index !== liveIndex || lastSeenReport.isLastResult !== isLastLiveResult)) {
-        setLastSeenReport({reportID, index: liveIndex, isLastResult: isLastLiveResult});
+    const livePreviousReportID = liveIndex > 0 ? reports.at(liveIndex - 1) : undefined;
+    if (
+        liveIndex !== -1 &&
+        (lastSeenReport.reportID !== reportID ||
+            lastSeenReport.index !== liveIndex ||
+            lastSeenReport.isLastResult !== isLastLiveResult ||
+            lastSeenReport.previousReportID !== livePreviousReportID ||
+            lastSeenReport.total !== reports.length)
+    ) {
+        setLastSeenReport({reportID, index: liveIndex, isLastResult: isLastLiveResult, previousReportID: livePreviousReportID, total: reports.length});
     }
 
     const hasLeftResults = liveIndex === -1 && lastSeenReport.reportID === reportID && lastSeenReport.index !== -1;
     const currentIndex = hasLeftResults ? lastSeenReport.index : liveIndex;
-    const total = hasLeftResults ? Math.max(reports.length + 1, currentIndex + 1) : reports.length;
+    const total = hasLeftResults ? Math.max(reports.length + 1, lastSeenReport.total) : reports.length;
     const nextReportID = hasLeftResults ? reports.at(currentIndex) : reports.at(currentIndex + 1);
-    const previousReportID = currentIndex > 0 ? reports.at(Math.min(currentIndex, reports.length) - 1) : undefined;
+    const previousReportID = hasLeftResults ? lastSeenReport.previousReportID : livePreviousReportID;
 
     // A refresh after Pay, Submit or Approve can bring back fewer pages than were loaded. The report that was the last result
     // has nothing after it, so those pages are not asked for again.
@@ -106,12 +121,15 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
     const isNextPageAfterLoadedRows = nextPageState.loadedOffset <= rowCount - CONST.SEARCH.RESULTS_PAGE_SIZE;
     const canRequestNextPage = nextPageState.canLoadNextPage && !nextPageState.isLoadingNextPage && !isOffline && !wasLastResult && isNextPageAfterLoadedRows;
 
-    const [queuedNextFromReportID, setQueuedNextFromReportID] = useState<string>();
-    const isNextQueued = !!reportID && queuedNextFromReportID === reportID;
+    const [queuedNext, setQueuedNext] = useState<QueuedNext>();
+    const isNextQueued = !!reportID && queuedNext?.reportID === reportID;
     const canQueuedNextOpen = !!nextReportID || canRequestNextPage || nextPageState.isLoadingNextPage || !hasListCaughtUp;
-    const isQueuedForOtherReport = queuedNextFromReportID !== undefined && !isNextQueued;
-    if (isQueuedForOtherReport || (isNextQueued && (!isFocused || !canQueuedNextOpen))) {
-        setQueuedNextFromReportID(undefined);
+    const isQueuedForOtherReport = queuedNext !== undefined && !isNextQueued;
+    const hasQueuedPageFailed = isNextQueued && nextPageState.didLastPageFail && !queuedNext?.isRetryingFailedPage;
+    if (isQueuedForOtherReport || hasQueuedPageFailed || (isNextQueued && (!isFocused || !canQueuedNextOpen))) {
+        setQueuedNext(undefined);
+    } else if (isNextQueued && queuedNext?.isRetryingFailedPage && !nextPageState.didLastPageFail) {
+        setQueuedNext({reportID, isRetryingFailedPage: false});
     }
     useEffect(() => {
         if (!isNextQueued) {
@@ -127,7 +145,7 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
         }
     }, [isNextQueued, nextReportID, canRequestNextPage, loadNextPage, rowCount]);
 
-    const fallback = shouldUseFallbackReports && isReportInResults ? <MoneyRequestReportNavigationFallback onReportsChange={onFallbackReportsChange} /> : null;
+    const fallback = shouldUseFallbackReports && isReportInResults ? <MoneyRequestReportNavigationFallback onReportsChange={saveFallbackReportIDs} /> : null;
 
     if (!isExpenseReportSearch || currentIndex === -1 || total < 2) {
         return fallback;
@@ -135,8 +153,8 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
 
     const goToNextReport = () => {
         if (!nextReportID) {
-            if (canRequestNextPage) {
-                setQueuedNextFromReportID(reportID);
+            if (canRequestNextPage && reportID) {
+                setQueuedNext({reportID, isRetryingFailedPage: nextPageState.didLastPageFail});
             }
             return;
         }
@@ -151,7 +169,7 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
         if (!previousReportID) {
             return;
         }
-        setQueuedNextFromReportID(undefined);
+        setQueuedNext(undefined);
         openReportInPlace(previousReportID);
     };
 

@@ -230,7 +230,7 @@ describe('MoneyRequestReportNavigation', () => {
         // When Submit refreshes the search from its first page, which leaves 50 reports without the open one, and the user presses Next
         mockSortedReportIDs = reportIDs(1, 50);
         rerenderNavigation();
-        expect(mockCounterProps).toEqual({current: 100, total: 100});
+        expect(mockCounterProps).toEqual({current: 100, total: 150});
         pressNext();
         expect(mockLoadNextPage).toHaveBeenCalledTimes(1);
         mockSortedReportIDs = reportIDs(1, 99);
@@ -244,6 +244,63 @@ describe('MoneyRequestReportNavigation', () => {
         mockSortedReportIDs = [...reportIDs(1, 99), ...reportIDs(101, 150)];
         rerenderNavigation();
         expect(mockOpenReportInPlace).toHaveBeenCalledWith('101');
+    });
+
+    it('opens the report before the open one when a refresh drops its page', () => {
+        // Given report 80 of 100 loaded reports is open
+        mockSortedReportIDs = reportIDs(1, 100);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
+        const {rerender} = renderNavigation('80');
+
+        // When a refresh from the first page leaves only the first 50 reports and the user presses Previous
+        mockSortedReportIDs = reportIDs(1, 50);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true};
+        rerender(
+            <MoneyRequestReportNavigation
+                reportID="80"
+                shouldDisplayNarrowVersion={false}
+            />,
+        );
+        act(() => mockButtonsProps?.onPrevious());
+
+        // Then report 79 opens and the counter keeps the reports that were loaded, because the list that dropped the page no longer holds them
+        expect(mockOpenReportInPlace).toHaveBeenCalledWith('79');
+        expect(mockCounterProps).toEqual({current: 80, total: 100});
+    });
+
+    it('asks for a failed page only once per press', () => {
+        // Given the last loaded report of a to-do search that has more pages
+        mockSortedReportIDs = reportIDs(1, 50);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true};
+        const {rerender} = renderNavigation('50');
+        const rerenderNavigation = () =>
+            rerender(
+                <MoneyRequestReportNavigation
+                    reportID="50"
+                    shouldDisplayNarrowVersion={false}
+                />,
+            );
+
+        // When the user presses Next and the page request fails
+        pressNext();
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, isLoadingNextPage: true};
+        rerenderNavigation();
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, didLastPageFail: true};
+        rerenderNavigation();
+
+        // Then the page is not asked for again on its own and Next can be pressed to retry, because a failing server would otherwise get a request after every failure
+        expect(mockLoadNextPage).toHaveBeenCalledTimes(1);
+        expect(mockButtonsProps?.isNextButtonDisabled).toBe(false);
+
+        // And a second press asks for it once more, then waits for the next press if it fails again
+        pressNext();
+        expect(mockLoadNextPage).toHaveBeenCalledTimes(2);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, isLoadingNextPage: true};
+        rerenderNavigation();
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, didLastPageFail: true};
+        rerenderNavigation();
+        expect(mockLoadNextPage).toHaveBeenCalledTimes(2);
+        expect(mockOpenReportInPlace).not.toHaveBeenCalled();
     });
 
     it('keeps Next disabled after the last result leaves a refreshed search', () => {
