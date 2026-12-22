@@ -3940,6 +3940,7 @@ export {
     getQueryWithoutFilters,
     isDefaultExpensesQuery,
     isDefaultExpenseReportsQuery,
+    FOOTER_FILTER_KEYS,
     sortOptionsWithEmptyValue,
     shouldHighlight,
     getAllPolicyValues,
