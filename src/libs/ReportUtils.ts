@@ -30,7 +30,6 @@ import type {
     CardList,
     IntroSelected,
     OnyxInputOrEntry,
-    OutstandingReportsByPolicyIDDerivedValue,
     PersonalDetails,
     PersonalDetailsList,
     Policy,
@@ -64,7 +63,7 @@ import type {ErrorFields, Errors, Icon, PendingAction} from '@src/types/onyx/Ony
 import type {OriginalMessageMergedReports, OriginalMessageModifiedExpense, PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type {CurrentUserPersonalDetails, Status, Timezone} from '@src/types/onyx/PersonalDetails';
 import type {AllConnectionName, ConnectionName} from '@src/types/onyx/Policy';
-import type {NotificationPreference, Participants, Participant as ReportParticipant} from '@src/types/onyx/Report';
+import type {NotificationPreference, OutstandingReportsByPolicyID, Participants, Participant as ReportParticipant} from '@src/types/onyx/Report';
 import type {Message, OldDotReportAction, ReportActions} from '@src/types/onyx/ReportAction';
 import type {PendingChatMember} from '@src/types/onyx/ReportMetadata';
 import type {OnyxData} from '@src/types/onyx/Request';
@@ -264,6 +263,7 @@ import {getGroupChatName, getInvoicePayerName, getInvoiceReportName, getReportNa
 import {isCurrentUserSubmitter as isCurrentUserSubmitterState, isReportManager as isReportManagerState} from './ReportRoles';
 import {getReportTransactions} from './ReportTransactions';
 import {
+    isDoneReportStatus,
     isInvoiceReport as isInvoiceReportState,
     isIOUReport as isIOUReportState,
     isOpenExpenseReport as isOpenExpenseReportState,
@@ -1072,11 +1072,12 @@ type GetPolicyNameBaseParams = {
 
 type GetPolicyNameParams = GetPolicyNameBaseParams & ({returnEmptyIfNotFound: true} | {returnEmptyIfNotFound?: false; unavailableTranslation: string});
 
+type ReportStatus = ValueOf<typeof CONST.SEARCH.STATUS.EXPENSE>;
+
 type GetReportStatusParams = {
     stateNum?: number;
     statusNum?: number;
     isDeleted?: boolean;
-    reportType?: string;
     translate: LocaleContextProps['translate'];
 };
 
@@ -6731,7 +6732,7 @@ type CanEditFieldOfMoneyRequestParams = {
     fieldToEdit: EditRequestField;
     isDeleteAction?: boolean;
     isChatReportArchived?: boolean;
-    outstandingReportsByPolicyID?: OutstandingReportsByPolicyIDDerivedValue;
+    outstandingReportsByPolicyID?: OutstandingReportsByPolicyID;
     transaction: OnyxEntry<Transaction>;
     report?: OnyxInputOrEntry<Report>;
     policy?: OnyxEntry<Policy>;
@@ -9595,7 +9596,7 @@ function buildOptimisticApprovedReportAction(
     currency: string,
     expenseReportID: string,
     currentUserAccountID: number,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
 ): OptimisticApprovedReportAction {
     const originalMessage = {
@@ -9603,7 +9604,6 @@ function buildOptimisticApprovedReportAction(
         currency,
         expenseReportID,
     };
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
 
     return {
         actionName: CONST.REPORT.ACTIONS.TYPE.APPROVED,
@@ -9624,7 +9624,7 @@ function buildOptimisticApprovedReportAction(
         shouldShow: true,
         created: DateUtils.getDBTime(),
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 
@@ -9635,10 +9635,9 @@ function buildOptimisticUnapprovedReportAction(
     amount: number,
     currency: string,
     expenseReportID: string,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
 ): OptimisticUnapprovedReportAction {
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
     return {
         actionName: CONST.REPORT.ACTIONS.TYPE.UNAPPROVED,
         actorAccountID: deprecatedCurrentUserAccountID,
@@ -9662,7 +9661,7 @@ function buildOptimisticUnapprovedReportAction(
         shouldShow: true,
         created: DateUtils.getDBTime(),
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 
@@ -9947,7 +9946,7 @@ function buildOptimisticSubmittedReportAction(
     expenseReportID: string,
     adminAccountID: number | undefined,
     workflow: ValueOf<typeof CONST.POLICY.APPROVAL_MODE> | undefined,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
 ): OptimisticSubmittedReportAction {
     const originalMessage = {
@@ -9956,8 +9955,6 @@ function buildOptimisticSubmittedReportAction(
         expenseReportID,
         workflow,
     };
-
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
 
     return {
         actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
@@ -9979,7 +9976,7 @@ function buildOptimisticSubmittedReportAction(
         shouldShow: true,
         created: DateUtils.getDBTime(),
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 
@@ -10298,7 +10295,7 @@ function updateReportPreview(
 function buildOptimisticTaskReportAction(
     taskReportID: string,
     actionName: typeof CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED | typeof CONST.REPORT.ACTIONS.TYPE.TASK_REOPENED | typeof CONST.REPORT.ACTIONS.TYPE.TASK_CANCELLED,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     message = '',
     actorAccountID = deprecatedCurrentUserAccountID,
     createdOffset = 0,
@@ -10310,9 +10307,9 @@ function buildOptimisticTaskReportAction(
         html: message,
         whisperedTo: [],
     };
-    // Falls back to module-level delegateEmail (from Onyx.connect) for callers not yet migrated; will be removed in https://github.com/Expensify/App/issues/66425
-    const effectiveDelegateEmail = delegateEmailParam ?? delegateEmail;
-    const delegateAccountDetails = effectiveDelegateEmail ? getPersonalDetailByEmail(effectiveDelegateEmail) : undefined;
+    // Onboarding callers that pass undefined still get the copilot from the module-level delegateEmail.
+    // Part 19 of https://github.com/Expensify/App/issues/66425 threads the value to them and removes this fallback.
+    const effectiveDelegateAccountID = delegateAccountID ?? (delegateEmail ? getPersonalDetailByEmail(delegateEmail)?.accountID : undefined);
 
     // Derive the avatar/person from the actor rather than the current user: onboarding tasks are completed as a
     // side effect by Concierge (or the assigned guide), so `actorAccountID` is not always the current user.
@@ -10344,7 +10341,7 @@ function buildOptimisticTaskReportAction(
         created: getDBTimeWithSkew(Date.now() + createdOffset),
         isFirstItem: false,
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID: effectiveDelegateAccountID,
     };
 }
 
@@ -10722,7 +10719,7 @@ function buildOptimisticUnHoldReportAction(delegateAccountID: number | undefined
     };
 }
 
-function buildOptimisticRetractedReportAction(delegateEmailParam: string | undefined, created = DateUtils.getDBTime()): OptimisticRetractedReportAction {
+function buildOptimisticRetractedReportAction(delegateAccountID: number | undefined, created = DateUtils.getDBTime()): OptimisticRetractedReportAction {
     return {
         reportActionID: rand64(),
         actionName: CONST.REPORT.ACTIONS.TYPE.RETRACTED,
@@ -10746,7 +10743,7 @@ function buildOptimisticRetractedReportAction(delegateEmailParam: string | undef
         avatar: getCurrentUserAvatar(),
         created,
         shouldShow: true,
-        delegateAccountID: delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam)?.accountID : undefined,
+        delegateAccountID,
     };
 }
 
@@ -10777,7 +10774,7 @@ function buildOptimisticReopenedReportAction(created = DateUtils.getDBTime()): O
     };
 }
 
-function buildOptimisticEditedTaskFieldReportAction({title, description}: Task, delegateEmailParam: string | undefined): OptimisticEditedTaskReportAction {
+function buildOptimisticEditedTaskFieldReportAction({title, description}: Task, delegateAccountID: number | undefined): OptimisticEditedTaskReportAction {
     // We do not modify title & description in one request, so we need to create a different optimistic action for each field modification
     let field = '';
     let value = '';
@@ -10795,7 +10792,6 @@ function buildOptimisticEditedTaskFieldReportAction({title, description}: Task, 
     } else if (field) {
         changelog = `removed the ${field}`;
     }
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
 
     return {
         reportActionID: rand64(),
@@ -10820,7 +10816,7 @@ function buildOptimisticEditedTaskFieldReportAction({title, description}: Task, 
         avatar: getCurrentUserAvatar(),
         created: DateUtils.getDBTime(),
         shouldShow: false,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 
@@ -10848,11 +10844,9 @@ function buildOptimisticCardAssignedReportAction(assigneeAccountID: number, curr
 function buildOptimisticChangedTaskAssigneeReportAction(
     assigneeAccountID: number,
     currentUserAccountID: number,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
 ): OptimisticEditedTaskReportAction {
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
-
     return {
         reportActionID: rand64(),
         actionName: CONST.REPORT.ACTIONS.TYPE.TASK_EDITED,
@@ -10876,7 +10870,7 @@ function buildOptimisticChangedTaskAssigneeReportAction(
         avatar: getCurrentUserAvatar(),
         created: DateUtils.getDBTime(),
         shouldShow: false,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 
@@ -14544,7 +14538,7 @@ function isSavedThroughMoneyRequestBuilder(action: IOUAction): boolean {
  * @param chatIOUReport - The report the workspace chat's iouReportID points at
  * @param policyID - The workspace the expense is created in
  * @param reportOwnerAccountID - The member the expense is created for
- * @param outstandingReportsForPolicy - The policy's outstanding reports, from the OUTSTANDING_REPORTS_BY_POLICY_ID derived value
+ * @param outstandingReportsForPolicy - The policy's outstanding reports, from outstandingReportsByPolicyIDSelector
  */
 function getMoneyRequestReportCandidate(
     chatIOUReport: OnyxInputOrEntry<Report>,
@@ -14590,7 +14584,7 @@ function getDefaultMoneyRequestReport(
  * Whether the member is the approver of any of the policy's reports that are waiting for their approval.
  * An approver assigned through "Change approver" is only stored in the report's `managerID`, so they are not covered by `isPolicyApprover`.
  * @param accountID - The accountID of the member to check
- * @param outstandingReportsForPolicy - The policy's outstanding reports, from the OUTSTANDING_REPORTS_BY_POLICY_ID derived value
+ * @param outstandingReportsForPolicy - The policy's outstanding reports, from outstandingReportsByPolicyIDSelector
  * @param privateIsArchivedMap - The archived state of every report, from usePrivateIsArchivedMap
  */
 function isApproverOfOutstandingPolicyReports(
@@ -16468,14 +16462,14 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
 }
 
 /**
- * Returns the translated, human-readable status of the report based on its state and status values.
+ * Returns the report's lifecycle status, shared by the display label and the sort rank.
  * The status is determined by the stateNum and statusNum of the report.
  * The mapping is as follows:
  * ========================================
  * State  |  Status  |  What to display?  |
  * 0	  |  0	     |  Draft             |
  * 1	  |  1	     |  Outstanding       |
- * 1	  |  2	     |  Done (bills only) |
+ * 1	  |  2	     |  Done              |
  * 2	  |  2	     |  Done              |
  * 2	  |  3	     |  Approved          |
  * 2	  |  4	     |  Paid              |
@@ -16484,35 +16478,68 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
  * ========================================
  */
 
-function getReportStatusTranslation({stateNum, statusNum, isDeleted, reportType, translate}: GetReportStatusParams): string {
+function getReportStatus({stateNum, statusNum, isDeleted}: Omit<GetReportStatusParams, 'translate'>): ReportStatus | undefined {
     if (isDeleted) {
-        return translate('iou.deleted');
+        return CONST.SEARCH.STATUS.EXPENSE.DELETED;
     }
     if (stateNum === undefined || statusNum === undefined) {
-        return translate('common.unreported');
+        return CONST.SEARCH.STATUS.EXPENSE.UNREPORTED;
     }
 
     if (stateNum === CONST.REPORT.STATE_NUM.OPEN && statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
-        return translate('common.draft');
+        return CONST.SEARCH.STATUS.EXPENSE.DRAFTS;
     }
     if (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED) {
-        return translate('common.outstanding');
+        return CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING;
     }
-    if ((stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED) || isSubmittedAndClosedBill(reportType, stateNum, statusNum)) {
-        return translate('common.done');
+    if (isDoneReportStatus(stateNum, statusNum)) {
+        return CONST.SEARCH.STATUS.EXPENSE.DONE;
     }
     if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
-        return translate('iou.approved');
+        return CONST.SEARCH.STATUS.EXPENSE.APPROVED;
     }
     if (
         (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
         (stateNum === CONST.REPORT.STATE_NUM.BILLING && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
         (stateNum === CONST.REPORT.STATE_NUM.AUTOREIMBURSED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED)
     ) {
-        return translate('iou.settledExpensify');
+        return CONST.SEARCH.STATUS.EXPENSE.PAID;
     }
 
-    return '';
+    return undefined;
+}
+
+const REPORT_STATUS_TRANSLATION_KEY = {
+    [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED]: 'common.unreported',
+    [CONST.SEARCH.STATUS.EXPENSE.DRAFTS]: 'common.draft',
+    [CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING]: 'common.outstanding',
+    [CONST.SEARCH.STATUS.EXPENSE.APPROVED]: 'iou.approved',
+    [CONST.SEARCH.STATUS.EXPENSE.PAID]: 'iou.settledExpensify',
+    [CONST.SEARCH.STATUS.EXPENSE.DONE]: 'common.done',
+    [CONST.SEARCH.STATUS.EXPENSE.DELETED]: 'iou.deleted',
+} as const satisfies Record<ReportStatus, TranslationPaths>;
+
+// Keep the lifecycle order in sync with the backend Search status sort, so loaded rows and later pages agree.
+const REPORT_STATUS_SORT_RANK: Record<ReportStatus, number> = {
+    [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED]: 0,
+    [CONST.SEARCH.STATUS.EXPENSE.DRAFTS]: 1,
+    [CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING]: 2,
+    [CONST.SEARCH.STATUS.EXPENSE.APPROVED]: 3,
+    [CONST.SEARCH.STATUS.EXPENSE.PAID]: 4,
+    [CONST.SEARCH.STATUS.EXPENSE.DONE]: 5,
+    [CONST.SEARCH.STATUS.EXPENSE.DELETED]: 6,
+};
+
+/** Returns the translated status, or an empty string for unrecognized state/status combinations. */
+function getReportStatusTranslation({translate, ...params}: GetReportStatusParams): string {
+    const status = getReportStatus(params);
+    return status ? translate(REPORT_STATUS_TRANSLATION_KEY[status]) : '';
+}
+
+/** All Paid states share a rank. Unrecognized statuses get -1 so they sort before every known status. */
+function getReportStatusSortRank(params: Omit<GetReportStatusParams, 'translate'>): number {
+    const status = getReportStatus(params);
+    return status ? REPORT_STATUS_SORT_RANK[status] : -1;
 }
 
 /**
@@ -16537,46 +16564,20 @@ function getReportStatusTooltipTranslation({stateNum, statusNum, isDeleted, tran
     return '';
 }
 
-/** Canceling the payment of a bill on a policy with approvals turned off leaves the bill submitted and closed. */
-function isSubmittedAndClosedBill(reportType: string | undefined, stateNum: number | undefined, statusNum: number | undefined): boolean {
-    return reportType === CONST.REPORT.TYPE.BILL && stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED;
-}
+const REPORT_STATUS_BADGE_STYLE = {
+    [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED]: 'unreported',
+    [CONST.SEARCH.STATUS.EXPENSE.DRAFTS]: 'draft',
+    [CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING]: 'outstanding',
+    [CONST.SEARCH.STATUS.EXPENSE.APPROVED]: 'approved',
+    [CONST.SEARCH.STATUS.EXPENSE.PAID]: 'paid',
+    [CONST.SEARCH.STATUS.EXPENSE.DONE]: 'closed',
+    [CONST.SEARCH.STATUS.EXPENSE.DELETED]: 'deleted',
+} as const satisfies Record<ReportStatus, keyof ThemeColors['reportStatusBadge']>;
 
-function getReportStatusColorStyle(
-    theme: ThemeColors,
-    stateNum?: number,
-    statusNum?: number,
-    isDeleted?: boolean,
-    reportType?: string,
-): {backgroundColor?: ColorValue; textColor?: ColorValue} | undefined {
-    if (isDeleted) {
-        return theme.reportStatusBadge.deleted;
-    }
-    if (stateNum === undefined || statusNum === undefined) {
-        return theme.reportStatusBadge.unreported;
-    }
-
-    if (stateNum === CONST.REPORT.STATE_NUM.OPEN && statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
-        return theme.reportStatusBadge.draft;
-    }
-    if (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED) {
-        return theme.reportStatusBadge.outstanding;
-    }
-    if ((stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED) || isSubmittedAndClosedBill(reportType, stateNum, statusNum)) {
-        return theme.reportStatusBadge.closed;
-    }
-    if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
-        return theme.reportStatusBadge.approved;
-    }
-    if (
-        (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
-        (stateNum === CONST.REPORT.STATE_NUM.BILLING && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
-        (stateNum === CONST.REPORT.STATE_NUM.AUTOREIMBURSED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED)
-    ) {
-        return theme.reportStatusBadge.paid;
-    }
-
-    return undefined;
+/** Returns the badge colors for the report status, using the same mapping as its label so a badge never shows without text or the other way around. */
+function getReportStatusColorStyle(theme: ThemeColors, stateNum?: number, statusNum?: number, isDeleted?: boolean): {backgroundColor?: ColorValue; textColor?: ColorValue} | undefined {
+    const status = getReportStatus({stateNum, statusNum, isDeleted});
+    return status ? theme.reportStatusBadge[REPORT_STATUS_BADGE_STYLE[status]] : undefined;
 }
 
 function getStatusBadgeBackgroundColor(theme: ThemeColors, stateNum?: number, statusNum?: number, isDeleted?: boolean, isSelected?: boolean): ColorValue | undefined {
@@ -17419,6 +17420,7 @@ export {
     isWorkspaceThread,
     isMoneyRequestReportEligibleForMerge,
     getReportStatusTranslation,
+    getReportStatusSortRank,
     getReportStatusTooltipTranslation,
     getReportStatusColorStyle,
     getStatusBadgeBackgroundColor,

@@ -32,6 +32,7 @@ import type {
 import type {ListItem} from '@components/SelectionList/types';
 
 import type interceptAnonymousUser from '@libs/interceptAnonymousUser';
+import {translate} from '@libs/Localize';
 
 import Navigation from '@navigation/Navigation';
 
@@ -48,7 +49,7 @@ import DateUtils from '@src/libs/DateUtils';
 import getTransactionFromTransactionListItem, {SEARCH_TRANSACTION_ROW_ONLY_FIELD_NAMES} from '@src/libs/getTransactionFromTransactionListItem';
 import {isSubmitterAndApprover} from '@src/libs/PolicyUtils';
 import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
-import {findSelfDMReportID} from '@src/libs/ReportUtils';
+import {findSelfDMReportID, getReportStatusTranslation} from '@src/libs/ReportUtils';
 import {getCustomColumns} from '@src/libs/SearchColumnsUtils';
 import {FLAT_NAV_ONLY_SEARCH_KEYS, savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@src/libs/SearchKeyUtils';
 import {buildSearchQueryJSON, getDateRangeForPreset, getQueryHashes, getUserFriendlyValue} from '@src/libs/SearchQueryUtils';
@@ -100,6 +101,7 @@ jest.mock('@userActions/Search', () => ({
 jest.mock('@hooks/useCardFeedsForDisplay', () => jest.fn(() => ({defaultCardFeed: null, cardFeedsByPolicy: {}})));
 
 const adminAccountID = 18439984;
+const COMPACT_DATE_RANGE_FORMATTER = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: '2-digit', timeZone: 'UTC'});
 const adminEmail = 'admin@policy.com';
 const receiverAccountID = 18439985;
 const receiverEmail = 'receiver@policy.com';
@@ -2638,6 +2640,119 @@ describe('SearchUIUtils', () => {
             },
         );
 
+        test.each([
+            ['prevents', true, false],
+            ['allows', false, true],
+        ])(
+            'Should decide `Approve` by the report approver, not the submit-to route, when the workspace %s self approval and the report was handed back to its owner',
+            (_, preventSelfApproval, shouldOfferApprove) => {
+                // Given a Control workspace where the owner's submit-to route points at another member, but a workflow edit
+                // made the backend hand the submitted report back to its owner, so the owner is now its approver
+                const controlPolicyID = 'controlHandedBackToOwnerPolicy';
+                const controlReportID = '6520936998330990';
+                const localSearchResults = {
+                    ...searchResults.data,
+                    [`policy_${controlPolicyID}`]: {
+                        ...policy,
+                        id: controlPolicyID,
+                        type: CONST.POLICY.TYPE.CORPORATE,
+                        approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                        preventSelfApproval,
+                        employeeList: {
+                            [adminEmail]: {
+                                email: adminEmail,
+                                role: CONST.POLICY.ROLE.ADMIN,
+                                submitsTo: submitterEmail,
+                            },
+                            [submitterEmail]: {
+                                email: submitterEmail,
+                                role: CONST.POLICY.ROLE.USER,
+                                submitsTo: adminEmail,
+                            },
+                        },
+                    },
+                    [`report_${controlReportID}`]: {
+                        ...report1,
+                        reportID: controlReportID,
+                        policyID: controlPolicyID,
+                        ownerAccountID: adminAccountID,
+                        managerID: adminAccountID,
+                        stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                        statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                    },
+                    [`transactions_${transactionID}`]: {
+                        ...searchResults.data[`transactions_${transactionID}`],
+                        reportID: controlReportID,
+                    },
+                };
+
+                // When the owner, who is now the report's approver, views the row's actions
+                const actions = SearchUIUtils.getActions(
+                    localSearchResults,
+                    {},
+                    `report_${controlReportID}`,
+                    CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+                    adminEmail,
+                    adminAccountID,
+                    {},
+                    {},
+                    undefined,
+                );
+
+                // Then Approve matches the report header: hidden when the workspace forbids self approval, since the backend
+                // rejects it with CantSelfApprove, and still offered when self approval is allowed
+                expect(actions.includes(CONST.SEARCH.ACTION_TYPES.APPROVE)).toBe(shouldOfferApprove);
+            },
+        );
+
+        test('Should return `Approve` for the report approver when the submitter is not the approver, even if the submitter routes reports to themselves', () => {
+            // Given a Control workspace that prevents self approval, where the submitter's submit-to route is the submitter,
+            // but the submitted report is with another member as its approver
+            const controlPolicyID = 'controlOwnerRoutesToSelfPolicy';
+            const controlReportID = '6520936998330991';
+            const localSearchResults = {
+                ...searchResults.data,
+                [`policy_${controlPolicyID}`]: {
+                    ...policy,
+                    id: controlPolicyID,
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                    preventSelfApproval: true,
+                    employeeList: {
+                        [adminEmail]: {
+                            email: adminEmail,
+                            role: CONST.POLICY.ROLE.ADMIN,
+                            submitsTo: adminEmail,
+                        },
+                        [submitterEmail]: {
+                            email: submitterEmail,
+                            role: CONST.POLICY.ROLE.USER,
+                            submitsTo: submitterEmail,
+                        },
+                    },
+                },
+                [`report_${controlReportID}`]: {
+                    ...report1,
+                    reportID: controlReportID,
+                    policyID: controlPolicyID,
+                    ownerAccountID: submitterAccountID,
+                    managerID: adminAccountID,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                },
+                [`transactions_${transactionID}`]: {
+                    ...searchResults.data[`transactions_${transactionID}`],
+                    reportID: controlReportID,
+                },
+            };
+
+            // When the approver, who did not submit the report, views the row's actions
+            const actions = SearchUIUtils.getActions(localSearchResults, {}, `report_${controlReportID}`, CONST.SEARCH.SEARCH_KEYS.EXPENSES, adminEmail, adminAccountID, {}, {}, undefined);
+
+            // Then Approve is offered, since approving someone else's report is not self approval
+            expect(actions).toContain(CONST.SEARCH.ACTION_TYPES.APPROVE);
+        });
+
         test('Should not return `Submit` action for a viewer who is not the owner on a Submit workspace that prevents self approval when the owner submits to themselves', () => {
             // Given a Submit workspace that prevents self approval, whose default approver is the submitter, so the submitter's
             // report routes back to the submitter
@@ -2678,6 +2793,51 @@ describe('SearchUIUtils', () => {
 
             // Then Submit is not offered, since submitting on the owner's behalf would send the report to the owner to approve
             expect(actions).not.toContain(CONST.SEARCH.ACTION_TYPES.SUBMIT);
+        });
+
+        test('Should return `Approve` for the report approver on a Submit workspace that prevents self approval, even when the owner submits to themselves', () => {
+            // Given a Submit workspace that prevents self approval, whose default approver is the submitter, so the submitter's
+            // submit-to route is the submitter, but the submitted report is with an admin who doesn't own it as its approver
+            const submitPolicyID = 'submitOwnerRoutesToSelfPolicy';
+            const submitReportID = '6520936998330992';
+            const localSearchResults = {
+                ...searchResults.data,
+                [`policy_${submitPolicyID}`]: {
+                    ...policy,
+                    id: submitPolicyID,
+                    type: CONST.POLICY.TYPE.SUBMIT,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    approver: submitterEmail,
+                    preventSelfApproval: true,
+                    employeeList: {
+                        [submitterEmail]: {
+                            email: submitterEmail,
+                            role: CONST.POLICY.ROLE.USER,
+                            submitsTo: submitterEmail,
+                        },
+                    },
+                },
+                [`report_${submitReportID}`]: {
+                    ...report1,
+                    reportID: submitReportID,
+                    policyID: submitPolicyID,
+                    ownerAccountID: submitterAccountID,
+                    managerID: adminAccountID,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                },
+                [`transactions_${transactionID}`]: {
+                    ...searchResults.data[`transactions_${transactionID}`],
+                    reportID: submitReportID,
+                },
+            };
+
+            // When the approver, who did not submit the report, views the row's actions
+            const actions = SearchUIUtils.getActions(localSearchResults, {}, `report_${submitReportID}`, CONST.SEARCH.SEARCH_KEYS.EXPENSES, adminEmail, adminAccountID, {}, {}, undefined);
+
+            // Then the row offers the same actions as the report header: Approve, since approving someone else's report is not
+            // self approval, and Change approver
+            expect(actions).toEqual([CONST.SEARCH.ACTION_TYPES.APPROVE, CONST.SEARCH.ACTION_TYPES.CHANGE_APPROVER]);
         });
 
         test('Should return `View` action for transaction on policy with delayed submission and with violations when current user is submitter and the expense was submitted', async () => {
@@ -4953,7 +5113,7 @@ describe('SearchUIUtils', () => {
             );
 
             // Then the short labels show only the date range, without the year
-            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 25 - 31', 'Feb 1 - 7']);
+            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 25\u2009–\u200931', 'Feb 1\u2009–\u20097']);
         });
 
         it('should leave the year out of short week labels when the date filter trims the first week to the new year', () => {
@@ -4990,7 +5150,7 @@ describe('SearchUIUtils', () => {
             );
 
             // Then the December days don't count, so no label shows the year
-            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 1 - 3', 'Jan 4 - 10']);
+            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 1\u2009–\u20093', 'Jan 4\u2009–\u200910']);
         });
 
         it('should calculate sortKey correctly for month groups', () => {
@@ -5045,7 +5205,7 @@ describe('SearchUIUtils', () => {
                 total: 250,
                 groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                 formattedWeek: 'Jan 25\u2009–\u200931, 2026',
-                shortFormattedWeek: 'Jan 25 - 31, ’26',
+                shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2026-01-25T00:00:00Z'), new Date('2026-01-31T00:00:00Z')),
                 lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2026-01-25', undefined, new Date().getFullYear() !== 2026),
                 transactions: [],
                 transactionsQueryJSON: undefined,
@@ -5707,7 +5867,7 @@ describe('SearchUIUtils', () => {
                     total: 250,
                     groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                     formattedWeek: 'Jan 25\u2009–\u200931, 2026',
-                    shortFormattedWeek: 'Jan 25 - 31, ’26',
+                    shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2026-01-25T00:00:00Z'), new Date('2026-01-31T00:00:00Z')),
                     lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2026-01-25', undefined, new Date().getFullYear() !== 2026),
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -5720,7 +5880,7 @@ describe('SearchUIUtils', () => {
                     total: 75,
                     groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                     formattedWeek: 'Dec 21\u2009–\u200927, 2025',
-                    shortFormattedWeek: 'Dec 21 - 27, ’25',
+                    shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2025-12-21T00:00:00Z'), new Date('2025-12-27T00:00:00Z')),
                     lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2025-12-21', undefined, new Date().getFullYear() !== 2025),
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -7728,6 +7888,19 @@ describe('SearchUIUtils', () => {
             };
         }
 
+        function makeBillQueryJSON(status: string[] | undefined) {
+            return {
+                ...makeExpenseQueryJSON(status),
+                type: CONST.SEARCH.DATA_TYPES.BILL,
+                inputQuery: 'type:bill' as const,
+                filters: {
+                    operator: CONST.SEARCH.SYNTAX_OPERATORS.AND,
+                    left: CONST.SEARCH.SYNTAX_FILTER_KEYS.TYPE,
+                    right: CONST.SEARCH.DATA_TYPES.BILL,
+                },
+            };
+        }
+
         describe('getTransactionsSections filtering and edge cases', () => {
             const filterTestReportID = 'filter-report-1';
             const filterTestTxID = 'filter-tx-1';
@@ -7885,6 +8058,17 @@ describe('SearchUIUtils', () => {
                     const [sections] = callGetTransactionsSections(data, {queryJSON: makeExpenseQueryJSON([status])});
                     expect(sections.some((s) => s.transactionID === filterTestTxID)).toBe(true);
                 }
+            });
+
+            it('should include a Submitted and Closed report in the DONE filter', () => {
+                // Given a report that a canceled payment on a policy with optional approval left Submitted and Closed
+                const data = makeFilterTestData({stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED});
+
+                // When the sections are built for the Done filter
+                const [sections] = callGetTransactionsSections(data, {queryJSON: makeExpenseQueryJSON([CONST.SEARCH.STATUS.EXPENSE.DONE])});
+
+                // Then the report stays in the results, because the server returns it for status:done
+                expect(sections.some((s) => s.transactionID === filterTestTxID)).toBe(true);
             });
 
             it('should bypass status filter when isActionLoadingSet contains the report metadata key', () => {
@@ -8418,6 +8602,24 @@ describe('SearchUIUtils', () => {
             it('should include report when queryJSON status matches report state (DRAFTS)', () => {
                 const data = makeReportFilterTestData({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN, type: CONST.REPORT.TYPE.EXPENSE});
                 const [sections] = callGetReportSections(data, {queryJSON: makeExpenseQueryJSON([CONST.SEARCH.STATUS.EXPENSE.DRAFTS])});
+                expect(sections.some((s) => s.keyForList === rptFilterReportID)).toBe(true);
+            });
+
+            it('should show a submitted and closed bill under the Done filter', () => {
+                // Given a bill that closed after its payment was canceled.
+                const data = makeReportFilterTestData({
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
+                    type: CONST.REPORT.TYPE.BILL,
+                });
+
+                // When the Bills search uses the Done filter.
+                const [sections] = callGetReportSections(data, {
+                    queryJSON: makeBillQueryJSON([CONST.SEARCH.STATUS.EXPENSE.DONE]),
+                    type: CONST.SEARCH.DATA_TYPES.BILL,
+                });
+
+                // Then the bill remains visible in the results.
                 expect(sections.some((s) => s.keyForList === rptFilterReportID)).toBe(true);
             });
 
@@ -9718,6 +9920,75 @@ describe('SearchUIUtils', () => {
     });
 
     describe('Test getSortedSections', () => {
+        describe.each([CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.EXPENSE])('Status sorting for %s', (type) => {
+            beforeAll(async () => {
+                await IntlStore.load(CONST.LOCALES.ES);
+                await IntlStore.load(CONST.LOCALES.EN);
+            });
+
+            it.each([CONST.LOCALES.EN, CONST.LOCALES.ES])('sorts lifecycle statuses in both directions independently of %s labels', (language) => {
+                // Given shuffled lifecycle statuses with Paid states deliberately out of numeric state order
+                const translateStatus: LocalizedTranslate = (path, ...params) => translate(language, path, ...params);
+                const statuses = [
+                    {keyForList: 'paid-billing', stateNum: CONST.REPORT.STATE_NUM.BILLING, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
+                    {keyForList: 'done', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED},
+                    {keyForList: 'draft', stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN},
+                    {keyForList: 'paid-auto', stateNum: CONST.REPORT.STATE_NUM.AUTOREIMBURSED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
+                    {keyForList: 'approved', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+                    {keyForList: 'outstanding', stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED},
+                    {keyForList: 'paid-approved', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
+                ];
+                const reportRows = statuses.map((status) =>
+                    createMock<TransactionReportGroupListItemType>({
+                        ...status,
+                        reportID: status.keyForList,
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        groupedBy: 'expense-report',
+                        transactions: [],
+                        formattedStatus: getReportStatusTranslation({...status, translate: translateStatus}),
+                    }),
+                );
+                const transactionRows = reportRows.map((report) =>
+                    createMock<TransactionListItemType>({
+                        keyForList: report.keyForList,
+                        transactionID: report.reportID,
+                        reportID: report.reportID,
+                        report: createMock<OnyxTypes.Report>({reportID: report.reportID, stateNum: report.stateNum, statusNum: report.statusNum, type: CONST.REPORT.TYPE.EXPENSE}),
+                    }),
+                );
+                if (type === CONST.SEARCH.DATA_TYPES.EXPENSE) {
+                    transactionRows.splice(3, 0, createMock<TransactionListItemType>({keyForList: 'unreported', transactionID: 'unreported', reportID: CONST.REPORT.UNREPORTED_REPORT_ID}));
+                    // The trashed expense goes first so the test shows it moving past every other status
+                    transactionRows.unshift(createMock<TransactionListItemType>({keyForList: 'deleted', transactionID: 'deleted', reportID: CONST.REPORT.TRASH_REPORT_ID}));
+                }
+
+                // When Status is sorted in each direction using the selected language
+                const sortRows = (sortOrder: SortOrder) =>
+                    SearchUIUtils.getSortedSections(
+                        type,
+                        type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? [...reportRows] : [...transactionRows],
+                        localeCompare,
+                        translateStatus,
+                        CONST.SEARCH.TABLE_COLUMNS.STATUS,
+                        sortOrder,
+                    ).map((row) => row.keyForList);
+                const ascending = sortRows(CONST.SEARCH.SORT_ORDER.ASC);
+                const descending = sortRows(CONST.SEARCH.SORT_ORDER.DESC);
+
+                // Then lifecycle order matches the backend, with Unreported first and Deleted last for Expenses, and equal Paid ranks preserving input order
+                const expectedAscending = ['draft', 'outstanding', 'approved', 'paid-billing', 'paid-auto', 'paid-approved', 'done'];
+                const expectedDescending = ['done', 'paid-billing', 'paid-auto', 'paid-approved', 'approved', 'outstanding', 'draft'];
+                if (type === CONST.SEARCH.DATA_TYPES.EXPENSE) {
+                    expectedAscending.unshift('unreported');
+                    expectedAscending.push('deleted');
+                    expectedDescending.unshift('deleted');
+                    expectedDescending.push('unreported');
+                }
+                expect(ascending).toEqual(expectedAscending);
+                expect(descending).toEqual(expectedDescending);
+            });
+        });
+
         it('should return getSortedReportActionData result when type is CHAT', () => {
             const sortedActions = getSortedSectionsByType(
                 SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.CHAT, reportActionListItems, localeCompare, translateLocal),
@@ -10528,6 +10799,32 @@ describe('SearchUIUtils', () => {
             // Then they are ranked numerically by their first ID, as the backend ranks them, rather than as text
             expect(sortReports(CONST.SEARCH.SORT_ORDER.ASC)).toStrictEqual(['report_none', 'report_low', 'report_high']);
             expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_high', 'report_low', 'report_none']);
+        });
+
+        it('should sort expense reports by a report field, leaving the reports without a value at the empty end', () => {
+            // Given reports with different values for a report field, and one report without the field
+            const projectColumn = 'reportField-project';
+            const withProject = (keyForList: string, project: string | null) =>
+                createMock<TransactionReportGroupListItemType>({
+                    groupedBy: 'expense-report',
+                    keyForList,
+                    reportID: keyForList,
+                    created: '2025-08-12 17:11:22',
+                    currency: 'USD',
+                    transactions: [],
+                    reportFieldValues: {[projectColumn]: project},
+                });
+            const reports = [withProject('report_zeus', 'Zeus'), withProject('report_none', null), withProject('report_apollo', 'apollo')];
+
+            // When the reports are sorted by the report field's column
+            const sortReports = (sortOrder: SortOrder) =>
+                SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, [...reports], localeCompare, translateLocal, projectColumn, sortOrder).map(
+                    (report) => report.keyForList,
+                );
+
+            // Then they are ranked by the field's value regardless of case, the way the backend ranks them
+            expect(sortReports(CONST.SEARCH.SORT_ORDER.ASC)).toStrictEqual(['report_none', 'report_apollo', 'report_zeus']);
+            expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_zeus', 'report_apollo', 'report_none']);
         });
 
         it('should sort category group data when type is EXPENSE and groupBy is category', () => {
@@ -14688,6 +14985,19 @@ describe('SearchUIUtils', () => {
             ]);
         });
 
+        test('Should show the saved report field columns when viewing expense reports', () => {
+            // Given saved columns that include a report field, which isn't one of the fixed report columns
+            const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.TITLE, 'reportField-project' as const, CONST.SEARCH.TABLE_COLUMNS.TOTAL];
+
+            // When the columns to show are worked out for the Reports table, and for the Expenses table
+            const reportColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
+            const expenseColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+
+            // Then the report field shows where it was saved among the report columns, and expenses, which have no report fields, leave it out
+            expect(reportColumns).toEqual([CONST.SEARCH.TABLE_COLUMNS.TITLE, 'reportField-project', CONST.SEARCH.TABLE_COLUMNS.TOTAL]);
+            expect(expenseColumns).not.toContain('reportField-project');
+        });
+
         test('Should show specific columns when custom columns are saved & viewing expense reports', () => {
             const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.STATUS, CONST.SEARCH.TABLE_COLUMNS.TITLE, CONST.SEARCH.TABLE_COLUMNS.TOTAL];
 
@@ -16139,6 +16449,37 @@ describe('SearchUIUtils', () => {
         it('should return empty array for undefined value', () => {
             const columns = SearchUIUtils.getCustomColumnDefault(undefined);
             expect(columns).toEqual([]);
+        });
+    });
+
+    describe('Test getSearchColumnLabel', () => {
+        it('should label a report field column with its field name', () => {
+            // Given a report field column whose field is named by a workspace, with its own capitalization
+            const reportFieldColumnNames = {'reportField-afe-code': 'AFE Code'};
+
+            // When the column's label is looked up
+            const label = SearchUIUtils.getSearchColumnLabel('reportField-afe-code', translateLocal, reportFieldColumnNames);
+
+            // Then it is the field's name as the workspace wrote it
+            expect(label).toBe('AFE Code');
+        });
+
+        it('should rebuild the name of a report field no workspace has anymore from its column', () => {
+            // Given a saved report field column whose field none of the user's workspaces has
+            // When the column's label is looked up
+            const label = SearchUIUtils.getSearchColumnLabel('reportField-afe-code', translateLocal, {});
+
+            // Then the column still gets a readable name, built the way its filter is described
+            expect(label).toBe('Afe code');
+        });
+
+        it('should translate the label of a fixed column', () => {
+            // Given a column every report has
+            // When its label is looked up
+            const label = SearchUIUtils.getSearchColumnLabel(CONST.SEARCH.TABLE_COLUMNS.MERCHANT, translateLocal, {});
+
+            // Then it is the column's translation
+            expect(label).toBe(translateLocal('common.merchant'));
         });
     });
 
@@ -18726,6 +19067,9 @@ describe('getLastSearchQuery', () => {
     const savedSearchQuery = `type:${CONST.SEARCH.DATA_TYPES.EXPENSE} merchant:Starbucks`;
 
     const searchFilters: OnyxTypes.SearchFilters = {
+        [CONST.SEARCH.SEARCH_KEYS.BILLS]: {query: 'type:bill', timestamp: '2026-09-23 00:00:00.000'},
+        [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: {query: 'type:bill action:approve', timestamp: '2026-09-23 00:00:00.000'},
+        [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: {query: 'type:bill action:pay', timestamp: '2026-09-23 00:00:00.000'},
         [submitKey]: {query: submitQuery, timestamp: '2026-08-21 00:00:00.000'},
         [savedSearchKey]: {query: savedSearchQuery, timestamp: '2026-08-21 00:00:00.000'},
         [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: {query: `type:${CONST.SEARCH.DATA_TYPES.EXPENSE}`, timestamp: '2026-08-21 00:00:00.000'},
