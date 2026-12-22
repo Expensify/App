@@ -423,6 +423,13 @@ describe('WorkspaceListPage', () => {
             jest.mocked(useConfirmModal).mockImplementation(() => ({...actualUseConfirmModal(), showConfirmModal: jest.fn().mockResolvedValue({action: ModalActions.CONFIRM})}));
         };
 
+        // Archiving hides the workspace right away while it stays in the table data, as the real action does optimistically
+        const mockOptimisticArchive = () => {
+            jest.mocked(archivePolicy).mockImplementation(({policyID}) => {
+                Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {archivedDate: '2026-12-21 00:00:00.000'});
+            });
+        };
+
         beforeEach(async () => {
             mockNarrowLayout();
             await Onyx.set(ONYXKEYS.SESSION, {email: 'test@domain.com', accountID: TEST_ACCOUNT_ID});
@@ -489,11 +496,7 @@ describe('WorkspaceListPage', () => {
             await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.ARCHIVE_POLICIES]);
             await setOwnedWorkspace('policy-a', 'Workspace A');
             mockConfirmedModal();
-
-            // Given archiving hides the workspace right away while it stays in the table data, as the real action does optimistically
-            jest.mocked(archivePolicy).mockImplementation(({policyID}) => {
-                Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {archivedDate: '2026-12-21 00:00:00.000'});
-            });
+            mockOptimisticArchive();
             renderPage();
             await waitForBatchedUpdatesWithAct();
             await selectFirstRow();
@@ -512,6 +515,7 @@ describe('WorkspaceListPage', () => {
             await setOwnedWorkspace('policy-a', 'Workspace A');
             await setOwnedWorkspace('policy-b', 'Workspace B');
             mockConfirmedModal();
+            mockOptimisticArchive();
             renderPage();
             await waitForBatchedUpdatesWithAct();
             await selectFirstRow();
@@ -530,6 +534,7 @@ describe('WorkspaceListPage', () => {
             await setOwnedWorkspace('policy-a', 'Workspace A');
             await setOwnedWorkspace('policy-b', 'Workspace B');
             mockConfirmedModal();
+            mockOptimisticArchive();
             renderPage();
             await waitForBatchedUpdatesWithAct();
             fireEvent.changeText(screen.getByLabelText('Find workspace'), 'Workspace A');
@@ -561,6 +566,7 @@ describe('WorkspaceListPage', () => {
                         }),
                 ),
             }));
+            mockOptimisticArchive();
             renderPage();
             await waitForBatchedUpdatesWithAct();
             await selectFirstRow();
@@ -580,6 +586,29 @@ describe('WorkspaceListPage', () => {
 
             // Then selection mode is off, because the list as it is now has no workspace left to select
             expect(archivePolicy).toHaveBeenCalledTimes(1);
+            expect(await getIsSelectionModeEnabled()).toBe(false);
+        });
+
+        it('should turn selection mode off when the other active workspace is archived after the user confirms', async () => {
+            // Given the archive beta and two active workspaces, one selected in selection mode
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.ARCHIVE_POLICIES]);
+            await setOwnedWorkspace('policy-a', 'Workspace A');
+            await setOwnedWorkspace('policy-b', 'Workspace B');
+            mockConfirmedModal();
+            mockOptimisticArchive();
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+            await selectFirstRow();
+            await archiveSelectedWorkspace();
+            expect(await getIsSelectionModeEnabled()).toBe(true);
+
+            // When another admin's archive of the other workspace arrives after the user confirmed
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy-b`, {archivedDate: '2026-12-21 00:00:00.000'});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then selection mode is off, because the focused list has no active workspace left
             expect(await getIsSelectionModeEnabled()).toBe(false);
         });
     });

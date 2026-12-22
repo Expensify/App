@@ -505,23 +505,16 @@ function WorkspacesListPage() {
         turnOffMobileSelectionMode();
     };
 
-    // The archive flows hold on to the confirm callback while their modal is open, so it reads the rows of the latest render.
-    const latestWorkspaceRowsRef = useRef(workspaceRows);
-    useEffect(() => {
-        latestWorkspaceRowsRef.current = workspaceRows;
-    });
-
     // Archived workspaces stay in the table data while the default view hides them, so the table can't tell the list is empty.
-    // Every active workspace counts, including those hidden by a search or filter, as the table does before it exits selection mode.
-    const clearSelectionAfterArchive = (archivedPolicyIDs: string[]) => {
-        clearSelection();
-        const archivedPolicyIDSet = new Set(archivedPolicyIDs);
-        const hasActiveWorkspaceLeft = latestWorkspaceRowsRef.current.some((row) => !row.isArchived && !row.disabled && !archivedPolicyIDSet.has(row.policyID));
-        if (hasActiveWorkspaceLeft) {
+    // Workspaces hidden by a search or filter still count, and archives from any source count, including another admin's.
+    const hasActiveWorkspace = workspaceRows.some((row) => !row.isArchived && !row.disabled);
+    const hadActiveWorkspace = usePrevious(hasActiveWorkspace);
+    useEffect(() => {
+        if (!isFocused || !isMobileSelectionModeEnabled || hasActiveWorkspace || !hadActiveWorkspace) {
             return;
         }
         turnOffMobileSelectionMode();
-    };
+    }, [isFocused, isMobileSelectionModeEnabled, hasActiveWorkspace, hadActiveWorkspace]);
 
     useSearchBackPress({
         onClearSelection: clearSelection,
@@ -568,14 +561,14 @@ function WorkspacesListPage() {
                         key={policyIDToArchive}
                         policyID={policyIDToArchive}
                         onDismiss={() => setPolicyIDToArchive(undefined)}
-                        onConfirm={() => clearSelectionAfterArchive([policyIDToArchive])}
+                        onConfirm={clearSelection}
                     />
                 )}
                 {!!policyIDsToArchive && (
                     <BulkArchiveWorkspacesFlow
                         selectedRows={selectedRows}
                         policyIDs={policyIDsToArchive}
-                        onConfirm={() => clearSelectionAfterArchive(policyIDsToArchive)}
+                        onConfirm={clearSelection}
                         onDismiss={() => setPolicyIDsToArchive(undefined)}
                     />
                 )}
