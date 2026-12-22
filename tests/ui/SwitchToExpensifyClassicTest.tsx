@@ -26,7 +26,7 @@ TestHelper.setupGlobalFetchMock();
 
 function navigateToSetting() {
     const hintText = TestHelper.translateLocal('sidebarScreen.buttonMySettings');
-    const mySettingButton = screen.queryByAccessibilityHint(hintText);
+    const mySettingButton = screen.queryByLabelText(hintText);
     if (mySettingButton) {
         fireEvent(mySettingButton, 'press');
     }
@@ -35,7 +35,7 @@ function navigateToSetting() {
 
 function navigateToExpensifyClassicFlow() {
     const hintText = TestHelper.translateLocal('exitSurvey.goToExpensifyClassic');
-    const switchToExpensifyClassicBtn = screen.queryByAccessibilityHint(hintText);
+    const switchToExpensifyClassicBtn = screen.queryByLabelText(hintText);
     if (switchToExpensifyClassicBtn) {
         fireEvent(switchToExpensifyClassicBtn, 'press');
     }
