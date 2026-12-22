@@ -7,6 +7,9 @@ import WorkspaceCompanyCardsTable from '@components/Tables/WorkspaceCompanyCards
 
 import * as CompanyCardNumberSearch from '@hooks/useCompanyCardNumberSearch';
 import type {UseCompanyCardsResult} from '@hooks/useCompanyCards';
+import useHasOtherCompanyCardFeeds from '@hooks/useHasOtherCompanyCardFeeds';
+
+import WorkspaceCompanyCardPageEmptyState from '@pages/workspace/companyCards/WorkspaceCompanyCardPageEmptyState';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -38,6 +41,8 @@ jest.mock('@hooks/useCardFeedErrors', () => ({
     default: () => ({cardFeedErrors: {}}),
 }));
 
+jest.mock('@hooks/useHasOtherCompanyCardFeeds', () => jest.fn(() => false));
+
 jest.mock('@hooks/useNetwork', () => ({
     __esModule: true,
     default: () => ({isOffline: false}),
@@ -57,7 +62,7 @@ jest.mock('@components/ActivityIndicator', () => {
 jest.mock('@pages/workspace/companyCards/WorkspaceCompanyCardPageEmptyState', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {View} = require('react-native');
-    return () => <View testID="WorkspaceCompanyCardPageEmptyState" />;
+    return jest.fn(() => <View testID="WorkspaceCompanyCardPageEmptyState" />);
 });
 
 jest.mock('@components/Table', () => {
@@ -291,9 +296,72 @@ describe('WorkspaceCompanyCardsTable pending page fetch', () => {
 
 describe('WorkspaceCompanyCardsTable unresolved workspace account ID', () => {
     beforeEach(async () => {
+        jest.mocked(useHasOtherCompanyCardFeeds).mockReturnValue(false);
         await Onyx.clear();
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {});
         await waitForBatchedUpdates();
+    });
+
+    it.each([
+        {domainOrWorkspaceAccountID: DOMAIN_OR_WORKSPACE_ACCOUNT_ID, isNoFeed: false, enabled: false},
+        {domainOrWorkspaceAccountID: DOMAIN_OR_WORKSPACE_ACCOUNT_ID, isNoFeed: true, enabled: true},
+        {domainOrWorkspaceAccountID: CONST.DEFAULT_NUMBER_ID, isNoFeed: false, enabled: true},
+    ])('only derives availability when needed: account=$domainOrWorkspaceAccountID empty=$isNoFeed enabled=$enabled', async ({domainOrWorkspaceAccountID, isNoFeed, enabled}) => {
+        // Given a populated workspace, an empty workspace, or an account-less workspace
+        const companyCards = buildCompanyCards({workspaceCardFeedsStatus: {}, isNoFeed});
+
+        // When the table renders
+        renderTable(companyCards, false, {domainOrWorkspaceAccountID});
+        await waitForBatchedUpdates();
+
+        // Then populated workspaces with real accounts do not subscribe to feed availability
+        expect(useHasOtherCompanyCardFeeds).toHaveBeenLastCalledWith(POLICY_ID, companyCards.companyCardFeeds, enabled);
+    });
+
+    it('allows linking at account ID 0 without hiding real page errors or the no-feeds retry path', async () => {
+        // Given an account-less workspace with a settled request and a domain feed to link
+        const pageKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${POLICY_ID}` as const;
+        await Onyx.merge(pageKey, {hasOnceLoadedPage: true});
+        jest.mocked(useHasOtherCompanyCardFeeds).mockReturnValue(true);
+        const companyCards = buildCompanyCards({workspaceCardFeedsStatus: {}});
+        const overrides = {domainOrWorkspaceAccountID: CONST.DEFAULT_NUMBER_ID};
+
+        // When the page opens without its own card account
+        renderTable(companyCards, false, overrides);
+        await waitForBatchedUpdates();
+
+        // Then the empty state is accessible, but real failures and loss of all linkable feeds remain actionable
+        expect(screen.getByTestId('WorkspaceCompanyCardPageEmptyState')).toBeTruthy();
+        expect(jest.mocked(WorkspaceCompanyCardPageEmptyState).mock.lastCall?.[0]).toEqual(expect.objectContaining({hasOtherFeeds: true}));
+        const errorTitle = TestHelper.translateLocal('workspace.companyCards.error.workspaceFeedsCouldNotBeLoadedTitle');
+        expect(screen.queryByText(errorTitle)).toBeNull();
+        await act(async () => Onyx.merge(pageKey, {hasLoadingError: true}));
+        expect(screen.getByText(errorTitle)).toBeTruthy();
+        jest.mocked(useHasOtherCompanyCardFeeds).mockReturnValue(false);
+        await act(async () => Onyx.merge(pageKey, {hasLoadingError: false}));
+        expect(screen.getByText(errorTitle)).toBeTruthy();
+        expect(screen.getByText(TestHelper.translateLocal('common.tryAgain'))).toBeTruthy();
+    });
+
+    it.each([true, false])('settles a page request after the last linked feed is removed with another feed available: success=%s', async (isSuccess) => {
+        // Given an account-less workspace with another linkable feed and no completed page request
+        const pageKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${POLICY_ID}` as const;
+        jest.mocked(useHasOtherCompanyCardFeeds).mockReturnValue(true);
+        renderTable(buildCompanyCards({workspaceCardFeedsStatus: {}}), false, {domainOrWorkspaceAccountID: CONST.DEFAULT_NUMBER_ID, isPageFetchPending: true});
+        await waitForBatchedUpdates();
+        expect(screen.getByTestId('WorkspaceCompanyCardsTableLoadingIndicator')).toBeTruthy();
+
+        // When the request triggered by removing the last linked feed settles
+        await act(async () => Onyx.merge(pageKey, {isLoadingPage: false, hasOnceLoadedPage: isSuccess, hasLoadingError: !isSuccess}));
+
+        // Then success exposes Add cards through the empty state, while failure retains the retry path
+        expect(screen.queryByTestId('WorkspaceCompanyCardsTableLoadingIndicator')).toBeNull();
+        if (isSuccess) {
+            expect(screen.getByTestId('WorkspaceCompanyCardPageEmptyState')).toBeTruthy();
+        } else {
+            expect(screen.getByText(TestHelper.translateLocal('workspace.companyCards.error.workspaceFeedsCouldNotBeLoadedTitle'))).toBeTruthy();
+            expect(screen.getByText(TestHelper.translateLocal('common.tryAgain'))).toBeTruthy();
+        }
     });
 
     it('keeps the loading indicator up instead of flashing the feeds load error while the policy account ID is unresolved', async () => {

@@ -41,6 +41,9 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `enviou esta conta para ${receiver}`,
         invoiceCreated: ({sender}) => `criou esta fatura em nome de ${sender}`,
         invoiceSubmitted: ({receiver}) => `enviou esta fatura para ${receiver}`,
+        bill: 'Conta a pagar',
+        bills: 'Contas a pagar',
+        markAsPaid: 'Marcar como paga',
         paymentFailed: 'Não foi possível pagar esta conta. Tente novamente.',
         createBill: 'Criar conta a pagar',
         vendorEmail: 'E-mail do fornecedor',
@@ -173,7 +176,6 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Excluir',
         archived: 'arquivado',
         contacts: 'Contatos',
-        external: 'Externos',
         recents: 'Recentes',
         close: 'Fechar',
         comment: 'Comentar',
@@ -1515,6 +1517,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Criar',
             lessThanHours: (formattedHours: string) => `<${formattedHours} horas`,
         },
+        noViolationData: 'Nenhum dado de violação neste período.',
+        noSubmittersWithHistory: 'Nenhum remetente com 3 meses de atividade.',
+        noApproversWithHistory: 'Nenhum aprovador com 3 meses de atividade.',
+        violationTypes: 'Tipos de violação',
         copyChartImage: 'Copiar como imagem',
         copyChartImageError: 'Não foi possível copiar a imagem. Tente novamente.',
         chartImageCopied: 'Imagem copiada',
@@ -6037,6 +6043,9 @@ ${amount} para ${merchant} - ${date}`,
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: 'Conexões ativas',
@@ -6328,6 +6337,9 @@ ${amount} para ${merchant} - ${date}`,
                 createEntities: 'Criar entidades automaticamente',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Crie automaticamente os registros de fornecedor dos funcionários no ${integrationName} se eles ainda não existirem e crie clientes automaticamente ao exportar faturas.`,
+                createVendors: (integrationName = 'QuickBooks Online') => `Criar fornecedores do ${integrationName}`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Permitir que admins do espaço de trabalho criem novos fornecedores ${integrationName} a partir do Expensify. Vamos sincronizá-los imediatamente.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Sempre que um relatório for pago usando Expensify ACH, o pagamento de conta correspondente será criado na conta do ${integrationName} abaixo.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Conta de pagamento de faturas do ${integrationName}`,
@@ -7560,7 +7572,6 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             assignCardFailedError: 'Atribuição do cartão falhou.',
             unassignCardFailedError: 'Falha ao desatribuir o cartão.',
             cardAlreadyAssignedError: 'Este cartão já está atribuído a um usuário em outro workspace.',
-            linkFeedFailedError: 'Não foi possível vincular este feed de cartões ao seu workspace. Tente novamente.',
             importTransactions: {
                 title: 'Importar transações de arquivo',
                 description: 'Ajuste as configurações do seu arquivo que serão aplicadas na importação.',
@@ -8128,6 +8139,13 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             emptySubtitle: 'Os fornecedores vão aparecer aqui depois que a sincronização contábil for concluída.',
             findVendor: 'Encontrar fornecedor',
             managedInAccountingSoftware: 'Fornecedores são gerenciados no seu',
+            addVendor: 'Adicionar fornecedor',
+            createVendorFromSearch: (vendorName: string) => `Criar fornecedor “${vendorName}”`,
+            disabledVendorSearchMessage: (vendorName: string) => `“${vendorName}” está desativado. Ative-o na página Fornecedores para usá-lo.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `Vamos criar esse fornecedor em ${integrationName}.`,
+            vendorNameRequiredError: 'O nome do fornecedor é obrigatório',
+            existingVendorError: 'Já existe um fornecedor com esse nome',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `Não foi possível criar “${vendorName}” em ${integrationName}.`,
             enableVendor: 'Ativar fornecedor',
             enableVendors: 'Ativar fornecedores',
             disableVendor: 'Desativar fornecedor',
@@ -8863,6 +8881,14 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                             return 'Sincronizando taxas de imposto';
                         case 'odooSyncVendors':
                             return 'Sincronizando fornecedores';
+                        case 'odooSyncJournals':
+                            return 'Sincronizando diários';
+                        case 'odooSyncPayments':
+                            return 'Sincronizando pagamentos a fornecedores';
+                        case 'odooSyncCardSettlements':
+                            return 'Sincronizando liquidações de cartão';
+                        case 'odooSyncTravelSettlements':
+                            return 'Sincronizando acertos de viagem';
                         case 'odooSyncConnection':
                             return 'Inicializando conexão com o Odoo';
                         case 'countSyncTitle':
@@ -10783,6 +10809,35 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             defaultCompanyCardVendor: {
                 label: 'Fornecedor padrão do cartão corporativo',
             },
+            noJournalsFound: 'Nenhum diário bancário encontrado',
+            noJournalsFoundDescription: 'Adicione um diário bancário no Odoo e sincronize a conexão novamente',
+            autoSyncDescription: 'Sincronize Odoo e Expensify automaticamente todos os dias. Relatórios são sincronizados em tempo real.',
+            accountingMethods: {
+                label: 'Método de exportação',
+                description: 'Escolha quando exportar despesas.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Competência',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Dinheiro',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Despesas reembolsáveis serão exportadas após a aprovação final',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Despesas reembolsáveis serão exportadas quando pagas',
+                },
+            },
+            syncReimbursedReports: 'Sincronizar relatórios reembolsados',
+            syncReimbursedReportsDescription: 'Quando um relatório for pago via ACH, um pagamento de conta será registrado neste diário.',
+            billPaymentJournal: {
+                label: 'Diário de pagamento de contas',
+                description: 'Escolha o diário bancário em que o Odoo registrará os pagamentos de contas quando o Expensify pagar um relatório.',
+            },
+            syncExpensifyCardSettlements: 'Sincronizar liquidações do Cartão Expensify',
+            settlementJournal: {label: 'Diário de liquidação do Cartão Expensify', description: 'Escolha o diário de liquidação e vamos criar o pagamento no Odoo.'},
+            syncTravelBillingSettlements: 'Sincronizar liquidações de faturamento consolidado de viagens',
+            travelBillingSettlementJournal: {
+                label: 'Lançamento de liquidação de cobrança de viagem consolidada',
+                description: 'Escolha o diário de liquidação e vamos criar o pagamento no Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Conta a pagar de faturamento consolidado de viagens'},
         },
         zohoBooks: {
             organization: 'Organização Zoho Books',
@@ -12602,6 +12657,9 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 reimbursementHeld: 'Pagamento em espera enquanto nosso parceiro conclui uma análise. Aguarde outra atualização. Converse com o <concierge-link>Concierge</concierge-link>.',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Pagamento liberado; os fundos devem chegar até ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Pagamento liberado.',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Uma transação${merchant ? ` em ${merchant}` : ''}${amount ? ` (${amount})` : ''} foi recusada por suspeita de fraude.`;
+                },
             },
             error: {
                 invalidCredentials: 'Credenciais inválidas, verifique a configuração da sua conexão.',
