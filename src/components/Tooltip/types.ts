@@ -1,10 +1,11 @@
 import type {TooltipAnchorAlignment} from '@src/types/utils/AnchorAlignment';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {BoundsObserver} from '@react-ng/bounds-observer';
 import type {ForwardedRef, ReactNode} from 'react';
 import type React from 'react';
-import type {GestureResponderEvent, LayoutRectangle, StyleProp, ViewStyle} from 'react-native';
+import type {LayoutRectangle, StyleProp, ViewStyle} from 'react-native';
 
 type SharedTooltipProps = {
     /** The text to display in the tooltip. If text is omitted, only children will be rendered. */
@@ -45,7 +46,7 @@ type SharedTooltipProps = {
     shouldUseOverlay?: boolean;
 
     shouldTeleportPortalToModalLayer?: boolean;
-    onTooltipPress?: (event: GestureResponderEvent | KeyboardEvent | undefined) => void;
+    onTooltipPress?: (event: PressEvent | undefined) => void;
     computeHorizontalShiftForNative?: boolean;
 };
 
