@@ -136,6 +136,7 @@ type AlternateTextCase = {
     personalDetails?: PersonalDetailsList;
     policy?: Policy;
     reportAttributesDerived?: ReportNamesDerivedValue;
+    oneTransactionThreadReportID?: string;
 };
 
 function getAlternateText({
@@ -146,9 +147,11 @@ function getAlternateText({
     personalDetails = PERSONAL_DETAILS,
     policy,
     reportAttributesDerived,
+    oneTransactionThreadReportID,
 }: AlternateTextCase): string | undefined {
     return getReportAlternateText({
         lastOriginalAction: undefined,
+        oneTransactionThreadReportID,
         report,
         lastAction,
         lastActionReport: undefined,
@@ -641,6 +644,54 @@ describe('ReportAlternateTextUtils', () => {
     });
 
     describe('getReportAlternateText', () => {
+        describe('a one-transaction report whose newest action is the expense itself', () => {
+            const REPORT_ID = '83001';
+            const THREAD_REPORT_ID = '83002';
+            const report = makeReport({reportID: REPORT_ID});
+            const parentComment = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                reportActionID: '83003',
+                reportID: REPORT_ID,
+                created: '2024-01-01 10:00:00.000',
+                message: [{type: 'COMMENT', html: 'Parent comment', text: 'Parent comment', isDeletedParentAction: false, deleted: ''}],
+            });
+            const threadExpense = buildOptimisticIOUReportAction({
+                type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+                comment: '',
+                participants: [],
+                transactionID: '83005',
+                iouReportID: THREAD_REPORT_ID,
+                created: '2024-01-01 13:00:00.000',
+                reportActionID: '83004',
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            beforeEach(async () => {
+                // Given a report whose own newest action is a comment, and whose one-transaction thread ends with the expense, which is newer
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[parentComment.reportActionID]: parentComment});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, {[threadExpense.reportActionID]: threadExpense});
+                await waitForBatchedUpdates();
+            });
+
+            it("shows the report's own last comment when the thread ID is passed", () => {
+                // When the preview is built with the thread ID and the expense as the last action, as the LHN row resolves it
+                const alternateText = getAlternateText({report, lastAction: threadExpense, lastMessageTextFromReport: '', oneTransactionThreadReportID: THREAD_REPORT_ID});
+
+                // Then the expense is skipped in favor of the report's own comment
+                expect(alternateText).toBe('Parent comment');
+            });
+
+            it('shows the expense when no thread ID is passed', () => {
+                // When the preview is built with the expense as the last action and no thread ID
+                const alternateText = getAlternateText({report, lastAction: threadExpense, lastMessageTextFromReport: '', oneTransactionThreadReportID: undefined});
+
+                // Then the preview describes the expense, not the report's own comment
+                expect(alternateText).toContain('owes');
+            });
+        });
+
         it('preserves encoded error text in the integration sync failure preview', () => {
             // Given a sync error whose angle brackets must remain text rather than become HTML tags
             const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED, {
@@ -701,6 +752,7 @@ describe('ReportAlternateTextUtils', () => {
                 report: makeReport(),
                 lastAction,
                 lastOriginalAction: lastAction,
+                oneTransactionThreadReportID: undefined,
                 lastActionReport: undefined,
                 card: undefined,
                 lastMessageTextFromReport: '',

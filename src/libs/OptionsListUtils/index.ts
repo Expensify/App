@@ -234,7 +234,7 @@ type GetAlternateTextConfig = {
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
     policyTags?: OnyxEntry<PolicyTagLists>;
     conciergeReportID: string | undefined;
-    transactionThreadIDs?: Record<string, string | undefined>;
+    transactionThreadIDs: Record<string, string | undefined> | undefined;
     lastActions: Record<string, ReportAction> | undefined;
     isTrackIntentUser?: boolean;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
@@ -2286,7 +2286,7 @@ function prepareReportOptionsForDisplay(
         currentUserLogin?: string;
         localeCompare?: LocaleContextProps['localeCompare'];
         formatPhoneNumber?: LocaleContextProps['formatPhoneNumber'];
-        transactionThreadIDs?: Record<string, string | undefined>;
+        transactionThreadIDs: Record<string, string | undefined> | undefined;
         lastActions: Record<string, ReportAction> | undefined;
         bankAccountList?: OnyxEntry<BankAccountList>;
     },
@@ -2897,7 +2897,7 @@ type SearchOptionsConfig = {
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
     allPolicyTags?: OnyxCollection<PolicyTagLists>;
     sortedActions: Record<string, ReportAction[]> | undefined;
-    transactionThreadIDs?: Record<string, string | undefined>;
+    transactionThreadIDs: Record<string, string | undefined> | undefined;
     lastActions: Record<string, ReportAction> | undefined;
     splitAndTrackTransactions?: Transaction[];
     currentUserLogin?: string;

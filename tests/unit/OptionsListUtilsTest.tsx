@@ -950,6 +950,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with the default rooms beta enabled
             const {options: results} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1021,6 +1022,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions
             const {options: results} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1050,6 +1052,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with includeCurrentUser set to true
             const {options: results} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1091,6 +1094,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with includeCurrentUser set to false (default behavior)
             const {options: results} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1129,6 +1133,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with policyCollection
             const {options: results} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1167,6 +1172,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with empty policyCollection
             const {options: results} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1204,6 +1210,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with undefined policyCollection
             const {options: results} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1242,6 +1249,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with conciergeReportID
             const {options: results} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1274,6 +1282,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with conciergeReportID set to undefined
             const {options: results} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1308,6 +1317,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with a search query matching Concierge
             const {options: results} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1353,6 +1363,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1402,6 +1413,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1447,6 +1459,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1481,6 +1494,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1512,6 +1526,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1543,6 +1558,7 @@ describe('OptionsListUtils', () => {
                     undefined,
                     {
                         lastActions: undefined,
+                        transactionThreadIDs: undefined,
                         getReportByID: getReportByIDFromOnyx,
                         dateFnsLocale: undefined,
                         convertToDisplayString,
@@ -1620,6 +1636,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1711,6 +1728,7 @@ describe('OptionsListUtils', () => {
                     undefined,
                     {
                         lastActions: undefined,
+                        transactionThreadIDs: undefined,
                         getReportByID: getReportByIDFromOnyx,
                         dateFnsLocale: undefined,
                         convertToDisplayString,
@@ -1799,6 +1817,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1852,6 +1871,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1886,6 +1906,7 @@ describe('OptionsListUtils', () => {
                 conciergeReportID,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1918,6 +1939,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1951,6 +1973,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2013,6 +2036,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2075,6 +2099,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2135,6 +2160,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2199,6 +2225,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2242,6 +2269,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2274,6 +2302,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2309,6 +2338,7 @@ describe('OptionsListUtils', () => {
                     undefined,
                     {
                         lastActions: undefined,
+                        transactionThreadIDs: undefined,
                         getReportByID: getReportByIDFromOnyx,
                         dateFnsLocale: undefined,
                         convertToDisplayString,
@@ -2348,6 +2378,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2372,6 +2403,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2417,6 +2449,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2484,6 +2517,7 @@ describe('OptionsListUtils', () => {
             // When both lists go through getValidOptions with a top-N cap that exercises the heap
             const config = {
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2530,6 +2564,7 @@ describe('OptionsListUtils', () => {
             // When both lists go through getValidOptions with a search string (contact filtering reads text/login/participantsList)
             const config = {
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2627,6 +2662,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2718,6 +2754,7 @@ describe('OptionsListUtils', () => {
             // When both lists go through getValidOptions with a custom exclusion (filter reads shell.login)
             const config = {
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2765,6 +2802,7 @@ describe('OptionsListUtils', () => {
                 allPolicies,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2786,6 +2824,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2815,6 +2854,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2847,6 +2887,7 @@ describe('OptionsListUtils', () => {
             // (filter selects matches, then the heap keeps only the top-N survivors to hydrate)
             const config = {
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2898,6 +2939,7 @@ describe('OptionsListUtils', () => {
                 allPolicies,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2942,6 +2984,7 @@ describe('OptionsListUtils', () => {
             // When both the fresh and cached lazy lists go through getValidOptions
             const config = {
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -3013,7 +3056,7 @@ describe('OptionsListUtils', () => {
                 MOCK_REPORT_ATTRIBUTES_DERIVED,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
-                {lastActions: undefined, ...options, formatPhoneNumber},
+                {lastActions: undefined, transactionThreadIDs: undefined, ...options, formatPhoneNumber},
                 undefined,
             );
             const opened = createFilteredOptionList(
@@ -3162,6 +3205,7 @@ describe('OptionsListUtils', () => {
             // When both mixed lists are filtered for the device contact
             const config = {
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -3438,6 +3482,7 @@ describe('OptionsListUtils', () => {
             // When both are run through getValidOptions (the first pass builds, the second must not)
             const config = {
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -3495,6 +3540,7 @@ describe('OptionsListUtils', () => {
                 allPolicies,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3588,6 +3634,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3637,6 +3684,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3672,6 +3720,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3706,6 +3755,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3740,6 +3790,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3776,6 +3827,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3806,6 +3858,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3838,6 +3891,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3869,6 +3923,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3903,6 +3958,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3937,6 +3993,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3969,6 +4026,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3997,6 +4055,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4015,6 +4074,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4043,6 +4103,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4061,6 +4122,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4091,6 +4153,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4138,6 +4201,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4190,6 +4254,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4243,6 +4308,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4292,6 +4358,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4349,6 +4416,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4420,6 +4488,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4489,6 +4558,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4540,6 +4610,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4589,6 +4660,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options with the default rooms beta enabled
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4658,6 +4730,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4708,6 +4781,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4759,6 +4833,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4815,6 +4890,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4855,6 +4931,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4904,6 +4981,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4978,6 +5056,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options with the default rooms beta enabled
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -5043,6 +5122,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5113,6 +5193,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5183,6 +5264,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5240,6 +5322,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5322,6 +5405,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with a search query that matches a participant display name
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -5394,6 +5478,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with a search query that matches a participant login
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -5466,6 +5551,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with a search query that matches a participant name
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -5538,6 +5624,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with a search query that does not match any participant
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -5605,6 +5692,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -5661,6 +5749,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5708,6 +5797,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5755,6 +5845,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5801,6 +5892,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5845,6 +5937,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5894,6 +5987,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5943,6 +6037,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5992,6 +6087,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -6039,6 +6135,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -6087,6 +6184,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -6135,6 +6233,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -6179,6 +6278,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -6228,6 +6328,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -6272,6 +6373,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -6320,6 +6422,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -6389,6 +6492,7 @@ describe('OptionsListUtils', () => {
                     // When we call getSearchOptions
                     const {options: results} = getSearchOptions({
                         lastActions: undefined,
+                        transactionThreadIDs: undefined,
                         getReportByID: getReportByIDFromOnyx,
                         rules: undefined,
                         dateFnsLocale: undefined,
@@ -6438,6 +6542,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -6507,6 +6612,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options with self dm and the default rooms beta enabled
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -6570,6 +6676,7 @@ describe('OptionsListUtils', () => {
             );
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -6616,6 +6723,7 @@ describe('OptionsListUtils', () => {
         it('should return the same matches for normalized multi-word queries with extra spaces', () => {
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 translate: translateLocal,
@@ -6874,6 +6982,7 @@ describe('OptionsListUtils', () => {
                       {
                           report: REPORTS?.['10'],
                           lastActions: undefined,
+                          transactionThreadIDs: undefined,
                           isReportArchived: true,
                           personalDetails: PERSONAL_DETAILS,
                           dateFnsLocale: undefined,
@@ -6966,6 +7075,7 @@ describe('OptionsListUtils', () => {
         const buildConfig = (overrides: Partial<AlternateTextConfig> = {}): AlternateTextConfig => ({
             report: undefined,
             lastActions: undefined,
+            transactionThreadIDs: undefined,
             isReportArchived: false,
             personalDetails: PERSONAL_DETAILS,
             dateFnsLocale: undefined,
@@ -7478,6 +7588,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -7816,6 +7927,7 @@ describe('OptionsListUtils', () => {
                     {
                         getReportByID: () => undefined,
                         lastActions: undefined,
+                        transactionThreadIDs: undefined,
                         dateFnsLocale: undefined,
                         convertToDisplayString,
                         convertToDisplayStringWithoutCurrency,
@@ -9478,6 +9590,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -9504,6 +9617,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -9530,6 +9644,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -9572,6 +9687,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -11761,7 +11877,14 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_ACCOUNT_ID,
                 CURRENT_USER_EMAIL,
                 undefined,
-                {lastActions: undefined, dateFnsLocale: undefined, convertToDisplayString, convertToDisplayStringWithoutCurrency, getReportByID: getReportByIDFromOnyx},
+                {
+                    lastActions: undefined,
+                    transactionThreadIDs: undefined,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
+                    getReportByID: getReportByIDFromOnyx,
+                },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
             );
@@ -11799,7 +11922,14 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_ACCOUNT_ID,
                 CURRENT_USER_EMAIL,
                 undefined,
-                {lastActions: undefined, dateFnsLocale: undefined, convertToDisplayString, convertToDisplayStringWithoutCurrency, getReportByID: getReportByIDFromOnyx},
+                {
+                    lastActions: undefined,
+                    transactionThreadIDs: undefined,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
+                    getReportByID: getReportByIDFromOnyx,
+                },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
             );
@@ -11836,7 +11966,14 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_ACCOUNT_ID,
                 CURRENT_USER_EMAIL,
                 undefined,
-                {lastActions: undefined, dateFnsLocale: undefined, convertToDisplayString, convertToDisplayStringWithoutCurrency, getReportByID: getReportByIDFromOnyx},
+                {
+                    lastActions: undefined,
+                    transactionThreadIDs: undefined,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
+                    getReportByID: getReportByIDFromOnyx,
+                },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
             );
@@ -11953,6 +12090,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
                     convertToDisplayStringWithoutCurrency,
@@ -12009,6 +12147,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12036,6 +12175,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12075,6 +12215,7 @@ describe('OptionsListUtils', () => {
             // When we call getSearchOptions with reports in the config
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -12103,6 +12244,7 @@ describe('OptionsListUtils', () => {
             const sortedActions = {};
             const {options} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -12157,6 +12299,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12184,6 +12327,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12964,6 +13108,7 @@ describe('OptionsListUtils', () => {
                     undefined,
                     {
                         lastActions: undefined,
+                        transactionThreadIDs: undefined,
                         getReportByID: getReportByIDFromOnyx,
                         dateFnsLocale: undefined,
                         convertToDisplayString,
@@ -13579,6 +13724,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -13608,6 +13754,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -13855,6 +14002,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -13925,6 +14073,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -13991,6 +14140,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -14083,6 +14233,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -14169,6 +14320,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -14243,6 +14395,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -14370,6 +14523,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -14442,6 +14596,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -14501,6 +14656,7 @@ describe('OptionsListUtils', () => {
 
             const {options: results} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -14575,6 +14731,7 @@ describe('OptionsListUtils', () => {
 
             const {options: results} = getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
