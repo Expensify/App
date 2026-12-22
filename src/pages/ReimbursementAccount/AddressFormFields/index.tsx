@@ -89,9 +89,9 @@ function AddressFormFields({
     shouldAllowCountryChange = true,
     forwardedFSClass,
 }: AddressFormProps) {
-    // Searches can be limited only to a real country code. A saved lowercase code such as "ca" still limits them, as the uppercase code, and a value that is not a code limits nothing
-    const savedCountry = defaultValues?.country?.toUpperCase();
-    const searchCountry = savedCountry && isCountryCode(savedCountry) ? savedCountry : undefined;
+    // Searches can be limited only to a real country code. A saved code in lowercase, such as "ca", is passed as saved, as on main, and a value that is not a code limits nothing
+    const savedCountry = defaultValues?.country;
+    const searchCountry = savedCountry && isCountryCode(savedCountry.toUpperCase()) ? savedCountry : undefined;
 
     return (
         <AddressFields.Provider

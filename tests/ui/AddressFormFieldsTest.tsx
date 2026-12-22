@@ -54,7 +54,7 @@ describe('AddressFormFields', () => {
 
     it.each([
         ['a saved country code', CONST.COUNTRY.CA, CONST.COUNTRY.CA],
-        ['a saved lowercase country code', CONST.COUNTRY.CA.toLowerCase(), CONST.COUNTRY.CA],
+        ['a saved lowercase country code', CONST.COUNTRY.CA.toLowerCase(), CONST.COUNTRY.CA.toLowerCase()],
         ['a saved country that is not a country code', 'XX', undefined],
     ])('limits a locked address search for %s', (_name, savedCountry, expectedSearchCountry) => {
         // Given a locked address step whose saved country comes from saved bank data, which the app does not check
@@ -70,7 +70,7 @@ describe('AddressFormFields', () => {
         // When the street field hands its props to the address search
         const street = wrapper.mock.calls.findLast(([props]) => props.inputID === 'street')?.[0];
 
-        // Then a country code limits the search in uppercase, even when saved in lowercase, so the search cannot suggest an address in another country, and a value like "XX" sends no country filter
+        // Then a country code limits the search as saved, even in lowercase, so the search cannot suggest an address in another country, and a value like "XX" sends no country filter
         expect(street && 'limitSearchesToCountry' in street ? street.limitSearchesToCountry : undefined).toBe(expectedSearchCountry);
     });
 });
