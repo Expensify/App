@@ -1541,6 +1541,10 @@ const translations = {
         },
         biggestChanges: 'Biggest changes',
         noSpenderData: 'No spender data for this period.',
+        noViolationData: 'No violation data for this period.',
+        noSubmittersWithHistory: 'No submitters with 3 months of activity.',
+        noApproversWithHistory: 'No approvers with 3 months of activity.',
+        violationTypes: 'Violation types',
         compliance: 'Compliance',
         violationsOverTime: 'Violations over time',
         topViolations: 'Top violations',
@@ -6353,6 +6357,9 @@ const translations = {
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {

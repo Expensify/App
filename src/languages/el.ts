@@ -1557,6 +1557,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Δημιουργία',
             lessThanHours: (formattedHours: string) => `<${formattedHours} ώρες`,
         },
+        noViolationData: 'Δεν υπάρχουν δεδομένα παραβάσεων για αυτήν την περίοδο.',
+        noSubmittersWithHistory: 'Δεν υπάρχουν υποβάλλοντες με 3 μήνες δραστηριότητας.',
+        noApproversWithHistory: 'Δεν υπάρχουν εγκρίνοντες με 3 μήνες δραστηριότητας.',
+        violationTypes: 'Τύποι παραβάσεων',
         copyChartImage: 'Αντιγραφή ως εικόνα',
         copyChartImageError: 'Δεν ήταν δυνατή η αντιγραφή της εικόνας. Δοκιμάστε ξανά.',
         chartImageCopied: 'Η εικόνα αντιγράφηκε',
@@ -6151,6 +6155,9 @@ ${amount} για ${merchant} - ${date}`,
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {
