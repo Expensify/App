@@ -63,6 +63,7 @@ function useColumnResize({
     resolvedColumnWidths = CONST.EMPTY_OBJECT,
     dragMinWidths,
     getStoredTableColumnWidths,
+    getShownTableColumnWidths,
     getTargetColumnWidth,
     columnGap,
     hasStoredColumnWidths,
@@ -248,7 +249,18 @@ function useColumnResize({
 
     const resetColumnWidths = hasStoredColumnWidths ? () => setTableColumnWidths(columnResizingID, null) : undefined;
 
-    return {setScopeElement, getHandleParts, hasHandle, resetColumnWidths};
+    const saveShownColumnWidths = (roomChange?: number) => {
+        const shownTableColumnWidths = getShownTableColumnWidths?.(roomChange);
+
+        // Without a saved layout the columns size from their content, and saving one would stop that.
+        if (!shownTableColumnWidths) {
+            return;
+        }
+
+        setTableColumnWidths(columnResizingID, shownTableColumnWidths);
+    };
+
+    return {setScopeElement, getHandleParts, hasHandle, resetColumnWidths, saveShownColumnWidths};
 }
 
 export default useColumnResize;

@@ -121,6 +121,45 @@ describe('getPersistedColumnLayout', () => {
         // Then nothing is left to save, so the table goes back to content sizing
         expect(onlyResizedLayout.getStoredTableColumnWidths({merchant: 250, description: 250}, 'merchant', false)).toBeNull();
     });
+
+    it('saves the widths the table shows without marking a column resized, so the table paints the same from them', () => {
+        // Given merchant resized in a 500px table, which is 700px now, so description took up the 200px the table gained
+        const columns = [freeTextColumn('merchant', 100, 60), freeTextColumn('description', 100, 60)];
+        const getLayout = (stored: StoredTableColumnWidths | undefined) =>
+            getPersistedColumnLayout({columns, freshColumnWidths: {merchant: 250, description: 250}, storedTableColumnWidths: stored, tableWidth: 700, rowChromeWidths: NO_ROW_CHROME});
+        const layout = getLayout({availableColumnsWidth: 500, columnWidths: {merchant: 200, description: 300}, resizedColumnKeys: ['merchant']});
+        expect(layout.resolvedColumnWidths).toEqual({merchant: 200, description: 500});
+
+        // When the layout the table shows is saved
+        const shown = layout.getShownTableColumnWidths();
+
+        // Then it holds the widths on screen against the room the table has now, and merchant is still the only resized column
+        expect(shown).toEqual({availableColumnsWidth: 700, columnWidths: {merchant: 200, description: 500}, resizedColumnKeys: ['merchant']});
+
+        // And the table paints the same from it, so the save by itself moves nothing
+        expect(getLayout(shown ?? undefined).resolvedColumnWidths).toEqual(layout.resolvedColumnWidths);
+
+        // And a table nobody resized saves nothing, because a saved layout would stop content from sizing its columns
+        expect(getLayout(undefined).getShownTableColumnWidths()).toBeNull();
+    });
+
+    it('saves the last column without the leftover room it fills, so that room stays with the row and not the column', () => {
+        // Given both columns resized in a 500px table, which is 700px now, so the last column paints 200px of leftover room
+        const layout = getPersistedColumnLayout({
+            columns: [freeTextColumn('merchant', 100, 60), freeTextColumn('description', 100, 60)],
+            freshColumnWidths: {merchant: 250, description: 250},
+            storedTableColumnWidths: {availableColumnsWidth: 500, columnWidths: {merchant: 200, description: 300}, resizedColumnKeys: ['merchant', 'description']},
+            tableWidth: 700,
+            rowChromeWidths: NO_ROW_CHROME,
+        });
+        expect(layout.resolvedColumnWidths).toEqual({merchant: 200, description: 500});
+
+        // When the layout the table shows is saved
+        const shown = layout.getShownTableColumnWidths();
+
+        // Then description keeps the 300px the user gave it, so a narrower table takes the leftover back before the row overflows
+        expect(shown).toEqual({availableColumnsWidth: 700, columnWidths: {merchant: 200, description: 300}, resizedColumnKeys: ['merchant', 'description']});
+    });
 });
 
 describe('getPersistedColumnLayout with a capped column group', () => {
@@ -411,6 +450,17 @@ describe('getPersistedColumnLayout with a capped column group', () => {
 
         // Then the save no longer names it or the widths saved with it
         expect(resized).toEqual({availableColumnsWidth: 600, columnWidths: {a: 200, b: 130, c: 200, d: 310, e: 300}, resizedColumnKeys: ['a', 'b', 'c', 'd', 'e']});
+    });
+
+    it('keeps the held column and the widths saved with it when the shown layout is saved', () => {
+        // Given the middle column dragged 30px wider, which saved it as held with the narrower widths the other two showed
+        const saved = settle(getLayout(storedTableColumnWidths), 'b', 130, true) ?? storedTableColumnWidths;
+
+        // When the layout the table shows is saved in a 700px table, as pinning another column does
+        const shown = getLayout(saved, 700).getShownTableColumnWidths();
+
+        // Then only the room it was saved at changes, so the group keeps narrowing around the held column
+        expect(shown).toEqual({...saved, availableColumnsWidth: 700});
     });
 
     it('gives a column the cap squeezed its room back when the column before it narrows later', () => {

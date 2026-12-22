@@ -10,12 +10,12 @@ type StoredCappedGroup = {
     slackWidth?: number;
 };
 
-/** One table's layout, saved when a drag ends. Painted as saved, except that columns the user never dragged absorb room changes and a capped group's cap narrows its columns. */
+/** One table's layout, saved when a resize ends or before a capped group gains or loses a column. Painted as saved, except that columns the user never dragged absorb room changes and a capped group's cap narrows its columns. */
 type StoredTableColumnWidths = {
     /** Table width minus selection column, gaps, margin and padding, when saved. */
     availableColumnsWidth: number;
 
-    /** Width of every column rendered when saved. It is the painted width, except that a capped group's columns are saved at their width before the cap narrowed them. */
+    /** Width of every column rendered when saved. It is the painted width, except that a capped group's columns are saved at their width before the cap narrowed them, and a save made before the group gains or loses a column leaves out the leftover room the last column fills. */
     columnWidths: Record<string, number>;
 
     /** Columns the user dragged. The rest absorb room changes, except a capped group's columns, which only their cap narrows. */

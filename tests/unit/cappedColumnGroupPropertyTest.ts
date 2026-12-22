@@ -144,6 +144,7 @@ type Violations = {
     keepsPinnedColumnsThroughOtherSaves: string[];
     paintsWholePixels: string[];
     savesConsistentGroupState: string[];
+    keepsWidthsThroughPinChanges: string[];
 };
 
 /**
@@ -224,7 +225,7 @@ function simulate(seed: number, violations: Violations) {
     const checkSavedGroupState = (
         layout: PersistedColumnLayout,
         nextStored: StoredTableColumnWidths | undefined,
-        columnKey: string,
+        columnKey: string | undefined,
         isResized: boolean,
         screenWidths: Record<string, number>,
     ) => {
@@ -243,7 +244,7 @@ function simulate(seed: number, violations: Violations) {
         if (heldColumnKey && !pinnedKeys.includes(heldColumnKey)) {
             problems.push(`held ${heldColumnKey} isn't pinned`);
         }
-        if (heldColumnKey && pinnedKeys.includes(columnKey) && !isResized) {
+        if (heldColumnKey && columnKey && pinnedKeys.includes(columnKey) && !isResized) {
             problems.push(`held ${heldColumnKey} kept after ${columnKey} was reset`);
         }
         if (nextStored.cappedGroup && !heldColumnKey) {
@@ -472,6 +473,34 @@ function simulate(seed: number, violations: Violations) {
         }
     };
 
+    /** Changes how many columns are pinned the way the pin menu does: it saves the widths on screen first when a layout is saved. */
+    const changePins = (layout: PersistedColumnLayout, step: number) => {
+        context = `step ${step}, pins changing at ${tableWidth}px`;
+        const shownStored = layout.getShownTableColumnWidths() ?? undefined;
+        if (shownStored) {
+            const jumpedWidths = getChangedWidths(layout.resolvedColumnWidths, getLayout(tableWidth, shownStored).resolvedColumnWidths);
+            if (jumpedWidths.length > 0) {
+                report('keepsWidthsThroughPinChanges', `the save moved ${jumpedWidths.join(', ')}`);
+            }
+            checkSavedGroupState(layout, shownStored, undefined, false, layout.resolvedColumnWidths);
+            checkPinnedColumnsKept(stored, shownStored);
+            stored = shownStored;
+        }
+
+        // The cap is the one thing that may move a column here, so the widths are compared without it.
+        const previousWidths = getLayout(tableWidth, stored, Number.MAX_SAFE_INTEGER).resolvedColumnWidths;
+        pinnedCount = random.int(0, table.dataColumnCount);
+        context = `step ${step}, ${pinnedCount} columns pinned at ${tableWidth}px`;
+        if (!stored) {
+            return;
+        }
+
+        const movedWidths = getChangedWidths(previousWidths, getLayout(tableWidth, stored, Number.MAX_SAFE_INTEGER).resolvedColumnWidths);
+        if (movedWidths.length > 0) {
+            report('keepsWidthsThroughPinChanges', `the pin change moved ${movedWidths.join(', ')}`);
+        }
+    };
+
     for (let step = 0; step < STEPS_PER_SEED; step++) {
         const layout = getLayout(tableWidth);
         const columnKey = random.pick(layout.resizableColumnKeys);
@@ -481,8 +510,7 @@ function simulate(seed: number, violations: Violations) {
             tableWidth = random.int(MIN_TABLE_WIDTH, MAX_TABLE_WIDTH);
             context = `step ${step}, window to ${tableWidth}px`;
         } else if (operation === 'pin') {
-            pinnedCount = random.int(0, table.dataColumnCount);
-            context = `step ${step}, ${pinnedCount} columns pinned at ${tableWidth}px`;
+            changePins(layout, step);
         } else if (operation === 'drag') {
             drag(layout, step, columnKey);
         } else if (operation === 'keys') {
@@ -514,6 +542,7 @@ describe('getPersistedColumnLayout with a capped column group, put through rando
         keepsPinnedColumnsThroughOtherSaves: [],
         paintsWholePixels: [],
         savesConsistentGroupState: [],
+        keepsWidthsThroughPinChanges: [],
     };
 
     beforeAll(() => {
@@ -605,5 +634,13 @@ describe('getPersistedColumnLayout with a capped column group, put through rando
         // their saved widths, slack comes only with them, a reset lets go of the held column, and nothing pinned is saved
         // narrower than it shows, so a client without the cap paints a sensible table
         expectNoViolations('savesConsistentGroupState');
+    });
+
+    it('moves no column when the pins change, apart from what the cap asks', () => {
+        // Given every pin change in the runs made while a layout is saved, which first saves the widths the table shows
+        // When the table is painted before and after the save, and before and after the pin change with the cap out of the way
+        // Then every column keeps its width, because a column that joins or leaves the pinned ones starts from the width it
+        // shows and not from the width it had when the layout was last saved at another table width
+        expectNoViolations('keepsWidthsThroughPinChanges');
     });
 });

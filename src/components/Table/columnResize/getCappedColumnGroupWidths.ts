@@ -284,8 +284,8 @@ type GetStoredCappedGroupWidthsParams = {
     /** Width the row has for its columns. */
     availableColumnsWidth: number;
 
-    /** The column that was resized or reset, in the group or outside it. */
-    columnKey: string;
+    /** The column that was resized or reset, in the group or outside it. `undefined` when the save follows no resize. */
+    columnKey: string | undefined;
 
     /** `false` when the column was reset. */
     isResized: boolean;
@@ -295,7 +295,7 @@ type GetStoredCappedGroupWidthsParams = {
 };
 
 /**
- * The part of a save the group decides after a column is resized or reset: every column's width, with the group's columns
+ * The part of a save the group decides: every column's width, with the group's columns
  * at their width before the cap, next to the column the group holds and the widths its other columns show.
  */
 function getStoredCappedGroupWidths({
@@ -311,7 +311,7 @@ function getStoredCappedGroupWidths({
     const groupColumnKeys = cappedColumnGroup.columnKeys;
 
     // Resizing a group column holds it, and resetting one lets the whole group narrow together again.
-    const isGroupColumn = groupColumnKeys.includes(columnKey);
+    const isGroupColumn = columnKey !== undefined && groupColumnKeys.includes(columnKey);
     let nextHeldColumnKey = heldColumnKey;
     if (isGroupColumn) {
         nextHeldColumnKey = isResized ? columnKey : undefined;
@@ -341,7 +341,8 @@ function getStoredCappedGroupWidths({
         return {columnWidths, cappedGroup: {heldColumnKey: nextHeldColumnKey, ...cappedGroupLayout}};
     }
 
-    // A column resized outside the group has a header, so the group's cap stays as it was, and so does what was saved with the held column.
+    // A column resized outside the group has a header, and a save that follows no resize changes no width.
+    // Either way the group's cap stays as it was, and so does what was saved with the held column.
     // The widths of columns unpinned since are dropped, so that pinning one again doesn't narrow it to a width from before.
     const narrowedColumnWidths = Object.fromEntries(Object.entries(savedNarrowedColumnWidths).filter(([narrowedColumnKey]) => groupColumnKeys.includes(narrowedColumnKey)));
     if (Object.keys(narrowedColumnWidths).length === 0) {

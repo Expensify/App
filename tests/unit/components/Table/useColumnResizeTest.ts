@@ -254,6 +254,23 @@ describe('useColumnResize', () => {
         expect(setTableColumnWidths).toHaveBeenCalledWith(COLUMN_RESIZING_ID, null);
     });
 
+    it('saves the layout the table shows when asked to', () => {
+        // Given a resizable table whose layout knows what it shows, as one with a saved layout does
+        const shownTableColumnWidths = {availableColumnsWidth: 600, columnWidths: {name: 240, email: 160, role: 200}, resizedColumnKeys: [NAME_COLUMN_KEY]};
+        const getShownTableColumnWidths = jest.fn(() => shownTableColumnWidths);
+        const {result} = renderColumnResize({hasStoredColumnWidths: true, getShownTableColumnWidths});
+
+        // When the shown widths are saved before a change that gives the columns 12px, as the last unpin does
+        act(() => {
+            result.current?.saveShownColumnWidths(12);
+        });
+
+        // Then the layout is asked for with that room and stored, so the change that follows starts from the widths on screen
+        expect(getShownTableColumnWidths).toHaveBeenCalledWith(12);
+        expect(setTableColumnWidths).toHaveBeenCalledTimes(1);
+        expect(setTableColumnWidths).toHaveBeenCalledWith(COLUMN_RESIZING_ID, shownTableColumnWidths);
+    });
+
     it('paints a drag onto the scope and stores the dragged column on release', () => {
         // Given a 200px column with two 200px columns after it, the first of which absorbs its resize
         const {handleElement, getHandleProps, readWidth} = renderColumnResize();
