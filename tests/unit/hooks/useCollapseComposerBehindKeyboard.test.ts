@@ -100,8 +100,8 @@ function emitKeyboardWillShow(target: number) {
 }
 
 /** Renders the hook with the footer measured, as it is before any keyboard opens */
-function renderCollapse() {
-    const {result} = renderHook(() => useCollapseComposerBehindKeyboard());
+function renderCollapse(bottomInsetBehindKeyboard = 0) {
+    const {result} = renderHook(() => useCollapseComposerBehindKeyboard(bottomInsetBehindKeyboard));
     const layFooterOut = (height: number) => result.current.storeFooterHeight?.(createMock<LayoutChangeEvent>({nativeEvent: {layout: {x: 0, y: 0, width: 400, height}}}));
     layFooterOut(FOOTER_HEIGHT);
     return {
@@ -141,6 +141,18 @@ describe('useCollapseComposerBehindKeyboard (native)', () => {
         // Then the composer is fully behind the keyboard and screen readers skip it
         expect(footer.getMarginBottom()).toBe(-FOOTER_HEIGHT);
         expect(footer.isCollapsed()).toBe(true);
+    });
+
+    it('slides the composer down less when part of the page is already behind the keyboard', () => {
+        // Given a page that reaches the screen edge, so its bottom inset sits behind an open keyboard
+        const footer = renderCollapse(20);
+
+        // When the keyboard opens for an expense's inline field
+        playKeyboardFrame('onStart', 1, INLINE_FIELD_TAG);
+        playKeyboardFrame('onEnd', 1, INLINE_FIELD_TAG);
+
+        // Then the composer stops at the keyboard's top edge, because sliding further would pull the end of the list behind it
+        expect(footer.getMarginBottom()).toBe(20 - FOOTER_HEIGHT);
     });
 
     it('leaves the composer in place when the keyboard opens for the composer itself', () => {

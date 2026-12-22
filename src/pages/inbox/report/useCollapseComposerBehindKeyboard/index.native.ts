@@ -16,7 +16,7 @@ import {scheduleOnRN} from 'react-native-worklets';
 
 import type UseCollapseComposerBehindKeyboard from './types';
 
-const useCollapseComposerBehindKeyboard: UseCollapseComposerBehindKeyboard = () => {
+const useCollapseComposerBehindKeyboard: UseCollapseComposerBehindKeyboard = (bottomInsetBehindKeyboard) => {
     const footerHeight = useSharedValue(0);
     // The JS thread compares against this rather than the shared value, which it would have to read back from the UI thread
     const storedFooterHeightRef = useRef(0);
@@ -88,7 +88,7 @@ const useCollapseComposerBehindKeyboard: UseCollapseComposerBehindKeyboard = () 
 
     // The parent clips its overflow, so the composer slides out of sight below it, behind the keyboard
     const collapseStyle = useAnimatedStyle(() => ({
-        marginBottom: isCollapsing.get() ? -footerHeight.get() * keyboardProgress.get() : 0,
+        marginBottom: isCollapsing.get() ? (bottomInsetBehindKeyboard - footerHeight.get()) * keyboardProgress.get() : 0,
     }));
 
     // The negative margin doesn't change the footer's own size, so this always reads the composer's full height
