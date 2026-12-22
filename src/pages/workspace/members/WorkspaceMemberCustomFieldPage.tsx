@@ -14,6 +14,7 @@ import {updateMemberCustomField} from '@libs/actions/Policy/Policy';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import {isCustomFieldType} from '@libs/PolicyUtils';
 import {getMemberLoginByAccountID} from '@libs/WorkArrangementUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
@@ -43,10 +44,10 @@ function WorkspaceMemberCustomFieldPage({policy, route}: WorkspaceMemberCustomFi
     const memberLogin = memberLoginFromDetails ?? getMemberLoginByAccountID(policy, accountID);
     const member = policy?.employeeList?.[memberLogin];
     // The route's last segment matches any member subpage, such as a tag visibility link with its orderWeight removed
-    const isCustomFieldType = customFieldType in CONST.CUSTOM_FIELD_KEYS;
+    const isValidCustomFieldType = isCustomFieldType(customFieldType);
     const customFieldKey = CONST.CUSTOM_FIELD_KEYS[customFieldType];
     const [customField, setCustomField] = useState(member?.[customFieldKey ?? ''] ?? '');
-    const customFieldText = isCustomFieldType ? translate(`workspace.common.${customFieldType}`) : '';
+    const customFieldText = isValidCustomFieldType ? translate(`workspace.common.${customFieldType}`) : '';
     const policyID = params.policyID;
     const goBack = () => {
         Navigation.goBack(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, accountID));
@@ -58,7 +59,7 @@ function WorkspaceMemberCustomFieldPage({policy, route}: WorkspaceMemberCustomFi
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyFeature={CONST.POLICY.POLICY_FEATURE.MEMBERS}
             policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
-            shouldBeBlocked={!member || !isCustomFieldType}
+            shouldBeBlocked={!member || !isValidCustomFieldType}
         >
             <ScreenWrapper
                 testID="WorkspaceMemberCustomFieldPage"
