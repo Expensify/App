@@ -14,6 +14,7 @@ import useMarkAsRead from '@hooks/useMarkAsRead';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {useReportStatus} from '@hooks/useReportAttributes';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRetireMerchantRuleSuggestionOnLeave from '@hooks/useRetireMerchantRuleSuggestionOnLeave';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useSidePanelActions from '@hooks/useSidePanelActions';
@@ -51,6 +52,7 @@ import useReportActionsListData from './useReportActionsListData';
 import useReportActionsListProps from './useReportActionsListProps';
 import useReportActionsListRenderItem from './useReportActionsListRenderItem';
 import useReportActionsListTelemetry from './useReportActionsListTelemetry';
+import useRevealFocusedInputInList from './useRevealFocusedInputInList';
 
 /**
  * Renders the report-actions list. Reads its data from `ReportActionsListStateContext` / `ReportActionsListActionsContext` and holds the
@@ -81,6 +83,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     const {handleShowPreviousMessages: onShowPreviousMessages} = useReportActionsListActions();
 
     const {isOffline} = useNetwork();
+    const {isInNarrowPaneModal} = useResponsiveLayout();
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const linkedReportActionID = route?.params?.reportActionID;
     const {collapseHistory: collapseConciergeHistory} = useConciergeChatHistoryActions();
@@ -119,6 +122,8 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
         hasNewerActions,
+        // An RHP left under another screen is still mounted, so don't mark it read while it's out of focus
+        shouldRequireScreenFocus: isInNarrowPaneModal,
         oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
         hasReportLoadFinished,
     });
@@ -149,6 +154,8 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
             onScrolledOverThresholdChange: setHasScrolledOverThreshold,
             onLayout: recordTimeToMeasureItemLayout,
         });
+
+    useRevealFocusedInputInList();
 
     const shouldShowActionBadgePill = !isProduction && (isActionBadgeAboveViewport || isActionBadgeBelowViewport);
 

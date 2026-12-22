@@ -41,12 +41,16 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `enviou esta conta para ${receiver}`,
         invoiceCreated: ({sender}) => `criou esta fatura em nome de ${sender}`,
         invoiceSubmitted: ({receiver}) => `enviou esta fatura para ${receiver}`,
+        bill: 'Conta a pagar',
+        bills: 'Contas a pagar',
+        markAsPaid: 'Marcar como paga',
         paymentFailed: 'Não foi possível pagar esta conta. Tente novamente.',
         createBill: 'Criar conta a pagar',
         vendorEmail: 'E-mail do fornecedor',
         createFailed: 'Não foi possível criar esta conta. Tente novamente.',
     },
     common: {
+        discard: 'Descartar',
         durationDays: ({count}: {count: number}) => ({
             one: `${count} dia`,
             other: `${count} dias`,
@@ -173,6 +177,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Excluir',
         archived: 'arquivado',
         contacts: 'Contatos',
+        external: 'Externos',
         recents: 'Recentes',
         close: 'Fechar',
         comment: 'Comentar',
@@ -1514,6 +1519,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Criar',
             lessThanHours: (formattedHours: string) => `<${formattedHours} horas`,
         },
+        noViolationData: 'Nenhum dado de violação neste período.',
+        noSubmittersWithHistory: 'Nenhum remetente com 3 meses de atividade.',
+        noApproversWithHistory: 'Nenhum aprovador com 3 meses de atividade.',
+        violationTypes: 'Tipos de violação',
         copyChartImage: 'Copiar como imagem',
         copyChartImageError: 'Não foi possível copiar a imagem. Tente novamente.',
         chartImageCopied: 'Imagem copiada',
@@ -4179,6 +4188,7 @@ ${amount} para ${merchant} - ${date}`,
             deleteMultiplePrompt: 'Tem certeza de que deseja excluir essas regras?',
         },
         subtitle: 'Essas regras serão aplicadas às suas despesas.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `para aplicar automaticamente essa alteração às suas futuras despesas com ${merchant}.`,
     },
     preferencesPage: {
         appSection: {
@@ -6036,6 +6046,9 @@ ${amount} para ${merchant} - ${date}`,
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: 'Conexões ativas',
@@ -7562,7 +7575,6 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             assignCardFailedError: 'Atribuição do cartão falhou.',
             unassignCardFailedError: 'Falha ao desatribuir o cartão.',
             cardAlreadyAssignedError: 'Este cartão já está atribuído a um usuário em outro workspace.',
-            linkFeedFailedError: 'Não foi possível vincular este feed de cartões ao seu workspace. Tente novamente.',
             importTransactions: {
                 title: 'Importar transações de arquivo',
                 description: 'Ajuste as configurações do seu arquivo que serão aplicadas na importação.',
@@ -8872,6 +8884,14 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                             return 'Sincronizando taxas de imposto';
                         case 'odooSyncVendors':
                             return 'Sincronizando fornecedores';
+                        case 'odooSyncJournals':
+                            return 'Sincronizando diários';
+                        case 'odooSyncPayments':
+                            return 'Sincronizando pagamentos a fornecedores';
+                        case 'odooSyncCardSettlements':
+                            return 'Sincronizando liquidações de cartão';
+                        case 'odooSyncTravelSettlements':
+                            return 'Sincronizando acertos de viagem';
                         case 'odooSyncConnection':
                             return 'Inicializando conexão com o Odoo';
                         case 'countSyncTitle':
@@ -10792,6 +10812,35 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             defaultCompanyCardVendor: {
                 label: 'Fornecedor padrão do cartão corporativo',
             },
+            noJournalsFound: 'Nenhum diário bancário encontrado',
+            noJournalsFoundDescription: 'Adicione um diário bancário no Odoo e sincronize a conexão novamente',
+            autoSyncDescription: 'Sincronize Odoo e Expensify automaticamente todos os dias. Relatórios são sincronizados em tempo real.',
+            accountingMethods: {
+                label: 'Método de exportação',
+                description: 'Escolha quando exportar despesas.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Competência',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Dinheiro',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Despesas reembolsáveis serão exportadas após a aprovação final',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Despesas reembolsáveis serão exportadas quando pagas',
+                },
+            },
+            syncReimbursedReports: 'Sincronizar relatórios reembolsados',
+            syncReimbursedReportsDescription: 'Quando um relatório for pago via ACH, um pagamento de conta será registrado neste diário.',
+            billPaymentJournal: {
+                label: 'Diário de pagamento de contas',
+                description: 'Escolha o diário bancário em que o Odoo registrará os pagamentos de contas quando o Expensify pagar um relatório.',
+            },
+            syncExpensifyCardSettlements: 'Sincronizar liquidações do Cartão Expensify',
+            settlementJournal: {label: 'Diário de liquidação do Cartão Expensify', description: 'Escolha o diário de liquidação e vamos criar o pagamento no Odoo.'},
+            syncTravelBillingSettlements: 'Sincronizar liquidações de faturamento consolidado de viagens',
+            travelBillingSettlementJournal: {
+                label: 'Lançamento de liquidação de cobrança de viagem consolidada',
+                description: 'Escolha o diário de liquidação e vamos criar o pagamento no Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Conta a pagar de faturamento consolidado de viagens'},
         },
         zohoBooks: {
             organization: 'Organização Zoho Books',
@@ -11066,6 +11115,36 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             noAccountsFoundDescription: 'Adicione contas bancárias ou de cartão de crédito no COUNT e sincronize a conexão novamente',
             cardFeedsWithBankFeed:
                 'Ative os feeds de cartão corporativo que já têm um feed bancário no COUNT. As despesas deles são exportadas como recibos de despesa, e as demais como transações.',
+            autoSyncDescription: 'Sincronize o COUNT e o Expensify automaticamente, todos os dias. Os relatórios são sincronizados em tempo real.',
+            accountingMethods: {
+                label: 'Método de exportação',
+                description: 'Escolha quando exportar as despesas.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Regime de competência',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Dinheiro',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Despesas reembolsáveis serão exportadas quando forem aprovadas em definitivo',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Despesas reembolsáveis serão exportadas quando forem pagas',
+                },
+            },
+            syncReimbursedReports: 'Sincronizar relatórios reembolsados',
+            syncReimbursedReportsDescription: 'Quando um relatório é pago via ACH ou marcado como pago, um pagamento de conta será gerado nesta conta.',
+            billPaymentAccount: {label: 'Conta para pagamento de contas', description: 'Escolha de onde pagar as contas e nós criaremos o pagamento no COUNT.'},
+            billPaymentAccountHasFeed: {
+                label: 'Tem um feed bancário no COUNT',
+                description: 'Ative isto se a conta de pagamento de contas já tiver um feed bancário no COUNT. Os pagamentos então entrarão pelo feed, portanto não os criaremos.',
+            },
+            syncExpensifyCardSettlements: 'Sincronizar liquidações do Cartão Expensify',
+            settlementAccount: {label: 'Conta de liquidação do Cartão Expensify', description: 'Escolha sua conta de liquidação e nós criaremos o pagamento no COUNT.'},
+            syncTravelBillingSettlements: 'Sincronizar liquidações de faturamento consolidado de viagens',
+            travelBillingSettlementAccount: {
+                label: 'Conta de liquidação de faturamento consolidado de viagens',
+                description: 'Escolha sua conta de liquidação e nós criaremos o pagamento no COUNT.',
+            },
+            travelBillingPayableAccount: {label: 'Conta a pagar de faturamento consolidado de viagens'},
+            noBankAccountsFoundDescription: 'Adicione contas bancárias no COUNT e sincronize a conexão novamente',
+            noPayableAccountsFoundDescription: 'Adicione contas de cartão de crédito ou de passivo circulante no COUNT e sincronize a conexão novamente',
         },
     },
     getAssistancePage: {
@@ -13838,6 +13917,12 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         markAllAsRead: '<tooltip>Clique com o botão direito para <strong>marcar tudo como lido</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Mantenha pressionado para <strong>marcar tudo como lido</strong>.</tooltip>',
         connectionsMoved: 'Todas as suas conexões em um só lugar',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `${count} despesa atualizada`,
+            other: `${count} despesas atualizadas`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Descartar alterações?',

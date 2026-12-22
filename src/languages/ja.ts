@@ -41,12 +41,16 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `この請求書を ${receiver} に送信しました`,
         invoiceCreated: ({sender}) => `${sender} に代わってこの請求書を作成しました`,
         invoiceSubmitted: ({receiver}) => `この請求書を ${receiver} に送信しました`,
+        bill: '支払請求書',
+        bills: '支払請求書',
+        markAsPaid: '支払済みにする',
         paymentFailed: 'この請求書を支払えませんでした。もう一度お試しください。',
         createBill: '支払請求書を作成',
         vendorEmail: '取引先のメールアドレス',
         createFailed: 'この請求書を作成できませんでした。もう一度お試しください。',
     },
     common: {
+        discard: '破棄',
         durationDays: ({count}: {count: number}) => ({
             one: `1 日`,
             other: `${count} 日`,
@@ -173,6 +177,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: '削除',
         archived: 'アーカイブ済み',
         contacts: '連絡先',
+        external: '外部',
         recents: '最近の項目',
         close: '閉じる',
         comment: 'コメント',
@@ -1502,6 +1507,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '作成',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 時間`,
         },
+        noViolationData: 'この期間の違反データはありません。',
+        noSubmittersWithHistory: '3か月分のアクティビティがある申請者はいません。',
+        noApproversWithHistory: '3か月分のアクティビティがある承認者はいません。',
+        violationTypes: '違反の種類',
         copyChartImage: '画像としてコピー',
         copyChartImageError: '画像をコピーできませんでした。もう一度お試しください。',
         chartImageCopied: '画像をコピーしました',
@@ -4136,6 +4145,7 @@ ${date} の ${merchant} への ${amount}`,
             deleteMultiplePrompt: 'これらのルールを削除してもよろしいですか？',
         },
         subtitle: 'これらのルールはあなたの経費に適用されます。',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `今後の${merchant}の経費にこの変更を自動的に適用します。`,
     },
     preferencesPage: {
         appSection: {
@@ -5986,6 +5996,9 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: '有効な接続',
@@ -7465,7 +7478,6 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             assignCardFailedError: 'カードの割り当てに失敗しました。',
             unassignCardFailedError: 'カードの割り当て解除に失敗しました。',
             cardAlreadyAssignedError: 'このカードは、別のワークスペースのユーザーにすでに割り当てられています。',
-            linkFeedFailedError: 'このカードフィードをワークスペースにリンクできませんでした。もう一度お試しください。',
             importTransactions: {
                 title: 'ファイルから取引をインポート',
                 description: 'インポート時に適用されるファイルの設定を調整してください。',
@@ -8763,6 +8775,14 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                             return '税率を同期しています';
                         case 'odooSyncVendors':
                             return '取引先を同期しています';
+                        case 'odooSyncJournals':
+                            return '仕訳帳を同期しています';
+                        case 'odooSyncPayments':
+                            return '仕入先への支払いを同期しています';
+                        case 'odooSyncCardSettlements':
+                            return 'カード精算を同期しています';
+                        case 'odooSyncTravelSettlements':
+                            return '出張精算を同期しています';
                         case 'odooSyncConnection':
                             return 'Odoo への接続を初期化しています';
                         case 'countSyncTitle':
@@ -10645,6 +10665,29 @@ ${reportName}`,
             defaultCompanyCardVendor: {
                 label: '法人カードのデフォルト仕入先',
             },
+            noJournalsFound: '銀行仕訳が見つかりませんでした',
+            noJournalsFoundDescription: 'Odoo に銀行仕訳を追加して、もう一度接続を同期してください',
+            autoSyncDescription: 'Odoo と Expensify を毎日自動で同期します。レポートはリアルタイムで同期されます。',
+            accountingMethods: {
+                label: 'エクスポート方法',
+                description: '経費をエクスポートするタイミングを選択します。',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '発生主義',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '現金',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '自己負担経費は、最終承認後にエクスポートされます',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '立替経費は支払われた時点でエクスポートされます',
+                },
+            },
+            syncReimbursedReports: '精算済みレポートを同期',
+            syncReimbursedReportsDescription: 'レポートがACHで支払われると、この仕訳帳に支払伝票が登録されます。',
+            billPaymentJournal: {label: '支払仕訳帳', description: 'Expensify がレポートに支払いを行ったときに、Odoo が請求書の支払を登録する銀行仕訳帳を選択します。'},
+            syncExpensifyCardSettlements: 'Expensify カードの精算を同期する',
+            settlementJournal: {label: 'Expensify カード決済仕訳', description: '決済仕訳帳を選択すると、Odoo で支払を作成します。'},
+            syncTravelBillingSettlements: '統合トラベル請求の精算を同期',
+            travelBillingSettlementJournal: {label: '統合旅行請求 精算仕訳', description: '決済仕訳帳を選択すると、Odoo で支払を作成します。'},
+            travelBillingPayableAccount: {label: '統合トラベル請求の買掛金勘定'},
         },
         zohoBooks: {
             organization: 'Zoho Books 組織',
@@ -10907,6 +10950,33 @@ ${reportName}`,
             noAccountsFoundDescription: 'COUNT で銀行口座またはクレジットカード口座を追加して、もう一度同期してください',
             cardFeedsWithBankFeed:
                 'COUNT にすでに銀行フィードがある法人カードのカードフィードをオンにしてください。その経費は経費の領収書としてエクスポートされ、それ以外は取引としてエクスポートされます。',
+            autoSyncDescription: 'COUNT と Expensify を毎日自動で同期します。レポートはリアルタイムで同期されます。',
+            accountingMethods: {
+                label: 'エクスポート方法',
+                description: '経費をエクスポートするタイミングを選択します。',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '発生主義',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '現金',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '最終承認されると、立替経費がエクスポートされます',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '立替経費は支払い時にエクスポートされます',
+                },
+            },
+            syncReimbursedReports: '精算済みレポートを同期',
+            syncReimbursedReportsDescription: 'レポートがACHで支払われるか支払済みとしてマークされると、この口座に支払い伝票が作成されます。',
+            billPaymentAccount: {label: '請求書支払い口座', description: '請求書の支払元を選択すると、COUNT 内に支払いを作成します。'},
+            billPaymentAccountHasFeed: {
+                label: 'COUNT に銀行フィードあり',
+                description: '請求書支払い口座がすでに COUNT で銀行フィードに接続されている場合は、これをオンにします。支払いはフィード経由で取り込まれるため、こちらでは作成しません。',
+            },
+            syncExpensifyCardSettlements: 'Expensify カードの決済を同期',
+            settlementAccount: {label: 'Expensify カードの決済口座', description: '決済用の口座を選択すると、COUNT に支払いが作成されます。'},
+            syncTravelBillingSettlements: '統合トラベル請求の精算を同期',
+            travelBillingSettlementAccount: {label: '統合トラベル請求の精算口座', description: '決済用の口座を選択すると、COUNT に支払いが作成されます。'},
+            travelBillingPayableAccount: {label: '統合トラベル請求買掛金勘定'},
+            noBankAccountsFoundDescription: 'COUNT に銀行口座を追加して、もう一度同期してください',
+            noPayableAccountsFoundDescription: 'COUNT にクレジットカードまたは流動負債の勘定科目を追加して、もう一度同期してください',
         },
     },
     getAssistancePage: {
@@ -13659,6 +13729,12 @@ ${reportName}`,
         markAllAsRead: '<tooltip>右クリックで<strong>すべて既読にする</strong>ことができます。</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>長押しで<strong>すべて既読にする</strong>ことができます。</tooltip>',
         connectionsMoved: 'すべての連携をひとまとめに',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `${count}件の経費を更新しました`,
+            other: `${count}件の経費を更新しました`,
+        }),
     },
     discardChangesConfirmation: {
         title: '変更を破棄しますか？',

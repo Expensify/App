@@ -30,7 +30,7 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, CardList, OnyxInputOrEntry, PersonalDetails, Policy, RecentWaypoint, Report, Transaction, TransactionViolations} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
-import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
+import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {Comment, Waypoint, WaypointCollection} from '@src/types/onyx/Transaction';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -575,7 +575,7 @@ function getOriginalCurrency(transaction: Transaction): string {
 /**
  * Return the absolute value of the original amount field from the transaction.
  */
-function getOriginalAmount(transaction: Transaction): number {
+function getOriginalAmount(transaction: Pick<Transaction, 'originalAmount'>): number {
     const amount = transaction?.originalAmount ?? 0;
     return Math.abs(amount);
 }
@@ -618,7 +618,7 @@ function getOriginalAmountForDisplay(transaction: Pick<Transaction, 'originalAmo
     if (isExpenseReport) {
         return -((transaction.originalAmount || transaction.amount || Number(transaction.modifiedAmount)) ?? 0);
     }
-    return getOriginalAmount(transaction as Transaction) || Math.abs(transaction.amount ?? 0) || Math.abs(Number(transaction.modifiedAmount ?? 0));
+    return getOriginalAmount(transaction) || Math.abs(transaction.amount ?? 0) || Math.abs(Number(transaction.modifiedAmount ?? 0));
 }
 
 /**
@@ -700,10 +700,11 @@ function getReportOwnerAsAttendee(creatorDetails: OnyxEntry<PersonalDetails>): A
     }
 
     const creatorDisplayName = creatorDetails?.displayName ?? creatorLogin;
+    const creatorAvatar = typeof creatorDetails?.avatar === 'string' ? creatorDetails.avatar : '';
     return {
         email: creatorLogin,
         displayName: creatorDisplayName,
-        avatarUrl: (creatorDetails?.avatarThumbnail ?? creatorDetails?.avatar ?? '') as string,
+        avatarUrl: creatorDetails?.avatarThumbnail ?? creatorAvatar,
     };
 }
 
@@ -1349,7 +1350,7 @@ function createUnreportedExpenses(transactions: Array<OnyxEntry<Transaction> | u
             ...transaction,
             isDisabled: isTransactionPendingDelete(transaction),
             keyForList: transaction.transactionID,
-            errors: transaction.errors as Errors | undefined,
+            errors: transaction.errors,
         }));
 }
 

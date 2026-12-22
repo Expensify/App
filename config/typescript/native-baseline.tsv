@@ -3,7 +3,6 @@
 # Imports that don't resolve (TS2307, TS2882) are never recorded here: they always fail.
 # docs: contributingGuides/philosophies/CROSS-PLATFORM.md#native-typecheck-baseline
 
-"modules/bootsplash/src/index.ts"	2
 "src/components/AutoCompleteSuggestions/index.tsx"	3
 "src/components/BaseMiniContextMenuItem.tsx"	2
 "src/components/Button/Button.tsx"	2

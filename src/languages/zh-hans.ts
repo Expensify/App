@@ -41,12 +41,16 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `将此账单发送给 ${receiver}`,
         invoiceCreated: ({sender}) => `代表 ${sender} 创建了此发票`,
         invoiceSubmitted: ({receiver}) => `将此发票发送给 ${receiver}`,
+        bill: '账单',
+        bills: '账单',
+        markAsPaid: '标记为已支付',
         paymentFailed: '无法支付此账单。请重试。',
         createBill: '创建账单',
         vendorEmail: '供应商邮箱',
         createFailed: '无法创建此账单。请重试。',
     },
     common: {
+        discard: '丢弃',
         durationDays: ({count}: {count: number}) => ({
             one: `1 天`,
             other: `${count} 天`,
@@ -173,6 +177,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: '删除',
         archived: '已归档',
         contacts: '联系人',
+        external: '外部',
         recents: '最近',
         close: '关闭',
         comment: '评论',
@@ -1466,6 +1471,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '创建',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 小时`,
         },
+        noViolationData: '本期内无违规数据。',
+        noSubmittersWithHistory: '没有活跃满 3 个月的提交人。',
+        noApproversWithHistory: '没有活跃满 3 个月的审批人。',
+        violationTypes: '违规类型',
         copyChartImage: '复制为图片',
         copyChartImageError: '无法复制图片。请重试。',
         chartImageCopied: '图像已复制',
@@ -4024,6 +4033,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             deleteMultiplePrompt: '确定要删除这些规则吗？',
         },
         subtitle: '这些规则将适用于你的报销费用。',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `以便将此更改自动应用到你今后与 ${merchant} 相关的报销中。`,
     },
     preferencesPage: {
         appSection: {
@@ -5836,6 +5846,9 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: '活跃连接',
@@ -7276,7 +7289,6 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             assignCardFailedError: '卡片分配失败。',
             unassignCardFailedError: '卡取消分配失败。',
             cardAlreadyAssignedError: '此卡已分配给另一个工作区中的用户。',
-            linkFeedFailedError: '无法将此卡片交易源关联到您的工作区。请重试。',
             importTransactions: {
                 title: '从文件导入交易',
                 description: '请调整将于导入时应用到您的文件的设置。',
@@ -8534,6 +8546,14 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                             return '正在同步税率';
                         case 'odooSyncVendors':
                             return '正在同步供应商';
+                        case 'odooSyncJournals':
+                            return '正在同步日记账';
+                        case 'odooSyncPayments':
+                            return '正在同步供应商付款';
+                        case 'odooSyncCardSettlements':
+                            return '正在同步信用卡结算';
+                        case 'odooSyncTravelSettlements':
+                            return '正在同步差旅结算';
                         case 'odooSyncConnection':
                             return '正在初始化到 Odoo 的连接';
                         case 'countSyncTitle':
@@ -10355,6 +10375,29 @@ ${reportName}`,
             defaultCompanyCardVendor: {
                 label: '默认公司卡供应商',
             },
+            noJournalsFound: '未找到银行分录',
+            noJournalsFoundDescription: '请在 Odoo 中添加一条银行日记账，然后再次同步连接',
+            autoSyncDescription: '每天自动同步 Odoo 和 Expensify。报告实时同步。',
+            accountingMethods: {
+                label: '导出方式',
+                description: '选择何时导出报销。',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '应计',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '现金',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '自付报销费用将在最终批准后导出',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '报销垫付费用将在支付后导出',
+                },
+            },
+            syncReimbursedReports: '同步已报销报表',
+            syncReimbursedReportsDescription: '当报表通过 ACH 支付时，将在此日记账中登记一笔账单付款。',
+            billPaymentJournal: {label: '账单付款分录', description: '选择当 Expensify 支付报销单时，Odoo 用于登记账单付款的银行日记账。'},
+            syncExpensifyCardSettlements: '同步 Expensify 卡结算',
+            settlementJournal: {label: 'Expensify 卡结算分录', description: '选择您的结算日记账，我们会在 Odoo 中创建这笔付款。'},
+            syncTravelBillingSettlements: '同步合并差旅结算',
+            travelBillingSettlementJournal: {label: '合并差旅账单结算日记账', description: '选择您的结算日记账，我们会在 Odoo 中创建这笔付款。'},
+            travelBillingPayableAccount: {label: '合并差旅账单应付账户'},
         },
         zohoBooks: {
             organization: 'Zoho Books 组织',
@@ -10615,6 +10658,33 @@ ${reportName}`,
             noAccountsFound: '未找到账户',
             noAccountsFoundDescription: '请在 COUNT 中添加银行账户或信用卡账户，然后再次同步连接',
             cardFeedsWithBankFeed: '开启已在 COUNT 中有银行数据导入的公司卡数据导入。这些卡的费用将作为费用收据导出，其余的将作为交易导出。',
+            autoSyncDescription: '每天自动同步 COUNT 和 Expensify。报告实时同步。',
+            accountingMethods: {
+                label: '导出方式',
+                description: '选择何时导出报销。',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '权责发生制',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '现金',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '自付报销将在最终审批通过后导出',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '自付报销将在标记为已支付时导出',
+                },
+            },
+            syncReimbursedReports: '同步已报销报表',
+            syncReimbursedReportsDescription: '当报告通过 ACH 支付或被标记为已支付时，将在此账户中生成一笔账单付款。',
+            billPaymentAccount: {label: '账单支付账户', description: '选择用于支付账单的账户，我们会在 COUNT 中创建这笔付款。'},
+            billPaymentAccountHasFeed: {
+                label: '在 COUNT 中有银行数据导入',
+                description: '如果账单支付账户在 COUNT 中已有银行数据导入，请开启此项。付款将通过数据导入进入，因此我们不会创建付款。',
+            },
+            syncExpensifyCardSettlements: '同步 Expensify 卡结算',
+            settlementAccount: {label: 'Expensify 卡结算账户', description: '选择你的结算账户，我们会在 COUNT 中创建这笔付款。'},
+            syncTravelBillingSettlements: '同步合并差旅结算',
+            travelBillingSettlementAccount: {label: '合并差旅账单结算账户', description: '选择你的结算账户，我们会在 COUNT 中创建这笔付款。'},
+            travelBillingPayableAccount: {label: '合并差旅账单应付账户'},
+            noBankAccountsFoundDescription: '请在 COUNT 中添加银行账户，然后再次同步连接',
+            noPayableAccountsFoundDescription: '请在 COUNT 中添加信用卡或流动负债账户，然后再次同步连接',
         },
     },
     getAssistancePage: {
@@ -13304,6 +13374,12 @@ ${reportName}`,
         markAllAsRead: '<tooltip>右键点击即可<strong>将所有内容标记为已读</strong>。</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>长按即可<strong>将所有内容标记为已读</strong>。</tooltip>',
         connectionsMoved: '所有连接尽在一处',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `已更新 ${count} 笔报销`,
+            other: `已更新 ${count} 笔报销`,
+        }),
     },
     discardChangesConfirmation: {
         title: '放弃更改？',

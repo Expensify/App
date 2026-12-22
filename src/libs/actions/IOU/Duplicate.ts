@@ -9,7 +9,7 @@ import {getPolicyTagsSelector} from '@hooks/useParticipantsPolicyTags';
 import * as API from '@libs/API';
 import type {MergeDuplicatesParams, ResolveDuplicatesParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {convertAttendeesToArray} from '@libs/AttendeeUtils';
+import {normalizeAttendeesForAPI} from '@libs/AttendeeUtils';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {getExistingTransactionID} from '@libs/IOUUtils';
@@ -78,7 +78,7 @@ import type {PerDiemExpenseInformation} from './PerDiem';
 import type {CreateDistanceRequestInformation} from './Split';
 import type {CreateTrackExpenseParams} from './TrackExpense';
 
-import {getIOUAndChatReportForIOUAction} from '.';
+import {getAllReports, getIOUAndChatReportForIOUAction} from '.';
 import {getCleanUpTransactionThreadReportOnyxData} from './DeleteMoneyRequest';
 import {getMoneyRequestParticipantsFromReport} from './MoneyRequest';
 import {commitPerDiemExpense, computePerDiemExpenseAmount, planPerDiemExpense} from './PerDiem';
@@ -716,20 +716,13 @@ function buildDuplicateTransactionParams(
     transactionDetails: ReturnType<typeof getTransactionDetails>,
     shouldDuplicateSelfDMExpense = false,
     accountIDToName?: Record<string, string>,
+    shouldPreserveVendor = !shouldDuplicateSelfDMExpense,
 ) {
     const {linkedTrackedExpenseReportAction, ...transactionWithoutLinkedAction} = transaction;
     const isManualDistanceDuplicate = shouldDuplicateAsManualDistance(transaction, shouldDuplicateSelfDMExpense);
     const shouldKeepWaypoints = !isExpenseSplit(transaction) && !isManualDistanceDuplicate;
     const waypoints = shouldKeepWaypoints ? getWaypoints(transaction) : undefined;
-    // The API requires all three fields, even for name-only attendees, and rejects wholly blank placeholders.
-    const attendees = convertAttendeesToArray(transactionDetails?.attendees)
-        .filter((attendee) => !!(attendee.email?.trim() || attendee.displayName?.trim()))
-        .map((attendee) => ({
-            ...attendee,
-            email: attendee.email ?? '',
-            displayName: attendee.displayName ?? '',
-            avatarUrl: attendee.avatarUrl ?? '',
-        }));
+    const attendees = normalizeAttendeesForAPI(transactionDetails?.attendees);
 
     const transactionParams = {
         ...transactionWithoutLinkedAction,
@@ -740,6 +733,17 @@ function buildDuplicateTransactionParams(
         originalAmount: undefined,
         actionableWhisperReportActionID: undefined,
         attendees,
+        // A vendor is an accounting-system value tied to a workspace, so it is only carried over for
+        // workspace duplicates, not self-DM/unreported ones. wasManuallySet is set to true here so that the
+        // backend auto-matcher treats the duplicate's vendor as a deliberate selection and won't overwrite it.
+        vendor:
+            shouldPreserveVendor && transaction.comment?.vendor?.externalID
+                ? {
+                      externalID: transaction.comment.vendor.externalID,
+                      name: transaction.comment.vendor.name,
+                      wasManuallySet: true,
+                  }
+                : undefined,
         comment: Parser.htmlToMarkdown(transactionDetails?.comment ?? '', {accountIDToName}),
         created: format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
         customUnitRateID: transaction.comment?.customUnit?.customUnitRateID,
@@ -1022,7 +1026,15 @@ function planDuplicateExpense({
     // A duplicate mirrors the source, so an unreported source stays unreported even when a workspace is available
     const isSourceUnreported = !transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
     const shouldDuplicateSelfDMExpense = !targetPolicy || isSourceUnreported;
-    const {transactionParams, waypoints} = buildDuplicateTransactionParams(transaction, transactionDetails, shouldDuplicateSelfDMExpense, accountIDToName);
+    const sourceReport = transaction.reportID ? getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`] : undefined;
+    const isCrossWorkspace = !!sourceReport?.policyID && sourceReport.policyID !== targetPolicy?.id;
+    const {transactionParams, waypoints} = buildDuplicateTransactionParams(
+        transaction,
+        transactionDetails,
+        shouldDuplicateSelfDMExpense,
+        accountIDToName,
+        !shouldDuplicateSelfDMExpense && !isCrossWorkspace,
+    );
     const duplicateRequestType = getDuplicateRequestType(transaction, shouldDuplicateSelfDMExpense);
 
     const params: DuplicateRequestMoneyInformation = {
@@ -1376,7 +1388,7 @@ function duplicateReport({
         }
 
         const isLastExpense = i === eligibleTransactions.length - 1;
-        const {transactionParams, waypoints} = buildDuplicateTransactionParams(transaction, transactionDetails, false, accountIDToName);
+        const {transactionParams, waypoints} = buildDuplicateTransactionParams(transaction, transactionDetails, false, accountIDToName, !isCrossWorkspace);
 
         const params: DuplicateRequestMoneyInformation = {
             isVendorMatchingBetaEnabled,
