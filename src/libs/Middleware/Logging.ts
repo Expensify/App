@@ -123,6 +123,7 @@ const Logging: Middleware = (response, request) => {
                 // incorrect url, bad cors headers returned by the server, DNS lookup failure etc.
                 Log.hmmm('[Network] API request error: Failed to fetch', logParams);
             } else if (error.message?.includes(CONST.ERROR.CRONET_DNS_FAILURE)) {
+                // Cronet wraps the DNS error code in a longer exception message.
                 Log.hmmm('[Network] API request error: DNS resolution failed', logParams);
             } else if (
                 [
