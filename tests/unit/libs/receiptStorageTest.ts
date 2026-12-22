@@ -110,7 +110,7 @@ describe('ReceiptStorage', () => {
             // so the rename fails and the file has to be copied across.
             const SOURCE = '/data/user/0/com.expensify.chat/cache/cropped.jpg';
             const DESTINATION = `${FOLDER}/receipt_1234.jpg`;
-            const PARTIAL_COPY = `${DESTINATION}.receipt-partial-copy`;
+            const PARTIAL_COPY = `${FOLDER}/1234.receipt-partial-copy`;
 
             beforeEach(() => {
                 mockMv.mockImplementation((from: string) => (from === SOURCE ? Promise.reject(new Error('mv failed for unknown reasons')) : Promise.resolve()));
@@ -151,6 +151,20 @@ describe('ReceiptStorage', () => {
                 // Then the copy is removed and the picked file is left intact
                 expect(mockUnlink).toHaveBeenCalledWith(PARTIAL_COPY);
                 expect(mockUnlink).not.toHaveBeenCalledWith(SOURCE);
+            });
+
+            it('copies into a short temporary name, so a long picked file name still fits the filename limit', async () => {
+                // Given a picked file whose name is long enough that the receipt's name plus a suffix would pass 255 bytes
+                const longName = `${'a'.repeat(235)}.jpg`;
+
+                // When it is adopted across filesystems
+                const name = await ReceiptStorage.adopt(`file://${SOURCE}`, longName);
+
+                // Then the copy goes to a temporary name that does not build on the receipt's, and is renamed onto the receipt's name
+                const copyName = mockCp.mock.calls.at(0)?.at(1)?.split('/').pop() ?? '';
+                expect(copyName.length).toBeLessThanOrEqual(255);
+                expect(mockCp).toHaveBeenCalledWith(SOURCE, PARTIAL_COPY);
+                expect(mockMv).toHaveBeenLastCalledWith(PARTIAL_COPY, `${FOLDER}/${name}`);
             });
 
             it('does not copy when the source is gone, and reports the rename error', async () => {
@@ -976,6 +990,30 @@ describe('ReceiptStorage', () => {
 
             // Then the backup is moved back, so the retried read finds the receipt
             expect(mockMv).toHaveBeenCalledWith(`${RECEIPT_PATH}.receipt-swap-backup`, RECEIPT_PATH);
+        });
+
+        it('puts back a stranded receipt once when two readers recheck it at the same time, so neither deletes it', async () => {
+            // Given a receipt left only under its backup name, on a filesystem whose `mv` clears an occupied destination
+            // before it finds the source missing, as react-native-blob-util does on iOS
+            const existing = new Set([`${RECEIPT_PATH}.receipt-swap-backup`]);
+            mockExists.mockImplementation((path: string) => Promise.resolve(existing.has(path)));
+            mockMv.mockImplementation((from: string, to: string) => {
+                existing.delete(to);
+                if (!existing.has(from)) {
+                    return Promise.reject(new Error(`No such file '${from}'`));
+                }
+                existing.delete(from);
+                existing.add(to);
+                return Promise.resolve();
+            });
+
+            // When two readers recheck the receipt at the same time
+            const results = await Promise.all([ReceiptStorage.recheckAfterSwap(RECEIPT_URI), ReceiptStorage.recheckAfterSwap(RECEIPT_URI)]);
+
+            // Then the backup is moved back once and both readers find the receipt. A second move would have deleted the restored receipt.
+            expect(results).toEqual([true, true]);
+            expect(mockMv).toHaveBeenCalledTimes(1);
+            expect(existing.has(RECEIPT_PATH)).toBe(true);
         });
 
         it('reports a receipt that is gone and has no backup, so the reader can fail for real', async () => {

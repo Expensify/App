@@ -28,12 +28,14 @@ const BACKUP_SUFFIX = '.receipt-swap-backup';
 // while it runs, so the sweep lists this folder of pending swaps instead.
 const PENDING_SWAPS_FOLDER = '.pending-receipt-swaps';
 
-// The copy a cross-filesystem adoption writes beside its destination before renaming it into place.
+// The temporary file a cross-filesystem adoption copies into before renaming it onto the receipt's name.
 const PARTIAL_COPY_SUFFIX = '.receipt-partial-copy';
 
 const swapsInFlight = new Map<string, Promise<unknown>>();
 
 const committedSwaps = new Map<string, Promise<void>>();
+
+const restoresInFlight = new Map<string, Promise<boolean>>();
 
 async function waitForCommittedSwap(target: string) {
     await committedSwaps.get(target)?.catch(() => {});
@@ -112,10 +114,13 @@ async function moveIntoFolder(sourcePath: string, destinationPath: string, {isSt
         }
     }
 
-    // A receipt name must never hold a partial file, so an adoption copies beside it and renames the copy into place.
+    // A receipt name must never hold a partial file, so an adoption copies into a temporary file in the same folder and
+    // renames it into place. The temporary name does not build on the receipt's: a long picked file name plus a suffix
+    // can pass the 255-byte filename limit even when the receipt's own name fits.
     // A staged swap file takes the copy directly: the swap only renames it onto the receipt once the copy is complete,
     // and the startup sweep knows its name, so a copy cut short when the app is killed is removed on the next launch.
-    const copyPath = isStagedSwapFile ? destinationPath : `${destinationPath}${PARTIAL_COPY_SUFFIX}`;
+    const folder = destinationPath.slice(0, destinationPath.lastIndexOf('/'));
+    const copyPath = isStagedSwapFile ? destinationPath : `${folder}/${rand64()}${PARTIAL_COPY_SUFFIX}`;
     try {
         await ReactNativeBlobUtil.fs.cp(sourcePath, copyPath);
         if (!isStagedSwapFile) {
@@ -130,6 +135,37 @@ async function moveIntoFolder(sourcePath: string, destinationPath: string, {isSt
     await discardLeftover(sourcePath);
 }
 
+function putBackStrandedBackup(target: string): Promise<boolean> {
+    // Readers, the startup sweep and a starting swap can all find the same stranded backup at once. On iOS `mv`
+    // deletes an occupied destination before it finds the source missing, so a second move racing the first would
+    // delete the receipt the first one put back. Callers for the same receipt share one attempt instead.
+    const runningRestore = restoresInFlight.get(target);
+    if (runningRestore) {
+        return runningRestore;
+    }
+
+    const restore = (async () => {
+        const backupPath = `${target}${BACKUP_SUFFIX}`;
+        if (!(await ReactNativeBlobUtil.fs.exists(backupPath))) {
+            return ReactNativeBlobUtil.fs.exists(target);
+        }
+
+        try {
+            await ReactNativeBlobUtil.fs.mv(backupPath, target);
+        } catch (error) {
+            Log.warn('[ReceiptStorage] could not put back a receipt left by an interrupted swap', {error: error instanceof Error ? error.message : String(error)});
+            return ReactNativeBlobUtil.fs.exists(target);
+        }
+
+        Log.info('[ReceiptStorage] put back a receipt left by an interrupted swap');
+        return true;
+    })().finally(() => {
+        restoresInFlight.delete(target);
+    });
+    restoresInFlight.set(target, restore);
+    return restore;
+}
+
 async function restoreInterruptedSwap(target: string, {shouldWaitForRunningSwap = true} = {}): Promise<boolean> {
     if (await ReactNativeBlobUtil.fs.exists(target)) {
         return true;
@@ -140,20 +176,7 @@ async function restoreInterruptedSwap(target: string, {shouldWaitForRunningSwap 
         return ReactNativeBlobUtil.fs.exists(target);
     }
 
-    const backupPath = `${target}${BACKUP_SUFFIX}`;
-    if (!(await ReactNativeBlobUtil.fs.exists(backupPath))) {
-        return ReactNativeBlobUtil.fs.exists(target);
-    }
-
-    try {
-        await ReactNativeBlobUtil.fs.mv(backupPath, target);
-    } catch (error) {
-        Log.warn('[ReceiptStorage] could not put back a receipt left by an interrupted swap', {error: error instanceof Error ? error.message : String(error)});
-        return ReactNativeBlobUtil.fs.exists(target);
-    }
-
-    Log.info('[ReceiptStorage] put back a receipt left by an interrupted swap');
-    return true;
+    return putBackStrandedBackup(target);
 }
 
 async function swapFiles(dir: string, durableName: string, target: string, uriOrPath: string, shouldAbort?: () => boolean): Promise<string> {
