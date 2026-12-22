@@ -291,6 +291,37 @@ describe('ReportFieldDropdown', () => {
         expect(mockIOUTypeChange).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE);
     });
 
+    it('moves every receipt of a batch to the picked report after no report was picked', async () => {
+        // Given two scanned receipts that None moved to the self DM together, since a batch is saved through one path
+        // with one recipient, taken from the receipt on screen
+        const SECOND_TRANSACTION_ID = '2';
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'user@test.com'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, selfDMReport);
+        for (const transactionID of [TRANSACTION_ID, SECOND_TRANSACTION_ID]) {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
+                transactionID,
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                participants: [{reportID: SELF_DM_REPORT_ID, isSelfDM: true, selected: true}],
+            });
+        }
+        await waitForBatchedUpdates();
+        jest.mocked(setTransactionReport).mockClear();
+
+        // When the user picks a workspace report on the receipt that is shown
+        renderDropdown(jest.fn(), true, CONST.IOU.TYPE.TRACK);
+        await waitForBatchedUpdates();
+        await act(async () => {
+            mockModalProps?.selectReport({value: OTHER_REPORT_ID, keyForList: OTHER_REPORT_ID, policyID: POLICY_ID});
+        });
+        await waitForBatchedUpdates();
+
+        // Then both receipts go on that report with the workspace chat as their recipient, because a receipt left on the
+        // self DM would send the whole batch there when it is the one on screen at confirm
+        const movedTo = {reportID: OTHER_REPORT_ID, participants: [{selected: true, accountID: 0, isPolicyExpenseChat: true, reportID: CHAT_REPORT_ID, policyID: POLICY_ID}]};
+        expect(setTransactionReport).toHaveBeenCalledWith(TRANSACTION_ID, movedTo, true);
+        expect(setTransactionReport).toHaveBeenCalledWith(SECOND_TRANSACTION_ID, movedTo, true);
+    });
+
     it('makes a new report on the workspace of the chat the expense was started in after no report was picked', async () => {
         // Given a draft expense started in a workspace chat, which None then moved to the self DM, leaving it with no
         // workspace of its own
@@ -412,6 +443,33 @@ describe('ReportFieldDropdown', () => {
         const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`);
         expect(draft?.category).toBe('Default workspace category');
         expect(draft?.tag).toBe('Default workspace tag');
+    });
+
+    it('moves only the shown receipt of a batch when a report is picked without no report having been picked', async () => {
+        // Given two scanned receipts on a workspace chat, which were never moved to the self DM
+        const SECOND_TRANSACTION_ID = '2';
+        for (const transactionID of [TRANSACTION_ID, SECOND_TRANSACTION_ID]) {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
+                transactionID,
+                reportID: CURRENT_REPORT_ID,
+                participants: [{policyID: POLICY_ID, reportID: CHAT_REPORT_ID, isPolicyExpenseChat: true, selected: true}],
+            });
+        }
+        await waitForBatchedUpdates();
+        jest.mocked(setTransactionReport).mockClear();
+
+        // When the user picks another report on the receipt that is shown
+        renderDropdown(jest.fn());
+        await waitForBatchedUpdates();
+        await act(async () => {
+            mockModalProps?.selectReport({value: OTHER_REPORT_ID, keyForList: OTHER_REPORT_ID, policyID: POLICY_ID});
+        });
+        await waitForBatchedUpdates();
+
+        // Then only that receipt moves, as before: the others are still headed to the same workspace chat, so the batch
+        // is saved the same way whichever receipt is on screen
+        expect(setTransactionReport).toHaveBeenCalledWith(TRANSACTION_ID, expect.objectContaining({reportID: OTHER_REPORT_ID}), true);
+        expect(setTransactionReport).not.toHaveBeenCalledWith(SECOND_TRANSACTION_ID, expect.anything(), expect.anything());
     });
 
     it('keeps a regular expense as it is when another report is picked', async () => {

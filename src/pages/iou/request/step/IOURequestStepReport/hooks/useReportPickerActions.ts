@@ -207,14 +207,14 @@ function useReportPickerActions({
     const isEditing = action === CONST.IOU.ACTION.EDIT;
     const isCreateReport = action === CONST.IOU.ACTION.CREATE;
     const isFromGlobalCreate = !!transaction?.isFromGlobalCreate;
-    const reportOwnerAccountID = isUnreported
+    const ownerAccountID = isUnreported
         ? iouActions?.find((iouAction) => getOriginalMessage(iouAction)?.IOUTransactionID === transaction?.transactionID)?.actorAccountID
         : selectedReport?.ownerAccountID;
-    // An expense that is still being created and has no report to go on yet belongs to the user creating it.
-    const ownerAccountID = reportOwnerAccountID ?? (isEditing ? undefined : session?.accountID);
     // A new report needs an owner even when the expense has no report to read one from yet, e.g. after the chat's report was submitted
     // and its iouReportID cleared. Fall back to the workspace chat's owner, then the current user, so the report is linked to the chat.
-    const newReportOwnerAccountID = reportOwnerAccountID ?? (isPolicyExpenseChat(participantReport) ? participantReport?.ownerAccountID : undefined) ?? session?.accountID;
+    // ownerAccountID itself stays unchanged, because the workspace rule below relies on it being unknown while no
+    // report is preselected: that is what keeps the workspace picked as the recipient in global create.
+    const newReportOwnerAccountID = ownerAccountID ?? (isPolicyExpenseChat(participantReport) ? participantReport?.ownerAccountID : undefined) ?? session?.accountID;
     const ownerPersonalDetails: CurrentUserPersonalDetails = {
         ...getPersonalDetailsForAccountID(newReportOwnerAccountID, personalDetails),
         accountID: newReportOwnerAccountID ?? CONST.DEFAULT_NUMBER_ID,
@@ -230,7 +230,9 @@ function useReportPickerActions({
     const transactionPolicyID = transaction?.participants?.at(0)?.isPolicyExpenseChat ? transaction?.participants.at(0)?.policyID : undefined;
     // Keep the workspace of the expense when it belongs to another user, when it is a per diem expense, or when it is
     // being created from a workspace chat, so "Create report" opens the report in the same workspace as the listed reports.
-    // Otherwise (editing the current user's own expense, or creating it from global create) let the default workspace apply.
+    // An expense with no report preselected has no known owner, so it keeps its workspace too: in global create that is
+    // the workspace picked as the recipient. Otherwise (editing the current user's own expense, or creating it from
+    // global create onto their own report) let the default workspace apply.
     const shouldKeepExpenseWorkspace = ownerAccountID !== session?.accountID || isPerDiemTransaction || (!isEditing && !isFromGlobalCreate);
     const targetExpensePolicyID = shouldKeepExpenseWorkspace ? (selectedReport?.policyID ?? transactionPolicyID) : undefined;
 
@@ -275,11 +277,14 @@ function useReportPickerActions({
         shouldWriteAfterTransition,
     });
 
+    // None moves every receipt of a batch to the self DM, so a report picked afterwards has to take every receipt back.
+    const isReturningToWorkspace = isCreateReport && isUnreported;
+
     // None moved the expense to the self DM, which made the form a tracked expense, listed the default workspace's
     // categories and tags, and gave a distance expense the rate the self DM uses. A report puts the expense back on a
     // workspace, so all of that is undone here, the same as picking a workspace as the recipient does.
     const returnDraftToWorkspace = (report: OnyxEntry<Report>) => {
-        if (!isCreateReport || !isUnreported) {
+        if (!isReturningToWorkspace) {
             return;
         }
         // Otherwise confirming would track the expense on the workspace chat.
@@ -335,7 +340,7 @@ function useReportPickerActions({
         }
 
         // Handle regular report selection
-        handleRegularReportSelection(item, report);
+        handleRegularReportSelection(item, report, isReturningToWorkspace);
     };
 
     const createReportForPolicy = (shouldDismissEmptyReportsConfirmation?: boolean) => {
@@ -357,7 +362,7 @@ function useReportPickerActions({
             managedCardTransactionID: isUnreportedManagedCardTransaction ? transactionID : undefined,
         });
         returnDraftToWorkspace(optimisticReport);
-        handleRegularReportSelection({value: optimisticReport.reportID, keyForList: optimisticReport.reportID, policyID: policyForNewReport?.id}, optimisticReport);
+        handleRegularReportSelection({value: optimisticReport.reportID, keyForList: optimisticReport.reportID, policyID: policyForNewReport?.id}, optimisticReport, isReturningToWorkspace);
     };
 
     const {handleCreateReport} = useConditionalCreateEmptyReportConfirmation({
