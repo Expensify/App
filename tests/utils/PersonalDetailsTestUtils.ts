@@ -23,12 +23,17 @@ function toPersonalDetailsCollection(personalDetails: PersonalDetailsInput): Ony
     return collection as OnyxMergeCollectionInput<typeof ONYXKEYS.COLLECTION.PERSONAL_DETAILS>;
 }
 
-// Like the server, these write both formats
+// These write only the collection, so code that still reads the legacy key fails its tests
 
 /** Spread into a multiSet or initial state in place of `[ONYXKEYS.PERSONAL_DETAILS_LIST]: personalDetails` */
-function withPersonalDetails<TPersonalDetails extends PersonalDetailsInput>(personalDetails: TPersonalDetails) {
+function withPersonalDetails(personalDetails: PersonalDetailsInput) {
+    return toPersonalDetailsCollection(personalDetails);
+}
+
+/** What a server that still sends both formats stores. Pass different legacy people to prove that they are ignored. */
+function withPersonalDetailsInBothFormats(personalDetails: PersonalDetailsInput, legacyPersonalDetails = personalDetails) {
     return {
-        [ONYXKEYS.PERSONAL_DETAILS_LIST]: personalDetails,
+        [ONYXKEYS.PERSONAL_DETAILS_LIST]: legacyPersonalDetails,
         ...toPersonalDetailsCollection(personalDetails),
     };
 }
@@ -43,7 +48,7 @@ async function setPersonalDetailsList(personalDetails: PersonalDetailsInput): Pr
             removals[key] = null;
         }
     }
-    await Onyx.multiSet({...collection, ...removals, [ONYXKEYS.PERSONAL_DETAILS_LIST]: personalDetails ?? null});
+    await Onyx.multiSet({...collection, ...removals});
 }
 
 /** Merges personal details keyed by accountID, like `Onyx.merge` on the legacy single key did */
@@ -51,10 +56,7 @@ async function mergePersonalDetailsList(personalDetails: PersonalDetailsInput): 
     if (!personalDetails) {
         return setPersonalDetailsList(personalDetails);
     }
-    await Promise.all([
-        Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails),
-        Onyx.mergeCollection(ONYXKEYS.COLLECTION.PERSONAL_DETAILS, toPersonalDetailsCollection(personalDetails)),
-    ]);
+    await Onyx.mergeCollection(ONYXKEYS.COLLECTION.PERSONAL_DETAILS, toPersonalDetailsCollection(personalDetails));
 }
 
 /** The update `buildPersonalDetailsUpdate` emits for personal details keyed by accountID */
@@ -81,4 +83,13 @@ async function getPersonalDetailsList(): Promise<PersonalDetailsList | undefined
     return Object.keys(collection ?? {}).length > 0 ? toPersonalDetailsList(collection) : undefined;
 }
 
-export {buildPersonalDetailsCollection, personalDetailsUpdate, toPersonalDetailsCollection, withPersonalDetails, setPersonalDetailsList, mergePersonalDetailsList, getPersonalDetailsList};
+export {
+    buildPersonalDetailsCollection,
+    personalDetailsUpdate,
+    toPersonalDetailsCollection,
+    withPersonalDetails,
+    withPersonalDetailsInBothFormats,
+    setPersonalDetailsList,
+    mergePersonalDetailsList,
+    getPersonalDetailsList,
+};

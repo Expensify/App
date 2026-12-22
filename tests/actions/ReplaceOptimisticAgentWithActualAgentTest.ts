@@ -762,12 +762,12 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         await waitForBatchedUpdates();
 
         // Then the personal details change ends the retry: the temporary agent record is removed and the tab stops
-        // listening. The only personal details write is the one this test made, because every write of that list saves
-        // it whole from this tab's cache and could drop another tab's newer entries.
+        // listening. It writes no personal details itself, because this tab's copy of them could be older
+        // than another tab's.
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`)).toBeUndefined();
         expect(mockUnsubscribeFromPersonalDetails).toHaveBeenCalledTimes(1);
         const isPersonalDetailsKey = (key: unknown) => key === ONYXKEYS.PERSONAL_DETAILS_LIST || String(key).startsWith(ONYXKEYS.COLLECTION.PERSONAL_DETAILS);
-        expect(mergeSpy.mock.calls.filter(([key]) => isPersonalDetailsKey(key))).toHaveLength(1);
+        expect(mergeSpy.mock.calls.filter(([key]) => isPersonalDetailsKey(key))).toHaveLength(0);
         expect(setSpy.mock.calls.filter(([key]) => isPersonalDetailsKey(key))).toHaveLength(0);
         expect(updateSpy.mock.calls.flatMap(([updates]) => updates).filter((update) => isPersonalDetailsKey(update.key))).toHaveLength(0);
         mergeSpy.mockRestore();
