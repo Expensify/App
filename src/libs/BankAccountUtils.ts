@@ -19,6 +19,7 @@ import type {ValueOf} from 'type-fest';
 import {Str} from 'expensify-common';
 
 import {isCorpayCurrency} from './BankAccountFields';
+import {hasOwnKey} from './ObjectUtils';
 
 const DIRECT_BANK_ACCOUNT_CURRENCIES = new Set<string>([CONST.CURRENCY.USD, CONST.CURRENCY.AUD, CONST.CURRENCY.CAD]);
 
@@ -74,9 +75,10 @@ function getABABankDetailsErrors(bsbNumber: string, accountNumber: string, trans
  */
 function getBankAccountSearchLabel(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): string {
     // BE returns bankName with the first letter uppercase (e.g. "Chase") but CONST.BANK_NAMES_USER_FRIENDLY keys are lowercase, so lowercase before the lookup.
-    const bankName = bankAccount?.accountData?.additionalData?.bankName?.toLowerCase() as keyof typeof CONST.BANK_NAMES_USER_FRIENDLY | undefined;
+    const bankName = bankAccount?.accountData?.additionalData?.bankName?.toLowerCase();
+    const bankNames = CONST.BANK_NAMES_USER_FRIENDLY;
     const accountNumber = bankAccount?.accountData?.accountNumber ?? '';
-    const formattedBankName = (bankName ? CONST.BANK_NAMES_USER_FRIENDLY[bankName] : undefined) ?? CONST.BANK_NAMES_USER_FRIENDLY[CONST.BANK_NAMES.GENERIC_BANK];
+    const formattedBankName = bankName && hasOwnKey(bankNames, bankName) ? bankNames[bankName] : bankNames[CONST.BANK_NAMES.GENERIC_BANK];
     const maskedNumber = accountNumber ? `xx${getLastFourDigits(accountNumber)}` : '';
     return maskedNumber ? `${formattedBankName} ${maskedNumber}` : formattedBankName;
 }
