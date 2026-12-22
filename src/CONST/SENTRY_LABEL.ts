@@ -4,7 +4,6 @@ const SENTRY_LABEL = {
     TEXT_INPUT: {
         FIELD: 'TextInput-Field',
         CLEAR_BUTTON: 'TextInput-ClearButton',
-        ICON_BUTTON: 'TextInput-IconButton',
         PASSWORD_VISIBILITY_TOGGLE: 'TextInput-PasswordVisibilityToggle',
     },
     MENU_ITEM: {
@@ -79,9 +78,6 @@ const SENTRY_LABEL = {
     },
     DATE_PICKER: {
         CLEAR_BUTTON: 'DatePicker-ClearButton',
-    },
-    DATE_SEGMENTS_INPUT: {
-        EMPTY_SPACE: 'DateSegmentsInput-EmptySpace',
     },
     COUNTRY_PICKER: {
         OPEN: 'CountryPicker-Open',
@@ -201,6 +197,9 @@ const SENTRY_LABEL = {
     WISE_MORE_INFO_NEEDED: {
         CONTINUE: 'WiseMoreInfoNeeded-Continue',
     },
+    WISE_KYC_REVIEW_ERROR: {
+        TRY_AGAIN: 'WiseKYCReviewError-TryAgain',
+    },
     WISE_DIRECT_DEBIT_REQUIRED: {
         CONTINUE: 'WiseDirectDebitRequired-Continue',
     },
@@ -211,6 +210,9 @@ const SENTRY_LABEL = {
     WISE_ONBOARDING_REJECTED: {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingRejected-ChatWithConcierge',
         GOT_IT: 'WiseOnboardingRejected-GotIt',
+    },
+    WISE_ONBOARDING_UNSUPPORTED_INDUSTRY: {
+        CHAT_WITH_CONCIERGE: 'WiseOnboardingUnsupportedIndustry-ChatWithConcierge',
     },
     WISE_ONBOARDING_APPROVED: {
         DONE: 'WiseOnboardingApproved-Done',
@@ -273,6 +275,7 @@ const SENTRY_LABEL = {
         CREATE_EXPENSE: 'FABMenu-CreateExpense',
         TRACK_DISTANCE: 'FABMenu-TrackDistance',
         CREATE_REPORT: 'FABMenu-CreateReport',
+        CREATE_BILL: 'FABMenu-CreateBill',
         START_CHAT: 'FABMenu-StartChat',
         SEND_INVOICE: 'FABMenu-SendInvoice',
         BOOK_TRAVEL: 'FABMenu-BookTravel',
@@ -564,6 +567,9 @@ const SENTRY_LABEL = {
             VIOLATIONS_BY_SUBMITTER: 'Search-TypeMenuTab-ViolationsBySubmitter',
             TRIPS: 'Search-TypeMenuTab-Trips',
             INVOICES: 'Search-TypeMenuTab-Invoices',
+            BILLS: 'Search-TypeMenuTab-Bills',
+            BILLS_APPROVE: 'Search-TypeMenuTab-BillsApprove',
+            BILLS_PAY: 'Search-TypeMenuTab-BillsPay',
         },
         SAVED_SEARCH_TAB: 'Search-SavedSearchTab',
         ACCOUNTING_SUBTAB_SWITCHER: 'Search-AccountingSubtabSwitcher',
@@ -653,6 +659,7 @@ const SENTRY_LABEL = {
             WITHDRAWN: 'Search-Filter-Withdrawn',
             REPORT_FIELD: 'Search-Filter-ReportField',
             VIOLATION: 'Search-Filter-Violation',
+            EXCLUDED_VIOLATIONS: 'Search-Filter-ExcludedViolations',
             TRAVEL_TYPE: 'Search-Filter-TravelType',
             TRAVEL_PLATFORM: 'Search-Filter-TravelPlatform',
         },
@@ -717,6 +724,7 @@ const SENTRY_LABEL = {
             WITHDRAWN: 'Search-AdvancedFilter-Withdrawn',
             REPORT_FIELD: 'Search-AdvancedFilter-ReportField',
             VIOLATION: 'Search-AdvancedFilter-Violation',
+            EXCLUDED_VIOLATIONS: 'Search-AdvancedFilter-ExcludedViolations',
             TRAVEL_TYPE: 'Search-AdvancedFilter-TravelType',
             TRAVEL_PLATFORM: 'Search-AdvancedFilter-TravelPlatform',
         },
@@ -781,6 +789,7 @@ const SENTRY_LABEL = {
             WITHDRAWN: 'Search-FilterPopupApply-Withdrawn',
             REPORT_FIELD: 'Search-FilterPopupApply-ReportField',
             VIOLATION: 'Search-FilterPopupApply-Violation',
+            EXCLUDED_VIOLATIONS: 'Search-FilterPopupApply-ExcludedViolations',
             TRAVEL_TYPE: 'Search-FilterPopupApply-TravelType',
             TRAVEL_PLATFORM: 'Search-FilterPopupApply-TravelPlatform',
         },
@@ -843,6 +852,9 @@ const SENTRY_LABEL = {
             VIOLATIONS_BY_SUBMITTER: 'Search-TypeMenuItem-ViolationsBySubmitter',
             TRIPS: 'Search-TypeMenuItem-Trips',
             INVOICES: 'Search-TypeMenuItem-Invoices',
+            BILLS: 'Search-TypeMenuItem-Bills',
+            BILLS_APPROVE: 'Search-TypeMenuItem-BillsApprove',
+            BILLS_PAY: 'Search-TypeMenuItem-BillsPay',
         },
         SAVED_SEARCH_MENU_ITEM: 'Search-SavedSearchMenuItem',
         SAVE_VIEW_BUTTON: 'Search-SaveViewButton',
@@ -863,6 +875,7 @@ const SENTRY_LABEL = {
             CREATE_EXPENSE: 'Search-CreateMenu-CreateExpense',
             TRACK_DISTANCE: 'Search-CreateMenu-TrackDistance',
             CREATE_REPORT: 'Search-CreateMenu-CreateReport',
+            CREATE_BILL: 'Search-CreateMenu-CreateBill',
         },
         EMPTY_STATE: {
             TAKE_TEST_DRIVE: 'Search-EmptyState-TakeTestDrive',
@@ -987,6 +1000,7 @@ const SENTRY_LABEL = {
         CONTROL_DATE: 'Insights-ControlDate',
         CHART_MENU_VIEW_ON_SPEND: 'Insights-ChartMenuViewOnSpend',
         CHART_MENU_DOWNLOAD_CSV: 'Insights-ChartMenuDownloadCSV',
+        CHART_MENU_COPY_IMAGE: 'Insights-ChartMenuCopyImage',
         CHART_MENU_EXCLUDE: 'Insights-ChartMenuExclude',
         EXCLUSIONS_NOTE: 'Insights-ExclusionsNote',
         EDIT_EXCLUSIONS: 'Insights-EditExclusions',
@@ -1068,6 +1082,7 @@ const SENTRY_LABEL = {
         ACTIVE_FILTER_CHIP: 'Table-ActiveFilterChip',
         SEARCH_INPUT: 'Table-SearchInput',
         SORT_ORDER_FIELD: 'Table-SortOrderField',
+        RESET_DISPLAY_BUTTON: 'Table-ResetDisplayButton',
         COLUMN_RESIZE_HANDLE: 'Table-ColumnResizeHandle',
     },
     RESIZE_HANDLE: {
@@ -1414,7 +1429,6 @@ const SENTRY_LABEL = {
         TAX_RATE_FIELD: 'RequestConfirmationList-TaxRateField',
         TAX_AMOUNT_FIELD: 'RequestConfirmationList-TaxAmountField',
         ATTENDEES_FIELD: 'RequestConfirmationList-AttendeesField',
-        VENDOR_FIELD: 'RequestConfirmationList-VendorField',
         REPORT_FIELD: 'RequestConfirmationList-ReportField',
         DESTINATION_FIELD: 'RequestConfirmationList-DestinationField',
         TIME_FIELD: 'RequestConfirmationList-TimeField',
@@ -1819,6 +1833,7 @@ const SENTRY_LABEL = {
     IOU_REQUEST_STEP: {
         DISTANCE_MAP_NEXT_BUTTON: 'IOURequestStep-DistanceMapNextButton',
         CATEGORY_ADD_CATEGORY: 'IOURequestStep-CategoryAddCategory',
+        VENDOR_ADD_VENDOR: 'IOURequestStep-VendorAddVendor',
         SUBRATE_DELETE: 'IOURequestStep-SubrateDelete',
         DISTANCE_MANUAL_NEXT_BUTTON: 'IOURequestStep-DistanceManualNextButton',
         DISTANCE_ODOMETER_NEXT_BUTTON: 'IOURequestStep-DistanceOdometerNextButton',
@@ -1881,6 +1896,7 @@ const SENTRY_LABEL = {
             CHOOSE_FILE: 'Scan-ChooseFile',
             CHOOSE_FILES: 'Scan-ChooseFiles',
             SHUTTER: 'Scan-Shutter',
+            GO_BACK: 'Scan-GoBack',
             MULTI_SCAN_EDUCATIONAL_CONFIRM: 'Scan-MultiScanEducationalConfirm',
         },
         ODOMETER_IMAGE: {
@@ -2057,6 +2073,7 @@ const SENTRY_LABEL = {
             MORE_MENU_DOWNLOAD_CSV: 'WorkspaceMembers-MoreMenuDownloadCSV',
             MORE_MENU_SYNC_WITH_HR: 'WorkspaceMembers-MoreMenuSyncWithHR',
             CATEGORY_VISIBILITY_SAVE: 'WorkspaceMemberDetails-CategoryVisibilitySave',
+            TAG_VISIBILITY_SAVE: 'WorkspaceMemberDetails-TagVisibilitySave',
             CHANGE_OFFICE_LOCATION_CONFIRM: 'WorkspaceMembers-ChangeOfficeLocationConfirm',
             CHANGE_WORK_ARRANGEMENT_CONFIRM: 'WorkspaceMembers-ChangeWorkArrangementConfirm',
             DETAILS_APPROVER: 'WorkspaceMemberDetails-Approver',
@@ -2069,16 +2086,12 @@ const SENTRY_LABEL = {
             DETAILS_CUSTOM_FIELD_2: 'WorkspaceMemberDetails-CustomField2',
             DETAILS_DISPLAY_NAME: 'WorkspaceMemberDetails-DisplayName',
             DETAILS_MESSAGE: 'WorkspaceMemberDetails-Message',
-            DETAILS_MORE_DROPDOWN: 'WorkspaceMemberDetails-MoreDropdown',
             DETAILS_OFFICE_LOCATION: 'WorkspaceMemberDetails-OfficeLocation',
             DETAILS_OFFICE_LOCATION_CONFIRM: 'WorkspaceMemberDetails-OfficeLocationConfirm',
-            DETAILS_OFFICE_LOCATION_DROPDOWN_BACK_BUTTON: 'WorkspaceMemberDetails-OfficeLocationDropdownBackButton',
             DETAILS_REMOVE: 'WorkspaceMemberDetails-Remove',
             DETAILS_ROLE: 'WorkspaceMemberDetails-Role',
-            DETAILS_ROLE_DROPDOWN_BACK_BUTTON: 'WorkspaceMemberDetails-RoleDropdownBackButton',
             DETAILS_TRANSFER_OWNER: 'WorkspaceMemberDetails-TransferOwner',
             DETAILS_WORK_ARRANGEMENT: 'WorkspaceMemberDetails-WorkArrangement',
-            DETAILS_WORK_ARRANGEMENT_DROPDOWN_BACK_BUTTON: 'WorkspaceMemberDetails-WorkArrangementDropdownBackButton',
             DETAILS_TRAVEL_ACCESS: 'WorkspaceMemberDetails-TravelAccess',
             DETAILS_WORK_ARRANGEMENT_CONFIRM: 'WorkspaceMemberDetails-WorkArrangementConfirm',
             IMPORTED_MEMBERS_ROLE: 'ImportedMembersConfirmation-Role',
@@ -2101,6 +2114,7 @@ const SENTRY_LABEL = {
             LIST_ROW: 'WorkspaceMembers-ListRow',
             ROLE_SAVE_BUTTON: 'WorkspaceMembers-RoleSaveButton',
             CATEGORY_VISIBILITY: 'WorkspaceMemberDetails-CategoryVisibility',
+            TAG_VISIBILITY: 'WorkspaceMemberDetails-TagVisibility',
             ROLE_FEEDBACK_CONCIERGE_LINK: 'WorkspaceMembers-RoleFeedbackConciergeLink',
             CONFIGURE_HR_SYNC_LINK: 'WorkspaceMembers-ConfigureHRSyncLink',
         },
@@ -2243,6 +2257,7 @@ const SENTRY_LABEL = {
             EDIT_ENABLE_SWITCH: 'WorkspaceTaxes-EditEnableSwitch',
         },
         VENDORS: {
+            ADD_VENDOR_BUTTON: 'WorkspaceVendors-AddVendorButton',
             ROW_ENABLE_SWITCH: 'WorkspaceVendors-RowEnableSwitch',
             ROW_ACCOUNTING_EXPORT_SETTINGS_LINK: 'WorkspaceVendors-RowAccountingExportSettingsLink',
             BULK_ACTIONS: {
@@ -2381,6 +2396,7 @@ const SENTRY_LABEL = {
                 TRAVEL_BILLING_CREDIT_CARD_ACCOUNT: 'WorkspaceAccountingQBO-TravelBillingCreditCardAccount',
                 INVITE_EMPLOYEES_SWITCH: 'WorkspaceAccountingQBO-InviteEmployeesSwitch',
                 AUTO_CREATE_VENDOR_SWITCH: 'WorkspaceAccountingQBO-AutoCreateVendorSwitch',
+                CAN_CREATE_VENDORS_SWITCH: 'WorkspaceAccountingQBO-CanCreateVendorsSwitch',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingQBO-SyncReimbursedReportsSwitch',
                 CHART_OF_ACCOUNTS_IMPORT_SWITCH: 'WorkspaceAccountingQBO-ChartOfAccountsImportSwitch',
                 ENABLE_NEW_CATEGORIES_SWITCH: 'WorkspaceAccountingQBO-EnableNewCategoriesSwitch',
@@ -2572,6 +2588,15 @@ const SENTRY_LABEL = {
                 EXPORT_DATE: 'WorkspaceAccountingOdoo-ExportDate',
                 DEFAULT_COMPANY_CARD_VENDOR: 'WorkspaceAccountingOdoo-DefaultCompanyCardVendor',
                 COMPANY_CARD_ACCOUNT: 'WorkspaceAccountingOdoo-CompanyCardAccount',
+                AUTO_SYNC_SWITCH: 'WorkspaceAccountingOdoo-AutoSyncSwitch',
+                ACCOUNTING_METHOD: 'WorkspaceAccountingOdoo-AccountingMethod',
+                SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingOdoo-SyncReimbursedReportsSwitch',
+                BILL_PAYMENT_JOURNAL: 'WorkspaceAccountingOdoo-BillPaymentJournal',
+                SYNC_EXPENSIFY_CARD_SETTLEMENTS_SWITCH: 'WorkspaceAccountingOdoo-SyncExpensifyCardSettlementsSwitch',
+                SETTLEMENT_JOURNAL: 'WorkspaceAccountingOdoo-SettlementJournal',
+                SYNC_TRAVEL_BILLING_SETTLEMENTS_SWITCH: 'WorkspaceAccountingOdoo-SyncTravelBillingSettlementsSwitch',
+                TRAVEL_BILLING_SETTLEMENT_JOURNAL: 'WorkspaceAccountingOdoo-TravelBillingSettlementJournal',
+                TRAVEL_BILLING_PAYABLE_ACCOUNT: 'WorkspaceAccountingOdoo-TravelBillingPayableAccount',
             },
             COUNT: {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingCount-AccountsSwitch',

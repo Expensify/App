@@ -50,7 +50,7 @@ function BillingReceiptModalContent() {
         Navigation.dismissModal();
     }, [purchase?.isLoaded, purchase?.purchaseID]);
 
-    const onDownloadAttachment = useDownloadAttachment({isAuthTokenRequired: true});
+    const {downloadAttachment: onDownloadAttachment, downloadingSources} = useDownloadAttachment({isAuthTokenRequired: true});
 
     if (!purchase?.isLoaded) {
         return <FullScreenLoadingIndicator shouldUseGoBackButton />;
@@ -71,6 +71,7 @@ function BillingReceiptModalContent() {
         isAuthTokenRequired: true,
         shouldShowNotFoundPage: !source,
         onDownloadAttachment,
+        downloadingSources,
         shouldAllowDownloadOutsideReportContext: true,
         shouldCloseOnSwipeDown: true,
     };

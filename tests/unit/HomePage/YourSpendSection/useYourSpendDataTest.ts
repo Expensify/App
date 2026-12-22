@@ -151,6 +151,16 @@ jest.mock('@hooks/useOnyx', () => ({
     default: (key: string, options?: {selector?: (v: unknown) => unknown}) => mockUseOnyx(key, options),
 }));
 
+let mockSpendDataSignature = {expenses: 0, cardExpenses: 0};
+jest.mock('@hooks/useSpendDataSignature', () => jest.fn(() => mockSpendDataSignature));
+
+let mockCardFeedErrors: CardFeedErrors;
+
+jest.mock('@hooks/useCardFeedErrors', () => ({
+    __esModule: true,
+    default: () => mockCardFeedErrors,
+}));
+
 // Helpers
 
 function makeCorporatePolicy(overrides: Partial<Policy> = {}): Policy {
@@ -228,7 +238,7 @@ function setupCardGroups(groups: CardGroupFixture[], searchOverrides: Partial<Se
     onyxData[`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`] = {...results, search: {...results.search, ...searchOverrides}, data};
 }
 
-/** Builds a fully-populated `CardFeedErrors` value for `onyxData[ONYXKEYS.DERIVED.CARD_FEED_ERRORS]`. */
+/** Builds a fully-populated `CardFeedErrors` value for the mocked `useCardFeedErrors`. */
 function makeCardFeedErrors(overrides: Partial<CardFeedErrors> = {}): CardFeedErrors {
     const defaultState: CardFeedErrorState = {
         shouldShowRBR: false,
@@ -288,6 +298,8 @@ beforeEach(() => {
     for (const k of Object.keys(onyxData)) {
         delete onyxData[k];
     }
+    mockSpendDataSignature = {expenses: 0, cardExpenses: 0};
+    mockCardFeedErrors = makeCardFeedErrors();
     mockUseOnyx.mockClear();
     mockedSearch.mockClear();
     mockedUseIsTabFocused.mockReturnValue(true);
@@ -780,20 +792,20 @@ describe('useYourSpendData — third-party cardRows', () => {
         // Start: card is in broken-feed-connection map → row absent.
         // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
         const brokenCard = makeThirdPartyCards([{cardID: THIRD_PARTY_CARD_ID_1, lastFourPAN: THIRD_PARTY_LAST_FOUR_1}]).at(0)!;
-        onyxData[ONYXKEYS.DERIVED.CARD_FEED_ERRORS] = makeCardFeedErrors({cardsWithBrokenFeedConnection: {[THIRD_PARTY_CARD_ID_1]: brokenCard}});
+        mockCardFeedErrors = makeCardFeedErrors({cardsWithBrokenFeedConnection: {[THIRD_PARTY_CARD_ID_1]: brokenCard}});
         const {result, rerender} = renderHook(() => useYourSpendData());
         expect(result.current.cardRows).toHaveLength(0);
 
-        // Mutate Onyx: remove the broken-feed entry → row should appear on re-render.
+        // Remove the broken-feed entry → row should appear on re-render.
         act(() => {
-            onyxData[ONYXKEYS.DERIVED.CARD_FEED_ERRORS] = makeCardFeedErrors({cardsWithBrokenFeedConnection: {}});
+            mockCardFeedErrors = makeCardFeedErrors({cardsWithBrokenFeedConnection: {}});
         });
         rerender(undefined);
         expect(result.current.cardRows).toHaveLength(1);
 
         // And back: re-add the broken-feed entry → row should disappear.
         act(() => {
-            onyxData[ONYXKEYS.DERIVED.CARD_FEED_ERRORS] = makeCardFeedErrors({cardsWithBrokenFeedConnection: {[THIRD_PARTY_CARD_ID_1]: brokenCard}});
+            mockCardFeedErrors = makeCardFeedErrors({cardsWithBrokenFeedConnection: {[THIRD_PARTY_CARD_ID_1]: brokenCard}});
         });
         rerender(undefined);
         expect(result.current.cardRows).toHaveLength(0);
@@ -910,8 +922,8 @@ describe('useYourSpendData — refires search when a relevant report state chang
         const {rerender} = renderHook(() => useYourSpendData());
         const before = cardGroupSearchCallCount();
 
-        // When a card expense changes, which moves the derived counter but no query
-        onyxData[ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE] = {expenses: 1, cardExpenses: 1};
+        // When a card expense changes, which moves the spend signature but no query
+        mockSpendDataSignature = {expenses: 1, cardExpenses: 1};
         rerender(undefined);
 
         // Then the grouped card totals refetch
@@ -925,7 +937,7 @@ describe('useYourSpendData — refires search when a relevant report state chang
         const before = cardGroupSearchCallCount();
 
         // When an expense changes that is not charged to one of the user's cards
-        onyxData[ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE] = {expenses: 1, cardExpenses: 0};
+        mockSpendDataSignature = {expenses: 1, cardExpenses: 0};
         rerender(undefined);
 
         // Then the card totals are left alone
@@ -939,7 +951,7 @@ describe('useYourSpendData — refires search when a relevant report state chang
         const before = approvalSearchCallCount();
 
         // When an expense on it is marked non-reimbursable, which keeps the report OUTSTANDING and moves only the expense counter
-        onyxData[ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE] = {expenses: 1, cardExpenses: 0};
+        mockSpendDataSignature = {expenses: 1, cardExpenses: 0};
         rerender(undefined);
 
         // Then Awaiting approval fetches again instead of still counting the expense

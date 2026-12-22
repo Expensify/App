@@ -13,8 +13,7 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-
-import type {GestureResponderEvent} from 'react-native';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -24,7 +23,7 @@ type VideoPlayerThumbnailProps = {
     thumbnailUrl?: string;
 
     /** Callback executed on thumbnail press. */
-    onPress: (event?: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+    onPress: (event?: PressEvent) => void | Promise<void>;
 
     accessibilityLabel: string;
     isDeleted?: boolean;
