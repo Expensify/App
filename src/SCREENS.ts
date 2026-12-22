@@ -396,6 +396,7 @@ const SCREENS = {
         DYNAMIC_STEP_EDIT_MULTIPLE_TAX: 'Dynamic_Money_Request_Step_Edit_Multiple_Tax',
         DYNAMIC_STEP_EDIT_MULTIPLE_ATTENDEES: 'Dynamic_Money_Request_Step_Edit_Multiple_Attendees',
         STEP_VENDOR: 'Money_Request_Step_Vendor',
+        STEP_VENDOR_CREATE: 'Money_Request_Step_Vendor_Create',
         DYNAMIC_RECEIPT_VIEW: 'Dynamic_Money_Request_Receipt_View',
         DYNAMIC_ADD_RECEIPT_PAGE: 'Dynamic_Money_Request_Add_Receipt_Page',
         DYNAMIC_STEP_SEND_FROM: 'Dynamic_Money_Request_Step_Send_From',

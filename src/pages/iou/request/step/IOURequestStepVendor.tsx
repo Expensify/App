@@ -1,6 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import BlockingView from '@components/BlockingViews/BlockingView';
-import type {FormOnyxValues} from '@components/Form/types';
 import Icon from '@components/Icon';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
@@ -28,12 +27,12 @@ import moveInitialSelectionToTop, {shouldMoveInitialSelectionToTop} from '@libs/
 import {isPerDiemRequest} from '@libs/TransactionUtils';
 
 import {getQuickbooksOnlineIntegrationName} from '@pages/workspace/accounting/utils';
-import VendorForm from '@pages/workspace/vendors/VendorForm';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import React, {useEffect, useState} from 'react';
@@ -58,7 +57,7 @@ type IOURequestStepVendorProps = WithWritableReportOrNotFoundProps<typeof SCREEN
 function IOURequestStepVendor({
     report,
     route: {
-        params: {action, iouType, transactionID, reportActionID},
+        params: {action, iouType, transactionID, reportID, reportActionID, backTo},
     },
     transaction,
 }: IOURequestStepVendorProps) {
@@ -70,7 +69,6 @@ function IOURequestStepVendor({
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Plus']);
     const [searchValue, setSearchValue] = useState('');
-    const [isAddingVendor, setIsAddingVendor] = useState(false);
 
     const [draftVendor, setDraftVendor] = useState<VendorListItem>();
 
@@ -247,10 +245,6 @@ function IOURequestStepVendor({
         setDraftVendor(item);
     };
 
-    const createVendorFromForm = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_VENDOR_FORM>) => {
-        createAndApplyVendor(values.vendorName);
-    };
-
     const confirmButtonOptions = {
         showButton: true,
         text: translate('common.save'),
@@ -282,41 +276,31 @@ function IOURequestStepVendor({
             />
         ) : null;
 
-    const createVendorMenuItems =
-        canCreateVendor && !isAddingVendor
-            ? [
-                  {
-                      icon: expensifyIcons.Plus,
-                      text: translate('workspace.vendors.addVendor'),
-                      sentryLabel: CONST.SENTRY_LABEL.IOU_REQUEST_STEP.VENDOR_ADD_VENDOR,
-                      onSelected: () => setIsAddingVendor(true),
+    const createVendorMenuItems = canCreateVendor
+        ? [
+              {
+                  icon: expensifyIcons.Plus,
+                  text: translate('workspace.vendors.addVendor'),
+                  sentryLabel: CONST.SENTRY_LABEL.IOU_REQUEST_STEP.VENDOR_ADD_VENDOR,
+                  onSelected: () => {
+                      Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.getRoute(action, iouType, transactionID, report?.reportID ?? reportID, backTo, reportActionID));
                   },
-              ]
-            : undefined;
+              },
+          ]
+        : undefined;
 
     return (
         <StepScreenWrapper
-            headerTitle={isAddingVendor ? translate('workspace.vendors.addVendor') : translate('common.vendor')}
-            onBackButtonPress={isAddingVendor ? () => setIsAddingVendor(false) : navigateBack}
+            headerTitle={translate('common.vendor')}
+            onBackButtonPress={navigateBack}
             shouldShowWrapper
             shouldShowNotFoundPage={shouldShowNotFoundPage}
-            testID={isAddingVendor ? 'IOURequestStepVendorCreate' : 'IOURequestStepVendor'}
+            testID="IOURequestStepVendor"
             includeSafeAreaPaddingBottom
             threeDotsMenuItems={createVendorMenuItems}
             shouldMinimizeMenuButton
         >
             {({didScreenTransitionEnd}) => {
-                if (isAddingVendor && canCreateVendor) {
-                    return (
-                        <VendorForm
-                            policyVendors={policyVendors}
-                            integrationName={integrationName}
-                            onSubmit={createVendorFromForm}
-                            addBottomSafeAreaPadding={false}
-                        />
-                    );
-                }
-
                 // Defer mounting the SelectionList (and its policy-derived data / lazy illustrations)
                 // until the RHP entry animation ends. First-open cost otherwise lands mid-transition
                 // and shows up as a backdrop flicker on the underlying expense view.
