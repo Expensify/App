@@ -712,6 +712,9 @@ const ONYXKEYS = {
     // Whether the MoveFilesOutOfDocuments migration has rewritten attachment record paths, so later launches skip the collection scan
     ATTACHMENT_RECORD_PATHS_MIGRATED: 'attachmentRecordPathsMigrated',
 
+    /** Edit mode of the Spend expense table and its unsaved edits */
+    EXPENSE_TABLE_EDIT: 'expenseTableEdit',
+
     // Stores last visited path
     LAST_VISITED_PATH: 'lastVisitedPath',
 
@@ -743,6 +746,9 @@ const ONYXKEYS = {
     LEGACY_REPORT_ATTRIBUTES: 'reportAttributes',
     /** @deprecated The 1:1 chat reportID is looked up through useOnyxState now. Only read by the RemoveOneOnOneChatReportIDsDerivedValue migration. */
     LEGACY_ONE_ON_ONE_CHAT_REPORT_IDS: 'oneOnOneChatReportIDs',
+
+    /** @deprecated The visible report actions are computed through useOnyxState now. Only read by the RemoveVisibleReportActionsDerivedValue migration. */
+    LEGACY_VISIBLE_REPORT_ACTIONS: 'visibleReportActions',
 
     /** @deprecated The personal and workspace card list is computed through useOnyxState now. Only read by the RemovePersonalAndWorkspaceCardListDerivedValue migration. */
     LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST: 'personalAndWorkspaceCardList',
@@ -1660,7 +1666,6 @@ const ONYXKEYS = {
         ABA_DEPOSIT_ACCOUNT_FORM_DRAFT: 'abaDepositAccountFormDraft',
     },
     DERIVED: {
-        VISIBLE_REPORT_ACTIONS: 'visibleReportActions',
         RAM_ONLY_SORTED_REPORT_ACTIONS: 'sortedReportActions',
         HAS_SENT_INVOICE_REPORT: 'hasSentInvoiceReport',
         RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID: 'approvalRulesByPolicyID',
@@ -2172,6 +2177,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES]: {writeID: number; oldestWriteID: number; transactionIDs: Record<string, number>; reportIDs: Record<string, number>};
     [ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_USERS]: boolean;
     [ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN]: boolean;
+    [ONYXKEYS.EXPENSE_TABLE_EDIT]: OnyxTypes.ExpenseTableEdit;
     [ONYXKEYS.LAST_VISITED_PATH]: string | undefined;
     [ONYXKEYS.REPORT_LAST_VISIT_TIMES]: OnyxTypes.ReportLastVisitTimes;
     [ONYXKEYS.RECENTLY_USED_REPORT_FIELDS]: OnyxTypes.RecentlyUsedReportFields;
@@ -2190,6 +2196,8 @@ type OnyxValuesMapping = {
     [ONYXKEYS.LEGACY_REPORT_ATTRIBUTES]: OnyxTypes.ReportAttributesDerivedValue;
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
     [ONYXKEYS.LEGACY_ONE_ON_ONE_CHAT_REPORT_IDS]: {reportIDs: Record<string, string>; accountID?: number};
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_VISIBLE_REPORT_ACTIONS]: OnyxTypes.VisibleReportActions;
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
     [ONYXKEYS.LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST]: OnyxTypes.CardList;
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
@@ -2322,7 +2330,6 @@ type OnyxValuesMapping = {
 
 type OnyxDerivedValuesMapping = {
     [ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID]: OnyxTypes.ApprovalRulesByPolicyIDDerivedValue;
-    [ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS]: OnyxTypes.VisibleReportActionsDerivedValue;
     [ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS]: OnyxTypes.SortedReportActionsDerivedValue;
     [ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT]: boolean;
 };

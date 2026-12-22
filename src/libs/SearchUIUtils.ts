@@ -123,7 +123,6 @@ import {deepEqual} from 'fast-equals';
 
 import type {TransactionPreviewData} from './actions/Search';
 import type {CardFeedForDisplay} from './CardFeedUtils';
-import type {ReportFieldColumnNames} from './SearchColumnsUtils';
 import type {ReportKey, SearchKey} from './SearchKeyUtils';
 import type {SearchTypeMenuItem} from './SearchSuggestionUtils';
 
@@ -214,6 +213,7 @@ import {
     getReportOrDraftReport,
     getReportStatusTooltipTranslation,
     getReportStatusTranslation,
+    getReportStatusSortRank,
     getTransactionDisplayAmount,
     getTransactionPolicyConvertedDisplayAmount,
     hasHeldExpenses,
@@ -221,6 +221,7 @@ import {
     isAllowedToApproveExpenseReport as isAllowedToApproveExpenseReportUtils,
     isApproverAllowedToApprove,
     isArchivedReport,
+    isBillPayer,
     isClosedReport,
     isExpenseReport as isExpenseReportUtil,
     isInvoiceReport,
@@ -237,15 +238,7 @@ import {
     shouldReportShowSubscript,
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
-import {
-    getCustomColumns,
-    getReportFieldNameFromKey,
-    getSortByForColumn,
-    groupByRequiredColumns,
-    isColumnAvailableForViolationFilter,
-    isCustomColumn,
-    isReportFieldColumn,
-} from './SearchColumnsUtils';
+import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
 import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
@@ -775,7 +768,7 @@ type GetSectionsParams = {
     cardList?: OnyxEntry<OnyxTypes.CardList>;
     nonPersonalAndWorkspaceCardList?: OnyxEntry<OnyxTypes.CardList>;
     customCardNames?: Record<number, string>;
-    visibleReportActionsData?: OnyxTypes.VisibleReportActionsDerivedValue;
+    visibleReportActionsData?: OnyxTypes.VisibleReportActions;
     conciergeReportID: string | undefined;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
     isAttendeesEnabledForMovingPolicy?: boolean;
@@ -895,9 +888,13 @@ function getSuggestedSearchesVisibility(
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>,
     shouldShowRejectedSuggestion = false,
     shouldShowHeldSuggestion = false,
+    billSearchVisibility: {hasBills?: boolean; hasBillAwaitingApproval?: boolean} = {},
 ): {visibility: Record<ValueOf<typeof CONST.SEARCH.SEARCH_KEYS>, boolean>; hasEligibleGroupPolicies: boolean; shouldShowExpensifyCard: boolean} {
+    const {hasBills = false, hasBillAwaitingApproval = false} = billSearchVisibility;
     let shouldShowSubmitSuggestion = false;
     let shouldShowPaySuggestion = false;
+    let shouldShowBillsApproveSuggestion = hasBillAwaitingApproval;
+    let shouldShowBillsPaySuggestion = false;
     let shouldShowApproveSuggestion = hasReportAwaitingApproval;
     let shouldShowExportSuggestion = false;
     let shouldShowStatementsSuggestion = false;
@@ -944,6 +941,7 @@ function getSuggestedSearchesVisibility(
 
         const isEligibleForSubmitSuggestion = isGroupPolicyEligible;
         const isEligibleForPaySuggestion = isPaidPolicy && isPayer;
+        const isEligibleForBillsPaySuggestion = hasBills && isPaidPolicy && isPaymentEnabled && isBillPayer(policy, currentUserEmail ?? '');
         // A sync error does not stop the user exporting by hand, and the server still lists those reports
         const isEligibleForExportSuggestion = isExporter && !!getValidConnectedIntegration(policy);
         const isEligibleForStatementsSuggestion = isPaidPolicy && (hasCardFeed || !!defaultExpensifyCard);
@@ -967,7 +965,12 @@ function getSuggestedSearchesVisibility(
         isApprover ||= hasApprovalFlow(policy) && isUserApprover;
         shouldShowSubmitSuggestion ||= isEligibleForSubmitSuggestion;
         shouldShowPaySuggestion ||= isEligibleForPaySuggestion;
-        shouldShowApproveSuggestion ||= isPolicyEligibleForApproveSuggestion(policy, currentUserEmail);
+        shouldShowBillsPaySuggestion ||= isEligibleForBillsPaySuggestion;
+        if (!shouldShowApproveSuggestion || (hasBills && !shouldShowBillsApproveSuggestion)) {
+            const isPolicyApproveEligible = isPolicyEligibleForApproveSuggestion(policy, currentUserEmail);
+            shouldShowBillsApproveSuggestion ||= isPolicyApproveEligible;
+            shouldShowApproveSuggestion ||= isPolicyApproveEligible;
+        }
         shouldShowExportSuggestion ||= isEligibleForExportSuggestion;
         shouldShowStatementsSuggestion ||= isEligibleForStatementsSuggestion;
         shouldShowUnapprovedCashSuggestion ||= isEligibleForUnapprovedCashSuggestion;
@@ -994,9 +997,9 @@ function getSuggestedSearchesVisibility(
             // The same users the saved search of this name was seeded for
             [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.REPORTS]: true,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS]: false,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: false,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: false,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS]: hasBills,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: hasBills && shouldShowBillsApproveSuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: hasBills && shouldShowBillsPaySuggestion,
             [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: shouldShowPaySuggestion,
@@ -2944,7 +2947,7 @@ function getReportActionsSections(
     data: OnyxTypes.SearchResults['data'],
     reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined,
     currentUserAccountID: number,
-    visibleReportActionsData?: OnyxTypes.VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: OnyxTypes.VisibleReportActions,
 ): [ReportActionListItemType[], number] {
     const reportActionItems: ReportActionListItemType[] = [];
 
@@ -4882,8 +4885,8 @@ function getSortedTransactionData(
             const aReport = a.report;
             const bReport = b.report;
 
-            const aValue = getReportStatusTranslation({stateNum: aReport?.stateNum, statusNum: aReport?.statusNum, translate});
-            const bValue = getReportStatusTranslation({stateNum: bReport?.stateNum, statusNum: bReport?.statusNum, translate});
+            const aValue = getReportStatusSortRank({stateNum: aReport?.stateNum, statusNum: aReport?.statusNum, isDeleted: isDeletedTransaction(a)});
+            const bValue = getReportStatusSortRank({stateNum: bReport?.stateNum, statusNum: bReport?.statusNum, isDeleted: isDeletedTransaction(b)});
             return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
         });
     }
@@ -5121,15 +5124,19 @@ function getSortedReportData(
         });
     }
 
-    if (isReportFieldColumn(sortBy)) {
-        return data.sort((a, b) => compareValues(a.reportFieldValues?.[sortBy], b.reportFieldValues?.[sortBy], sortOrder, sortBy, localeCompare));
-    }
-
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.DECLINED) {
         return data.sort((a, b) => {
             // Ranked as 'yes'/'no' to match the backend, with a report that never got the field ranked as not rejected.
             const aValue = a.declined ? CONST.SEARCH.BOOLEAN.YES : CONST.SEARCH.BOOLEAN.NO;
             const bValue = b.declined ? CONST.SEARCH.BOOLEAN.YES : CONST.SEARCH.BOOLEAN.NO;
+            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
+        });
+    }
+
+    if (sortBy === CONST.SEARCH.TABLE_COLUMNS.STATUS) {
+        return data.sort((a, b) => {
+            const aValue = getReportStatusSortRank({stateNum: a.stateNum, statusNum: a.statusNum});
+            const bValue = getReportStatusSortRank({stateNum: b.stateNum, statusNum: b.statusNum});
             return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
         });
     }
@@ -5579,27 +5586,6 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
     }
 }
 
-/**
- * Returns the label a column shows under. A report field column is labelled with its field's name. A field no workspace of the
- * user's still has gets a name rebuilt from its column key, the way its filter is described.
- */
-function getSearchColumnLabel(
-    column: SearchSortBy,
-    translate: LocalizedTranslate,
-    reportFieldColumnNames: ReportFieldColumnNames | undefined,
-    type?: SearchDataTypes,
-    shouldReturnTripRooms = false,
-): string {
-    if (!isReportFieldColumn(column)) {
-        return translate(getSearchColumnTranslationKey(column, type, shouldReturnTripRooms));
-    }
-    const columnName = reportFieldColumnNames?.[column];
-    if (columnName) {
-        return columnName;
-    }
-    return getReportFieldNameFromKey(column.slice(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX.length));
-}
-
 function isColumnSortable(column: SearchColumnType) {
     return !nonSortableColumns.has(column);
 }
@@ -5851,6 +5837,8 @@ type TypeMenuSectionsParams = {
     hasReportAwaitingApproval?: boolean;
     shouldShowRejectedSuggestion?: boolean;
     shouldShowHeldSuggestion?: boolean;
+    hasBills?: boolean;
+    hasBillAwaitingApproval?: boolean;
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>;
     session: OnyxEntry<OnyxTypes.Session>;
 };
@@ -5871,6 +5859,8 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         hasReportAwaitingApproval = false,
         shouldShowRejectedSuggestion = false,
         shouldShowHeldSuggestion = false,
+        hasBills = false,
+        hasBillAwaitingApproval = false,
         policyCategories,
         session,
     } = params;
@@ -5890,6 +5880,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         policyCategories,
         shouldShowRejectedSuggestion,
         shouldShowHeldSuggestion,
+        {hasBills, hasBillAwaitingApproval},
     );
     const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard, activeExpensifyCardFeedID);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
@@ -5966,6 +5957,24 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         if (expenseReportsSection.menuItems.length > 0) {
             typeMenuSections.push(expenseReportsSection);
         }
+    }
+
+    if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS]) {
+        const billMenuItems = [suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS]];
+
+        // Needs approval shows only when the user is in an approval workflow or has a bill awaiting their approval
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]) {
+            billMenuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]);
+        }
+
+        // Ready to pay uses bill payer eligibility, which includes policy admins and payments admins when payments are turned on
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]) {
+            billMenuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
+        }
+        typeMenuSections.push({
+            translationPath: 'billPay.bills',
+            menuItems: billMenuItems,
+        });
     }
 
     // Only users who can send invoices get this section, since type:invoice returns only sent invoices
@@ -6387,11 +6396,13 @@ function getViolationsForTransaction(
 /**
  * @param hasSentInvoiceReport - Keeps the invoice option for a user who sent invoices but can't send them anymore, so they
  * can still filter for the invoices they sent. Received invoices don't count, since a `type:invoice` search never returns them.
+ * @param hasBills - Shows the bill option for a user with the newDotBillPay beta who has at least one bill.
  */
-function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<OnyxTypes.Policy>, currentUserLogin?: string, hasSentInvoiceReport = false) {
+function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<OnyxTypes.Policy>, currentUserLogin?: string, hasSentInvoiceReport = false, hasBills = false) {
     const typeOptions: Array<SingleSelectItem<SearchDataTypes>> = [
         {text: translate('common.expense'), value: CONST.SEARCH.DATA_TYPES.EXPENSE},
         {text: translate('common.expenseReport'), value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
+        {text: translate('billPay.bill'), value: CONST.SEARCH.DATA_TYPES.BILL},
         {text: translate('common.chat'), value: CONST.SEARCH.DATA_TYPES.CHAT},
         {text: translate('common.invoice'), value: CONST.SEARCH.DATA_TYPES.INVOICE},
         {text: translate('common.trip'), value: CONST.SEARCH.DATA_TYPES.TRIP},
@@ -6399,15 +6410,22 @@ function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<
     ];
     const shouldHideInvoiceOption = !hasSentInvoiceReport && !canSendInvoice(policies, currentUserLogin);
 
-    // Remove the invoice option if the user is not allowed to send invoices
-    return shouldHideInvoiceOption ? typeOptions.filter((typeOption) => typeOption.value !== CONST.SEARCH.DATA_TYPES.INVOICE) : typeOptions;
+    return typeOptions.filter((typeOption) => {
+        if (shouldHideInvoiceOption && typeOption.value === CONST.SEARCH.DATA_TYPES.INVOICE) {
+            return false;
+        }
+        if (!hasBills && typeOption.value === CONST.SEARCH.DATA_TYPES.BILL) {
+            return false;
+        }
+        return true;
+    });
 }
 
-function getSortByOptions(columns: SearchColumnType[], translate: LocalizedTranslate, type?: SearchDataTypes, reportFieldColumnNames?: ReportFieldColumnNames) {
+function getSortByOptions(columns: SearchColumnType[], translate: LocalizedTranslate, type?: SearchDataTypes) {
     const sortableColumns: Array<SingleSelectItem<SearchSortBy>> = [];
     for (const column of columns) {
         if (isColumnSortable(column)) {
-            sortableColumns.push({text: getSearchColumnLabel(column, translate, reportFieldColumnNames, type), value: getSortByForColumn(column)});
+            sortableColumns.push({text: translate(getSearchColumnTranslationKey(column, type)), value: getSortByForColumn(column)});
         }
     }
     return sortableColumns;
@@ -7282,14 +7300,15 @@ function getReportFieldDisplayValue(form: Partial<SearchAdvancedFiltersForm>, tr
             continue;
         }
 
-        const fieldName = getReportFieldNameFromKey(
-            fieldKey
-                .replace(CONST.SEARCH.REPORT_FIELD.ON_PREFIX, '')
-                .replace(CONST.SEARCH.REPORT_FIELD.AFTER_PREFIX, '')
-                .replace(CONST.SEARCH.REPORT_FIELD.BEFORE_PREFIX, '')
-                .replace(CONST.SEARCH.REPORT_FIELD.RANGE_PREFIX, '')
-                .replace(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX, ''),
-        );
+        const fieldName = fieldKey
+            .replace(CONST.SEARCH.REPORT_FIELD.ON_PREFIX, '')
+            .replace(CONST.SEARCH.REPORT_FIELD.AFTER_PREFIX, '')
+            .replace(CONST.SEARCH.REPORT_FIELD.BEFORE_PREFIX, '')
+            .replace(CONST.SEARCH.REPORT_FIELD.RANGE_PREFIX, '')
+            .replace(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX, '')
+            .split('-')
+            .map((word, index) => (index === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word))
+            .join(' ');
 
         if (fieldKey.startsWith(CONST.SEARCH.REPORT_FIELD.ON_PREFIX)) {
             const dateString = isSearchDatePreset(fieldValue) ? translate(`search.filters.date.presets.${fieldValue}`) : translate('search.filters.date.on', fieldValue);
@@ -7987,7 +8006,9 @@ function getColumnsToShow({
         ];
 
         // If there are no visible columns, everything should be visible
-        const filteredVisibleColumns = visibleColumns.filter((column) => isCustomColumn(column, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT));
+        const filteredVisibleColumns = visibleColumns.filter((column) => {
+            return Object.values(CONST.SEARCH.TYPE_CUSTOM_COLUMNS.EXPENSE_REPORT).some((customColumn) => customColumn === column);
+        });
 
         if (!filteredVisibleColumns.length) {
             return defaultReportColumns;
@@ -9210,7 +9231,6 @@ export {
     getSettlementStatusBadgeProps,
     getSearchColumnTranslationKey,
     getExportCurrencyColumn,
-    getSearchColumnLabel,
     getSearchTableRowInsetWidth,
     getSearchTableRowChromeWidths,
     getSearchTableDataColumns,
