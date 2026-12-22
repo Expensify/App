@@ -66,4 +66,17 @@ describe('estimateTextWidth', () => {
         expect(emojiWidth).toBeGreaterThanOrEqual(renderedWidth);
         expect(emojiWithSelectorWidth).toBe(emojiWidth);
     });
+
+    it('estimates characters outside the tables wider than any glyph in them', () => {
+        // Given the widest capital the tables cover, a Chinese character and a control character
+        const widestCapitalWidth = estimateTextWidth('W', FONT_SIZE, false);
+
+        // When each is estimated
+        const chineseWidth = estimateTextWidth('漢', FONT_SIZE, false);
+        const controlCharacterWidth = estimateTextWidth('\t', FONT_SIZE, false);
+
+        // Then both take the fallback width, which errs wide instead of truncating them
+        expect(chineseWidth).toBeGreaterThan(widestCapitalWidth);
+        expect(controlCharacterWidth).toBe(chineseWidth);
+    });
 });
