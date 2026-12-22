@@ -24,6 +24,9 @@ import {getTextContent} from './TableRowLink';
 /** Tags the HTML engine renders in the bold face, which is wider than the regular one. */
 const BOLD_TAG_NAMES = new Set(['strong', 'b']);
 
+/** Tag the comment wraps emoji in, which renders them larger than the text around them. */
+const EMOJI_TAG_NAME = 'emoji';
+
 type TableColumnWidths = {
     /** Px width of each column, in column order. */
     columnWidths: number[];
@@ -31,6 +34,42 @@ type TableColumnWidths = {
     /** Width of the table's rows: the viewport width, or wider when the columns don't fit and the table scrolls. */
     contentWidth: number;
 };
+
+/** A run of a cell's text that renders in a single font. */
+type TextRun = {
+    text: string;
+    isBold: boolean;
+    isEmoji: boolean;
+};
+
+/** Collects the node's text as runs, each marked with whether it renders bold or as an emoji. */
+function collectTextRuns(node: TNode, isBold: boolean, isEmoji: boolean, runs: TextRun[]) {
+    if ('data' in node && typeof node.data === 'string') {
+        runs.push({text: node.data, isBold, isEmoji});
+        return;
+    }
+
+    const tagName = node.tagName ?? '';
+    for (const child of node.children ?? []) {
+        collectTextRuns(child, isBold || BOLD_TAG_NAMES.has(tagName), isEmoji || tagName === EMOJI_TAG_NAME, runs);
+    }
+}
+
+/** The cell's text runs, with the whitespace the source HTML leaves around its content dropped. */
+function getCellTextRuns(cell: TNode): TextRun[] {
+    const runs: TextRun[] = [];
+    collectTextRuns(cell, false, false, runs);
+
+    const firstRun = runs.at(0);
+    const lastRun = runs.at(-1);
+    if (firstRun) {
+        firstRun.text = firstRun.text.trimStart();
+    }
+    if (lastRun) {
+        lastRun.text = lastRun.text.trimEnd();
+    }
+    return runs.filter((run) => run.text.length > 0);
+}
 
 /** Whether any of the node's text renders bold. */
 function hasBoldText(node: TNode): boolean {
