@@ -297,6 +297,7 @@ function createReportField({
                     fieldList: {
                         [fieldKey]: {pendingAction: null, errors: null},
                     },
+                    errorFields: {[fieldKey]: null},
                 },
             },
         ],
@@ -458,6 +459,7 @@ function updateReportFieldInitialValue({policy, reportFieldID, newInitialValue, 
                     fieldList: {
                         [fieldKey]: {pendingAction: null, errors: null},
                     },
+                    errorFields: {[fieldKey]: null},
                 },
             },
         ],

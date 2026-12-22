@@ -49,6 +49,72 @@ function buildPolicy(role: Policy['role']): Policy {
 }
 
 describe('getWorkspaceMenuItems', () => {
+    describe('report and invoice field indicators', () => {
+        it.each([undefined, CONST.REPORT_FIELD_TARGETS.EXPENSE, CONST.REPORT_FIELD_TARGETS.INVOICE])('marks the matching menu for a field-save error: %s', (target) => {
+            // Given a field-local failure and both workspace menus
+            const policy = createMock<Policy>({
+                ...buildPolicy(CONST.POLICY.ROLE.ADMIN),
+                areInvoicesEnabled: true,
+                fieldList: {test: {target, errors: {save: 'Field save failed'}}},
+            });
+
+            // When the menu is built
+            const items = getWorkspaceMenuItems({policy, policyID: policy.id, currentUserLogin, icons, convertToDisplayString: () => ''});
+            const reports = items.find((item) => item.screenName === SCREENS.WORKSPACE.REPORTS);
+            const invoices = items.find((item) => item.screenName === SCREENS.WORKSPACE.INVOICES);
+
+            // Then fields with no target belong to Reports, while invoice failures only mark Invoices
+            expect(reports).toBeDefined();
+            expect(invoices).toBeDefined();
+            expect(reports?.brickRoadIndicator).toBe(target === CONST.REPORT_FIELD_TARGETS.INVOICE ? undefined : CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
+            expect(invoices?.brickRoadIndicator).toBe(target === CONST.REPORT_FIELD_TARGETS.INVOICE ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined);
+        });
+
+        it.each([undefined, null, {}])('ignores error-free pending fields: %s', (errors) => {
+            // Given offline additions that have not failed or whose errors were dismissed
+            const policy = createMock<Policy>({
+                ...buildPolicy(CONST.POLICY.ROLE.ADMIN),
+                areInvoicesEnabled: true,
+                fieldList: {
+                    expense: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, errors},
+                    invoice: {target: CONST.REPORT_FIELD_TARGETS.INVOICE, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, errors},
+                },
+            });
+
+            // When both menu indicators are checked
+            const items = getWorkspaceMenuItems({policy, policyID: policy.id, currentUserLogin, icons, convertToDisplayString: () => ''});
+            const fieldMenus = items.filter((item) => item.screenName === SCREENS.WORKSPACE.REPORTS || item.screenName === SCREENS.WORKSPACE.INVOICES);
+
+            // Then pending creation alone shows no red dot
+            expect(fieldMenus).toHaveLength(2);
+            expect(fieldMenus.map((item) => item.brickRoadIndicator)).toEqual([undefined, undefined]);
+        });
+
+        it.each([false, true])('includes shared delete errors without mistaking title errors for deletions: %s', (hasDeleteError) => {
+            // Given a reserved title-setting error and optionally an unscoped delete failure
+            const policy = createMock<Policy>({
+                ...buildPolicy(CONST.POLICY.ROLE.ADMIN),
+                areInvoicesEnabled: true,
+                fieldList: {},
+                errorFields: {
+                    fieldList: {
+                        [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: 'Title setting failed',
+                        ...(hasDeleteError ? {'123': 'Delete failed'} : {}),
+                    },
+                },
+            });
+
+            // When the menu reads the shared bucket, which carries no field target
+            const items = getWorkspaceMenuItems({policy, policyID: policy.id, currentUserLogin, icons, convertToDisplayString: () => ''});
+            const fieldMenus = items.filter((item) => item.screenName === SCREENS.WORKSPACE.REPORTS || item.screenName === SCREENS.WORKSPACE.INVOICES);
+
+            // Then an unscoped deletion failure marks both visible destinations
+            expect(fieldMenus).toHaveLength(2);
+            const expectedIndicator = hasDeleteError ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined;
+            expect(fieldMenus.map((item) => item.brickRoadIndicator)).toEqual([expectedIndicator, expectedIndicator]);
+        });
+    });
+
     it.each([false, true])('shows the distance VAT red dot unless dismissed: %s', (isDismissed) => {
         // Given a workspace with an invalid fuel-band tax mapping
         const policy = createUKFuelRateTaxPolicy();

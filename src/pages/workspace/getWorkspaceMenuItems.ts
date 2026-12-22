@@ -20,6 +20,7 @@ import {
     isTimeTrackingEnabled,
     shouldShowEmployeeListError,
     shouldShowReimbursableExportDestinationAccountError,
+    shouldShowReportFieldError,
     shouldShowSyncError,
     shouldShowTaxRateError,
     shouldShowUKFuelRateTaxError,
@@ -234,6 +235,7 @@ function getWorkspaceMenuItems({
             translationKey: 'common.reports',
             icon: icons.Document,
             getRoute: () => ROUTES.WORKSPACE_REPORTS.getRoute(policyID),
+            brickRoadIndicator: shouldShowReportFieldError(policy, CONST.REPORT_FIELD_TARGETS.EXPENSE) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
             screenName: SCREENS.WORKSPACE.REPORTS,
             sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.INITIAL.REPORTS,
         });
@@ -433,6 +435,7 @@ function getWorkspaceMenuItems({
             translationKey: 'workspace.common.invoices',
             icon: icons.InvoiceGeneric,
             getRoute: () => ROUTES.WORKSPACE_INVOICES.getRoute(policyID),
+            brickRoadIndicator: shouldShowReportFieldError(policy, CONST.REPORT_FIELD_TARGETS.INVOICE) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
             badgeText: convertToDisplayString(policy?.invoice?.bankAccount?.stripeConnectAccountBalance ?? 0, currencyCode),
             screenName: SCREENS.WORKSPACE.INVOICES,
             sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.INITIAL.INVOICES,

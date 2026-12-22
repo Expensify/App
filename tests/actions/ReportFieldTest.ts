@@ -62,6 +62,86 @@ describe('actions/ReportField', () => {
         return Onyx.clear().then(waitForBatchedUpdates);
     });
 
+    describe.each([false, true])('legacy field error cleanup for invoice fields: %s', (isInvoiceField) => {
+        afterEach(() => mockFetch.resume());
+
+        it.each(['create', 'update'])('clears only this field legacy error after a successful %s retry', async (operation) => {
+            // Given an old field-keyed failure alongside unrelated field, setting, delete, and title errors
+            const name = 'Legacy Field';
+            const target = isInvoiceField ? CONST.REPORT_FIELD_TARGETS.INVOICE : CONST.REPORT_FIELD_TARGETS.EXPENSE;
+            const fieldID = generateFieldID(name, isInvoiceField ? target : undefined);
+            const fieldKey = ReportUtils.getReportFieldKey(fieldID);
+            const field: PolicyReportField = {
+                name,
+                fieldID,
+                target,
+                type: CONST.REPORT_FIELD_TYPES.TEXT,
+                defaultValue: 'Old value',
+                values: [],
+                disabledOptions: [],
+                orderWeight: 1,
+                deletable: true,
+                keys: [],
+                externalIDs: [],
+                isTax: false,
+            };
+            const unrelatedErrors = {
+                expensify_other: {save: 'Another field failed'},
+                name: {save: 'Workspace name failed'},
+                fieldList: {'123': 'Delete failed', [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: 'Title setting failed'},
+            };
+            const fakePolicy: PolicyType = {
+                ...createRandomPolicy(0),
+                fieldList: operation === 'update' ? {[fieldKey]: field} : {},
+                errorFields: {...unrelatedErrors, [fieldKey]: {save: 'Legacy field save failed'}},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            const saveField = (policy: OnyxEntry<PolicyType>) => {
+                if (operation === 'update') {
+                    ReportField.updateReportFieldInitialValue({policy, reportFieldID: fieldID, newInitialValue: 'New value'});
+                    return;
+                }
+                ReportField.createReportField({
+                    policy,
+                    name,
+                    type: CONST.REPORT_FIELD_TYPES.TEXT,
+                    initialValue: 'New value',
+                    listValues: [],
+                    disabledListValues: [],
+                    policyReportIDs: [],
+                    isInvoiceField,
+                });
+            };
+
+            // When the first save fails, success-only cleanup must not discard the old feedback
+            mockFetch.pause();
+            saveField(fakePolicy);
+            await waitForBatchedUpdates();
+            mockFetch.fail();
+            mockFetch.resume();
+            await waitForBatchedUpdates();
+            const failedPolicy = await connectToFetchPolicy(fakePolicy.id);
+
+            // Then the legacy key and field-local failure remain available
+            expect(failedPolicy?.errorFields).toEqual(fakePolicy.errorFields);
+            expect(failedPolicy?.fieldList?.[fieldKey]?.errors).toBeTruthy();
+
+            // When the same field is successfully retried
+            mockFetch.succeed();
+            mockFetch.pause();
+            saveField(failedPolicy);
+            await waitForBatchedUpdates();
+            mockFetch.resume();
+            await waitForBatchedUpdates();
+            const savedPolicy = await connectToFetchPolicy(fakePolicy.id);
+
+            // Then only this field's obsolete error key disappears
+            expect(savedPolicy?.errorFields).toEqual(unrelatedErrors);
+            expect(savedPolicy?.fieldList?.[fieldKey]?.errors).toBeFalsy();
+            expect(savedPolicy?.fieldList?.[fieldKey]?.defaultValue).toBe('New value');
+        });
+    });
+
     describe('createReportField', () => {
         it.each(['New Field', 'Failed Field'])('does not count failed adds when assigning the order of %s', async (name) => {
             // Given valid, failed, and offline fields, including a possible retry with the same name

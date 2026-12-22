@@ -172,7 +172,7 @@ import {
     sortWorkspacesBySelected,
     tryNavigateToSubmitWorkspaceUpgrade,
 } from '@libs/PolicyUtils';
-import {getUKFuelRateTaxErrors, getUKFuelRatesWithInvalidTax, shouldShowPolicyError, shouldShowUKFuelRateTaxError} from '@libs/PolicyUtils/errors';
+import {getUKFuelRateTaxErrors, getUKFuelRatesWithInvalidTax, shouldShowPolicyError, shouldShowReportFieldError, shouldShowUKFuelRateTaxError} from '@libs/PolicyUtils/errors';
 import {getApprovalChain, isWorkspaceEligibleForReportChange} from '@libs/ReportUtils';
 import {getTagArrayFromName} from '@libs/TransactionUtils';
 
@@ -5625,8 +5625,23 @@ describe('PolicyUtils', () => {
                     // Then the field-local failure alerts admins without exposing admin errors to members
                     const isAdmin = role === CONST.POLICY.ROLE.ADMIN;
                     expect(hasPolicyError).toBe(isAdmin);
+                    expect(shouldShowReportFieldError(policy, CONST.REPORT_FIELD_TARGETS.EXPENSE)).toBe(isAdmin);
+                    expect(shouldShowReportFieldError(policy, CONST.REPORT_FIELD_TARGETS.INVOICE)).toBe(false);
                     expect(brickRoadStatus).toBe(isAdmin ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined);
                 });
+            });
+
+            it.each([CONST.POLICY.ROLE.ADMIN, CONST.POLICY.ROLE.USER])('keeps shared field deletion errors admin-only: %s', (role) => {
+                // Given a deletion failure without field-target metadata
+                const policy = createMock<Policy>({...baseAdminPolicy, role, errorFields: {fieldList: {'123': 'Delete failed'}}});
+
+                // When each target checks for field errors
+                const hasExpenseError = shouldShowReportFieldError(policy, CONST.REPORT_FIELD_TARGETS.EXPENSE);
+                const hasInvoiceError = shouldShowReportFieldError(policy, CONST.REPORT_FIELD_TARGETS.INVOICE);
+
+                // Then shared errors are visible only to admins
+                expect(hasExpenseError).toBe(role === CONST.POLICY.ROLE.ADMIN);
+                expect(hasInvoiceError).toBe(role === CONST.POLICY.ROLE.ADMIN);
             });
 
             it.each([undefined, null, {}])('ignores report fields without active errors: %s', (errors) => {
