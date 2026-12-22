@@ -22,6 +22,8 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
+import type PaymentMethod from '@src/types/onyx/PaymentMethod';
+import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -60,6 +62,37 @@ type UseBulkPayOptionReturnType = {
     businessBankAccountOptions: BankAccountMenuItem[] | undefined;
     shouldShowBusinessBankAccountOptions: boolean;
 };
+
+type BusinessBankAccountMenuItemParams = {
+    text: string;
+    description?: string;
+    icon: PaymentMethod['icon'];
+    iconStyles?: PaymentMethod['iconStyles'];
+    iconSize?: PaymentMethod['iconSize'];
+    methodID?: number;
+    fallbackIcon: IconAsset;
+};
+
+/** Returns a bulk pay menu item for a business bank account. */
+function buildBusinessBankAccountMenuItem({text, description, icon, iconStyles, iconSize, methodID, fallbackIcon}: BusinessBankAccountMenuItemParams): PopoverMenuItem {
+    const isFallbackIcon = typeof icon === 'number';
+    return {
+        text,
+        description,
+        icon: isFallbackIcon ? fallbackIcon : icon,
+        iconStyles: isFallbackIcon ? undefined : iconStyles,
+        iconWidth: isFallbackIcon ? undefined : iconSize,
+        iconHeight: isFallbackIcon ? undefined : iconSize,
+        key: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
+        shouldIgnoreKeyForRendering: true,
+        shouldIgnoreCompactStyle: true,
+        sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_PAY_MENU.BUSINESS_BANK_ACCOUNT,
+        additionalData: {
+            bankAccountID: methodID,
+            paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
+        },
+    };
+}
 
 /**
  * Returns the payment options for the selected reports or transactions when they are being paid for the first time.
@@ -184,22 +217,17 @@ function useBulkPayOptions({
             const billBankAccounts = formatPaymentMethods(getPayableBillBankAccounts(bankAccountList), {}, styles, translate);
             if (billBankAccounts.length > 0) {
                 for (const bank of billBankAccounts) {
-                    bulkPayButtonOptions.push({
-                        text: bank.title ?? '',
-                        description: bank.description,
-                        icon: typeof bank.icon === 'number' ? icons.Bank : bank.icon,
-                        iconStyles: typeof bank.icon === 'number' ? undefined : bank.iconStyles,
-                        iconWidth: typeof bank.icon === 'number' ? undefined : bank.iconSize,
-                        iconHeight: typeof bank.icon === 'number' ? undefined : bank.iconSize,
-                        key: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
-                        shouldIgnoreKeyForRendering: true,
-                        shouldIgnoreCompactStyle: true,
-                        sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_PAY_MENU.BUSINESS_BANK_ACCOUNT,
-                        additionalData: {
-                            bankAccountID: bank.methodID,
-                            paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
-                        },
-                    });
+                    bulkPayButtonOptions.push(
+                        buildBusinessBankAccountMenuItem({
+                            text: bank.title ?? '',
+                            description: bank.description,
+                            icon: bank.icon,
+                            iconStyles: bank.iconStyles,
+                            iconSize: bank.iconSize,
+                            methodID: bank.methodID,
+                            fallbackIcon: icons.Bank,
+                        }),
+                    );
                 }
             } else {
                 bulkPayButtonOptions.push({
@@ -223,22 +251,17 @@ function useBulkPayOptions({
                 }
             } else {
                 for (const account of businessBankAccountOptionList) {
-                    bulkPayButtonOptions.push({
-                        text: account.text,
-                        description: account.description,
-                        icon: typeof account.icon === 'number' ? icons.Bank : account.icon,
-                        iconStyles: account.iconStyles,
-                        iconWidth: typeof account.icon === 'number' ? undefined : account.iconSize,
-                        iconHeight: typeof account.icon === 'number' ? undefined : account.iconSize,
-                        key: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
-                        shouldIgnoreKeyForRendering: true,
-                        shouldIgnoreCompactStyle: true,
-                        sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_PAY_MENU.BUSINESS_BANK_ACCOUNT,
-                        additionalData: {
-                            bankAccountID: account.methodID,
-                            paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
-                        },
-                    });
+                    bulkPayButtonOptions.push(
+                        buildBusinessBankAccountMenuItem({
+                            text: account.text,
+                            description: account.description,
+                            icon: account.icon,
+                            iconStyles: account.iconStyles,
+                            iconSize: account.iconSize,
+                            methodID: account.methodID,
+                            fallbackIcon: icons.Bank,
+                        }),
+                    );
                 }
             }
         }
