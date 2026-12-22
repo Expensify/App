@@ -4,6 +4,13 @@
  */
 import type {TNode} from '@native-html/render';
 
+/**
+ * Native can't measure text synchronously, so there a cell's width is estimated from its character count. Expensify
+ * Neue's digits and capitals, which make up the dates, amounts and merchant names these tables hold, average a little
+ * over half the font size, so a short expense table still fits a phone-width message without scrolling.
+ */
+const ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO = 0.6;
+
 type TableColumnWidths = {
     /** Px width of each column, in column order. */
     columnWidths: number[];
