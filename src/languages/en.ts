@@ -14417,6 +14417,10 @@ const translations = {
         },
         tryItOut: 'Try it out',
     },
+    flatNavAnnouncement: {
+        title: 'The Spend page is now multiple pages',
+        body: 'Expenses, Reports, Accounting, Saved and more now have their own place in your navigation.',
+    },
     productTrainingTooltip: {
         // TODO: CONCIERGE_LHN_GBR tooltip will be replaced by a tooltip in the #admins room
         // https://github.com/Expensify/App/issues/57045#issuecomment-2701455668
@@ -14430,6 +14434,7 @@ const translations = {
         markAllAsRead: '<tooltip>Right-click to <strong>mark all as read</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Long-press to <strong>mark all as read</strong>.</tooltip>',
         connectionsMoved: 'All your connections in one place',
+        flatNavMore: '<tooltip><strong>Accounting</strong>, <strong>Saved</strong>, <strong>Insights</strong> and <strong>Workspaces</strong> can be found here now</tooltip>',
     },
     discardChangesConfirmation: {
         title: 'Discard changes?',

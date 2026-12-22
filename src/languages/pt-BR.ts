@@ -13873,6 +13873,10 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         },
         tryItOut: 'Experimente',
     },
+    flatNavAnnouncement: {
+        title: 'A página Gastos agora são várias páginas',
+        body: 'Despesas, Relatórios, Contabilidade, Salvo e mais agora têm seu próprio lugar na sua navegação.',
+    },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Comece <strong>aqui!</strong></tooltip>',
         accountSwitcher: '<tooltip>Agora você pode fazer copiloto em outra conta!</tooltip>',
@@ -13884,6 +13888,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         markAllAsRead: '<tooltip>Clique com o botão direito para <strong>marcar tudo como lido</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Mantenha pressionado para <strong>marcar tudo como lido</strong>.</tooltip>',
         connectionsMoved: 'Todas as suas conexões em um só lugar',
+        flatNavMore: '<tooltip><strong>Contabilidade</strong>, <strong>Salvo</strong>, <strong>Insights</strong> e <strong>Espaços de trabalho</strong> agora ficam aqui</tooltip>',
     },
     discardChangesConfirmation: {
         title: 'Descartar alterações?',

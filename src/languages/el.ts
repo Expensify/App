@@ -14159,6 +14159,10 @@ ${reportName}`,
             chat: 'Συζητήστε σε κάθε δαπάνη για να επιλύετε απορίες γρήγορα',
         },
     },
+    flatNavAnnouncement: {
+        title: 'Η σελίδα «Δαπάνη» είναι πλέον πολλές σελίδες',
+        body: 'Έξοδα, Αναφορές, Λογιστική, Αποθηκεύτηκε και άλλα έχουν πλέον τη δική τους θέση στην πλοήγησή σας.',
+    },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Ξεκινήστε <strong>εδώ!</strong></tooltip>',
         accountSwitcher: '<tooltip>Αποκτήστε πρόσβαση στους <strong>λογαριασμούς Copilot</strong> σας εδώ</tooltip>',
@@ -14170,6 +14174,7 @@ ${reportName}`,
         markAllAsRead: '<tooltip>Δεξί κλικ για <strong>επισήμανση όλων ως αναγνωσμένων</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Παρατεταμένο πάτημα για <strong>επισήμανση όλων ως αναγνωσμένων</strong>.</tooltip>',
         connectionsMoved: 'Όλες οι συνδέσεις σας σε ένα σημείο',
+        flatNavMore: '<tooltip><strong>Λογιστική</strong>, <strong>Αποθηκεύτηκε</strong>, <strong>Στατιστικά</strong> και <strong>Χώροι εργασίας</strong> βρίσκονται πλέον εδώ</tooltip>',
     },
     discardChangesConfirmation: {
         title: 'Απόρριψη αλλαγών;',

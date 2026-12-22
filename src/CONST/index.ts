@@ -11164,6 +11164,8 @@ const CONST = {
         MILEAGE_RATE_AUTO_UPDATED: 'mileageRateAutoUpdated',
         MARK_ALL_AS_READ: 'markAllAsRead',
         CONNECTIONS_MOVED: 'connectionsMoved',
+        FLAT_NAV_ANNOUNCEMENT: 'flatNavAnnouncement',
+        FLAT_NAV_MORE_TOOLTIP: 'flatNavMoreTooltip',
         REQUIRE_FIELDS_RULE_RECEIPT_COUPLING_TOOLTIP: 'requireFieldsRuleReceiptCouplingTooltip',
         REQUIRE_FIELDS_RULE_ITEMIZED_RECEIPT_COUPLING_TOOLTIP: 'requireFieldsRuleItemizedReceiptCouplingTooltip',
     },

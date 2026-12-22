@@ -11,6 +11,8 @@ const {
     MILEAGE_RATE_AUTO_UPDATED,
     MARK_ALL_AS_READ,
     CONNECTIONS_MOVED,
+    FLAT_NAV_ANNOUNCEMENT,
+    FLAT_NAV_MORE_TOOLTIP,
     REQUIRE_FIELDS_RULE_RECEIPT_COUPLING_TOOLTIP,
     REQUIRE_FIELDS_RULE_ITEMIZED_RECEIPT_COUPLING_TOOLTIP,
 } = CONST.PRODUCT_TRAINING_TOOLTIP_NAMES;
@@ -118,6 +120,16 @@ type DismissedProductTraining = {
      * When user dismisses the tooltip pointing at the Connections item in the workspace menu, we store the timestamp here.
      */
     [CONNECTIONS_MOVED]: DismissedProductTrainingElement;
+
+    /**
+     * When user dismisses the announcement of the flat navigation anchored to the wide navigation bar, we store the timestamp here.
+     */
+    [FLAT_NAV_ANNOUNCEMENT]: DismissedProductTrainingElement;
+
+    /**
+     * When user dismisses the tooltip over the More tab of the flat navigation tab bar, we store the timestamp here.
+     */
+    [FLAT_NAV_MORE_TOOLTIP]: DismissedProductTrainingElement;
 
     /**
      * When user dismisses the require fields rule tooltip explaining why Receipt is locked while

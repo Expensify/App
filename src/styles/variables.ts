@@ -291,6 +291,10 @@ export default {
     // Expanded, the collapse toggle sits this far from the bar's right edge. Collapsed, the bar narrows until the toggle lands on the icon column.
     flatNavigationBarHeaderPaddingRight: 20,
     flatNavigationBarItemHeight: 40,
+    flatNavAnnouncementGap: 12,
+    flatNavAnnouncementPointerSize: 12,
+    /** From the top of the card to the middle of its pointer, clear of the card's rounded corner. */
+    flatNavAnnouncementPointerOffset: 32,
     flatNavigationBarAccountItemHeight: 56,
     // Horizontal inset every row's background sits at, inside the bar's own width.
     flatNavigationBarRowInset: 8,

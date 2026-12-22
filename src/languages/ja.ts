@@ -13688,6 +13688,10 @@ ${reportName}`,
         insights: {heading: 'インサイト：支出状況をわかりやすく解説します。', body: 'お金の使い道や決算を遅らせている要因、そのすべての数字を 1 回のクリックで確認できます。'},
         tryItOut: '試してみる',
     },
+    flatNavAnnouncement: {
+        title: '支出ページが複数のページになりました',
+        body: '経費、レポート、会計、保存済みなどが、ナビゲーション内でそれぞれ独立した場所になりました。',
+    },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>まずは<strong>こちらから！</strong></tooltip>',
         accountSwitcher: '<tooltip>他のアカウントにコパイロットとして入ることができるようになりました！</tooltip>',
@@ -13699,6 +13703,7 @@ ${reportName}`,
         markAllAsRead: '<tooltip>右クリックで<strong>すべて既読にする</strong>ことができます。</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>長押しで<strong>すべて既読にする</strong>ことができます。</tooltip>',
         connectionsMoved: 'すべての連携をひとまとめに',
+        flatNavMore: '<tooltip><strong>会計</strong>、<strong>保存済み</strong>、<strong>インサイト</strong>、<strong>ワークスペース</strong>はこちらに移動しました</tooltip>',
     },
     discardChangesConfirmation: {
         title: '変更を破棄しますか？',

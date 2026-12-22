@@ -1017,6 +1017,16 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.success,
         },
 
+        // A square turned on its corner, half of it under the card.
+        flatNavAnnouncementPointer: {
+            position: 'absolute',
+            top: variables.flatNavAnnouncementPointerOffset - variables.flatNavAnnouncementPointerSize / 2,
+            left: -variables.flatNavAnnouncementPointerSize / 2,
+            width: variables.flatNavAnnouncementPointerSize,
+            height: variables.flatNavAnnouncementPointerSize,
+            transform: [{rotate: '45deg'}],
+        },
+
         button: {
             backgroundColor: theme.buttonDefaultBG,
             borderRadius: variables.buttonBorderRadius,
@@ -7474,6 +7484,32 @@ const dynamicStyles = (theme: ThemeColors) =>
                 bottom,
                 left,
                 height: 0,
+            }) satisfies ViewStyle,
+
+        // Laid out in the bar, so the card follows the bar's edge while the bar narrows and widens.
+        flatNavAnnouncementCard: (anchorCenterY: number) =>
+            ({
+                position: 'absolute',
+                left: '100%',
+                top: anchorCenterY - variables.flatNavAnnouncementPointerOffset,
+                marginLeft: variables.flatNavAnnouncementGap,
+            }) satisfies ViewStyle,
+
+        // Laid over the native tab bar, where the bar draws its items.
+        nativeTabBarItemsRow: (bottom: number, height: number, left: number, right: number) =>
+            ({
+                position: 'absolute',
+                bottom,
+                left,
+                right,
+                height,
+                flexDirection: 'row',
+            }) satisfies ViewStyle,
+
+        // Takes the room of the given number of items of the native tab bar.
+        nativeTabBarItemSpacer: (itemCount: number) =>
+            ({
+                flex: itemCount,
             }) satisfies ViewStyle,
 
         // Covers Material's bar and the gesture inset under it, and casts the shadow up over the screen content.
