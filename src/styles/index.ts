@@ -3164,7 +3164,7 @@ const staticStyles = (theme: ThemeColors) =>
             flexShrink: 0,
             flexBasis: variables.htmlTableColumnMaxWidth,
             minWidth: variables.htmlTableColumnMinWidth,
-            paddingEnd: 8,
+            paddingEnd: variables.htmlTableCellSpacing,
         },
 
         htmlTableCellMaxWidth: {
