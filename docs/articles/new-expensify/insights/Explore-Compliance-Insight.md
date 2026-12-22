@@ -27,6 +27,12 @@ You can filter Compliance insights by date range, comparison, workspace, and cur
 
 Use **Compare** to see how the selected period compares with the **Previous period** or **Average**. The chart legend shows which comparison you’re viewing.
 
+**Biggest changes** compares violation counts with each item's own average when enough history is available. Submitters and approvers appear only after three prior active months.
+
+1. Select a period to open its details panel.
+2. Select the current grouping beside **Biggest changes**, choose **Violation types**, **Submitters**, or **Approvers** from the available options, then select **Apply**.
+3. Select a row to investigate that item.
+
 ## What Violations by submitter and Violations by approver show
 
 - **Violations by submitter** shows the five members who submitted the most expenses with violations.
