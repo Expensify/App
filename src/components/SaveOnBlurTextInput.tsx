@@ -85,4 +85,3 @@ function SaveOnBlurTextInput({value, onSave, getValueToSave = trimValue, getErro
 }
 
 export default SaveOnBlurTextInput;
-export type {SaveOnBlurTextInputProps};

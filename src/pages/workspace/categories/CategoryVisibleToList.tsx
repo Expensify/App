@@ -247,4 +247,3 @@ function CategoryVisibleToList({policyID, categoryNames, isBulkEdit = false, sho
 }
 
 export default CategoryVisibleToList;
-export type {CategoryVisibleToListProps};
