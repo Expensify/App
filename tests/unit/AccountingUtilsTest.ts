@@ -67,18 +67,17 @@ describe('AccountingUtils', () => {
         return waitForBatchedUpdates();
     });
 
-    it('keeps Count behind its beta and offers it as an onboarding connector', () => {
-        // Given a workspace without Count and an account outside its beta
+    it('offers COUNT without a beta and as an onboarding connector', () => {
+        // Given a workspace without COUNT and an account without any beta
         const isBetaEnabled = jest.fn(() => false);
         const connectionName = CONST.POLICY.CONNECTIONS.NAME.COUNT;
 
         // When checking the shared connection availability
-        expect(isAccountingConnectionAvailable(connectionName, undefined, isBetaEnabled)).toBe(false);
-        expect(isBetaEnabled).toHaveBeenCalledWith(CONST.BETAS.COUNT);
+        const isAvailable = isAccountingConnectionAvailable(connectionName, undefined, isBetaEnabled);
 
-        // Then beta access or an existing connection makes it available, and it counts as an onboarding connector
-        expect(isAccountingConnectionAvailable(connectionName, undefined, () => true)).toBe(true);
-        expect(isAccountingConnectionAvailable(connectionName, createMock<Policy>({connections: {count: {}}}), isBetaEnabled)).toBe(true);
+        // Then COUNT can be set up without asking for a beta, since its integration is done, and it counts as an onboarding connector
+        expect(isAvailable).toBe(true);
+        expect(isBetaEnabled).not.toHaveBeenCalled();
         expect(isOnboardingAccountingConnector(connectionName)).toBe(true);
     });
 

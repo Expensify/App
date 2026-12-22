@@ -832,22 +832,23 @@ describe('Onboarding interested features and accounting pages', () => {
     });
 
     it('lists beta-gated connectors as Soon interest-only choices when their betas are off', async () => {
-        // Given an account without the Business Central or COUNT betas
+        // Given an account without the Business Central beta
         mockIsBetaEnabled.mockReturnValue(false);
         // When opening accounting onboarding
         const result = renderAccountingPage();
         await waitForBatchedUpdatesWithAct();
 
-        // Then every catalog choice stays listed, and only the unavailable ones are marked Soon
+        // Then every catalog choice stays listed, and only the unavailable ones are marked Soon. COUNT and Digits no longer
+        // need a beta, so they can be set up right away
         expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(accountingOptions.length);
         const isSoon = (name: string) => {
             const row = result.UNSAFE_getAllByType(AccountingOptionRow).find((candidate) => within(candidate).queryByText(name));
             return !!row && !!within(row).queryByText(TestHelper.translateLocal('onboarding.accounting.soon'));
         };
         expect(isSoon('Dynamics 365 Business Central')).toBe(true);
-        expect(isSoon('COUNT')).toBe(true);
+        expect(isSoon('COUNT')).toBe(false);
         expect(isSoon('Digits')).toBe(false);
-        expect(screen.getAllByText(TestHelper.translateLocal('onboarding.accounting.soon'))).toHaveLength(6);
+        expect(screen.getAllByText(TestHelper.translateLocal('onboarding.accounting.soon'))).toHaveLength(5);
 
         // When Business Central is picked and submitted
         fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name: 'Dynamics 365 Business Central'}));
@@ -864,29 +865,29 @@ describe('Onboarding interested features and accounting pages', () => {
         expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe('other');
     });
 
-    it.each([
-        {beta: CONST.BETAS.BUSINESS_CENTRAL, label: 'Dynamics 365 Business Central', connector: CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL},
-        {beta: CONST.BETAS.COUNT, label: 'COUNT', connector: CONST.POLICY.CONNECTIONS.NAME.COUNT},
-    ])('sets up $label when it was picked as Soon and its beta is enabled before Continue', async ({beta, label, connector}) => {
-        // Given the connector picked as Soon while its beta was off
-        mockIsBetaEnabled.mockReturnValue(false);
-        const result = renderAccountingPage();
-        await waitForBatchedUpdatesWithAct();
-        fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name: label}));
-        await waitForBatchedUpdatesWithAct();
-        result.unmount();
+    it.each([{beta: CONST.BETAS.BUSINESS_CENTRAL, label: 'Dynamics 365 Business Central', connector: CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL}])(
+        'sets up $label when it was picked as Soon and its beta is enabled before Continue',
+        async ({beta, label, connector}) => {
+            // Given the connector picked as Soon while its beta was off
+            mockIsBetaEnabled.mockReturnValue(false);
+            const result = renderAccountingPage();
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name: label}));
+            await waitForBatchedUpdatesWithAct();
+            result.unmount();
 
-        // When the beta is enabled and the user resumes the step and continues
-        mockIsBetaEnabled.mockImplementation((name) => name === beta);
-        renderAccountingPage();
-        await waitForBatchedUpdatesWithAct();
-        expect(screen.getByRole(CONST.ROLE.RADIO, {name: label})).toBeChecked();
-        continueOnboarding();
+            // When the beta is enabled and the user resumes the step and continues
+            mockIsBetaEnabled.mockImplementation((name) => name === beta);
+            renderAccountingPage();
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByRole(CONST.ROLE.RADIO, {name: label})).toBeChecked();
+            continueOnboarding();
 
-        // Then the connector is kept, so Getting Started offers its Connect step
-        await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: 'other', userReportedIntegrationName: label})));
-        expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe(connector);
-    });
+            // Then the connector is kept, so Getting Started offers its Connect step
+            await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: 'other', userReportedIntegrationName: label})));
+            expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe(connector);
+        },
+    );
 
     it.each([
         {betas: [], connected: undefined, digits: true, businessCentral: false},
@@ -894,7 +895,6 @@ describe('Onboarding interested features and accounting pages', () => {
         {betas: [], connected: CONST.POLICY.CONNECTIONS.NAME.DIGITS, digits: true, businessCentral: false},
         {betas: [], connected: CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL, digits: true, businessCentral: true},
         {betas: [CONST.BETAS.ODOO, CONST.BETAS.EXACT_ONLINE, CONST.BETAS.SAGE_ACCOUNTING], connected: undefined, digits: true, businessCentral: false},
-        {betas: [CONST.BETAS.COUNT], connected: undefined, digits: true, businessCentral: false},
     ])('matches every Connections listing and badge, and lists the rest as Soon, with betas $betas and connection $connected', async ({betas, connected, digits, businessCentral}) => {
         // Given both surfaces use the same workspace and beta enrollment, without any saved custom onboarding answer
         mockIsBetaEnabled.mockImplementation((beta) => betas.some((enabledBeta) => enabledBeta === beta));
