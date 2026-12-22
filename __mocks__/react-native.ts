@@ -21,14 +21,6 @@ jest.doMock('react-native', () => {
     };
 
     const reactNativeMock = {
-        NativeModules: {
-            ...ReactNative.NativeModules,
-            BootSplash: {
-                hide: jest.fn().mockResolvedValue(undefined),
-                logoSizeRatio: 1,
-                navigationBarHeight: 0,
-            },
-        },
         Linking: {
             ...ReactNative.Linking,
             getInitialURL,
