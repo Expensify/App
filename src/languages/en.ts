@@ -14829,6 +14829,94 @@ const translations = {
             findGroup: 'Find group',
         },
     },
+    // Temporary: the Siri and Shortcuts texts of the iOS App Intents in Mobile-Expensify/iOS/Expensify/AppIntents, added here only to get
+    // their translations. They are copied into the app's .xcstrings catalogs and removed from the language files afterwards.
+    appIntents: {
+        scanReceipt: {
+            // @context Name of an iOS Shortcuts action that opens the camera to scan a receipt.
+            title: 'Scan a Receipt',
+            // @context Short label under the icon of the Scan a Receipt action in the iOS Shortcuts app and Spotlight.
+            shortTitle: 'Scan Receipt',
+            // @context Description of the Scan a Receipt action in the iOS Shortcuts app.
+            description: 'Opens the camera to scan a receipt into a new expense.',
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseScanIn: ({applicationName}: {applicationName: string}) => `Scan a receipt in ${applicationName}`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseScanWith: ({applicationName}: {applicationName: string}) => `Scan a receipt with ${applicationName}`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseSnap: ({applicationName}: {applicationName: string}) => `Snap a receipt in ${applicationName}`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseCapture: ({applicationName}: {applicationName: string}) => `Capture my receipt in ${applicationName}`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseTakePicture: ({applicationName}: {applicationName: string}) => `Take a picture of my receipt in ${applicationName}`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseTakePhoto: ({applicationName}: {applicationName: string}) => `Take a photo of my receipt in ${applicationName}`,
+        },
+        logExpense: {
+            // @context Name of an iOS Shortcuts action that starts a new expense. Log is a verb meaning to record.
+            title: 'Log an Expense',
+            // @context Short label under the icon of the Log an Expense action in the iOS Shortcuts app and Spotlight. Log is a verb meaning to record.
+            shortTitle: 'Log Expense',
+            // @context Description of the Log an Expense action in the iOS Shortcuts app.
+            description: 'Starts a new expense with the amount and merchant filled in, ready to review and submit.',
+            // @context Name of the amount field of the Log an Expense action in the iOS Shortcuts app.
+            amount: 'Amount',
+            // @context Name of the merchant field of the Log an Expense action in the iOS Shortcuts app. A merchant is the shop, restaurant or business that was paid.
+            merchant: 'Merchant',
+            // @context Question Siri asks when the user did not say the amount of the expense.
+            amountQuestion: 'How much was it?',
+            // @context Question Siri asks when the user did not say where the money was spent, meaning the shop, restaurant or business.
+            merchantQuestion: 'Where did you spend it?',
+            // @context Summary of the Log an Expense action in the iOS Shortcuts editor. amount and merchant are placeholders the user fills in, such as "Log $12.50 at Starbucks".
+            summary: ({amount, merchant}: {amount: string; merchant: string}) => `Log ${amount} at ${merchant}`,
+            // @context What Siri says after opening the new expense. merchant is the name of the shop, restaurant or business, such as Starbucks.
+            dialog: ({merchant}: {merchant: string}) => `Here's your ${merchant} expense, ready for you to review.`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseLog: ({applicationName}: {applicationName: string}) => `Log an expense in ${applicationName}`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseAdd: ({applicationName}: {applicationName: string}) => `Add an expense in ${applicationName}`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseCreate: ({applicationName}: {applicationName: string}) => `Create an expense in ${applicationName}`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseMake: ({applicationName}: {applicationName: string}) => `Make an expense in ${applicationName}`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseLogReport: ({applicationName}: {applicationName: string}) => `Log an expense report in ${applicationName}`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseAddReport: ({applicationName}: {applicationName: string}) => `Add an expense report in ${applicationName}`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseCreateReport: ({applicationName}: {applicationName: string}) => `Create an expense report in ${applicationName}`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseMakeReport: ({applicationName}: {applicationName: string}) => `Make an expense report in ${applicationName}`,
+        },
+        startTrip: {
+            // @context Name of an iOS Shortcuts action that starts tracking a car trip with GPS to claim mileage.
+            title: 'Start a Trip',
+            // @context Short label under the icon of the Start a Trip action in the iOS Shortcuts app and Spotlight.
+            shortTitle: 'Start Trip',
+            // @context Description of the Start a Trip action in the iOS Shortcuts app.
+            description: 'Starts tracking mileage with GPS for a new distance expense.',
+            // @context What Siri says when it starts tracking a car trip with GPS.
+            dialog: 'Opening GPS tracking. Drive safely!',
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseStart: ({applicationName}: {applicationName: string}) => `Start a trip in ${applicationName}`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseStartTracking: ({applicationName}: {applicationName: string}) => `Start tracking mileage in ${applicationName}`,
+        },
+        stopTrip: {
+            // @context Name of an iOS Shortcuts action that stops tracking the current car trip with GPS.
+            title: 'Stop My Trip',
+            // @context Short label under the icon of the Stop My Trip action in the iOS Shortcuts app and Spotlight.
+            shortTitle: 'Stop Trip',
+            // @context Description of the Stop My Trip action in the iOS Shortcuts app.
+            description: 'Stops GPS mileage tracking and opens the distance expense to review.',
+            // @context What Siri says after it stops tracking the car trip.
+            dialog: 'Trip stopped. Review your distance expense.',
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseStop: ({applicationName}: {applicationName: string}) => `Stop my trip in ${applicationName}`,
+            // @context A voice command the user says to Siri on iOS. Translate it so it sounds natural to say aloud, not word for word. applicationName is the app name and must stay in the phrase.
+            phraseEnd: ({applicationName}: {applicationName: string}) => `End my trip in ${applicationName}`,
+        },
+    },
 };
 
 // IMPORTANT: This line is manually replaced in generate translation files by scripts/generateTranslations.ts,
