@@ -45,7 +45,7 @@ jest.mock('@hooks/useIsInLandscapeMode', () => jest.fn(() => false));
 jest.mock('@hooks/useKeyboardShortcut', () => jest.fn());
 
 // Jest resolves the native shortcut binder, which never prevents a default, so the web one is loaded by its file name.
-const {default: bindHandlerToKeydownEvent} = jest.requireActual<typeof BindHandlerToKeydownEventWebModule>('@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index.ts');
+const {default: bindHandlerToKeydownEvent} = jest.requireActual<typeof BindHandlerToKeydownEventWebModule>('@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index.web.ts');
 
 jest.mock('@userActions/Agent', () => ({
     updateAgentPrompt: jest.fn(),
