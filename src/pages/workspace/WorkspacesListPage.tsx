@@ -138,7 +138,20 @@ function WorkspacesListPage() {
     };
 
     // Selection mode is app wide, so leaving it on would carry it over to the next tab.
-    useCleanupSelectedOptions(exitSelectionMode);
+    // A list that mounts in the background has not owned selection mode yet, so it must not exit another screen's.
+    const hasBeenFocusedRef = useRef(false);
+    useEffect(() => {
+        if (!isFocused) {
+            return;
+        }
+        hasBeenFocusedRef.current = true;
+    }, [isFocused]);
+    useCleanupSelectedOptions(() => {
+        if (!hasBeenFocusedRef.current) {
+            return;
+        }
+        exitSelectionMode();
+    });
 
     // Another screen can leave selection mode on, for example when an iOS swipe back skips its back button.
     const wasFocused = usePrevious(isFocused);
@@ -507,11 +520,13 @@ function WorkspacesListPage() {
     const isNarrowSelectionMode = shouldUseNarrowLayout && isMobileSelectionModeEnabled;
 
     // Archived workspaces stay in the table data while the default view hides them, so the table can't tell the list is empty.
+    // The archive flows hold on to this callback while their modal is open, so the rows are read from the table when the user confirms.
     const clearSelectionAfterArchive = (archivedPolicyIDs: string[]) => {
         clearSelection();
         const archivedPolicyIDSet = new Set(archivedPolicyIDs);
-        const hasActiveWorkspaceLeft = workspaceRows.some((row) => !row.isArchived && !row.disabled && !archivedPolicyIDSet.has(row.policyID));
-        if (!isMobileSelectionModeEnabled || hasActiveWorkspaceLeft) {
+        const visibleRows = tableRef.current?.getProcessedData() ?? [];
+        const hasActiveWorkspaceLeft = visibleRows.some((row) => !row.isArchived && !row.disabled && !archivedPolicyIDSet.has(row.policyID));
+        if (hasActiveWorkspaceLeft) {
             return;
         }
         turnOffMobileSelectionMode();

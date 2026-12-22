@@ -21,6 +21,8 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
+import type {InitialState} from '@react-navigation/native';
+
 import {PortalProvider} from '@gorhom/portal';
 import {createNavigationContainerRef, NavigationContainer} from '@react-navigation/native';
 import Onyx from 'react-native-onyx';
@@ -52,11 +54,14 @@ jest.mock('@libs/actions/Policy/Policy', () => ({
 const Stack = createPlatformStackNavigator<WorkspaceNavigatorParamList>();
 const navigationRef = createNavigationContainerRef<WorkspaceNavigatorParamList>();
 
-const renderPage = (initialRouteName: typeof SCREENS.WORKSPACES_LIST = SCREENS.WORKSPACES_LIST) => {
+const renderPage = (initialRouteName: typeof SCREENS.WORKSPACES_LIST = SCREENS.WORKSPACES_LIST, initialState?: InitialState) => {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
             <PortalProvider>
-                <NavigationContainer ref={navigationRef}>
+                <NavigationContainer
+                    ref={navigationRef}
+                    initialState={initialState}
+                >
                     <Stack.Navigator initialRouteName={initialRouteName}>
                         <Stack.Screen
                             name={SCREENS.WORKSPACES_LIST}
@@ -466,6 +471,19 @@ describe('WorkspaceListPage', () => {
             expect(screen.queryByText('Select multiple')).not.toBeOnTheScreen();
         });
 
+        it('should leave another screen in selection mode when the workspaces list mounts in the background', async () => {
+            // Given another screen, like Spend, is in selection mode
+            await setOwnedWorkspace('policy-a', 'Workspace A');
+            await Onyx.set(ONYXKEYS.RAM_ONLY_MOBILE_SELECTION_MODE, true);
+
+            // When the workspaces list mounts below the focused screen
+            renderPage(undefined, {index: 1, routes: [{name: SCREENS.WORKSPACES_LIST}, {name: SCREENS.DOMAINS_LIST}]});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then selection mode stays on, because turning it off would clear that screen's selection
+            expect(await getIsSelectionModeEnabled()).toBe(true);
+        });
+
         it('should turn selection mode off after archiving the last active workspace', async () => {
             // Given the archive beta and a single active workspace selected in selection mode
             await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.ARCHIVE_POLICIES]);
@@ -504,6 +522,44 @@ describe('WorkspaceListPage', () => {
             // Then selection mode stays on, because the other workspace can still be selected
             expect(archivePolicy).toHaveBeenCalledTimes(1);
             expect(await getIsSelectionModeEnabled()).toBe(true);
+        });
+
+        it('should turn selection mode off when the other active workspace is archived while the confirmation is open', async () => {
+            // Given the archive beta and two active workspaces, one selected in selection mode
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.ARCHIVE_POLICIES]);
+            await setOwnedWorkspace('policy-a', 'Workspace A');
+            await setOwnedWorkspace('policy-b', 'Workspace B');
+            let confirmArchive: (() => void) | undefined;
+            const actualUseConfirmModal = jest.requireActual<{default: typeof useConfirmModal}>('@hooks/useConfirmModal').default;
+            jest.mocked(useConfirmModal).mockImplementation(() => ({
+                ...actualUseConfirmModal(),
+                showConfirmModal: jest.fn(
+                    () =>
+                        new Promise((resolve) => {
+                            confirmArchive = () => resolve({action: ModalActions.CONFIRM});
+                        }),
+                ),
+            }));
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+            await selectFirstRow();
+            await archiveSelectedWorkspace();
+
+            // Given another admin archives the other workspace while the confirmation is open
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy-b`, {archivedDate: '2026-12-21 00:00:00.000'});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user confirms the archive
+            await act(async () => {
+                confirmArchive?.();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then selection mode is off, because the list as it is now has no workspace left to select
+            expect(archivePolicy).toHaveBeenCalledTimes(1);
+            expect(await getIsSelectionModeEnabled()).toBe(false);
         });
     });
 });
