@@ -111,6 +111,7 @@ describe('Compliance Details workspace scope', () => {
             expect(query?.inputQuery).toContain('has:submitted-violation');
         }
         expect(jest.mocked(useInsightsTopExpenses).mock.lastCall?.[0]?.hash).toBe(requested?.hash);
+        expect(shown?.snapshotHash).toBe(requested?.hash);
     });
 
     it('shows not found instead of searching every workspace when none in scope is eligible', async () => {
