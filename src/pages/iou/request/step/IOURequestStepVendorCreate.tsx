@@ -22,6 +22,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 
+import {StackActions} from '@react-navigation/native';
 import React from 'react';
 
 import type {WithFullTransactionOrNotFoundProps} from './withFullTransactionOrNotFound';
@@ -35,9 +36,10 @@ type IOURequestStepVendorCreateProps = WithWritableReportOrNotFoundProps<typeof 
     WithFullTransactionOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.STEP_VENDOR_CREATE>;
 
 function IOURequestStepVendorCreate({
+    navigation,
     report,
     route: {
-        params: {action, iouType, transactionID, reportActionID, backTo},
+        params: {action, iouType, transactionID, reportActionID},
     },
     transaction,
 }: IOURequestStepVendorCreateProps) {
@@ -91,14 +93,12 @@ function IOURequestStepVendorCreate({
             transactionViolations,
         });
 
-        if (backTo) {
-            Navigation.goBack(backTo);
-        } else if (action === CONST.IOU.ACTION.EDIT) {
-            Navigation.dismissModal();
+        // Pop both Add vendor and Vendor picker when another screen sits underneath in the same modal stack.
+        // Otherwise dismiss the modal to return to the underlying expense.
+        if (navigation.getState().routes.length > 2) {
+            navigation.dispatch(StackActions.pop(2));
         } else {
-            // Pop both Add vendor and Vendor picker to return to the expense confirmation step.
-            Navigation.goBack();
-            Navigation.goBack();
+            Navigation.dismissModal();
         }
     };
 

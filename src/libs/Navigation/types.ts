@@ -297,7 +297,6 @@ type MoneyRequestNavigatorParamList = {
         transactionID: string;
         reportActionID?: string;
         reportID: string;
-        backTo?: Routes;
     };
     [SCREENS.MONEY_REQUEST.STEP_VENDOR_CREATE]: {
         action: IOUAction;
@@ -305,7 +304,6 @@ type MoneyRequestNavigatorParamList = {
         transactionID: string;
         reportActionID?: string;
         reportID: string;
-        backTo?: Routes;
     };
     [SCREENS.MONEY_REQUEST.STEP_REUSE_ROUTE]: {
         action: IOUAction;

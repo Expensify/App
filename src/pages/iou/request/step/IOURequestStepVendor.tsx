@@ -57,7 +57,7 @@ type IOURequestStepVendorProps = WithWritableReportOrNotFoundProps<typeof SCREEN
 function IOURequestStepVendor({
     report,
     route: {
-        params: {action, iouType, transactionID, reportID, reportActionID, backTo},
+        params: {action, iouType, transactionID, reportID, reportActionID},
     },
     transaction,
 }: IOURequestStepVendorProps) {
@@ -283,7 +283,7 @@ function IOURequestStepVendor({
                   text: translate('workspace.vendors.addVendor'),
                   sentryLabel: CONST.SENTRY_LABEL.IOU_REQUEST_STEP.VENDOR_ADD_VENDOR,
                   onSelected: () => {
-                      Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.getRoute(action, iouType, transactionID, report?.reportID ?? reportID, backTo, reportActionID));
+                      Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.getRoute(action, iouType, transactionID, report?.reportID ?? reportID, reportActionID));
                   },
               },
           ]
