@@ -411,6 +411,7 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
                         report={report}
                         policy={policy}
                         onLayout={onLayout}
+                        contentContainerStyle={shouldReserveSpaceForGlassComposer && styles.moneyRequestReportActionsListGlass(bottomSafeAreaPadding)}
                     />
                 )}
                 {!isReportEmpty && !!reportStable && (
