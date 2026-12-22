@@ -59,6 +59,7 @@ import type {Route} from '@src/ROUTES';
 import type {Icon as IconType} from '@src/types/onyx/OnyxCommon';
 import type {TooltipAnchorAlignment} from '@src/types/utils/AnchorAlignment';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 
 import type {ImageContentFit} from 'expo-image';
@@ -99,7 +100,7 @@ type MenuItemBaseProps = ForwardedFSClassProps &
     WithSentryLabelWhenPressable<'onPress' | 'onSecondaryInteraction'> &
     Pick<HoverableProps, 'shouldUseNativeHoverEvents'> & {
         ref?: PressableRef | Ref<ComponentRef<typeof View>>;
-        onPress?: (event: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+        onPress?: (event: PressEvent) => void | Promise<void>;
         interactive?: boolean;
 
         /** Text to be shown as badge near the right end. */
@@ -274,6 +275,9 @@ type MenuItemBaseProps = ForwardedFSClassProps &
 
         /** Background of the hovered item in place of the default hover background */
         hoveredStyle?: StyleProp<ViewStyle>;
+
+        /** Applied over the item's style, background included, while the item is pressed and not focused */
+        pressedStyle?: StyleProp<ViewStyle>;
 
         /** Called as soon as a touch lands on the item, before it is known whether the touch becomes a press */
         onPressIn?: () => void;
@@ -480,6 +484,7 @@ function MenuItem({
     shouldRemoveBackground = false,
     shouldRemoveHoverBackground = false,
     hoveredStyle,
+    pressedStyle,
     onPressIn,
     onPressOut,
     hoveredTitleStyle,
@@ -668,7 +673,7 @@ function MenuItem({
         return title ? convertToLTR(title) : '';
     };
 
-    const onPressAction = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const onPressAction = (event: PressEvent | undefined) => {
         if (disabled || !interactive) {
             return;
         }
@@ -796,6 +801,7 @@ function MenuItem({
                                             !shouldRemoveBackground &&
                                             !shouldRemoveHoverBackground &&
                                             (hoveredStyle ?? styles.hoveredComponentBG),
+                                        pressed && interactive && !focused && !shouldRemoveBackground && pressedStyle,
                                     ] as StyleProp<ViewStyle>
                                 }
                                 disabledStyle={shouldUseDefaultCursorWhenDisabled && [styles.cursorDefault]}
