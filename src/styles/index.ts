@@ -6581,6 +6581,7 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         travelBillingIcon: {
+            height: variables.componentSizeNormal,
             backgroundColor: colors.productLight700,
             borderRadius: variables.componentBorderRadiusNormal,
         },
