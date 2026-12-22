@@ -1,3 +1,7 @@
+/**
+ * Starts a new GPS trip once location access is granted, as the Start button on the GPS screen and Siri both do. Rejects
+ * when location tracking cannot start, leaving no trip behind, so each caller reports it its own way.
+ */
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import {initGpsDraft} from '@libs/actions/GPSDraftDetails';
@@ -16,10 +20,6 @@ type StartGpsTripParams = {
     accountID: number | undefined;
 };
 
-/**
- * Starts a new GPS trip once location access is granted, as the Start button on the GPS screen and Siri both do. Rejects
- * when location tracking cannot start, leaving no trip behind, so each caller reports it its own way.
- */
 async function startGpsTrip({translate, reportID, unit, accountID}: StartGpsTripParams) {
     await startLocationUpdatesAsync(BACKGROUND_LOCATION_TRACKING_TASK_NAME, BACKGROUND_LOCATION_TASK_OPTIONS);
     initGpsDraft(reportID, unit, accountID);

@@ -1,3 +1,11 @@
+/**
+ * Runs `action` once the modal on top, if there is one, has closed. A create flow opened while a right-hand pane is
+ * still on screen would be stacked on that pane's navigator. Resolves after the action has run, so callers that open
+ * several flows in a row keep their order.
+ *
+ * A form with unsaved changes stays open and asks the user first. The action then waits for the answer, and is dropped
+ * when the user keeps the form, because running it would replace the draft they chose to keep.
+ */
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 
@@ -36,14 +44,6 @@ async function closeModal(modalKey: string | undefined): Promise<boolean> {
     return true;
 }
 
-/**
- * Runs `action` once the modal on top, if there is one, has closed. A create flow opened while a right-hand pane is
- * still on screen would be stacked on that pane's navigator. Resolves after the action has run, so callers that open
- * several flows in a row keep their order.
- *
- * A form with unsaved changes stays open and asks the user first. The action then waits for the answer, and is dropped
- * when the user keeps the form, because running it would replace the draft they chose to keep.
- */
 async function runAfterClosingTopmostModal(action: () => void | Promise<void>): Promise<void> {
     if (!Navigation.isTopmostRouteModalScreen()) {
         await action();
