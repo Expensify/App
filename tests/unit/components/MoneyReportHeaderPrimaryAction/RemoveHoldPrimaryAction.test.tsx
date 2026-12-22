@@ -183,6 +183,7 @@ describe('RemoveHoldPrimaryAction', () => {
 
     afterEach(() => {
         jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: false, isDelegateAccessRestricted: false});
+        jest.mocked(useDelegateNoAccessActions).mockReturnValue({showDelegateNoAccessModal: jest.fn()});
         return Onyx.clear().then(waitForBatchedUpdates);
     });
 

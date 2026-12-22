@@ -31,7 +31,7 @@ import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 import type {ComponentRef} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {delegatesSelector} from '@selectors/Account';
+import {canSwitchAccountsSelector, delegatesSelector} from '@selectors/Account';
 import {Str} from 'expensify-common';
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -73,6 +73,7 @@ function AccountSwitcherButton({isScreenFocused}: AccountSwitcherButtonProps) {
     const {isOffline} = useNetwork();
     const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
     const [delegatedAccess] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegatesSelector});
+    const [canSwitchAccounts = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: canSwitchAccountsSelector});
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const [hasLoadedApp] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
 
@@ -90,7 +91,6 @@ function AccountSwitcherButton({isScreenFocused}: AccountSwitcherButtonProps) {
     const navigationBarWidth = useNavigationBarWidth();
 
     const isActingAsDelegate = !!delegate;
-    const canSwitchAccounts = delegators.length > 0 || !!delegate;
 
     // Switching accounts resets ONYXKEYS.ACCOUNT until OpenApp reloads it, which would otherwise make the button
     // disappear briefly for the length of the reload.
