@@ -221,6 +221,7 @@ const SYSTEM_POLICY_CHANGE_LOG_ACTION_TYPES = new Set<ReportActionName>([
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_REPORT_FIELD,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_TAG,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_TAX,
+    CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_VENDOR,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ASSIGN_COMPANY_CARD,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.COPY_ACCOUNTING,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.COPY_CATEGORIES,
@@ -5923,6 +5924,14 @@ function getAddedOfficeLocationMessage(translate: LocalizedTranslate, reportActi
     return translate('workspaceActions.officeLocation.added', {name, address: formatAddressToString(address)});
 }
 
+function getAddedVendorMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>): string {
+    if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_VENDOR)) {
+        return getReportActionText(reportAction);
+    }
+    const vendorName = getOriginalMessage(reportAction)?.vendorName ?? '';
+    return vendorName ? translate('workspaceActions.addVendor', vendorName) : getReportActionText(reportAction);
+}
+
 function getUpdatedOfficeLocationMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>): string {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION)) {
         return getReportActionText(reportAction);
@@ -6931,6 +6940,7 @@ export {
     getUpdatedMemberWorkArrangementMessage,
     getUpdatedMemberTravelAccessMessage,
     getAddedOfficeLocationMessage,
+    getAddedVendorMessage,
     getUpdatedOfficeLocationMessage,
     getDeletedOfficeLocationMessage,
     getUpdatedEmployeeOfficeLocationMessage,
