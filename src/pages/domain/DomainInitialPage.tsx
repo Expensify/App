@@ -16,6 +16,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSingleExecution from '@hooks/useSingleExecution';
@@ -29,10 +30,11 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 
 import type {DomainSplitNavigatorParamList} from '@navigation/types';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import {isAdminSelector, pendingAdminRequesterAccountIDsSelector} from '@src/selectors/Domain';
+import {isAdminSelector, pendingAdminRequesterAccountIDsSelector, reviewableMergeRequestIDsSelector} from '@src/selectors/Domain';
 
 import {findFocusedRoute, useNavigationState} from '@react-navigation/native';
 import {Str} from 'expensify-common';
@@ -63,6 +65,9 @@ function DomainInitialPage({route}: DomainInitialPageProps) {
     const isAdmin = isAdminSelector(currentUserAccountID)(domain);
     const [domainErrors] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}`);
     const [domainPendingActions] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`);
+    const {isBetaEnabled} = usePermissions();
+    const canUseMergeDomainAccounts = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS);
+    const [reviewableMergeRequestIDs] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`, {selector: reviewableMergeRequestIDsSelector});
     const requesterAccountIDs = pendingAdminRequesterAccountIDsSelector(domain);
     const previousRequesterAccountIDs = usePrevious(requesterAccountIDs);
     const hasPendingAdminRequests = hasPendingDomainAdminRequestsToReview(domain, currentUserAccountID, domainPendingActions);
@@ -76,6 +81,7 @@ function DomainInitialPage({route}: DomainInitialPageProps) {
         domainErrors,
         hasPendingAdminRequests,
         domain,
+        reviewableMergeRequestIDs: canUseMergeDomainAccounts ? reviewableMergeRequestIDs : undefined,
         icons,
     }).map((item) => ({
         ...item,
@@ -134,7 +140,7 @@ function DomainInitialPage({route}: DomainInitialPageProps) {
                         */}
                         {domainMenuItems.map((item) => {
                             const isItemFocused = !!(item.screenName && activeRoute?.startsWith(item.screenName));
-                            const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle} = getFlatNavRowProps(isItemFocused);
+                            const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle, pressedStyle} = getFlatNavRowProps(isItemFocused);
                             return (
                                 <HighlightableMenuItem
                                     sentryLabel={item.sentryLabel}
@@ -147,6 +153,7 @@ function DomainInitialPage({route}: DomainInitialPageProps) {
                                     brickRoadIndicator={item.brickRoadIndicator}
                                     wrapperStyle={[menuItemWrapperStyle, selectedStyle]}
                                     hoveredStyle={hoveredStyle}
+                                    pressedStyle={pressedStyle}
                                     shouldShowBasicTitle={shouldShowBasicTitle}
                                     titleStyle={titleStyle}
                                     hoveredTitleStyle={hoveredTitleStyle}

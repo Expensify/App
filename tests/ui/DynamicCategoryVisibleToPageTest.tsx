@@ -297,7 +297,7 @@ describe('DynamicCategoryVisibleToPage', () => {
             // Given Fees and Meals were selected on the Categories list, while every member can still use Travel
             mockFetch.pause();
             const goBack = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
-            const growlSuccess = jest.spyOn(Growl, 'success').mockImplementation(() => {});
+            const growlSuccess = jest.spyOn(Growl, 'success').mockResolvedValue(undefined);
             await addTravelCategory();
             await selectCategoriesForBulkEdit(['Fees', 'Meals']);
             const {unmount} = renderBulkPage(policy.id);
@@ -329,7 +329,7 @@ describe('DynamicCategoryVisibleToPage', () => {
             // Given Fees and Meals were selected on the Categories list, and Meals is restricted to the admin and Carol
             mockFetch.pause();
             jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
-            const growlSuccess = jest.spyOn(Growl, 'success').mockImplementation(() => {});
+            const growlSuccess = jest.spyOn(Growl, 'success').mockResolvedValue(undefined);
             await selectCategoriesForBulkEdit(['Fees', 'Meals']);
             const {unmount} = renderBulkPage(policy.id);
             await waitForBatchedUpdatesWithAct();
@@ -357,7 +357,7 @@ describe('DynamicCategoryVisibleToPage', () => {
             // Given Meals and Travel were selected on the Categories list, while every member can still use Fees
             mockFetch.pause();
             jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
-            const growlSuccess = jest.spyOn(Growl, 'success').mockImplementation(() => {});
+            const growlSuccess = jest.spyOn(Growl, 'success').mockResolvedValue(undefined);
             await addTravelCategory();
             await selectCategoriesForBulkEdit(['Meals', 'Travel']);
             const {unmount} = renderBulkPage(policy.id);
@@ -434,7 +434,7 @@ describe('DynamicCategoryVisibleToPage', () => {
             // Given Fees and a disabled Meals were selected on the Categories list, while every member can still use Travel
             mockFetch.pause();
             jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
-            const growlSuccess = jest.spyOn(Growl, 'success').mockImplementation(() => {});
+            const growlSuccess = jest.spyOn(Growl, 'success').mockResolvedValue(undefined);
             await addTravelCategory();
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`, {Meals: {enabled: false}});

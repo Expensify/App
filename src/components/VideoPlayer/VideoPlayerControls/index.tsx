@@ -11,10 +11,11 @@ import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {VideoPlayer, VideoView} from 'expo-video';
 import type {RefObject} from 'react';
-import type {GestureResponderEvent, LayoutChangeEvent, StyleProp, ViewStyle} from 'react-native';
+import type {LayoutChangeEvent, StyleProp, ViewStyle} from 'react-native';
 import type {AnimatedStyle} from 'react-native-reanimated';
 import type {ValueOf} from 'type-fest';
 
@@ -46,7 +47,7 @@ type VideoPlayerControlsProps = {
     style?: StyleProp<AnimatedStyle<ViewStyle>>;
 
     /** Function to play and pause the video.  */
-    togglePlayCurrentVideo: (event?: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+    togglePlayCurrentVideo: (event?: PressEvent) => void | Promise<void>;
 
     controlsStatus: ValueOf<typeof CONST.VIDEO_PLAYER.CONTROLS_STATUS>;
 
@@ -65,7 +66,7 @@ function MoreMenuTrigger({videoPlayerRef, url, fileName, small}: {videoPlayerRef
     const icons = useMemoizedLazyExpensifyIcons(['ThreeDots']);
     const {translate} = useLocalize();
 
-    const handlePress = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const handlePress = (event?: PressEvent) => {
         if (!videoPlayerRef.current) {
             event?.preventDefault();
             return;

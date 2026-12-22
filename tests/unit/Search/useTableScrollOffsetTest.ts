@@ -1,10 +1,10 @@
 import {renderHook} from '@testing-library/react-native';
 
-import type UseTableScrollOffset from '@components/Search/hooks/useTableScrollOffset';
+import type UseTableScrollOffset from '@components/Search/hooks/useTableScrollOffset/index.web';
 import type HorizontalScrollOffsetStore from '@components/Search/hooks/useTableScrollOffset/types';
 import {PINNED_TABLE_SCROLLER_DATA_SET, PINNED_TABLE_SCROLLER_SELECTOR} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 
-import type {ComponentType, RefObject} from 'react';
+import type {ComponentRef, ComponentType, RefObject} from 'react';
 import type {Root} from 'react-dom/client';
 import type {ScrollViewProps, View} from 'react-native';
 
@@ -12,7 +12,7 @@ import {act, createElement} from 'react';
 import {createRoot} from 'react-dom/client';
 
 // Jest resolves the native no-op, so the web hook is loaded by its file name.
-const {default: useTableScrollOffset} = jest.requireActual<{default: typeof UseTableScrollOffset}>('@components/Search/hooks/useTableScrollOffset/index.ts');
+const {default: useTableScrollOffset} = jest.requireActual<{default: typeof UseTableScrollOffset}>('@components/Search/hooks/useTableScrollOffset/index.web.ts');
 
 // Jest maps `react-native` to the native build, so the ScrollView the web app renders is loaded from react-native-web itself.
 const ReactNativeWebScrollView = jest.requireActual<ComponentType<ScrollViewProps>>('react-native-web/dist/cjs/exports/ScrollView');
@@ -58,7 +58,7 @@ function buildList() {
 
     // The hook reads the DOM node behind the ref, which is what react-native-web hands it on web.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a DOM node stands in for the react-native-web View
-    const containerRef = {current: container as unknown as View} as RefObject<View | null>;
+    const containerRef = {current: container as unknown as ComponentRef<typeof View>} as RefObject<ComponentRef<typeof View> | null>;
     return {scroller, containerRef, reactNativeWebScrollTo, scrollResponder};
 }
 

@@ -50,7 +50,7 @@ When a Workspace Admin changes the plan, Expensify posts a message in the Worksp
 
 A free Submit workspace can be upgraded to Collect or Control. Once upgraded, it can’t be downgraded back to Submit.
 
-[Learn how to upgrade a Submit workspace](/articles/new-expensify/getting-started/Submit-Workspace#how-to-upgrade-a-submit-workspace).
+[Learn how to upgrade a Submit workspace](/articles/new-expensify/getting-started/use-expensify-for-work/submit-expenses-to-your-company/Submit-Workspace#how-to-upgrade-a-submit-workspace).
 
 ---
 
@@ -85,7 +85,7 @@ This happens when you're on the Control plan with an Annual subscription. You've
 
 ## Why can't I downgrade my invoiced subscription?
 
-You can't downgrade the plan on an invoiced subscription from the app. Reach out to your Account Manager or Concierge to discuss or make changes to your subscription.
+You can't downgrade the plan on an invoiced subscription from the app. Select **Account > Help > Talk to a human** to discuss or request subscription changes. If you have an assigned account manager, you can contact them directly instead.
 
 ## Can I downgrade a paid workspace back to a Submit workspace?
 

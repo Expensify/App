@@ -551,6 +551,8 @@ function getFilteredRecentAttendees(attendees: Attendee[], recentAttendees: Atte
         allRecentAttendees.push({email: currentUserEmail, displayName: currentUserEmail, avatarUrl: ''});
     }
 
+    const selectedAttendeeEmails = new Set(attendees.map(({email}) => email));
+    const selectedAttendeeDisplayNames = new Set(attendees.map(({displayName}) => displayName));
     const seenAttendees = new Set<string>();
     return (
         allRecentAttendees
@@ -563,7 +565,7 @@ function getFilteredRecentAttendees(attendees: Attendee[], recentAttendees: Atte
                 seenAttendees.add(key);
                 return true;
             })
-            .filter((attendee) => !attendees.find(({email, displayName}) => (attendee.email ? email === attendee.email : displayName === attendee.displayName)))
+            .filter((attendee) => (attendee.email ? !selectedAttendeeEmails.has(attendee.email) : !selectedAttendeeDisplayNames.has(attendee.displayName)))
             // Use || to fall back to displayName for name-only attendees (empty email)
             .map((attendee) => attendee.email || attendee.displayName)
     );

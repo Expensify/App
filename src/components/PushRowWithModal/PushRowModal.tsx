@@ -9,6 +9,7 @@ import useDebouncedState from '@hooks/useDebouncedState';
 import useInitialSelection from '@hooks/useInitialSelection';
 import useLocalize from '@hooks/useLocalize';
 
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import searchOptions from '@libs/searchOptions';
 import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
 import StringUtils from '@libs/StringUtils';
@@ -17,7 +18,7 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
-type PushRowModalProps = {
+type PushRowModalProps = ForwardedFSClassProps & {
     isVisible: boolean;
 
     /** Keys of the checked rows. A single selection has at most one. */
@@ -46,7 +47,18 @@ type ListItemType = {
     isSelected: boolean;
 };
 
-function PushRowModal({isVisible, selectedOptions, canSelectMultiple = false, onOptionChange, onConfirm, onClose, optionsList, headerTitle, searchInputTitle}: PushRowModalProps) {
+function PushRowModal({
+    isVisible,
+    selectedOptions,
+    canSelectMultiple = false,
+    onOptionChange,
+    onConfirm,
+    onClose,
+    optionsList,
+    headerTitle,
+    searchInputTitle,
+    forwardedFSClass,
+}: PushRowModalProps) {
     const {translate} = useLocalize();
 
     const [searchValue, debouncedSearchValue, setSearchValue] = useDebouncedState('');
@@ -91,11 +103,13 @@ function PushRowModal({isVisible, selectedOptions, canSelectMultiple = false, on
             onModalHide={handleClose}
             shouldUseCustomBackdrop
             shouldHandleNavigationBack
+            forwardedFSClass={forwardedFSClass}
         >
             <ScreenWrapper
                 includePaddingTop={false}
                 includeSafeAreaPaddingBottom={false}
                 testID="PushRowModal"
+                forwardedFSClass={forwardedFSClass}
             >
                 <HeaderWithBackButton
                     title={headerTitle}

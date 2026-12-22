@@ -19,12 +19,12 @@ function getInsightsDetailsPeriodName(
     translate: LocalizedTranslate,
 ): string {
     const date = parseISO(start);
-    const dayFormat = shouldIncludeYear ? 'MMM d, yyyy' : 'MMM d';
     switch (periodGroupBy) {
         case CONST.SEARCH.GROUP_BY.DAY:
-            return format(date, dayFormat, {locale: dateFnsLocale});
-        case CONST.SEARCH.GROUP_BY.WEEK:
-            return translate('search.weekOf', {date: format(date, dayFormat, {locale: dateFnsLocale})});
+        case CONST.SEARCH.GROUP_BY.WEEK: {
+            const formattedDay = shouldIncludeYear ? format(date, CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT, {locale: dateFnsLocale}) : DateUtils.formatToMonthDay(date, dateFnsLocale);
+            return periodGroupBy === CONST.SEARCH.GROUP_BY.DAY ? formattedDay : translate('search.weekOf', {date: formattedDay});
+        }
         case CONST.SEARCH.GROUP_BY.MONTH:
             return shouldIncludeYear ? DateUtils.getFormattedMonthForSearch(getYear(date), getMonth(date) + 1, dateFnsLocale) : format(date, 'LLLL', {locale: dateFnsLocale});
         case CONST.SEARCH.GROUP_BY.QUARTER:
