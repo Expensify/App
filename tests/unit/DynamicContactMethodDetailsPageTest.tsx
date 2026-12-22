@@ -513,7 +513,7 @@ describe('DynamicContactMethodDetailsPage', () => {
         expect(handleSubmitForm).toHaveBeenLastCalledWith('654321');
     });
 
-    it('lets the user retry the same code when revealing a card fails to load it', async () => {
+    it('lets the user retry the same code when the flow allows resubmitting it', async () => {
         // Given a code form that submitted a code on its own once all its digits were entered
         const handleSubmitForm = jest.fn();
         const renderForm = (validateError?: Errors) => (
@@ -523,6 +523,7 @@ describe('DynamicContactMethodDetailsPage', () => {
                         <BaseValidateCodeForm
                             validateCodeActionErrorField="revealExpensifyCardDetails"
                             validateError={validateError}
+                            shouldAllowResubmittingSameCode={!!validateError}
                             sendValidateCode={jest.fn()}
                             clearError={jest.fn()}
                             handleSubmitForm={handleSubmitForm}
@@ -537,7 +538,7 @@ describe('DynamicContactMethodDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
         expect(handleSubmitForm).toHaveBeenCalledTimes(1);
 
-        // When loading the card fails, ie the network dropped
+        // When the flow fails without using up the code, ie revealing a card while the network dropped
         rerender(renderForm(getMicroSecondOnyxErrorWithMessage(translateLocal('cardPage.cardDetailsLoadingFailure'))));
         await waitForBatchedUpdatesWithAct();
 

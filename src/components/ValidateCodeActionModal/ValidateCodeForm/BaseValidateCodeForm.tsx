@@ -71,6 +71,10 @@ type ValidateCodeFormProps = {
     validateCodeActionErrorField: string;
 
     validateError?: Errors;
+
+    /** Whether the code can be submitted again unchanged after validateError, because the request failed without using it up (ie the network dropped) */
+    shouldAllowResubmittingSameCode?: boolean;
+
     /** Send failures are displayed without marking the code input invalid. */
     resendError?: Errors;
 
@@ -104,6 +108,7 @@ function BaseValidateCodeForm({
     validateCodeActionErrorField,
     validatePendingAction,
     validateError,
+    shouldAllowResubmittingSameCode = false,
     resendError,
     resendAvailableAt,
     handleSubmitForm,
@@ -298,12 +303,8 @@ function BaseValidateCodeForm({
     // while validateError holds flow-specific errors
     const finalValidateError = !isEmptyObject(latestValidateCodeError) ? latestValidateCodeError : validateError;
 
-    // Revealing a card shows these when loading the card fails, ie the network dropped, so the same code can still work on a retry
-    const cardLoadingErrors = new Set([translate('cardPage.cardDetailsLoadingFailure'), translate('cardPage.unexpectedError')]);
-    const isCardLoadingError = Object.values(finalValidateError ?? {}).some((error) => typeof error === 'string' && cardLoadingErrors.has(error));
-
     // The form submits on its own once the code is complete, so Verify would resend a code the server just rejected and use up another try
-    const isRejectedCodeUnchanged = !!submittedValidateCode && validateCode === submittedValidateCode && !isEmptyObject(finalValidateError) && !isCardLoadingError;
+    const isRejectedCodeUnchanged = !!submittedValidateCode && validateCode === submittedValidateCode && !isEmptyObject(finalValidateError) && !shouldAllowResubmittingSameCode;
 
     /**
      * Check that all the form fields are valid, then trigger the submit callback
