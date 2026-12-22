@@ -1,7 +1,6 @@
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -24,6 +23,7 @@ import {format, isValid} from 'date-fns';
 import React, {useRef, useState} from 'react';
 import {PanResponder, PixelRatio, Platform, View} from 'react-native';
 import RNFetchBlob from 'react-native-blob-util';
+import Onyx from 'react-native-onyx';
 
 import Button from './Button';
 import DragAndDropConsumer from './DragAndDrop/Consumer';
@@ -79,7 +79,6 @@ function ImportSpreadsheet({
     onStatementPicked,
     getSpreadsheetDataError,
 }: ImportSpreadsheetProps) {
-    const [importedSpreadsheet] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
     const icons = useMemoizedLazyExpensifyIcons(['SpreadsheetComputer']);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -187,7 +186,7 @@ function ImportSpreadsheet({
                         .then((arrayBuffer) => XLSX.read(new Uint8Array(arrayBuffer), {type: 'buffer', raw: true, cellDates: true, sheets: 0}));
                 };
                 readWorkbook()
-                    .then((workbook) => {
+                    .then(async (workbook) => {
                         const worksheet = workbook.Sheets[workbook.SheetNames[0]];
                         // Use raw: true to preserve original string values from CSV (especially dates)
                         const data = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {header: 1, blankrows: false, raw: true});
@@ -213,6 +212,7 @@ function ImportSpreadsheet({
                             showUploadFileError('spreadsheet.importFailedTitle', dataError);
                             return;
                         }
+                        const importedSpreadsheet = await Onyx.get(ONYXKEYS.IMPORTED_SPREADSHEET);
                         return setSpreadsheetData(
                             formattedSpreadsheetData,
                             fileURI,
