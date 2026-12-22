@@ -32,10 +32,11 @@ type MerchantRuleSuggestion = {
     editedFieldLocations?: Record<string, Partial<Record<MerchantRuleSuggestionField, string>>>;
 
     /**
-     * Which levels of a multi-level tag were edited, keyed by expense then by level. Only these levels seed the rule,
-     * so editing one level does not commit the rule to the levels the user left alone.
+     * Which levels of a multi-level tag were edited, keyed by expense then by level, each holding the workspace whose
+     * tag list it was picked from. Only the levels picked from the last tag edit's workspace seed the rule, so editing
+     * one level does not commit the rule to the levels the user left alone.
      */
-    editedTagLevels?: Record<string, Record<string, boolean>>;
+    editedTagLevels?: Record<string, Record<string, string>>;
 
     /**
      * The workspace whose tag list the last tag edit picked from, keyed by expense. A tracked expense picks from the

@@ -22,6 +22,8 @@ const POLICY_ID = 'ABC123';
 const REPORT_ID = '555';
 const TRANSACTION_ID = '777';
 const OTHER_POLICY_ID = 'XYZ789';
+const FIRST_TAG_LEVEL = 0;
+const SECOND_TAG_LEVEL = 1;
 const TAX_CODE = 'id_TAX_RATE_1';
 
 function buildPolicy(type: ValueOf<typeof CONST.POLICY.TYPE>, role: ValueOf<typeof CONST.POLICY.ROLE>): Policy {
@@ -238,6 +240,21 @@ describe('useMerchantRuleSuggestion', () => {
         // Then the tag seeds the personal rule, since the rule page lists that same workspace's tags
         expect(result.current.isPersonalRule).toBe(true);
         expect(result.current.fields).toEqual([CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG]);
+    });
+
+    it("seeds only the tag levels picked from the last tag edit's workspace", async () => {
+        // Given a tracked expense whose first tag level was picked on another workspace, and whose second level was
+        // then picked on the active one, which has the same tag lists
+        await setUpConfirmedEdits(buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER), {tag: true}, POLICY_ID, {...TRACKED_EXPENSE, tag: 'Sales:General'});
+        await Onyx.merge(ONYXKEYS.RAM_ONLY_MERCHANT_RULE_SUGGESTION, {editedTagLevels: {[TRANSACTION_ID]: {[FIRST_TAG_LEVEL]: OTHER_POLICY_ID, [SECOND_TAG_LEVEL]: POLICY_ID}}});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the callout is resolved on the tracked expense's thread
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, undefined), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the second level seeds the rule, since the first was picked from a tag list the rule won't use
+        expect(result.current.editedTagLevels).toEqual({[FIRST_TAG_LEVEL]: false, [SECOND_TAG_LEVEL]: true});
     });
 
     it("leaves a tracked expense's tag out once the active workspace changed after the edit", async () => {

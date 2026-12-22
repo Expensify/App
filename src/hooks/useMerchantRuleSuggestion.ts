@@ -76,7 +76,7 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     const isHostingReport = !!reportID && (reportID === suggestionReportID || isOneExpenseReportForSuggestion);
     const isForThisExpenseView = isMerchantRuleSuggestionLive(storedSuggestion, confirmation) && isHostingReport;
     const ruleTarget = getRuleSuggestionTarget({policy, policyCategories, canWriteRules, currentUserLogin});
-    const isPersonalRule = ruleTarget === 'personal';
+    const isPersonalRule = ruleTarget === CONST.MERCHANT_RULE_SUGGESTION_TARGET.PERSONAL;
     const suggestion = isForThisExpenseView && !!ruleTarget ? storedSuggestion : undefined;
 
     // A tracked expense is on no workspace, so its edits offered the options of the workspace it would move to, the
@@ -107,7 +107,8 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
                   (canSeedTax || field !== CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAX),
           )
         : [];
-    const editedTagLevels = suggestion && offeringTransactionID ? suggestion.editedTagLevels?.[offeringTransactionID] : undefined;
+    const tagLevelPolicyIDs = suggestion && offeringTransactionID ? suggestion.editedTagLevels?.[offeringTransactionID] : undefined;
+    const editedTagLevels = tagLevelPolicyIDs ? Object.fromEntries(Object.entries(tagLevelPolicyIDs).map(([level, levelPolicyID]) => [level, levelPolicyID === tagPolicyID])) : undefined;
     // Built here rather than only on press, so an offer that would apply nothing never appears. Clearing a field is
     // still an edit worth recording, but the rule it would make sets that field to empty, which changes nothing.
     const draft = suggestion && transaction ? getMerchantRuleDraftFromTransaction(transaction, fields, draftPolicy, editedTagLevels, draftPolicyTags) : undefined;

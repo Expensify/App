@@ -664,6 +664,12 @@ const CONST = {
         REIMBURSABLE: 'reimbursable',
     },
 
+    /** The kind of rule an edit can be offered as */
+    MERCHANT_RULE_SUGGESTION_TARGET: {
+        WORKSPACE: 'workspace',
+        PERSONAL: 'personal',
+    },
+
     MASKED_PAN_PREFIX: 'XXXXXXXXXXXX',
 
     REQUEST_PREVIEW: {

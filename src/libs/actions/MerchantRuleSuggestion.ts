@@ -92,7 +92,7 @@ function trackMerchantRuleSuggestion({
 
         // A personal rule only changes the editor's own expenses, so an approver editing someone else's expense would
         // be offered a rule that never applies to it.
-        if (ruleTarget === 'personal' && !isCurrentUserSubmitter(parentReport, currentUserAccountID)) {
+        if (ruleTarget === CONST.MERCHANT_RULE_SUGGESTION_TARGET.PERSONAL && !isCurrentUserSubmitter(parentReport, currentUserAccountID)) {
             return;
         }
     }
@@ -111,8 +111,9 @@ function trackMerchantRuleSuggestion({
         reportIDs: {[transactionID]: reportID},
         editedFields: {[transactionID]: {[field]: true}},
         ...(editLocation ? {editedFieldLocations: {[transactionID]: {[field]: editLocation}}} : {}),
-        // Keyed by level so editing several levels of one tag accumulates, the same way fields do.
-        ...(editedTagLevels?.length ? {editedTagLevels: {[transactionID]: Object.fromEntries(editedTagLevels.map((level) => [level, true]))}} : {}),
+        // Keyed by level so editing several levels of one tag accumulates, the same way fields do. Each level keeps the
+        // workspace it was picked from, so a level picked from another workspace's tag list doesn't carry into this one.
+        ...(editedTagLevels?.length && policy?.id ? {editedTagLevels: {[transactionID]: Object.fromEntries(editedTagLevels.map((level) => [level, policy.id]))}} : {}),
         ...(field === CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG && policy?.id ? {tagPolicyIDs: {[transactionID]: policy.id}} : {}),
         ...(field === CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAX && policy?.id ? {taxPolicyIDs: {[transactionID]: policy.id}} : {}),
         // Editing this expense again asks afresh, so whatever became of its last offer is behind it now.

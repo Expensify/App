@@ -4,13 +4,14 @@ import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy,
 import type {MerchantRuleSuggestionField} from '@src/types/onyx/MerchantRuleSuggestion';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import Parser from './Parser';
 import {arePolicyRulesEnabled, findPolicyTagAtLevel, getTagLists, isControlPolicy, isPolicyAdmin, isPolicyEditor, matchesParentTagPath, resolveCurrentTaxCode} from './PolicyUtils';
 import {trimTag} from './TagUtils';
 import {getBillable, getCategory, getDescription, getMerchant, getReimbursable, getTag, getTagArrayFromName, getTaxCode, isMerchantMissing} from './TransactionUtils';
 
-type RuleSuggestionTarget = 'workspace' | 'personal';
+type RuleSuggestionTarget = ValueOf<typeof CONST.MERCHANT_RULE_SUGGESTION_TARGET>;
 
 type GetRuleSuggestionTargetParams = {
     /** The workspace the edited expense belongs to */
@@ -34,14 +35,14 @@ function getRuleSuggestionTarget({policy, policyCategories, canWriteRules, curre
     // editors, who can already create the same rule from workspace settings. The rule page is Control-only, so
     // without that check a Collect workspace would be offered a callout that lands on Not Found.
     if (canWriteRules && isControlPolicy(policy) && arePolicyRulesEnabled(policy, policyCategories)) {
-        return 'workspace';
+        return CONST.MERCHANT_RULE_SUGGESTION_TARGET.WORKSPACE;
     }
 
     // Admins and editors are only ever offered a workspace rule, so on a workspace that can't hold one they see
     // nothing. The server doesn't check them for a personal rule they already have. The personal workspace is the
     // exception, because its owner is also its admin.
     if ((!isPolicyAdmin(policy, currentUserLogin) && !isPolicyEditor(policy, currentUserLogin)) || policy?.type === CONST.POLICY.TYPE.PERSONAL) {
-        return 'personal';
+        return CONST.MERCHANT_RULE_SUGGESTION_TARGET.PERSONAL;
     }
 
     return undefined;

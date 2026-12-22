@@ -18,6 +18,8 @@ const CURRENT_USER_ACCOUNT_ID = 1;
 const OTHER_MEMBER_ACCOUNT_ID = 2;
 const POLICY_ID = 'ABC123';
 const OTHER_POLICY_ID = 'XYZ789';
+const FIRST_TAG_LEVEL = 0;
+const SECOND_TAG_LEVEL = 1;
 const TRANSACTION_ID = '777';
 const THREAD_REPORT_ID = '555';
 
@@ -195,6 +197,34 @@ describe('trackMerchantRuleSuggestion', () => {
         const suggestion = await getRecordedSuggestion();
 
         // Then that workspace is recorded, so switching the active workspace before the verdict leaves the tag out
+        expect(suggestion?.tagPolicyIDs?.[TRANSACTION_ID]).toBe(OTHER_POLICY_ID);
+    });
+
+    it('records each tag level against the workspace it was picked from', async () => {
+        // Given a tracked expense whose first tag level was picked on one workspace and whose second level was then
+        // picked on another
+        const editTagLevel = (policyID: string, level: number) =>
+            trackMerchantRuleSuggestion({
+                transactionID: TRANSACTION_ID,
+                field: CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG,
+                reportID: THREAD_REPORT_ID,
+                policy: buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER, policyID),
+                policyCategories: undefined,
+                transaction,
+                parentReport: buildSelfDM(),
+                editedTagLevels: [level],
+                currentUserLogin: CURRENT_USER_EMAIL,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            });
+        editTagLevel(POLICY_ID, FIRST_TAG_LEVEL);
+        editTagLevel(OTHER_POLICY_ID, SECOND_TAG_LEVEL);
+        await waitForBatchedUpdates();
+
+        // When the stored offer is read back
+        const suggestion = await getRecordedSuggestion();
+
+        // Then each level keeps its own workspace, so the rule can leave out the level picked from the first one
+        expect(suggestion?.editedTagLevels?.[TRANSACTION_ID]).toEqual({[FIRST_TAG_LEVEL]: POLICY_ID, [SECOND_TAG_LEVEL]: OTHER_POLICY_ID});
         expect(suggestion?.tagPolicyIDs?.[TRANSACTION_ID]).toBe(OTHER_POLICY_ID);
     });
 

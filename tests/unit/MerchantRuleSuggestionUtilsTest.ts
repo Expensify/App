@@ -215,11 +215,11 @@ describe('getRuleSuggestionTarget', () => {
     const buildPolicy = (type: Policy['type'], role: Policy['role']): Policy => ({...createRandomPolicy(0), type, role, areRulesEnabled: true});
 
     it.each([
-        ['an admin of a Control workspace with Rules on', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.ADMIN, true, 'workspace'],
-        ['an editor who can write Rules on a Control workspace', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER, true, 'workspace'],
-        ['a member of a Control workspace', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER, false, 'personal'],
-        ['a member who can write Rules on a Collect workspace', CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.USER, true, 'personal'],
-        ['the owner of their personal workspace', CONST.POLICY.TYPE.PERSONAL, CONST.POLICY.ROLE.ADMIN, true, 'personal'],
+        ['an admin of a Control workspace with Rules on', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.ADMIN, true, CONST.MERCHANT_RULE_SUGGESTION_TARGET.WORKSPACE],
+        ['an editor who can write Rules on a Control workspace', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER, true, CONST.MERCHANT_RULE_SUGGESTION_TARGET.WORKSPACE],
+        ['a member of a Control workspace', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER, false, CONST.MERCHANT_RULE_SUGGESTION_TARGET.PERSONAL],
+        ['a member who can write Rules on a Collect workspace', CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.USER, true, CONST.MERCHANT_RULE_SUGGESTION_TARGET.PERSONAL],
+        ['the owner of their personal workspace', CONST.POLICY.TYPE.PERSONAL, CONST.POLICY.ROLE.ADMIN, true, CONST.MERCHANT_RULE_SUGGESTION_TARGET.PERSONAL],
         ['an admin of a Collect workspace', CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.ADMIN, true, undefined],
         ['an editor of a Submit workspace', CONST.POLICY.TYPE.SUBMIT, CONST.POLICY.ROLE.EDITOR, true, undefined],
     ] as const)('offers %s: %s', (_, type, role, canWriteRules, expected) => {
