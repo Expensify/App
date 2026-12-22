@@ -21,6 +21,8 @@ import LegalName from '@pages/EnablePayments/Wallet/PersonalInfo/substeps/LegalN
 import {getBankAccountOwnerDetails, getSkippedBankAccountOwnerPages, getWalletOwnerDraftValues} from '@pages/EnablePayments/Wallet/utils/getBankAccountOwnerDetails';
 import useIsBankAccountAdded from '@pages/EnablePayments/Wallet/utils/useIsBankAccountAdded';
 
+import formSpacingStyles from '@styles/formSpacingStyles';
+
 import CONST from '@src/CONST';
 import type {EnablePaymentsSubPageType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -171,7 +173,7 @@ function AddBankAccount() {
             <View style={styles.flex1}>
                 {isSetupTypeChosen || isBankAccountAlreadyAdded ? (
                     <>
-                        <View style={[styles.ph5, styles.mb5, styles.mt3, {height: CONST.BANK_ACCOUNT.STEPS_HEADER_HEIGHT}]}>
+                        <View style={[styles.ph5, formSpacingStyles.progressBar, styles.mt3, {height: CONST.BANK_ACCOUNT.STEPS_HEADER_HEIGHT}]}>
                             <InteractiveStepSubHeader
                                 startStepIndex={0}
                                 stepNames={CONST.WALLET.STEP_NAMES}

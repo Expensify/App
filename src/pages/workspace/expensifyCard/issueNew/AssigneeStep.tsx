@@ -259,7 +259,7 @@ function AssigneeStep({policy, stepNames, startStepIndex, route}: AssigneeStepPr
             enableEdgeToEdgeBottomSafeAreaPadding
             onEntryTransitionEnd={() => setDidScreenTransitionEnd(true)}
         >
-            <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5, styles.mv3]}>{translate('workspace.card.issueNewCard.whoNeedsCard')}</Text>
+            <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5, styles.mb3]}>{translate('workspace.card.issueNewCard.whoNeedsCard')}</Text>
             <SelectionList
                 data={assignees}
                 onSelectRow={submit}

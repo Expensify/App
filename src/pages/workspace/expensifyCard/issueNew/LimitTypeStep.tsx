@@ -191,7 +191,7 @@ function LimitTypeStep({policy, stepNames, startStepIndex}: LimitTypeStepProps) 
                 addBottomSafeAreaPadding
                 ref={formRef}
             >
-                <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5, styles.mv3]}>{translate('workspace.card.issueNewCard.chooseLimitType')}</Text>
+                <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5, styles.mb3]}>{translate('workspace.card.issueNewCard.chooseLimitType')}</Text>
                 <InputWrapperWithRef
                     InputComponent={ValuePicker}
                     inputID={INPUT_IDS.LIMIT_TYPE}
