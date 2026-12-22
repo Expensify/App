@@ -10,6 +10,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
+import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import UpdateDelegateRolePage from '@pages/settings/Security/AddDelegate/UpdateDelegateRole/UpdateDelegateRolePage';
 import UpdateDelegateValidateCodePage from '@pages/settings/Security/AddDelegate/UpdateDelegateRole/UpdateDelegateValidateCodePage';
 
@@ -51,6 +52,7 @@ jest.mock(
 jest.mock('@components/HeaderWithBackButton', () => () => null);
 jest.mock('@components/FullscreenLoadingIndicator', () => jest.fn(() => null));
 jest.mock('@components/ValidateCodeActionModal/ValidateCodeActionContent', () => jest.fn(() => null));
+jest.mock('@pages/ErrorPage/NotFoundPage', () => jest.fn(() => null));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({}));
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, formatPhoneNumber: (login: string) => login}));
 jest.mock('@hooks/useOnyx', () => (key: string, options?: {selector?: (value: unknown) => unknown}) => {
@@ -93,7 +95,7 @@ function renderRolePage(currentRole: DelegateRole = CONST.DELEGATE_ROLE.ALL) {
     );
 }
 
-function renderConfirmPage(newRole: DelegateRole = CONST.DELEGATE_ROLE.ALL) {
+function renderConfirmPage(newRole: string = CONST.DELEGATE_ROLE.ALL) {
     return renderPage(
         <UpdateDelegateValidateCodePage
             navigation={confirmNavigation}
@@ -267,5 +269,23 @@ describe('Copilot access account verification', () => {
         // Then the modal closes without any request
         expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
         expect(updateDelegateRole).not.toHaveBeenCalled();
+    });
+
+    it('shows NotFoundPage with a way back when the confirmation link carries an unrecognized role', () => {
+        // Given a direct link whose newRole param is not a valid delegate role
+        mockAccount.validated = true;
+        mockAccount.delegatedAccess = {delegates: []};
+
+        // When the confirmation page opens
+        renderConfirmPage('invalid');
+
+        // Then an invalid-link screen is shown instead of the verification code form, and going back returns to Copilots
+        expect(NotFoundPage).toHaveBeenCalledTimes(1);
+        expect(ValidateCodeActionContent).not.toHaveBeenCalled();
+        expect(requestValidateCodeAction).not.toHaveBeenCalled();
+        expect(updateDelegateRole).not.toHaveBeenCalled();
+        const notFoundProps = jest.mocked(NotFoundPage).mock.lastCall?.[0];
+        act(() => notFoundProps?.onBackButtonPress?.());
+        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.SETTINGS_COPILOT);
     });
 });
