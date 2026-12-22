@@ -49,6 +49,24 @@ const EMPTY_TOTALS: QuickSpendTotals = {
     topWorkspace: 0,
 };
 
+const QUICK_SPEND_DATA: QuickSpendData = {
+    currency: CONST.CURRENCY.USD,
+    start: '2026-11-01',
+    end: '2026-11-30',
+    totals: {
+        current: {...EMPTY_TOTALS, total: 12000, expensifyCard: 6000, reimbursable: 4000, excluded: 2000, uncategorized: 600, uncategorizedCount: 1},
+        previous: EMPTY_TOTALS,
+    },
+    bucketCount: 6,
+    daysPerBucket: 5,
+    distanceBuckets: {},
+    currencyCount: 1,
+    currencies: [],
+    workspaceCount: 1,
+    workspaces: [],
+};
+const FILTERS = {...DEFAULT_INSIGHTS_FILTERS[CONST.INSIGHTS.DASHBOARD.SPEND], groupCurrency: QUICK_SPEND_DATA.currency};
+
 function Providers({children}: React.PropsWithChildren) {
     return (
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
@@ -65,32 +83,36 @@ beforeAll(async () => {
 
 afterAll(() => Onyx.clear());
 
-it('lets users clear the No card filter from the excluded spend link', async () => {
-    // Given card and uncategorized spend qualify, with enough excluded spend to show the note
-    const data: QuickSpendData = {
-        currency: CONST.CURRENCY.USD,
-        start: '2026-11-01',
-        end: '2026-11-30',
-        totals: {
-            current: {...EMPTY_TOTALS, total: 12000, expensifyCard: 6000, reimbursable: 4000, excluded: 2000, uncategorized: 600, uncategorizedCount: 1},
-            previous: EMPTY_TOTALS,
-            history: EMPTY_TOTALS,
-        },
-        historyMonths: 0,
-        historyDays: 0,
-        averageCardShare: null,
-        bucketCount: 6,
-        daysPerBucket: 5,
-        distanceBuckets: {},
-        currencyCount: 1,
-        currencies: [],
-        workspaceCount: 1,
-        workspaces: [],
-    };
+it('keeps the tiles visible while waiting for Average history', async () => {
+    // Given the user selects Average and only the current and previous periods are cached
+    const filters = {...FILTERS, compare: CONST.SEARCH.COMPARE.AVERAGE};
     const {rerender} = render(
         <QuickSpendInsights
-            data={data}
-            filters={{...DEFAULT_INSIGHTS_FILTERS[CONST.INSIGHTS.DASHBOARD.SPEND], groupCurrency: data.currency}}
+            data={QUICK_SPEND_DATA}
+            filters={filters}
+        />,
+        {wrapper: Providers},
+    );
+    await waitForBatchedUpdatesWithAct();
+    expect(screen.getByText('of spend on company cards')).toBeOnTheScreen();
+    expect(screen.queryByText(/avg month/)).not.toBeOnTheScreen();
+
+    // When the history arrives, then the tile shows the monthly average.
+    rerender(
+        <QuickSpendInsights
+            data={{...QUICK_SPEND_DATA, totals: {...QUICK_SPEND_DATA.totals, history: EMPTY_TOTALS}, historyMonths: 3, historyDays: 92, averageCardShare: 0.42}}
+            filters={filters}
+        />,
+    );
+    expect(screen.getByText('42% avg month')).toBeOnTheScreen();
+});
+
+it('lets users clear the No card filter from the excluded spend link', async () => {
+    // Given card and uncategorized spend qualify on a dashboard that hasn't requested Average
+    const {rerender} = render(
+        <QuickSpendInsights
+            data={QUICK_SPEND_DATA}
+            filters={FILTERS}
         />,
         {wrapper: Providers},
     );

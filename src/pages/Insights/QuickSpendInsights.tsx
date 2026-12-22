@@ -264,7 +264,7 @@ function QuickSpendInsights({data, filters}: QuickSpendInsightsProps) {
         return null;
     }
 
-    const {currency, totals, historyMonths, historyDays, daysPerBucket} = data;
+    const {currency, totals, historyMonths = 0, historyDays = 0, daysPerBucket} = data;
     const {current, previous, history} = totals;
     const formatAmount = (amount: number) => convertToDisplayString(Math.round(amount), currency);
     const formatShare = (share: number) => numberFormat(share, {style: 'percent', maximumFractionDigits: 0});
@@ -274,9 +274,9 @@ function QuickSpendInsights({data, filters}: QuickSpendInsightsProps) {
     };
     const canShowAverage = filters.compare === CONST.SEARCH.COMPARE.AVERAGE && historyMonths >= MIN_AVERAGE_PERIOD_COUNT;
     const distanceAverageDivisor = daysPerBucket === null ? historyMonths : historyDays / daysPerBucket;
-    const distanceAverage = canShowAverage ? history.distance / distanceAverageDivisor : undefined;
+    const distanceAverage = canShowAverage && history && distanceAverageDivisor > 0 ? history.distance / distanceAverageDivisor : undefined;
 
-    const renderAmountChange = (amount: number, previousAmount: number, historyAmount: number) => {
+    const renderAmountChange = (amount: number, previousAmount: number, historyAmount: number | undefined) => {
         if (filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD) {
             return (
                 <InsightTileChange
@@ -285,7 +285,7 @@ function QuickSpendInsights({data, filters}: QuickSpendInsightsProps) {
                 />
             );
         }
-        if (!canShowAverage) {
+        if (!canShowAverage || historyAmount === undefined) {
             return null;
         }
         return (
@@ -329,7 +329,7 @@ function QuickSpendInsights({data, filters}: QuickSpendInsightsProps) {
                 const previousShare = getCardShare(previous);
                 const change = filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD && previousShare !== undefined ? (cardShare - previousShare) * 100 : 0;
                 const displayedChange = Math.sign(change) * Math.round(Math.abs(change));
-                const average = canShowAverage ? data.averageCardShare : null;
+                const average = canShowAverage ? (data.averageCardShare ?? null) : null;
                 let annotation: string | undefined;
                 if (displayedChange !== 0) {
                     annotation = translate('insightsPage.quickSpend.percentagePoints', numberFormat(displayedChange, {signDisplay: 'exceptZero'}));
@@ -394,7 +394,7 @@ function QuickSpendInsights({data, filters}: QuickSpendInsightsProps) {
                     const [first, second] = current.miles >= current.kilometers ? [miles, kilometers] : [kilometers, miles];
                     distance = translate('insightsPage.quickSpend.distanceAnd', first, second);
                 }
-                let annotation = renderAmountChange(current.distance, previous.distance, history.distance);
+                let annotation = renderAmountChange(current.distance, previous.distance, history?.distance);
                 if (distanceAverage !== undefined) {
                     const amount = formatAmount(distanceAverage);
                     const averageLabel =
@@ -426,7 +426,7 @@ function QuickSpendInsights({data, filters}: QuickSpendInsightsProps) {
                         key={tile}
                         title={title}
                         headline={formatAmount(current.billable)}
-                        annotation={renderAmountChange(current.billable, previous.billable, history.billable)}
+                        annotation={renderAmountChange(current.billable, previous.billable, history?.billable)}
                     >
                         {renderSupportingText(getShareText(current.billable))}
                         {renderComposition([
@@ -448,7 +448,7 @@ function QuickSpendInsights({data, filters}: QuickSpendInsightsProps) {
                         key={tile}
                         title={title}
                         headline={formatAmount(travel)}
-                        annotation={renderAmountChange(travel, getTravelSpend(previous), getTravelSpend(history))}
+                        annotation={renderAmountChange(travel, getTravelSpend(previous), history && getTravelSpend(history))}
                     >
                         {renderSupportingText(getShareText(travel))}
                         {renderComposition(segments)}
@@ -468,7 +468,7 @@ function QuickSpendInsights({data, filters}: QuickSpendInsightsProps) {
                         key={tile}
                         title={title}
                         headline={formatAmount(current.foreign)}
-                        annotation={renderAmountChange(current.foreign, previous.foreign, history.foreign)}
+                        annotation={renderAmountChange(current.foreign, previous.foreign, history?.foreign)}
                     >
                         {renderSupportingText(
                             share === undefined
@@ -496,7 +496,7 @@ function QuickSpendInsights({data, filters}: QuickSpendInsightsProps) {
                         key={tile}
                         title={title}
                         headline={formatAmount(current.topWorkspace)}
-                        annotation={renderAmountChange(current.topWorkspace, previous.topWorkspace, history.topWorkspace)}
+                        annotation={renderAmountChange(current.topWorkspace, previous.topWorkspace, history?.topWorkspace)}
                     >
                         <View style={[styles.flexRow, styles.alignItemsCenter]}>
                             <View style={[styles.flexShrink1, styles.mnw0]}>
@@ -529,7 +529,7 @@ function QuickSpendInsights({data, filters}: QuickSpendInsightsProps) {
                         key={tile}
                         title={title}
                         headline={formatAmount(current.uncategorized)}
-                        annotation={renderAmountChange(current.uncategorized, previous.uncategorized, history.uncategorized)}
+                        annotation={renderAmountChange(current.uncategorized, previous.uncategorized, history?.uncategorized)}
                     >
                         {renderSupportingText(share ? translate('insightsPage.quickSpend.uncategorizedShare', share, expenses) : expenses)}
                         {renderComposition([

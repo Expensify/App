@@ -308,6 +308,8 @@ type GetInsightsPayload = {
     numberOfPeriods: number;
     includeExplanationContext?: boolean;
     includeQuickSpendInsights?: boolean;
+    /** Request the tile averages only when Compare is set to Average. */
+    includeQuickSpendHistory?: boolean;
     violationStages?: InsightsViolationStages;
     exclusions?: InsightsExclusions;
     isHome?: boolean;
@@ -442,7 +444,9 @@ function buildInsightsJsonQuery(
         return undefined;
     }
     const {payload, ...rest} = request;
-    return {...rest, jsonQuery: JSON.stringify({...payload, ...(dashboard === CONST.INSIGHTS.DASHBOARD.SPEND && {includeQuickSpendInsights: true})}), headlineChart, supportingCharts};
+    const quickSpendOptions =
+        dashboard === CONST.INSIGHTS.DASHBOARD.SPEND ? {includeQuickSpendInsights: true, includeQuickSpendHistory: filters.compare === CONST.SEARCH.COMPARE.AVERAGE} : {};
+    return {...rest, jsonQuery: JSON.stringify({...payload, ...quickSpendOptions}), headlineChart, supportingCharts};
 }
 
 /** Builds the Home widget's request for the one Spend chart it shows, and returns the chart query to read its snapshots back with. */

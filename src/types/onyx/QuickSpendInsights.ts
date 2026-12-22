@@ -32,10 +32,11 @@ type QuickSpendInsights = {
     currency: string;
     start: string;
     end: string;
-    totals: Record<'current' | 'previous' | 'history', QuickSpendTotals>;
-    historyMonths: number;
-    historyDays: number;
-    averageCardShare: number | null;
+    /** History and its metadata are omitted when the request skips averages. */
+    totals: Record<'current' | 'previous', QuickSpendTotals> & {history?: QuickSpendTotals};
+    historyMonths?: number;
+    historyDays?: number;
+    averageCardShare?: number | null;
     bucketCount: number;
 
     /** Null when the chart shows six full calendar months. */

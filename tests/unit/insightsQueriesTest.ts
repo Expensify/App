@@ -136,7 +136,22 @@ describe('insightsQueries', () => {
                 numberOfPeriods: 1,
                 includeExplanationContext: true,
                 includeQuickSpendInsights: true,
+                includeQuickSpendHistory: false,
             });
+        });
+
+        it('requests Quick Spend history for Average without changing the dashboard or snapshot hashes', () => {
+            // Given a Spend dashboard showing the previous period
+            const previous = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, {...FILTERS, compare: CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}, SPEND_SPEC.supportingCharts);
+
+            // When the user switches to Average
+            const average = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, {...FILTERS, compare: CONST.SEARCH.COMPARE.AVERAGE}, SPEND_SPEC.supportingCharts);
+
+            // Then only Average asks for the history, and both modes use the same cache keys.
+            expect(parsePayload(previous)?.includeQuickSpendHistory).toBe(false);
+            expect(parsePayload(average)?.includeQuickSpendHistory).toBe(true);
+            expect(average?.hash).toBe(previous?.hash);
+            expect(average?.snapshotHashes).toEqual(previous?.snapshotHashes);
         });
 
         it('sends the exclusions and stores the dashboard and the affected chart under their own hashes', () => {
