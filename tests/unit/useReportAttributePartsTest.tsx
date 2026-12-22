@@ -4,8 +4,8 @@ import {SearchQueryContext} from '@components/Search/SearchContext';
 import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 import type {SearchQueryContextValue} from '@components/Search/types';
 
+import useIsReportEmpty from '@hooks/useIsReportEmpty';
 import {useReportAttentionByID} from '@hooks/useReportAttention';
-import {useIsReportEmpty} from '@hooks/useReportEmptiness';
 import {useAllReportNames, useReportName, useReportNames} from '@hooks/useReportNames';
 import useReportStatus from '@hooks/useReportStatus';
 

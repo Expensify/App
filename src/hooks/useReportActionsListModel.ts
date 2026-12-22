@@ -16,13 +16,13 @@ import useConciergeAskState from './useConciergeAskState';
 import {useIsAppLoadPending} from './useInFlightRequests';
 import useInitial from './useInitial';
 import useIsFinancialReportOrExpenseThread from './useIsFinancialReportOrExpenseThread';
+import useIsReportEmpty from './useIsReportEmpty';
 import useLoadReportActions from './useLoadReportActions';
 import useNetworkWithOfflineStatus from './useNetworkWithOfflineStatus';
 import useOnyx from './useOnyx';
 import useParentReportAction from './useParentReportAction';
 import useReportActionsPagination from './useReportActionsPagination';
 import useReportActionsVisibility from './useReportActionsVisibility';
-import {useIsReportEmpty} from './useReportEmptiness';
 import useReportIsArchived from './useReportIsArchived';
 
 /**
