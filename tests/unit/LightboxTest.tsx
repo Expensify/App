@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import {AttachmentCarouselPagerActionsContext, AttachmentCarouselPagerStateContext} from '@components/Attachments/AttachmentCarousel/Pager/AttachmentCarouselPagerContext';
 import type {AttachmentCarouselPagerActionsContextType, AttachmentCarouselPagerStateContextType} from '@components/Attachments/AttachmentCarousel/Pager/types';
@@ -414,6 +414,9 @@ describe('Lightbox chat thumbnail', () => {
         // Given an image the chat already showed as a thumbnail, whose full file is still downloading
         renderStandaloneLightbox();
 
+        // Then the spinner shows until the thumbnail has its size, so the user never sees an empty screen
+        expect(screen.getByTestId('activity-indicator')).toBeTruthy();
+
         // When the cached thumbnail loads
         loadThumbnail();
 
@@ -428,12 +431,12 @@ describe('Lightbox chat thumbnail', () => {
         // Then the thumbnail stays a moment longer to cover the frames the full image takes to show, and then goes away
         expect(findImage(PREVIEW.uri)).toBeTruthy();
         act(() => {
-            jest.advanceTimersByTime(300);
+            jest.advanceTimersByTime(CONST.TIMING.ATTACHMENT_PREVIEW_REMOVAL_DELAY);
         });
         expect(findImage(PREVIEW.uri)).toBeUndefined();
     });
 
-    it('replaces the thumbnail with the retry notice when the download stalls', () => {
+    it('keeps the thumbnail instead of the retry notice when the download is slow', () => {
         // Given a thumbnail on screen while the full image never sends a byte
         renderStandaloneLightbox();
         loadThumbnail();
@@ -443,17 +446,127 @@ describe('Lightbox chat thumbnail', () => {
             jest.advanceTimersByTime(CONST.TIMING.IMAGE_LOAD_CEILING_TIMEOUT);
         });
 
-        // Then the user can retry, the same way as without a thumbnail
+        // Then the user keeps seeing the thumbnail, which is readable while the full image is still on its way, and no timeout notice covers it
+        expect(screen.queryByTestId('load-timeout-notice')).toBeNull();
+        expect(findImage(PREVIEW.uri)).toBeTruthy();
+    });
+
+    it('draws the thumbnail inside the zoom canvas, so pinching zooms it before the full image arrives', () => {
+        // Given an image whose full file is still downloading
+        renderStandaloneLightbox();
+
+        // When the cached thumbnail loads
+        loadThumbnail();
+
+        // Then the thumbnail sits in the same zoom canvas as the full image, so a pinch moves it and the full image takes over at the same zoom
+        expect(
+            within(screen.getByTestId('multi-gesture-canvas'))
+                .queryAllByTestId('image')
+                .some((image) => (image.props as {source?: {uri?: string}}).source?.uri === PREVIEW.uri),
+        ).toBe(true);
+    });
+
+    it('keeps the spinner and the retry notice when the thumbnail itself cannot load', () => {
+        // Given an image whose thumbnail never loads and whose full file never sends a byte
+        renderStandaloneLightbox();
+
+        // When the download runs past the timeout
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.IMAGE_LOAD_CEILING_TIMEOUT);
+        });
+
+        // Then the user can retry, the same way as without a thumbnail, since there is nothing on screen to look at
         expect(screen.getByTestId('retry-button')).toBeTruthy();
+    });
+
+    it('removes the thumbnail when the full image fails to load', () => {
+        // Given a thumbnail on screen while the full image downloads
+        renderStandaloneLightbox();
+        loadThumbnail();
+
+        // When the full image fails
+        fireEvent(getImage(FULL_URI), 'error');
+
+        // Then the thumbnail goes away, so it doesn't hide that the attachment could not be opened
+        expect(findImage(PREVIEW.uri)).toBeUndefined();
+    });
+
+    it('shows the thumbnail again when the user comes back to a page that was unloaded', async () => {
+        // Given a carousel page that showed its thumbnail and then its full image
+        jest.useRealTimers();
+        const actionsValue = createActionsValue();
+        const renderPage = (activePage: number) => (
+            <AttachmentCarouselPagerStateContext.Provider value={createStateValue(activePage, 5)}>
+                <AttachmentCarouselPagerActionsContext.Provider value={actionsValue}>
+                    <Lightbox
+                        attachmentID="attachment-1"
+                        uri={FULL_URI}
+                        preview={PREVIEW}
+                    />
+                </AttachmentCarouselPagerActionsContext.Provider>
+            </AttachmentCarouselPagerStateContext.Provider>
+        );
+        const {rerender} = render(renderPage(1));
+        await waitForBatchedUpdatesWithAct();
+        fireEvent(screen.getByTestId('lightbox-wrapper'), 'onLayout', {nativeEvent: {layout: {width: 400, height: 800}}});
+        await waitForBatchedUpdatesWithAct();
+        loadThumbnail();
+        fireEvent(getImage(FULL_URI), 'load', {nativeEvent: {width: 3000, height: 4000}});
+        fireEvent(getImage(FULL_URI), 'display');
+        await act(async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, CONST.TIMING.ATTACHMENT_PREVIEW_REMOVAL_DELAY);
+            });
+        });
+        expect(findImage(PREVIEW.uri)).toBeUndefined();
+
+        // When the user swipes far enough away for the page to unload its full image, and then comes back
+        rerender(renderPage(3));
+        await waitForBatchedUpdatesWithAct();
+        rerender(renderPage(1));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the thumbnail covers the wait for the full image again, instead of a spinner
+        expect(findImage(PREVIEW.uri)).toBeTruthy();
+    });
+
+    it('does not show the thumbnail on a neighbor page that already drew its full image', async () => {
+        // Given a carousel where this image is the next page and has already preloaded and drawn its full image
+        jest.useRealTimers();
+        const actionsValue = createActionsValue();
+        const renderPage = (activePage: number) => (
+            <AttachmentCarouselPagerStateContext.Provider value={createStateValue(activePage, 3)}>
+                <AttachmentCarouselPagerActionsContext.Provider value={actionsValue}>
+                    <Lightbox
+                        attachmentID="attachment-1"
+                        uri={FULL_URI}
+                        preview={PREVIEW}
+                    />
+                </AttachmentCarouselPagerActionsContext.Provider>
+            </AttachmentCarouselPagerStateContext.Provider>
+        );
+        const {rerender} = render(renderPage(0));
+        await waitForBatchedUpdatesWithAct();
+        fireEvent(screen.getByTestId('lightbox-wrapper'), 'onLayout', {nativeEvent: {layout: {width: 400, height: 800}}});
+        await waitForBatchedUpdatesWithAct();
+        fireEvent(getImage(FULL_URI), 'load', {nativeEvent: {width: 3000, height: 4000}});
+        fireEvent(getImage(FULL_URI), 'display');
+
+        // When the user swipes to it
+        rerender(renderPage(1));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the sharp image is shown at once, and the thumbnail is not drawn at all, since there is no wait left to cover
         expect(findImage(PREVIEW.uri)).toBeUndefined();
     });
 
     it('does not show the thumbnail on a page that is not active', async () => {
         // Given a carousel where this image is the next page, not the one on screen
         jest.useRealTimers();
-        await renderLightboxInCarousel('attachment-1', FULL_URI, createStateValue(0, 3), createActionsValue(), PREVIEW);
 
         // When the page renders
+        await renderLightboxInCarousel('attachment-1', FULL_URI, createStateValue(0, 3), createActionsValue(), PREVIEW);
+
         // Then it only preloads the full image, and no thumbnail is drawn for a page the user doesn't see
         expect(findImage(PREVIEW.uri)).toBeUndefined();
     });

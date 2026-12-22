@@ -4,10 +4,9 @@
  */
 import type {AttachmentSource} from '@components/Attachments/types';
 
+import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
 import type {Dimensions} from '@src/types/utils/Layout';
-
-import {isOptimisticLocalSource} from './fileDownload/FileUtils';
 
 /** A cached chat thumbnail of an image the attachment view is about to download */
 type AttachmentPreview = {
@@ -41,7 +40,13 @@ function getAttachmentPreview(
     isHighResolution: boolean,
     file: FileObject | undefined,
 ): AttachmentPreview | undefined {
-    if (isHighResolution || typeof previewSource !== 'string' || typeof imageSource !== 'string' || !previewSource || isOptimisticLocalSource(previewSource)) {
+    if (
+        isHighResolution ||
+        typeof previewSource !== 'string' ||
+        typeof imageSource !== 'string' ||
+        !previewSource ||
+        CONST.ATTACHMENT_LOCAL_URL_PREFIX.some((prefix) => previewSource.startsWith(prefix))
+    ) {
         return undefined;
     }
     const width = file && 'width' in file ? file.width : undefined;

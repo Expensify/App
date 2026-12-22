@@ -289,6 +289,9 @@ describe('ImageView (web) chat thumbnail', () => {
         renderWithPreview();
         expect(findImage(PREVIEW.uri)).toBeTruthy();
 
+        // Then the spinner shows until the thumbnail has its size, so the user never sees an empty screen
+        expect(screen.getByTestId('loading-indicator')).toBeTruthy();
+
         // When the cached thumbnail loads
         fireEvent(getImage(PREVIEW.uri), 'load', {nativeEvent: {width: 768, height: 1024}});
 
@@ -302,7 +305,32 @@ describe('ImageView (web) chat thumbnail', () => {
         expect(findImage(PREVIEW.uri)).toBeUndefined();
     });
 
-    it('replaces the thumbnail with the retry notice when the download stalls', () => {
+    it('keeps the spinner and the retry notice when the thumbnail itself cannot load', () => {
+        // Given an image whose thumbnail never loads and whose full file never sends a byte
+        renderWithPreview();
+
+        // When the download runs past the timeout
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.IMAGE_LOAD_CEILING_TIMEOUT);
+        });
+
+        // Then the user can retry, the same way as without a thumbnail, since there is nothing on screen to look at
+        expect(screen.getByTestId('retry-button')).toBeTruthy();
+    });
+
+    it('removes the thumbnail when the full image fails to load', () => {
+        // Given a thumbnail on screen while the full image downloads
+        renderWithPreview();
+        fireEvent(getImage(PREVIEW.uri), 'load', {nativeEvent: {width: 768, height: 1024}});
+
+        // When the full image fails
+        fireEvent(getImage(IMAGE_URL), 'error');
+
+        // Then the thumbnail goes away, so it doesn't hide that the attachment could not be opened
+        expect(findImage(PREVIEW.uri)).toBeUndefined();
+    });
+
+    it('keeps the thumbnail instead of the retry notice when the download is slow', () => {
         // Given a thumbnail on screen while the full image never sends a byte
         renderWithPreview();
         fireEvent(getImage(PREVIEW.uri), 'load', {nativeEvent: {width: 768, height: 1024}});
@@ -312,9 +340,9 @@ describe('ImageView (web) chat thumbnail', () => {
             jest.advanceTimersByTime(CONST.TIMING.IMAGE_LOAD_CEILING_TIMEOUT);
         });
 
-        // Then the user can retry, the same way as without a thumbnail
-        expect(screen.getByTestId('retry-button')).toBeTruthy();
-        expect(findImage(PREVIEW.uri)).toBeUndefined();
+        // Then the user keeps seeing the thumbnail, which is readable while the full image is still on its way, and no timeout notice covers it
+        expect(screen.queryByTestId('load-timeout-notice')).toBeNull();
+        expect(findImage(PREVIEW.uri)).toBeTruthy();
     });
 });
 

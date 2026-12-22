@@ -1,5 +1,4 @@
 import {getCachedAttachment, removeCachedAttachment} from '@libs/actions/Attachment';
-import {isOptimisticLocalSource} from '@libs/fileDownload/FileUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -7,6 +6,19 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {useEffect, useState} from 'react';
 
 import useOnyx from './useOnyx';
+
+/**
+ * A source is "optimistic-local" when it's a `blob:`/`file:` object URL. These are created for
+ * not-yet-synced uploads and are revoked when the page unloads, so after a reload they resolve to
+ * nothing and must be re-read from the cache.
+ *
+ * Note: we intentionally do NOT use `isLocalFile` here. That helper also treats root-relative remote
+ * URLs (e.g. `/staging/chat-attachments/...`) as local, which would make us resolve already-synced
+ * remote attachments from the cache and mint object URLs that can go stale on re-render.
+ */
+function isOptimisticLocalSource(source: string | undefined): boolean {
+    return !!source && (source.startsWith('blob:') || source.startsWith('file:'));
+}
 
 /**
  * Resolves the displayed source for an attachment that may carry a stale optimistic local

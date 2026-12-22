@@ -3034,6 +3034,8 @@ const CONST = {
         IMAGE_LOAD_STALL_TIMEOUT: 15000,
         /** Budget for a load with no progress events at all (web <img>, no Content-Length): a ceiling, not a failure claim */
         IMAGE_LOAD_CEILING_TIMEOUT: 10000,
+        /** How long the attachment thumbnail stays under the full image after it is drawn, so no blank frame shows during the swap */
+        ATTACHMENT_PREVIEW_REMOVAL_DELAY: 300,
         GET_INITIAL_URL_TIMEOUT: 10000,
         MIN_SMOOTH_SCROLL_EVENT_THROTTLE: 16,
     },

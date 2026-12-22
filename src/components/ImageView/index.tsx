@@ -65,12 +65,6 @@ function ImageView({isAuthTokenRequired = false, url, preview, fileName, onError
     const [reloadKey, setReloadKey] = useState(0);
     // Natural size of the loaded thumbnail, which gives the full image's orientation before it loads
     const [previewThumbnailSize, setPreviewThumbnailSize] = useState<Dimensions>();
-    // A new thumbnail has to load again before it can replace the spinner
-    const [prevPreviewUri, setPrevPreviewUri] = useState(preview?.uri);
-    if (prevPreviewUri !== preview?.uri) {
-        setPrevPreviewUri(preview?.uri);
-        setPreviewThumbnailSize(undefined);
-    }
     const [containerSize, setContainerSize] = useState<Dimensions>({width: 0, height: 0});
     const [imageSize, setImageSize] = useState<Dimensions>({width: 0, height: 0});
 
@@ -147,13 +141,12 @@ function ImageView({isAuthTokenRequired = false, url, preview, fileName, onError
 
     const shouldShowOfflineIndicator = isOffline && !isLoading && !isLocalToUserDeviceFile;
     const isWaitingForImage = !isImageLoaded && !shouldShowOfflineIndicator && !hasLoadFailed && !hasLoadTimedOut;
-    // The timeout notice has no background, so it replaces the thumbnail the same way it replaces the spinner
     const shouldShowPreview = !!preview && !isImageLoaded && !hasLoadFailed && !hasLoadTimedOut;
     const shouldShowLoadingIndicator = isWaitingForImage && !(shouldShowPreview && !!previewThumbnailSize);
     const previewContentSize = preview && previewThumbnailSize ? getPreviewContentSize(previewThumbnailSize, preview.fullImageLongerSide) : undefined;
 
-    // The stall watch keeps running under the thumbnail, so a stuck download still offers a retry
-    const reportLoadActivity = useImageLoadStall(isWaitingForImage && !isOffline && !canUseTouchScreen, handleLoadTimeout);
+    // The stall watch only runs under the spinner: a visible thumbnail is never replaced by the timeout notice
+    const reportLoadActivity = useImageLoadStall(shouldShowLoadingIndicator && !isOffline && !canUseTouchScreen, handleLoadTimeout);
 
     if (canUseTouchScreen) {
         return (

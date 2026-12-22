@@ -57,7 +57,7 @@ describe('AttachmentThumbnailUtils', () => {
             // Given an upload that is still local, or no preview at all
             // When resolving the thumbnail
             // Then none is used, because there is no remote thumbnail to reuse
-            expect(getAttachmentPreview('blob:https://new.expensify.com/1', 'blob:https://new.expensify.com/1', false, FILE)).toBeUndefined();
+            expect(getAttachmentPreview('blob:https://new.expensify.com/1', 'blob:https://new.expensify.com/2', false, FILE)).toBeUndefined();
             expect(getAttachmentPreview(undefined, JPG, false, FILE)).toBeUndefined();
             expect(getAttachmentPreview(JPG_THUMBNAIL, 12, false, FILE)).toBeUndefined();
         });
