@@ -209,6 +209,20 @@ describe('getTableColumnWidths', () => {
         expect(contentWidth).toBe(NARROW_VIEWPORT_WIDTH);
     });
 
+    it('never needs more room for a shorter merchant name than for a longer one', () => {
+        // Given merchant names of increasing width, next to a date and an amount that always stay whole
+        mockMeasuredWidths.set('2026-11-19', 68).set('$756.79', 62);
+        const contentWidths = [60, 80, 100, 111, 112, 113, 140, 200].map((merchantTextWidth) => {
+            mockMeasuredWidths.set('Merchant name', merchantTextWidth);
+
+            // When each is laid out in a narrow message
+            return getTableColumnWidths(table(EXPENSE_HEADERS, [['Merchant name', '2026-11-19', '$756.79']]), NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH, FONT_SIZES).contentWidth;
+        });
+
+        // Then every one fits without scrolling, since a merchant name gives up room down to the floor whatever its width
+        expect(contentWidths.every((contentWidth) => contentWidth === NARROW_VIEWPORT_WIDTH)).toBe(true);
+    });
+
     it('keeps a bold amount whole, sizing its column for the wider bold face', () => {
         // Given a bold total that renders a few px wider than the same amount in the regular face, and a long merchant
         // name that makes the table squeeze its columns down to their minimums
