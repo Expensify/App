@@ -42,6 +42,15 @@ const TEST_POLICY_ID = '3';
 
 const mockClearSelectedTransactions = jest.fn();
 
+jest.mock('@hooks/useCurrencyList', () => {
+    const {CURRENCY} = jest.requireActual<{default: typeof CONST}>('@src/CONST').default;
+    return {
+        useCurrencyListActions: () => ({
+            convertToDisplayString: (amount = 0, currency: string = CURRENCY.USD) => `${currency === CURRENCY.USD ? '$' : `${currency} `}${(amount / 100).toFixed(2)}`,
+        }),
+    };
+});
+
 jest.mock('@hooks/useLocalize', () => ({
     __esModule: true,
     default: jest.fn(() => ({
@@ -523,16 +532,43 @@ describe('useSelectionModeReportActions', () => {
             expect(payAction).toBeDefined();
         });
 
-        it('leaves Pay out for a bill even when its primary action is PAY', () => {
-            // Given a bill whose header offers Pay
+        it('includes Pay for a bill when its primary action is PAY', () => {
+            // Given an approved bill whose header offers Pay
             mockPrimaryAction = CONST.REPORT.PRIMARY_ACTIONS.PAY;
 
             // When the payer selects all of its expenses
-            const {result} = renderSelectionModeHook({report: buildReport({type: CONST.REPORT.TYPE.BILL, chatReportID: undefined}), chatReport: undefined});
+            const {result} = renderSelectionModeHook({
+                report: buildReport({type: CONST.REPORT.TYPE.BILL, chatReportID: undefined, total: -12500, currency: CONST.CURRENCY.USD}),
+                chatReport: undefined,
+            });
 
-            // Then the selection menu doesn't offer Pay, because only BillPaymentButton in the header pays a bill
-            expect(result.current.hasPayAction).toBe(false);
-            expect(result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.PAY)).toBeUndefined();
+            // Then the selection menu offers Pay with the bill's reimbursable total
+            const payAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.PAY);
+            expect(result.current.hasPayAction).toBe(true);
+            expect(payAction).toBeDefined();
+            expect(payAction?.text).toBe('Pay $125.00');
+            expect(payAction?.disabled).toBeUndefined();
+        });
+
+        it('disables Pay for a bill while a reimbursement change is pending', () => {
+            // Given a bill with a pending reimbursement change
+            mockPrimaryAction = CONST.REPORT.PRIMARY_ACTIONS.PAY;
+
+            // When the payer selects all of its expenses
+            const {result} = renderSelectionModeHook({
+                report: buildReport({
+                    type: CONST.REPORT.TYPE.BILL,
+                    chatReportID: undefined,
+                    total: -12500,
+                    currency: CONST.CURRENCY.USD,
+                    pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                }),
+                chatReport: undefined,
+            });
+
+            // Then Pay is disabled until the pending change finishes
+            const payAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.PAY);
+            expect(payAction?.disabled).toBe(true);
         });
 
         it('returns empty array when no Submit/Approve/Pay actions exist', () => {
