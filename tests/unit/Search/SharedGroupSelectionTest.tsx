@@ -295,6 +295,27 @@ describe('Selecting violation groups that share an expense', () => {
         expect(isGroupChecked(result.current.selectedTransactions, missingCategoryGroup)).toBe(false);
     });
 
+    it('marks an expense a later group holds as wholly selected with the rest of that group', async () => {
+        // Given Receipt required, the second group in the list, checked whole through its header while it lists only Y
+        const receiptRequiredRow = {...buildRow('Y', RECEIPT_REQUIRED_KEY), violationNames: [CONST.VIOLATIONS.RECEIPT_REQUIRED]};
+        buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true});
+        receiptRequiredGroup = {...receiptRequiredGroup, transactions: [receiptRequiredRow]};
+        const {result, rerender} = renderSelection();
+        await toggleGroup(result, receiptRequiredGroup);
+
+        // When Missing category loads X, which Receipt required holds by its violation but does not list yet
+        buildGroups({isMissingCategoryLoaded: true, isReceiptRequiredLoaded: true});
+        missingCategoryGroup = {...missingCategoryGroup, transactions: [buildRow('X', MISSING_CATEGORY_KEY)]};
+        receiptRequiredGroup = {...receiptRequiredGroup, transactions: [receiptRequiredRow]};
+        rerender({});
+        await act(async () => waitForBatchedUpdatesWithAct());
+
+        // Then X has the same coverage as Y, since both are stored under Receipt required even though only Missing category lists X
+        const coverage = {groupKey: RECEIPT_REQUIRED_KEY, isEntireGroupSelected: true, coveredGroupCount: 1};
+        expect(result.current.selectedTransactions.Y).toEqual(expect.objectContaining(coverage));
+        expect(result.current.selectedTransactions.X).toEqual(expect.objectContaining(coverage));
+    });
+
     it('ends the check of every group an unchecked expense sits in', async () => {
         // Given both groups checked through their headers
         const {result} = renderSelection();
