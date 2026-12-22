@@ -41,12 +41,16 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `enviou esta conta para ${receiver}`,
         invoiceCreated: ({sender}) => `criou esta fatura em nome de ${sender}`,
         invoiceSubmitted: ({receiver}) => `enviou esta fatura para ${receiver}`,
+        bill: 'Conta a pagar',
+        bills: 'Contas a pagar',
+        markAsPaid: 'Marcar como paga',
         paymentFailed: 'Não foi possível pagar esta conta. Tente novamente.',
         createBill: 'Criar conta a pagar',
         vendorEmail: 'E-mail do fornecedor',
         createFailed: 'Não foi possível criar esta conta. Tente novamente.',
     },
     common: {
+        discard: 'Descartar',
         durationDays: ({count}: {count: number}) => ({
             one: `${count} dia`,
             other: `${count} dias`,
@@ -1514,6 +1518,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Criar',
             lessThanHours: (formattedHours: string) => `<${formattedHours} horas`,
         },
+        noViolationData: 'Nenhum dado de violação neste período.',
+        noSubmittersWithHistory: 'Nenhum remetente com 3 meses de atividade.',
+        noApproversWithHistory: 'Nenhum aprovador com 3 meses de atividade.',
+        violationTypes: 'Tipos de violação',
         copyChartImage: 'Copiar como imagem',
         copyChartImageError: 'Não foi possível copiar a imagem. Tente novamente.',
         chartImageCopied: 'Imagem copiada',
@@ -6073,6 +6081,9 @@ ${amount} para ${merchant} - ${date}`,
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {
@@ -13913,6 +13924,12 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         markAllAsRead: '<tooltip>Clique com o botão direito para <strong>marcar tudo como lido</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Mantenha pressionado para <strong>marcar tudo como lido</strong>.</tooltip>',
         connectionsMoved: 'Todas as suas conexões em um só lugar',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `${count} despesa atualizada`,
+            other: `${count} despesas atualizadas`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Descartar alterações?',

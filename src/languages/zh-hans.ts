@@ -41,12 +41,16 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `将此账单发送给 ${receiver}`,
         invoiceCreated: ({sender}) => `代表 ${sender} 创建了此发票`,
         invoiceSubmitted: ({receiver}) => `将此发票发送给 ${receiver}`,
+        bill: '账单',
+        bills: '账单',
+        markAsPaid: '标记为已支付',
         paymentFailed: '无法支付此账单。请重试。',
         createBill: '创建账单',
         vendorEmail: '供应商邮箱',
         createFailed: '无法创建此账单。请重试。',
     },
     common: {
+        discard: '丢弃',
         durationDays: ({count}: {count: number}) => ({
             one: `1 天`,
             other: `${count} 天`,
@@ -1466,6 +1470,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '创建',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 小时`,
         },
+        noViolationData: '本期内无违规数据。',
+        noSubmittersWithHistory: '没有活跃满 3 个月的提交人。',
+        noApproversWithHistory: '没有活跃满 3 个月的审批人。',
+        violationTypes: '违规类型',
         copyChartImage: '复制为图片',
         copyChartImageError: '无法复制图片。请重试。',
         chartImageCopied: '图像已复制',
@@ -5873,6 +5881,9 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {
@@ -13373,6 +13384,12 @@ ${reportName}`,
         markAllAsRead: '<tooltip>右键点击即可<strong>将所有内容标记为已读</strong>。</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>长按即可<strong>将所有内容标记为已读</strong>。</tooltip>',
         connectionsMoved: '所有连接尽在一处',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `已更新 ${count} 笔报销`,
+            other: `已更新 ${count} 笔报销`,
+        }),
     },
     discardChangesConfirmation: {
         title: '放弃更改？',

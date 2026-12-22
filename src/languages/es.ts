@@ -26,12 +26,16 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `envió esta factura a ${receiver}`,
         invoiceCreated: ({sender}) => `creó esta factura en nombre de ${sender}`,
         invoiceSubmitted: ({receiver}) => `envió esta factura a ${receiver}`,
+        bill: 'Factura por pagar',
+        bills: 'Facturas por pagar',
+        markAsPaid: 'Marcar como pagada',
         paymentFailed: 'No pudimos pagar esta factura. Inténtalo de nuevo.',
         createBill: 'Crear factura por pagar',
         vendorEmail: 'Correo del proveedor',
         createFailed: 'No pudimos crear esta factura. Inténtalo de nuevo.',
     },
     common: {
+        discard: 'Descartar',
         durationDays: ({count}: {count: number}) => ({
             one: `1 día`,
             other: `${count} días`,
@@ -1505,6 +1509,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Crear',
             lessThanHours: (formattedHours: string) => `<${formattedHours} horas`,
         },
+        noViolationData: 'No hay datos de infracciones para este periodo.',
+        noSubmittersWithHistory: 'No hay remitentes con 3 meses de actividad.',
+        noApproversWithHistory: 'No hay aprobadores con 3 meses de actividad.',
+        violationTypes: 'Tipos de infracción',
         copyChartImage: 'Copiar como imagen',
         copyChartImageError: 'No se pudo copiar la imagen. Por favor, inténtalo de nuevo.',
         chartImageCopied: 'Imagen copiada',
@@ -6093,6 +6101,9 @@ ${amount} para ${merchant} - ${date}`,
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {
@@ -14252,6 +14263,12 @@ ${reportName}`,
         markAllAsRead: '<tooltip>Haz clic derecho para <strong>marcar todo como leído</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Mantén pulsado para <strong>marcar todo como leído</strong>.</tooltip>',
         connectionsMoved: 'Todas tus conexiones en un solo lugar',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 gasto actualizado`,
+            other: `${count} gastos actualizados`,
+        }),
     },
     discardChangesConfirmation: {
         title: '¿Descartar cambios?',

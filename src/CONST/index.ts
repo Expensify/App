@@ -1709,7 +1709,9 @@ const CONST = {
         US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
         UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
         SMS_CARD_ALERTS: 'smsCardAlerts',
+        TABLE_EDIT_MODE: 'tableEditMode',
         TAG_VISIBILITY: 'tagVisibility',
+        VIOLATIONS_FIXER: 'violationsFixer',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
@@ -3706,6 +3708,7 @@ const CONST = {
         UNKNOWN_ERROR: 'Unknown error',
         REQUEST_CANCELLED: 'AbortError',
         FAILED_TO_FETCH: 'Failed to fetch',
+        CRONET_DNS_FAILURE: 'net::ERR_NAME_NOT_RESOLVED',
         ENSURE_BUG_BOT: 'ENSURE_BUGBOT',
         PUSHER_ERROR: 'PusherError',
         WEB_SOCKET_ERROR: 'WebSocketError',
@@ -9135,6 +9138,7 @@ const CONST = {
         DATA_TYPES: {
             EXPENSE: 'expense',
             EXPENSE_REPORT: 'expense-report',
+            BILL: 'bill',
             INVOICE: 'invoice',
             TASK: 'task',
             TRIP: 'trip',
@@ -10297,6 +10301,9 @@ const CONST = {
             EXPENSES: 'expenses',
             MY_EXPENSES: 'myExpenses',
             REPORTS: 'reports',
+            BILLS: 'bills',
+            BILLS_APPROVE: 'billsApprove',
+            BILLS_PAY: 'billsPay',
             MY_REPORTS: 'myReports',
             SUBMIT: 'submit',
             APPROVE: 'approve',
