@@ -401,7 +401,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             ...VIOLATION_STAGE_FILTERS[CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED],
             hasViolationStageControl: true,
             metric: CONST.SEARCH.CHART_METRIC.COUNT,
-            detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY],
+            detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES],
         },
         supportingCharts: [
             {
@@ -452,6 +452,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 },
                 isFullWidth: true,
                 groupBy: CONST.SEARCH.GROUP_BY.VIOLATION,
+                rankedItems: CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES,
                 metric: CONST.SEARCH.CHART_METRIC.COUNT,
                 detailsSections: COMPLIANCE_RANKING_DETAILS_SECTIONS,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES,

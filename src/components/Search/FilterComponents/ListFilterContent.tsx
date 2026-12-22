@@ -19,7 +19,7 @@ import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
-import React from 'react';
+import React, {useState} from 'react';
 
 import BankAccountSelector from './BankAccountSelector';
 import CardSelector from './CardSelector';
@@ -66,6 +66,7 @@ type MultiSelectFilterKeys =
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.RECEIPT_TYPE
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_STATUS
@@ -156,6 +157,8 @@ function MultiSelectListFilterContent({
 }: MultiSelectListFilterContentProps) {
     const {translate, localeCompare} = useLocalize();
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
+    // Violation types outside the default list are offered only while selected, so keep the ones selected on open to let people re-check them before applying
+    const [initialValue] = useState(value as string[]);
 
     if (baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.HAS) {
         return (
@@ -171,8 +174,8 @@ function MultiSelectListFilterContent({
     }
 
     const items =
-        baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION
-            ? getViolationFilterOptions(translate, localeCompare)
+        baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION || baseFilterKey === CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS
+            ? getViolationFilterOptions(translate, localeCompare, [...initialValue, ...(value as string[])])
             : getMultiSelectFilterOptions(baseFilterKey, type, translate, undefined, shouldReturnTripRooms);
     const selectedValues = shouldReturnTripRooms && baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS ? normalizeTripStatuses(value as string[]) : (value as string[]);
     const multiSelectValues = items.filter((item) => selectedValues.includes(item.value));
@@ -308,6 +311,7 @@ function ListFilterContent({
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.RECEIPT_TYPE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION:
+        case CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_STATUS:
