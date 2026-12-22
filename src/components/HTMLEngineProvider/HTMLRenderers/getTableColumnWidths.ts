@@ -59,8 +59,8 @@ function getColumnContentWidth(cells: TNode[]): number {
  * Columns that fit share the row: equally when every column fits an equal share, otherwise each takes what its content
  * needs and the rest share what's left, so no value is truncated while the message still has room for it. When the
  * content needs more room than the row has, long free-text columns are squeezed down to a readable minimum and
- * truncated, while short values and the right-aligned amount column always stay whole. The table scrolls only once even those minimums
- * don't fit.
+ * truncated, while short values and the right-aligned amount column always stay whole. The table scrolls only once
+ * even those minimums don't fit.
  */
 function getTableColumnWidths(tableNode: TNode, columnAlignments: CellHorizontalAlignment[], viewportWidth: number, chevronWidth: number): TableColumnWidths {
     const rows = getElementChildren(tableNode).flatMap((section) => getElementChildren(section));
