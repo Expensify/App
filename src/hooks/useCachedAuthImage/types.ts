@@ -8,4 +8,4 @@ type CachedAuthImage = {
 
 type UseCachedAuthImage = (uri: string | undefined, isEnabled: boolean) => CachedAuthImage;
 
-export type {CachedAuthImage, UseCachedAuthImage};
+export default UseCachedAuthImage;

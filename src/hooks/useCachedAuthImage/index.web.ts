@@ -9,7 +9,7 @@ import CONST from '@src/CONST';
 
 import {useEffect, useState} from 'react';
 
-import type {UseCachedAuthImage} from './types';
+import type UseCachedAuthImage from './types';
 
 const useCachedAuthImage: UseCachedAuthImage = (uri, isEnabled) => {
     const [result, setResult] = useState<{uri: string; cachedUri?: string}>();
