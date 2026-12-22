@@ -1,5 +1,10 @@
-import {endSpan, getSpan, getSpanByPrefix, startSpan} from '@libs/telemetry/activeSpans';
+import {renderHook} from '@testing-library/react-native';
+
+import useCategoryPickerOpenSpan from '@components/CategoryPicker/useCategoryPickerOpenSpan';
+
+import {cancelSpan, endSpan, getSpan, getSpanByPrefix, startSpan} from '@libs/telemetry/activeSpans';
 import {clear as clearFrameDropTimeline, getTimeline as getFrameDropTimeline, setRecording as setFrameDropRecording} from '@libs/telemetry/frameDrops/frameDropTimeline';
+import startOpenCategoryPickerSpan from '@libs/telemetry/startOpenCategoryPickerSpan';
 
 import CONST from '@src/CONST';
 
@@ -33,6 +38,25 @@ afterEach(() => {
 });
 
 describe('activeSpans', () => {
+    it('does not finish a replacement category picker span when the previous list loads or unmounts', () => {
+        // Given a picker that is still loading after capturing its opening span.
+        startOpenCategoryPickerSpan();
+        const firstSpan = getSpan(CONST.TELEMETRY.SPAN_OPEN_CATEGORY_PICKER);
+        const {rerender, unmount} = renderHook((isLoading: boolean) => useCategoryPickerOpenSpan(isLoading, false), {initialProps: true});
+
+        // When another picker opens before the first list finishes loading and unmounts.
+        startOpenCategoryPickerSpan();
+        const replacementSpan = getSpan(CONST.TELEMETRY.SPAN_OPEN_CATEGORY_PICKER);
+        expect(replacementSpan).toBeDefined();
+        expect(replacementSpan).not.toBe(firstSpan);
+        rerender(false);
+        unmount();
+
+        // Then the new span still belongs to the picker that started it.
+        expect(getSpan(CONST.TELEMETRY.SPAN_OPEN_CATEGORY_PICKER)).toBe(replacementSpan);
+        cancelSpan(CONST.TELEMETRY.SPAN_OPEN_CATEGORY_PICKER);
+    });
+
     it('calculates the duration from an epoch start time using the monotonic clock', () => {
         const dateNowSpy = jest.spyOn(Date, 'now').mockReturnValue(1_786_362_201_500);
         const performanceNowSpy = jest.spyOn(performance, 'now').mockReturnValue(10_000);

@@ -1,12 +1,10 @@
 import Icon from '@components/Icon';
+import OptionsListSkeletonView from '@components/OptionsListSkeletonView';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
+import DeferredSelectionListSearchInput from '@components/SelectionList/SelectionListWithSections/DeferredSelectionListSearchInput';
 import type {ListItem} from '@components/SelectionList/types';
-import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
-import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
-import useAutoFocusInput from '@hooks/useAutoFocusInput';
-import useDebouncedState from '@hooks/useDebouncedState';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
@@ -16,7 +14,6 @@ import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import canFocusInputOnScreenFocus from '@libs/canFocusInputOnScreenFocus';
 import {getCategoryListSections} from '@libs/CategoryOptionListUtils';
 import type {Category, CategoryTreeSection} from '@libs/CategoryOptionListUtils';
 import {canCreateCategoryFromSearch, getEnabledCategoriesCount, getUnavailableCategories, getVisibleCategories} from '@libs/CategoryUtils';
@@ -25,7 +22,6 @@ import {getHeaderMessageForNonUserList, getNoneOption} from '@libs/OptionsListUt
 import type {OptionTree} from '@libs/OptionsListUtils/types';
 import {getDisplayNameForParticipant} from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
-import {cancelSpan, endSpanWithAttributes} from '@libs/telemetry/activeSpans';
 
 import variables from '@styles/variables';
 
@@ -35,10 +31,12 @@ import type {PolicyCategories} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
-import React, {useEffect, useEffectEvent} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 // eslint-disable-next-line no-restricted-imports -- Need original useOnyx to avoid reading partial Search snapshot policy data (GL code flags are trimmed from the snapshot).
 import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
+
+import useCategoryPickerOpenSpan from './useCategoryPickerOpenSpan';
 
 type CategoryPickerProps = {
     policyID: string | undefined;
@@ -239,35 +237,27 @@ type CategoryPickerListProps = Pick<
     'policyID' | 'selectedCategory' | 'onSubmit' | 'onCreateCategory' | 'addBottomSafeAreaPadding' | 'shouldAutoFocusSearchInput' | 'ownerAccountID'
 > & {
     options: ReturnType<typeof getCategoryPickerOptions>;
-    /** Sections for the debounced query, so the create row uses the same query as the displayed results. */
-    sections: ReturnType<ReturnType<typeof getCategoryPickerOptions>['getSections']>;
-    searchValue: string;
-    debouncedSearchValue: string;
-    setSearchValue: (value: string) => void;
+    /** Sections prepared for popover sizing. They are omitted while that height is frozen. */
+    unfilteredSections?: CategoryTreeSection[];
+    setRowCountFrozen?: (shouldFreeze: boolean) => void;
+    searchKey: string;
+    /** Changes on modal reopen, independently of search resets. Standalone pickers omit it. */
+    openKey?: number;
 };
 
-function useCategoryPickerListProps({
-    selectedCategory,
-    policyID,
-    onSubmit,
-    onCreateCategory,
-    addBottomSafeAreaPadding = false,
-    shouldAutoFocusSearchInput = false,
-    ownerAccountID,
-    options,
-    sections,
-    searchValue,
-    debouncedSearchValue,
-    setSearchValue,
-}: CategoryPickerListProps) {
+type CategoryPickerResultsProps = Pick<CategoryPickerListProps, 'selectedCategory' | 'onSubmit' | 'onCreateCategory' | 'addBottomSafeAreaPadding' | 'options' | 'unfilteredSections'> & {
+    searchQuery: string;
+    isLoading: boolean;
+};
+
+function CategoryPickerResults({selectedCategory, onSubmit, onCreateCategory, addBottomSafeAreaPadding, options, unfilteredSections, searchQuery, isLoading}: CategoryPickerResultsProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const icons = useMemoizedLazyExpensifyIcons(['Plus']);
-    const {inputCallbackRef} = useAutoFocusInput();
-    const {isOffline} = useNetwork();
     const {translate} = useLocalize();
-    const offlineMessage = isOffline ? `${translate('common.youAppearToBeOffline')} ${translate('search.resultsAreLimited')}` : '';
 
+    const preparedSections = searchQuery ? undefined : unfilteredSections;
+    const sections = isLoading ? getEmptyArray<never>() : (preparedSections ?? options.getSections(searchQuery));
     const sectionsWithTitleStyles = sections.map((section) => ({
         ...section,
         data: section.data.map((category) => ({
@@ -278,32 +268,8 @@ function useCategoryPickerListProps({
     const categoryData = sections.flatMap((section) => section.data);
     const selectedOptionKey = categoryData.find((category) => category.searchText === selectedCategory)?.keyForList;
 
-    // Backfill the policy's categories when the list mounts so it doesn't get stuck showing only the selected category.
-    const {isLoadingPolicyCategories} = useLoadPolicyCategories(policyID);
-    // While the on-demand fetch above is in flight, show the list skeleton instead of flashing the selected-only
-    // fallback. A draft collection is a complete local list, so it renders immediately rather than waiting on the read.
-    const isLoadingNewOptions = isLoadingPolicyCategories && !options.hasDraftCategories;
-
-    // An effect event, so the owner is read when the list renders without making it a dependency: only the list
-    // rendering ends the span. Once ended, the span is gone, so later renders don't touch it.
-    const endOpenCategoryPickerSpan = useEffectEvent(() => {
-        endSpanWithAttributes(CONST.TELEMETRY.SPAN_OPEN_CATEGORY_PICKER, {
-            [CONST.TELEMETRY.ATTRIBUTE_IS_FILTERED]: ownerAccountID !== undefined,
-        });
-    });
-
-    useEffect(() => {
-        if (isLoadingNewOptions) {
-            return;
-        }
-        endOpenCategoryPickerSpan();
-    }, [isLoadingNewOptions]);
-
-    // A no-op once the span has ended, so this only cancels it when the picker closes before its list renders.
-    useEffect(() => () => cancelSpan(CONST.TELEMETRY.SPAN_OPEN_CATEGORY_PICKER), []);
-
-    const createCategoryName = StringUtils.sanitizeName(debouncedSearchValue);
-    const shouldShowCreateCategoryRow = !!onCreateCategory && !isLoadingNewOptions && categoryData.length === 0 && canCreateCategoryFromSearch(options.allCategories, createCategoryName);
+    const createCategoryName = StringUtils.sanitizeName(searchQuery);
+    const shouldShowCreateCategoryRow = !!onCreateCategory && !isLoading && categoryData.length === 0 && canCreateCategoryFromSearch(options.allCategories, createCategoryName);
 
     // The create row has to be a list item: an empty list renders its empty state instead of the list, and a row can take keyboard focus.
     const buildCreateCategorySection = () => {
@@ -346,37 +312,77 @@ function useCategoryPickerListProps({
         onSubmit(item);
     };
 
-    const textInputOptions = {
-        value: searchValue,
-        label: translate('common.search'),
-        onChangeText: setSearchValue,
-        headerMessage: getHeaderMessageForNonUserList(translate, categoryData.length > 0, debouncedSearchValue),
-        hint: offlineMessage,
-        style: {headerMessageStyle: shouldShowCreateCategoryRow ? styles.pb2 : undefined},
-        // Auto-focus is opt-in (inline-edit popover only) and skipped on touch surfaces to avoid popping the keyboard.
-        disableAutoFocus: !(shouldAutoFocusSearchInput && canFocusInputOnScreenFocus()),
-        ref: (ref: BaseTextInputRef | null) => inputCallbackRef(isTextInputRef(ref) ? ref : null),
-    };
-
-    return {
-        // The list only renders the skeleton when it has no items, so the sections have to be emptied too.
-        // Otherwise the selected-only fallback row still shows while the fetch is in flight.
-        sections: isLoadingNewOptions ? getEmptyArray<never>() : visibleSections,
-        onSelectRow: selectCategory,
-        ListItem: SingleSelectListItem,
-        shouldShowTextInput: options.shouldShowTextInput,
-        textInputOptions,
-        shouldShowLoadingPlaceholder: isLoadingNewOptions,
-        isLoadingNewOptions,
-        initiallyFocusedItemKey: selectedOptionKey,
-        addBottomSafeAreaPadding,
-        titleNumberOfLines: CONST.TRANSACTION_TAG_AND_CATEGORY_PICKER_MAX_TITLE_LINES,
-    };
+    return (
+        <>
+            {options.shouldShowTextInput && (
+                <SelectionListWithSections.SearchStatus
+                    query={searchQuery}
+                    itemCount={shouldShowCreateCategoryRow ? 1 : categoryData.length}
+                    message={isLoading ? undefined : getHeaderMessageForNonUserList(translate, categoryData.length > 0, searchQuery)}
+                    isLoading={isLoading}
+                    style={shouldShowCreateCategoryRow ? styles.pb2 : undefined}
+                />
+            )}
+            <SelectionListWithSections.Viewport
+                sections={visibleSections}
+                rowComponent={SingleSelectListItem}
+                searchQuery={searchQuery}
+                initiallyFocusedItemKey={selectedOptionKey}
+                onSelectRow={selectCategory}
+                shouldAddBottomSafeAreaPadding={addBottomSafeAreaPadding}
+                titleNumberOfLines={CONST.TRANSACTION_TAG_AND_CATEGORY_PICKER_MAX_TITLE_LINES}
+            >
+                {isLoading ? <OptionsListSkeletonView /> : undefined}
+            </SelectionListWithSections.Viewport>
+        </>
+    );
 }
 
-function CategoryPickerList(props: CategoryPickerListProps) {
-    const listProps = useCategoryPickerListProps(props);
-    return <SelectionListWithSections {...listProps} />;
+type CategoryPickerSearchProps = Omit<CategoryPickerListProps, 'policyID' | 'ownerAccountID' | 'searchKey' | 'openKey'> & {isLoading: boolean};
+
+function CategoryPickerSearch({shouldAutoFocusSearchInput = false, setRowCountFrozen, isLoading, ...resultsProps}: CategoryPickerSearchProps) {
+    const [searchQuery, setSearchQuery] = useState('');
+    const {isOffline} = useNetwork();
+    const {translate} = useLocalize();
+    const offlineMessage = isOffline ? `${translate('common.youAppearToBeOffline')} ${translate('search.resultsAreLimited')}` : '';
+
+    const updateResultsQuery = (query: string) => {
+        setSearchQuery(query);
+        setRowCountFrozen?.(!!query);
+    };
+
+    return (
+        <SelectionListWithSections.Root>
+            <DeferredSelectionListSearchInput
+                shouldShowSearchInput={resultsProps.options.shouldShowTextInput}
+                shouldAutoFocusSearchInput={shouldAutoFocusSearchInput}
+                onQueryChange={updateResultsQuery}
+                isLoading={isLoading}
+                hint={offlineMessage}
+            />
+            <CategoryPickerResults
+                searchQuery={searchQuery}
+                isLoading={isLoading}
+                {...resultsProps}
+            />
+        </SelectionListWithSections.Root>
+    );
+}
+
+function CategoryPickerList({policyID, ownerAccountID, openKey, searchKey, ...searchProps}: CategoryPickerListProps) {
+    const {isLoadingPolicyCategories} = useLoadPolicyCategories(policyID);
+    // A draft is complete. Without one, avoid showing the selected-only fallback while categories load.
+    const isLoading = isLoadingPolicyCategories && !searchProps.options.hasDraftCategories;
+
+    useCategoryPickerOpenSpan(isLoading, ownerAccountID !== undefined, openKey);
+
+    return (
+        <CategoryPickerSearch
+            key={searchKey}
+            isLoading={isLoading}
+            {...searchProps}
+        />
+    );
 }
 
 function CategoryPicker({
@@ -390,10 +396,16 @@ function CategoryPicker({
     ...pickerProps
 }: CategoryPickerProps) {
     const options = useCategoryPickerOptions({policyID, selectedCategory, ownerAccountID, submitterAccountID, shouldShowNoneOption, shouldAlwaysShowGLCode, searchInputThreshold});
-    const [searchValue, debouncedSearchValue, setSearchValue] = useDebouncedState('');
-    const sections = options.getSections(debouncedSearchValue);
-    const listProps = useCategoryPickerListProps({...pickerProps, policyID, selectedCategory, ownerAccountID, options, sections, searchValue, debouncedSearchValue, setSearchValue});
-    return <SelectionListWithSections {...listProps} />;
+    return (
+        <CategoryPickerList
+            searchKey={JSON.stringify([policyID, ownerAccountID, submitterAccountID, options.shouldShowTextInput])}
+            policyID={policyID}
+            selectedCategory={selectedCategory}
+            ownerAccountID={ownerAccountID}
+            options={options}
+            {...pickerProps}
+        />
+    );
 }
 
 export default CategoryPicker;

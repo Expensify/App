@@ -1,5 +1,6 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import CategoryPicker from '@components/CategoryPicker';
 import type SelectionList from '@components/SelectionList/SelectionListWithSections';
 import type {useSelectionListInteractionRefs} from '@components/SelectionList/SelectionListWithSections/SelectionListRoot';
 import type {SelectionListViewportProps} from '@components/SelectionList/SelectionListWithSections/SelectionListViewport';
@@ -85,6 +86,7 @@ jest.mock('@libs/TagsOptionsListUtils', () => {
     return {...actual, getTagListSections: jest.fn(actual.getTagListSections)};
 });
 jest.mock('@hooks/useKeyboardShortcut', () => jest.fn());
+jest.mock('@hooks/useLoadPolicyCategories', () => jest.fn(() => ({isLoadingPolicyCategories: false})));
 jest.mock('@libs/actions/Policy/Tag', () => ({openPolicyTagsPage: jest.fn()}));
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof Navigation>('@react-navigation/native'),
@@ -192,6 +194,45 @@ describe('TagPicker', () => {
         submitSearch();
         expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({keyForList: 'Finance'}));
         expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['hardware Enter', pressEnterShortcut],
+        ['native Return', submitSearchInput],
+    ])('does not create a category from the previous query on %s', async (_name, submitSearch) => {
+        // Given an admin searching a workspace where only Travel currently exists.
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, {Travel: {name: 'Travel', enabled: true}});
+        const onCreateCategory = jest.fn();
+        const onSubmit = jest.fn();
+        render(
+            <Suspense fallback={null}>
+                <CategoryPicker
+                    policyID={POLICY_ID}
+                    onSubmit={onSubmit}
+                    onCreateCategory={onCreateCategory}
+                    searchInputThreshold={1}
+                />
+            </Suspense>,
+        );
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.changeText(screen.getByTestId(SEARCH_INPUT_ID), 'Flights');
+        expect(mockListCommit.mock.lastCall?.[0].sections.flatMap(({data}) => data)).toEqual([expect.objectContaining({searchText: 'Flights'})]);
+
+        // When they replace that query but submit before the new Create category row can render.
+        const {promise, resolve} = Promise.withResolvers<void>();
+        mockPendingFinanceResults = promise;
+        await act(async () => mockInputCommit.mock.lastCall?.[3]('Fin'));
+        expect(screen.getByTestId(SEARCH_INPUT_ID)).toHaveProp('value', 'Fin');
+        expect(mockListCommit.mock.lastCall?.[0].searchQuery).toBe('Flights');
+        submitSearch();
+
+        // Then no stale action runs, and only the current name can be created once the results commit.
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(onCreateCategory).not.toHaveBeenCalled();
+        await act(async () => resolve());
+        submitSearch();
+        expect(onCreateCategory).toHaveBeenCalledTimes(1);
+        expect(onCreateCategory).toHaveBeenCalledWith('Fin');
     });
 
     it.each([

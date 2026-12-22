@@ -1,4 +1,4 @@
-import {act, render} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import CategoryPicker from '@components/CategoryPicker';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -16,6 +16,8 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicyCategories} from '@src/types/onyx';
 
+import type {TextInput as NativeTextInput} from 'react-native';
+
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -26,13 +28,25 @@ import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 // The list itself is replaced so the test can tap a row by calling `onSelectRow` with the row the picker built.
-jest.mock('@components/SelectionList/SelectionListWithSections', () => jest.fn(() => null));
+jest.mock('@components/SelectionList/SelectionListWithSections', () => {
+    const {TextInput} = jest.requireActual<{TextInput: typeof NativeTextInput}>('react-native');
+    return {
+        Root: ({children}: {children: React.ReactNode}) => children,
+        SearchInput: ({label, value, onChangeText}: React.ComponentProps<typeof SelectionListWithSections.SearchInput>) => (
+            <TextInput
+                accessibilityLabel={label}
+                testID="category-search"
+                value={value}
+                onChangeText={onChangeText}
+            />
+        ),
+        SearchStatus: () => null,
+        Viewport: jest.fn(() => null),
+    };
+});
 jest.mock('@hooks/useAutoFocusInput', () => jest.fn(() => ({inputCallbackRef: jest.fn()})));
 // The hook sends GetPolicyCategories on mount, which the test does not need: the categories are already in Onyx.
 jest.mock('@hooks/useLoadPolicyCategories', () => jest.fn(() => ({isLoadingPolicyCategories: false})));
-// Returns [searchValue, debouncedSearchValue, setter], so a test can stand the picker up mid-search.
-let mockSearchValue = '';
-jest.mock('@hooks/useDebouncedState', () => jest.fn(() => [mockSearchValue, mockSearchValue, jest.fn()]));
 
 const ACCOUNT_ID = 1;
 const POLICY_ID = '1';
@@ -69,14 +83,15 @@ function ExpenseCategoryPicker() {
             policyID={POLICY_ID}
             onSubmit={jest.fn()}
             onCreateCategory={createAndApplyCategory}
+            searchInputThreshold={1}
         />
     );
 }
 
-const getVisibleRows = (): ListItem[] => jest.mocked(SelectionListWithSections).mock.lastCall?.[0].sections.flatMap((section) => section.data) ?? [];
+const getVisibleRows = (): ListItem[] => jest.mocked(SelectionListWithSections.Viewport).mock.lastCall?.[0].sections.flatMap((section) => section.data) ?? [];
 
 const tapRow = (row: ListItem | undefined) => {
-    const onSelectRow = jest.mocked(SelectionListWithSections).mock.lastCall?.[0].onSelectRow;
+    const onSelectRow = jest.mocked(SelectionListWithSections.Viewport).mock.lastCall?.[0].onSelectRow;
     if (!row || !onSelectRow) {
         throw new Error('Expected the picker to render a row to tap');
     }
@@ -92,8 +107,7 @@ describe('useCreateAndApplyCategory', () => {
     });
 
     beforeEach(async () => {
-        mockSearchValue = '';
-        jest.mocked(SelectionListWithSections).mockClear();
+        jest.mocked(SelectionListWithSections.Viewport).mockClear();
         global.fetch = getGlobalFetchMock();
         await Onyx.clear();
         await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: 'admin@example.com'});
@@ -107,9 +121,9 @@ describe('useCreateAndApplyCategory', () => {
             Meals: makeCategory('Meals', true),
             Training: makeCategory('Training', false),
         });
-        mockSearchValue = 'Training';
         render(<ExpenseCategoryPicker />, {wrapper: OnyxListItemProvider});
         await waitForBatchedUpdatesWithAct();
+        fireEvent.changeText(screen.getByTestId('category-search'), 'Training');
 
         // When the admin taps the create row
         const rows = getVisibleRows();
@@ -132,9 +146,9 @@ describe('useCreateAndApplyCategory', () => {
     it('creates a new enabled category from the trimmed search text and puts it on the expense', async () => {
         // Given a workspace with no `Training` category, and a search with stray spaces around the name
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, {Meals: makeCategory('Meals', true)});
-        mockSearchValue = '  Training ';
         render(<ExpenseCategoryPicker />, {wrapper: OnyxListItemProvider});
         await waitForBatchedUpdatesWithAct();
+        fireEvent.changeText(await screen.findByTestId('category-search'), '  Training ');
 
         // When the admin taps the create row
         tapRow(getVisibleRows().at(0));

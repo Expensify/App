@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import CategoryPicker from '@components/CategoryPicker';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
@@ -11,6 +11,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicyCategories} from '@src/types/onyx';
 
+import type {TextInput as NativeTextInput} from 'react-native';
 // eslint-disable-next-line no-restricted-imports -- Type-only namespace import used to type jest.requireActual for the react-native-onyx mock.
 import type * as ReactNativeOnyx from 'react-native-onyx';
 
@@ -22,7 +23,21 @@ import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 // `showCategoryGLCodes`/`glCodes` from the policy). CategoryPicker reads the flag via the raw
 // react-native-onyx `useOnyx` (mocked here as `useOnyxWithoutSnapshots`) and the categories via the
 // snapshot-aware `@hooks/useOnyx`, so we can drive the two independently.
-jest.mock('@components/SelectionList/SelectionListWithSections', () => jest.fn(() => null));
+jest.mock('@components/SelectionList/SelectionListWithSections', () => {
+    const {TextInput} = jest.requireActual<{TextInput: typeof NativeTextInput}>('react-native');
+    return {
+        Root: ({children}: {children: React.ReactNode}) => children,
+        SearchInput: ({label, value, onChangeText}: React.ComponentProps<typeof SelectionListWithSections.SearchInput>) => (
+            <TextInput
+                accessibilityLabel={label}
+                value={value}
+                onChangeText={onChangeText}
+            />
+        ),
+        SearchStatus: () => null,
+        Viewport: jest.fn(() => null),
+    };
+});
 jest.mock('@libs/CategoryOptionListUtils', () => {
     const actual = jest.requireActual<typeof CategoryOptionListUtils>('@libs/CategoryOptionListUtils');
     return {...actual, getCategoryListSections: jest.fn(actual.getCategoryListSections)};
@@ -33,9 +48,6 @@ jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
 // The hook sends GetPolicyCategories on mount. Under Jest, a real request reaches Expo's fetch polyfill, which throws "Request is not defined" and crashes the worker.
 jest.mock('@hooks/useLoadPolicyCategories', () => jest.fn(() => ({isLoadingPolicyCategories: false})));
 jest.mock('@hooks/useThemeStyles', () => jest.fn(() => ({})));
-// Lets the create-row tests start with a search already applied.
-let mockDebouncedSearchValue = '';
-jest.mock('@hooks/useDebouncedState', () => jest.fn(() => [mockDebouncedSearchValue, mockDebouncedSearchValue, jest.fn()]));
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
         translate: (key: string) => key,
@@ -65,7 +77,7 @@ const makeCategory = (name: string, glCode: string): PolicyCategories[string] =>
 
 const findRow = (searchText: string) =>
     jest
-        .mocked(SelectionListWithSections)
+        .mocked(SelectionListWithSections.Viewport)
         .mock.lastCall?.[0].sections.flatMap((section) => section.data)
         .find((row) => row.searchText === searchText);
 
@@ -94,19 +106,21 @@ describe('CategoryPicker', () => {
         const buildSections = jest.mocked(CategoryOptionListUtils.getCategoryListSections);
         buildSections.mockClear();
 
-        // When an unmatched query takes effect as the workspace categories are refreshed
-        mockDebouncedSearchValue = 'No matching category';
+        // When an unmatched query takes effect and the workspace categories are refreshed
+        const query = 'No matching category';
+        fireEvent.changeText(screen.getByLabelText('common.search'), query);
+        expect(buildSections.mock.calls.map(([options]) => options.searchValue)).toEqual([query]);
+        buildSections.mockClear();
         categories = {...categories};
         rerender(renderPicker());
 
         // Then the picker shows no matches without also building the full unfiltered hierarchy
         expect(findRow('Travel: Group 0: Category 0')).toBeUndefined();
-        expect(buildSections.mock.calls.map(([options]) => options.searchValue)).toEqual([mockDebouncedSearchValue]);
+        expect(buildSections.mock.calls.map(([options]) => options.searchValue)).toEqual([query]);
     });
 
     beforeEach(() => {
-        mockDebouncedSearchValue = '';
-        jest.mocked(SelectionListWithSections).mockClear();
+        jest.mocked(SelectionListWithSections.Viewport).mockClear();
 
         // `@hooks/useOnyx` (snapshot-aware) provides the categories. GL codes live on the categories
         // themselves, which are NOT trimmed by the snapshot.
@@ -195,19 +209,20 @@ describe('CategoryPicker', () => {
 
         const findCreateRow = () =>
             jest
-                .mocked(SelectionListWithSections)
+                .mocked(SelectionListWithSections.Viewport)
                 .mock.lastCall?.[0].sections.flatMap((section) => section.data)
                 .find((row) => row.text === CREATE_ROW_TEXT);
 
         const renderSearch = (searchValue: string, onCreateCategory = jest.fn(), onSubmit = jest.fn()) => {
-            mockDebouncedSearchValue = searchValue;
             render(
                 <CategoryPicker
                     policyID={POLICY_ID}
                     onSubmit={onSubmit}
                     onCreateCategory={onCreateCategory}
+                    searchInputThreshold={1}
                 />,
             );
+            fireEvent.changeText(screen.getByLabelText('common.search'), searchValue);
         };
 
         beforeEach(() => {
@@ -232,7 +247,7 @@ describe('CategoryPicker', () => {
                 throw new Error('Expected the picker to offer a create row');
             }
             expect(createRow.searchText).toBe('Flights');
-            jest.mocked(SelectionListWithSections).mock.lastCall?.[0].onSelectRow(createRow);
+            jest.mocked(SelectionListWithSections.Viewport).mock.lastCall?.[0].onSelectRow(createRow);
 
             // Then the picker asks to create the trimmed name, which is the name the new-category page would save, and
             // doesn't treat the row as an existing category pick
@@ -295,13 +310,14 @@ describe('CategoryPicker', () => {
         it('does not offer the row when the caller cannot create categories', () => {
             // Given a picker opened by a user who doesn't see the `+`, so the caller passes no create handler
             // When they search for a name that matches nothing
-            mockDebouncedSearchValue = 'Flights';
             render(
                 <CategoryPicker
                     policyID={POLICY_ID}
                     onSubmit={jest.fn()}
+                    searchInputThreshold={1}
                 />,
             );
+            fireEvent.changeText(screen.getByLabelText('common.search'), 'Flights');
 
             // Then there is no row, as today
             expect(findCreateRow()).toBeUndefined();
@@ -337,7 +353,7 @@ describe('CategoryPicker', () => {
             );
 
             // Then the search input stays hidden
-            expect(jest.mocked(SelectionListWithSections).mock.lastCall?.[0].shouldShowTextInput).toBe(false);
+            expect(screen.queryByLabelText('common.search')).toBeNull();
         });
 
         it('shows the search input on the inline picker once there are 8 categories', () => {
@@ -352,7 +368,7 @@ describe('CategoryPicker', () => {
             );
 
             // Then the search input is shown
-            expect(jest.mocked(SelectionListWithSections).mock.lastCall?.[0].shouldShowTextInput).toBe(true);
+            expect(screen.getByLabelText('common.search')).toBeOnTheScreen();
         });
     });
 
@@ -370,7 +386,7 @@ describe('CategoryPicker', () => {
         // Each rendered group is the titled section plus the untitled ones that follow it
         const getGroups = () => {
             const groups: Array<{title: string; rows: string[]}> = [];
-            for (const section of jest.mocked(SelectionListWithSections).mock.lastCall?.[0].sections ?? []) {
+            for (const section of jest.mocked(SelectionListWithSections.Viewport).mock.lastCall?.[0].sections ?? []) {
                 if (section.data.length === 0) {
                     continue;
                 }
@@ -382,13 +398,14 @@ describe('CategoryPicker', () => {
             return groups;
         };
 
-        const renderForSubmitter = (selectedCategory?: string) =>
+        const renderForSubmitter = (selectedCategory?: string, searchInputThreshold?: number) =>
             render(
                 <CategoryPicker
                     policyID={POLICY_ID}
                     onSubmit={jest.fn()}
                     selectedCategory={selectedCategory}
                     submitterAccountID={SUBMITTER_ACCOUNT_ID}
+                    searchInputThreshold={searchInputThreshold}
                 />,
             );
 
@@ -462,11 +479,11 @@ describe('CategoryPicker', () => {
         });
 
         it('filters both groups while searching', () => {
-            // Given the admin searched for "fu"
-            mockDebouncedSearchValue = 'fu';
+            // Given an admin who can recode an expense using categories from either group
+            renderForSubmitter(undefined, 1);
 
-            // When the picker renders the results
-            renderForSubmitter();
+            // When they search for "fu"
+            fireEvent.changeText(screen.getByLabelText('common.search'), 'fu');
 
             // Then only the matching category shows, under its group, and the empty group has no heading
             expect(getGroups()).toEqual([{title: 'workspace.categories.notAvailableToMember', rows: ['Fuel']}]);

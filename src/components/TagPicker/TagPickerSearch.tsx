@@ -1,5 +1,6 @@
 /** Shares search and results between standalone and popover tag pickers. */
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
+import DeferredSelectionListSearchInput from '@components/SelectionList/SelectionListWithSections/DeferredSelectionListSearchInput';
 
 import React, {useState} from 'react';
 
@@ -8,7 +9,6 @@ import type {TagPickerSections} from './TagPickerResults';
 
 import {useTagPickerModel} from './TagPickerModelContext';
 import TagPickerResults from './TagPickerResults';
-import TagPickerSearchField from './TagPickerSearchField';
 
 type TagPickerSearchProps = Pick<TagPickerProps, 'onSubmit' | 'shouldAutoFocusSearchInput'> & {
     shouldAddBottomSafeAreaPadding?: boolean;
@@ -26,7 +26,7 @@ function TagPickerSearch({shouldAutoFocusSearchInput = false, onSubmit, shouldAd
 
     return (
         <SelectionListWithSections.Root>
-            <TagPickerSearchField
+            <DeferredSelectionListSearchInput
                 shouldShowSearchInput={shouldShowSearchInput}
                 isLoading={isLoading}
                 shouldAutoFocusSearchInput={shouldAutoFocusSearchInput}

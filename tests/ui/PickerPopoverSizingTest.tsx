@@ -4,7 +4,7 @@ import CategoryPickerModal from '@components/CategoryPicker/CategoryPickerModal'
 import type PopoverWithMeasuredContentProps from '@components/PopoverWithMeasuredContent/types';
 import type SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {SelectionListViewportProps} from '@components/SelectionList/SelectionListWithSections/SelectionListViewport';
-import type {ListItem, SelectionListWithSectionsProps} from '@components/SelectionList/SelectionListWithSections/types';
+import type {ListItem} from '@components/SelectionList/SelectionListWithSections/types';
 import TagPickerModal from '@components/TagPicker/TagPickerModal';
 
 import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
@@ -29,6 +29,10 @@ jest.mock('@libs/CategoryOptionListUtils', () => {
 const mockLoadingCategories = React.createContext(false);
 jest.mock('@hooks/useLoadPolicyCategories', () => jest.fn(() => ({isLoadingPolicyCategories: jest.requireActual<typeof React>('react').useContext(mockLoadingCategories)})));
 jest.mock('@hooks/useLoadPolicyTags', () => jest.fn(() => ({isLoadingPolicyTags: false})));
+jest.mock('@components/OptionsListSkeletonView', () => {
+    const {Text: MockText} = jest.requireActual<{Text: React.ComponentType<TextProps>}>('react-native');
+    return () => <MockText testID="loading-placeholder" />;
+});
 jest.mock('@hooks/useAutoFocusInput', () => jest.fn(() => ({inputCallbackRef: jest.fn()})));
 let mockIsSmallScreenWidth = false;
 jest.mock('@hooks/useResponsiveLayout', () =>
@@ -56,22 +60,7 @@ jest.mock('@components/PopoverWithMeasuredContent', () => {
 
 jest.mock('@components/SelectionList/SelectionListWithSections', () => {
     const {Text: MockText, TextInput: MockTextInput} = jest.requireActual<{Text: React.ComponentType<TextProps>; TextInput: typeof TextInput}>('react-native');
-    function LegacyList({sections, textInputOptions, shouldShowTextInput, shouldShowLoadingPlaceholder}: SelectionListWithSectionsProps<ListItem>) {
-        return (
-            <>
-                {shouldShowLoadingPlaceholder && <MockText testID="loading-placeholder" />}
-                {shouldShowTextInput && (
-                    <MockTextInput
-                        accessibilityLabel={textInputOptions?.label}
-                        value={textInputOptions?.value}
-                        onChangeText={textInputOptions?.onChangeText}
-                    />
-                )}
-                {sections.flatMap(({sectionIndex, data}) => data.map(({keyForList, text}) => <MockText key={`${sectionIndex}-${keyForList}`}>{text}</MockText>))}
-            </>
-        );
-    }
-    return Object.assign(LegacyList, {
+    return {
         Root: ({children}: {children: React.ReactNode}) => children,
         SearchInput: ({label, value, onChangeText}: React.ComponentProps<typeof SelectionListWithSections.SearchInput>) => (
             <MockTextInput
@@ -87,7 +76,7 @@ jest.mock('@components/SelectionList/SelectionListWithSections', () => {
                 {sections.flatMap(({sectionIndex, data}) => data.map(({keyForList, text}) => <MockText key={`${sectionIndex}-${keyForList}`}>{text}</MockText>))}
             </>
         ),
-    });
+    };
 });
 
 const POLICY_ID = 'policy1';
@@ -133,17 +122,18 @@ describe('picker popover sizing', () => {
 
         // When the user clears an active search and resumes typing in the same batch.
         act(() => result.current.setRowCountFrozen(true));
+        rerender(4);
         act(() => {
             result.current.setRowCountFrozen(false);
             result.current.setRowCountFrozen(true);
         });
 
         // Then further rows do not change the height while the query is active.
-        rerender(4);
+        rerender(5);
         expect(result.current.rowCount).toBe(3);
     });
 
-    it('fits nested category rows and holds that height until the debounced search clears', () => {
+    it('fits nested category rows and holds that height until the search clears', () => {
         // Given two categories under one parent, and search enabled for this list
         let categoryNames = ['Travel: Flights', 'Travel: Hotels'];
         jest.mocked(useOnyx).mockImplementation((key) => {
@@ -166,7 +156,6 @@ describe('picker popover sizing', () => {
 
         // When the user filters the list and another category arrives in the background
         fireEvent.changeText(screen.getByLabelText('common.search'), 'Flights');
-        act(() => jest.advanceTimersByTime(CONST.TIMING.USE_DEBOUNCED_STATE_DELAY));
         expect(screen.queryByText('Hotels')).not.toBeOnTheScreen();
         const buildSections = jest.mocked(CategoryOptionListUtils.getCategoryListSections);
         buildSections.mockClear();
@@ -177,8 +166,6 @@ describe('picker popover sizing', () => {
         expect(mockPopoverHeight).toBe(initialHeight);
         expect(buildSections.mock.calls.map(([options]) => options.searchValue)).toEqual(['Flights']);
         fireEvent.changeText(screen.getByLabelText('common.search'), '');
-        expect(mockPopoverHeight).toBe(initialHeight);
-        act(() => jest.advanceTimersByTime(CONST.TIMING.USE_DEBOUNCED_STATE_DELAY));
         expect(screen.getByText('Meals')).toBeOnTheScreen();
         expect(mockPopoverHeight).toBe(
             getSelectionListPopoverContentHeight({
@@ -187,11 +174,10 @@ describe('picker popover sizing', () => {
             }),
         );
 
-        // A viewport change replaces the list. An old pending search must not apply to the new list.
+        // A viewport change replaces the list and starts a fresh search.
         fireEvent.changeText(screen.getByLabelText('common.search'), 'Flights');
         mockIsSmallScreenWidth = true;
         rerender(React.cloneElement(modal));
-        act(() => jest.advanceTimersByTime(CONST.TIMING.USE_DEBOUNCED_STATE_DELAY));
         expect(screen.getByText('Meals')).toBeOnTheScreen();
         expect(screen.getByLabelText('common.search')).toHaveProp('value', '');
     });
@@ -252,6 +238,53 @@ describe('picker popover sizing', () => {
                 isSearchable: true,
             }),
         );
+    });
+
+    it('discards the frozen category height when the list stops being searchable', () => {
+        // Given a popover with enough categories to search and a query that narrows the list
+        let names = ['Flights', 'Hotels'];
+        jest.mocked(useOnyx).mockImplementation((key) => {
+            const categories = Object.fromEntries(names.map((name) => [name, {name, enabled: true}]));
+            return [key === `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}` ? categories : undefined, {status: 'loaded'}];
+        });
+        const modal = (
+            <CategoryPickerModal
+                {...popoverProps}
+                searchInputThreshold={2}
+            />
+        );
+        const {rerender} = render(modal);
+        fireEvent.changeText(screen.getByLabelText('common.search'), 'Flights');
+        const frozenHeight = mockPopoverHeight;
+
+        // When an update removes enough rows to hide search, then another adds more than the list originally had
+        names = ['Hotels'];
+        rerender(React.cloneElement(modal));
+        expect(screen.queryByLabelText('common.search')).toBeNull();
+        names = ['Hotels', 'Meals', 'Parking'];
+        rerender(React.cloneElement(modal));
+
+        // Then the search starts fresh and the popover fits the new rows.
+        expect(screen.getByLabelText('common.search')).toHaveProp('value', '');
+        expect(screen.getByText('Parking')).toBeOnTheScreen();
+        expect(mockPopoverHeight).not.toBe(frozenHeight);
+        expect(mockPopoverHeight).toBe(getSelectionListPopoverContentHeight({optionCount: 4, isSearchable: true}));
+    });
+
+    it('ignores a freeze requested by an earlier visit to the same workspace', () => {
+        // Given the sizing callback captured by a query on the original list.
+        const initialProps = {searchKey: POLICY_ID, rowCount: 2};
+        const {result, rerender} = renderHook(({searchKey, rowCount}) => usePickerPopoverRowCount(() => [{data: Array.from({length: rowCount})}], searchKey), {initialProps});
+        const freezeOriginalList = result.current.setRowCountFrozen;
+
+        // When the delayed update runs after a different list and then the original workspace have opened.
+        rerender({searchKey: 'other-policy', rowCount: 3});
+        rerender(initialProps);
+        act(() => freezeOriginalList(true));
+
+        // Then the current list keeps fitting its unfiltered options as they change.
+        rerender({searchKey: POLICY_ID, rowCount: 4});
+        expect(result.current.rowCount).toBe(4);
     });
 
     it('loads categories only when opened and fits the flat list once loaded', () => {
