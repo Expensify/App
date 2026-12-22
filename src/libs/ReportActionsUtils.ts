@@ -48,6 +48,7 @@ import type {MessageElementBase, MessageTextElement} from './MessageElement';
 import type {OptimisticIOUReportAction, PartialReportAction} from './ReportUtils';
 
 import {isBillPayHistoryAction} from './BillPayReportActionUtils';
+import {isBillReport} from './BillUtils';
 import {getBankName, getCustomOrFormattedFeedName, getEffectiveFeedReimbursable, isCardPendingActivate} from './CardUtils';
 import {getDecodedCategoryName, normalizeCategoryAuditName} from './CategoryUtils';
 import {convertAmountToDisplayString, convertToBackendAmount, convertToShortDisplayString} from './CurrencyUtils';
@@ -3796,13 +3797,19 @@ function isActionableWhisperRequiringWritePermission(reportAction: OnyxEntry<Rep
     );
 }
 
-function getExportIntegrationLastMessageText(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, integrationName?: string): string {
-    const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName);
+function getExportIntegrationLastMessageText(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, integrationName?: string, report?: OnyxEntry<Report>): string {
+    const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName, false, report);
     return fragments.reduce((acc, fragment) => `${acc} ${fragment.text}`, '');
 }
 
-function getExportIntegrationMessageHTML(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, integrationName?: string, shouldOmitTrailingPeriod = false): string {
-    const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName, shouldOmitTrailingPeriod);
+function getExportIntegrationMessageHTML(
+    translate: LocalizedTranslate,
+    reportAction: OnyxEntry<ReportAction>,
+    integrationName?: string,
+    shouldOmitTrailingPeriod = false,
+    report?: OnyxEntry<Report>,
+): string {
+    const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName, shouldOmitTrailingPeriod, report);
     const htmlFragments = fragments.map((fragment) => (fragment.url ? `<a href="${fragment.url}">${fragment.text}</a>` : fragment.text));
     return htmlFragments.join(' ');
 }
@@ -3812,6 +3819,7 @@ function getExportIntegrationActionFragments(
     reportAction: OnyxEntry<ReportAction>,
     integrationName?: string,
     shouldOmitTrailingPeriod = false,
+    report?: OnyxEntry<Report>,
 ): Array<{text: string; url: string}> {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
         throw Error(`received wrong action type. actionName: ${reportAction?.actionName}`);
@@ -3856,6 +3864,23 @@ function getExportIntegrationActionFragments(
             url: '',
         });
     }
+
+    // Bills export to a single accounting record, so link directly with "View bill".
+    if (isBillReport(report)) {
+        const billUrl = reimbursableUrls.at(0) ?? '';
+        if (reimbursableUrls.length === 1 && billUrl.startsWith('https://')) {
+            const lastFragment = result.at(-1);
+            if (lastFragment && !lastFragment.text.endsWith('.')) {
+                lastFragment.text = `${lastFragment.text}.`;
+            }
+            result.push({
+                text: translate('report.actions.type.exportedToIntegration.viewBill'),
+                url: billUrl,
+            });
+        }
+        return result;
+    }
+
     if (reimbursableUrls.length || nonReimbursableUrls.length || travelBillingUrls.length) {
         result.push({
             text: translate('report.actions.type.exportedToIntegration.automaticActionThree'),

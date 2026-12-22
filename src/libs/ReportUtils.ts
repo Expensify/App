@@ -15701,7 +15701,7 @@ function canBeExported(report: OnyxEntry<Report>) {
         return false;
     }
     const isCorrectState = [CONST.REPORT.STATUS_NUM.APPROVED, CONST.REPORT.STATUS_NUM.CLOSED, CONST.REPORT.STATUS_NUM.REIMBURSED].some((status) => status === report.statusNum);
-    return isExpenseReport(report) && isCorrectState;
+    return isExpenseOrBillReport(report) && isCorrectState;
 }
 
 /**

@@ -39,7 +39,7 @@ function ExportIntegration({action, originalReport}: ExportIntegrationProps) {
 
     if (hasReasoning(action)) {
         // Omit the period inside the expense link because AskToExplain supplies it.
-        const message = getExportIntegrationMessageHTML(translate, action, integrationName, true);
+        const message = getExportIntegrationMessageHTML(translate, action, integrationName, true, originalReport);
         return (
             <ReportActionItemMessageWithExplain
                 message={message}
@@ -50,7 +50,7 @@ function ExportIntegration({action, originalReport}: ExportIntegrationProps) {
         );
     }
 
-    const fragments = getExportIntegrationActionFragments(translate, action, integrationName);
+    const fragments = getExportIntegrationActionFragments(translate, action, integrationName, false, originalReport);
 
     return (
         <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.flexWrap]}>

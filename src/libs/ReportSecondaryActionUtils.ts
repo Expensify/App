@@ -687,7 +687,7 @@ function isExportAction(currentUserAccountID: number, currentUserLogin: string, 
         );
     }
 
-    if (!isExpenseReportUtils(report)) {
+    if (!isExpenseOrBillReportUtils(report)) {
         return false;
     }
 
@@ -697,7 +697,7 @@ function isExportAction(currentUserAccountID: number, currentUserLogin: string, 
     const isReportReimbursed = report.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED;
     const isReportFinished = isReportApproved || isReportClosed || isReportReimbursed || isReportSettled;
 
-    // Expense reports must be finished before they can be exported.
+    // Expense and bill reports must be finished before they can be exported.
     if (!isReportFinished) {
         return false;
     }
@@ -724,13 +724,12 @@ function isMarkAsExportedAction(currentAccountID: number, currentUserLogin: stri
         return true;
     }
 
-    const isExpenseReport = isExpenseReportUtils(report);
-
-    if (!isExpenseReport) {
+    if (!isExpenseOrBillReportUtils(report)) {
         return false;
     }
 
-    const isReportPayer = isPayerUtils(currentAccountID, currentUserLogin, report, bankAccountList, policy, false);
+    // Bills have their own payers, who are not always payers of the policy's expense reports.
+    const isReportPayer = isBillReport(report) ? isBillPayer(policy, currentUserLogin) : isPayerUtils(currentAccountID, currentUserLogin, report, bankAccountList, policy, false);
     const arePaymentsEnabled = arePaymentsEnabledUtils(policy);
     const isReportApproved = isReportApprovedUtils({report});
     const isReportClosed = isClosedReportUtils(report);

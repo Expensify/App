@@ -6680,6 +6680,97 @@ describe('getReportAccountingExportActions', () => {
         expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED)).toBe(false);
     });
 
+    it.each([
+        {name: 'approved', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+        {name: 'closed', stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED},
+        {name: 'reimbursed', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
+    ])('includes EXPORT_TO_INTEGRATION and MARK_AS_EXPORTED options for a $name bill report when the user can export', ({stateNum, statusNum}) => {
+        // Given a finished bill report on a corporate policy with Xero connected and a policy admin
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.XERO);
+        jest.mocked(isPreferredExporter).mockReturnValue(false);
+        const report: Report = {
+            reportID: `${REPORT_ID}`,
+            type: CONST.REPORT.TYPE.BILL,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum,
+            statusNum,
+        };
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            name: 'Bill policy',
+            type: CONST.POLICY.TYPE.CORPORATE,
+            role: CONST.POLICY.ROLE.ADMIN,
+            owner: ADMIN_EMAIL,
+            outputCurrency: CONST.CURRENCY.USD,
+            connections: {
+                [CONST.POLICY.CONNECTIONS.NAME.XERO]: {
+                    config: {
+                        export: {exporter: ADMIN_EMAIL},
+                        autoSync: {enabled: false},
+                    },
+                },
+            },
+        });
+
+        // When computing accounting export actions for the policy admin
+        const result = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policy);
+
+        // Then both connected accounting export actions are offered on the bill report
+        expect(result).toEqual([CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION, CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED]);
+    });
+
+    it('returns no accounting export options for an unapproved bill report', () => {
+        // Given a submitted bill report that has not been approved yet on a policy with Xero connected
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.XERO);
+        const report: Report = {
+            reportID: `${REPORT_ID}`,
+            type: CONST.REPORT.TYPE.BILL,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        };
+        const policy: Policy = {
+            ...createQBOPolicy(CONST.POLICY.ROLE.ADMIN, false, ADMIN_EMAIL),
+            type: CONST.POLICY.TYPE.CORPORATE,
+        };
+
+        // When computing accounting export actions for the policy admin
+        const result = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policy);
+
+        // Then no accounting export options are shown until the bill is finished
+        expect(result).toEqual([]);
+    });
+
+    it('offers MARK_AS_EXPORTED to a bill payments admin only when payments are enabled on the policy', () => {
+        // Given an approved bill report on a corporate policy with QBO connected and a payments admin who is not the preferred exporter
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.QBO);
+        jest.mocked(isPreferredExporter).mockReturnValue(false);
+        const report: Report = {
+            reportID: `${REPORT_ID}`,
+            type: CONST.REPORT.TYPE.BILL,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        };
+        const policyWithPaymentsDisabled: Policy = {
+            ...createQBOPolicy(CONST.POLICY.ROLE.PAYMENTS_ADMIN, false, ADMIN_EMAIL),
+            type: CONST.POLICY.TYPE.CORPORATE,
+            reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO,
+        };
+        const policyWithPaymentsEnabled: Policy = {
+            ...policyWithPaymentsDisabled,
+            reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+        };
+
+        // When computing accounting export actions with payments disabled and then enabled
+        const resultWithoutPayments = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policyWithPaymentsDisabled);
+        const resultWithPayments = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policyWithPaymentsEnabled);
+
+        // Then only the enabled payments policy lets the bill payer mark the bill as exported, while export to integration stays hidden
+        expect(resultWithoutPayments).toEqual([]);
+        expect(resultWithPayments).toEqual([CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED]);
+    });
+
     it('includes REMOVE HOLD option for admin if he is not the holder', () => {
         const report = createMock<Report>({});
         const policy = createMock<Policy>({
