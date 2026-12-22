@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import FeatureTraining from '@components/FeatureTraining';
@@ -35,6 +35,10 @@ describe('MergeReportsSuggestionModalContent', () => {
         await IntlStore.load(CONST.LOCALES.EN);
     });
 
+    afterEach(async () => {
+        await act(() => Onyx.set(ONYXKEYS.BETAS, null));
+    });
+
     it('shows the merge explanation and both choices', async () => {
         // Given the merge suggestion content is rendered
         renderModalContent();
@@ -54,6 +58,19 @@ describe('MergeReportsSuggestionModalContent', () => {
         for (const copy of visibleCopy) {
             expect(screen.getByText(copy)).toBeTruthy();
         }
+    });
+
+    it('points to Reports instead of Spend when flat navigation is enabled', async () => {
+        // Given the flat navigation beta, which removes Spend and shows Reports at the top level
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.FLAT_NAV]);
+
+        // When the merge suggestion content is rendered
+        renderModalContent();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the instruction sends the user to Reports and never mentions Spend
+        expect(screen.getByText('Next time, go to Reports, select both reports, and choose Merge reports.')).toBeTruthy();
+        expect(screen.queryByText('Next time, go to Spend > Reports, select both reports, and choose Merge reports.')).toBeNull();
     });
 
     it('runs the existing move only from the Just move button', async () => {
