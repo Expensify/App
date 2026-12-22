@@ -9,6 +9,7 @@ import {PressableWithFeedback} from '@components/Pressable';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspacesTabIndicatorStatus from '@hooks/useWorkspacesTabIndicatorStatus';
@@ -44,6 +45,7 @@ function FlatNavMoreTabButton({isSelected, moreTabItemID, focusedTabRouteName}: 
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isInLandscapeMode} = useResponsiveLayout();
     const entryIconName = isSelected && moreTabItemID ? getMoreMenuItemIconName(moreTabItemID) : undefined;
     const expensifyIcons = useMemoizedLazyExpensifyIcons(entryIconName ? ['CaretUpDown', entryIconName] : ['CaretUpDown']);
     const {indicatorColor, status} = useWorkspacesTabIndicatorStatus();
@@ -65,25 +67,28 @@ function FlatNavMoreTabButton({isSelected, moreTabItemID, focusedTabRouteName}: 
         >
             <TabBarItemLayout
                 icon={
-                    // The chevron's room is kept on both sides even without an entry, so the glyph stays centered over the
-                    // label and the bar does not shift when the entry comes and goes.
                     <View style={[styles.flexRow, styles.alignItemsCenter]}>
-                        <View style={styles.navigationTabBarIconAccessory} />
+                        {/* Where the glyph sits over the label, the chevron's room is kept on both sides even without an entry, so the glyph
+                            stays centered and the other tabs do not shift when the entry comes and goes. Beside the label it would only
+                            widen the gap. */}
+                        {!isInLandscapeMode && <View style={styles.navigationTabBarIconAccessory} />}
                         <TabBarItemIcon
                             icon={entryIcon ?? expensifyIcons.CaretUpDown}
                             isSelected={isSelected}
                             statusIndicatorColor={status ? indicatorColor : undefined}
                         />
-                        <View style={styles.navigationTabBarIconAccessory}>
-                            {!!entryIcon && (
-                                <Icon
-                                    src={expensifyIcons.CaretUpDown}
-                                    fill={theme.icon}
-                                    width={variables.floatingTabBarIconAccessorySize}
-                                    height={variables.floatingTabBarIconAccessorySize}
-                                />
-                            )}
-                        </View>
+                        {(!isInLandscapeMode || !!entryIcon) && (
+                            <View style={styles.navigationTabBarIconAccessory}>
+                                {!!entryIcon && (
+                                    <Icon
+                                        src={expensifyIcons.CaretUpDown}
+                                        fill={theme.icon}
+                                        width={variables.floatingTabBarIconAccessorySize}
+                                        height={variables.floatingTabBarIconAccessorySize}
+                                    />
+                                )}
+                            </View>
+                        )}
                     </View>
                 }
                 label={label}
