@@ -21507,18 +21507,16 @@ describe('ReportUtils', () => {
             expect(result).toBe(mockTranslate('common.done'));
         });
 
-        it('should return "Done" for a submitted and closed bill', () => {
-            // Given a bill whose payment was canceled on a policy with approvals turned off, which leaves it submitted and closed
+        it('should return "Done" for state 1, status 2', () => {
+            // Given a report that a canceled payment on a policy with optional approval left Submitted and Closed
             const stateNum = CONST.REPORT.STATE_NUM.SUBMITTED;
             const statusNum = CONST.REPORT.STATUS_NUM.CLOSED;
 
-            // When App translates the report status of the bill and of an expense report in the same state
-            const billStatus = getReportStatusTranslation({stateNum, statusNum, reportType: CONST.REPORT.TYPE.BILL, translate: mockTranslate});
-            const expenseReportStatus = getReportStatusTranslation({stateNum, statusNum, reportType: CONST.REPORT.TYPE.EXPENSE, translate: mockTranslate});
+            // When the status label is built
+            const result = getReportStatusTranslation({stateNum, statusNum, translate: mockTranslate});
 
-            // Then only the bill shows Done, because only bills reach this state
-            expect(billStatus).toBe(mockTranslate('common.done'));
-            expect(expenseReportStatus).toBe('');
+            // Then it reads Done, like Approved and Closed, because both reports are closed and can still be paid
+            expect(result).toBe(mockTranslate('common.done'));
         });
 
         it('should return "Approved" for state 2, status 3', () => {
@@ -21564,18 +21562,17 @@ describe('ReportUtils', () => {
     });
 
     describe('getReportStatusColorStyle', () => {
-        it('uses the closed badge style for a submitted and closed bill', () => {
-            // Given a bill whose payment was canceled on a policy with approvals turned off
-            const closedStyle = {backgroundColor: 'closed-background', textColor: 'closed-text'};
-            const theme = createMock<ThemeColors>({reportStatusBadge: {closed: closedStyle}});
+        const closedBadge = {backgroundColor: '#c1', textColor: '#c2'};
+        const theme = createMock<ThemeColors>({reportStatusBadge: {closed: closedBadge}});
 
-            // When the status badge style is resolved for the bill and for an expense report in the same state
-            const billStyle = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED, false, CONST.REPORT.TYPE.BILL);
-            const expenseReportStyle = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED, false, CONST.REPORT.TYPE.EXPENSE);
+        it('should use the closed badge for Submitted and Closed and for Approved and Closed', () => {
+            // Given the two closed states that both show the Done label
+            const submittedAndClosed = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED);
+            const approvedAndClosed = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.CLOSED);
 
-            // Then only the bill's badge looks like other closed reports
-            expect(billStyle).toBe(closedStyle);
-            expect(expenseReportStyle).toBeUndefined();
+            // Then both get the closed badge, so the Done label always has the same color
+            expect(submittedAndClosed).toBe(closedBadge);
+            expect(approvedAndClosed).toBe(closedBadge);
         });
     });
 

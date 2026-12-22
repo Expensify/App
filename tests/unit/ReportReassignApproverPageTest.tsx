@@ -118,10 +118,10 @@ function buildPolicy(role: Policy['role'] = CONST.POLICY.ROLE.ADMIN): Policy {
     });
 }
 
-function renderPage(policy: Policy, reportOverride = report) {
+function renderPage(policy: Policy, reportOverride = report, Page: typeof ReportAddApproverPage | typeof ReportReassignApproverPage = ReportReassignApproverPage) {
     return render(
         <PersonalDetailsByLoginProvider>
-            <ReportReassignApproverPage
+            <Page
                 // @ts-expect-error Only the report, policy, and loading state are read by the unwrapped page.
                 route={{params: {reportID: report.reportID}}}
                 report={reportOverride}
@@ -160,7 +160,7 @@ describe('ReportReassignApproverPage', () => {
     });
 
     afterEach(async () => {
-        // The bypass case stores a rule and an intro choice, so drop them to keep the other cases on the shared seed only.
+        // The bypass case stores a rule and an intro choice, and the Save cases store a rule. Drop them to keep the other cases on the shared seed only.
         await Onyx.multiSet({[STORED_RULE_KEY]: null, [ONYXKEYS.NVP_INTRO_SELECTED]: null});
     });
 
@@ -325,7 +325,7 @@ describe('ReportReassignApproverPage', () => {
         }
     });
 
-    it.each([ReportAddApproverPage, ReportReassignApproverPage])('blocks an open %p picker when approver eligibility or workflow changes', (Page) => {
+    it.each([ReportAddApproverPage, ReportReassignApproverPage])('blocks an open %p picker when approver eligibility or workflow changes', async (Page) => {
         // Given an open picker with a selected eligible approver
         const policy = buildPolicy();
         const page = (currentPolicy: Policy, currentReport = report) => (
@@ -381,8 +381,40 @@ describe('ReportReassignApproverPage', () => {
         if (!React.isValidElement<{onSubmit: () => void}>(footer)) {
             throw new Error('Expected a submit button');
         }
-        act(() => footer.props.onSubmit());
+        // Save reads the stored rules before writing, so wait for that read to settle before checking nothing was written
+        await act(async () => {
+            footer.props.onSubmit();
+            await waitForBatchedUpdates();
+        });
         expect(addReportApprover).not.toHaveBeenCalled();
+    });
+
+    it.each([ReportAddApproverPage, ReportReassignApproverPage])('sends the stored rules when %p saves the selected approver', async (Page) => {
+        // Given an open picker on a workspace with a stored rule
+        await Onyx.set(STORED_RULE_KEY, STORED_RULE);
+        renderPage(buildPolicy(), report, Page);
+        const props = mockApproverSelectionList.mock.calls.at(-1)?.[0];
+        const option = props?.allApprovers.at(0);
+        if (!props || !option) {
+            throw new Error('Expected an eligible approver');
+        }
+
+        // When the user selects the eligible approver and saves
+        act(() => props.onSelectApprover?.([option]));
+        const footer = mockApproverSelectionList.mock.calls.at(-1)?.[0].footerContent;
+        if (!React.isValidElement<{onSubmit: () => void}>(footer)) {
+            throw new Error('Expected a submit button');
+        }
+        await act(async () => {
+            footer.props.onSubmit();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the rules read from storage on press reach addReportApprover, so the new approver is applied with the workspace's forward-to rules
+        expect(addReportApprover).toHaveBeenCalledTimes(1);
+        expect(addReportApprover).toHaveBeenCalledWith(
+            expect.objectContaining({newApproverEmail: ELIGIBLE_APPROVER_EMAIL, newApproverAccountID: ELIGIBLE_APPROVER_ACCOUNT_ID, rules: {[STORED_RULE_KEY]: STORED_RULE}}),
+        );
     });
 
     it('only lists members who can replace the current approver', () => {

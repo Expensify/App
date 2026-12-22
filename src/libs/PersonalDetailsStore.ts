@@ -19,6 +19,11 @@ const personalDetailsHydrationPromise = new Promise<void>((resolve) => {
 
 const personalDetailsListeners = new Set<() => void>();
 
+// A login can also belong to a closed account or an optimistic placeholder, and the live account must win over both.
+function shouldReplaceLoginMatch(existing: PersonalDetails | undefined): boolean {
+    return !existing || !!existing.isClosed || !!existing.isOptimisticPersonalDetail;
+}
+
 function buildLoginMapping(personalDetailsList: PersonalDetailsList): Record<string, PersonalDetails> {
     const mapping: Record<string, PersonalDetails> = {};
     for (const personalDetail of Object.values(personalDetailsList)) {
@@ -26,8 +31,7 @@ function buildLoginMapping(personalDetailsList: PersonalDetailsList): Record<str
             continue;
         }
         const login = personalDetail.login.toLowerCase();
-        const existing = mapping[login];
-        if (!existing || existing.isClosed || existing.isOptimisticPersonalDetail) {
+        if (shouldReplaceLoginMatch(mapping[login])) {
             mapping[login] = personalDetail;
         }
     }
@@ -88,4 +92,13 @@ function subscribeToPersonalDetails(listener: () => void): () => void {
     };
 }
 
-export {getAllPersonalDetails, getPersonalDetail, getPersonalDetailByLogin, getAccountIDToNameMap, getAllPersonalDetailLogins, personalDetailsHydrationPromise, subscribeToPersonalDetails};
+export {
+    getAllPersonalDetails,
+    getPersonalDetail,
+    getPersonalDetailByLogin,
+    getAccountIDToNameMap,
+    getAllPersonalDetailLogins,
+    personalDetailsHydrationPromise,
+    shouldReplaceLoginMatch,
+    subscribeToPersonalDetails,
+};

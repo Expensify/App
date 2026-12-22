@@ -150,8 +150,8 @@ async function renderCaller(Caller: typeof AgentRulesSection, canWriteRules = tr
 }
 
 // Card handlers ignore a press without an event, so negative cases must use the same event payload as working presses.
-function pressCard(title: string) {
-    fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: title}), {nativeEvent: {}});
+function pressCard(title: string, role: typeof CONST.ROLE.LINK | typeof CONST.ROLE.BUTTON = CONST.ROLE.LINK) {
+    fireEvent.press(screen.getByRole(role, {name: title}), {nativeEvent: {}, preventDefault: jest.fn()});
 }
 
 describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
@@ -186,13 +186,13 @@ describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
 
         // When saved data reaches the caller's actual text and accessibility components
         await renderCaller(Component);
-        const cards = screen.getAllByRole(CONST.ROLE.BUTTON, {name: /^(Newest rule|Fallback prompt|Oldest rule)$/});
+        const cards = screen.getAllByRole(CONST.ROLE.LINK, {name: /^(Newest rule|Fallback prompt|Oldest rule)$/});
 
         // Then users hear the same normalized title that they see, with the newest rule first
         expect(cards).toHaveLength(3);
-        expect(cards.at(0)).toBe(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Newest rule'}));
-        expect(cards.at(1)).toBe(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Fallback prompt'}));
-        expect(cards.at(2)).toBe(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Oldest rule'}));
+        expect(cards.at(0)).toBe(screen.getByRole(CONST.ROLE.LINK, {name: 'Newest rule'}));
+        expect(cards.at(1)).toBe(screen.getByRole(CONST.ROLE.LINK, {name: 'Fallback prompt'}));
+        expect(cards.at(2)).toBe(screen.getByRole(CONST.ROLE.LINK, {name: 'Oldest rule'}));
         expect(cards.at(0)).toHaveTextContent('Newest rule');
         expect(cards.at(1)).toHaveTextContent('Fallback prompt');
         expect(screen.queryByText('Do not display this prompt.')).not.toBeOnTheScreen();
@@ -210,8 +210,8 @@ describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
         // When the actual title text is rendered inside each accessible card
         const {result} = renderHook(() => useThemeStyles());
         await renderCaller(Component);
-        const longCard = screen.getByRole(CONST.ROLE.BUTTON, {name: longTitle});
-        const emojiCard = screen.getByRole(CONST.ROLE.BUTTON, {name: emojiTitle});
+        const longCard = screen.getByRole(CONST.ROLE.LINK, {name: longTitle});
+        const emojiCard = screen.getByRole(CONST.ROLE.LINK, {name: emojiTitle});
         const limitedText = within(longCard).getByText(longTitle, {exact: false});
 
         // Then the title stays regular and clipped to one line, while the emoji uses its own font and full accessible name
@@ -231,7 +231,7 @@ describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
         // When each actual caller mounts its card with real theme styles and icon components
         const {result} = renderHook(() => useThemeStyles());
         await renderCaller(Component);
-        const card = screen.getByRole(CONST.ROLE.BUTTON, {name: RULE_TITLE});
+        const card = screen.getByRole(CONST.ROLE.LINK, {name: RULE_TITLE});
         const list = findAncestorWithStyle(card, 'gap', result.current.gap2.gap);
         const dataSet: unknown = card.props.dataSet;
         const dataSetLabel = typeof dataSet === 'object' && dataSet !== null && 'sentryLabel' in dataSet ? dataSet.sentryLabel : undefined;
@@ -263,6 +263,7 @@ describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
         expect(Navigation.navigate).toHaveBeenCalledTimes(1);
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RULES_AGENT_EDIT.getRoute(POLICY_ID, OTHER_RULE_ID));
         expect(showReadOnlyModal).not.toHaveBeenCalled();
+        expect(screen.getByRole(CONST.ROLE.LINK, {name: OTHER_RULE_TITLE}).props.href).toBe(`/${ROUTES.RULES_AGENT_EDIT.getRoute(POLICY_ID, OTHER_RULE_ID)}`);
     });
 
     it('keeps read-only cards pressable so they explain the role restriction', async () => {
@@ -273,7 +274,7 @@ describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
         // When the enabled card is pressed, rather than treating read-only access as disabled
         const card = screen.getByRole(CONST.ROLE.BUTTON, {name: RULE_TITLE});
         expect(card).toBeEnabled();
-        pressCard(RULE_TITLE);
+        pressCard(RULE_TITLE, CONST.ROLE.BUTTON);
 
         // Then the caller's explanation opens without navigating to an editor
         expect(showReadOnlyModal).toHaveBeenCalledTimes(1);
@@ -290,7 +291,7 @@ describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
 
         // When the actual enabled card receives the same nonempty press used by the positive cases
         expect(screen.getByRole(CONST.ROLE.BUTTON, {name: RULE_TITLE})).toBeEnabled();
-        pressCard(RULE_TITLE);
+        pressCard(RULE_TITLE, CONST.ROLE.BUTTON);
 
         // Then the real session guard asks to close for sign-in instead of executing either card action
         expect(Modal.close).toHaveBeenCalledTimes(1);
@@ -311,7 +312,7 @@ describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
         });
         await waitForBatchedUpdatesWithAct();
         const card = screen.getByRole(CONST.ROLE.BUTTON, {name: RULE_TITLE});
-        pressCard(RULE_TITLE);
+        pressCard(RULE_TITLE, CONST.ROLE.BUTTON);
 
         // Then the real feedback remains dimmed/struck through and neither writing nor read-only card actions run
         expect(card).toBeDisabled();
@@ -331,7 +332,7 @@ describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
         // When the actual offline card is pressed by a writer
         const {result} = renderHook(() => useThemeStyles());
         await renderCaller(Component);
-        const card = screen.getByRole(CONST.ROLE.BUTTON, {name: RULE_TITLE});
+        const card = screen.getByRole(CONST.ROLE.LINK, {name: RULE_TITLE});
         pressCard(RULE_TITLE);
 
         // Then pending feedback survives without disabling the normal saved-rule route
@@ -363,8 +364,8 @@ describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
         // Then only that error disappears, while both cards and the other rule's error remain readable
         expect(screen.queryByText(ERROR_MESSAGE)).not.toBeOnTheScreen();
         expect(screen.getByText(OTHER_ERROR_MESSAGE)).toBeOnTheScreen();
-        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: RULE_TITLE})).toBeOnTheScreen();
-        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: OTHER_RULE_TITLE})).toBeOnTheScreen();
+        expect(screen.getByRole(CONST.ROLE.LINK, {name: RULE_TITLE})).toBeOnTheScreen();
+        expect(screen.getByRole(CONST.ROLE.LINK, {name: OTHER_RULE_TITLE})).toBeOnTheScreen();
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
@@ -381,9 +382,9 @@ describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
         await waitForBatchedUpdatesWithAct();
 
         // Then it removes the failed card instead of leaving a rule that never reached the server
-        expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: RULE_TITLE})).not.toBeOnTheScreen();
+        expect(screen.queryByRole(CONST.ROLE.LINK, {name: RULE_TITLE})).not.toBeOnTheScreen();
         expect(screen.queryByText(ERROR_MESSAGE)).not.toBeOnTheScreen();
-        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: OTHER_RULE_TITLE})).toBeOnTheScreen();
+        expect(screen.getByRole(CONST.ROLE.LINK, {name: OTHER_RULE_TITLE})).toBeOnTheScreen();
     });
 
     it.each([true, false])('preserves the add-rule action when canWriteRules is %s', async (canWriteRules) => {
@@ -392,7 +393,7 @@ describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
         const {showReadOnlyModal} = await renderCaller(Component, canWriteRules);
 
         // When the actual add row receives a nonempty press event
-        pressCard('Add agent rule');
+        pressCard('Add agent rule', canWriteRules ? CONST.ROLE.LINK : CONST.ROLE.BUTTON);
 
         // Then it keeps the existing writer route or read-only explanation, without affecting the saved card
         if (canWriteRules) {
@@ -403,7 +404,7 @@ describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
             expect(showReadOnlyModal).toHaveBeenCalledTimes(1);
             expect(Navigation.navigate).not.toHaveBeenCalled();
         }
-        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: RULE_TITLE})).toBeOnTheScreen();
+        expect(screen.getByRole(canWriteRules ? CONST.ROLE.LINK : CONST.ROLE.BUTTON, {name: RULE_TITLE})).toBeOnTheScreen();
     });
 
     it('keeps the existing empty presentation when no saved rules are available', async () => {
@@ -415,7 +416,7 @@ describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
 
         // Then the section keeps its add row and the tab keeps its empty-state CTA
         expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: RULE_TITLE})).not.toBeOnTheScreen();
-        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: name === 'section' ? 'Add agent rule' : 'Add AI rule'})).toBeOnTheScreen();
+        expect(screen.getByRole(name === 'section' ? CONST.ROLE.LINK : CONST.ROLE.BUTTON, {name: name === 'section' ? 'Add agent rule' : 'Add AI rule'})).toBeOnTheScreen();
     });
 
     it.each(enforcementCases)('retains enforcement information for $state', async ({ruleBotAccountID, employeeList, shouldShowPill}) => {
@@ -441,6 +442,6 @@ describe.each(callers)('Agent rules in the $name', ({name, Component}) => {
             expect(screen.queryByText('Agent rules are enforced by')).not.toBeOnTheScreen();
             expect(screen.UNSAFE_queryByType(UserPill)).toBeNull();
         }
-        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: RULE_TITLE})).toBeOnTheScreen();
+        expect(screen.getByRole(CONST.ROLE.LINK, {name: RULE_TITLE})).toBeOnTheScreen();
     });
 });

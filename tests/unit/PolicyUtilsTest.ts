@@ -66,6 +66,7 @@ import {
     getForwardsToAccount,
     getForwardsToFromRules,
     getGroupPoliciesWhereReportCanBeCreated,
+    getIntegrationAccountingMethod,
     getIntegrationLastSuccessfulDate,
     getManagerAccountID,
     getMemberAccountIDsForWorkspace,
@@ -89,6 +90,7 @@ import {
     getSageIntacctVendors,
     arePaymentsEnabled,
     canPayViaABA,
+    getAccessibleABAWithdrawalAccount,
     isPolicyPayingViaABA,
     getPolicyBankAccountCountry,
     getReimbursementAccountCountries,
@@ -217,6 +219,7 @@ import type {TransactionCollectionDataSet} from '@src/types/onyx/Transaction';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import createCollection from '../utils/collections/createCollection';
@@ -5571,10 +5574,13 @@ describe('PolicyUtils', () => {
         });
 
         describe('canPayViaABA', () => {
-            const AUWithdrawalAccount = {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN};
+            const AUWithdrawalAccount = {bankAccountID: 1, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN};
+            const bankAccountList: BankAccountList = {
+                1: createMock<BankAccount>({accountData: {bankAccountID: 1, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}}),
+            };
 
             it('should return true for an admin of an AUD workspace with an open AU withdrawal account', () => {
-                // Given an AUD workspace with an open AU withdrawal account, viewed by an admin
+                // Given an AUD workspace's open AU withdrawal account that is shared with the admin
                 const policy = createMock<Policy>({
                     id: '1',
                     role: CONST.POLICY.ROLE.ADMIN,
@@ -5582,8 +5588,8 @@ describe('PolicyUtils', () => {
                     reimbursement: {countries: {[CONST.COUNTRY.AU]: AUWithdrawalAccount}},
                 });
 
-                // When checking whether its reports can be paid via ABA
-                const result = canPayViaABA(policy, true);
+                // When checking whether the admin can pay the workspace's reports via ABA
+                const result = canPayViaABA(policy, true, bankAccountList);
 
                 // Then they can, since the ABA file debits that withdrawal account
                 expect(result).toBe(true);
@@ -5609,10 +5615,75 @@ describe('PolicyUtils', () => {
                 });
 
                 // When checking whether its reports can be paid via ABA
-                const result = canPayViaABA(policy, true);
+                const result = canPayViaABA(policy, true, bankAccountList);
 
                 // Then they can't, since only admins can pay via ABA, and the file needs an open AU withdrawal account
                 expect(result).toBe(false);
+            });
+
+            it("should return false when the AU withdrawal account isn't shared with the admin", () => {
+                // Given an AUD workspace's open AU withdrawal account that isn't shared with the admin
+                const policy = createMock<Policy>({
+                    id: '1',
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    outputCurrency: CONST.CURRENCY.AUD,
+                    reimbursement: {countries: {[CONST.COUNTRY.AU]: AUWithdrawalAccount}},
+                });
+
+                // When checking whether the admin can pay the workspace's reports via ABA
+                const result = canPayViaABA(policy, true, {});
+
+                // Then the admin can't pay, since they can only pay from an account shared with them
+                expect(result).toBe(false);
+            });
+        });
+
+        describe('getAccessibleABAWithdrawalAccount', () => {
+            const policy = createMock<Policy>({
+                id: '1',
+                reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}}},
+            });
+            const sharedCopy = createMock<BankAccount>({
+                accountData: {bankAccountID: 2, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN},
+            });
+
+            it('should return the copy of the workspace AU withdrawal account that was shared with the user', () => {
+                // Given the workspace's AU withdrawal account was shared with the user
+                const bankAccountList: BankAccountList = {2: sharedCopy};
+
+                // When looking for a copy in the user's bank accounts
+                const result = getAccessibleABAWithdrawalAccount(policy, bankAccountList);
+
+                // Then their copy is found, even though its bankAccountID is different from the workspace's
+                expect(result).toBe(sharedCopy);
+            });
+
+            it.each([
+                ['the user has no bank accounts', undefined],
+                ['the user deleted their copy', {2: {...sharedCopy, accountData: {...sharedCopy.accountData, state: CONST.BANK_ACCOUNT.STATE.DELETED}}}],
+                ['the user only has another account with the same BSB', {3: {...sharedCopy, accountData: {...sharedCopy.accountData, bankAccountID: 3, accountNumber: 'XXXX9999'}}}],
+                [
+                    'the user only has another account with the same account number',
+                    {3: {...sharedCopy, accountData: {...sharedCopy.accountData, bankAccountID: 3, routingNumber: '062-000'}}},
+                ],
+            ])('should return undefined when %s', (_, bankAccountList: BankAccountList | undefined) => {
+                // Given the user has no copy of the workspace's AU withdrawal account they can pay from
+                // When looking for a copy in the user's bank accounts
+                const result = getAccessibleABAWithdrawalAccount(policy, bankAccountList);
+
+                // Then none is found
+                expect(result).toBeUndefined();
+            });
+
+            it('should return undefined when the workspace has no AU withdrawal account', () => {
+                // Given a workspace without an AU withdrawal account
+                const policyWithoutAUAccount = createMock<Policy>({id: '1', reimbursement: {countries: {}}});
+
+                // When looking for a copy in the user's bank accounts
+                const result = getAccessibleABAWithdrawalAccount(policyWithoutAUAccount, {2: sharedCopy});
+
+                // Then none is found, even though the user has an AU bank account
+                expect(result).toBeUndefined();
             });
         });
 
@@ -10499,6 +10570,25 @@ describe('PolicyUtils', () => {
 
                 // Then the Odoo exporter is listed, so that member gets the Export button and the warnings when they leave the workspace
                 expect(exporters).toContain('odoo-exporter@example.com');
+            });
+        });
+
+        describe('getIntegrationAccountingMethod', () => {
+            it('reads the Odoo export method, and treats a missing one as accrual', () => {
+                // Given one Odoo workspace that exports when reports are paid and one that never set an export method
+                const cashPolicy = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {[CONST.POLICY.CONNECTIONS.NAME.ODOO]: {config: {export: {accountingMethod: COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH}}}},
+                });
+                const unsetPolicy = createMock<Policy>({
+                    ...createRandomPolicy(1),
+                    connections: {[CONST.POLICY.CONNECTIONS.NAME.ODOO]: {config: {}}},
+                });
+
+                // When their accounting methods are read
+                // Then the cash workspace reads as cash, so its reports only offer export once paid, and the other falls back to accrual like the backend does
+                expect(getIntegrationAccountingMethod(cashPolicy, CONST.POLICY.CONNECTIONS.NAME.ODOO)).toBe(COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH);
+                expect(getIntegrationAccountingMethod(unsetPolicy, CONST.POLICY.CONNECTIONS.NAME.ODOO)).toBe(COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL);
             });
         });
     });

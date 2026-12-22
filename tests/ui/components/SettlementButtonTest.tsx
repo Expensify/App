@@ -710,9 +710,26 @@ describe('SettlementButton', () => {
                 chatReport: createChatReport(),
                 policy: createTestPolicy({
                     outputCurrency: CONST.CURRENCY.AUD,
-                    reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: BANK_ACCOUNT_ID, state: CONST.BANK_ACCOUNT.STATE.OPEN}}},
+                    reimbursement: {
+                        countries: {[CONST.COUNTRY.AU]: {bankAccountID: BANK_ACCOUNT_ID, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}},
+                    },
                     ...policyOverrides,
                 }),
+                bankAccountList: {
+                    [BANK_ACCOUNT_ID]: {
+                        methodID: BANK_ACCOUNT_ID,
+                        bankCountry: CONST.COUNTRY.AU,
+                        bankCurrency: CONST.CURRENCY.AUD,
+                        accountData: {
+                            type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                            state: CONST.BANK_ACCOUNT.STATE.OPEN,
+                            bankAccountID: BANK_ACCOUNT_ID,
+                            routingNumber: '762-133',
+                            accountNumber: 'XXXX4567',
+                            additionalData: {isForABA: true},
+                        },
+                    },
+                },
                 betas: [CONST.BETAS.PAY_VIA_ABA],
             });
 

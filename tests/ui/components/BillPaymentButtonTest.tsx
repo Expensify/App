@@ -288,4 +288,23 @@ describe('BillPaymentButton', () => {
         expect(navigateSpy).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute('policy1'));
         navigateSpy.mockRestore();
     });
+
+    it('uses the short Pay label and small size when rendered in a narrow cell', async () => {
+        // Given a bill row button rendered with the short form and small size
+        render(
+            <BillPaymentButton
+                report={makeBill(CONST.CURRENCY.USD)}
+                size={CONST.BUTTON_SIZE.SMALL}
+            />,
+        );
+        await waitForBatchedUpdates();
+
+        // When the dropdown button renders
+        const props = jest.mocked(ButtonWithDropdownMenu).mock.calls.at(-1)?.at(0);
+
+        // Then it shows Pay without the amount and forwards the small size, so it does not truncate in the Search Action cell
+        expect(props?.customText).toBe('Pay');
+        expect(props?.shouldUseShortForm).toBe(true);
+        expect(props?.size).toBe(CONST.BUTTON_SIZE.SMALL);
+    });
 });

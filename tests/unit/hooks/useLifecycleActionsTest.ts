@@ -15,11 +15,13 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../../utils/createMock';
+import {withPersonalDetails} from '../../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const ACCOUNT_ID = 12345;
 const REPORT_ID = '1';
 const STORED_DELEGATE_EMAIL = 'copilot@expensify.com';
+const STORED_DELEGATE_ACCOUNT_ID = 777;
 
 jest.mock('@libs/actions/IOU/ReportWorkflow', () => ({
     approveMoneyRequest: jest.fn(),
@@ -131,18 +133,19 @@ describe('useLifecycleActions', () => {
         {
             action: CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE,
             reportAction: unapproveExpenseReport,
-            getRecordedDelegateEmail: () => jest.mocked(unapproveExpenseReport).mock.lastCall?.at(0)?.delegateEmail,
+            getRecordedDelegateAccountID: () => jest.mocked(unapproveExpenseReport).mock.lastCall?.at(0)?.delegateAccountID,
         },
         {
             action: CONST.REPORT.SECONDARY_ACTIONS.RETRACT,
             reportAction: retractReport,
-            getRecordedDelegateEmail: () => jest.mocked(retractReport).mock.lastCall?.[7],
+            getRecordedDelegateAccountID: () => jest.mocked(retractReport).mock.lastCall?.[7],
         },
-    ] as const)('passes the stored delegate email to $action', async ({action, reportAction, getRecordedDelegateEmail}) => {
-        // Given a report and a copilot whose stored account holds the delegate email the action records
+    ] as const)("passes the copilot's accountID to $action", async ({action, reportAction, getRecordedDelegateAccountID}) => {
+        // Given a report and a copilot whose personal details give the accountID the action records
         await Onyx.multiSet({
             [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const]: {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, managerID: ACCOUNT_ID},
             [ONYXKEYS.ACCOUNT]: {delegatedAccess: {delegate: STORED_DELEGATE_EMAIL}},
+            ...withPersonalDetails({[STORED_DELEGATE_ACCOUNT_ID]: {accountID: STORED_DELEGATE_ACCOUNT_ID, login: STORED_DELEGATE_EMAIL}}),
         });
         await waitForBatchedUpdates();
         const {result} = renderHook(() =>
@@ -161,9 +164,9 @@ describe('useLifecycleActions', () => {
             await result.current.actions[action].onSelected?.();
         });
 
-        // Then the stored delegate email still reaches the action
+        // Then the copilot's accountID reaches the action
         expect(reportAction).toHaveBeenCalledTimes(1);
-        expect(getRecordedDelegateEmail()).toBe(STORED_DELEGATE_EMAIL);
+        expect(getRecordedDelegateAccountID()).toBe(STORED_DELEGATE_ACCOUNT_ID);
     });
 
     it('does not start the approved animation for a bill', async () => {
@@ -185,14 +188,6 @@ describe('useLifecycleActions', () => {
             stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
             statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
         },
-        {
-            action: CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE,
-            read: 'get',
-            reportAction: unapproveExpenseReport,
-            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
-            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-        },
-        {action: CONST.REPORT.SECONDARY_ACTIONS.RETRACT, read: 'get', reportAction: retractReport, stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED},
     ] as const)('reads Onyx at the press of More > $action, and acts only once the menu has hidden', async ({action, read, reportAction, stateNum, statusNum}) => {
         // Given a report, and the More menu still on screen
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, managerID: ACCOUNT_ID, stateNum, statusNum});
@@ -235,6 +230,49 @@ describe('useLifecycleActions', () => {
         // Then the action runs
         expect(reportAction).toHaveBeenCalledTimes(1);
         readSpy.mockRestore();
+    });
+
+    it.each([
+        {action: CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE, reportAction: unapproveExpenseReport, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+        {action: CONST.REPORT.SECONDARY_ACTIONS.RETRACT, reportAction: retractReport, stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED},
+    ] as const)('acts on More > $action only once the menu has hidden', async ({action, reportAction, stateNum, statusNum}) => {
+        // Given a report, and the More menu still on screen
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, managerID: ACCOUNT_ID, stateNum, statusNum});
+        await waitForBatchedUpdates();
+        const {result} = renderHook(() =>
+            useLifecycleActions({
+                reportID: REPORT_ID,
+                startApprovedAnimation: jest.fn(),
+                startAnimation: jest.fn(),
+                startSubmittingAnimation: jest.fn(),
+                onHoldMenuOpen: jest.fn(),
+            }),
+        );
+        await waitForBatchedUpdates();
+        let finishHidingMenu = () => {};
+        const menuHidden = new Promise<void>((resolve) => {
+            finishHidingMenu = resolve;
+        });
+
+        // When the user picks the action, and the menu runs it at the press with its hide promise
+        expect(result.current.actions[action].shouldPassMenuHidden).toBe(true);
+        let selection: Promise<void> | void | undefined;
+        act(() => {
+            selection = result.current.actions[action].onSelected?.(menuHidden);
+        });
+        await act(waitForBatchedUpdates);
+
+        // Then nothing runs while the menu is still on screen, so a modal the action opens can't stack on top of it
+        expect(reportAction).not.toHaveBeenCalled();
+
+        // When the menu has hidden
+        await act(async () => {
+            finishHidingMenu();
+            await selection;
+        });
+
+        // Then the action runs
+        expect(reportAction).toHaveBeenCalledTimes(1);
     });
 
     it('runs the Approve only and Approve all sub-options at the press, since they read Onyx like Approve', async () => {
