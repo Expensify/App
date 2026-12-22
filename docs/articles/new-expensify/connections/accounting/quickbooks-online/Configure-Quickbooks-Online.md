@@ -78,6 +78,10 @@ To manage automation and other connection preferences:
 - **Auto-sync**: Automatically updates data between QuickBooks Online and Expensify
 - **Invite employees**: Imports and invites employees from QuickBooks Online
 - **Auto-create entities**: Expensify automatically creates vendors in QuickBooks Online if they don’t exist already, and auto-creates customers when exporting invoices. Turning this setting on or off doesn’t change the **Default vendor** you selected under **Export**
+- **Create QuickBooks Online vendors**: Enable this setting to allow workspace admins to create vendors in Expensify and sync them to QuickBooks Online. This setting is available when **Export company card expenses as** is set to **Credit card** or **Debit card**. To create a vendor:
+  1. Select **Workspaces > [workspace name] > Vendors > Add vendor**.
+  2. Enter a name in the **Name** field.
+  3. Select **Save**.
 - **Sync reimbursed reports**:
   - If marked as paid in QuickBooks Online, the report will show as reimbursed in Expensify
   - If reimbursed via ACH in Expensify, the status will sync to paid in QuickBooks

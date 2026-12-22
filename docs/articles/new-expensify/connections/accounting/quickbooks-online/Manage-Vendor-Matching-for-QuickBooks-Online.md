@@ -34,6 +34,12 @@ If your workspace isn't connected to QuickBooks Online yet, learn how to [connec
 4. Select the vendor you want to assign, or select **None** to clear the current selection.
 5. Select **Save**.
 
+If **Create QuickBooks Online vendors** is enabled under **Advanced** in your QuickBooks Online configuration, workspace admins can also create a vendor directly from the expense's **Vendor** field:
+
+1. Select the **Add vendor** icon (+).
+2. Enter a name in the **Name** field.
+3. Select **Save** to create the vendor in QuickBooks Online and assign it to the expense.
+
 ![Expense showing the Vendor field with a vendor selected]({{site.url}}/assets/images/Expense_select-vendor.png){:width="100%"}
 
 ## How to set a fallback (default) vendor for QuickBooks Online company card expenses
