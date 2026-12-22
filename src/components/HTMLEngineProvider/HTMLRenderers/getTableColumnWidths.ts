@@ -72,7 +72,8 @@ function getTableColumnWidths(tableNode: TNode, columnAlignments: CellHorizontal
     });
 
     const rowChromeWidth = 2 * variables.tableRowPaddingHorizontal + chevronWidth;
-    const availableWidth = viewportWidth - rowChromeWidth;
+    // Floored, since the widths are whole px and a fractional budget would leave the last column a sub-px past the row.
+    const availableWidth = Math.max(0, Math.floor(viewportWidth - rowChromeWidth));
     const {widths} = calculateDynamicColumnWidths(constraints, availableWidth);
     const columnWidths = widths.length > 0 ? widths : distributeEqualWidths(constraints.length, availableWidth);
     const columnsWidth = columnWidths.reduce((total, width) => total + width, 0) + rowChromeWidth;
