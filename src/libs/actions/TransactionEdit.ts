@@ -30,8 +30,9 @@ function getRestoredTransaction(backupTransaction: OnyxEntry<Transaction>, curre
 
 /**
  * Makes a backup copy of a transaction object that can be restored when the user cancels editing a transaction.
+ * @param getCurrentTransaction - Reads the caller's latest subscribed transaction if an existing backup needs recovery.
  */
-function createBackupTransaction(transaction: OnyxEntry<Transaction>, isDraft: boolean, shouldAlwaysCreateFreshBackup = false) {
+function createBackupTransaction(transaction: OnyxEntry<Transaction>, isDraft: boolean, shouldAlwaysCreateFreshBackup = false, getCurrentTransaction = () => transaction) {
     if (!transaction) {
         return;
     }
@@ -62,17 +63,10 @@ function createBackupTransaction(transaction: OnyxEntry<Transaction>, isDraft: b
             if (transactionBackup?.transactionID) {
                 // If the transactionBackup exists it means we haven't properly restored original value on unmount
                 // such as on page refresh, so we will just restore the transaction from the transactionBackup here.
-                // Recovery runs on mount, so read current move state here rather than using the caller's snapshot.
-                const currentConn = Onyx.connectWithoutView({
-                    key: `${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                    callback: (currentTransaction) => {
-                        currentConn.unsubscribe();
-                        Onyx.set(
-                            `${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                            getRestoredTransaction(transactionBackup, currentTransaction, isDraft) ?? null,
-                        );
-                    },
-                });
+                Onyx.set(
+                    `${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
+                    getRestoredTransaction(transactionBackup, getCurrentTransaction(), isDraft) ?? null,
+                );
                 return;
             }
             // Use set so that it will always fully overwrite any backup transaction that could have existed before
@@ -92,7 +86,8 @@ function removeBackupTransaction(transactionID: string | undefined): Promise<voi
     return Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_BACKUP}${transactionID}`, null);
 }
 
-function restoreOriginalTransactionFromBackup(transactionID: string | undefined, isDraft: boolean) {
+/** @param getCurrentTransaction - Reads the latest subscribed move state, not the editor's mount-time snapshot. */
+function restoreOriginalTransactionFromBackup(transactionID: string | undefined, isDraft: boolean, getCurrentTransaction?: () => OnyxEntry<Transaction>) {
     if (!transactionID) {
         return;
     }
@@ -103,18 +98,11 @@ function restoreOriginalTransactionFromBackup(transactionID: string | undefined,
         callback: (backupTransaction) => {
             connection?.unsubscribe();
 
-            // Cancellation runs on unmount; the live move may have settled since the backup was made.
-            connection = Onyx.connectWithoutView({
-                key: `${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
-                callback: (currentTransaction) => {
-                    connection?.unsubscribe();
-                    Onyx.set(
-                        `${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
-                        getRestoredTransaction(backupTransaction, currentTransaction, isDraft) ?? null,
-                    );
-                    removeBackupTransaction(transactionID);
-                },
-            });
+            Onyx.set(
+                `${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
+                getRestoredTransaction(backupTransaction, getCurrentTransaction?.(), isDraft) ?? null,
+            );
+            removeBackupTransaction(transactionID);
         },
     });
 }

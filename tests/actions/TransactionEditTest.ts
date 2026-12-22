@@ -50,12 +50,13 @@ describe('actions/TransactionEdit', () => {
             // When the move settles and the user cancels unsaved edits, or recovers the editor after a refresh
             await Onyx.merge(transactionKey, {pendingFields: {reportID: null}, amount: 999});
             await waitForBatchedUpdates();
+            const currentTransaction = await getOnyxValue(transactionKey);
             if (restorePath === 'recovery') {
-                createBackupTransaction(transaction, false);
+                createBackupTransaction(transaction, false, false, () => currentTransaction);
             } else if (restorePath === 'image cleanup') {
                 await restoreOriginalTransactionFromBackupWithImageCleanup(transaction.transactionID, false);
             } else {
-                restoreOriginalTransactionFromBackup(transaction.transactionID, false);
+                restoreOriginalTransactionFromBackup(transaction.transactionID, false, () => currentTransaction);
             }
             await waitForBatchedUpdates();
 
@@ -78,9 +79,10 @@ describe('actions/TransactionEdit', () => {
             await waitForBatchedUpdates();
             await Onyx.merge(transactionKey, {reportID: 'C', pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, amount: 999});
             await waitForBatchedUpdates();
+            const currentTransaction = await getOnyxValue(transactionKey);
 
             // When cancelling the editor
-            restoreOriginalTransactionFromBackup(transaction.transactionID, false);
+            restoreOriginalTransactionFromBackup(transaction.transactionID, false, () => currentTransaction);
             await waitForBatchedUpdates();
 
             // Then the live report and pending marker stay together while the editable amount is restored
