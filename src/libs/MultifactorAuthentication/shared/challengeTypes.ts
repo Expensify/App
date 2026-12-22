@@ -1,3 +1,4 @@
+import type CONST from '@src/CONST';
 import type {Base64URLString} from '@src/utils/Base64URL';
 
 /**
@@ -29,7 +30,7 @@ type RegistrationChallenge = {
     };
     pubKeyCredParams: Array<{
         /** Same as the DOM `PublicKeyCredentialType`, which native doesn't have. */
-        type: 'public-key';
+        type: typeof CONST.PASSKEY_CREDENTIAL_TYPE;
         alg: number;
     }>;
     timeout: number;
