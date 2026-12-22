@@ -9,7 +9,7 @@ import ROUTES from '@src/ROUTES';
 import React from 'react';
 
 // Jest resolves the native stub, which never treats a click as modified, so the web implementation is used instead.
-jest.mock('@libs/Navigation/helpers/openInternalRouteInNewTab', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/openInternalRouteInNewTab/index.ts'));
+jest.mock('@libs/Navigation/helpers/openInternalRouteInNewTab', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/openInternalRouteInNewTab/index.web.ts'));
 
 const TEST_ID = 'link-pressable';
 
