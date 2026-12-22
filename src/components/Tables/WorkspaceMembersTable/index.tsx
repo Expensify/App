@@ -97,6 +97,7 @@ const WORKSPACE_MEMBER_FILTER_VALUES = {
     CARD_ADMINS: 'cardAdmins',
     EDITORS: 'editors',
     GUESTS: 'guests',
+    INTEGRATION_ADMINS: 'integrationAdmins',
     MEMBERS: 'members',
     PAYMENTS_ADMINS: 'paymentsAdmins',
     PEOPLE_ADMINS: 'peopleAdmins',
@@ -325,6 +326,11 @@ export default function WorkspaceMembersTable({
             return true;
         }
 
+        const isIntegrationAdmin = item.role === CONST.POLICY.ROLE.INTEGRATION_ADMIN;
+        if (filterValues.includes(WORKSPACE_MEMBER_FILTER_VALUES.INTEGRATION_ADMINS) && isIntegrationAdmin) {
+            return true;
+        }
+
         const isPeopleAdmin = item.role === CONST.POLICY.ROLE.PEOPLE_ADMIN;
         if (filterValues.includes(WORKSPACE_MEMBER_FILTER_VALUES.PEOPLE_ADMINS) && isPeopleAdmin) {
             return true;
@@ -379,6 +385,11 @@ export default function WorkspaceMembersTable({
         filterConfig.role.options.push({
             label: translate('workspace.people.cardAdmins'),
             value: WORKSPACE_MEMBER_FILTER_VALUES.CARD_ADMINS,
+        });
+
+        filterConfig.role.options.push({
+            label: translate('workspace.people.integrationAdmins'),
+            value: WORKSPACE_MEMBER_FILTER_VALUES.INTEGRATION_ADMINS,
         });
 
         filterConfig.role.options.push({

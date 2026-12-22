@@ -23,6 +23,7 @@ import useMergeSyncResultsPage from '@hooks/useMergeSyncResultsPage';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOutstandingReportsForPolicy from '@hooks/useOutstandingReportsForPolicy';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails, usePersonalDetail} from '@hooks/usePersonalDetails';
@@ -117,7 +118,6 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {ValueOf} from 'type-fest';
 
 import {useIsFocused} from '@react-navigation/native';
-import {createOutstandingReportsForPolicySelector} from '@selectors/Report';
 import {Str} from 'expensify-common';
 import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -183,8 +183,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const isFocused = useIsFocused();
     const policyID = route.params.policyID;
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
-    const outstandingReportsForPolicySelector = createOutstandingReportsForPolicySelector(policyID);
-    const [outstandingReportsForPolicy] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID, {selector: outstandingReportsForPolicySelector});
+    const outstandingReportsForPolicy = useOutstandingReportsForPolicy(policyID);
     const privateIsArchivedMap = usePrivateIsArchivedMap();
     const [invitedEmailsToAccountIDsDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID}`);
     const [memberBankAccounts] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policyID}`);
@@ -421,7 +420,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         });
     };
 
-    const dismissError = (login: string, accountID: number, pendingAction?: PendingAction, hasCategoryVisibilityError = false, hasMemberError = true, hasOnlyMemberFieldErrors = false) => {
+    const dismissError = (login: string, accountID: number, pendingAction?: PendingAction, hasCategoryVisibilityError = false, hasMemberError = true) => {
         if (hasCategoryVisibilityError) {
             clearPolicyMemberCategoryVisibilityError(route.params.policyID, login);
         }
@@ -436,8 +435,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             return;
         }
 
-        // A failed field save can leave no pending action, which would otherwise read as a failed invite and remove the member
-        if (pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE || hasOnlyMemberFieldErrors) {
+        if (pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE) {
             clearUpdateMemberRoleError(route.params.policyID, login);
             return;
         }
@@ -495,11 +493,6 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const selectablePayerRoles = getSelectableRoles(policy, currentUserLogin ?? '', [...PAYER_ROLES]);
     const policyRoles = Object.values(CONST.POLICY.ROLE);
     const data: WorkspaceMemberRowData[] = filteredMembers.map(({policyEmployee, accountID, details, hasKnownAccountID}) => {
-        const memberFieldErrorKeys = [policyEmployee.errorFields?.role, policyEmployee.errorFields?.hasOfficeWorkArrangement, policyEmployee.errorFields?.officeID].flatMap((fieldErrors) =>
-            Object.keys(fieldErrors ?? {}),
-        );
-        // A failed invite adds its own error too, and dismissing it must still remove the member the server never added
-        const hasOnlyMemberFieldErrors = memberFieldErrorKeys.length > 0 && Object.keys(policyEmployee.errors ?? {}).every((key) => memberFieldErrorKeys.includes(key));
         const isPendingDeleteOrError = canEditWorkspaceSettings && (policyEmployee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || !isEmptyObject(policyEmployee.errors));
         const employeeRole = policyRoles.find((policyRole) => policyRole === policyEmployee.role);
         const login = details.login ?? '';
@@ -565,14 +558,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             invitedSecondaryLogin: details?.login ? (invitedPrimaryToSecondaryLogins[details.login] ?? '') : '',
             action: () => openMemberDetails(accountID, login),
             dismissError: () =>
-                dismissError(
-                    login,
-                    accountID,
-                    policyEmployee.pendingAction,
-                    !isEmptyObject(policyEmployee.errorFields?.categoryVisibility),
-                    !isEmptyObject(policyEmployee.errors),
-                    hasOnlyMemberFieldErrors,
-                ),
+                dismissError(login, accountID, policyEmployee.pendingAction, !isEmptyObject(policyEmployee.errorFields?.categoryVisibility), !isEmptyObject(policyEmployee.errors)),
         };
     });
 
