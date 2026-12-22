@@ -10,6 +10,7 @@ import {getLatestErrorField} from '@libs/ErrorUtils';
 import {isFuelBandGovernmentRate} from '@libs/GovernmentRateUtils';
 import {isMergeHRCompleteSetupNeeded, shouldShowHRConnectionError} from '@libs/merge/HRUtils';
 import {getObjectKeys} from '@libs/ObjectUtils';
+import {isReportFieldTargetValid} from '@libs/WorkspaceReportFieldUtils';
 
 import CONST from '@src/CONST';
 import type {Policy, PolicyCategories} from '@src/types/onyx';
@@ -119,11 +120,20 @@ function shouldShowPolicyErrorFields(policy: OnyxEntry<Policy>): boolean {
     return isPolicyAdmin(policy) && Object.values(policy?.errorFields ?? {}).some((fieldErrors) => Object.keys(fieldErrors ?? {}).length > 0);
 }
 
-/**
- * Check if the policy has any errors, and if it doesn't, then check if it has any error fields.
- */
+/** Save failures belong to a field's target; shared delete failures have no target, so both menus need to show them. */
+function shouldShowReportFieldError(policy: OnyxEntry<Policy>, target?: ValueOf<typeof CONST.REPORT_FIELD_TARGETS>): boolean {
+    if (!isPolicyAdmin(policy)) {
+        return false;
+    }
+
+    const hasDeleteError = Object.entries(policy?.errorFields?.fieldList ?? {}).some(
+        ([key, error]) => key !== CONST.POLICY.FIELDS.FIELD_LIST_TITLE && typeof error === 'string' && error.length > 0,
+    );
+    return hasDeleteError || Object.values(policy?.fieldList ?? {}).some((field) => isReportFieldTargetValid(field, target) && Object.keys(field?.errors ?? {}).length > 0);
+}
+
 function shouldShowPolicyError(policy: OnyxEntry<Policy>): boolean {
-    return Object.keys(policy?.errors ?? {}).length > 0 ? isPolicyAdmin(policy) : shouldShowPolicyErrorFields(policy);
+    return Object.keys(policy?.errors ?? {}).length > 0 ? isPolicyAdmin(policy) : shouldShowPolicyErrorFields(policy) || shouldShowReportFieldError(policy);
 }
 
 /**
@@ -170,6 +180,7 @@ function getPolicyBrickRoadIndicatorStatus(policy: OnyxEntry<Policy>, isConnecti
         shouldShowCustomUnitsError(policy) ||
         shouldShowUKFuelRateTaxError(policy) ||
         shouldShowPolicyErrorFields(policy) ||
+        shouldShowReportFieldError(policy) ||
         shouldShowSyncError(policy, isConnectionInProgress, getAccountingConnectionNames()) ||
         shouldShowReimbursableExportDestinationAccountError(policy) ||
         shouldShowHRConnectionError(policy, isConnectionInProgress, canCurrentUserWriteAccounting(policy))
@@ -221,6 +232,7 @@ export {
     hasPolicyRulesError,
     shouldShowSyncError,
     shouldShowPolicyError,
+    shouldShowReportFieldError,
     shouldShowCustomUnitsError,
     shouldShowReimbursableExportDestinationAccountError,
     getPolicyBrickRoadIndicatorStatus,

@@ -984,6 +984,24 @@ describe('createPolicyViolationVisibilitySelector', () => {
 });
 
 describe('reportFieldColumnNamesSelector', () => {
+    it.each([
+        {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, errors: {save: 'Creation failed'}, shouldInclude: false},
+        {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, errors: undefined, shouldInclude: true},
+        {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, errors: {save: 'Update failed'}, shouldInclude: true},
+    ])('includes pending field columns only when creation has not failed: $pendingAction / $shouldInclude', ({pendingAction, errors, shouldInclude}) => {
+        // Given a field that is pending offline, failed creation, or an existing field with a failed update
+        const field = createMock<PolicyReportField>({fieldID: 'field_id_PROJECT', name: 'Project', type: CONST.REPORT_FIELD_TYPES.TEXT});
+        const policies: OnyxCollection<Policy> = {
+            [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({id: '1', fieldList: {[field.fieldID]: {...field, pendingAction, errors}}}),
+        };
+
+        // When main's report-field column selector reads retained optimistic fields
+        const columns = reportFieldColumnNamesSelector(policies);
+
+        // Then failed additions stay excluded while offline and correctable existing fields remain available
+        expect(columns).toEqual(shouldInclude ? {[`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}project`]: 'Project'} : {});
+    });
+
     it('names one column per report field name, leaving out formula fields', () => {
         // Given two workspaces that both have a field named "AFE Code", one with a formula field as well
         const afeCode = createMock<PolicyReportField>({fieldID: 'field_id_AFE_CODE', name: 'AFE Code', type: CONST.REPORT_FIELD_TYPES.TEXT, defaultValue: ''});
