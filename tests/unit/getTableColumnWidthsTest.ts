@@ -201,6 +201,21 @@ describe('getTableColumnWidths', () => {
         expect(contentWidth).toBe(sumOf(columnWidths) + ROW_PADDING_WIDTH);
     });
 
+    it('keeps a bold amount whole, sizing its column for the wider bold face', () => {
+        // Given a bold total that renders a few px wider than the same amount in the regular face, and a long merchant
+        // name that makes the table squeeze its columns down to their minimums
+        mockMeasuredWidths.set(LONG_MERCHANT, LONG_MERCHANT_WIDTH);
+        mockMeasuredWidths.set(LARGE_AMOUNT, LARGE_AMOUNT_WIDTH);
+        mockBoldMeasuredWidths.set(LARGE_AMOUNT, LARGE_AMOUNT_WIDTH + 3);
+        const expenseTable = table(EXPENSE_HEADERS, [...EXPENSE_ROWS, [LONG_MERCHANT, '2026-11-09', node('strong', [text(LARGE_AMOUNT)])]]);
+
+        // When it is laid out in a narrow message
+        const {columnWidths} = getTableColumnWidths(expenseTable, expenseAlignments(3), NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the amount column fits the bold amount, so the total isn't truncated
+        expect(columnWidths.at(2)).toBeGreaterThanOrEqual(LARGE_AMOUNT_WIDTH + 3 + variables.htmlTableCellSpacing);
+    });
+
     it('estimates widths from the font where text cannot be measured, so native tables also fit', () => {
         // Given a platform that can't measure text (native)
         mockCanMeasure = false;
