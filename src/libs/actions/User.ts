@@ -574,16 +574,26 @@ function addNewContactMethod(contactMethod: string, validateCode = '') {
  */
 async function requestValidateCodeAction(params?: ResendValidateCodeParams) {
     const requestedAt = Date.now();
-    const requestingAccountID = sessionAccountID;
-    const primaryLogin = params?.email ? undefined : (await Onyx.get(ONYXKEYS.ACCOUNT))?.primaryLogin;
-    // Do not send to the former account if the user switches accounts during the read.
-    if (requestingAccountID !== sessionAccountID) {
-        return;
+    let email = params?.email;
+
+    if (!email) {
+        const requestingAccountID = sessionAccountID;
+        const account = await Onyx.get(ONYXKEYS.ACCOUNT);
+        // Do not send to the former account if the user switches accounts during the read.
+        if (requestingAccountID !== sessionAccountID) {
+            return;
+        }
+        email = addSMSDomainIfPhoneNumber(account?.primaryLogin) || undefined;
     }
 
-    const email = params?.email || addSMSDomainIfPhoneNumber(primaryLogin) || undefined;
-    // Without a primary contact or an explicit destination, the network layer still supplies the session login.
-    const requestParams = params || email ? {...(params ?? {reasonCode: null}), email} : null;
+    // Leave the destination unset when the network layer needs to supply the session login.
+    let requestParams: ResendValidateCodeParams | null = null;
+    if (params) {
+        requestParams = {...params, email};
+    } else if (email) {
+        requestParams = {email, reasonCode: null};
+    }
+
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.VALIDATE_ACTION_CODE>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
