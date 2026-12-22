@@ -66,7 +66,6 @@ import type {
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
     ReportAttributesDerivedValue,
     SortedReportActionsDerivedValue,
 } from './DerivedValues';
@@ -593,7 +592,6 @@ export type {
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActions,
     SortedReportActionsDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     ScheduleCallDraft,
