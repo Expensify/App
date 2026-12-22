@@ -319,6 +319,7 @@ const CONST = {
     DNG_EXTENSION: 'dng',
     DNG_MIME_TYPE: 'image/x-adobe-dng',
     RECENT_WAYPOINTS_NUMBER: 20,
+    EXTERNAL_ATTENDEE_LOGIN_PREFIX: 'external-attendee:',
     // Validate-code action errorFields key the missing-personal-details ship-card flow writes its incorrect-magic-code
     // error under, and the ValidateCodeForm reads it back from, so the action and the page stay in sync.
     MISSING_PERSONAL_DETAILS_VALIDATE_CODE_FIELD: 'personalDetails',
@@ -662,6 +663,12 @@ const CONST = {
         DESCRIPTION: 'comment',
         BILLABLE: 'billable',
         REIMBURSABLE: 'reimbursable',
+    },
+
+    /** The kind of rule an edit can be offered as */
+    MERCHANT_RULE_SUGGESTION_TARGET: {
+        WORKSPACE: 'workspace',
+        PERSONAL: 'personal',
     },
 
     MASKED_PAN_PREFIX: 'XXXXXXXXXXXX',
@@ -1709,7 +1716,9 @@ const CONST = {
         US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
         UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
         SMS_CARD_ALERTS: 'smsCardAlerts',
+        TABLE_EDIT_MODE: 'tableEditMode',
         TAG_VISIBILITY: 'tagVisibility',
+        VIOLATIONS_FIXER: 'violationsFixer',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
@@ -3706,6 +3715,7 @@ const CONST = {
         UNKNOWN_ERROR: 'Unknown error',
         REQUEST_CANCELLED: 'AbortError',
         FAILED_TO_FETCH: 'Failed to fetch',
+        CRONET_DNS_FAILURE: 'net::ERR_NAME_NOT_RESOLVED',
         ENSURE_BUG_BOT: 'ENSURE_BUGBOT',
         PUSHER_ERROR: 'PusherError',
         WEB_SOCKET_ERROR: 'WebSocketError',
@@ -5184,6 +5194,27 @@ const CONST = {
         DEFAULT_VENDORID: 'defaultVendorID',
         CREDIT_CARD_ACCOUNT_ID: 'creditCardAccountID',
         CARD_HAS_FEED_PREFIX: 'cardHasFeed_',
+        ACCOUNTING_METHOD: 'accountingMethod',
+        AUTO_SYNC: 'autoSync',
+        SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
+        BILL_PAYMENT_ACCOUNT_ID: 'billPaymentAccountID',
+        BILL_PAYMENT_ACCOUNT_HAS_FEED: 'billPaymentAccountHasFeed',
+        SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'syncExpensifyCardSettlements',
+        SETTLEMENTS_BANK_ACCOUNT_ID: 'settlementsBankAccountID',
+        SYNC_TRAVEL_BILLING_SETTLEMENTS: 'syncTravelInvoicingSettlements',
+        TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID: 'travelInvoicingSettlementsBankAccountID',
+        TRAVEL_BILLING_PAYABLE_ACCOUNT_ID: 'travelInvoicingPayableAccountID',
+    },
+
+    // The COUNT account classifications that the Advanced account pickers filter on
+    COUNT_ACCOUNT_SUB_TYPE: {
+        // COUNT's docs name the bank subtype `Bank` in one place and `Cash and Bank` in another, and the subtype list depends
+        // on the workspace's country, so the bank pickers accept all three names
+        CASH_AND_BANK: 'Cash & Bank',
+        CASH_AND_BANK_IN_WORDS: 'Cash and Bank',
+        BANK: 'Bank',
+        CREDIT_CARDS: 'Credit Cards',
+        CURRENT_LIABILITIES: 'Current Liabilities',
     },
 
     COUNT_EXPORT_DATE: {
