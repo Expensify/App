@@ -641,7 +641,7 @@ function getHoldReportActionsAndTransactions(
     shouldMoveHeldTransactions = true,
     shouldMoveScanFailedTransactions = false,
 ) {
-    const iouReportTransactionsByKey = new Map(iouReportTransactions.map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction]));
+    const iouReportTransactionsByID = new Map(iouReportTransactions.map((transaction) => [transaction.transactionID, transaction]));
     const iouReportActions = getAllReportActions(reportID);
     const holdReportActions: Array<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>> = [];
     const holdTransactions: OnyxTypes.Transaction[] = [];
@@ -652,7 +652,7 @@ function getHoldReportActionsAndTransactions(
         }
 
         const transactionID = getOriginalMessage(action)?.IOUTransactionID;
-        const transaction = iouReportTransactionsByKey.get(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+        const transaction = transactionID ? iouReportTransactionsByID.get(transactionID) : undefined;
 
         if (!transaction) {
             continue;

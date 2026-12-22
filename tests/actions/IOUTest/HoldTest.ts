@@ -1417,9 +1417,6 @@ describe('actions/IOU/Hold', () => {
     });
 
     describe('getReportFromHoldRequestsOnyxData', () => {
-        const getReportTransactions = (transactionCollection: TransactionCollectionDataSet) =>
-            Object.values(transactionCollection).filter((transaction): transaction is Transaction => !!transaction);
-
         const buildHeldTransaction = (reportID: string, amount: number) => {
             const transaction = buildOptimisticTransaction({
                 transactionParams: {amount, currency: 'USD', reportID},
@@ -1560,11 +1557,11 @@ describe('actions/IOU/Hold', () => {
                   }
                 : {};
 
-            return {chatReport, iouReport, reportCollection, transactionCollection, actionCollection};
+            return {chatReport, iouReport, heldTransaction, reportCollection, transactionCollection, actionCollection};
         };
 
         test('should optimistically update original report total to unheldTotal when held transactions are moved out', () => {
-            const {chatReport, iouReport, reportCollection, transactionCollection, actionCollection} = buildScenario({
+            const {chatReport, iouReport, heldTransaction, reportCollection, transactionCollection, actionCollection} = buildScenario({
                 total: 300,
                 nonReimbursableTotal: 50,
                 unheldTotal: 200,
@@ -1578,7 +1575,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
-                        iouReportTransactions: getReportTransactions(transactionCollection),
+                        iouReportTransactions: heldTransaction ? [heldTransaction] : [],
                         recipient: {accountID: 1},
                         policy: undefined,
                         delegateAccountID: undefined,
@@ -1593,7 +1590,7 @@ describe('actions/IOU/Hold', () => {
         });
 
         test('should include matching failureData entry to restore original totals on rollback', () => {
-            const {chatReport, iouReport, reportCollection, transactionCollection, actionCollection} = buildScenario({
+            const {chatReport, iouReport, heldTransaction, reportCollection, transactionCollection, actionCollection} = buildScenario({
                 total: 300,
                 nonReimbursableTotal: 50,
                 unheldTotal: 200,
@@ -1607,7 +1604,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
-                        iouReportTransactions: getReportTransactions(transactionCollection),
+                        iouReportTransactions: heldTransaction ? [heldTransaction] : [],
                         recipient: {accountID: 1},
                         policy: undefined,
                         delegateAccountID: undefined,
@@ -1627,7 +1624,7 @@ describe('actions/IOU/Hold', () => {
         });
 
         test('should restore the transaction thread parent on rollback, so the thread does not point at a report that is gone', () => {
-            const {chatReport, iouReport, reportCollection, transactionCollection, actionCollection} = buildScenario({
+            const {chatReport, iouReport, heldTransaction, reportCollection, transactionCollection, actionCollection} = buildScenario({
                 total: 300,
                 nonReimbursableTotal: 50,
                 unheldTotal: 200,
@@ -1655,7 +1652,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
-                        iouReportTransactions: getReportTransactions(transactionCollection),
+                        iouReportTransactions: heldTransaction ? [heldTransaction] : [],
                         recipient: {accountID: 1},
                         policy: undefined,
                         isASAPSubmitBetaEnabled: false,
@@ -1682,7 +1679,7 @@ describe('actions/IOU/Hold', () => {
         });
 
         test('should not push a totals update when no held transactions exist', () => {
-            const {chatReport, iouReport, reportCollection, transactionCollection, actionCollection} = buildScenario({
+            const {chatReport, iouReport, heldTransaction, reportCollection, transactionCollection, actionCollection} = buildScenario({
                 total: 300,
                 nonReimbursableTotal: 50,
                 unheldTotal: 300,
@@ -1696,7 +1693,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
-                        iouReportTransactions: getReportTransactions(transactionCollection),
+                        iouReportTransactions: heldTransaction ? [heldTransaction] : [],
                         recipient: {accountID: 1},
                         policy: undefined,
                         delegateAccountID: undefined,
@@ -1717,7 +1714,7 @@ describe('actions/IOU/Hold', () => {
         });
 
         test('should not push a totals update when iouReport.unheldTotal is undefined', () => {
-            const {chatReport, iouReport, reportCollection, transactionCollection, actionCollection} = buildScenario({
+            const {chatReport, iouReport, heldTransaction, reportCollection, transactionCollection, actionCollection} = buildScenario({
                 total: 300,
                 nonReimbursableTotal: 50,
                 unheldTotal: undefined,
@@ -1731,7 +1728,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
-                        iouReportTransactions: getReportTransactions(transactionCollection),
+                        iouReportTransactions: heldTransaction ? [heldTransaction] : [],
                         recipient: {accountID: 1},
                         policy: undefined,
                         delegateAccountID: undefined,
@@ -1838,7 +1835,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
-                        iouReportTransactions: getReportTransactions(transactionCollection),
+                        iouReportTransactions: [scanFailedTransaction, validTransaction],
                         recipient: {accountID: 1},
                         policy: undefined,
                         isASAPSubmitBetaEnabled: false,
@@ -1874,7 +1871,7 @@ describe('actions/IOU/Hold', () => {
         });
 
         test('should keep the optimistic report in successData, so a user viewing it is never dropped onto a removed report', () => {
-            const {chatReport, iouReport, reportCollection, transactionCollection, actionCollection} = buildMixedExpenseReportScenario();
+            const {chatReport, iouReport, scanFailedTransaction, validTransaction, reportCollection, transactionCollection, actionCollection} = buildMixedExpenseReportScenario();
 
             return waitForBatchedUpdates()
                 .then(() => Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection}))
@@ -1882,7 +1879,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
-                        iouReportTransactions: getReportTransactions(transactionCollection),
+                        iouReportTransactions: [scanFailedTransaction, validTransaction],
                         recipient: {accountID: 1},
                         policy: undefined,
                         isASAPSubmitBetaEnabled: false,
@@ -1905,7 +1902,7 @@ describe('actions/IOU/Hold', () => {
         });
 
         test('should keep the optimistic report on success when only held transactions are moved', () => {
-            const {chatReport, iouReport, reportCollection, transactionCollection, actionCollection} = buildMixedExpenseReportScenario();
+            const {chatReport, iouReport, scanFailedTransaction, validTransaction, reportCollection, transactionCollection, actionCollection} = buildMixedExpenseReportScenario();
 
             return waitForBatchedUpdates()
                 .then(() => Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection}))
@@ -1913,7 +1910,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
-                        iouReportTransactions: getReportTransactions(transactionCollection),
+                        iouReportTransactions: [scanFailedTransaction, validTransaction],
                         recipient: {accountID: 1},
                         policy: undefined,
                         isASAPSubmitBetaEnabled: false,
@@ -1929,7 +1926,7 @@ describe('actions/IOU/Hold', () => {
         });
 
         test('should not move scan-failed transactions when shouldMoveScanFailedTransactions is disabled', () => {
-            const {chatReport, iouReport, scanFailedTransaction, reportCollection, transactionCollection, actionCollection} = buildMixedExpenseReportScenario();
+            const {chatReport, iouReport, scanFailedTransaction, validTransaction, reportCollection, transactionCollection, actionCollection} = buildMixedExpenseReportScenario();
 
             return waitForBatchedUpdates()
                 .then(() => Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection}))
@@ -1937,7 +1934,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
-                        iouReportTransactions: getReportTransactions(transactionCollection),
+                        iouReportTransactions: [scanFailedTransaction, validTransaction],
                         recipient: {accountID: 1},
                         policy: undefined,
                         isASAPSubmitBetaEnabled: false,
@@ -1952,7 +1949,7 @@ describe('actions/IOU/Hold', () => {
         });
 
         test('should not move a scan-failed transaction that has an amount, because the backend leaves it in the report', () => {
-            const {chatReport, iouReport, scanFailedTransaction, reportCollection, transactionCollection, actionCollection} = buildMixedExpenseReportScenario(-5000);
+            const {chatReport, iouReport, scanFailedTransaction, validTransaction, reportCollection, transactionCollection, actionCollection} = buildMixedExpenseReportScenario(-5000);
 
             return waitForBatchedUpdates()
                 .then(() => Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection}))
@@ -1960,7 +1957,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
-                        iouReportTransactions: getReportTransactions(transactionCollection),
+                        iouReportTransactions: [scanFailedTransaction, validTransaction],
                         recipient: {accountID: 1},
                         policy: undefined,
                         isASAPSubmitBetaEnabled: false,
@@ -1979,14 +1976,13 @@ describe('actions/IOU/Hold', () => {
         test('should move the held transactions it is given, even when they are not stored in Onyx', async () => {
             // Given a report whose held transaction is only passed in by the caller and was never written to Onyx,
             // so the move can only find it in the report transactions it receives
-            const {chatReport, iouReport, reportCollection, transactionCollection, actionCollection} = buildScenario({
+            const {chatReport, iouReport, heldTransaction, reportCollection, actionCollection} = buildScenario({
                 total: 300,
                 nonReimbursableTotal: 50,
                 unheldTotal: 200,
                 unheldNonReimbursableTotal: 30,
                 heldAmount: 100,
             });
-            const heldTransaction = getReportTransactions(transactionCollection).at(0);
             await Onyx.multiSet({...reportCollection, ...actionCollection});
             await waitForBatchedUpdates();
 
@@ -1994,7 +1990,7 @@ describe('actions/IOU/Hold', () => {
             const result = getReportFromHoldRequestsOnyxData({
                 chatReport,
                 iouReport,
-                iouReportTransactions: getReportTransactions(transactionCollection),
+                iouReportTransactions: heldTransaction ? [heldTransaction] : [],
                 recipient: {accountID: 1},
                 policy: undefined,
                 delegateAccountID: undefined,
@@ -2035,7 +2031,7 @@ describe('actions/IOU/Hold', () => {
                 rules: undefined,
             });
 
-            // Then nothing is moved, because the stored transaction is no longer read from Onyx
+            // Then nothing is moved, because only the transactions passed in are checked
             expect(result.optimisticHoldReportExpenseActionIDs).toEqual([]);
         });
 
