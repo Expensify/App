@@ -41,6 +41,7 @@ import hasLocationPermission from '@pages/iou/request/step/IOURequestStepScan/Lo
 import type {ReceiptFile} from '@pages/iou/request/step/IOURequestStepScan/types';
 import buildReceiptFiles from '@pages/iou/request/step/IOURequestStepScan/utils/buildReceiptFiles';
 import getFileSource from '@pages/iou/request/step/IOURequestStepScan/utils/getFileSource';
+import type {ScanTransactionKey} from '@pages/iou/request/step/IOURequestStepScan/utils/getScanStepTransactionKey';
 import useScanFileReadabilityCheck from '@pages/iou/request/step/IOURequestStepScan/utils/useScanFileReadabilityCheck';
 import {resolveChatTargetForScan} from '@pages/iou/request/step/resolveChatTarget';
 
@@ -49,7 +50,6 @@ import type {IOUAction, IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {validTransactionDraftIDsSelector, validTransactionDraftsSelector} from '@src/selectors/TransactionDraft';
 import type {Report} from '@src/types/onyx';
-import type Transaction from '@src/types/onyx/Transaction';
 import type {Receipt} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 
@@ -68,7 +68,8 @@ type ScanSkipConfirmationProps = WithCurrentUserPersonalDetailsProps & {
     iouType: IOUType;
     reportID: string;
     transactionID: string;
-    transaction: OnyxEntry<Transaction>;
+    /** Onyx key of the expense. This variant subscribes to all of it, since it never opens the confirmation page */
+    transactionKey: ScanTransactionKey;
     backToReport: string | undefined;
 };
 
@@ -77,7 +78,9 @@ type ScanSkipConfirmationProps = WithCurrentUserPersonalDetailsProps & {
  * Handles GPS permission flow, split bills, and direct submission.
  * Most complex variant with the most Onyx subscriptions.
  */
-function ScanSkipConfirmation({report, action, iouType, reportID, transactionID, transaction, backToReport, currentUserPersonalDetails}: ScanSkipConfirmationProps) {
+function ScanSkipConfirmation({report, action, iouType, reportID, transactionID, transactionKey, backToReport, currentUserPersonalDetails}: ScanSkipConfirmationProps) {
+    // This variant creates the expense without opening the confirmation page, so nothing mounts on top of it when a receipt is written
+    const [transaction] = useOnyx(transactionKey);
     const policy = usePolicy(report?.policyID);
     const {policyForMovingExpenses} = usePolicyForMovingExpenses();
     const isArchived = useReportIsArchived(report?.reportID);

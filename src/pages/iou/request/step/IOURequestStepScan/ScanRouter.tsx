@@ -9,17 +9,18 @@ import {isPolicyExpenseChat} from '@libs/ReportUtils';
 import {updateLastLocationPermissionPrompt} from '@userActions/IOU/MoneyRequest';
 
 import CONST from '@src/CONST';
-import type {IOUAction, IOUType} from '@src/CONST';
+import type {IOUAction, IOURequestType, IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import type {Policy, Report} from '@src/types/onyx';
-import type Transaction from '@src/types/onyx/Transaction';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
 import shouldStartLocationPermissionFlowSelector from '@selectors/LocationPermission';
 import React, {useEffect} from 'react';
+
+import type {ScanTransactionKey} from './utils/getScanStepTransactionKey';
 
 import MultiScanGate from './components/MultiScanGate';
 import ScanEditReceipt from './components/ScanEditReceipt';
@@ -33,7 +34,18 @@ type ScanRouterProps = {
     iouType: IOUType;
     reportID: string;
     transactionID: string;
-    transaction: OnyxEntry<Transaction>;
+
+    /** Request type of the expense draft, which picks the multi-scan variant */
+    iouRequestType: IOURequestType | undefined;
+
+    /** Amount of the expense draft. A scan with no amount yet asks for the location */
+    amount: number | undefined;
+
+    /** Whether the expense draft was started from global create rather than from a report */
+    isFromGlobalCreate: boolean;
+
+    /** Onyx key of the expense, for the variants that read all of it when a receipt is captured */
+    transactionKey: ScanTransactionKey;
     backTo: Route | undefined;
     backToReport: string | undefined;
 
@@ -47,11 +59,16 @@ type NonGlobalCreateProps = {
     iouType: IOUType;
     reportID: string;
     transactionID: string;
-    transaction: OnyxEntry<Transaction>;
+
+    /** Onyx key of the expense, read in full when a receipt is captured */
+    transactionKey: ScanTransactionKey;
     backToReport: string | undefined;
 };
 
-type NewReceiptProps = NonGlobalCreateProps;
+type NewReceiptProps = NonGlobalCreateProps & {
+    /** Whether the expense draft was started from global create rather than from a report */
+    isFromGlobalCreate: boolean;
+};
 
 const policyRequiresTagOrCategorySelector = (policy: OnyxEntry<Policy>) => !!policy?.requiresCategory || !!policy?.requiresTag;
 
@@ -59,7 +76,7 @@ const policyRequiresTagOrCategorySelector = (policy: OnyxEntry<Policy>) => !!pol
  * Owns the policy + skip-confirmation subscriptions so the edit and global-create branches don't pay for them.
  * Decides between SkipConfirmation (quick action) and FromReport (report (+) entry).
  */
-function ScanNonGlobalCreate({report, action, iouType, reportID, transactionID, transaction, backToReport}: NonGlobalCreateProps) {
+function ScanNonGlobalCreate({report, action, iouType, reportID, transactionID, transactionKey, backToReport}: NonGlobalCreateProps) {
     const [policyRequiresTagOrCategory] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`, {selector: policyRequiresTagOrCategorySelector});
     const [skipConfirmation] = useOnyx(`${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${transactionID}`);
     const shouldSkipConfirmation = !!skipConfirmation && !!report?.reportID && !(isPolicyExpenseChat(report) && policyRequiresTagOrCategory);
@@ -72,7 +89,7 @@ function ScanNonGlobalCreate({report, action, iouType, reportID, transactionID, 
                 iouType={iouType}
                 reportID={reportID}
                 transactionID={transactionID}
-                transaction={transaction}
+                transactionKey={transactionKey}
                 backToReport={backToReport}
             />
         );
@@ -84,7 +101,7 @@ function ScanNonGlobalCreate({report, action, iouType, reportID, transactionID, 
             iouType={iouType}
             reportID={reportID}
             transactionID={transactionID}
-            transaction={transaction}
+            transactionKey={transactionKey}
             backToReport={backToReport}
         />
     );
@@ -96,9 +113,8 @@ ScanNonGlobalCreate.displayName = 'ScanNonGlobalCreate';
  * Splits new-receipt flows: global-create (FAB) vs. report-scoped (FromReport / SkipConfirm).
  * The archived-report check lives here so neither global-create nor non-global-create variants need to subscribe.
  */
-function ScanNewReceipt({report, action, iouType, reportID, transactionID, transaction, backToReport}: NewReceiptProps) {
+function ScanNewReceipt({report, action, iouType, reportID, transactionID, transactionKey, isFromGlobalCreate, backToReport}: NewReceiptProps) {
     const isArchived = useReportIsArchived(report?.reportID);
-    const isFromGlobalCreate = !!transaction?.isFromGlobalCreate;
 
     if (!isFromGlobalCreate && !isArchived && iouType !== CONST.IOU.TYPE.CREATE) {
         return (
@@ -108,7 +124,7 @@ function ScanNewReceipt({report, action, iouType, reportID, transactionID, trans
                 iouType={iouType}
                 reportID={reportID}
                 transactionID={transactionID}
-                transaction={transaction}
+                transactionKey={transactionKey}
                 backToReport={backToReport}
             />
         );
@@ -119,7 +135,7 @@ function ScanNewReceipt({report, action, iouType, reportID, transactionID, trans
             iouType={iouType}
             reportID={reportID}
             transactionID={transactionID}
-            transaction={transaction}
+            transactionKey={transactionKey}
             backToReport={backToReport}
         />
     );
@@ -168,7 +184,7 @@ function ScanLocationPrompt({gpsRequired}: {gpsRequired: boolean}) {
  * and the layered ScanNewReceipt/ScanNonGlobalCreate components, which scope their subscriptions to the
  * narrowest variant that needs them.
  */
-function ScanRouter({report, action, iouType, reportID, transactionID, transaction, backTo, backToReport, receiptPage}: ScanRouterProps) {
+function ScanRouter({report, action, iouType, reportID, transactionID, iouRequestType, amount, isFromGlobalCreate, transactionKey, backTo, backToReport, receiptPage}: ScanRouterProps) {
     const isEditing = action === CONST.IOU.ACTION.EDIT;
 
     if (backTo || isEditing) {
@@ -184,15 +200,16 @@ function ScanRouter({report, action, iouType, reportID, transactionID, transacti
     }
 
     return (
-        <MultiScanGate iouRequestType={transaction?.iouRequestType}>
-            <ScanLocationPrompt gpsRequired={transaction?.amount === 0 && iouType !== CONST.IOU.TYPE.SPLIT} />
+        <MultiScanGate iouRequestType={iouRequestType}>
+            <ScanLocationPrompt gpsRequired={amount === 0 && iouType !== CONST.IOU.TYPE.SPLIT} />
             <ScanNewReceipt
                 report={report}
                 action={action}
                 iouType={iouType}
                 reportID={reportID}
                 transactionID={transactionID}
-                transaction={transaction}
+                transactionKey={transactionKey}
+                isFromGlobalCreate={isFromGlobalCreate}
                 backToReport={backToReport}
             />
         </MultiScanGate>
