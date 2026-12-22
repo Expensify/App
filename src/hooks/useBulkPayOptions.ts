@@ -3,9 +3,9 @@ import type {BankAccountMenuItem} from '@components/Search/types';
 
 import {isCurrencySupportedForGlobalReimbursement} from '@libs/actions/Policy/Policy';
 import {isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
-import {getPayableBillBankAccounts, isBillReport as isBillReportUtil} from '@libs/BillUtils';
+import {isBillReport as isBillReportUtil} from '@libs/BillUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {formatPaymentMethods, getBankAccountData, getBusinessBankAccountOptions, matchesCurrency} from '@libs/PaymentUtils';
+import {formatPaymentMethods, getBankAccountData, getBillBankAccountOptions, getBusinessBankAccountOptions, matchesCurrency} from '@libs/PaymentUtils';
 import {sortPoliciesByName} from '@libs/PolicyUtils';
 import {hasRequestFromCurrentAccount} from '@libs/ReportActionsUtils';
 import {
@@ -20,7 +20,6 @@ import useSettlementButtonPaymentMethods from '@libs/SettlementButtonUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 import type IconAsset from '@src/types/utils/IconAsset';
@@ -210,36 +209,30 @@ function useBulkPayOptions({
     } else if (!selectedReportID || !selectedPolicyID) {
         bulkPayButtonOptions = undefined;
     } else if (isBillReport) {
-        bulkPayButtonOptions = [];
+        const billBankAccountOptions = getBillBankAccountOptions<PopoverMenuItem>({
+            currency,
+            bankAccounts: bankAccountList,
+            policyID: selectedPolicyID,
+            bankIcon: icons.Bank,
+            styles,
+            translate,
+            buildBankAccountOption: (baseOption, methodID) =>
+                buildBusinessBankAccountMenuItem({
+                    text: baseOption.text,
+                    description: baseOption.description,
+                    icon: baseOption.icon,
+                    iconStyles: baseOption.iconStyles,
+                    iconSize: baseOption.iconWidth,
+                    methodID,
+                    fallbackIcon: icons.Bank,
+                }),
+            buildAddBankAccountOption: (baseOption) => ({
+                ...baseOption,
+                sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_PAY_MENU.BUSINESS,
+            }),
+        });
 
-        // ACH bill payments only move USD from a verified US business bank account, matching BillPaymentButton.
-        if (currency === CONST.CURRENCY.USD) {
-            const billBankAccounts = formatPaymentMethods(getPayableBillBankAccounts(bankAccountList), {}, styles, translate);
-            if (billBankAccounts.length > 0) {
-                for (const bank of billBankAccounts) {
-                    bulkPayButtonOptions.push(
-                        buildBusinessBankAccountMenuItem({
-                            text: bank.title ?? '',
-                            description: bank.description,
-                            icon: bank.icon,
-                            iconStyles: bank.iconStyles,
-                            iconSize: bank.iconSize,
-                            methodID: bank.methodID,
-                            fallbackIcon: icons.Bank,
-                        }),
-                    );
-                }
-            } else {
-                bulkPayButtonOptions.push({
-                    text: translate('iou.settleBusiness'),
-                    icon: icons.Bank,
-                    sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_PAY_MENU.BUSINESS,
-                    onSelected: () => Navigation.navigate(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: selectedPolicyID})),
-                });
-            }
-        }
-
-        bulkPayButtonOptions.push({...paymentMethods[CONST.IOU.PAYMENT_TYPE.ELSEWHERE], sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_PAY_MENU.PAY_ELSEWHERE});
+        bulkPayButtonOptions = [...billBankAccountOptions, {...paymentMethods[CONST.IOU.PAYMENT_TYPE.ELSEWHERE], sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_PAY_MENU.PAY_ELSEWHERE}];
     } else {
         bulkPayButtonOptions = [];
 
