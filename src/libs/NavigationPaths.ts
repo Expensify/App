@@ -47,11 +47,14 @@ function isPathSegmentArray(value: unknown): value is string[] {
 }
 
 /** Whether the value is a non-empty list of plain path segments. */
-function isPathSegmentList(value: unknown): value is string[] {
+function isNonEmptyPathSegmentArray(value: unknown): value is string[] {
     return isPathSegmentArray(value) && value.length > 0;
 }
 
-/** Whether the value has the three lists of shared routes, with only plain path segments and at least one of them. */
+/**
+ * Whether the value has the three lists of shared routes, with only plain path segments and at least one of them.
+ * The deploy checks the same in `.github/scripts/getSharedRoutes.sh` before the build runs.
+ */
 function isSharedRoutes(value: unknown): value is SharedRoutes {
     if (typeof value !== 'object' || value === null || !('shared' in value) || !('classicPages' in value) || !('classicPrefixes' in value)) {
         return false;
@@ -114,7 +117,7 @@ export {
     createAppOnlyNavigationPaths,
     createSharedNavigationPaths,
     filterOutRoutesWithOwnShapes,
-    isPathSegmentList,
+    isNonEmptyPathSegmentArray,
     isSharedRoutes,
     ROUTE_FIRST_SEGMENTS_FILE,
     SHARED_ROUTES_FILE,

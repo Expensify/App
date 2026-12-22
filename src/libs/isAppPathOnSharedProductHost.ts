@@ -2,7 +2,7 @@ import EXPERIENCE_COOKIE from './ExperienceCookie/EXPERIENCE_COOKIE';
 import getRouteFirstSegments from './getRouteFirstSegments';
 import {createAppOnlyNavigationPaths, createSharedNavigationPaths} from './NavigationPaths';
 
-// Built on first use, because reading the routes walks the whole linking config
+// Built on first use, because reading the routes walks the whole linking config and only the web build defines the shared routes
 let appOnlyNavigationPaths: RegExp[] | undefined;
 let sharedNavigationPaths: RegExp[] | undefined;
 

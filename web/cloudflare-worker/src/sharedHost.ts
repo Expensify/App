@@ -6,7 +6,14 @@
  * behind this host, as if the Worker were not there. An exception while routing never removes the installed service worker.
  */
 import EXPERIENCE_COOKIE from '../../../src/libs/ExperienceCookie/EXPERIENCE_COOKIE';
-import {createAppOnlyNavigationPaths, createSharedNavigationPaths, isPathSegmentList, isSharedRoutes, ROUTE_FIRST_SEGMENTS_FILE, SHARED_ROUTES_FILE} from '../../../src/libs/NavigationPaths';
+import {
+    createAppOnlyNavigationPaths,
+    createSharedNavigationPaths,
+    isNonEmptyPathSegmentArray,
+    isSharedRoutes,
+    ROUTE_FIRST_SEGMENTS_FILE,
+    SHARED_ROUTES_FILE,
+} from '../../../src/libs/NavigationPaths';
 import {isBuildOnlyPath} from './getCacheControl';
 import getLoggedPath from './getLoggedPath';
 import isHTMLResponse from './isHTMLResponse';
@@ -142,7 +149,7 @@ async function getNavigationPaths(serveApp: ServeApp): Promise<NavigationPaths> 
     if (!navigationPaths) {
         const routeFirstSegments = await readBuildJSON(serveApp, ROUTE_FIRST_SEGMENTS_FILE);
         const sharedRoutes = await readBuildJSON(serveApp, SHARED_ROUTES_FILE);
-        if (!isPathSegmentList(routeFirstSegments) || !isSharedRoutes(sharedRoutes)) {
+        if (!isNonEmptyPathSegmentArray(routeFirstSegments) || !isSharedRoutes(sharedRoutes)) {
             throw new Error(`${ROUTE_FIRST_SEGMENTS_FILE} or ${SHARED_ROUTES_FILE} can't be used`);
         }
         navigationPaths = {appOnly: createAppOnlyNavigationPaths(routeFirstSegments, sharedRoutes), shared: createSharedNavigationPaths(sharedRoutes)};

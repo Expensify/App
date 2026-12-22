@@ -67,7 +67,7 @@ jobs:
         with:
           WORKSPACES: ${{ inputs.build-preview-worker && '["web/cloudflare-worker"]' || '[]' }}
 
-      # A step of its own, so that the step with the token runs a shell script and none of the app's packages.
+      # A step of its own, so that the step with the token runs only a shell script.
       # This workflow can come from a newer commit than the checkout, so both steps are skipped when the checkout lacks their script.
       # Without the segments the next step uses the list the environment serves, so a failure here doesn't stop the deploy.
       - name: Write the route segments for the shared routes

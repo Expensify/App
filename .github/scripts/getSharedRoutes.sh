@@ -32,7 +32,8 @@ fi
 readonly TEMPORARY_DIRECTORY
 trap 'rm -rf "$TEMPORARY_DIRECTORY"' EXIT
 
-# The web build puts each segment into a regular expression, and needs the three lists with at least one segment in them
+# The web build puts each segment into a regular expression, and needs the three lists with at least one segment in them.
+# It checks the same with isSharedRoutes in src/libs/NavigationPaths.ts.
 function isSharedRoutes {
   # The build parses one JSON document. jq otherwise checks only the last result and accepts a BOM or a trailing NUL.
   jq --exit-status --raw-input --slurp '

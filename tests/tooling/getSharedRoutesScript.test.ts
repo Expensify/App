@@ -75,23 +75,23 @@ describe('getSharedRoutes.sh', () => {
     });
 
     test('skips dispatch when the build has no route segments file', () => {
-        // Given a missing input that would send an empty field to Classic
+        // Given a build whose route segments file is missing
         fs.unlinkSync(path.join(directory, 'routeSegments.json'));
 
         // When the deploy requests shared routes
         const result = runScript({});
 
-        // Then it goes straight to the previous deploy
+        // Then it asks nothing of Classic's repository and uses the list of the previous deploy
         expect(result.calls).not.toContain('api');
         expect(result.sharedRoutes).toBe(SERVED_ROUTES);
         expect(result.stdout).toContain('::warning::');
     });
 
     test('stops before dispatch when there is no temporary directory', () => {
-        // Given a runner that cannot allocate space for a download
+        // Given a runner that cannot create a temporary directory
         fs.writeFileSync(path.join(directory, 'mktemp'), '#!/bin/bash\nexit 1\n', {mode: 0o755});
 
-        // When neither source can safely write a file
+        // When a deploy gets the shared routes
         const result = runScript({FAKE_DISPATCH: 'fails', FAKE_SERVED: ''});
 
         // Then the build gets a warning and uses its development copy

@@ -392,8 +392,8 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
     const routeFirstSegments = await getRouteFirstSegmentsFromBuild(getSharedConfiguration({file, platform}));
     const sharedRoutes = getSharedRoutes(routeFirstSegments);
     // The Cloudflare Worker that serves this build reads the same lists from the build, so they always match
-    const routeFirstSegmentsFilePlugin: RsbuildPlugin = {
-        name: 'route-first-segments-file',
+    const navigationListsFilePlugin: RsbuildPlugin = {
+        name: 'navigation-lists-file',
         setup: (api) => {
             api.processAssets({stage: 'additional'}, ({compilation, sources}) => {
                 compilation.emitAsset(ROUTE_FIRST_SEGMENTS_FILE, new sources.RawSource(JSON.stringify(routeFirstSegments)));
@@ -415,7 +415,7 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
     /* eslint-disable @typescript-eslint/naming-convention */
     return {
         ...shared,
-        plugins: [...(shared.plugins ?? []), routeFirstSegmentsFilePlugin],
+        plugins: [...(shared.plugins ?? []), navigationListsFilePlugin],
         source: {
             ...shared.source,
             define: {
