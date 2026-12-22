@@ -670,6 +670,20 @@ describe('actions/User', () => {
             });
         });
 
+        it('sends the supplied primary contact with the security code reason', () => {
+            // Given that the code screen names the primary contact as the destination
+            const email = 'user@example.com';
+            const reasonCode = COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS;
+
+            // When the screen requests a code
+            UserActions.requestValidateCodeAction({email, reasonCode});
+
+            // Then the API request keeps both the destination and the reason for the code
+            const [command, parameters] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
+            expect(parameters).toEqual({email, reasonCode});
+        });
+
         it('should forward the reveal reason and card ID to the backend so the card-reveal email is sent', () => {
             // Given a virtual card being revealed via the missing-personal-details flow
             const reasonCardID = 885522;

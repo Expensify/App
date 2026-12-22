@@ -142,7 +142,7 @@ describe('Copilot access account verification', () => {
         // Then only account verification is available, regardless of the direction of the eventual change
         expect(mockSelectionList).not.toHaveBeenCalled();
         expect(getCodeForm().validateCodeReasonCode).toBe(COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT);
-        expect(requestValidateCodeAction).toHaveBeenCalledWith({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT});
+        expect(requestValidateCodeAction).toHaveBeenCalledWith({email: OWNER_LOGIN, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT});
         expect(updateDelegateRole).not.toHaveBeenCalled();
     });
 
@@ -191,7 +191,7 @@ describe('Copilot access account verification', () => {
 
         // Then account verification handles the code, and the protected page cannot send a role request or navigate away
         expect(requestValidateCodeAction).toHaveBeenCalledTimes(1);
-        expect(requestValidateCodeAction).toHaveBeenCalledWith({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT});
+        expect(requestValidateCodeAction).toHaveBeenCalledWith({email: OWNER_LOGIN, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT});
         expect(validateSecondaryLogin).toHaveBeenCalledWith(OWNER_LOGIN, VALIDATE_CODE);
         expect(updateDelegateRole).not.toHaveBeenCalled();
         expect(Navigation.goBack).not.toHaveBeenCalled();

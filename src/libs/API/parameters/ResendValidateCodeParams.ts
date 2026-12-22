@@ -4,6 +4,9 @@ import type {CONST} from 'expensify-common';
 import type {ValueOf} from 'type-fest';
 
 type ResendValidateCodeBaseParams = {
+    /** The destination when the caller needs to override the session login. */
+    email?: string;
+
     // Exclude reasons that require parameters - redefine them as separate types below to enforce their parameters are always passed
     reasonCode: Exclude<
         ValueOf<typeof CONST.VALIDATE_CODE_REASONS>,

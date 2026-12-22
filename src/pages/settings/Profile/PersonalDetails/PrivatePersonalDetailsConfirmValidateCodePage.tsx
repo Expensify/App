@@ -13,6 +13,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackNavigationState, PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getPrivatePersonalDetailsFormValues} from '@libs/PersonalDetailsUtils';
+import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -118,6 +119,9 @@ function PrivatePersonalDetailsConfirmValidateCodePage({navigation}: PrivatePers
 
     const values = normalizeCountryCode(getPrivatePersonalDetailsFormValues(privatePersonalDetails, draftValues));
 
+    const sendValidateCode = () =>
+        requestValidateCodeAction({email: addSMSDomainIfPhoneNumber(primaryLogin) || undefined, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS});
+
     const handleSubmitForm = (validateCode: string) => {
         updatePrivatePersonalDetails(values, validateCode, countryCode);
     };
@@ -126,7 +130,7 @@ function PrivatePersonalDetailsConfirmValidateCodePage({navigation}: PrivatePers
         <ValidateCodeActionContent
             title={translate('delegate.makeSureItIsYou')}
             descriptionPrimary={translate('contacts.enterSecurityCode', primaryLogin ?? '')}
-            sendValidateCode={() => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS})}
+            sendValidateCode={sendValidateCode}
             validateCodeReasonCode={COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS}
             validateCodeActionErrorField="personalDetails"
             handleSubmitForm={handleSubmitForm}
