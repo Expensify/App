@@ -239,6 +239,9 @@ function getTransactionColumnContentToMeasure(
     translate: LocalizedTranslate,
     context: SearchColumnMeasurementContext = {},
 ): SearchColumnContent[] {
+    if (isReportFieldColumn(column)) {
+        return [{text: item.reportFieldValues?.[column] ?? undefined}];
+    }
     switch (column) {
         case CONST.SEARCH.TABLE_COLUMNS.STATUS:
             // The status renders in a badge rather than the row's own text style, so it is measured in the badge's font.

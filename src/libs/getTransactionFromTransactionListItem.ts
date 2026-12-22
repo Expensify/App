@@ -44,6 +44,7 @@ const SEARCH_TRANSACTION_ROW_ONLY_FIELDS: Record<Exclude<keyof TransactionListIt
     paid: true,
     exported: true,
     exportedTo: true,
+    reportFieldValues: true,
     declined: true,
     submittedViolations: true,
     approvedViolations: true,

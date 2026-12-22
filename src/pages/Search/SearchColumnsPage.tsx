@@ -9,7 +9,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
-import {getCustomColumns, getRequiredSearchColumns, isColumnAvailableForViolationFilter, isReportFieldColumn} from '@libs/SearchColumnsUtils';
+import {canShowReportFieldColumns, getCustomColumns, getRequiredSearchColumns, isColumnAvailableForViolationFilter, isReportFieldColumn} from '@libs/SearchColumnsUtils';
 import {getPinnedColumns} from '@libs/SearchPinnedColumnsUtils';
 import {buildQueryStringFromFilterFormValues, getCurrentSearchQueryJSON, hasValuesIncludeViolationFilter, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {getCustomColumnDefault, insertColumnBeforeTotalAmount, isSearchDataLoaded, navigateToSearchWithColumns} from '@libs/SearchUIUtils';
@@ -42,8 +42,8 @@ function SearchColumnsPage() {
     // Without the TravelApproval beta a trip search is an expense search with no trip columns to pick
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryType);
     const canPickTypeColumns = queryType !== CONST.SEARCH.DATA_TYPES.TRIP || shouldReturnTripRooms;
-    // Reports can show any report field of the user's workspaces as well, so those are picked here like the fixed columns.
-    const reportFieldColumns = queryType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? Object.keys(reportFieldColumnNames ?? {}).filter(isReportFieldColumn) : [];
+    // Reports and ungrouped expenses can show any report field of the user's workspaces as well, so those are picked here like the fixed columns.
+    const reportFieldColumns = canShowReportFieldColumns(queryType) && !groupBy ? Object.keys(reportFieldColumnNames ?? {}).filter(isReportFieldColumn) : [];
     const allTypeCustomColumns = canPickTypeColumns ? [...getCustomColumns(queryType).filter(isColumnAvailable), ...reportFieldColumns] : [];
     const allGroupCustomColumns = getCustomColumns(groupBy);
     const defaultGroupCustomColumns = getCustomColumnDefault(groupBy);

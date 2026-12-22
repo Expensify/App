@@ -2,6 +2,7 @@ import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/typ
 
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
 
+import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
 
 import CONST from '@src/CONST';
@@ -26,6 +27,9 @@ type ExpenseFlatSearchViewProps = CommonSearchViewProps &
     TransactionViewExtras & {
         /** Shown left-pinned columns. Only views whose rows can hold pins get them, so a new two-axis view doesn't hold pins by accident. */
         leftPinnedColumns?: SearchColumnType[];
+
+        /** Each report field column's workspace field name, so its column is sized for the name its heading shows. */
+        reportFieldColumnNames?: ReportFieldColumnNames;
     };
 
 const keyExtractor = (item: SearchListItem, index: number) => item.keyForList ?? `${index}`;
@@ -56,6 +60,7 @@ function ExpenseFlatSearchView({
     policyCategories,
     policyTags,
     leftPinnedColumns = NO_PINNED_COLUMNS.left,
+    reportFieldColumnNames,
     isMobileSelectionModeEnabled,
     SearchTableHeader: searchTableHeader,
     tableHeaderVisible,
@@ -169,6 +174,7 @@ function ExpenseFlatSearchView({
                 nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
                 policyCategories={policyCategories}
                 policyTags={policyTags}
+                reportFieldColumnNames={reportFieldColumnNames}
                 isKeyboardShown={isKeyboardShown}
                 safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
                 containerStyle={containerStyle}

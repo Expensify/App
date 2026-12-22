@@ -96,6 +96,7 @@ import type {
     SearchHandledByGroup,
     SearchMonthGroup,
     SearchQuarterGroup,
+    SearchReport,
     SearchResultDataType,
     SearchTagGroup,
     SearchTask,
@@ -238,6 +239,7 @@ import {
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 import {
+    canShowReportFieldColumns,
     getCustomColumns,
     getReportFieldNameFromKey,
     getSortByForColumn,
@@ -2213,6 +2215,7 @@ function getTransactionsSections({
                 posted,
                 exported: transactionItem.reportID ? (lastExportedActionByReportID.get(transactionItem.reportID)?.created ?? '') : '',
                 exportedTo: getExportedToSortValue(exportedToNamesByReportID, transactionItem.reportID),
+                ...(report?.reportFieldValues ? {reportFieldValues: report.reportFieldValues} : {}),
                 shouldShowMerchant,
                 shouldShowYear: shouldShowYearCreated,
                 shouldShowYearSubmitted,
@@ -2312,7 +2315,7 @@ function getReportFromKey(data: OnyxTypes.SearchResults['data'], key: string): O
  * Resolves the report used to build a Search row. The live Onyx report wins so optimistic and offline edits show,
  * but it is layered over the Search snapshot report so fields only Search returns (e.g. approved, submitted) are kept.
  */
-function getSearchRowReport(data: OnyxTypes.SearchResults['data'], reportID: string | undefined): OnyxTypes.Report | undefined {
+function getSearchRowReport(data: OnyxTypes.SearchResults['data'], reportID: string | undefined): SearchReport | undefined {
     // Every reportID here comes out of a search snapshot, so the server already knows the report and it cannot still
     // be a REPORT_DRAFT entry. If one ever were, the snapshot below is still returned, so the row keeps its report.
     const liveReport = getReportOrDraftReport({reportID, reportDraft: {}});
@@ -4808,6 +4811,10 @@ function getSortedTransactionData(
 ) {
     if (!sortBy || !sortOrder) {
         return data;
+    }
+
+    if (isReportFieldColumn(sortBy)) {
+        return data.sort((a, b) => compareValues(a.reportFieldValues?.[sortBy], b.reportFieldValues?.[sortBy], sortOrder, sortBy, localeCompare));
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.REPORT_ID || sortBy === CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID) {
@@ -8194,8 +8201,12 @@ function getColumnsToShow({
 
     // If the user has set custom columns for the search, we need to respect their preference and order
     const allowedColumns: string[] = isExpenseReportView ? Object.values(CONST.SEARCH.REPORT_DETAILS_CUSTOM_COLUMNS) : Object.values(CONST.SEARCH.TYPE_CUSTOM_COLUMNS.EXPENSE);
+    // Expenses on the Search page can also show their report's fields. The expense table of a report shows the report's
+    // fields above it, so it doesn't repeat them as columns.
+    const canShowReportFields = !isExpenseReportView && canShowReportFieldColumns(type);
+    const isAllowedColumn = (column: SearchColumnType) => allowedColumns.includes(column) || (canShowReportFields && isReportFieldColumn(column));
     // The saved list outlives the vendor feature, so Vendor is dropped once no workspace has the feature anymore.
-    const filteredVisibleColumns = visibleColumns.filter((column) => allowedColumns.includes(column) && (isVendorColumnAvailable || column !== CONST.SEARCH.TABLE_COLUMNS.VENDOR));
+    const filteredVisibleColumns = visibleColumns.filter((column) => isAllowedColumn(column) && (isVendorColumnAvailable || column !== CONST.SEARCH.TABLE_COLUMNS.VENDOR));
 
     // An explicit selection always wins, even when it happens to match the default set. Treating a
     // default-looking selection as "no selection" would hand control back to the data-driven fallback

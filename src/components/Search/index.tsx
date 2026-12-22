@@ -1764,6 +1764,7 @@ function Search({
                 policyCategories={policyCategories}
                 policyTags={policyTags}
                 leftPinnedColumns={leftPinnedColumns}
+                reportFieldColumnNames={reportFieldColumnNames}
             />
         );
     } else if (isTransactionListView) {

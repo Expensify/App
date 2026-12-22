@@ -28,6 +28,7 @@ import {getReportIDForTransaction} from '@libs/MoneyRequestReportUtils';
 import openInternalRouteInNewTab, {isModifiedMousePress} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import Navigation from '@libs/Navigation/Navigation';
+import {getGroupedExpenseColumns} from '@libs/SearchColumnsUtils';
 import {queryHasViolationFilter} from '@libs/SearchQueryUtils';
 import {createAndOpenSearchTransactionThread, getColumnsToShow, getGroupColumnWidthFlags, getGroupTableScrollLayout} from '@libs/SearchUIUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
@@ -119,7 +120,7 @@ function TransactionGroupListExpandedImpl({
             currentColumns = getColumnsToShow({
                 currentAccountID: accountID,
                 data: transactionsSnapshot?.data,
-                visibleColumns,
+                visibleColumns: getGroupedExpenseColumns(visibleColumns),
                 type: transactionsSnapshot?.search.type,
                 fallbackPolicyID: policyForMovingExpensesID,
                 shouldShowViolationsColumn: queryHasViolationFilter(transactionsQueryJSON),
