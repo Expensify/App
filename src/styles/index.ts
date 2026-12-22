@@ -3163,10 +3163,6 @@ const staticStyles = (theme: ThemeColors) =>
             paddingEnd: variables.htmlTableCellSpacing,
         },
 
-        htmlTableCellMaxWidth: {
-            maxWidth: variables.htmlTableColumnMaxWidth,
-        },
-
         htmlTableCellText: {
             color: theme.text,
             fontSize: variables.fontSizeNormal,
