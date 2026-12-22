@@ -524,6 +524,27 @@ describe('WorkspaceListPage', () => {
             expect(await getIsSelectionModeEnabled()).toBe(true);
         });
 
+        it('should keep selection mode on after archiving the last workspace that matches the search', async () => {
+            // Given the archive beta and two active workspaces, with a search that only matches one of them
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.ARCHIVE_POLICIES]);
+            await setOwnedWorkspace('policy-a', 'Workspace A');
+            await setOwnedWorkspace('policy-b', 'Workspace B');
+            mockConfirmedModal();
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.changeText(screen.getByLabelText('Find workspace'), 'Workspace A');
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText('Workspace B')).not.toBeOnTheScreen();
+            await selectFirstRow();
+
+            // When the user archives the only matching workspace
+            await archiveSelectedWorkspace();
+
+            // Then selection mode stays on, because the other workspace can still be selected once the search is cleared
+            expect(archivePolicy).toHaveBeenCalledTimes(1);
+            expect(await getIsSelectionModeEnabled()).toBe(true);
+        });
+
         it('should turn selection mode off when the other active workspace is archived while the confirmation is open', async () => {
             // Given the archive beta and two active workspaces, one selected in selection mode
             await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.ARCHIVE_POLICIES]);

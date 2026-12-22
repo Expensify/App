@@ -505,13 +505,18 @@ function WorkspacesListPage() {
         turnOffMobileSelectionMode();
     };
 
+    // The archive flows hold on to the confirm callback while their modal is open, so it reads the rows of the latest render.
+    const latestWorkspaceRowsRef = useRef(workspaceRows);
+    useEffect(() => {
+        latestWorkspaceRowsRef.current = workspaceRows;
+    });
+
     // Archived workspaces stay in the table data while the default view hides them, so the table can't tell the list is empty.
-    // The archive flows hold on to this callback while their modal is open, so the rows are read from the table when the user confirms.
+    // Every active workspace counts, including those hidden by a search or filter, as the table does before it exits selection mode.
     const clearSelectionAfterArchive = (archivedPolicyIDs: string[]) => {
         clearSelection();
         const archivedPolicyIDSet = new Set(archivedPolicyIDs);
-        const visibleRows = tableRef.current?.getProcessedData() ?? [];
-        const hasActiveWorkspaceLeft = visibleRows.some((row) => !row.isArchived && !row.disabled && !archivedPolicyIDSet.has(row.policyID));
+        const hasActiveWorkspaceLeft = latestWorkspaceRowsRef.current.some((row) => !row.isArchived && !row.disabled && !archivedPolicyIDSet.has(row.policyID));
         if (hasActiveWorkspaceLeft) {
             return;
         }
