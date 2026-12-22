@@ -80,7 +80,10 @@ function ConnectedVerifiedBankAccount({reimbursementAccount, onBackButtonPress, 
         >
             <HeaderWithBackButtonAndTitle
                 title={translate('bankAccount.addBankAccount')}
-                onBackButtonPress={onBackButtonPress}
+                // The header's back handler is synchronous, so the async handler's promise is intentionally not awaited
+                onBackButtonPress={() => {
+                    onBackButtonPress();
+                }}
             />
             <ScrollView style={[styles.flex1]}>
                 <Section
