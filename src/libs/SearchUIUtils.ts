@@ -768,7 +768,7 @@ type GetSectionsParams = {
     cardList?: OnyxEntry<OnyxTypes.CardList>;
     nonPersonalAndWorkspaceCardList?: OnyxEntry<OnyxTypes.CardList>;
     customCardNames?: Record<number, string>;
-    visibleReportActionsData?: OnyxTypes.VisibleReportActionsDerivedValue;
+    visibleReportActionsData?: OnyxTypes.VisibleReportActions;
     conciergeReportID: string | undefined;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
     isAttendeesEnabledForMovingPolicy?: boolean;
@@ -2947,7 +2947,7 @@ function getReportActionsSections(
     data: OnyxTypes.SearchResults['data'],
     reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined,
     currentUserAccountID: number,
-    visibleReportActionsData?: OnyxTypes.VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: OnyxTypes.VisibleReportActions,
 ): [ReportActionListItemType[], number] {
     const reportActionItems: ReportActionListItemType[] = [];
 
