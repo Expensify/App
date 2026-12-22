@@ -69,7 +69,8 @@ function useFlattenedSections<TItem extends ListItem>(sections: Array<Section<TI
                 selectedOptions.push(itemData);
             }
 
-            const isDisabled = section.isDisabled === true || shouldTreatItemAsDisabled(item);
+            // A row that does nothing on press is not an arrow-key stop
+            const isDisabled = section.isDisabled === true || shouldTreatItemAsDisabled(item) || item.isInteractive === false;
             if (isDisabled) {
                 disabledIndices.push(currentIndex);
             }

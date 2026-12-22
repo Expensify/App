@@ -2,6 +2,7 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import PlaidLink from '@components/PlaidLink';
+import type {PlaidLinkError} from '@components/PlaidLink/types';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 
@@ -110,7 +111,7 @@ function FixPersonalCardConnectionPage({route}: FixPersonalCardConnectionPagePro
         }
     };
 
-    const handlePlaidLinkError = (error: ErrorEvent | null) => {
+    const handlePlaidLinkError = (error: PlaidLinkError | null) => {
         Log.hmmm('[PlaidLink] Fix personal card error: ', error?.message);
     };
 

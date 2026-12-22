@@ -67,6 +67,7 @@ function AgentRulesSection({policyID, canWriteRules, showReadOnlyModal}: AgentRu
                         }
                         Navigation.navigate(ROUTES.RULES_AGENT_NEW.getRoute(policyID));
                     }}
+                    linkRoute={canWriteRules ? ROUTES.RULES_AGENT_NEW.getRoute(policyID) : undefined}
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.ADD_AGENT_RULE}
                 >
                     <MenuItem.Row>
