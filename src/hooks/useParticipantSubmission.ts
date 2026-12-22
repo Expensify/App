@@ -18,7 +18,7 @@ import {
     setMoneyRequestParticipantsFromReport,
     setMoneyRequestTag,
 } from '@userActions/IOU/MoneyRequest';
-import {setSplitShares} from '@userActions/IOU/Split';
+import {getSplitParticipantAccountIDs, setSplitShares} from '@userActions/IOU/Split';
 import {createDraftWorkspace, generateDefaultWorkspaceName} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
@@ -375,8 +375,7 @@ function useParticipantSubmission({
 
         const isPolicyExpenseChat = effectiveParticipants?.some((participant) => participant.isPolicyExpenseChat);
         if (iouType === CONST.IOU.TYPE.SPLIT && !isPolicyExpenseChat && splitTransaction?.amount && splitTransaction?.currency) {
-            // A participant without an account ID gets no share, so it is left out rather than stored under an "undefined" key
-            const participantAccountIDs = (effectiveParticipants ?? []).map((participant) => participant.accountID).filter((accountID): accountID is number => accountID !== undefined);
+            const participantAccountIDs = getSplitParticipantAccountIDs(effectiveParticipants);
             setSplitShares(splitTransaction, splitTransaction.amount, splitTransaction.currency, participantAccountIDs, userDetails.accountID, getCurrencyDecimals);
         }
 
