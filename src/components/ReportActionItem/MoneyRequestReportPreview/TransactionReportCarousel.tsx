@@ -71,7 +71,7 @@ function TransactionReportCarousel() {
                 viewabilityConfig={carousel.viewabilityConfig}
                 ListFooterComponent={<View style={styles.pl2} />}
                 ListHeaderComponent={<View style={styles.pr2} />}
-                drawDistance={1000}
+                drawDistance={250}
             />
         </View>
     );
