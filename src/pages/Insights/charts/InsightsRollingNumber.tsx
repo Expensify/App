@@ -16,7 +16,7 @@ import {scheduleOnRN} from 'react-native-worklets';
 
 import type {ShownNumber} from './insightsRollingDigits';
 
-import {DIGIT_COUNT, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitIntoRuns} from './insightsRollingDigits';
+import {DIGIT_COUNT, finishShapeChange, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitIntoRuns} from './insightsRollingDigits';
 
 const ROLL_TIMING = {duration: 500, easing: Easing.inOut(Easing.ease)};
 
@@ -223,16 +223,17 @@ function InsightsRollingNumber({text, value, variant, color, delay = 0}: Insight
     const styles = useThemeStyles();
     const [digitWidths, setDigitWidths] = useState(() => measuredDigitWidths.get(variant));
     const measuredWidthsRef = useRef<number[]>([]);
-    const [shown, setShown] = useState<ShownNumber>({text, value, previousText: text, isIncrease: true, shapeChangeCount: 0, isShapeIncrease: true});
+    const [shown, setShown] = useState<ShownNumber>({text, value, previousText: text, isIncrease: true, shapeChangeCount: 0});
     if (text !== shown.text) {
         setShown(getNextShownNumber(shown, text, value));
     }
-    const {previousText, isIncrease, shapeChangeCount, isShapeIncrease, fadingText} = shown;
-    const hasChangedShape = shapeChangeCount > 0;
+    const {previousText, isIncrease, shapeChangeCount, shapeChange} = shown;
     const lineHeight = textVariants[variant].lineHeight;
     const rollOrders = getRollOrders(previousText, text);
     const width = useSharedValue(0);
-    const widthStyle = useAnimatedStyle(() => ({width: width.get(), height: lineHeight}));
+    const isChangingShape = !!shapeChange;
+    // Stays attached once the change of shape ends, so its last width can't stay applied on native
+    const sizeStyle = useAnimatedStyle(() => (isChangingShape ? {width: width.get(), height: lineHeight} : {width: 'auto', height: 'auto'}));
 
     // Eases to the width of a number of a new shape, so the text beside it slides instead of jumping
     const resizeNumber = (layerWidth: number, shouldEase: boolean) => {
@@ -289,36 +290,35 @@ function InsightsRollingNumber({text, value, variant, color, delay = 0}: Insight
         );
     };
 
-    // Removes the faded out number, unless another change of shape has replaced it since
-    const removeFadingNumber = (fadedShapeChangeCount: number) => {
-        setShown((current) => (current.shapeChangeCount === fadedShapeChangeCount ? {...current, fadingText: undefined} : current));
+    const endShapeChange = (endedShapeChangeCount: number) => {
+        setShown((current) => finishShapeChange(current, endedShapeChangeCount));
     };
 
     return (
-        <Animated.View style={hasChangedShape ? widthStyle : undefined}>
-            {fadingText !== undefined && (
+        <Animated.View style={sizeStyle}>
+            {!!shapeChange && (
                 <InsightsFadingLayer
                     key={`fading-${shapeChangeCount}`}
                     isEntering={false}
-                    isMovingDown={isShapeIncrease}
+                    isMovingDown={shapeChange.isIncrease}
                     shouldAnimate
                     delay={delay}
                     lineHeight={lineHeight}
                     style={[styles.pAbsolute, styles.t0, styles.l0]}
-                    onFadeEnd={() => removeFadingNumber(shapeChangeCount)}
+                    onFadeEnd={() => endShapeChange(shapeChangeCount)}
                 >
-                    {renderNumber(fadingText, [])}
+                    {renderNumber(shapeChange.fadingText, [])}
                 </InsightsFadingLayer>
             )}
             {/* Numbers of one shape roll from one to the other, so a new shape replaces the number */}
             <InsightsFadingLayer
                 key={shapeChangeCount}
                 isEntering
-                isMovingDown={isShapeIncrease}
-                shouldAnimate={hasChangedShape}
+                isMovingDown={shapeChange?.isIncrease ?? true}
+                shouldAnimate={!!shapeChange}
                 delay={delay}
                 lineHeight={lineHeight}
-                style={hasChangedShape ? [styles.pAbsolute, styles.t0, styles.l0] : undefined}
+                style={shapeChange ? [styles.pAbsolute, styles.t0, styles.l0] : undefined}
                 onResize={resizeNumber}
             >
                 {renderNumber(text, rollOrders)}

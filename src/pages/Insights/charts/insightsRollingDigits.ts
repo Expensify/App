@@ -77,20 +77,25 @@ function splitIntoRuns(text: string): NumberRun[] {
 type ShownNumber = {
     text: string;
     value: number;
+
+    /** The text the number last changed from, whose changed digits roll */
     previousText: string;
+
     isIncrease: boolean;
 
     /** How many times the number changed shape, which keys the layer it fades in on */
     shapeChangeCount: number;
 
-    /** Whether the last change of shape went up, which sets the way both layers slide */
-    isShapeIncrease: boolean;
+    /** The last change of shape, until the number it replaced has faded out */
+    shapeChange?: {
+        fadingText: string;
 
-    /** The number shown before the last change of shape, until it has faded out */
-    fadingText?: string;
+        /** Whether the number went up, which sets the way both layers slide */
+        isIncrease: boolean;
+    };
 };
 
-/** Returns what a number shows after it changes to a new text and value, keeping a number of another shape to fade out */
+/** Returns what a number shows after it changes to a new text and value, starting a change of shape when the new text has another shape */
 function getNextShownNumber(shown: ShownNumber, text: string, value: number): ShownNumber {
     const isNewShape = getDigitShape(text) !== getDigitShape(shown.text);
     const isIncrease = value >= shown.value;
@@ -100,9 +105,13 @@ function getNextShownNumber(shown: ShownNumber, text: string, value: number): Sh
         previousText: shown.text,
         isIncrease,
         shapeChangeCount: shown.shapeChangeCount + (isNewShape ? 1 : 0),
-        isShapeIncrease: isNewShape ? isIncrease : shown.isShapeIncrease,
-        fadingText: isNewShape ? shown.text : shown.fadingText,
+        shapeChange: isNewShape ? {fadingText: shown.text, isIncrease} : shown.shapeChange,
     };
+}
+
+/** Ends the change of shape once its old number has faded out, unless a newer change of shape has started since */
+function finishShapeChange(shown: ShownNumber, shapeChangeCount: number): ShownNumber {
+    return shown.shapeChangeCount === shapeChangeCount ? {...shown, shapeChange: undefined} : shown;
 }
 
 /** Splits a translated sentence into the text before and after its number, or returns undefined when it has no VALUE_PLACEHOLDER */
@@ -115,4 +124,4 @@ function splitAroundValue(sentence: string): [string, string] | undefined {
 }
 
 export type {ShownNumber};
-export {DIGIT_COUNT, VALUE_PLACEHOLDER, getDigitShape, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitAroundValue, splitIntoRuns};
+export {DIGIT_COUNT, VALUE_PLACEHOLDER, finishShapeChange, getDigitShape, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitAroundValue, splitIntoRuns};

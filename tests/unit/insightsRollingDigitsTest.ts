@@ -1,5 +1,6 @@
 import type {ShownNumber} from '@pages/Insights/charts/insightsRollingDigits';
 import {
+    finishShapeChange,
     getDigitShape,
     getNextShownNumber,
     getRollOrders,
@@ -10,7 +11,7 @@ import {
     VALUE_PLACEHOLDER,
 } from '@pages/Insights/charts/insightsRollingDigits';
 
-const SHOWN_NUMBER: ShownNumber = {text: '$99.00', value: 99, previousText: '$99.00', isIncrease: true, shapeChangeCount: 0, isShapeIncrease: true};
+const SHOWN_NUMBER: ShownNumber = {text: '$99.00', value: 99, previousText: '$99.00', isIncrease: true, shapeChangeCount: 0};
 
 describe('insightsRollingDigits', () => {
     describe('getDigitShape', () => {
@@ -102,33 +103,60 @@ describe('insightsRollingDigits', () => {
     });
 
     describe('getNextShownNumber', () => {
-        it('rolls a number of the same shape without fading anything', () => {
+        it('rolls a number of the same shape without changing its shape', () => {
             // Given $99.00 on screen
             // When it changes to $42.00
             const next = getNextShownNumber(SHOWN_NUMBER, '$42.00', 42);
 
-            // Then its digits roll down from $99.00 and no number fades out
-            expect(next).toEqual({...SHOWN_NUMBER, text: '$42.00', value: 42, previousText: '$99.00', isIncrease: false});
+            // Then its digits roll down from $99.00 and no change of shape starts
+            expect(next).toEqual({text: '$42.00', value: 42, previousText: '$99.00', isIncrease: false, shapeChangeCount: 0});
         });
 
-        it('fades out the old number when the new one gains a digit', () => {
+        it('starts a change of shape when the number gains a digit', () => {
             // Given $99.00 on screen
             // When it grows to $100.00
             const next = getNextShownNumber(SHOWN_NUMBER, '$100.00', 100);
 
-            // Then the shape count goes up, so the new number gets its own layer, and $99.00 is kept to fade out
-            expect(next).toEqual({text: '$100.00', value: 100, previousText: '$99.00', isIncrease: true, shapeChangeCount: 1, isShapeIncrease: true, fadingText: '$99.00'});
+            // Then the new number gets its own layer and $99.00 is kept to fade out
+            expect(next).toEqual({
+                text: '$100.00',
+                value: 100,
+                previousText: '$99.00',
+                isIncrease: true,
+                shapeChangeCount: 1,
+                shapeChange: {fadingText: '$99.00', isIncrease: true},
+            });
         });
 
-        it('keeps the fading number and its direction when the new number rolls', () => {
+        it('keeps the change of shape going when the new number rolls before it ends', () => {
             // Given $99.00 still fading out after the number dropped to $9.00
             const fading = getNextShownNumber(SHOWN_NUMBER, '$9.00', 9);
 
-            // When it drops again to $8.50, which has the same shape as $9.00
-            const next = getNextShownNumber(fading, '$8.50', 8.5);
+            // When it goes up to $9.50, which has the same shape as $9.00
+            const next = getNextShownNumber(fading, '$9.50', 9.5);
 
-            // Then $99.00 keeps fading the way it started while the digits roll
-            expect(next).toMatchObject({previousText: '$9.00', isIncrease: false, shapeChangeCount: 1, isShapeIncrease: false, fadingText: '$99.00'});
+            // Then the digits roll up while $99.00 keeps fading the way it started
+            expect(next).toMatchObject({previousText: '$9.00', isIncrease: true, shapeChangeCount: 1, shapeChange: {fadingText: '$99.00', isIncrease: false}});
+        });
+    });
+
+    describe('finishShapeChange', () => {
+        it('ends the change of shape once its old number has faded out', () => {
+            // Given a number that just grew from $99.00 to $100.00
+            const changed = getNextShownNumber(SHOWN_NUMBER, '$100.00', 100);
+
+            // When the fade of that change ends
+            // Then the number goes back to its usual layout
+            expect(finishShapeChange(changed, 1).shapeChange).toBeUndefined();
+        });
+
+        it('keeps a newer change of shape when an older fade ends', () => {
+            // Given a number that grew to $100.00 and then shrank to $9.00 before the first fade ended
+            const changedTwice = getNextShownNumber(getNextShownNumber(SHOWN_NUMBER, '$100.00', 100), '$9.00', 9);
+
+            // When the first fade ends
+            // Then the second change keeps going, so $100.00 still fades out
+            expect(finishShapeChange(changedTwice, 1).shapeChange).toEqual({fadingText: '$100.00', isIncrease: false});
         });
     });
 
