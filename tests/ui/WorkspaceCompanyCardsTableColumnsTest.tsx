@@ -431,6 +431,41 @@ describe('WorkspaceCompanyCardsTable row feedback', () => {
         expect(capturedData.at(0)?.errors).toEqual({[START_DATE_ERROR_KEY]: 'Start date update failed', [CARD_TITLE_ERROR_KEY]: 'Card name update failed'});
     });
 
+    it('dismisses both failed edits when their error messages are identical', async () => {
+        // Given failed name and start date edits that share the generic error shown on the row.
+        const genericError = TestHelper.translateLocal('common.genericErrorMessage');
+        const card = buildAssignedCard({
+            errorFields: {scrapeMinDate: {[START_DATE_ERROR_KEY]: genericError}},
+            nameValuePairs: {
+                errorFields: {
+                    cardTitle: {[CARD_TITLE_ERROR_KEY]: genericError},
+                    exportAccount: {exportAccountError: 'Export account update failed'},
+                },
+            },
+        });
+        const workspaceCardsKey = `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${DOMAIN_OR_WORKSPACE_ACCOUNT_ID}_${BANK_NAME}` as const;
+        await Onyx.set(workspaceCardsKey, {[card.cardID]: card});
+        await Onyx.set(ONYXKEYS.CARD_LIST, {[card.cardID]: buildAssignedCard({nameValuePairs: card.nameValuePairs})});
+        renderTable(buildCompanyCards(card));
+        await waitForBatchedUpdates();
+
+        // When the user dismisses feedback, both failures must be cleared even though the text is deduplicated.
+        expect(capturedData.at(0)?.errors).toEqual({[START_DATE_ERROR_KEY]: genericError, [CARD_TITLE_ERROR_KEY]: genericError});
+        expect(capturedData.at(0)?.onDismissError).toEqual(expect.any(Function));
+        capturedData.at(0)?.onDismissError?.();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the start date error is cleared from the workspace and the rename error is cleared from both lists.
+        const workspaceCards = await Onyx.get(workspaceCardsKey);
+        const cards = await Onyx.get(ONYXKEYS.CARD_LIST);
+        expect(workspaceCards?.[card.cardID]?.errorFields?.scrapeMinDate).toBeFalsy();
+        for (const storedCard of [workspaceCards?.[card.cardID], cards?.[card.cardID]]) {
+            expect(storedCard).toBeDefined();
+            expect(storedCard?.nameValuePairs?.errorFields?.cardTitle).toBeFalsy();
+            expect(storedCard?.nameValuePairs?.errorFields?.exportAccount).toEqual({exportAccountError: 'Export account update failed'});
+        }
+    });
+
     it('dismisses the card name error in both card lists without clearing unrelated field errors', async () => {
         // Given the same failed rename in the workspace table and card details data
         const card = buildAssignedCard({
