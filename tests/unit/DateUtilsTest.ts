@@ -1,5 +1,5 @@
 // cspell:ignore Montag Dienstag Freitag Sonntag März Τρίτη Κυριακή Januar Februar grudzień janv styczeń stycznia dnia godziny godzin minut
-// cspell:ignore Ιανουάριος Ιανουαρίου lundi novembre Δευτέρα Νοεμβρίου -- German, Polish, French and Greek weekday and month
+// cspell:ignore Ιανουάριος Ιανουαρίου lundi novembre Δευτέρα Νοεμβρίου Νοέμβριος -- German, Polish, French and Greek weekday and month
 // names, asserted verbatim so the locale-driven formatters are covered rather than only the English path.
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
@@ -24,6 +24,7 @@ import {fr} from 'date-fns/locale/fr';
 import {ja} from 'date-fns/locale/ja';
 import {nl} from 'date-fns/locale/nl';
 import {pl} from 'date-fns/locale/pl';
+import {zhCN} from 'date-fns/locale/zh-CN';
 import Onyx from 'react-native-onyx';
 
 import {translateLocal} from '../utils/TestHelper';
@@ -172,6 +173,61 @@ describe('DateUtils', () => {
 
         // Then a valid date is returned instead of a TypeError crashing the profile and the chat composer
         expect(localDate.getTime()).not.toBeNaN();
+    });
+
+    it.each(['constructor', '__proto__', 'toString', 'Not/AZone'])(
+        'getCurrentDateInTimezone should fall back to the current date for the timezone %p instead of throwing',
+        (unknownTimezone) => {
+            // Given a card assignee's timezone that the platform doesn't know
+            // When an admin opens a card page that reads the assignee's current date
+            const before = Date.now();
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const currentDate = DateUtils.getCurrentDateInTimezone(unknownTimezone as SelectedTimezone);
+
+            // Then the device's current date is returned instead of a TypeError crashing the page
+            expect(currentDate.getTime()).toBeGreaterThanOrEqual(before);
+            expect(currentDate.getTime()).toBeLessThanOrEqual(Date.now());
+        },
+    );
+
+    it('getCurrentDateInTimezone should return the device date when no timezone is given', () => {
+        // Given a card assignee with no timezone
+        const before = Date.now();
+
+        // When their current date is read
+        const currentDate = DateUtils.getCurrentDateInTimezone(undefined);
+
+        // Then the device's current date is used
+        expect(currentDate.getTime()).toBeGreaterThanOrEqual(before);
+        expect(currentDate.getTime()).toBeLessThanOrEqual(Date.now());
+    });
+
+    it('getCurrentDateInTimezone should return the wall clock of a supported timezone', () => {
+        // Given a fixed instant on a device in UTC, which is already the next day in Tokyo
+        jest.useFakeTimers();
+        jest.setSystemTime(new Date('2024-01-15T20:00:00Z'));
+
+        try {
+            // When the current date is read for an assignee in Tokyo
+            const currentDate = DateUtils.getCurrentDateInTimezone('Asia/Tokyo');
+
+            // Then it is Tokyo's date and time, so the card's minimum date is the assignee's today
+            expect(format(currentDate, 'yyyy-MM-dd HH:mm')).toBe('2024-01-16 05:00');
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it.each(['constructor', '__proto__', 'toString', 'Not/AZone'])('datetimeToCalendarTime should fall back to UTC for the timezone %p', (unknownTimezone) => {
+        // Given the current user's timezone is one the platform doesn't know
+        const today = setMinutes(setHours(new Date(), 14), 32).toString();
+
+        // When a message's time is shown
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        const calendarTime = DateUtils.datetimeToCalendarTime(LOCALE, today, unknownTimezone as SelectedTimezone);
+
+        // Then it is shown in UTC instead of throwing from the today/tomorrow/yesterday checks
+        expect(calendarTime).toBe('Today at 2:32 PM');
     });
 
     it('should return the date in calendar time when calling datetimeToCalendarTime', () => {
@@ -379,7 +435,7 @@ describe('DateUtils', () => {
 
         it('formats locale-sensitive tokens in the locale it is given', () => {
             // The suite runs in English, so a Greek month name can only come from the locale argument.
-            expect(DateUtils.formatWithUTCTimeZone(datetime, CONST.DATE.MONTH_DAY_ABBR_FORMAT, el)).toEqual('Νοε 7');
+            expect(DateUtils.formatWithUTCTimeZone(datetime, CONST.DATE.MONTH_FORMAT, el)).toEqual('Νοέμβριος');
         });
     });
 
@@ -1077,6 +1133,16 @@ describe('DateUtils', () => {
             const result = DateUtils.normalizeDateToStartOfDay('2024-01-15', americaNewYork);
             expect(result).toBe('2024-01-15 05:00:00');
         });
+
+        it.each(['constructor', '__proto__', 'toString', 'Not/AZone'])('should fall back to UTC for the timezone %p instead of throwing', (unknownTimezone) => {
+            // Given a card assignee's timezone that the platform doesn't know
+            // When an admin saves the card's validity dates
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const result = DateUtils.normalizeDateToStartOfDay('2024-01-15', unknownTimezone as SelectedTimezone);
+
+            // Then the date is read as UTC, as when the assignee has no timezone, instead of throwing
+            expect(result).toBe('2024-01-15 00:00:00');
+        });
     });
 
     describe('normalizeDateToEndOfDay', () => {
@@ -1109,6 +1175,16 @@ describe('DateUtils', () => {
             const americaNewYork = 'America/New_York' as SelectedTimezone;
             const result = DateUtils.normalizeDateToEndOfDay('2024-01-15', americaNewYork);
             expect(result).toBe('2024-01-16 04:59:59');
+        });
+
+        it.each(['constructor', '__proto__', 'toString', 'Not/AZone'])('should fall back to UTC for the timezone %p instead of throwing', (unknownTimezone) => {
+            // Given a card assignee's timezone that the platform doesn't know
+            // When an admin saves the card's validity dates
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const result = DateUtils.normalizeDateToEndOfDay('2024-01-15', unknownTimezone as SelectedTimezone);
+
+            // Then the date is read as UTC, as when the assignee has no timezone, instead of throwing
+            expect(result).toBe('2024-01-15 23:59:59');
         });
     });
 
@@ -1337,7 +1413,31 @@ describe('DateUtils', () => {
 
     describe('Search day formatting', () => {
         test('formats a compact day label', () => {
-            expect(DateUtils.getShortFormattedDayForSearch('2026-09-15', undefined)).toBe('Sep 15, ’26');
+            // Given no locale, which falls back to en-US
+            // When the compact date includes a year by default
+            const label = DateUtils.getShortFormattedDayForSearch('2026-09-15', undefined);
+
+            // Then the year stays compact and uses the locale's punctuation
+            expect(label).toBe('Sep 15, 26');
+        });
+
+        // cspell:ignore Juni
+        test.each([
+            {locale: enUS, withoutYear: 'Jun 20', withYear: 'Jun 20, 26'},
+            {locale: de, withoutYear: '20. Juni', withYear: '20. Juni 26'},
+            {locale: es, withoutYear: '20 jun', withYear: '20 jun 26'},
+            {locale: ja, withoutYear: '6月20日', withYear: '26年6月20日'},
+        ])('localizes compact day labels for $locale.code', ({locale, withoutYear, withYear}) => {
+            // Given the same calendar date in languages with different date ordering
+            const day = '2026-06-20';
+
+            // When the caller chooses each year mode
+            const shortLabel = DateUtils.getShortFormattedDayForSearch(day, locale, false);
+            const shortLabelWithYear = DateUtils.getShortFormattedDayForSearch(day, locale, true);
+
+            // Then order, suffixes, and punctuation follow the locale in both modes
+            expect(shortLabel).toBe(withoutYear);
+            expect(shortLabelWithYear).toBe(withYear);
         });
 
         test('formats compact labels without the year when asked to', () => {
@@ -1347,8 +1447,53 @@ describe('DateUtils', () => {
             expect(DateUtils.getShortFormattedDayForSearch('2026-09-15', undefined, false)).toBe('Sep 15');
             expect(DateUtils.getShortFormattedMonthForSearch(2026, 9, undefined, false)).toBe('Sep');
             expect(DateUtils.getShortFormattedQuarterForSearch(2026, 3, undefined, false)).toBe('Q3');
-            expect(DateUtils.getShortFormattedDateRangeForSearch('2026-09-01', '2026-09-07', undefined, false)).toBe('Sep 1 - 7');
-            expect(DateUtils.getShortFormattedDateRangeForSearch('2026-09-28', '2026-10-04', undefined, false)).toBe('Sep 28 - Oct 4');
+            expect(DateUtils.getShortFormattedDateRangeForSearch('2026-09-01', '2026-09-07', undefined, false)).toBe('Sep 1\u2009–\u20097');
+            expect(DateUtils.getShortFormattedDateRangeForSearch('2026-09-28', '2026-10-04', undefined, false)).toBe('Sep 28\u2009–\u2009Oct 4');
+        });
+    });
+
+    // cspell:ignore septiembre
+    describe('Search month formatting', () => {
+        test.each([
+            {locale: enUS, expected: 'September 2026'},
+            {locale: de, expected: 'September 2026'},
+            {locale: es, expected: 'septiembre de 2026'},
+            {locale: ja, expected: '2026年9月'},
+            {locale: zhCN, expected: '2026年9月'},
+        ])('localizes full month and year labels in $locale.code', ({locale, expected}) => {
+            // Given a month whose year must precede it in some languages
+            // When the shared formatter and Search wrapper name the same calendar month
+            const label = DateUtils.formatToMonthYear(new Date(2026, 8, 1), locale);
+            const searchLabel = DateUtils.getFormattedMonthForSearch(2026, 9, locale);
+
+            // Then neither label imposes English ordering or drops the locale's connecting text
+            expect(label).toBe(expected);
+            expect(searchLabel).toBe(expected);
+        });
+
+        test.each([enUS, de, es, ja, zhCN])('uses locale-native compact years in $code', (locale) => {
+            // Given a compact month label with a year, whose punctuation is owned by the locale
+            const formatter = new Intl.DateTimeFormat(locale.code, {month: 'short', year: '2-digit', timeZone: 'UTC'});
+            const expected = formatter.format(new Date('2026-09-01T00:00:00Z'));
+
+            // When Search requests a compact month and year
+            const label = DateUtils.getShortFormattedMonthForSearch(2026, 9, locale);
+
+            // Then the requested short year is placed and punctuated by the locale
+            expect(label).toBe(expected);
+        });
+
+        test('keeps English defaults and caller-controlled year omission', () => {
+            // Given no explicit locale and a caller that can omit the year
+            // When full, compact, and month-only labels are requested
+            const full = DateUtils.getFormattedMonthForSearch(2026, 9, undefined);
+            const compact = DateUtils.getShortFormattedMonthForSearch(2026, 9, undefined);
+            const monthOnly = DateUtils.getShortFormattedMonthForSearch(2026, 9, undefined, false);
+
+            // Then English keeps its full month name and the compact year loses only the decorative apostrophe
+            expect(full).toBe('September 2026');
+            expect(compact).toBe('Sep 26');
+            expect(monthOnly).toBe('Sep');
         });
     });
 
@@ -1389,6 +1534,53 @@ describe('DateUtils', () => {
             // When its date range is formatted
             // Then both dates carry their year so the range is not ambiguous
             expect(DateUtils.getFormattedDateRange(translateLocal, undefined, new Date(2023, 11, 28), new Date(2024, 0, 5))).toBe('Dec 28, 2023 to Jan 5, 2024');
+        });
+    });
+
+    describe('getShortFormattedDateRangeForSearch', () => {
+        describe.each([enUS, de, es, ja])('in $code', (locale) => {
+            test.each([
+                ['2026-06-20', '2026-06-20', false, false],
+                ['2026-06-20', '2026-06-27', false, false],
+                ['2026-06-20', '2026-06-27', true, true],
+                ['2026-06-28', '2026-07-04', false, false],
+                ['2026-06-28', '2026-07-04', true, true],
+                ['2025-12-29', '2026-01-04', false, true],
+                ['2025-12-29', '2026-01-04', true, true],
+            ] as const)('localizes %s to %s with shouldShowYear=%s', (start, end, shouldShowYear, shouldIncludeYear) => {
+                // Given a calendar range and the locale's own interval formatting rules
+                const formatter = new Intl.DateTimeFormat(locale.code, {month: 'short', day: 'numeric', year: shouldIncludeYear ? '2-digit' : undefined, timeZone: 'UTC'});
+                const expected = formatter.formatRange(new Date(`${start}T00:00:00Z`), new Date(`${end}T00:00:00Z`));
+
+                // When the compact label is built, including when the caller asks to omit a cross-year range's years
+                const label = DateUtils.getShortFormattedDateRangeForSearch(start, end, locale, shouldShowYear);
+
+                // Then it uses localized ordering, year placement, and shared parts rather than a US pattern
+                expect(label).toBe(expected);
+            });
+        });
+
+        test('defaults to a compact year and English when no locale is given', () => {
+            // Given no explicit locale or year choice
+            const formatter = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: '2-digit', timeZone: 'UTC'});
+
+            // When a compact range is formatted
+            const label = DateUtils.getShortFormattedDateRangeForSearch('2026-06-20', '2026-06-27', undefined);
+
+            // Then it keeps the default year inclusion while using the engine's localized punctuation
+            expect(label).toBe(formatter.formatRange(new Date('2026-06-20T00:00:00Z'), new Date('2026-06-27T00:00:00Z')));
+        });
+
+        test.each([
+            ['not a date', '2026-06-27'],
+            ['2026-06-20', 'not a date'],
+        ])('returns an empty label for invalid endpoints %s to %s', (start, end) => {
+            // Given an unreadable range endpoint
+            // When a compact label is requested
+            const label = DateUtils.getShortFormattedDateRangeForSearch(start, end, enUS);
+
+            // Then malformed data cannot throw from Intl during render
+            expect(label).toBe('');
         });
     });
 
@@ -1706,6 +1898,15 @@ describe('DateUtils', () => {
         });
     });
 
+    describe('formatInTimeZoneWithFallback', () => {
+        it.each(['Not/AZone', 'constructor'])('formats the time at UTC with a UTC label for the timezone %p', (unknownTimezone) => {
+            // Given a stored timezone that neither `Intl` nor the list of older zone names knows
+            // When a time is formatted in it with its zone label
+            // Then both the time and the label are UTC, rather than the time at UTC next to the device's own zone name
+            expect(DateUtils.formatInTimeZoneWithFallback(new Date('2026-01-15T14:00:00Z'), unknownTimezone, 'HH:mm zzz', {locale: enUS})).toBe('14:00 UTC');
+        });
+    });
+
     describe('getMonthDateRange', () => {
         it('returns the first and last day of a month', () => {
             // Given February of a leap year, whose last day differs from other years
@@ -1900,6 +2101,46 @@ describe('DateUtils', () => {
 
             // Then fractions take the genitive singular ("2,5 dnia") and whole numbers from five take the genitive plural ("5 dni"), as Polish requires
             expect(formatted).toEqual(['2,5 dnia', '5 dni', '2,5 godziny', '5 godzin', '5 minut']);
+        });
+    });
+
+    describe('formatHandlingTime', () => {
+        const numberFormatIn =
+            (locale: Parameters<typeof formatNumber>[0]): LocaleContextProps['numberFormat'] =>
+            (number, options) =>
+                formatNumber(locale, number, options);
+
+        it('writes times shorter than a tenth of an hour as "<0.1 hours"', () => {
+            // Given a stage that took five minutes, which would round to 0.1 hours if rounded first
+            const fiveMinutes = 5 * 60;
+
+            // When it is formatted in English
+            const formatted = DateUtils.formatHandlingTime(fiveMinutes, translateLocal, numberFormatIn(CONST.LOCALES.EN));
+
+            // Then it reads as under a tenth of an hour, so an automated stage never reads as taking no time
+            expect(formatted).toBe('<0.1 hours');
+        });
+
+        it('writes times under a day in hours, rounded to one decimal place', () => {
+            // Given stages that took 2.43 hours and exactly one hour
+            const durations = [2.43 * CONST.DATE.SECONDS_PER_HOUR, CONST.DATE.SECONDS_PER_HOUR];
+
+            // When each is formatted in English
+            const formatted = durations.map((seconds) => DateUtils.formatHandlingTime(seconds, translateLocal, numberFormatIn(CONST.LOCALES.EN)));
+
+            // Then each reads in hours, since days would round them to almost nothing, keeping the singular for one hour
+            expect(formatted).toEqual(['2.4 hours', '1 hour']);
+        });
+
+        it('writes times of a day or more in days', () => {
+            // Given a stage that took 4.2 days
+            const fourPointTwoDays = 4.2 * CONST.DATE.SECONDS_PER_DAY;
+
+            // When it is formatted in English
+            const formatted = DateUtils.formatHandlingTime(fourPointTwoDays, translateLocal, numberFormatIn(CONST.LOCALES.EN));
+
+            // Then it reads in days, like the other Efficiency charts
+            expect(formatted).toBe('4.2 days');
         });
     });
 });

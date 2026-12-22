@@ -41,16 +41,16 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsSplitNavigatorParamList} from '@libs/Navigation/types';
 import {getFormattedAddress, temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
-import {expensifyLoginsSelector, getContactMethodsOptions, getLoginListBrickRoadIndicator, hasIntegrationServerLoginError} from '@libs/UserUtils';
+import translatePronounsKey from '@libs/translatePronounsKey';
+import {expensifyLoginsSelector, getContactMethodsOptions, getLoginListBrickRoadIndicator, hasIntegrationServerLoginError, hasMissingDisplayName} from '@libs/UserUtils';
 import {formatVacationDelegateClearDateTime, getActiveVacationDelegate, getVacationDelegateClearDateTime} from '@libs/VacationDelegateUtils';
 
 import useTimeSensitiveHomeAddress from '@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveHomeAddress';
 
 import {clearAgentAvatarUpdateError} from '@userActions/Agent';
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
@@ -92,7 +92,7 @@ function ProfilePage() {
     const isAppLoadPending = useIsAppLoadPending();
     const getPronouns = (): string => {
         const pronounsKey = currentUserPersonalDetails?.pronouns?.replace(CONST.PRONOUNS.PREFIX, '') ?? '';
-        return pronounsKey ? translate(`pronouns.${pronounsKey}` as TranslationPaths) : translate('profilePage.selectYourPronouns');
+        return pronounsKey ? translatePronounsKey(translate, pronounsKey) : translate('profilePage.selectYourPronouns');
     };
     const logins = getContactMethodsOptions(translate, formatPhoneNumber, loginList, session?.email);
 
@@ -150,6 +150,7 @@ function ProfilePage() {
             title: temporaryGetDisplayNameOrDefault({passedPersonalDetails: currentUserPersonalDetails, translate, formatPhoneNumber}),
             pageRoute: ROUTES.SETTINGS_DISPLAY_NAME,
             testID: 'display-name-menu-item',
+            brickRoadIndicator: hasMissingDisplayName(currentUserPersonalDetails) ? CONST.BRICK_ROAD_INDICATOR_STATUS.INFO : undefined,
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.DISPLAY_NAME,
         },
         {
@@ -229,6 +230,7 @@ function ProfilePage() {
         testID: string;
         sentryLabel: SentryLabel;
         action: () => void;
+        linkRoute: Route | undefined;
         brickRoadIndicator?: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS>;
         furtherDetails?: string;
     }> = [
@@ -238,6 +240,7 @@ function ProfilePage() {
             testID: 'legal-name-menu-item',
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.LEGAL_NAME,
             action: () => navigateToPrivateDetails(INPUT_IDS.LEGAL_FIRST_NAME),
+            linkRoute: getLinkRouteIfAuthenticated(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.getRoute(INPUT_IDS.LEGAL_FIRST_NAME), session),
         },
         {
             description: translate('common.dob'),
@@ -245,6 +248,7 @@ function ProfilePage() {
             testID: 'dob-menu-item',
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.DATE_OF_BIRTH,
             action: () => navigateToPrivateDetails(INPUT_IDS.DATE_OF_BIRTH),
+            linkRoute: getLinkRouteIfAuthenticated(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.getRoute(INPUT_IDS.DATE_OF_BIRTH), session),
         },
         {
             description: translate('common.phoneNumber'),
@@ -252,6 +256,7 @@ function ProfilePage() {
             testID: 'phone-number-menu-item',
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.PHONE_NUMBER,
             action: () => navigateToPrivateDetails(INPUT_IDS.PHONE_NUMBER),
+            linkRoute: getLinkRouteIfAuthenticated(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.getRoute(INPUT_IDS.PHONE_NUMBER), session),
             brickRoadIndicator: privatePersonalDetails?.errorFields?.phoneNumber ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
         },
         {
@@ -260,6 +265,7 @@ function ProfilePage() {
             testID: 'address-menu-item',
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.ADDRESS,
             action: () => navigateToPrivateDetails(INPUT_IDS.ADDRESS_LINE_1),
+            linkRoute: getLinkRouteIfAuthenticated(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.getRoute(INPUT_IDS.ADDRESS_LINE_1), session),
             brickRoadIndicator: shouldShowAddHomeAddressGBR ? CONST.BRICK_ROAD_INDICATOR_STATUS.INFO : undefined,
             furtherDetails: commuterExclusionsWorkspaceName ? translate('privatePersonalDetails.commuterExclusionsHint', {workspaceName: commuterExclusionsWorkspaceName}) : undefined,
         },
@@ -338,6 +344,7 @@ function ProfilePage() {
                                 >
                                     <MenuItemSectionRoot
                                         onPress={detail.onPress ?? (pageRoute ? () => Navigation.navigate(pageRoute) : undefined)}
+                                        linkRoute={detail.onPress ? undefined : pageRoute}
                                         testID={detail?.testID}
                                         sentryLabel={detail.sentryLabel}
                                         accessibilityLabel={detail.accessibilityLabel}
@@ -386,6 +393,7 @@ function ProfilePage() {
                                 <MenuItemSectionRoot
                                     key={detail.testID}
                                     onPress={() => callIfAuthenticated(detail.action, session)()}
+                                    linkRoute={isActingAsDelegate ? undefined : detail.linkRoute}
                                     testID={detail.testID}
                                     sentryLabel={detail.sentryLabel}
                                 >

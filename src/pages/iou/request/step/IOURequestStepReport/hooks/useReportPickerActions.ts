@@ -7,6 +7,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useHydrateReportsFromSnapshot from '@hooks/useHydrateReportsFromSnapshot';
 import useOnyx from '@hooks/useOnyx';
 import useOptimisticDraftTransactions from '@hooks/useOptimisticDraftTransactions';
+import useOutstandingReportsForPolicy from '@hooks/useOutstandingReportsForPolicy';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
@@ -16,6 +17,7 @@ import {createNewReport} from '@libs/actions/Report';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {
     getDefaultMoneyRequestReport,
@@ -39,7 +41,7 @@ import type {IOURequestEditReportCommonProps} from '@pages/iou/request/step/IOUR
 import navigateAwayFromReportPicker from '@pages/iou/request/step/IOURequestStepReport/navigateAwayFromReportPicker';
 
 import CONST from '@src/CONST';
-import type {IOUAction, IOUType} from '@src/CONST';
+import type {IOUAction} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
@@ -48,7 +50,6 @@ import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import {createOutstandingReportsForPolicySelector} from '@selectors/Report';
 
 import useCreateReportRestrictionCheck from './useCreateReportRestrictionCheck';
 import usePerDiemPolicyData from './usePerDiemPolicyData';
@@ -67,8 +68,6 @@ type UseReportPickerActionsParams = {
     transactionID: string;
 
     action: IOUAction;
-
-    iouType: IOUType;
 
     /** The report the flow was opened from: the chat the expense is being created in, or the report it already sits on */
     reportIDFromRoute: string;
@@ -133,7 +132,6 @@ function useReportPickerActions({
     transaction,
     transactionID,
     action,
-    iouType,
     reportIDFromRoute,
     goBack,
     onNavigateAway,
@@ -145,10 +143,21 @@ function useReportPickerActions({
     const participantReportID = transaction?.participants?.at(0)?.reportID;
     const [participantReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${participantReportID}`);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const shouldUseTransactionReport = (!!transactionReport && isReportOutstanding(transactionReport, transactionReport?.policyID, rules, reportNameValuePair)) || isUnreported;
+    const personalDetails = usePersonalDetails();
+    const shouldUseTransactionReport =
+        (!!transactionReport &&
+            isReportOutstanding(
+                transactionReport,
+                transactionReport?.policyID,
+                rules,
+                getLoginByAccountID(transactionReport?.ownerAccountID, personalDetails),
+                getLoginByAccountID(transactionReport?.managerID, personalDetails),
+                reportNameValuePair,
+            )) ||
+        isUnreported;
     const [chatIOUReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(participantReport?.iouReportID)}`);
     const isASAPSubmitBetaEnabled = useIsASAPSubmitBetaEnabled();
-    const [outstandingReportsForPolicy] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID, {selector: createOutstandingReportsForPolicySelector(participantReport?.policyID)});
+    const outstandingReportsForPolicy = useOutstandingReportsForPolicy(participantReport?.policyID);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     // Start from the same report the Report field does, so the picker marks the report it shows.
     const candidateReport = getMoneyRequestReportCandidate(
@@ -156,7 +165,9 @@ function useReportPickerActions({
         action,
         participantReport?.policyID,
         participantReport?.ownerAccountID,
+        getLoginByAccountID(participantReport?.ownerAccountID, personalDetails),
         rules,
+        personalDetails,
         reportNameValuePairs,
         outstandingReportsForPolicy,
     );
@@ -179,7 +190,6 @@ function useReportPickerActions({
     const isCreateReport = action === CONST.IOU.ACTION.CREATE;
     const isFromGlobalCreate = !!transaction?.isFromGlobalCreate;
     const session = useSession();
-    const personalDetails = usePersonalDetails();
     const ownerAccountID = isUnreported
         ? iouActions?.find((iouAction) => getOriginalMessage(iouAction)?.IOUTransactionID === transaction.transactionID)?.actorAccountID
         : selectedReport?.ownerAccountID;
@@ -195,11 +205,11 @@ function useReportPickerActions({
     const isUnreportedManagedCardTransaction = isUnreportedManagedCardTransactionUtil(transaction);
 
     const transactionPolicyID = transaction?.participants?.at(0)?.isPolicyExpenseChat ? transaction?.participants.at(0)?.policyID : undefined;
-    // When moving an expense that belongs to another user, or when the selection includes per diem
-    // transactions, use the policy of their report (or the transaction's policy as fallback) so the
-    // selected workspace is preserved.
-    // For the current user's own non-per-diem expenses, fall back to undefined to let the default workspace apply.
-    const targetExpensePolicyID = ownerAccountID !== session?.accountID || isPerDiemTransaction ? (selectedReport?.policyID ?? transactionPolicyID) : undefined;
+    // Keep the workspace of the expense when it belongs to another user, when it is a per diem expense, or when it is
+    // being created from a workspace chat, so "Create report" opens the report in the same workspace as the listed reports.
+    // Otherwise (editing the current user's own expense, or creating it from global create) let the default workspace apply.
+    const shouldKeepExpenseWorkspace = ownerAccountID !== session?.accountID || isPerDiemTransaction || (!isEditing && !isFromGlobalCreate);
+    const targetExpensePolicyID = shouldKeepExpenseWorkspace ? (selectedReport?.policyID ?? transactionPolicyID) : undefined;
 
     // We need to fall back to transactionPolicyID because for a new workspace there is no report created yet
     // and if we choose this workspace as participant we want to create a new report in the chosen workspace
@@ -228,10 +238,6 @@ function useReportPickerActions({
         isEditing,
         isASAPSubmitBetaEnabled,
         session,
-        transactionID,
-        iouType,
-        action,
-        reportIDFromRoute,
         personalPolicyID,
         handleGoBack: goBack,
         shouldWriteAfterTransition,

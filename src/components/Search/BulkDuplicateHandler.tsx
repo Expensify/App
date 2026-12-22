@@ -1,6 +1,7 @@
 import useBulkDuplicateAction from '@hooks/useBulkDuplicateAction';
 
 import type {Policy, Report, Transaction} from '@src/types/onyx';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -10,8 +11,8 @@ type BulkDuplicateHandlerProps = {
     selectedTransactionsKeys: string[];
     allTransactions: OnyxCollection<Transaction>;
     allReports: OnyxCollection<Report> | undefined;
-    searchData: Record<string, unknown> | undefined;
-    onHandlerReady: (handler: () => void) => void;
+    searchData: SearchResultDataType | undefined;
+    onHandlerReady: (handler: () => void | Promise<void>) => void;
     onAfterDuplicate?: () => void;
 
     /** The expense report the selection was made on, so the copies can stay on it when it can accept them */
@@ -21,9 +22,8 @@ type BulkDuplicateHandlerProps = {
 };
 
 /**
- * Invisible component that subscribes to action-time Onyx data for bulk duplication.
- * Only mounted when the duplicate option is visible, avoiding unnecessary global
- * subscriptions on the search page for users who aren't duplicating.
+ * Invisible component that builds the bulk duplicate handler. It is mounted only while the
+ * duplicate option is visible, so the Onyx subscriptions in useBulkDuplicateAction exist only while that option is shown.
  */
 function BulkDuplicateHandler({
     selectedTransactionsKeys,

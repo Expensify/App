@@ -8,11 +8,11 @@ import usePermissions from '@hooks/usePermissions';
 
 import {setReportDetailsColumns} from '@libs/actions/ReportLayout';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import getReportDetailsColumns from '@libs/getReportDetailsColumns';
+import getReportDetailsColumns, {getConfiguredReportDetailsColumns} from '@libs/getReportDetailsColumns';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import {hasVendorFeature} from '@libs/PolicyUtils';
-import {getRequiredReportDetailsColumns, isReportDetailsCustomColumn} from '@libs/SearchUIUtils';
+import {getRequiredExpenseFieldsColumns, getRequiredReportDetailsColumns, isReportDetailsCustomColumn} from '@libs/SearchUIUtils';
 
 import type {ReportSettingsNavigatorParamList} from '@navigation/types';
 
@@ -46,8 +46,8 @@ const ALL_REPORT_DETAILS_CUSTOM_COLUMNS = Object.values(CONST.SEARCH.REPORT_DETA
 function ReportDetailsColumnsPage() {
     const route = useRoute<PlatformStackRouteProp<ReportSettingsNavigatorParamList, typeof SCREENS.REPORT_SETTINGS.COLUMNS>>();
     const reportID = route.params.reportID;
-    const isCustomizeFields = route.params.isCustomizeFields;
-    const policyID = route.params.policyID ?? undefined;
+    const isCustomizeFields = route.params.isCustomizeFields === 'true';
+    const policyID = route.params.policyID;
     const [reportDetailsColumns] = useOnyx(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS);
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const effectivePolicyID = policyID ?? report?.policyID;
@@ -61,7 +61,7 @@ function ReportDetailsColumnsPage() {
             }
             return Object.values(transactions).filter(
                 (transaction): transaction is Transaction =>
-                    !!transaction && (transaction.reportID === reportID || (!!isCustomizeFields && !!route.params.transactionID && transaction.transactionID === route.params.transactionID)),
+                    !!transaction && (transaction.reportID === reportID || (isCustomizeFields && !!route.params.transactionID && transaction.transactionID === route.params.transactionID)),
             );
         },
     });
@@ -77,15 +77,12 @@ function ReportDetailsColumnsPage() {
     // pass the final value on first render.
     const isLoading = !reportTransactions || (!!effectivePolicyID && !policy);
 
-    // When no custom columns are saved, compute which columns getColumnsToShow would
-    // return for this report so data-driven columns (e.g. Exchange rate, Original amount,
-    // Tax rate, Tax amount) appear pre-selected when they have data on the table.
-    let effectiveColumns;
-    const savedColumns = (reportDetailsColumns ?? []).filter(isReportDetailsCustomColumn);
-    if (savedColumns.length > 0) {
-        effectiveColumns = savedColumns;
-    } else if (!reportTransactions?.length) {
-        effectiveColumns = REPORT_DETAILS_DEFAULT_COLUMNS;
+    // Without saved columns the table shows the columns getColumnsToShow picks for this report, so data-driven
+    // columns (e.g. Exchange rate, Card, MCC) appear pre-selected when they have data on the table, and Tag or
+    // Category stay off when no expense has one. Reset returns to these columns too.
+    let defaultColumns;
+    if (!reportTransactions?.length) {
+        defaultColumns = REPORT_DETAILS_DEFAULT_COLUMNS;
     } else {
         const visibleColumns = getReportDetailsColumns({
             transactions: reportTransactions,
@@ -97,18 +94,19 @@ function ReportDetailsColumnsPage() {
         });
 
         // Filter to only columns available in the custom columns list (drops RECEIPT/TYPE/COMMENTS etc.)
-        effectiveColumns = visibleColumns.filter(isReportDetailsCustomColumn);
+        defaultColumns = visibleColumns.filter(isReportDetailsCustomColumn);
     }
+    const savedColumns = (reportDetailsColumns ?? []).filter(isReportDetailsCustomColumn);
+    const effectiveColumns = savedColumns.length > 0 ? savedColumns : defaultColumns;
 
     const allColumns: SearchCustomColumnIds[] = ALL_REPORT_DETAILS_CUSTOM_COLUMNS.filter(
         (column) => isColumnAvailable(column) && (!isCustomizeFields || column !== CONST.SEARCH.TABLE_COLUMNS.RECEIPT),
     );
-    const currentColumns = effectiveColumns.filter((column) => isColumnAvailable(column) && allColumns.includes(column));
+    const defaultSelectedColumns = defaultColumns.filter((column) => allColumns.includes(column));
+    const currentColumns = effectiveColumns.filter((column) => allColumns.includes(column));
     // The picker treats undefined as no saved selection, so preserve [] when valid saved fields are hidden here.
     const pickerCurrentColumns = currentColumns.length > 0 || (isCustomizeFields && savedColumns.length > 0) ? currentColumns : undefined;
-    const requiredColumns = isCustomizeFields
-        ? new Set<SearchCustomColumnIds>([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT])
-        : getRequiredReportDetailsColumns();
+    const requiredColumns = isCustomizeFields ? getRequiredExpenseFieldsColumns() : getRequiredReportDetailsColumns();
 
     const handleSave = (selectedColumnIds: SearchCustomColumnIds[]) => {
         const normalizedSelectedColumnIds = isCustomizeFields ? selectedColumnIds.filter((column) => !requiredColumns.has(column) || currentColumns.includes(column)) : selectedColumnIds;
@@ -116,21 +114,21 @@ function ReportDetailsColumnsPage() {
         // switching from the default path to the custom path in getColumnsToShow unnecessarily.
         if (!arraysEqual(normalizedSelectedColumnIds, currentColumns)) {
             // Receipt is hidden in this picker, but its saved selection and position still control the report table.
-            const hasSavedColumns = savedColumns.length > 0;
-            const shouldShowReceiptColumn = hasSavedColumns
+            const hasSavedSelectableColumns = savedColumns.length > 0;
+            const shouldShowReceiptColumn = hasSavedSelectableColumns
                 ? reportDetailsColumns?.includes(CONST.SEARCH.TABLE_COLUMNS.RECEIPT)
-                : REPORT_DETAILS_DEFAULT_COLUMNS.includes(CONST.SEARCH.TABLE_COLUMNS.RECEIPT);
+                : defaultColumns.includes(CONST.SEARCH.TABLE_COLUMNS.RECEIPT);
             // Required fields stay visible in expense details, but they must not be added to the shared table preference unless they were already selected there.
             const columnsToSave = [...normalizedSelectedColumnIds];
             // Keep columns hidden from this picker in their saved relative order, including Receipt and fields unavailable in this workspace.
             if (isCustomizeFields) {
                 let columnsToPreserve: SearchCustomColumnIds[];
-                if (hasSavedColumns) {
+                if (hasSavedSelectableColumns) {
                     columnsToPreserve = (reportDetailsColumns ?? []).filter(
                         (column): column is SearchCustomColumnIds => isReportDetailsCustomColumn(column) || (!!shouldShowReceiptColumn && column === CONST.SEARCH.TABLE_COLUMNS.RECEIPT),
                     );
                 } else {
-                    columnsToPreserve = shouldShowReceiptColumn ? REPORT_DETAILS_DEFAULT_COLUMNS : [];
+                    columnsToPreserve = shouldShowReceiptColumn ? defaultColumns : [];
                 }
                 for (const [index, column] of columnsToPreserve.entries()) {
                     if (column !== CONST.SEARCH.TABLE_COLUMNS.RECEIPT && allColumns.includes(column)) {
@@ -156,6 +154,14 @@ function ReportDetailsColumnsPage() {
         Navigation.goBack();
     };
 
+    // Saving the default selection would freeze it, while with nothing saved the columns follow the report's data, so
+    // reset clears the saved columns instead. With nothing saved, the list resets its unsaved changes in place.
+    const hasSavedColumns = getConfiguredReportDetailsColumns(reportDetailsColumns, isVendorColumnAvailable).length > 0;
+    const resetColumns = () => {
+        setReportDetailsColumns([], reportDetailsColumns);
+        Navigation.goBack();
+    };
+
     if (isLoading) {
         return <FullscreenLoadingIndicator shouldUseGoBackButton />;
     }
@@ -164,10 +170,13 @@ function ReportDetailsColumnsPage() {
         <ColumnsSettingsList
             title={isCustomizeFields ? translate('iou.customizeFields') : undefined}
             allColumns={allColumns}
-            defaultSelectedColumns={REPORT_DETAILS_DEFAULT_COLUMNS}
+            defaultSelectedColumns={defaultSelectedColumns}
             currentColumns={pickerCurrentColumns}
             requiredColumns={requiredColumns}
             onSave={handleSave}
+            onReset={hasSavedColumns ? resetColumns : undefined}
+            // Undefined lets the list show the link only when the selection differs from the defaults
+            shouldShowResetColumns={hasSavedColumns || undefined}
         />
     );
 }

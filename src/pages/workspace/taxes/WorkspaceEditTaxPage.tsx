@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -11,6 +11,7 @@ import useConfirmModal from '@hooks/useConfirmModal';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearTaxRateFieldError, deletePolicyTaxes, setPolicyTaxesEnabled} from '@libs/actions/TaxRate';
@@ -49,6 +50,7 @@ function WorkspaceEditTaxPage({
     const {canWrite: canWriteTaxes, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAXES);
     const canEditTaxFields = canWriteTaxes;
     const canDisableOrDeleteTaxRate = !!canWriteTaxes && !!policy && canDisableOrDeleteTaxRateUtil(policy, currentTaxID ?? taxID);
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const shouldShowDeleteMenuItem = canDisableOrDeleteTaxRate && !hasAccountingConnections(policy);
 
@@ -77,7 +79,7 @@ function WorkspaceEditTaxPage({
         if (!policyID) {
             return;
         }
-        deletePolicyTaxes(policy, [taxID], localeCompare);
+        deletePolicyTaxes(policy, [taxID], localeCompare, getReviewWorkspaceSettingsTaskCompletion());
         Navigation.goBack();
     };
 
@@ -101,7 +103,7 @@ function WorkspaceEditTaxPage({
                 style={styles.mb5}
             >
                 <View style={[styles.h100, styles.flex1]}>
-                    <HeaderWithBackButton title={currentTaxRate?.name} />
+                    <HeaderWithBackButtonAndTitle title={currentTaxRate?.name} />
                     <OfflineWithFeedback
                         errors={getLatestErrorField(currentTaxRate, 'isDisabled')}
                         pendingAction={currentTaxRate?.pendingFields?.isDisabled}
@@ -139,6 +141,7 @@ function WorkspaceEditTaxPage({
                             value={currentTaxRate?.name}
                             name={translate('common.name')}
                             onPress={canEditTaxFields ? () => Navigation.navigate(ROUTES.WORKSPACE_TAX_NAME.getRoute(`${policyID}`, taxID)) : undefined}
+                            linkRoute={ROUTES.WORKSPACE_TAX_NAME.getRoute(`${policyID}`, taxID)}
                         />
                     </OfflineWithFeedback>
                     <OfflineWithFeedback
@@ -152,6 +155,7 @@ function WorkspaceEditTaxPage({
                             value={currentTaxRate?.value}
                             name={translate('workspace.taxes.value')}
                             onPress={canEditTaxFields ? () => Navigation.navigate(ROUTES.WORKSPACE_TAX_VALUE.getRoute(`${policyID}`, taxID)) : undefined}
+                            linkRoute={ROUTES.WORKSPACE_TAX_VALUE.getRoute(`${policyID}`, taxID)}
                         />
                     </OfflineWithFeedback>
                     <OfflineWithFeedback
@@ -181,6 +185,7 @@ function WorkspaceEditTaxPage({
                                       }
                                     : undefined
                             }
+                            linkRoute={isControlPolicy(policy) ? ROUTES.WORKSPACE_TAX_CODE.getRoute(`${policyID}`, taxID) : undefined}
                         />
                     </OfflineWithFeedback>
                     {!!shouldShowDeleteMenuItem && (

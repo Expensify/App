@@ -13,10 +13,12 @@ import {openTravelDotLink} from '@libs/openTravelDotLink';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {Rule} from '@src/types/onyx';
 
 import React, {Profiler} from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../../utils/createMock';
 import {translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
@@ -43,6 +45,14 @@ jest.mock('@libs/actions/Report', () => ({
     createNewReport: (...args: unknown[]) => mockCreateNewReport(...args),
 }));
 
+const mockStartMoneyRequest = jest.fn<void, unknown[]>();
+const mockStartDistanceRequest = jest.fn<void, unknown[]>();
+jest.mock('@libs/actions/IOU/MoneyRequest', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/MoneyRequest'),
+    startMoneyRequest: (...args: unknown[]) => mockStartMoneyRequest(...args),
+    startDistanceRequest: (...args: unknown[]) => mockStartDistanceRequest(...args),
+}));
+
 jest.mock('@libs/openTravelDotLink', () => ({
     openTravelDotLink: jest.fn(),
     shouldOpenTravelDotLinkWeb: jest.fn(() => true),
@@ -52,13 +62,6 @@ const mockShowConfirmModal = jest.fn<void, [{prompt?: string}]>();
 jest.mock('@hooks/useConfirmModal', () => jest.fn().mockImplementation(() => ({showConfirmModal: mockShowConfirmModal, closeModal: jest.fn()})));
 
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => () => false);
-
-// Real usePreferredPolicy, with a switch to report the domain security group as still loading
-const mockSecurityGroupLoading = {value: false};
-jest.mock('@hooks/usePreferredPolicy', () => {
-    const {default: actualUsePreferredPolicy} = jest.requireActual<{default: () => Record<string, unknown>}>('@hooks/usePreferredPolicy');
-    return () => ({...actualUsePreferredPolicy(), ...(mockSecurityGroupLoading.value ? {isLoadingPreferredPolicy: true} : {})});
-});
 
 const CURRENT_USER_ACCOUNT_ID = 1;
 const CURRENT_USER_EMAIL = 'user@test.com';
@@ -354,6 +357,62 @@ describe('QuickCreationActionsBar - button identifiers', () => {
     });
 });
 
+describe('QuickCreationActionsBar - expense and distance', () => {
+    const DRAFT_TRANSACTION_IDS = ['draft-1', 'draft-2'];
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        // Given a signed in user with two draft expenses left over from an earlier flow and a remembered distance request type
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {
+                accountID: CURRENT_USER_ACCOUNT_ID,
+                email: CURRENT_USER_EMAIL,
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${DRAFT_TRANSACTION_IDS.at(0)}`, {transactionID: DRAFT_TRANSACTION_IDS.at(0)});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${DRAFT_TRANSACTION_IDS.at(1)}`, {transactionID: DRAFT_TRANSACTION_IDS.at(1)});
+            await Onyx.merge(ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE, CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL);
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    afterEach(async () => {
+        jest.clearAllMocks();
+        await act(async () => {
+            await Onyx.clear();
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('starts an expense that clears the stored drafts', async () => {
+        // Given the bar renders for a signed in user with stored drafts
+        renderComponent();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the Expense button is pressed
+        fireEvent.press(screen.getByText(translateLocal('common.expense')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the new expense flow starts with the stored drafts to clear
+        expect(mockStartMoneyRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, expect.any(String), DRAFT_TRANSACTION_IDS);
+    });
+
+    it('starts a distance expense of the remembered type that clears the stored drafts', async () => {
+        // Given the bar renders for a signed in user with stored drafts and a remembered distance type
+        renderComponent();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the Distance button is pressed
+        fireEvent.press(screen.getByText(translateLocal('common.distance')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the flow opens on the type the user used last, with the stored drafts to clear
+        expect(mockStartDistanceRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, expect.any(String), DRAFT_TRANSACTION_IDS, CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL);
+    });
+});
+
 describe('QuickCreationActionsBar - domain preferred workspace', () => {
     const PREFERRED_POLICY_ID = 'preferred-policy';
     const makeTeamPolicy = (id: string) => ({
@@ -372,30 +431,10 @@ describe('QuickCreationActionsBar - domain preferred workspace', () => {
 
     afterEach(async () => {
         jest.clearAllMocks();
-        mockSecurityGroupLoading.value = false;
         await act(async () => {
             await Onyx.clear();
         });
         await waitForBatchedUpdatesWithAct();
-    });
-
-    it('keeps the Report button in place but disabled while the domain security group is still loading', async () => {
-        // Given a user with a workspace whose domain security group has not loaded yet, so a lock would read as "not restricted"
-        mockSecurityGroupLoading.value = true;
-        await act(async () => {
-            await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${MOCK_POLICY_ID}`, makeTeamPolicy(MOCK_POLICY_ID));
-            await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, MOCK_POLICY_ID);
-        });
-        await waitForBatchedUpdatesWithAct();
-
-        // When the Home quick actions render
-        renderComponent();
-        await waitForBatchedUpdatesWithAct();
-
-        // Then the Report button stays in the bar (no reflow) but is disabled, so a press can't create on the wrong workspace
-        expect(screen.getByTestId(CONST.TEST_ID.QUICK_CREATION_ACTIONS_BAR.REPORT)).toBeDisabled();
-        expect(mockCreateNewReport).not.toHaveBeenCalled();
     });
 
     it('creates the report on the preferred workspace without opening the selector', async () => {
@@ -461,5 +500,51 @@ describe('QuickCreationActionsBar - transaction violations', () => {
         // Then the bar does not re-render, so a violation change anywhere in the app doesn't cost it a render
         expect(renderCountBeforeChange).toBeGreaterThan(0);
         expect(onRender).toHaveBeenCalledTimes(renderCountBeforeChange);
+    });
+});
+
+describe('QuickCreationActionsBar - create report data', () => {
+    const RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}rule-1` as const;
+    const STORED_RULE = createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: MOCK_POLICY_ID});
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    afterEach(async () => {
+        jest.clearAllMocks();
+        await act(async () => {
+            await Onyx.clear();
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('creates the report with the stored onboarding choice and rules', async () => {
+        // Given a track-intent user with one workspace and a rule stored
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${MOCK_POLICY_ID}`, {
+                id: MOCK_POLICY_ID,
+                name: 'Test Workspace',
+                type: CONST.POLICY.TYPE.TEAM,
+                role: CONST.POLICY.ROLE.ADMIN,
+                pendingAction: null,
+                owner: CURRENT_USER_EMAIL,
+                outputCurrency: CONST.CURRENCY.USD,
+            });
+            await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, MOCK_POLICY_ID);
+            await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL});
+            await Onyx.set(RULE_KEY, STORED_RULE);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the Home "Report" quick action is pressed
+        renderComponent();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText(translateLocal('common.report')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the report is created with the onboarding choice and rules useCreateReport read at the press
+        expect(mockCreateNewReport).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[RULE_KEY]: STORED_RULE}}));
     });
 });

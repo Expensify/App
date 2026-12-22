@@ -22,9 +22,15 @@ Any workspace member, workspace admin, or auditor can leave a workspace they don
 ## How to leave a workspace
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces**.
-2. Select the three dots **(⋮)** next to the workspace you want to leave.
-3. Choose **Leave**.
+2. Select the workspace you want to leave:
+   - On web: Select its checkbox.
+   - On mobile: Long-press the workspace, then select **Select**.
+3. Open the leave action:
+   - On web: Select **Leave** from the selection bar. If it isn't shown, select **More (⋮)** first.
+   - On mobile: Select **1 selected**, then select **Leave**.
 4. Select **Leave** again to confirm.
+
+To leave multiple workspaces at once, select their checkboxes before selecting **Leave**. On mobile, select the menu showing the number of selected workspaces, then select **Leave**.
 
 ---
 
@@ -39,12 +45,12 @@ Any workspace member, workspace admin, or auditor can leave a workspace they don
 
 What happens to your responsibilities depends on your role:
 
-- **Technical Contact** – The workspace owner replaces you as the Technical Contact.
-- **Preferred exporter** – The workspace owner replaces you as the preferred exporter.
-- **Approver** – The workspace owner replaces you in the approval workflow. Reports waiting for your approval are also reassigned to the workspace owner.
-- **Workspace admin** – You are not replaced automatically. You can no longer manage the workspace's settings.
- - **Auditor** – You are not replaced automatically. You can no longer view the workspace's reports and settings.
-- **Member** – You are not replaced automatically. You can no longer submit expenses to the workspace.
+- **technical contact** – The workspace owner replaces you as the technical contact.
+- **preferred exporter** – The workspace owner replaces you as the preferred exporter.
+- **approver** – The workspace owner replaces you in the approval workflow. Reports waiting for your approval are also reassigned to the workspace owner.
+- **workspace admin** – You are not replaced automatically. You can no longer manage the workspace's settings.
+- **auditor** – You are not replaced automatically. You can no longer view the workspace's reports and settings.
+- **member** – You are not replaced automatically. You can no longer submit expenses to the workspace.
 
 ---
 
@@ -52,7 +58,7 @@ What happens to your responsibilities depends on your role:
 
 ## Why can't I leave my workspace?
 
-You're the workspace owner, or you're set as the workspace's reimburser. Owners don't see a **Leave** option at all — transfer ownership or delete the workspace instead. If you're the reimburser, you see a message asking you to assign a new reimburser first.
+You're the workspace owner, or you're set as the workspace's reimburser. Owners don't see a **Leave** option at all — transfer ownership or archive the workspace instead. If you're the reimburser, you see a message asking you to assign a new reimburser first.
 
 ## What happens to reports waiting for my approval when I leave a workspace?
 

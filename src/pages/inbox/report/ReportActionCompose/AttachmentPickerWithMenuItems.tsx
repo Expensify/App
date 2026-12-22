@@ -46,6 +46,7 @@ import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft'
 import type {AnchorPosition} from '@src/styles';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -90,7 +91,7 @@ type AttachmentPickerWithMenuItemsProps = {
     /** Called when the menu item is selected */
     onItemSelected: () => void;
 
-    actionButtonRef: React.RefObject<HTMLDivElement | ComponentRef<typeof View> | null>;
+    actionButtonRef: React.RefObject<WebElement<HTMLDivElement> | ComponentRef<typeof View> | null>;
 
     /** A function that toggles isScrollLikelyLayoutTriggered flag for a certain period of time */
     raiseIsScrollLikelyLayoutTriggered: () => void;
@@ -146,7 +147,7 @@ function AttachmentPickerWithMenuItems({
     const isFocused = useIsFocused();
     const StyleUtils = useStyleUtils();
     const styles = useThemeStyles();
-    const {translate} = useLocalize();
+    const {translate, formatPhoneNumber} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {calculatePopoverPosition} = usePopoverPosition();
     const [popoverAnchorPosition, setPopoverAnchorPosition] = useState<AnchorPosition | null>(null);
@@ -271,7 +272,7 @@ function AttachmentPickerWithMenuItems({
         [CONST.IOU.TYPE.PAY]: [
             {
                 icon: getIconForAction(CONST.IOU.TYPE.SEND, icons),
-                text: translate('iou.paySomeone', getPayeeName(report, translate, accountID)),
+                text: translate('iou.paySomeone', getPayeeName(report, translate, accountID, formatPhoneNumber)),
                 shouldCallAfterModalHide: shouldUseNarrowLayout,
                 sentryLabel: CONST.SENTRY_LABEL.REPORT.ATTACHMENT_PICKER_MENU.PAY_SOMEONE,
                 onSelected: () => {

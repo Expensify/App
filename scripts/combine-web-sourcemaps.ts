@@ -1,5 +1,3 @@
-import type {RawSourceMap} from 'source-map';
-
 import fs from 'fs';
 import path from 'path';
 import {SourceMapConsumer, SourceMapGenerator} from 'source-map';
@@ -21,8 +19,8 @@ async function mergeSourceMaps() {
     const mergedGenerator = new SourceMapGenerator();
 
     for (const file of sourceMapFiles) {
-        const sourceMapContent = JSON.parse(fs.readFileSync(file, 'utf8')) as RawSourceMap;
-        const consumer = await new SourceMapConsumer(sourceMapContent);
+        // SourceMapConsumer parses the JSON text itself
+        const consumer = await new SourceMapConsumer(fs.readFileSync(file, 'utf8'));
 
         consumer.eachMapping((mapping) => {
             if (!mapping.source) {

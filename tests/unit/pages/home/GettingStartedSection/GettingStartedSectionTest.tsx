@@ -1,7 +1,11 @@
 import {fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
+
+import * as ReportActions from '@libs/actions/Report';
 import Navigation from '@libs/Navigation/Navigation';
 
+import {CurrentUserPersonalDetailsProvider} from '@src/components/CurrentUserPersonalDetailsProvider';
 import OnyxListItemProvider from '@src/components/OnyxListItemProvider';
 import CONST from '@src/CONST';
 import type {OnboardingAccounting} from '@src/CONST';
@@ -51,7 +55,9 @@ jest.mock('@hooks/useResponsiveLayout', () => jest.fn(() => ({shouldUseNarrowLay
 const renderGettingStartedSection = () =>
     render(
         <OnyxListItemProvider>
-            <GettingStartedSection />
+            <CurrentUserPersonalDetailsProvider>
+                <GettingStartedSection />
+            </CurrentUserPersonalDetailsProvider>
         </OnyxListItemProvider>,
     );
 
@@ -148,6 +154,7 @@ describe('GettingStartedSection', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(useResponsiveLayout).mockReturnValue({...useResponsiveLayout(), shouldUseNarrowLayout: false});
         // When rules are enabled, the section sends GetRules, so mock fetch to keep that request off the real network.
         global.fetch = getGlobalFetchMock();
         await Onyx.clear();
@@ -576,6 +583,67 @@ describe('GettingStartedSection', () => {
             expect(Navigation.navigate).not.toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(ADMINS_ROOM_REPORT_ID, undefined, undefined, ROUTES.HOME));
         });
 
+        describe.each([CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE, CONST.ONBOARDING_CHOICES.TRACK_PERSONAL])('%s help navigation', (intent) => {
+            it.each([false, true])('opens Concierge in the Inbox when narrow layout is %s', async (shouldUseNarrowLayout) => {
+                // Given a track user without a human Guide, with or without a cached admins room.
+                await setManageTeamUserState();
+                if (!shouldUseNarrowLayout) {
+                    await setAdminsRoom();
+                }
+                await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: intent});
+                await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, 'conciergeReport');
+                await Onyx.merge(ONYXKEYS.ACCOUNT, {guideDetails: {email: CONST.EMAIL.CONCIERGE.toUpperCase()}});
+                jest.mocked(useResponsiveLayout).mockReturnValue({...useResponsiveLayout(), shouldUseNarrowLayout});
+                await waitForBatchedUpdates();
+                renderGettingStartedSection();
+                await waitForBatchedUpdates();
+
+                // When they ask for help, the destination should match the Concierge label.
+                fireEvent.press(screen.getByText('homePage.gettingStartedSection.talkToConcierge'));
+
+                // Then Concierge opens in the Inbox rather than an RHP over Home, so replies stay in the same navigation context.
+                expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+                expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('conciergeReport'), undefined);
+            });
+
+            it('keeps the admins destination when a human Guide is assigned', async () => {
+                // Given a track user with a Guide whose support conversation lives in admins.
+                await setManageTeamUserState();
+                await setAdminsRoom();
+                await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: intent});
+                await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, 'conciergeReport');
+                await Onyx.merge(ONYXKEYS.ACCOUNT, {guideDetails: {email: CONST.EMAIL.QA_GUIDE}});
+                await waitForBatchedUpdates();
+                renderGettingStartedSection();
+                await waitForBatchedUpdates();
+
+                // When they ask their assigned Guide for help.
+                fireEvent.press(screen.getByText('homePage.gettingStartedSection.talkToAccountExecutive'));
+
+                // Then the existing Guide routing stays unchanged.
+                expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: ADMINS_ROOM_REPORT_ID, backTo: ROUTES.HOME}));
+            });
+        });
+
+        it('finds or creates Concierge when neither support report ID is cached', async () => {
+            // Given a track user whose Concierge chat has not loaded yet.
+            await setManageTeamUserState();
+            await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE});
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: 5});
+            await waitForBatchedUpdates();
+            const navigateToConciergeChat = jest.spyOn(ReportActions, 'navigateToConciergeChat').mockResolvedValue();
+            renderGettingStartedSection();
+            await waitForBatchedUpdates();
+
+            // When they ask for help, missing local report data must not make the link a no-op.
+            fireEvent.press(screen.getByText('homePage.gettingStartedSection.talkToConcierge'));
+
+            // Then the shared helper can resolve or create the chat instead of opening admins.
+            expect(navigateToConciergeChat).toHaveBeenCalledWith(expect.objectContaining({conciergeReportID: undefined, currentUserAccountID: 5}));
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+            navigateToConciergeChat.mockRestore();
+        });
+
         it('shows and completes setup rules when Classic category rules exist on a migrated corporate policy', async () => {
             await setManageTeamUserState({
                 integration: 'other',
@@ -653,18 +721,20 @@ describe('GettingStartedSection', () => {
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_OVERVIEW.getRoute(TEST_POLICY_ID));
         });
 
-        it('navigates to workspace accounting when "Connect to [system]" row is pressed', async () => {
+        it('navigates to the integration Connect page when "Connect to [system]" row is pressed', async () => {
+            // Given a user who picked QuickBooks Online in onboarding
             await setManageTeamUserState({integration: 'quickbooksOnline', areAccountingEnabled: true});
 
             renderGettingStartedSection();
             await waitForBatchedUpdates();
 
+            // When they press the "Connect to QuickBooks Online" row
             const row = screen.getByText(/homePage\.gettingStartedSection\.connectAccounting:/);
             fireEvent.press(row);
 
-            expect(Navigation.navigate).toHaveBeenCalledWith(
-                ROUTES.WORKSPACE_CONNECTIONS.getRoute(TEST_POLICY_ID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING),
-            );
+            // Then the QuickBooks Online Connect page opens over the Connections page, since the integration is already known
+            expect(Navigation.navigate).toHaveBeenNthCalledWith(1, ROUTES.POLICY_ACCOUNTING.getRoute(TEST_POLICY_ID));
+            expect(Navigation.navigate).toHaveBeenNthCalledWith(2, ROUTES.POLICY_ACCOUNTING_CONNECT.getRoute(TEST_POLICY_ID, CONST.POLICY.CONNECTIONS.NAME.QBO));
         });
 
         it('navigates to workspace categories when "Customize categories" row is pressed', async () => {

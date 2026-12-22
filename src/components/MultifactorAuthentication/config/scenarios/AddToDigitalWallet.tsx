@@ -4,6 +4,7 @@ import {DefaultServerFailureScreen} from '@components/MultifactorAuthentication/
 import type {MultifactorAuthenticationScenarioCustomConfig} from '@components/MultifactorAuthentication/config/types';
 
 import {getPaymentMethods} from '@libs/actions/PaymentMethods';
+import refreshCardWalletStatus from '@libs/actions/refreshCardWalletStatus';
 import getPlatform from '@libs/getPlatform';
 import {isSignedChallengeFailure} from '@libs/MultifactorAuthentication/shared/helpers';
 import Navigation from '@libs/Navigation/Navigation';
@@ -42,6 +43,9 @@ type Payload = {
     card: Card;
     cardHolderName: string;
     cardDescription: string;
+
+    /** Whether the card's Google Wallet UPP beta is on, only used on Android */
+    isUnifiedPushProvisioningEnabled?: boolean;
 };
 
 export default {
@@ -49,11 +53,12 @@ export default {
     shouldHideModalOnSuccess: true,
     // Hermes V1 does not suspend at await inside async arrow functions with destructured parameters, so destructure in the body.
     action: async (params, context) => {
-        const {card, cardHolderName, cardDescription, signedChallenge, authenticationMethod} = params;
+        const {card, cardHolderName, cardDescription, isUnifiedPushProvisioningEnabled, signedChallenge, authenticationMethod} = params;
         try {
             const status = await handleAddCardToWallet(card, cardHolderName, cardDescription, {
                 authentication: {signedChallenge, authenticationMethod},
                 signal: context?.signal,
+                isUnifiedPushProvisioningEnabled,
             });
             if (status === 'success' && !context?.signal.aborted) {
                 return {httpStatusCode: 200, reason: undefined, message: undefined};
@@ -99,6 +104,7 @@ export default {
             return CONST.MULTIFACTOR_AUTHENTICATION.CALLBACK_RESPONSE.SHOW_OUTCOME_SCREEN;
         }
         getPaymentMethods();
+        refreshCardWalletStatus(payload.card);
         if (getPlatform() === CONST.PLATFORM.IOS) {
             Navigation.navigate(ROUTES.SETTINGS_WALLET_CARD_ADDED_TO_WALLET.getRoute(String(payload.card.cardID)));
         }

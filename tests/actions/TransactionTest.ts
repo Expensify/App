@@ -14,7 +14,8 @@ import {createNewReport} from '@libs/actions/Report';
 import '@libs/actions/IOU/MoneyRequest';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, isDeletedAction, isMoneyRequestAction, shouldReportActionBeVisible} from '@libs/ReportActionsUtils';
-import {buildOptimisticIOUReportAction, getReportOrDraftReport} from '@libs/ReportUtils';
+import {buildOptimisticActionableTrackExpenseWhisper, buildOptimisticIOUReportAction, getReportOrDraftReport} from '@libs/ReportUtils';
+import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import updateSplitTransactionsFromSplitExpensesFlow from '@pages/iou/updateSplitTransactionsFromSplitExpensesFlow';
 
@@ -35,14 +36,20 @@ import Onyx from 'react-native-onyx';
 import {createCashCard} from 'tests/utils/collections/card';
 import createRandomReportAction from 'tests/utils/collections/reportActions';
 
-import {changeTransactionsReport as changeTransactionsReportAction, clearError, undeleteTransactions as undeleteTransactionsAction} from '../../src/libs/actions/Transaction';
+import {
+    changeTransactionsReport as changeTransactionsReportAction,
+    clearError,
+    getLastFailedModifiedExpense,
+    undeleteTransactions as undeleteTransactionsAction,
+} from '../../src/libs/actions/Transaction';
 import {CAROUSEL_SOURCE, clearActiveTransactionIDs, setActiveTransactionIDs} from '../../src/libs/actions/TransactionThreadNavigation';
 import currencyList from '../unit/currencyList.json';
 import createPersonalDetails from '../utils/collections/personalDetails';
 import createRandomPolicy from '../utils/collections/policies';
 import {createRandomReport} from '../utils/collections/reports';
+import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
-import {formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, getGlobalFetchMock, getOnyxData} from '../utils/TestHelper';
+import {formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, getGlobalFetchMock, getOnyxData, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const topMostReportID = '23423423';
@@ -118,6 +125,9 @@ const RORY_ACCOUNT_ID = 3;
 const RORY_CASH_CARD_ID = 777;
 const RORY_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
     [RORY_EMAIL]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+};
+const CARLOS_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
+    [CARLOS_EMAIL]: {accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL},
 };
 
 type LegacyChangeTransactionsReportProps = Omit<
@@ -227,6 +237,45 @@ describe('actions/Transaction', () => {
         });
     });
 
+    describe('getLastFailedModifiedExpense', () => {
+        const THREAD_REPORT_ID = 'threadWithAmountEdit';
+        const EDIT_ACTION_ID = '1';
+        const EDIT_ERROR_TIMESTAMP = '1770000000000000';
+        const buildAmountEdit = (errors?: Record<string, string>) =>
+            createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE>>({
+                reportActionID: EDIT_ACTION_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                message: {oldAmount: 1000, oldCurrency: CONST.CURRENCY.USD, amount: 1500, currency: CONST.CURRENCY.USD},
+                ...(errors && {errors}),
+            });
+
+        it('returns nothing when the latest edit was saved', async () => {
+            // Given the expense's latest edit, from $10 to $15, was accepted by the server
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, {[EDIT_ACTION_ID]: buildAmountEdit()});
+            await waitForBatchedUpdates();
+
+            // When an unrelated error on the expense is dismissed and the edit to revert is looked up
+            const lastFailedEdit = getLastFailedModifiedExpense(THREAD_REPORT_ID);
+
+            // Then nothing is returned, because reverting a saved edit would show $10 while the server has $15
+            expect(lastFailedEdit).toBeUndefined();
+        });
+
+        it('returns the latest edit when it failed', async () => {
+            // Given the expense's latest edit failed, so its action carries the edit error
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, {
+                [EDIT_ACTION_ID]: buildAmountEdit({[EDIT_ERROR_TIMESTAMP]: 'Unexpected error editing this expense.'}),
+            });
+            await waitForBatchedUpdates();
+
+            // When the edit error is dismissed and the edit to revert is looked up
+            const lastFailedEdit = getLastFailedModifiedExpense(THREAD_REPORT_ID);
+
+            // Then the failed edit is returned, so its amount can be reverted to the one the server still has
+            expect(lastFailedEdit).toEqual(expect.objectContaining({oldAmount: 1000, oldCurrency: CONST.CURRENCY.USD}));
+        });
+    });
+
     describe('changeTransactionsReport', () => {
         it('should set the correct optimistic onyx data for reporting a tracked expense', async () => {
             let personalDetailsList: OnyxEntry<PersonalDetailsList>;
@@ -258,7 +307,7 @@ describe('actions/Transaction', () => {
                 isTrackIntentUser: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
-                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                personalDetailsByLogins: CARLOS_PERSONAL_DETAILS_BY_LOGINS,
             });
             // Create a tracked expense
             const selfDMReport: Report = {
@@ -271,6 +320,7 @@ describe('actions/Transaction', () => {
             const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
 
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 conciergeChat: undefined,
                 report: selfDMReport,
@@ -607,6 +657,107 @@ describe('actions/Transaction', () => {
             const updatedThread = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${liveTransactionThread.reportID}`);
             expect(updatedThread?.parentReportID).toBe(destinationReport.reportID);
             expect(updatedThread?.parentReportActionID).toBe(newIOUAction?.reportActionID);
+        });
+
+        it('moves several self-DM expenses together, each using its own live IOU action and removing its first whisper', async () => {
+            // Given two unreported expenses in the self-DM: the first was undeleted, so it has a blanked IOU action before its live one,
+            // and the second has two track expense whispers
+            const selfDMReport: Report = {...createRandomReport(91, CONST.REPORT.CHAT_TYPE.SELF_DM), reportID: '91'};
+            const movePolicy: Policy = {...createRandomPolicy(92, CONST.POLICY.TYPE.TEAM, 'Move Workspace'), id: 'policy-for-bulk-move'};
+            const workspaceChat: Report = {...createRandomReport(93, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT), reportID: '93', policyID: movePolicy.id};
+            const destinationReport: Report = {
+                ...createRandomReport(94),
+                reportID: '94',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                policyID: movePolicy.id,
+                chatReportID: workspaceChat.reportID,
+                ownerAccountID: CARLOS_ACCOUNT_ID,
+            };
+            const buildTransaction = (transactionID: string): Transaction => ({
+                transactionID,
+                amount: -5000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'merchant',
+                created: format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
+                comment: {comment: ''},
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            });
+            const undeletedTransaction = buildTransaction('bulk-move-undeleted');
+            const otherTransaction = buildTransaction('bulk-move-other');
+            const buildTrackAction = (transactionID: string, reportActionID: string, childReportID: string) => {
+                const action = buildOptimisticIOUReportAction({
+                    type: CONST.IOU.REPORT_ACTION_TYPE.TRACK,
+                    amount: 5000,
+                    currency: CONST.CURRENCY.USD,
+                    comment: '',
+                    participants: [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}],
+                    transactionID,
+                    isPersonalTrackingExpense: true,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                });
+                return {...action, reportActionID, reportID: selfDMReport.reportID, childReportID, pendingAction: null};
+            };
+            const blankedAction: ReportAction = {
+                ...buildTrackAction(undeletedTransaction.transactionID, '3000', 'deleted-thread'),
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: '', text: '', isEdited: true, isDeletedParentAction: true}],
+            };
+            const liveAction = buildTrackAction(undeletedTransaction.transactionID, '4000', 'live-thread');
+            const otherAction = buildTrackAction(otherTransaction.transactionID, '5000', 'other-thread');
+            const undeletedWhisper = buildOptimisticActionableTrackExpenseWhisper(liveAction, undeletedTransaction.transactionID, '6000');
+            const otherFirstWhisper = buildOptimisticActionableTrackExpenseWhisper(otherAction, otherTransaction.transactionID, '7000');
+            const otherSecondWhisper = buildOptimisticActionableTrackExpenseWhisper(otherAction, otherTransaction.transactionID, '8000');
+            const selfDMReportActions: ReportActions = Object.fromEntries(
+                [blankedAction, liveAction, otherAction, undeletedWhisper, otherFirstWhisper, otherSecondWhisper].map((action) => [action.reportActionID, action]),
+            );
+
+            await Onyx.merge(ONYXKEYS.SESSION, {email: CARLOS_EMAIL, accountID: CARLOS_ACCOUNT_ID});
+            await Onyx.merge(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReport.reportID);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${movePolicy.id}`, movePolicy);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReport.reportID}`, selfDMReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${workspaceChat.reportID}`, workspaceChat);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}`, destinationReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${undeletedTransaction.transactionID}`, undeletedTransaction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${otherTransaction.transactionID}`, otherTransaction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${selfDMReport.reportID}`, selfDMReportActions);
+            await waitForBatchedUpdates();
+
+            let allTransactions: OnyxCollection<Transaction>;
+            let allReports: OnyxCollection<Report>;
+            await getOnyxData({key: ONYXKEYS.COLLECTION.TRANSACTION, callback: (value) => (allTransactions = value)});
+            await getOnyxData({key: ONYXKEYS.COLLECTION.REPORT, callback: (value) => (allReports = value)});
+
+            // When both expenses are moved to a workspace report at once
+            changeTransactionsReport({
+                isVendorMatchingBetaEnabled: false,
+                transactionIDs: [undeletedTransaction.transactionID, otherTransaction.transactionID],
+                isASAPSubmitBetaEnabled: false,
+                accountID: CARLOS_ACCOUNT_ID,
+                email: CARLOS_EMAIL,
+                currentUserPersonalDetails: createCurrentUserPersonalDetails(CARLOS_EMAIL, CARLOS_ACCOUNT_ID),
+                newReport: destinationReport,
+                policy: movePolicy,
+                allTransactions,
+                policyTagList: {},
+                transactionViolations: {},
+                reports: allReports,
+                selfDMReportActions,
+                isTrackIntentUser: false,
+                cardList: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then each new action copies the live IOU action of its own expense
+            const destinationActions = Object.values((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${destinationReport.reportID}`)) ?? {});
+            const getNewIOUAction = (transactionID: string) =>
+                destinationActions.find((action) => isMoneyRequestAction(action) && getOriginalMessage(action)?.IOUTransactionID === transactionID);
+            expect(getNewIOUAction(undeletedTransaction.transactionID)?.childReportID).toBe('live-thread');
+            expect(getNewIOUAction(otherTransaction.transactionID)?.childReportID).toBe('other-thread');
+
+            // And only the first whisper of each expense is removed, like getTrackExpenseActionableWhisper picks
+            const updatedSelfDMActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${selfDMReport.reportID}`);
+            expect(updatedSelfDMActions?.[undeletedWhisper.reportActionID]).toBeUndefined();
+            expect(updatedSelfDMActions?.[otherFirstWhisper.reportActionID]).toBeUndefined();
+            expect(updatedSelfDMActions?.[otherSecondWhisper.reportActionID]).toBeDefined();
         });
 
         describe('carousel cleanup', () => {
@@ -1242,6 +1393,123 @@ describe('actions/Transaction', () => {
             });
         });
 
+        describe('bulk search snapshot policy deduplication', () => {
+            it('includes policy once per distinct search snapshot hash when moving multiple expenses in one batch', async () => {
+                const policyID = 'policy-bulk-dedupe-1';
+                const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+                const stalePolicy: Policy = {
+                    ...createRandomPolicy(10),
+                    id: policyID,
+                    name: 'Stale Policy Name',
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    outputCurrency: CONST.CURRENCY.USD,
+                };
+                const freshPolicy: Policy = {
+                    ...createRandomPolicy(11),
+                    id: policyID,
+                    name: 'Fresh Policy Name',
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    outputCurrency: CONST.CURRENCY.USD,
+                };
+                const targetReport: Report = {
+                    ...createRandomReport(901, undefined),
+                    reportID: 'report-bulk-target',
+                    policyID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                    ownerAccountID: RORY_ACCOUNT_ID,
+                    managerID: RORY_ACCOUNT_ID,
+                    currency: CONST.CURRENCY.USD,
+                };
+                const expensesQuery = 'type:expense sortBy:date sortOrder:desc';
+                const reportsQuery = 'type:expense-report sortBy:date sortOrder:desc';
+                const expensesQueryJSON = buildSearchQueryJSON(expensesQuery);
+                const reportsQueryJSON = buildSearchQueryJSON(reportsQuery);
+                if (!expensesQueryJSON || !reportsQueryJSON) {
+                    throw new Error('Failed to build bulk move search queries');
+                }
+                const expensesSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${expensesQueryJSON.hash}` as const;
+                const reportsSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${reportsQueryJSON.hash}` as const;
+
+                const txIDs = ['tx-bulk-1', 'tx-bulk-2', 'tx-bulk-3'];
+                const allTransactions: OnyxCollection<Transaction> = {};
+                await Onyx.set(ONYXKEYS.SESSION, {email: RORY_EMAIL, accountID: RORY_ACCOUNT_ID});
+                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[RORY_ACCOUNT_ID]: createPersonalDetails(RORY_ACCOUNT_ID)});
+                await Onyx.set(policyKey, freshPolicy);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${targetReport.reportID}`, targetReport);
+                await Onyx.merge(expensesSnapKey, {
+                    search: {hash: expensesQueryJSON.hash, type: expensesQueryJSON.type, inputQuery: expensesQuery},
+                    data: {[policyKey]: stalePolicy},
+                });
+                await Onyx.merge(reportsSnapKey, {
+                    search: {hash: reportsQueryJSON.hash, type: reportsQueryJSON.type, inputQuery: reportsQuery},
+                    data: {},
+                });
+                await Promise.all(
+                    txIDs.map((txID, idx) => {
+                        const tx: Transaction = {
+                            transactionID: txID,
+                            reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                            amount: -(1500 + idx * 100),
+                            currency: CONST.CURRENCY.USD,
+                            created: '2026-12-01',
+                            merchant: `Bulk Merchant ${idx + 1}`,
+                            comment: {},
+                        };
+                        allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}${txID}`] = tx;
+                        return Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${txID}`, tx);
+                    }),
+                );
+                await waitForBatchedUpdates();
+
+                const onyxUpdateSpy = jest.spyOn(Onyx, 'update');
+
+                changeTransactionsReport({
+                    isVendorMatchingBetaEnabled: false,
+                    transactionIDs: txIDs,
+                    isASAPSubmitBetaEnabled: false,
+                    accountID: RORY_ACCOUNT_ID,
+                    email: RORY_EMAIL,
+                    newReport: targetReport,
+                    policy: freshPolicy,
+                    policyCategories: undefined,
+                    policyTagList: undefined,
+                    reports: undefined,
+                    cardList: undefined,
+                    allTransactions,
+                    transactionViolations: undefined,
+                    isTrackIntentUser: false,
+                    currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory'},
+                });
+                await waitForBatchedUpdates();
+
+                const hasPolicyInUpdate = (update: {key?: string; value?: unknown}, targetKey: string): boolean => {
+                    if (update.key !== targetKey || !update.value || typeof update.value !== 'object' || !('data' in update.value)) {
+                        return false;
+                    }
+                    const updateData = update.value.data;
+                    return !!updateData && typeof updateData === 'object' && policyKey in updateData;
+                };
+                const allFlattenedUpdates = onyxUpdateSpy.mock.calls.flatMap(([updates]) => updates);
+                const expensesPolicyWrites = allFlattenedUpdates.filter((u) => hasPolicyInUpdate(u, expensesSnapKey));
+                const reportsPolicyWrites = allFlattenedUpdates.filter((u) => hasPolicyInUpdate(u, reportsSnapKey));
+                expect(expensesPolicyWrites).toHaveLength(1);
+                expect(reportsPolicyWrites).toHaveLength(1);
+
+                const updatedExpensesSnap = await getOnyxValue(expensesSnapKey);
+                const updatedReportsSnap = await getOnyxValue(reportsSnapKey);
+                expect(updatedExpensesSnap?.data?.[policyKey]).toEqual(freshPolicy);
+                expect(updatedReportsSnap?.data?.[policyKey]).toEqual(freshPolicy);
+                for (const txID of txIDs) {
+                    expect(updatedExpensesSnap?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${txID}`]?.reportID).toBe(targetReport.reportID);
+                    expect(updatedReportsSnap?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${txID}`]?.reportID).toBe(targetReport.reportID);
+                }
+
+                onyxUpdateSpy.mockRestore();
+            });
+        });
+
         describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             it("should update split transaction's description correctly ", async () => {
                 const amount = 10000;
@@ -1389,6 +1657,8 @@ describe('actions/Transaction', () => {
                 const reports = getTransactionAndExpenseReports(reportID);
 
                 updateSplitTransactionsFromSplitExpensesFlow({
+                    translate: translateLocal,
+                    personalDetailsByLogins: {},
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
@@ -1580,6 +1850,8 @@ describe('actions/Transaction', () => {
                 const reports = getTransactionAndExpenseReports(reportID);
 
                 updateSplitTransactionsFromSplitExpensesFlow({
+                    translate: translateLocal,
+                    personalDetailsByLogins: {},
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
@@ -1785,6 +2057,8 @@ describe('actions/Transaction', () => {
 
                 // it should use splitExpensesTotal in its calculation
                 updateSplitTransactionsFromSplitExpensesFlow({
+                    translate: translateLocal,
+                    personalDetailsByLogins: {},
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
@@ -2037,6 +2311,8 @@ describe('actions/Transaction', () => {
 
                 // When splitting the held expense
                 updateSplitTransactionsFromSplitExpensesFlow({
+                    translate: translateLocal,
+                    personalDetailsByLogins: {},
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,

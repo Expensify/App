@@ -4,9 +4,10 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import WideRHPOverlayWrapper from '@components/WideRHPOverlayWrapper';
 
 import useConciergeAskState from '@hooks/useConciergeAskState';
-import {useCurrentReportIDState} from '@hooks/useCurrentReportID';
+import useHomeTodoReportTransition from '@hooks/useHomeTodoReportTransition';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useRootNavigationState from '@hooks/useRootNavigationState';
 import useSubmitToDestinationVisible from '@hooks/useSubmitToDestinationVisible';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
@@ -30,7 +31,6 @@ import type ReportScreenNavigationProps from './types';
 
 import {ActionListContextProvider} from './ActionListContext';
 import {AgentZeroStatusProvider} from './AgentZeroStatusContext';
-import {ConciergeDraftProvider} from './ConciergeDraftContext';
 import DeleteTransactionNavigateBackHandler from './DeleteTransactionNavigateBackHandler';
 import LinkedActionNotFoundGuard from './LinkedActionNotFoundGuard';
 import OneTransactionThreadRedirectHandler from './OneTransactionThreadRedirectHandler';
@@ -77,11 +77,11 @@ function ReportScreenEditMessageProvider({reportID, children}: ReportScreenEditM
 function ReportScreen({route, navigation, shouldDeferReportActions = false}: ReportScreenProps) {
     const styles = useThemeStyles();
     const reportIDFromRoute = getNonEmptyStringOnyxID(route.params?.reportID);
+    useHomeTodoReportTransition(route.key, reportIDFromRoute);
     const {shouldCenterWelcomeWithComposer} = useConciergeAskState(reportIDFromRoute);
     const {isInNarrowPaneModal} = useResponsiveLayout();
-    const {currentReportID: currentReportIDValue} = useCurrentReportIDState();
+    const isTopMostReportId = useRootNavigationState((state) => !!state && Navigation.getTopmostReportId(state) === reportIDFromRoute);
     const viewportOffsetTop = useViewportOffsetTop();
-    const isTopMostReportId = currentReportIDValue === reportIDFromRoute;
     const screenWrapperStyle: ViewStyle[] = [styles.appContent, styles.flex1, {marginTop: viewportOffsetTop}];
 
     useSubmitToDestinationVisible(
@@ -155,27 +155,25 @@ function ReportScreen({route, navigation, shouldDeferReportActions = false}: Rep
                                                     <WideRHPReceiptPanel />
                                                 </ReportNonEssentialsDeferredMount>
                                                 <AgentZeroStatusProvider reportID={reportIDFromRoute}>
-                                                    <ConciergeDraftProvider reportID={reportIDFromRoute}>
-                                                        <View
-                                                            style={[
-                                                                styles.flex1,
-                                                                shouldCenterWelcomeWithComposer ? styles.justifyContentCenter : styles.justifyContentEnd,
-                                                                styles.overflowHidden,
-                                                            ]}
-                                                            testID="report-actions-view-wrapper"
+                                                    <View
+                                                        style={[
+                                                            styles.flex1,
+                                                            shouldCenterWelcomeWithComposer ? styles.justifyContentCenter : styles.justifyContentEnd,
+                                                            styles.overflowHidden,
+                                                        ]}
+                                                        testID="report-actions-view-wrapper"
+                                                    >
+                                                        <ReportActionsWithInboxTabDeferredMount
+                                                            reportID={reportIDFromRoute}
+                                                            shouldDefer={shouldDeferReportActions}
+                                                        />
+                                                        <ReportNonEssentialsDeferredMount
+                                                            reportID={reportIDFromRoute}
+                                                            placeholder={<ReportActionCompose.Placeholder />}
                                                         >
-                                                            <ReportActionsWithInboxTabDeferredMount
-                                                                reportID={reportIDFromRoute}
-                                                                shouldDefer={shouldDeferReportActions}
-                                                            />
-                                                            <ReportNonEssentialsDeferredMount
-                                                                reportID={reportIDFromRoute}
-                                                                placeholder={<ReportActionCompose.Placeholder />}
-                                                            >
-                                                                <ReportFooter />
-                                                            </ReportNonEssentialsDeferredMount>
-                                                        </View>
-                                                    </ConciergeDraftProvider>
+                                                            <ReportFooter />
+                                                        </ReportNonEssentialsDeferredMount>
+                                                    </View>
                                                 </AgentZeroStatusProvider>
                                             </View>
                                         </OfflineWithFeedback>

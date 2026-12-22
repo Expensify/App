@@ -3,13 +3,14 @@ import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent, WebElement} from '@src/types/utils/PlatformTypes';
 import type WithSentryLabel from '@src/types/utils/SentryLabel';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {MarkdownRange, MarkdownStyle} from '@expensify/react-native-live-markdown';
 import type {NavigationProp, NavigationState} from '@react-navigation/native';
 import type {ForwardedRef} from 'react';
-import type {GestureResponderEvent, StyleProp, TextInputProps, TextStyle, ViewStyle} from 'react-native';
+import type {StyleProp, TextInputProps, TextStyle, ViewStyle} from 'react-native';
 import type {MaskedTextInputOwnProps} from 'react-native-advanced-input-mask/lib/typescript/src/types';
 
 type InputType = 'markdown' | 'mask' | 'default';
@@ -127,9 +128,8 @@ type CustomBaseTextInputProps = ForwardedFSClassProps &
         /** Should there be an error displayed */
         hasError?: boolean;
 
-        onPress?: (event: GestureResponderEvent | KeyboardEvent) => void;
+        onPress?: (event: PressEvent) => void;
         isLoading?: boolean;
-        autoCompleteType?: string;
 
         /** Web only. Defaults to ignoring password managers for email inputs unless email or username autofill is requested. Explicit true/false overrides this default. */
         shouldIgnorePasswordManager?: boolean;
@@ -202,7 +202,7 @@ type CustomBaseTextInputProps = ForwardedFSClassProps &
         shouldAllowFocusInLandscapeMode?: boolean;
     };
 
-type BaseTextInputRef = HTMLFormElement | AnimatedTextInputRef;
+type BaseTextInputRef = WebElement<HTMLFormElement> | AnimatedTextInputRef;
 
 type BaseTextInputProps = CustomBaseTextInputProps & TextInputProps;
 

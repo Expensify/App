@@ -1,6 +1,8 @@
 import {setIsReady} from '@libs/Growl';
 import type {GrowlAction, GrowlPosition, GrowlRef, GrowlType} from '@libs/Growl';
 
+import type IconAsset from '@src/types/utils/IconAsset';
+
 import type {ForwardedRef} from 'react';
 
 import React, {useEffect, useImperativeHandle, useState} from 'react';
@@ -16,9 +18,24 @@ type GrowlContent = {
     /** Position where the growl is anchored */
     position?: GrowlPosition;
 
-    /** Bumped on every show() call so identical-args re-shows still remount and re-trigger the growl. */
+    /** Overrides the default icon of the growl type */
+    icon?: IconAsset;
+
+    /** Heading shown above the body text, used by the celebration growl */
+    title?: string;
+
+    /** Different for every show() call so identical-args re-shows still remount and re-trigger the growl. */
     nonce: number;
+
+    /** Set by hide() to make the growl slide out */
+    shouldDismiss?: boolean;
+
+    /** Whether a loading spinner replaces the icon of the growl */
+    shouldShowSpinner?: boolean;
 };
+
+// Module level, so the count survives a remount: a nonce handed out earlier must never identify a later growl
+let lastNonce = 0;
 
 type GrowlNotificationProps = {
     ref?: ForwardedRef<GrowlRef>;
@@ -32,11 +49,28 @@ type GrowlNotificationProps = {
 function GrowlNotification({ref}: GrowlNotificationProps) {
     const [content, setContent] = useState<GrowlContent | null>(null);
 
-    const show: NonNullable<GrowlRef['show']> = ({bodyText, type, duration, action, position}) => {
-        setContent((prev) => ({bodyText, type, duration, action, position, nonce: (prev?.nonce ?? 0) + 1}));
+    const show: NonNullable<GrowlRef['show']> = ({bodyText, type, duration, action, position, icon, shouldShowSpinner, title}) => {
+        lastNonce += 1;
+        setContent({
+            bodyText,
+            type,
+            duration,
+            action,
+            position,
+            icon,
+            shouldShowSpinner,
+            title,
+            nonce: lastNonce,
+        });
+        return lastNonce;
     };
 
-    useImperativeHandle(ref, () => ({show}), [show]);
+    const hide: NonNullable<GrowlRef['hide']> = (nonce) => {
+        // Only the growl with this nonce is hidden, a newer one stays
+        setContent((prev) => (prev?.nonce === nonce ? {...prev, shouldDismiss: true} : prev));
+    };
+
+    useImperativeHandle(ref, () => ({show, hide}), [show, hide]);
 
     useEffect(() => {
         setIsReady();
@@ -60,7 +94,11 @@ function GrowlNotification({ref}: GrowlNotificationProps) {
             duration={content.duration}
             action={content.action}
             position={content.position}
+            icon={content.icon}
+            title={content.title}
             nonce={content.nonce}
+            shouldDismiss={content.shouldDismiss}
+            shouldShowSpinner={content.shouldShowSpinner}
             onDismissed={handleDismissed}
         />
     );

@@ -4,7 +4,6 @@ import {
     getCardFeedsForDisplayPerPolicy,
     getExpensifyCardFeedsForDisplay,
     getCombinedCardFeedsFromAllFeeds,
-    getFeedInfo,
     getPolicyIDsNamedByCardFeeds,
     getVisibleCompanyCardFeedsForSelector,
 } from '@libs/CardFeedUtils';
@@ -279,62 +278,6 @@ describe('Card Feed Utils', () => {
     });
 });
 
-describe('getFeedInfo', () => {
-    const cardFeedsByPolicy = getCardFeedsForDisplayPerPolicy(cardFeedsMock, translateLocal, undefined, undefined);
-
-    it('returns undefined when feedId is empty', () => {
-        expect(getFeedInfo('', cardFeedsByPolicy)).toBeUndefined();
-    });
-
-    it('returns undefined when cardFeedsByPolicy is undefined', () => {
-        expect(getFeedInfo('1234_vcf', undefined)).toBeUndefined();
-    });
-
-    it('returns undefined when cardFeedsByPolicy is empty', () => {
-        expect(getFeedInfo('1234_vcf', {})).toBeUndefined();
-    });
-
-    it('returns undefined when feedId does not match any feed', () => {
-        expect(getFeedInfo('9999_nonexistent', cardFeedsByPolicy)).toBeUndefined();
-    });
-
-    it('returns the feed when found in first policy', () => {
-        const result = getFeedInfo('1234_oauth.americanexpressfdx.com 1001', cardFeedsByPolicy);
-        expect(result).toEqual({
-            id: '1234_oauth.americanexpressfdx.com 1001',
-            fundID: '1234',
-            feed: 'oauth.americanexpressfdx.com 1001',
-            name: 'American Express',
-            linkedPolicyIDs: undefined,
-            country: '',
-        });
-    });
-
-    it('returns the feed when found in another policy', () => {
-        const result = getFeedInfo('1234_vcf', cardFeedsByPolicy);
-        expect(result).toEqual({
-            id: '1234_vcf',
-            fundID: '1234',
-            feed: 'vcf',
-            name: 'Custom feed name',
-            linkedPolicyIDs: undefined,
-            country: '',
-        });
-    });
-
-    it('returns the feed when id matches in policy with multiple feeds', () => {
-        const result = getFeedInfo('1234_stripe', cardFeedsByPolicy);
-        expect(result).toEqual({
-            id: '1234_stripe',
-            fundID: '1234',
-            feed: 'stripe',
-            name: 'Stripe',
-            linkedPolicyIDs: undefined,
-            country: '',
-        });
-    });
-});
-
 describe('getExpensifyCardFeedsForDisplay', () => {
     it('returns empty object when allCards is undefined', () => {
         expect(getExpensifyCardFeedsForDisplay(undefined, undefined)).toEqual({});
@@ -445,7 +388,7 @@ describe('getExpensifyCardFeedsForDisplay', () => {
         expect(result['5555_Expensify Card'].name).toBe(CONST.EXPENSIFY_CARD.BANK);
     });
 
-    it('emits a separate Travel Invoicing entry when a travel card is present', () => {
+    it('emits a separate Travel Billing entry when a travel card is present', () => {
         const allCards: CardList = {
             regular: createTestCard({cardID: 1, bank: CONST.EXPENSIFY_CARD.BANK, fundID: '5555', nameValuePairs: createCardNameValuePairs({feedCountry: CONST.COUNTRY.US})}),
             travel: createTestCard({cardID: 2, bank: CONST.EXPENSIFY_CARD.BANK, fundID: '5555', nameValuePairs: createCardNameValuePairs({feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US})}),
@@ -460,6 +403,24 @@ describe('getExpensifyCardFeedsForDisplay', () => {
 describe('getVisibleCompanyCardFeedsForSelector', () => {
     const fundID = 1234;
     const currentUserAccountID = 777;
+
+    it.each([undefined, ['OTHER']])('shows CSV feeds without loaded cards regardless of existing linkage: %s', (linkedPolicyIDs) => {
+        // Given a domain admin and CSV feeds whose cards have not been loaded
+        const cardFeeds = createCompanyCardFeeds({
+            ccupload: {linkedPolicyIDs},
+            ccupload1: {linkedPolicyIDs},
+            ccupload2: {pending: true},
+            ccupload3: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            [CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE]: {},
+        });
+        const domains: OnyxCollection<Domain> = {[`domain_${fundID}`]: createAdminDomain(fundID, currentUserAccountID)};
+
+        // When the selector builds linkable feeds with an empty card index
+        const result = getVisibleCompanyCardFeedsForSelector(cardFeeds, translateLocal, {}, {}, domains, currentUserAccountID);
+
+        // Then CSV feeds remain linkable without exposing pending, deleted or stale direct feeds
+        expect(result.map(({feed}) => feed)).toEqual(['ccupload', 'ccupload1']);
+    });
 
     function createCompanyCardFeeds(companyCards: NonNullable<NonNullable<CardFeeds['settings']>['companyCards']>): OnyxCollection<CardFeeds> {
         return {
@@ -829,6 +790,54 @@ describe('getCombinedCardFeedsFromAllFeeds forceReimbursable', () => {
     it('leaves OAuth data untouched when there is no local reimbursable change', () => {
         const result = getCombinedCardFeedsFromAllFeeds(buildFeeds({forceReimbursable: 'force_yes'}, 'force_no'));
         expect(getFeed(result)?.forceReimbursable).toBe('force_no');
+    });
+});
+
+describe('getCombinedCardFeedsFromAllFeeds liabilityType', () => {
+    const domainID = 1234;
+    const feed = cardFeedAmericaExpressMock;
+
+    it.each(['pending', 'failed', 'saved'])('preserves local liability feedback for a %s change without overriding unrelated OAuth settings', (state) => {
+        // Given stale OAuth liability and metadata that would otherwise hide a local save or rollback
+        const localValue = CONST.COMPANY_CARDS.DELETE_TRANSACTIONS.ALLOW;
+        const oAuthValue = CONST.COMPANY_CARDS.DELETE_TRANSACTIONS.RESTRICT;
+        const errors = {1: 'Save failed'};
+        const feeds: OnyxCollection<CardFeeds> = {
+            [`sharedNVP_private_domain_member_${domainID}`]: {
+                settings: {
+                    companyCards: {
+                        [feed]: {
+                            liabilityType: localValue,
+                            forceReimbursable: 'force_yes',
+                            ...(state === 'pending' ? {pendingFields: {liabilityType: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}} : {}),
+                            ...(state === 'failed' ? {errorFields: {liabilityType: errors}} : {}),
+                        },
+                    },
+                    oAuthAccountDetails: {
+                        [feed]: {
+                            accountList: [],
+                            credentials: '',
+                            expiration: 0,
+                            liabilityType: oAuthValue,
+                            forceReimbursable: 'force_no',
+                            pendingFields: {forceReimbursable: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                            errorFields: {forceReimbursable: errors},
+                        },
+                    },
+                },
+            },
+        };
+
+        // When feed settings and OAuth details are combined for display
+        const combinedFeed = Object.values(getCombinedCardFeedsFromAllFeeds(feeds)).at(0);
+
+        // Then local feedback wins only while needed, and unrelated OAuth properties retain their precedence
+        expect(combinedFeed?.liabilityType).toBe(state === 'saved' ? oAuthValue : localValue);
+        expect(combinedFeed?.pendingFields?.liabilityType).toBe(state === 'pending' ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : undefined);
+        expect(combinedFeed?.errorFields?.liabilityType).toEqual(state === 'failed' ? errors : undefined);
+        expect(combinedFeed?.forceReimbursable).toBe('force_no');
+        expect(combinedFeed?.pendingFields?.forceReimbursable).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+        expect(combinedFeed?.errorFields?.forceReimbursable).toEqual(errors);
     });
 });
 

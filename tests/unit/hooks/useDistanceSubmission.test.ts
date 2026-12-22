@@ -11,7 +11,7 @@ import {commitDistanceRequest, planDistanceRequest} from '@userActions/IOU/Split
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy} from '@src/types/onyx';
+import type {Policy, ReportAction, ReportActions} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -20,11 +20,13 @@ import {
     buildChatReport,
     buildOverriddenMapDistanceTransaction,
     buildTransaction,
+    CURRENT_USER_ACCOUNT_ID,
     CURRENT_USER_PERSONAL_DETAILS,
     DRAFT_ID,
     NO_TAX_VALUES,
     OTHER_USER_PARTICIPANT,
     renderAndSubmit,
+    REPORT_ID,
 } from '../../utils/expenseSubmissionTestUtils';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
@@ -125,6 +127,45 @@ describe('useDistanceSubmission', () => {
         expect(getSubmittedTransactionParams()).toEqual(expect.objectContaining({modifiedAmount: 80, modifiedMerchant: '8 mi @ $0.50 / mi'}));
     });
 
+    it('plans the distance request with the current user details it was given', async () => {
+        // Given a manual distance expense submitted by the current user
+        const distanceTransaction = buildTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL});
+
+        // When it is submitted
+        await submit(buildParams({transaction: distanceTransaction, transactions: [distanceTransaction], isManualDistanceRequest: true}));
+
+        // Then the plan gets the current user details, so search results show the current user as the sender
+        expect(mockPlanDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails: CURRENT_USER_PERSONAL_DETAILS}));
+    });
+
+    it('plans the distance request with the draft transaction saved at the optimistic transaction ID', async () => {
+        // Given a draft transaction saved at the optimistic transaction ID
+        const existingTransactionDraft = buildTransaction({transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID, iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, existingTransactionDraft);
+        const distanceTransaction = buildTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL});
+
+        // When a distance expense is submitted
+        await submit(buildParams({transaction: distanceTransaction, transactions: [distanceTransaction], isManualDistanceRequest: true}));
+
+        // Then the plan gets that draft, so a split distance request merges it into the split transaction
+        expect(mockPlanDistanceRequest).toHaveBeenCalledWith(
+            expect.objectContaining({
+                existingTransactionDraft: expect.objectContaining({transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID, iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP}),
+            }),
+        );
+    });
+
+    it('plans the distance request without a draft transaction when none is saved', async () => {
+        // Given no draft transaction saved at the optimistic transaction ID
+        const distanceTransaction = buildTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL});
+
+        // When a distance expense is submitted
+        await submit(buildParams({transaction: distanceTransaction, transactions: [distanceTransaction], isManualDistanceRequest: true}));
+
+        // Then the plan gets no draft
+        expect(mockPlanDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: undefined}));
+    });
+
     it('uses the transaction report ID for a brand-new P2P recipient even when a page-level report is still set', async () => {
         // Given a distance expense whose brand-new P2P recipient already reserved an optimistic report ID,
         // while the page-level report still points at the flow's origin report
@@ -202,6 +243,62 @@ describe('useDistanceSubmission', () => {
         // Then the plan that is written is the one cleanup reads, so the highlight and growl target the transaction that was written
         expect(mockCommitDistanceRequest).toHaveBeenCalledWith(mockPlanDistanceRequest.mock.results.at(0)?.value, undefined);
         expect(mockCleanupAndNavigateAfterExpenseCreate).toHaveBeenCalledWith(expect.objectContaining({transactionID: 'distance-transaction-1'}));
+    });
+
+    it('reads the actions of the report chat and of the participant 1:1 chat for the plan', async () => {
+        // Given the confirmation page opened from a chat, and a participant who already has a 1:1 chat with the current user.
+        // Each chat holds a report preview and a comment.
+        const oneOnOneChatReportID = 'one-on-one-chat-1';
+        const reportChatActions: ReportActions = {reportChatAction: createMock<ReportAction>({reportActionID: 'reportChatAction', actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW})};
+        const oneOnOneChatActions: ReportActions = {
+            oneOnOneChatAction: createMock<ReportAction>({reportActionID: 'oneOnOneChatAction', actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW}),
+        };
+        const commentAction = createMock<ReportAction>({reportActionID: 'commentAction', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {...reportChatActions, commentAction});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${oneOnOneChatReportID}`, {...oneOnOneChatActions, commentAction});
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${oneOnOneChatReportID}`, {
+            reportID: oneOnOneChatReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            participants: {
+                [CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                [OTHER_USER_PARTICIPANT.accountID ?? CONST.DEFAULT_NUMBER_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            },
+        });
+        const distanceTransaction = buildTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL});
+
+        // When the distance request is submitted
+        await submit(buildParams({transaction: distanceTransaction, transactions: [distanceTransaction], isManualDistanceRequest: true}));
+
+        // Then the plan gets the report previews of both chats, because only the planner knows which one the expense is added to.
+        // The comments are left out, since only the previews are read and a new message must not re-render the page.
+        expect(mockPlanDistanceRequest).toHaveBeenCalledWith(
+            expect.objectContaining({parentChatReportPreviewActions: reportChatActions, participantChatReportPreviewActions: oneOnOneChatActions}),
+        );
+    });
+
+    it('reads the actions of the participant workspace chat for the plan', async () => {
+        // Given a distance request from global create to a workspace, so there is no report and the expense goes to the workspace chat
+        const workspaceChatReportID = 'workspace-chat-1';
+        const workspaceChatActions: ReportActions = {
+            workspaceChatAction: createMock<ReportAction>({reportActionID: 'workspaceChatAction', actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW}),
+        };
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${workspaceChatReportID}`, workspaceChatActions);
+        const distanceTransaction = buildTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL});
+
+        // When the distance request is submitted
+        await submit(
+            buildParams({
+                transaction: distanceTransaction,
+                transactions: [distanceTransaction],
+                report: undefined,
+                selectedParticipants: [{reportID: workspaceChatReportID, isPolicyExpenseChat: true, selected: true}],
+                isManualDistanceRequest: true,
+            }),
+        );
+
+        // Then the workspace chat actions are given as the participant's chat actions, where the planner looks for the report preview
+        expect(mockPlanDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({parentChatReportPreviewActions: undefined, participantChatReportPreviewActions: workspaceChatActions}));
     });
 
     it('passes the write barrier from the caller to the commit', async () => {

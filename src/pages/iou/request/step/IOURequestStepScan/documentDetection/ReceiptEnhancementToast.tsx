@@ -1,27 +1,27 @@
 /** Short dark pill at the bottom of the camera viewfinder confirming that receipt enhancements were turned on. */
 import Icon from '@components/Icon';
-import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
-import useThemeStyles from '@hooks/useThemeStyles';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
 import React, {useEffect} from 'react';
-import {View} from 'react-native';
-import Animated, {FadeIn, FadeOut} from 'react-native-reanimated';
+
+import ReceiptStatusPill from './ReceiptStatusPill';
 
 type ReceiptEnhancementToastProps = {
+    /** Whether the toast gives way to another message for now, without restarting its timer */
+    isHidden?: boolean;
+
     onHide: () => void;
 };
 
-function ReceiptEnhancementToast({onHide}: ReceiptEnhancementToastProps) {
+function ReceiptEnhancementToast({isHidden = false, onHide}: ReceiptEnhancementToastProps) {
     const theme = useTheme();
-    const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Sparkles']);
 
@@ -30,27 +30,19 @@ function ReceiptEnhancementToast({onHide}: ReceiptEnhancementToastProps) {
         return () => clearTimeout(hideTimer);
     }, [onHide]);
 
+    if (isHidden) {
+        return null;
+    }
+
     return (
-        <View
-            style={styles.receiptEnhancementToastContainer}
-            pointerEvents="none"
-        >
-            <Animated.View
-                entering={FadeIn}
-                exiting={FadeOut}
-                style={[styles.growlNotificationBox, styles.ph4, styles.pv3]}
-                role={CONST.ROLE.STATUS}
-                accessibilityLiveRegion="polite"
-            >
-                <Icon
-                    src={icons.Sparkles}
-                    width={variables.iconSizeSmall}
-                    height={variables.iconSizeSmall}
-                    fill={theme.iconSuccessFill}
-                />
-                <Text style={styles.productTrainingTooltipText}>{translate('receipt.receiptEnhancementsEnabled')}</Text>
-            </Animated.View>
-        </View>
+        <ReceiptStatusPill message={translate('receipt.receiptEnhancementsEnabled')}>
+            <Icon
+                src={icons.Sparkles}
+                width={variables.iconSizeSmall}
+                height={variables.iconSizeSmall}
+                fill={theme.iconSuccessFill}
+            />
+        </ReceiptStatusPill>
     );
 }
 

@@ -1,4 +1,5 @@
 import useCarouselTransactionIDs from '@hooks/useCarouselTransactionIDs';
+import useHomeTodoReview from '@hooks/useHomeTodoReview';
 import useLocalize from '@hooks/useLocalize';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useMoneyReportHeaderMoreContentVisibility from '@hooks/useMoneyReportHeaderMoreContentVisibility';
@@ -7,6 +8,7 @@ import useOnyx from '@hooks/useOnyx';
 import useReportPrimaryAction from '@hooks/useReportPrimaryAction';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
+import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
@@ -33,6 +35,9 @@ import HeaderWithBackButton from './HeaderWithBackButton';
 import MoneyReportHeaderActions from './MoneyReportHeaderActions';
 import MoneyReportHeaderModals from './MoneyReportHeaderModals';
 import MoneyReportHeaderMoreContent from './MoneyReportHeaderMoreContent';
+import {useMoneyReportTransactionThread} from './MoneyReportTransactionThreadContext';
+import HomeTodoReportNavigation from './MoneyRequestReportView/HomeTodoReportNavigation';
+import HomeTodoReviewAutoAdvance from './MoneyRequestReportView/HomeTodoReviewAutoAdvance';
 import MoneyRequestReportNavigation from './MoneyRequestReportView/MoneyRequestReportNavigation';
 import MoneyRequestReportTransactionsNavigation from './MoneyRequestReportView/MoneyRequestReportTransactionsNavigation';
 import {PaymentAnimationsProvider} from './PaymentAnimationsContext';
@@ -64,11 +69,13 @@ function MoneyReportHeader({reportID, shouldDisplayBackButton = false, onBackBut
 
 function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButton = false, onBackButtonPress}: MoneyReportHeaderProps) {
     const {clearSelectedTransactions} = useSearchSelectionActions();
+    const {isSingleExpenseTableView} = useMoneyReportTransactionThread();
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDProp}`);
 
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to use a correct layout for the hold expense modal https://github.com/Expensify/App/pull/47990#issuecomment-2362382026
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
-    const {shouldUseNarrowLayout, isSmallScreenWidth, isMediumScreenWidth, isInLandscapeMode} = useResponsiveLayout();
+    const {shouldUseNarrowLayout, isSmallScreenWidth, isMediumScreenWidth} = useResponsiveLayout();
+    const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
     const shouldDisplayNarrowVersion = shouldUseNarrowLayout || isMediumScreenWidth;
     const route = useRoute<
         | PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>
@@ -108,7 +115,10 @@ function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButt
 
     const {isWideRHPDisplayedOnWideLayout, isSuperWideRHPDisplayedOnWideLayout, shouldUseNarrowLayout: shouldUseNarrowLayoutOnWideRHP} = useResponsiveLayoutOnWideRHP();
 
-    const shouldShowHeaderButtonsInHeaderRow = isInLandscapeMode || !shouldDisplayNarrowVersion || isWideRHPDisplayedOnWideLayout || isSuperWideRHPDisplayedOnWideLayout;
+    // In the narrow layout the buttons stay in the header row unless they take a separate line, as on a phone held upright.
+    // Only the narrow layout is asked, so a medium-width web window still decides by the clauses that follow.
+    const shouldShowHeaderButtonsInHeaderRow =
+        (shouldUseNarrowLayout && !shouldDisplayButtonsInSeparateLine) || !shouldDisplayNarrowVersion || isWideRHPDisplayedOnWideLayout || isSuperWideRHPDisplayedOnWideLayout;
 
     const isReportInRHP = route.name !== SCREENS.REPORT;
     const isReportInSearch = route.name === SCREENS.RIGHT_MODAL.SEARCH_REPORT || route.name === SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT;
@@ -117,14 +127,19 @@ function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButt
     // precedence wherever this report is anchored to one.
     const shouldShowReportNavigation = !shouldShowTransactionNavigation && isReportInSearch;
 
+    const backTo = (route.params as {backTo?: Route} | undefined)?.backTo;
+
+    // A report opened from a Home to-do row pages through that row's reports instead of search results.
+    const {homeTodoReview, isInHomeTodoReview} = useHomeTodoReview(reportIDProp, backTo);
+    const shouldShowHomeTodoNavigation = !shouldShowTransactionNavigation && !shouldShowReportNavigation && isInHomeTodoReview && (homeTodoReview?.reportIDs.length ?? 0) > 1;
+
     const {statusBarType, shouldShowNextStep, hasStatusOrNextStep} = useMoneyReportHeaderMoreContentVisibility(reportIDProp);
     const shouldRenderActionsInHeaderRow = shouldShowHeaderButtonsInHeaderRow && !hasStatusOrNextStep;
     // A narrow header has room for one control beside the title, and prev/next wins it: the arrows are the only way
     // to reach this expense's siblings, whereas the search router is still one back-press away on the screen the
     // user came from. Where no arrows are rendered the magnifier keeps its place, as it did before.
-    const shouldDisplaySearchRouter = !isReportInRHP || (isSmallScreenWidth && !shouldShowTransactionNavigation && !shouldShowReportNavigation);
-
-    const backTo = (route.params as {backTo?: Route} | undefined)?.backTo;
+    const shouldDisplaySearchRouter =
+        (!isReportInRHP && !shouldShowHomeTodoNavigation) || (isSmallScreenWidth && !shouldShowTransactionNavigation && !shouldShowReportNavigation && !shouldShowHomeTodoNavigation);
 
     const primaryAction = useReportPrimaryAction(reportIDProp);
 
@@ -140,11 +155,11 @@ function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButt
     }, []);
 
     if (isMobileSelectionModeEnabled && shouldUseNarrowLayout && isFocused) {
-        // If mobile selection mode is enabled but only one or no transactions remain, turn it off. The selection mode
+        // Inline expense views cannot keep a selection when only one or no transactions remain. The selection mode
         // is shared with every screen, so this report only gets to turn it off while it is the focused one. Another
         // screen on top of it, such as the add existing expense modal, owns the mode for as long as it is open.
         const visibleTransactions = transactions.filter((t) => t.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || isOffline);
-        if (visibleTransactions.length <= 1) {
+        if (visibleTransactions.length <= 1 && !isSingleExpenseTableView) {
             turnOffMobileSelectionMode();
         }
 
@@ -200,6 +215,13 @@ function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButt
                             />
                         )
                     )}
+                    {shouldShowHomeTodoNavigation && !!homeTodoReview && !!reportIDProp && (
+                        <HomeTodoReportNavigation
+                            reportID={reportIDProp}
+                            reportIDs={homeTodoReview.reportIDs}
+                            shouldShowCounter={shouldShowHeaderButtonsInHeaderRow}
+                        />
+                    )}
                 </View>
             </HeaderWithBackButton>
             {!shouldShowHeaderButtonsInHeaderRow && (
@@ -219,6 +241,13 @@ function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButt
                 shouldRenderActionsInRow={shouldShowHeaderButtonsInHeaderRow && !shouldRenderActionsInHeaderRow}
             />
             <HeaderLoadingBar />
+            {isInHomeTodoReview && !!homeTodoReview && !!reportIDProp && (
+                <HomeTodoReviewAutoAdvance
+                    reportID={reportIDProp}
+                    searchKey={homeTodoReview.searchKey}
+                    reportIDs={homeTodoReview.reportIDs}
+                />
+            )}
         </View>
     );
 }

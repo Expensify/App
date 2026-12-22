@@ -20,8 +20,8 @@ import {MCP_CONNECTOR} from './utils';
 function useMCPConnectionListings(policy: OnyxEntry<Policy>): ConnectionListing[] {
     const policyID = policy?.id;
     const {translate} = useLocalize();
-    const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
-    const icons = useMemoizedLazyExpensifyIcons(['ChatGPTSquare', 'ClaudeSquare', 'CursorSquare', 'GrokSquare', 'MCPSquare']);
+    const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
+    const icons = useMemoizedLazyExpensifyIcons(['ChatGPTSquare', 'ClaudeSquare', 'CursorSquare', 'GrokSquare', 'MCPSquare', 'MicrosoftCopilotSquare']);
 
     if (!policyID) {
         return [];
@@ -31,7 +31,7 @@ function useMCPConnectionListings(policy: OnyxEntry<Policy>): ConnectionListing[
         {key: MCP_CONNECTOR.CLAUDE, icon: icons.ClaudeSquare, title: translate('workspace.mcp.claude.title'), url: CONST.CLAUDE_CONNECT_URL},
         {key: MCP_CONNECTOR.CURSOR, icon: icons.CursorSquare, title: translate('workspace.mcp.cursor.title'), url: CONST.CURSOR_MCP_HELP_URL},
         {key: MCP_CONNECTOR.CHATGPT, icon: icons.ChatGPTSquare, title: translate('workspace.mcp.chatgpt.title'), url: CONST.CHATGPT_CONNECT_URL},
-        {key: MCP_CONNECTOR.GROK, icon: icons.GrokSquare, title: translate('workspace.mcp.grok.title'), url: CONST.MCP_HELP_URL},
+        {key: MCP_CONNECTOR.GROK, icon: icons.GrokSquare, title: translate('workspace.mcp.grok.title'), url: CONST.GROK_CONNECT_URL},
     ];
 
     const assistantListings: ConnectionListing[] = connectors.map(({key, icon, title, url}) => ({
@@ -58,7 +58,16 @@ function useMCPConnectionListings(policy: OnyxEntry<Policy>): ConnectionListing[
         onConnect: () => openExternalLink(CONST.MCP_HELP_URL),
     };
 
-    return [...assistantListings, mcpGuideListing];
+    // Copilot connects through the MCP server like any other client, so its card opens the MCP guide and leaves MCP off
+    const microsoftCopilotListing: ConnectionListing = {
+        key: MCP_CONNECTOR.MICROSOFT_COPILOT,
+        category: CONST.TAB.CONNECTIONS.AI,
+        title: translate('workspace.mcp.microsoftCopilot.title'),
+        icon: icons.MicrosoftCopilotSquare,
+        onConnect: () => openExternalLink(CONST.MCP_HELP_URL),
+    };
+
+    return [...assistantListings, microsoftCopilotListing, mcpGuideListing];
 }
 
 export default useMCPConnectionListings;

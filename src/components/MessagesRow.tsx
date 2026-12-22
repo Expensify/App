@@ -33,7 +33,7 @@ type MessagesRowProps = {
     errorTextStyles?: StyleProp<TextStyle>;
     dismissError?: () => void;
 
-    onRetryReceiptUpload?: () => void;
+    onRetryReceiptUpload?: () => void | Promise<void>;
 };
 
 function MessagesRow({messages = {}, type, onDismiss, containerStyles, dismissError = () => {}, errorTextStyles, onRetryReceiptUpload}: MessagesRowProps) {

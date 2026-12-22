@@ -22,6 +22,7 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 | Clean React Patterns | `CLEAN-REACT-PATTERNS-*` | Composition, component ownership, state structure, prop typing, function components |
 | UI | `UI-*` | Loading indicators, scrollable pages, styling conventions |
 | Privacy | `PRIVACY-*` | FullStory masking of sensitive data |
+| Testing | `TESTING-*` | Automated regression coverage for changed behavior |
 
 ## Quick Reference
 
@@ -47,10 +48,13 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 - [PERF-20](rules/perf-20-no-ad-hoc-deferral.md) — Defer heavy work to happen after visual transitions
 - [PERF-21](rules/perf-21-rows-read-own-data.md) — List rows read their own Onyx data
 - [PERF-22](rules/perf-22-row-single-member-subscriptions.md) — List rows subscribe to single collection members
+- [PERF-23](rules/perf-23-map-set-lookups-in-loops.md) — Build a Map/Set for lookups inside loops
+- [PERF-24](rules/perf-24-settle-self-measured-position.md) — A node positioned from its own measured size must settle
+- [PERF-25](rules/perf-25-hot-path-account-size.md) — Work on hot paths can't grow with account size
 
 ### Consistency
 - [CONSISTENCY-1](rules/consistency-1-no-platform-checks.md) — No platform-specific checks in components
-- [CONSISTENCY-2](rules/consistency-2-no-magic-values.md) — No magic numbers/strings
+- [CONSISTENCY-2](rules/consistency-2-no-magic-values.md) — Use named constants instead of magic numbers and strings
 - [CONSISTENCY-3](rules/consistency-3-no-code-duplication.md) — No code duplication
 - [CONSISTENCY-4](rules/consistency-4-no-unused-props.md) — No unused props
 - [CONSISTENCY-5](rules/consistency-5-justify-eslint-disable.md) — Justify ESLint disables
@@ -70,6 +74,7 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 - [CONSISTENCY-19](rules/consistency-19-copy-grammar-and-case.md) — User-facing copy is grammatical and sentence case
 - [CONSISTENCY-20](rules/consistency-20-function-names.md) — Name functions with a verb that says what they do
 - [CONSISTENCY-21](rules/consistency-21-sentry-label-type.md) — Type a forwarded sentryLabel with the SentryLabel helpers
+- [CONSISTENCY-22](rules/consistency-22-prefer-async-await.md) — Prefer async/await over .then chains
 
 ### Clean React Patterns
 - [CLEAN-REACT-PATTERNS-1](rules/clean-react-1-composition-over-config.md) — Composition over configuration
@@ -94,3 +99,7 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 
 ### Onyx
 - [ONYX-1](rules/onyx-1-no-render-reachable-onyx-read.md) — Keep Onyx reads off the render path and out of a written tick
+- [ONYX-2](rules/onyx-2-use-onyx-vs-use-onyx-state.md) — useOnyx for single-key reads, useOnyxState for results derived from multiple keys
+
+### Testing
+- [TESTING-1](rules/testing-1-regression-coverage.md) — Cover concrete behavior changes with regression tests

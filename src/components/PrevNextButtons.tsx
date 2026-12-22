@@ -1,12 +1,12 @@
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-
-import type {GestureResponderEvent} from 'react-native';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -19,23 +19,30 @@ type PrevNextButtonsProps = {
     isNextButtonDisabled?: boolean;
 
     /** Moves a user to the next item */
-    onNext: (event?: GestureResponderEvent | KeyboardEvent) => void;
+    onNext: (event?: PressEvent) => void;
 
     /** Moves a user to the previous item */
-    onPrevious: (event?: GestureResponderEvent | KeyboardEvent) => void;
+    onPrevious: (event?: PressEvent) => void;
+
+    /** Screen reader label for the previous button, naming the item it moves to */
+    previousAccessibilityLabel?: string;
+
+    /** Screen reader label for the next button, naming the item it moves to */
+    nextAccessibilityLabel?: string;
 };
 
-function PrevNextButtons({isPrevButtonDisabled, isNextButtonDisabled, onNext, onPrevious}: PrevNextButtonsProps) {
+function PrevNextButtons({isPrevButtonDisabled, isNextButtonDisabled, onNext, onPrevious, previousAccessibilityLabel, nextAccessibilityLabel}: PrevNextButtonsProps) {
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'BackArrow']);
     const styles = useThemeStyles();
     const theme = useTheme();
+    const {translate} = useLocalize();
 
     return (
         <View style={styles.flexRow}>
             <PressableWithFeedback
                 accessible
                 accessibilityRole={CONST.ROLE.BUTTON}
-                accessibilityLabel={CONST.ROLE.BUTTON}
+                accessibilityLabel={previousAccessibilityLabel ?? translate('common.previous')}
                 disabled={isPrevButtonDisabled}
                 style={[styles.h7, styles.mr1, styles.alignItemsCenter, styles.justifyContentCenter]}
                 onPress={onPrevious}
@@ -53,7 +60,7 @@ function PrevNextButtons({isPrevButtonDisabled, isNextButtonDisabled, onNext, on
             <PressableWithFeedback
                 accessible
                 accessibilityRole={CONST.ROLE.BUTTON}
-                accessibilityLabel={CONST.ROLE.BUTTON}
+                accessibilityLabel={nextAccessibilityLabel ?? translate('common.next')}
                 disabled={isNextButtonDisabled}
                 style={[styles.h7, styles.alignItemsCenter, styles.justifyContentCenter]}
                 onPress={onNext}

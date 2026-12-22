@@ -40,7 +40,7 @@ function renderColumns(savedColumns: string[] | undefined) {
 jest.mocked(useRoute).mockImplementation(() => ({
     key: 'columns',
     name: 'columns',
-    params: {reportID: 'report-1', isCustomizeFields: mockIsCustomizeFields, policyID: mockRoutePolicyID},
+    params: {reportID: 'report-1', isCustomizeFields: mockIsCustomizeFields ? 'true' : undefined, policyID: mockRoutePolicyID},
 }));
 jest.mocked(useOnyx).mockImplementation((key) => {
     switch (key) {
@@ -180,4 +180,22 @@ it('waits for the report policy before mounting the picker when no policy ID is 
     // Then the picker stays unmounted until the policy can determine whether Vendor is available.
     expect(jest.mocked(ColumnsSettingsList)).not.toHaveBeenCalled();
     mockReportPolicyID = undefined;
+});
+
+it('clears saved columns on reset, and leaves the in-place reset of unsaved changes when nothing is saved', () => {
+    // Given no saved columns, the list keeps its own reset, which undoes unsaved changes in place
+    jest.mocked(setReportDetailsColumns).mockClear();
+    jest.mocked(Navigation.goBack).mockClear();
+    const unsavedProps = renderColumns(undefined);
+    expect([unsavedProps.onReset, unsavedProps.shouldShowResetColumns]).toEqual([undefined, undefined]);
+
+    // When the user saved columns and then resets them
+    const savedColumns = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT];
+    const props = renderColumns(savedColumns);
+    props.onReset?.();
+
+    // Then the saved list is cleared rather than replaced by the defaults, because any saved list keeps the table at medium width
+    expect(props.shouldShowResetColumns).toBe(true);
+    expect(jest.mocked(setReportDetailsColumns)).toHaveBeenCalledWith([], savedColumns);
+    expect(jest.mocked(Navigation.goBack)).toHaveBeenCalledTimes(1);
 });

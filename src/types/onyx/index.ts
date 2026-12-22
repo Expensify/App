@@ -25,6 +25,7 @@ import type BetaOverrides from './BetaOverrides';
 import type BillingGraceEndPeriod from './BillingGraceEndPeriod';
 import type BillingReceiptDetails from './BillingReceiptDetails';
 import type BillingStatus from './BillingStatus';
+import type BillingTakeoverPolicies from './BillingTakeoverPolicies';
 import type BlockedFromConcierge from './BlockedFromConcierge';
 import type BlockedRoleChange from './BlockedRoleChange';
 import type BulkAction from './BulkAction';
@@ -45,10 +46,12 @@ import type {
     FundID,
 } from './CardFeeds';
 import type CardOnWaitlist from './CardOnWaitlist';
+import type CardWalletStatus from './CardWalletStatus';
 import type ChronosTimeTracking from './ChronosTimeTracking';
 import type CloudflareSession from './CloudflareSession';
 import type CompanyCardNumberSearch from './CompanyCardNumberSearch';
 import type CompanyCardsLoadingState from './CompanyCardsLoadingState';
+import type CompanyCardsPageLoadingState from './CompanyCardsPageLoadingState';
 import type ConciergePendingFollowupList from './ConciergePendingFollowupList';
 import type CopyPolicySettings from './CopyPolicySettings';
 import type CopyPolicySettingsNVP from './CopyPolicySettingsNVP';
@@ -59,26 +62,14 @@ import type {CurrencyList} from './Currency';
 import type CustomStatusDraft from './CustomStatusDraft';
 import type DatabaseSizeMeasurement from './DatabaseSizeMeasurement';
 import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
-import type {
-    CardFeedErrorsDerivedValue,
-    GuideAccountIDsDerivedValue,
-    SpendDataSignatureDerivedValue,
-    LoginToAccountIDMapDerivedValue,
-    NonPersonalAndWorkspaceCardListDerivedValue,
-    OneOnOneChatReportIDsDerivedValue,
-    OutstandingReportsByPolicyIDDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
-    ReportAttributesDerivedValue,
-    ReportTransactionsAndViolationsDerivedValue,
-    SortedReportActionsDerivedValue,
-    VisibleReportActionsDerivedValue,
-} from './DerivedValues';
+import type {SpendDataSignatureDerivedValue, ApprovalRulesByPolicyIDDerivedValue, ReportAttributesDerivedValue, SortedReportActionsDerivedValue} from './DerivedValues';
 import type DeviceBiometrics from './DeviceBiometrics';
 import type DismissedProductTraining from './DismissedProductTraining';
 import type DismissedReferralBanners from './DismissedReferralBanners';
 import type Domain from './Domain';
 import type {DomainSecurityGroup, SamlMetadata, UserSecurityGroupData} from './Domain';
 import type DomainAccountMergeRequest from './DomainAccountMergeRequest';
+import type DomainAccountMergeRequestsToReview from './DomainAccountMergeRequestsToReview';
 import type DomainErrors from './DomainErrors';
 import type DomainHighlightItems from './DomainHighlightItems';
 import type DomainPendingActions from './DomainPendingActions';
@@ -110,6 +101,7 @@ import type {
 import type EarlyRenewalOfferEligibility from './EarlyRenewalOfferEligibility';
 import type EnableGlobalReimbursementsModal from './EnableGlobalReimbursementsModal';
 import type ExpenseRule from './ExpenseRule';
+import type ExpenseTableEdit from './ExpenseTableEdit';
 import type ExpensifyCardBankAccountMetadata from './ExpensifyCardBankAccountMetadata';
 import type ExpensifyCardLoadingState from './ExpensifyCardLoadingState';
 import type ExpensifyCardSettings from './ExpensifyCardSettings';
@@ -117,6 +109,7 @@ import type {ExpensifyCardSettingsBase, NestedExpensifyCardSettings} from './Exp
 import type ExpensifyCardStatement from './ExpensifyCardStatement';
 import type ExportDownload from './ExportDownload';
 import type ExportTemplate from './ExportTemplate';
+import type FlatNavLastSearchKeyBySection from './FlatNavLastSearchKeyBySection';
 import type FrequentlyUsedEmoji from './FrequentlyUsedEmoji';
 import type FullPolicySnapshot from './FullPolicySnapshot';
 import type {FundList} from './Fund';
@@ -124,15 +117,27 @@ import type Fund from './Fund';
 import type GeneratedRule from './GeneratedRule';
 import type GovernmentMileageRate from './GovernmentMileageRate';
 import type GpsDraftDetails from './GpsDraftDetails';
+import type HomeTodoReview from './HomeTodoReview';
+import type {HomeTodoSearchKey} from './HomeTodoReview';
 import type HybridApp from './HybridApp';
 import type ImportedSpreadsheet from './ImportedSpreadsheet';
 import type ImportedSpreadsheetMemberData from './ImportedSpreadsheetMemberData';
 import type InitiatingBankAccountUnlock from './InitiatingBankAccountUnlock';
 import type InsightsDashboard from './InsightsDashboard';
-import type {AIInsight, AIInsightChip, InsightsDashboardID, InsightsFutureExpenses, InsightsGraphKey, InsightsSearchKey} from './InsightsDashboard';
+import type {
+    AIInsight,
+    AIInsightChip,
+    InsightsDashboardID,
+    InsightsExclusions,
+    InsightsExclusionsSearchKey,
+    InsightsFutureExpenses,
+    InsightsGraphKey,
+    InsightsResponseTagLevels,
+    InsightsSearchKey,
+    InsightsViolationStageSearchKey,
+} from './InsightsDashboard';
 import type InsightsDetails from './InsightsDetails';
-import type {InsightsDetailsSummary} from './InsightsDetails';
-import type InsightsExplanation from './InsightsExplanation';
+import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
 import type IntroSelected from './IntroSelected';
 import type InvitedEmailsToAccountIDs from './InvitedEmailsToAccountIDs';
 import type JoinablePolicies from './JoinablePolicies';
@@ -160,11 +165,13 @@ import type Modal from './Modal';
 import type Network from './Network';
 import type NewAgentTemplate from './NewAgentTemplate';
 import type NewGroupChatDraft from './NewGroupChatDraft';
+import type OAuthConnections from './OAuthConnections';
 import type OdometerDraft from './OdometerDraft';
 import type Onboarding from './Onboarding';
 import type OnboardingRHPVariant from './OnboardingRHPVariant';
 import type OnyxInputOrEntry from './OnyxInputOrEntry';
 import type {AnyOnyxUpdatesFromServer, OnyxUpdateEvent, OnyxUpdatesFromServer} from './OnyxUpdatesFromServer';
+import type OpenReportResult from './OpenReportResult';
 import type {DecisionName, OriginalMessageIOU} from './OriginalMessage';
 import type Pages from './Pages';
 import type PendingConciergeResponse from './PendingConciergeResponse';
@@ -202,7 +209,7 @@ import type {RecentSearchItem} from './RecentSearch';
 import type RecentWaypoint from './RecentWaypoint';
 import type ReimbursementAccount from './ReimbursementAccount';
 import type Report from './Report';
-import type {ReportActions} from './ReportAction';
+import type {ReportActions, VisibleReportActions} from './ReportAction';
 import type ReportAction from './ReportAction';
 import type ReportActionReactions from './ReportActionReactions';
 import type ReportActionsDrafts from './ReportActionsDrafts';
@@ -232,7 +239,9 @@ import type SearchFilters from './SearchFilters';
 import type SearchFooterConversion from './SearchFooterConversion';
 import type SearchResults from './SearchResults';
 import type SearchSidebar from './SearchSidebar';
+import type SearchSnapshotAccess from './SearchSnapshotAccess';
 import type SearchTagFiltersPaginationState from './SearchTagFiltersPaginationState';
+import type SearchUserFiltersState from './SearchUserFiltersState';
 import type SecurityGroup from './SecurityGroup';
 import type {DomainSecurityGroupMembership} from './SecurityGroup';
 import type SelectedTabRequest from './SelectedTabRequest';
@@ -248,7 +257,9 @@ import type SupportalPermissionDenied from './SupportalPermissionDenied';
 import type TableColumnWidths from './TableColumnWidths';
 import type Task from './Task';
 import type Transaction from './Transaction';
+import type {ReportTransactionsAndViolations, ReportTransactionsAndViolationsByReportID} from './Transaction';
 import type TransactionPending3DSReview from './TransactionPending3DSReview';
+import type TransactionPendingFraudReview from './TransactionPendingFraudReview';
 import type TransactionsPending3DSReview from './TransactionsPending3DSReview';
 import type TransactionsPendingFraudReview from './TransactionsPendingFraudReview';
 import type {TransactionViolation, ViolationName} from './TransactionViolation';
@@ -273,9 +284,11 @@ import type WalletStatement from './WalletStatement';
 import type WalletTerms from './WalletTerms';
 import type WalletTransfer from './WalletTransfer';
 import type WiseBankAccountFields from './WiseBankAccountFields';
-import type {WiseKYCReviewEmbeddedLink} from './WiseKYCReview';
+import type {WiseEmbeddedLink} from './WiseKYCReview';
 import type WiseOnboardingUnsavedPages from './WiseOnboardingUnsavedPages';
 import type WiseQuote from './WiseQuote';
+import type WiseQuoteRequired from './WiseQuoteRequired';
+import type WiseUnsavedPaymentInstrument from './WiseUnsavedPaymentInstrument';
 import type WorkspaceCategoriesSelectedForBulkEdit from './WorkspaceCategoriesSelectedForBulkEdit';
 import type WorkspaceMembersSelectedForBulkEdit from './WorkspaceMembersSelectedForBulkEdit';
 import type WorkspaceMembersSelectedForRoleChange from './WorkspaceMembersSelectedForRoleChange';
@@ -294,6 +307,7 @@ export type {
     AssignCard,
     TransactionPending3DSReview,
     TransactionsPending3DSReview,
+    TransactionPendingFraudReview,
     TransactionsPendingFraudReview,
     BankAccount,
     BankAccountList,
@@ -317,6 +331,7 @@ export type {
     DismissedReferralBanners,
     Domain,
     DomainAccountMergeRequest,
+    DomainAccountMergeRequestsToReview,
     Download,
     ExportDownload,
     BulkAction,
@@ -330,6 +345,7 @@ export type {
     ExpensifyCardSettingsBase,
     NestedExpensifyCardSettings,
     ExpensifyCardBankAccountMetadata,
+    CardWalletStatus,
     ExpensifyCardLoadingState,
     FrequentlyUsedEmoji,
     FullPolicySnapshot,
@@ -342,12 +358,18 @@ export type {
     AIInsightChip,
     InsightsDashboard,
     InsightsDashboardID,
+    InsightsBiggestChangesGroupBy,
     InsightsDetails,
+    InsightsDetailsBiggestChange,
+    InsightsDetailsHistoryPeriod,
     InsightsDetailsSummary,
-    InsightsExplanation,
+    InsightsExclusions,
+    InsightsExclusionsSearchKey,
     InsightsFutureExpenses,
     InsightsGraphKey,
+    InsightsResponseTagLevels,
     InsightsSearchKey,
+    InsightsViolationStageSearchKey,
     IntroSelected,
     IssueNewCard,
     AddNewCompanyCardFeed,
@@ -443,6 +465,8 @@ export type {
     TaxRates,
     TaxRatesWithDefault,
     Transaction,
+    ReportTransactionsAndViolations,
+    ReportTransactionsAndViolationsByReportID,
     MerchantRuleSuggestion,
     MerchantRuleSuggestionConfirmation,
     MergeTransaction,
@@ -452,6 +476,7 @@ export type {
     WorkspaceTravelSettings,
     WorkspaceMembersSelectedForBulkEdit,
     WorkspaceCategoriesSelectedForBulkEdit,
+    ExpenseTableEdit,
     UserLocation,
     UserMetadata,
     UserWallet,
@@ -481,18 +506,23 @@ export type {
     PolicyJoinMember,
     PolicyRoomsMetadata,
     SearchResults,
+    SearchSnapshotAccess,
     SearchTagFiltersPaginationState,
+    SearchUserFiltersState,
     ReviewDuplicates,
     PrivateSubscription,
+    OAuthConnections,
     PrivatePromoDiscount,
     BillingGraceEndPeriod,
     StripeCustomerID,
     BillingStatus,
+    BillingTakeoverPolicies,
     CancellationDetails,
     ApprovalWorkflowOnyx,
     CardFeeds,
     CardFeedsStatusByDomainID,
     CompanyCardsLoadingState,
+    CompanyCardsPageLoadingState,
     CompanyCardNumberSearch,
     ReceiptTranslation,
     ReceiptTranslationState,
@@ -500,6 +530,7 @@ export type {
     DomainSettings,
     SaveSearch,
     SearchFilters,
+    FlatNavLastSearchKeyBySection,
     RecentSearchItem,
     SearchContext,
     SearchFooterConversion,
@@ -510,14 +541,17 @@ export type {
     Onboarding,
     OnboardingPurpose,
     OnboardingRHPVariant,
+    OpenReportResult,
     ValidateDomainTwoFactorCode,
     VerifyValidateCodeAction,
     ShareTempFile,
     CorpayFields,
     WiseBankAccountFields,
-    WiseKYCReviewEmbeddedLink,
+    WiseEmbeddedLink,
     WiseOnboardingUnsavedPages,
     WiseQuote,
+    WiseQuoteRequired,
+    WiseUnsavedPaymentInstrument,
     CorpayFormField,
     DynamicFormAddressField,
     DynamicFormChoiceField,
@@ -551,23 +585,18 @@ export type {
     LastPaymentMethodType,
     ReportAttributesDerivedValue,
     LastSearchParams,
-    ReportTransactionsAndViolationsDerivedValue,
-    OutstandingReportsByPolicyIDDerivedValue,
-    VisibleReportActionsDerivedValue,
+    ApprovalRulesByPolicyIDDerivedValue,
+    VisibleReportActions,
     SortedReportActionsDerivedValue,
-    NonPersonalAndWorkspaceCardListDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
-    CardFeedErrorsDerivedValue,
-    LoginToAccountIDMapDerivedValue,
-    GuideAccountIDsDerivedValue,
     SpendDataSignatureDerivedValue,
-    OneOnOneChatReportIDsDerivedValue,
     ScheduleCallDraft,
     ValidateUserAndGetAccessiblePolicies,
     VacationDelegate,
     VacationDelegatePolicyDiff,
     BillingReceiptDetails,
     ExportTemplate,
+    HomeTodoReview,
+    HomeTodoSearchKey,
     HybridApp,
     AppReview,
     AppReviewLastPrompt,

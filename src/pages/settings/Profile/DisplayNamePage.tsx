@@ -2,7 +2,7 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
@@ -55,10 +55,7 @@ function DisplayNamePage({currentUserPersonalDetails}: DisplayNamePageProps) {
             shouldEnableMaxHeight
             testID="DisplayNamePage"
         >
-            <HeaderWithBackButton
-                title={translate('displayNamePage.headerTitle')}
-                onBackButtonPress={() => Navigation.goBack()}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('displayNamePage.headerTitle')} />
             {isLoadingApp ? (
                 <View style={[styles.flex1, styles.fullScreenLoading]}>
                     <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
@@ -74,7 +71,7 @@ function DisplayNamePage({currentUserPersonalDetails}: DisplayNamePageProps) {
                     shouldValidateOnBlur
                     shouldValidateOnChange
                 >
-                    <Text style={[styles.mb6]}>{translate('displayNamePage.isShownOnProfile')}</Text>
+                    <Text style={styles.mb5}>{translate('displayNamePage.isShownOnProfile')}</Text>
                     <View style={styles.mb4}>
                         <InputWrapper
                             InputComponent={TextInput}

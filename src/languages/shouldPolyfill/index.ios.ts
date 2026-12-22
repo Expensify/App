@@ -1,7 +1,6 @@
 import type {Locale} from '@src/CONST/LOCALES';
 
 import {shouldPolyfillListFormat, shouldPolyfillPluralRules} from './nativeLocaleGuards';
-import shouldPolyfillDateTimeFormatRange from './shouldPolyfillDateTimeFormatRange';
 
 /**
  * Intl.NumberFormat is only polyfilled on stale-ICU devices (see polyfillNumberFormat) and its data is
@@ -16,4 +15,4 @@ function shouldPolyfillNumberFormat(locale: Locale): boolean {
     return Intl.NumberFormat.supportedLocalesOf([locale]).length === 0;
 }
 
-export {shouldPolyfillNumberFormat, shouldPolyfillListFormat, shouldPolyfillPluralRules, shouldPolyfillDateTimeFormatRange};
+export {shouldPolyfillNumberFormat, shouldPolyfillListFormat, shouldPolyfillPluralRules};

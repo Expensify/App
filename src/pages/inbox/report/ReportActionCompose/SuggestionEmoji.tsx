@@ -16,6 +16,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
 
+import type {SuggestionHotkeyEvent} from './ComposerContext';
 import type {SuggestionProps} from './Suggestions';
 
 type SuggestionsValue = {
@@ -51,6 +52,7 @@ function SuggestionEmoji({
     isAutoSuggestionPickerLarge,
     resetKeyboardInput,
     measureParentContainerAndReportCursor,
+    parentContainerSize,
     isComposerFocused,
     ref,
 }: SuggestionEmojiProps) {
@@ -130,7 +132,7 @@ function SuggestionEmoji({
      * Listens for keyboard shortcuts and applies the action
      */
     const triggerHotkeyActions = useCallback(
-        (e: KeyboardEvent) => {
+        (e: SuggestionHotkeyEvent) => {
             const suggestionsExist = suggestionValues.suggestedEmojis.length > 0;
 
             if (((!e.shiftKey && e.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) || e.key === CONST.KEYBOARD_SHORTCUTS.TAB.shortcutKey) && suggestionsExist) {
@@ -272,6 +274,7 @@ function SuggestionEmoji({
             preferredSkinToneIndex={preferredSkinTone}
             isEmojiPickerLarge={!!isAutoSuggestionPickerLarge}
             measureParentContainerAndReportCursor={measureParentContainerAndReportCursor}
+            parentContainerSize={parentContainerSize}
             resetSuggestions={resetSuggestions}
         />
     );

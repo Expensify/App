@@ -1,7 +1,6 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import {useAppLoadSkeletonVisibility} from '@hooks/useInFlightRequests';
-import type useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTodoCounts from '@hooks/useTodoCounts';
 
@@ -21,23 +20,11 @@ import type * as ReactNavigation from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import {createMockReport} from '../utils/ReportTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
-let mockHasLoadedAppStatus: 'loading' | 'loaded' = 'loaded';
 let mockIsOffline = false;
-
-jest.mock('@hooks/useOnyx', () => {
-    const actualUseOnyx = jest.requireActual<{default: typeof useOnyx}>('@hooks/useOnyx').default;
-
-    return {
-        __esModule: true,
-        default: (...args: Parameters<typeof useOnyx>) => {
-            const result = actualUseOnyx(...args);
-            return args.at(0) === 'hasLoadedApp' ? [result.at(0), {status: mockHasLoadedAppStatus}] : result;
-        },
-    };
-});
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
@@ -215,7 +202,7 @@ async function seedDomainAdmin(domainAccountID: number, requesterAccountIDs: num
 
 // Drive the component by controlling the mocked hook's return value from the report-bucket fixtures.
 function setTodoCounts(todos: TodoFixture) {
-    const singleReportID = (reports: TodoReport[]) => (reports.length === 1 ? reports.at(0)?.reportID : undefined);
+    const reportIDs = (reports: TodoReport[]) => reports.map((report) => report.reportID);
     mockUseTodoCounts.mockReturnValue({
         counts: {
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: todos.reportsToSubmit.length,
@@ -223,11 +210,11 @@ function setTodoCounts(todos: TodoFixture) {
             [CONST.SEARCH.SEARCH_KEYS.PAY]: todos.reportsToPay.length,
             [CONST.SEARCH.SEARCH_KEYS.EXPORT]: todos.reportsToExport.length,
         },
-        singleReportIDs: {
-            [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: singleReportID(todos.reportsToSubmit),
-            [CONST.SEARCH.SEARCH_KEYS.APPROVE]: singleReportID(todos.reportsToApprove),
-            [CONST.SEARCH.SEARCH_KEYS.PAY]: singleReportID(todos.reportsToPay),
-            [CONST.SEARCH.SEARCH_KEYS.EXPORT]: singleReportID(todos.reportsToExport),
+        reportIDs: {
+            [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: reportIDs(todos.reportsToSubmit),
+            [CONST.SEARCH.SEARCH_KEYS.APPROVE]: reportIDs(todos.reportsToApprove),
+            [CONST.SEARCH.SEARCH_KEYS.PAY]: reportIDs(todos.reportsToPay),
+            [CONST.SEARCH.SEARCH_KEYS.EXPORT]: reportIDs(todos.reportsToExport),
         },
     });
 }
@@ -282,7 +269,6 @@ describe('ForYouSection', () => {
     });
 
     beforeEach(async () => {
-        mockHasLoadedAppStatus = 'loaded';
         mockIsOffline = false;
         mockIsFocused = true;
         mockUseResponsiveLayout.mockReturnValue({
@@ -332,21 +318,7 @@ describe('ForYouSection', () => {
             expect(screen.getByTestId('for-you-skeleton')).toBeOnTheScreen();
         });
 
-        it('keeps the skeleton visible while HAS_LOADED_APP is hydrating', async () => {
-            mockHasLoadedAppStatus = 'loading';
-            await setAppLoadState({
-                hasLoadedApp: false,
-                isLoadingApp: false,
-            });
-
-            renderForYouSection();
-            await waitForBatchedUpdatesWithAct();
-
-            expect(screen.getByTestId('for-you-skeleton')).toBeOnTheScreen();
-        });
-
         it('uses IS_LOADING_APP as a cold restart recovery fallback after HAS_LOADED_APP hydrates false', async () => {
-            mockHasLoadedAppStatus = 'loaded';
             await setAppLoadState({
                 hasLoadedApp: false,
                 isLoadingApp: true,
@@ -359,7 +331,6 @@ describe('ForYouSection', () => {
         });
 
         it('does not show the skeleton after loading settles without an OpenApp request', async () => {
-            mockHasLoadedAppStatus = 'loaded';
             await setAppLoadState({
                 hasLoadedApp: false,
                 isLoadingApp: false,
@@ -372,7 +343,6 @@ describe('ForYouSection', () => {
         });
 
         it('does not show the skeleton on a cached start with a stranded loading flag', async () => {
-            mockHasLoadedAppStatus = 'loading';
             await setAppLoadState({
                 hasLoadedApp: true,
                 isLoadingApp: true,
@@ -444,7 +414,6 @@ describe('ForYouSection', () => {
 
         it('drops both skeletons on an offline restart with a stranded loading flag and no request', async () => {
             mockIsOffline = true;
-            mockHasLoadedAppStatus = 'loaded';
             await setAppLoadState({
                 hasLoadedApp: false,
                 isLoadingApp: true,
@@ -892,8 +861,9 @@ describe('ForYouSection', () => {
         });
     });
 
-    describe('navigation with multiple reports (search route)', () => {
-        it('navigates to SEARCH_ROOT when submit has multiple reports', async () => {
+    describe('navigation with multiple reports (Home to-do review)', () => {
+        it('opens the first submit report over Home and hands the rest to the review', async () => {
+            // Given two reports waiting to be submitted
             await act(async () => {
                 setTodoCounts({
                     ...BASE_TODOS,
@@ -905,18 +875,20 @@ describe('ForYouSection', () => {
             renderForYouSection();
             await waitForBatchedUpdatesWithAct();
 
+            // When the user presses Begin on the submit row
             pressFirstBeginButton();
+            await waitForBatchedUpdatesWithAct();
 
+            // Then the first report opens in the RHP instead of the Spend search, so the user stays on Home
             expect(mockNavigate).toHaveBeenCalledTimes(1);
-            const calledRoute = mockNavigate.mock.calls.at(0)?.at(0);
-            expect(typeof calledRoute).toBe('string');
-            if (typeof calledRoute !== 'string') {
-                return;
-            }
-            expect(calledRoute).toContain(ROUTES.SEARCH_ROOT.route);
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: '1', backTo: ROUTES.HOME}));
+
+            // And both reports are kept for the report screen to page through after each submission
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW)).toEqual({searchKey: CONST.SEARCH.SEARCH_KEYS.SUBMIT, reportIDs: ['1', '2']});
         });
 
-        it('navigates to SEARCH_ROOT when approve has multiple reports', async () => {
+        it('opens the first approve report over Home and hands the rest to the review', async () => {
+            // Given two reports waiting for the user's approval
             await act(async () => {
                 setTodoCounts({
                     ...BASE_TODOS,
@@ -928,15 +900,14 @@ describe('ForYouSection', () => {
             renderForYouSection();
             await waitForBatchedUpdatesWithAct();
 
+            // When the user presses Begin on the approve row
             pressFirstBeginButton();
+            await waitForBatchedUpdatesWithAct();
 
+            // Then the first report opens in the RHP with the approve list behind it
             expect(mockNavigate).toHaveBeenCalledTimes(1);
-            const calledRoute = mockNavigate.mock.calls.at(0)?.at(0);
-            expect(typeof calledRoute).toBe('string');
-            if (typeof calledRoute !== 'string') {
-                return;
-            }
-            expect(calledRoute).toContain(ROUTES.SEARCH_ROOT.route);
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: '3', backTo: ROUTES.HOME}));
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW)).toEqual({searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE, reportIDs: ['3', '4']});
         });
     });
 

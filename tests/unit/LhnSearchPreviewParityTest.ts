@@ -23,6 +23,7 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import getOnyxValue from '../utils/getOnyxValue';
+import readReportAttributes from '../utils/readReportAttributes';
 import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, localeCompare, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -278,8 +279,6 @@ type ParityCase = {
     cardList?: OnyxEntry<CardList>;
     isReportArchived?: boolean;
     isTrackIntentUser?: boolean;
-    /** Leaves `convertToDisplayStringWithoutCurrency` off the Search config so the lib-side fallback is exercised. */
-    useSearchCurrencyFallback?: boolean;
 };
 
 function toReportActions(actions: ReportAction[]): ReportActions {
@@ -300,7 +299,6 @@ async function computeBothSurfaces({
     cardList,
     isReportArchived = false,
     isTrackIntentUser = false,
-    useSearchCurrencyFallback = false,
 }: ParityCase) {
     const reportsById: Record<string, Report> = {[report.reportID]: report};
     for (const extra of extraReports) {
@@ -327,7 +325,7 @@ async function computeBothSurfaces({
     }
 
     const sortedData = await getOnyxValue(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS);
-    const reportAttributesValue = await getOnyxValue(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES);
+    const reportAttributesValue = await readReportAttributes();
     const reportAttributesDerived = reportAttributesValue?.reports;
 
     const canWrite = canUserPerformWriteAction(report, isReportArchived);
@@ -421,7 +419,7 @@ async function computeBothSurfaces({
     const {options: searchResults} = getSearchOptions({
         dateFnsLocale: undefined,
         convertToDisplayString,
-        convertToDisplayStringWithoutCurrency: useSearchCurrencyFallback ? undefined : convertToDisplayStringWithoutCurrency,
+        convertToDisplayStringWithoutCurrency,
         options: optionList,
         draftComments: {},
         loginList: {},
@@ -574,6 +572,7 @@ const SIMPLE_CHAIN_ACTIONS: Array<ReportAction['actionName']> = [
     CONST.REPORT.ACTIONS.TYPE.SETTLEMENT_ACCOUNT_LOCKED,
     CONST.REPORT.ACTIONS.TYPE.AUTO_PAY_FEE_DISCLOSURE,
     CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL,
+    CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL,
     CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT,
     CONST.REPORT.ACTIONS.TYPE.SELECTED_FOR_RANDOM_AUDIT,
 ];
@@ -1091,6 +1090,22 @@ describe('LHN vs Search preview parity', () => {
                 }),
             });
         });
+
+        it('should show an encoded fraud review merchant decoded, like the chat does', async () => {
+            // Given a fraud review message whose merchant arrives HTML encoded
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL, {
+                originalMessage: {amount: 1234, currency: CONST.CURRENCY.USD, merchant: 'H&amp;M'},
+            });
+
+            // When the LHN and search previews are built
+            const {lhnText, searchText, searchOptionFound} = await computeBothSurfaces({lastAction});
+
+            // Then both previews show the decoded merchant, because the chat row decodes it too
+            expect(searchOptionFound).toBe(true);
+            expect(lhnText).toContain('H&M');
+            expect(lhnText).not.toContain('&amp;');
+            expect(searchText).toBe(lhnText);
+        });
     });
 
     /**
@@ -1140,18 +1155,6 @@ describe('LHN vs Search preview parity', () => {
             expect(searchOptionFound).toBe(true);
             expect(lhnText).toContain(convertToDisplayStringWithoutCurrency(1234));
             expect(searchText).toBe(lhnText);
-        });
-
-        it('should format the amount in the active locale when Search falls back to the built-in currency formatter', async () => {
-            const {lhnText, searchText} = await computeBothSurfaces({
-                lastAction: makeAction(CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL, {
-                    originalMessage: {amount: 1234, merchant: 'ACME'},
-                }),
-                useSearchCurrencyFallback: true,
-            });
-            // The test helper is pinned to `en`; the lib fallback follows IntlStore, so the two disagree on the decimal separator.
-            expect(lhnText).toContain('12.34');
-            expect(searchText).toContain('12,34');
         });
     });
 });
