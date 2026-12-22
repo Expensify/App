@@ -89,7 +89,7 @@ function getBillRows(data: SearchResults['data']) {
 
 describe('Bill Search', () => {
     beforeAll(async () => {
-        Onyx.init({keys: ONYXKEYS});
+        Onyx.init({keys: ONYXKEYS, snapshotMergeKeys: CONST.SNAPSHOT_MERGE_KEYS});
         await IntlStore.load(CONST.LOCALES.EN);
 
         // The row actions read the current route, and these tests render no navigation container.
@@ -223,5 +223,33 @@ describe('Bill Search', () => {
 
         // Then the query passes validation without reporting unsupported filters
         expect(error).toBeUndefined();
+    });
+
+    it('hides the Pay action after a queued payment sets isWaitingOnBankAccount on a snapshot where that key was cleared', async () => {
+        // Given a cached bill Search snapshot where a prior canceled payment deleted isWaitingOnBankAccount with null
+        const approvedBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+        const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}999` as const;
+        await Onyx.set(snapshotKey, {search: {type: CONST.SEARCH.DATA_TYPES.BILL}, data: buildBillSearchData([approvedBill])});
+        await Onyx.update([{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, value: {isWaitingOnBankAccount: null}}]);
+
+        // When PayMoneyRequest queues the payment because the vendor has no bank account and returns isWaitingOnBankAccount: true
+        await Onyx.update([
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`,
+                value: {
+                    isWaitingOnBankAccount: true,
+                    stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                    statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                },
+            },
+        ]);
+        await waitForBatchedUpdates();
+
+        // Then the cached snapshot receives isWaitingOnBankAccount: true and the bill row drops Pay for View
+        const snapshot = await Onyx.get(snapshotKey);
+        expect(snapshot?.data[`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`]?.isWaitingOnBankAccount).toBe(true);
+        const rows = getBillRows(snapshot?.data ?? {});
+        expect(rows).toEqual([expect.objectContaining({reportID: approvedBill.reportID, action: CONST.SEARCH.ACTION_TYPES.VIEW})]);
     });
 });
