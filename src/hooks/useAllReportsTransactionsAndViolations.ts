@@ -1,7 +1,6 @@
-import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportTransactionsAndViolationsByReportID} from '@src/types/onyx';
 
-import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
+import {getLiveReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 
 import useOnyxState from './useOnyxState';
 
@@ -11,7 +10,7 @@ import useOnyxState from './useOnyxState';
  * compared by reference: a deep compare would walk every transaction. Prefer `useReportTransactionsAndViolations` when one report is enough.
  */
 function useAllReportsTransactionsAndViolations(): ReportTransactionsAndViolationsByReportID | undefined {
-    return useOnyxState((state) => getReportTransactionsAndViolationsIndex(state[ONYXKEYS.COLLECTION.TRANSACTION], state[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS]), {
+    return useOnyxState(getLiveReportTransactionsAndViolationsIndex, {
         shouldUseLiveData: true,
         selectorEquality: Object.is,
     });

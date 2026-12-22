@@ -5,12 +5,15 @@
  * keeps its bucket object, and the index keeps its reference when no report changed.
  */
 import getCollectionDelta from '@libs/getCollectionDelta';
+import {getFilingReportID} from '@libs/OnyxIndexes';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportTransactionsAndViolations, ReportTransactionsAndViolationsByReportID, Transaction, TransactionViolations} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxStateView} from 'react-native-onyx';
+
+import {shallowEqual} from 'fast-equals';
 
 type TransactionsCollection = NonNullable<OnyxCollection<Transaction>>;
 type ViolationsCollection = NonNullable<OnyxCollection<TransactionViolations>>;
@@ -21,6 +24,8 @@ type IndexBuild = {
     index: ReportTransactionsAndViolationsByReportID;
 };
 
+type LiveIndexBuild = IndexBuild & {transactionIDsByReportID: OnyxCollection<readonly string[]>};
+
 const EMPTY_INDEX: ReportTransactionsAndViolationsByReportID = {};
 const EMPTY_REPORT_TRANSACTIONS_AND_VIOLATIONS: ReportTransactionsAndViolations = {transactions: {}, violations: {}};
 const NO_VIOLATIONS: ViolationsCollection = {};
@@ -30,6 +35,8 @@ let indexesByTransactions = new WeakMap<TransactionsCollection, WeakMap<Violatio
 // The build the next one diffs against. It is never answered from directly, so inputs that take turns, say a Search
 // snapshot and live data, only cost a diff of what differs between them.
 let lastBuild: IndexBuild | undefined;
+
+let lastLiveBuild: LiveIndexBuild | undefined;
 
 function getCachedIndex(transactions: TransactionsCollection, violations: ViolationsCollection | undefined) {
     return indexesByTransactions.get(transactions)?.get(violations ?? NO_VIOLATIONS);
@@ -43,12 +50,6 @@ function cacheIndex(build: IndexBuild) {
     }
     indexesByViolations.set(build.violations ?? NO_VIOLATIONS, build.index);
     lastBuild = build;
-}
-
-function getFilingReportID(transaction: Transaction | null | undefined): string | undefined {
-    // A reject the server refused leaves a stale local copy behind. It stays on the original report so the user can
-    // see the error and dismiss it.
-    return transaction?.rejectFailedFromReportID ?? transaction?.reportID;
 }
 
 /** Copies a bucket and its two maps at most once per build, so the buckets and maps of the previous index are never mutated. */
@@ -177,6 +178,95 @@ function getReportTransactionsAndViolationsIndex(
     return index;
 }
 
+/** Collects the members of one report. Keeps the previous bucket and its two maps when their contents didn't change, because consumers compare them by reference. */
+function buildReportBucket(
+    transactionIDs: readonly string[],
+    transactions: TransactionsCollection,
+    violations: ViolationsCollection | undefined,
+    previousBucket: ReportTransactionsAndViolations | undefined,
+): ReportTransactionsAndViolations {
+    const bucket: ReportTransactionsAndViolations = {transactions: {}, violations: {}};
+    for (const transactionID of transactionIDs) {
+        const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`;
+        const transaction = transactions[transactionKey];
+        if (!transaction) {
+            continue;
+        }
+        bucket.transactions[transactionKey] = transaction;
+        const violationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`;
+        const transactionViolations = violations?.[violationsKey];
+        if (transactionViolations && transactionViolations.length > 0) {
+            bucket.violations[violationsKey] = transactionViolations;
+        }
+    }
+    if (!previousBucket) {
+        return bucket;
+    }
+    const hasSameTransactions = shallowEqual(bucket.transactions, previousBucket.transactions);
+    const hasSameViolations = shallowEqual(bucket.violations, previousBucket.violations);
+    if (hasSameTransactions && hasSameViolations) {
+        return previousBucket;
+    }
+    return {
+        transactions: hasSameTransactions ? previousBucket.transactions : bucket.transactions,
+        violations: hasSameViolations ? previousBucket.violations : bucket.violations,
+    };
+}
+
+/**
+ * Returns the same map as `getReportTransactionsAndViolationsIndex`, but takes which transactions are on a report from the
+ * index Onyx maintains. That index covers live data only, so collections read from a Search snapshot can't be passed here.
+ */
+function getLiveReportTransactionsAndViolationsIndex(state: OnyxStateView): ReportTransactionsAndViolationsByReportID | undefined {
+    const transactions = state[ONYXKEYS.COLLECTION.TRANSACTION];
+    const violations = state[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS];
+    const transactionIDsByReportID = state[ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_FILING_REPORT_ID];
+    if (!transactions) {
+        return undefined;
+    }
+    const previousBuild = lastLiveBuild;
+    if (previousBuild?.transactions === transactions && previousBuild.violations === violations && previousBuild.transactionIDsByReportID === transactionIDsByReportID) {
+        return previousBuild.index;
+    }
+
+    // No transactions means Onyx was cleared (sign out) or the account has none, so the next build starts from scratch.
+    if (isEmptyObject(transactions)) {
+        lastLiveBuild = undefined;
+        return EMPTY_INDEX;
+    }
+
+    const changedReportIDs = new Set<string>();
+    if (previousBuild) {
+        for (const transactionKey of getChangedTransactionKeys(transactions, violations, previousBuild)) {
+            for (const reportID of [getFilingReportID(previousBuild.transactions[transactionKey]), getFilingReportID(transactions[transactionKey])]) {
+                if (reportID) {
+                    changedReportIDs.add(reportID);
+                }
+            }
+        }
+    } else {
+        for (const groupKey of Object.keys(transactionIDsByReportID ?? {})) {
+            changedReportIDs.add(groupKey.slice(ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_FILING_REPORT_ID.length));
+        }
+    }
+
+    const previousIndex = previousBuild?.index ?? EMPTY_INDEX;
+    let index = previousIndex;
+    for (const reportID of changedReportIDs) {
+        const transactionIDs = transactionIDsByReportID?.[`${ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_FILING_REPORT_ID}${reportID}`] ?? [];
+        const bucket = buildReportBucket(transactionIDs, transactions, violations, previousIndex[reportID]);
+        if (bucket === previousIndex[reportID]) {
+            continue;
+        }
+        if (index === previousIndex) {
+            index = {...previousIndex};
+        }
+        index[reportID] = bucket;
+    }
+    lastLiveBuild = {transactions, violations, transactionIDsByReportID, index};
+    return index;
+}
+
 /** Returns one report's transactions and violations from the index, an empty bucket when it has none, or undefined before `Onyx.init`. */
 function getReportTransactionsAndViolations(index: ReportTransactionsAndViolationsByReportID | undefined, reportID: string | undefined): ReportTransactionsAndViolations | undefined {
     if (!index) {
@@ -194,6 +284,13 @@ function areTransactionsLoadedSelector(state: OnyxStateView): boolean {
 function resetReportTransactionsAndViolationsIndex() {
     indexesByTransactions = new WeakMap();
     lastBuild = undefined;
+    lastLiveBuild = undefined;
 }
 
-export {areTransactionsLoadedSelector, getReportTransactionsAndViolations, getReportTransactionsAndViolationsIndex, resetReportTransactionsAndViolationsIndex};
+export {
+    areTransactionsLoadedSelector,
+    getLiveReportTransactionsAndViolationsIndex,
+    getReportTransactionsAndViolations,
+    getReportTransactionsAndViolationsIndex,
+    resetReportTransactionsAndViolationsIndex,
+};

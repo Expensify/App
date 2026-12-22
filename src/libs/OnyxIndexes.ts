@@ -5,6 +5,7 @@
  */
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Transaction} from '@src/types/onyx';
 
 import type {IndexConfigs} from 'react-native-onyx';
 
@@ -13,10 +14,20 @@ function getPolicyExpenseChatGroupKey(policyID: string, ownerAccountID: number):
     return `${policyID}_${ownerAccountID}`;
 }
 
+function getFilingReportID(transaction: Transaction | null | undefined): string | undefined {
+    // A reject the server refused leaves a stale local copy behind. It stays on the original report so the user can
+    // see the error and dismiss it.
+    return transaction?.rejectFailedFromReportID ?? transaction?.reportID;
+}
+
 const ONYX_INDEXES = {
     [ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_REPORT_ID]: {
         sourceCollection: ONYXKEYS.COLLECTION.TRANSACTION,
         getGroupKey: (transaction) => transaction.reportID,
+    },
+    [ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_FILING_REPORT_ID]: {
+        sourceCollection: ONYXKEYS.COLLECTION.TRANSACTION,
+        getGroupKey: getFilingReportID,
     },
     [ONYXKEYS.INDEXES.POLICY_EXPENSE_CHAT_IDS_BY_POLICY_ID_AND_OWNER]: {
         sourceCollection: ONYXKEYS.COLLECTION.REPORT,
@@ -43,4 +54,4 @@ const ONYX_INDEXES = {
 } satisfies IndexConfigs;
 
 export default ONYX_INDEXES;
-export {getPolicyExpenseChatGroupKey};
+export {getFilingReportID, getPolicyExpenseChatGroupKey};

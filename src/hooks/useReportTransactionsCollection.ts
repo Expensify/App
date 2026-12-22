@@ -1,8 +1,7 @@
-import ONYXKEYS from '@src/ONYXKEYS';
 import type {Transaction} from '@src/types/onyx';
 import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
-import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
+import {getLiveReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 
 import useOnyxState from './useOnyxState';
 
@@ -13,7 +12,7 @@ function useReportTransactionsCollection(reportID?: string): Record<string, Tran
             if (!reportID) {
                 return undefined;
             }
-            return getReportTransactionsAndViolationsIndex(state[ONYXKEYS.COLLECTION.TRANSACTION], state[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS])?.[reportID]?.transactions;
+            return getLiveReportTransactionsAndViolationsIndex(state)?.[reportID]?.transactions;
         },
         {shouldUseLiveData: true, selectorEquality: Object.is},
     );

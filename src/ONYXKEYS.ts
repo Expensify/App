@@ -1670,6 +1670,9 @@ const ONYXKEYS = {
         /** IDs of the transactions on each report. The group key is the report ID. */
         TRANSACTION_IDS_BY_REPORT_ID: 'transactionIDsByReportID_',
 
+        /** IDs of the transactions shown on each report. The group key is the report ID, except after a failed reject, when it is the report the transaction stays on. */
+        TRANSACTION_IDS_BY_FILING_REPORT_ID: 'transactionIDsByFilingReportID_',
+
         /** IDs of the workspace chats of each member of each workspace. Build the group key with `getPolicyExpenseChatGroupKey`. */
         POLICY_EXPENSE_CHAT_IDS_BY_POLICY_ID_AND_OWNER: 'policyExpenseChatIDsByPolicyIDAndOwner_',
 
@@ -1841,6 +1844,7 @@ type OnyxFormDraftValuesMapping = {
 
 type OnyxCollectionValuesMapping = {
     [ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_REPORT_ID]: readonly string[];
+    [ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_FILING_REPORT_ID]: readonly string[];
     [ONYXKEYS.INDEXES.POLICY_EXPENSE_CHAT_IDS_BY_POLICY_ID_AND_OWNER]: readonly string[];
     [ONYXKEYS.INDEXES.REPORT_IDS_BY_POLICY_ID]: readonly string[];
     [ONYXKEYS.INDEXES.REPORT_IDS_BY_CHAT_REPORT_ID]: readonly string[];

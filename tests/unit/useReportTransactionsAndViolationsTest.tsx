@@ -108,6 +108,35 @@ describe('useReportTransactionsAndViolations', () => {
         expect(Object.keys(second.current?.transactions ?? {})).toEqual([`${ONYXKEYS.COLLECTION.TRANSACTION}1`]);
     });
 
+    it('should keep a transaction on its original report after the server refused its reject', async () => {
+        // Given a transaction whose refused reject left it with the reportID of the report it was moved to
+        await mergeTransaction({...makeTx('1', OTHER_REPORT_ID), rejectFailedFromReportID: REPORT_ID});
+
+        // When both reports are read
+        const {result: original} = renderHook(() => useReportTransactionsAndViolations(REPORT_ID));
+        const {result: target} = renderHook(() => useReportTransactionsAndViolations(OTHER_REPORT_ID));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the original report has it, because that is where the user dismisses the error
+        expect(Object.keys(original.current?.transactions ?? {})).toEqual([`${ONYXKEYS.COLLECTION.TRANSACTION}1`]);
+        expect(target.current?.transactions).toEqual({});
+    });
+
+    it('should update when a transaction of the report is edited or gets a violation', async () => {
+        // Given a report with one transaction and the hook mounted
+        await mergeTransaction(makeTx('1', REPORT_ID));
+        const {result} = renderHook(() => useReportTransactionsAndViolations(REPORT_ID));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the transaction is edited and gets a violation, which leaves the list of transaction IDs as it was
+        await mergeTransaction({transactionID: '1', amount: 999});
+        await setViolations('1', missingCategory);
+
+        // Then the hook still picks up both, because it also reads the members themselves
+        expect(result.current?.transactions[`${ONYXKEYS.COLLECTION.TRANSACTION}1`]?.amount).toBe(999);
+        expect(result.current?.violations).toEqual({[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1`]: missingCategory});
+    });
+
     it('should treat Onyx as loaded once the transactions collection is there', async () => {
         // Given Onyx has loaded but there are no transactions
 
