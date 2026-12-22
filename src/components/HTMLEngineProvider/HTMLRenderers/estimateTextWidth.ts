@@ -26,8 +26,25 @@ const BOLD_GLYPH_WIDTHS = [
     0.582, 0.363, 0.501, 0.341, 0.56, 0.475, 0.732, 0.486, 0.477, 0.469, 0.346, 0.259, 0.336, 0.506,
 ];
 
-/** Width of the widest glyph, used for any character outside the tables so the estimate errs wide instead of short. */
-const WIDEST_GLYPH_WIDTH = Math.max(...REGULAR_GLYPH_WIDTHS, ...BOLD_GLYPH_WIDTHS);
+/**
+ * Width of an emoji. They render wider than the font's letters (about 1.27em in a browser), so this is rounded up
+ * from that.
+ */
+const EMOJI_WIDTH = 1.3;
+
+/**
+ * Width of any other character outside the tables, like Chinese or Japanese text, which renders at about 1.02em. Rounded
+ * up from that, and above the widest glyph in the tables, so the estimate errs wide instead of short.
+ */
+const WIDE_GLYPH_WIDTH = 1.05;
+
+/** Matches emoji. */
+const EMOJI_PATTERN = /\p{Extended_Pictographic}/u;
+
+/** Width of a character outside the tables, in ems. */
+function getFallbackWidth(character: string): number {
+    return EMOJI_PATTERN.test(character) ? EMOJI_WIDTH : WIDE_GLYPH_WIDTH;
+}
 
 /** Estimates the width of `text` in px at `fontSize`, in the bold face when `isBold`. */
 function estimateTextWidth(text: string, fontSize: number, isBold: boolean): number {
@@ -37,7 +54,7 @@ function estimateTextWidth(text: string, fontSize: number, isBold: boolean): num
     for (const character of text) {
         const glyphIndex = (character.codePointAt(0) ?? 0) - FIRST_GLYPH_CODE;
         // A negative index would count back from the end of the table, so control characters take the fallback too
-        widthInEms += (glyphIndex >= 0 ? glyphWidths.at(glyphIndex) : undefined) ?? WIDEST_GLYPH_WIDTH;
+        widthInEms += (glyphIndex >= 0 ? glyphWidths.at(glyphIndex) : undefined) ?? getFallbackWidth(character);
     }
 
     return widthInEms * fontSize;
