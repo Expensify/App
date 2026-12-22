@@ -504,7 +504,7 @@ class Git {
 
     /**
      * Get changed files with their status (added, modified, removed, renamed).
-     * In CI, uses the GitHub API with pagination for accuracy.
+     * In CI, uses the GitHub API with pagination for accuracy, which can also return copied, changed or unchanged.
      * Locally, uses git diff against the provided ref.
      */
     static async getChangedFilesWithStatus(fromRef: string, toRef?: string, shouldIncludeUntrackedFiles = false, untrackedFileExtensions?: string[]): Promise<ChangedFile[]> {
