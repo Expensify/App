@@ -12163,6 +12163,9 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 one: `1 des ${total} dépenses que vous avez sélectionnées figure sur une note de frais approuvée ou payée. Vous êtes sur le point de modifier une dépense finalisée. Êtes-vous sûr ?`,
                 other: `${count} des ${total} dépenses que vous avez sélectionnées figurent sur des notes de frais approuvées ou payées. Vous êtes sur le point de modifier des dépenses finalisées. Êtes-vous sûr ?`,
             }),
+            editAllSelectedExpensesTitle: 'Modifier toutes les dépenses sélectionnées ?',
+            editAllSelectedExpensesConfirmation:
+                'Vos modifications remplaceront les valeurs actuelles de toutes les dépenses sélectionnées, y compris celles qui ne sont pas encore chargées.',
             editMultipleDescription: 'Les modifications seront définies pour toutes les dépenses sélectionnées et remplaceront toutes les valeurs définies précédemment.',
             approve: 'Approuver',
             unapprove: 'Annuler l’approbation',
@@ -14388,6 +14391,7 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         rejectingTitle: 'Rejet des dépenses...',
         deletingTitle: 'Suppression des notes de frais...',
         deletingExpensesTitle: 'Suppression des dépenses...',
+        editingExpensesTitle: 'Modification des dépenses...',
         runningBody: 'Patientez quelques minutes, ou laissez Concierge vous envoyer un message lorsque ce sera terminé.',
         changingWorkspaceTitle: 'Déplacement des notes de frais...',
         sendFromConcierge: 'Envoyez-moi un message quand ce sera fait',
@@ -14433,6 +14437,10 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         deletedExpensesTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Dépenses supprimées pour ${doneCount} sur ${count} note de frais`,
             other: `Dépenses supprimées pour ${doneCount} sur ${count} notes de frais`,
+        }),
+        editedExpensesTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Dépenses modifiées pour ${doneCount} sur ${count} note de frais`,
+            other: `Dépenses modifiées pour ${doneCount} sur ${count} notes de frais`,
         }),
         changedWorkspaceTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Espace de travail modifié pour ${doneCount} sur ${count} note de frais`,
@@ -14483,6 +14491,10 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         expensesNotDeletedBody: ({count}: {count: number}) => ({
             one: "Les dépenses de 1 note de frais n'ont pas pu être supprimées.",
             other: `Les dépenses de ${count} notes de frais n'ont pas pu être supprimées.`,
+        }),
+        expensesNotEditedBody: ({count}: {count: number}) => ({
+            one: "Les dépenses de 1 note de frais n'ont pas pu être modifiées.",
+            other: `Les dépenses de ${count} notes de frais n'ont pas pu être modifiées.`,
         }),
         notMovedBody: ({count}: {count: number}) => ({
             one: "1 note de frais n'a pas pu être déplacée.",

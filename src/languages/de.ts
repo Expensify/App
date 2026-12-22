@@ -12134,6 +12134,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 one: `1 der ${total} von Ihnen ausgewählten Ausgaben befindet sich in einem genehmigten oder bezahlten Bericht. Sie sind dabei, eine abgeschlossene Ausgabe zu bearbeiten. Sind Sie sicher?`,
                 other: `${count} der ${total} von Ihnen ausgewählten Ausgaben befinden sich in genehmigten oder bezahlten Berichten. Sie sind dabei, abgeschlossene Ausgaben zu bearbeiten. Sind Sie sicher?`,
             }),
+            editAllSelectedExpensesTitle: 'Alle ausgewählten Ausgaben bearbeiten?',
+            editAllSelectedExpensesConfirmation: 'Ihre Änderungen ersetzen die aktuellen Werte aller ausgewählten Ausgaben, einschließlich der noch nicht geladenen.',
             editMultipleDescription: 'Änderungen werden für alle ausgewählten Ausgaben übernommen und überschreiben alle zuvor festgelegten Werte.',
             approve: 'Genehmigen',
             unapprove: 'Genehmigung aufheben',
@@ -14352,6 +14354,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         rejectingTitle: 'Ausgaben werden abgelehnt …',
         deletingTitle: 'Berichte werden gelöscht …',
         deletingExpensesTitle: 'Ausgaben werden gelöscht …',
+        editingExpensesTitle: 'Ausgaben werden bearbeitet …',
         runningBody: 'Warten Sie ein paar Minuten, oder Concierge kann Sie benachrichtigen, wenn es fertig ist.',
         changingWorkspaceTitle: 'Berichte werden verschoben …',
         sendFromConcierge: 'Mir eine Nachricht senden, wenn es fertig ist',
@@ -14397,6 +14400,10 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         deletedExpensesTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Ausgaben in ${doneCount} von ${count} Bericht gelöscht`,
             other: `Ausgaben in ${doneCount} von ${count} Berichten gelöscht`,
+        }),
+        editedExpensesTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Ausgaben in ${doneCount} von ${count} Bericht bearbeitet`,
+            other: `Ausgaben in ${doneCount} von ${count} Berichten bearbeitet`,
         }),
         changedWorkspaceTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Arbeitsbereich in ${doneCount} von ${count} Bericht geändert`,
@@ -14447,6 +14454,10 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         expensesNotDeletedBody: ({count}: {count: number}) => ({
             one: 'Ausgaben in 1 Bericht konnten nicht gelöscht werden.',
             other: `Ausgaben in ${count} Berichten konnten nicht gelöscht werden.`,
+        }),
+        expensesNotEditedBody: ({count}: {count: number}) => ({
+            one: 'Ausgaben in 1 Bericht konnten nicht bearbeitet werden.',
+            other: `Ausgaben in ${count} Berichten konnten nicht bearbeitet werden.`,
         }),
         notMovedBody: ({count}: {count: number}) => ({
             one: '1 Bericht konnte nicht verschoben werden.',

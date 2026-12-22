@@ -12576,6 +12576,8 @@ const translations = {
                 one: `1 of the ${total} expenses you selected is on an approved or paid report. You’re about to edit a finalized expense. Are you sure?`,
                 other: `${count} of the ${total} expenses you selected are on approved or paid reports. You’re about to edit finalized expenses. Are you sure?`,
             }),
+            editAllSelectedExpensesTitle: 'Edit all selected expenses?',
+            editAllSelectedExpensesConfirmation: "Your changes will replace the current values on all selected expenses, including any that haven't loaded yet.",
             // cspell:disable
             editMultipleDescription: 'Changes will be set for all selected expenses and will override any previously set values.',
             approve: 'Approve',
@@ -14528,6 +14530,7 @@ const translations = {
         rejectingTitle: 'Rejecting expenses...',
         deletingTitle: 'Deleting reports...',
         deletingExpensesTitle: 'Deleting expenses...',
+        editingExpensesTitle: 'Editing expenses...',
         runningBody: "Wait a few minutes, or Concierge can message you when it's done.",
         changingWorkspaceTitle: 'Moving reports...',
         sendFromConcierge: "Message me when it's done",
@@ -14573,6 +14576,10 @@ const translations = {
         deletedExpensesTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Deleted expenses on ${doneCount} of ${count} report`,
             other: `Deleted expenses on ${doneCount} of ${count} reports`,
+        }),
+        editedExpensesTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Edited expenses on ${doneCount} of ${count} report`,
+            other: `Edited expenses on ${doneCount} of ${count} reports`,
         }),
         changedWorkspaceTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Changed workspace on ${doneCount} of ${count} report`,
@@ -14635,6 +14642,10 @@ const translations = {
         expensesNotDeletedBody: ({count}: {count: number}) => ({
             one: "Expenses on 1 report couldn't be deleted.",
             other: `Expenses on ${count} reports couldn't be deleted.`,
+        }),
+        expensesNotEditedBody: ({count}: {count: number}) => ({
+            one: "Expenses on 1 report couldn't be edited.",
+            other: `Expenses on ${count} reports couldn't be edited.`,
         }),
         viewFailedReports: 'View reports',
         viewUnreportedExpenses: 'View unreported expenses',
