@@ -22,8 +22,7 @@ import {isRHPVisibleSelector} from '@selectors/Modal';
 import React, {useEffect} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import {Animated, View} from 'react-native';
-// This is a workaround to display SidePanel on top of everything,
-// Modal from react-native can't be used here, as it would block interactions with the rest of the app
+// Workaround to show SidePanel on top of everything, a react-native Modal would block interactions with the rest of the app
 import ModalPortal from 'react-native-web/dist/exports/Modal/ModalPortal.js';
 
 import type SidePanelModalProps from './types';

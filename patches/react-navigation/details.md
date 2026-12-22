@@ -77,8 +77,8 @@
 
 ### [@react-navigation+stack+7.11.2+005+rnw-022-no-interaction-manager.patch](@react-navigation+stack+7.11.2+005+rnw-022-no-interaction-manager.patch)
 
-- Reason: react-native-web 0.22.0 removed `InteractionManager`, so the web build fails with an `ESModulesLinkingError` on the web-only `views/InteractionManager.js`, which reads it from `react-native`. The patch exports `undefined` there instead. `Card` only calls it with optional chaining, so on web it skips the interaction handle. The native `InteractionManager.native.js` is not touched.
-- Upstream PR/issue: 🛑, not reported. The patch can be dropped once `@react-navigation/stack` stops reading `InteractionManager` from `react-native` on web
+- Reason: react-native-web 0.22.0 removed `InteractionManager`, so the web build fails with an `ESModulesLinkingError` on the web-only `views/InteractionManager.js`, which reads it from `react-native`. The patch exports `undefined` there instead. `Card` only calls it with optional chaining, so on web it skips the interaction handle. The native `InteractionManager.native.js` is not touched. **This patch can be removed on the upgrade to React Navigation v8**, which no longer uses `InteractionManager`.
+- Upstream PR/issue: not reported, because the v8 branch no longer uses `InteractionManager` and the fix only matters until the App moves to v8. Still present on the `7.x` branch as of 7.13.0.
 - E/App issue: [#110666](https://github.com/Expensify/App/issues/110666)
 - PR Introducing Patch: https://github.com/Expensify/App/pull/110944
 - PR Updating Patch: N/A

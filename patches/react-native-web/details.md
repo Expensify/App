@@ -73,7 +73,7 @@
 - Reason:
   
     ```
-    0.22.0 gives Text a default `flexShrink: 0, minWidth: 0, minHeight: 0`, while 0.21 left the browser defaults. With it, Text in a flex row no longer shrinks and wraps, so text overflows its row (e.g. the section subtitles on Profile, Wallet and About). The patch removes these three defaults, so Text lays out like it did on 0.21. Fixing every call site instead isn't realistic, over 1000 files render Text.
+    0.22.0 gives Text a default `flexShrink: 0, minWidth: 0, minHeight: 0`, while 0.21 left the browser defaults. With it, Text in a flex row no longer shrinks and wraps, so text overflows its row (e.g. the section subtitles on Profile, Wallet and About). The patch removes these three defaults, so Text lays out like it did on 0.21. Text is rendered in too many places to fix each call site.
     ```
   
 - Upstream PR/issue: N/A, 0.22.0 sets these defaults on purpose to match React Native's `Text` layout, so this keeps the 0.21 web layout for the App and isn't an upstream bug
@@ -98,7 +98,7 @@
 - Reason:
   
     ```
-    0.22.0 no longer skips Enter with Shift held in `TextInput`'s keydown handler. Multiline form inputs on desktop web use `submitBehavior="blurAndSubmit"`, so Shift+Enter would submit the form instead of adding a new line. The patch restores the `!e.shiftKey` check that 0.21.4 had.
+    0.22.0 handles Shift+Enter in `TextInput` like a plain Enter. Multiline form inputs on desktop web use `submitBehavior="blurAndSubmit"`, so Shift+Enter submitted the form instead of adding a new line. The patch restores the `!e.shiftKey` check from 0.21.4.
     ```
   
 - Upstream PR/issue: 🛑, Shift+Enter as a new line is a desktop web convention the App relies on and React Native's `TextInput` doesn't have, so it's unlikely to be accepted upstream
@@ -110,7 +110,7 @@
 - Reason:
   
     ```
-    0.22.0 stopped skipping `role="link"` elements when `PressResponder` presses on Enter keyup. `GenericPressable` already presses links without an href on Enter keydown, so every such link was pressed twice. The patch restores the link check that 0.21.4 had.
+    0.22.0 also presses `role="link"` elements on Enter keyup. `GenericPressable` already presses links without an href on keydown, so one Enter pressed them twice. The patch restores the link check from 0.21.4.
     ```
   
 - Upstream PR/issue: 🛑, the double press comes from the App pressing links on keydown, which react-native-web doesn't do itself

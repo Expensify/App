@@ -6,15 +6,12 @@
  * type of a key React Native already declares. So a web-only style is typed with one of these types and handed to
  * React Native through `toViewStyle` or `toTextStyle` from `@libs/WebOnlyStyleUtils`.
  */
-// eslint-disable-next-line no-restricted-imports -- type-only, `WebStyle` describes styles that reach the DOM.
+// eslint-disable-next-line no-restricted-imports -- WebStyle describes DOM styles, so CSS types are correct here
 import type {CSSProperties} from 'react';
 import type {TextStyle, ViewStyle} from 'react-native';
 import type {TextStyle as RNWTextStyle} from 'react-native-web/dist/exports/Text/types.js';
 
-/**
- * Any style react-native-web passes to the DOM: CSS values, plus the React Native style keys CSS doesn't have.
- * `CSSProperties` covers the keys react-native-web types only as long-hands or not at all, which the DOM still accepts.
- */
+/** Web style typed as CSS, extended with React Native-only keys like paddingHorizontal */
 type WebStyle = Omit<RNWTextStyle, keyof CSSProperties> & CSSProperties;
 
 type WebWidenedStyleKey =

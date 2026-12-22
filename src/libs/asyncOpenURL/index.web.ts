@@ -11,7 +11,7 @@ import type AsyncOpenURL from './types';
 
 import getURLForLogging from './getURLForLogging';
 
-/** react-native-web's `Linking.openURL` also takes the window target, which React Native's type doesn't declare */
+/** React Native's Linking, typed with react-native-web's openURL that also takes a window target like '_self' */
 const LinkingWeb: Pick<typeof WebLinking, 'openURL'> = Linking;
 
 /**
