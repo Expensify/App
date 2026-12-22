@@ -47,6 +47,7 @@ const translations: TranslationDeepObject<typeof en> = {
         createFailed: 'Não foi possível criar esta conta. Tente novamente.',
     },
     common: {
+        discard: 'Descartar',
         durationDays: ({count}: {count: number}) => ({
             one: `${count} dia`,
             other: `${count} dias`,
@@ -173,6 +174,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Excluir',
         archived: 'arquivado',
         contacts: 'Contatos',
+        external: 'Externos',
         recents: 'Recentes',
         close: 'Fechar',
         comment: 'Comentar',
@@ -1676,6 +1678,11 @@ const translations: TranslationDeepObject<typeof en> = {
         processingReceipt: 'Processando recibo...',
         receiptCaptured: 'Recibo capturado',
         autoCaptureHoldStill: 'Fique parado, capturando o recibo',
+        autoCapturePointAtReceipt: 'Aponte a câmera para um recibo',
+        autoCaptureMoveCloser: 'Aproxime-se',
+        autoCaptureMoveBack: 'Afaste-se para enquadrar o recibo inteiro',
+        autoCaptureMoveAway: 'Afaste a câmera para digitalizar novamente',
+        autoCaptureHoldSteady: 'Mantenha firme',
         shutter: 'Tirar foto',
         gallery: 'Galeria',
         deleteReceipt: 'Excluir recibo',
@@ -2344,7 +2351,7 @@ const translations: TranslationDeepObject<typeof en> = {
             amountTooLargeError: 'O valor total é muito alto. Diminua as horas ou reduza a tarifa.',
         },
         correctRateError: 'Corrija o erro de taxa e tente novamente.',
-        AskToExplain: `. <a href="${CONST.CONCIERGE_EXPLAIN_LINK_PATH}">Explicar<sparkles-icon/></a>`,
+        AskToExplain: '. <explain-link>Explicar<sparkles-icon/></explain-link>',
         conciergeAutoMatchedVendor: ({vendorName}: {vendorName: string}) => `Concierge associou esta despesa ao fornecedor <strong>${vendorName}</strong>`,
         duplicateNonDefaultWorkspacePerDiemError: 'Você não pode duplicar despesas de diárias entre espaços de trabalho porque as tarifas podem variar entre eles.',
         rulesModifiedFields: {
@@ -4183,6 +4190,7 @@ ${amount} para ${merchant} - ${date}`,
             deleteMultiplePrompt: 'Tem certeza de que deseja excluir essas regras?',
         },
         subtitle: 'Essas regras serão aplicadas às suas despesas.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `para aplicar automaticamente essa alteração às suas futuras despesas com ${merchant}.`,
     },
     preferencesPage: {
         appSection: {
@@ -11110,6 +11118,36 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             noAccountsFoundDescription: 'Adicione contas bancárias ou de cartão de crédito no COUNT e sincronize a conexão novamente',
             cardFeedsWithBankFeed:
                 'Ative os feeds de cartão corporativo que já têm um feed bancário no COUNT. As despesas deles são exportadas como recibos de despesa, e as demais como transações.',
+            autoSyncDescription: 'Sincronize o COUNT e o Expensify automaticamente, todos os dias. Os relatórios são sincronizados em tempo real.',
+            accountingMethods: {
+                label: 'Método de exportação',
+                description: 'Escolha quando exportar as despesas.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Regime de competência',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Dinheiro',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Despesas reembolsáveis serão exportadas quando forem aprovadas em definitivo',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Despesas reembolsáveis serão exportadas quando forem pagas',
+                },
+            },
+            syncReimbursedReports: 'Sincronizar relatórios reembolsados',
+            syncReimbursedReportsDescription: 'Quando um relatório é pago via ACH ou marcado como pago, um pagamento de conta será gerado nesta conta.',
+            billPaymentAccount: {label: 'Conta para pagamento de contas', description: 'Escolha de onde pagar as contas e nós criaremos o pagamento no COUNT.'},
+            billPaymentAccountHasFeed: {
+                label: 'Tem um feed bancário no COUNT',
+                description: 'Ative isto se a conta de pagamento de contas já tiver um feed bancário no COUNT. Os pagamentos então entrarão pelo feed, portanto não os criaremos.',
+            },
+            syncExpensifyCardSettlements: 'Sincronizar liquidações do Cartão Expensify',
+            settlementAccount: {label: 'Conta de liquidação do Cartão Expensify', description: 'Escolha sua conta de liquidação e nós criaremos o pagamento no COUNT.'},
+            syncTravelBillingSettlements: 'Sincronizar liquidações de faturamento consolidado de viagens',
+            travelBillingSettlementAccount: {
+                label: 'Conta de liquidação de faturamento consolidado de viagens',
+                description: 'Escolha sua conta de liquidação e nós criaremos o pagamento no COUNT.',
+            },
+            travelBillingPayableAccount: {label: 'Conta a pagar de faturamento consolidado de viagens'},
+            noBankAccountsFoundDescription: 'Adicione contas bancárias no COUNT e sincronize a conexão novamente',
+            noPayableAccountsFoundDescription: 'Adicione contas de cartão de crédito ou de passivo circulante no COUNT e sincronize a conexão novamente',
         },
     },
     getAssistancePage: {
@@ -11863,6 +11901,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             }
             return `atualizou o fuso horário do workspace para "${newValue}" (antes era "${oldValue}")`;
         },
+        addVendor: (vendorName: string) => `adicionou o fornecedor "${vendorName}"`,
     },
     roomMembersPage: {
         memberNotFound: 'Membro não encontrado.',
@@ -13883,6 +13922,12 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         markAllAsReadTouchScreen: '<tooltip>Mantenha pressionado para <strong>marcar tudo como lido</strong>.</tooltip>',
         connectionsMoved: 'Todas as suas conexões em um só lugar',
     },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `${count} despesa atualizada`,
+            other: `${count} despesas atualizadas`,
+        }),
+    },
     discardChangesConfirmation: {
         title: 'Descartar alterações?',
         body: 'Tem certeza de que deseja descartar as alterações que fez?',
@@ -14203,6 +14248,7 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
                 `Todos os novos relatórios e despesas serão criados ${enabled ? 'no espaço de trabalho preferido selecionado' : 'neste espaço de trabalho'}.`,
             preferredWorkspaceSelectDescription: 'Todas as novas despesas e relatórios serão criados neste espaço de trabalho.',
             noWorkspacesMessage: 'Não há espaços de trabalho neste domínio. Um espaço de trabalho é necessário para ativar esta restrição.',
+            verifyDomainForPreferredWorkspaceMessage: 'Verifique seu domínio para definir um espaço de trabalho preferido.',
             restrictDefaultLoginSelection: 'Restringir seleção de login padrão',
             restrictDefaultLoginSelectionDescription:
                 'Impede que os membros alterem o e-mail de login para um endereço fora do domínio da empresa, evitando que burlem restrições de políticas.',
