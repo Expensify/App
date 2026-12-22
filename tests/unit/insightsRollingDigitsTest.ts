@@ -1,7 +1,7 @@
 import type {ShownNumber} from '@pages/Insights/charts/insightsRollingDigits';
-import {finishShapeChange, getNextShownNumber, getRollTarget, splitAroundValue, splitIntoRuns, splitIntoWords, VALUE_PLACEHOLDER} from '@pages/Insights/charts/insightsRollingDigits';
+import {getNextShownNumber, getRollTarget, splitAroundValue, splitIntoRuns, splitIntoWords, VALUE_PLACEHOLDER} from '@pages/Insights/charts/insightsRollingDigits';
 
-const SHOWN_NUMBER: ShownNumber = {text: '$99.00', value: 99, previousText: '$99.00', isIncrease: true, shapeChangeCount: 0};
+const SHOWN_NUMBER: ShownNumber = {formattedValue: '$99.00', value: 99, previousFormattedValue: '$99.00', isIncrease: true, shapeChangeCount: 0};
 
 describe('insightsRollingDigits', () => {
     describe('getRollTarget', () => {
@@ -50,12 +50,12 @@ describe('insightsRollingDigits', () => {
 
             // Then the new number gets its own layer and $99.00 is kept to fade out
             expect(next).toEqual({
-                text: '$100.00',
+                formattedValue: '$100.00',
                 value: 100,
-                previousText: '$99.00',
+                previousFormattedValue: '$99.00',
                 isIncrease: true,
                 shapeChangeCount: 1,
-                shapeChange: {fadingText: '$99.00', isIncrease: true},
+                fadingFormattedValue: '$99.00',
             });
         });
 
@@ -66,19 +66,8 @@ describe('insightsRollingDigits', () => {
             // When it goes up to $9.50, which has the same shape as $9.00
             const next = getNextShownNumber(fading, '$9.50', 9.5);
 
-            // Then the digits roll up while $99.00 keeps fading the way it started
-            expect(next).toMatchObject({previousText: '$9.00', isIncrease: true, shapeChangeCount: 1, shapeChange: {fadingText: '$99.00', isIncrease: false}});
-        });
-    });
-
-    describe('finishShapeChange', () => {
-        it('keeps a newer change of shape when an older fade ends', () => {
-            // Given a number that grew to $100.00 and then shrank to $9.00 before the first fade ended
-            const changedTwice = getNextShownNumber(getNextShownNumber(SHOWN_NUMBER, '$100.00', 100), '$9.00', 9);
-
-            // When the first fade ends
-            // Then the second change keeps going, so $100.00 still fades out
-            expect(finishShapeChange(changedTwice, 1).shapeChange).toEqual({fadingText: '$100.00', isIncrease: false});
+            // Then the digits roll up while $99.00 keeps fading
+            expect(next).toMatchObject({previousFormattedValue: '$9.00', isIncrease: true, shapeChangeCount: 1, fadingFormattedValue: '$99.00'});
         });
     });
 

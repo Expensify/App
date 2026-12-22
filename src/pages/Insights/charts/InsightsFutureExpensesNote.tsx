@@ -25,7 +25,7 @@ import {scheduleOnRN} from 'react-native-worklets';
 
 import InsightsRollingSentence from './InsightsRollingSentence';
 
-const NOTE_DURATION = 300;
+const SHOW_AND_HIDE_DURATION = 300;
 
 type InsightsFutureExpensesNoteProps = {
     /** Expenses in the date range dated after `asOfDate`, which the charts leave out */
@@ -62,7 +62,7 @@ function InsightsFutureExpensesNote({futureExpenses, asOfDate, filters, shouldSh
     const contentHeight = useSharedValue(0);
     useEffect(() => {
         progress.set(
-            withTiming(isShown ? 1 : 0, {duration: NOTE_DURATION}, (isFinished) => {
+            withTiming(isShown ? 1 : 0, {duration: SHOW_AND_HIDE_DURATION}, (isFinished) => {
                 if (!isFinished || isShown) {
                     return;
                 }
@@ -97,7 +97,7 @@ function InsightsFutureExpensesNote({futureExpenses, asOfDate, filters, shouldSh
             >
                 <InsightsRollingSentence
                     getSentence={(amount) => translate('insightsPage.futureExpensesNotShown', amount)}
-                    text={convertToDisplayString(shownNote.futureExpenses.total, shownNote.futureExpenses.currency)}
+                    formattedValue={convertToDisplayString(shownNote.futureExpenses.total, shownNote.futureExpenses.currency)}
                     value={shownNote.futureExpenses.total}
                     variant="label"
                     color={theme.textSupporting}

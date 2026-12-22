@@ -16,7 +16,7 @@ import {scheduleOnRN} from 'react-native-worklets';
 
 import type {ShownNumber} from './insightsRollingDigits';
 
-import {DIGIT_COUNT, finishShapeChange, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitIntoRuns} from './insightsRollingDigits';
+import {DIGIT_COUNT, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitIntoRuns} from './insightsRollingDigits';
 
 const ROLL_TIMING = {duration: 500, easing: Easing.inOut(Easing.ease)};
 
@@ -58,7 +58,7 @@ type InsightsDigitStripProps = {
     variant: TextVariant;
     color?: string;
 
-    onRollEnd: (digit: number) => void;
+    onRollEnd: () => void;
 };
 
 function InsightsDigitStrip({fromDigit, digit, isIncrease, delay, resizeDelay, digitWidths, stripLineHeight, lineHeight, variant, color, onRollEnd}: InsightsDigitStripProps) {
@@ -66,30 +66,21 @@ function InsightsDigitStrip({fromDigit, digit, isIncrease, delay, resizeDelay, d
     const StyleUtils = useStyleUtils();
     const position = useSharedValue(fromDigit);
     const width = useSharedValue(digitWidths.at(fromDigit) ?? 0);
-    const targetDigitRef = useRef(fromDigit);
-    const hasRolledRef = useRef(false);
-    const endRoll = useEffectEvent((rolledDigit: number) => onRollEnd(rolledDigit));
+    const endRoll = useEffectEvent(() => onRollEnd());
 
     useEffect(() => {
-        if (targetDigitRef.current === digit) {
-            return;
-        }
-        // A roll that interrupts another starts at once, since the previous roll keeps going during a delay and could pass the new digit
-        const isInterrupting = hasRolledRef.current;
-        hasRolledRef.current = true;
-        targetDigitRef.current = digit;
         position.set(
             withDelay(
-                isInterrupting ? 0 : delay,
+                delay,
                 withTiming(getRollTarget(position.get(), digit, isIncrease), ROLL_TIMING, (isFinished) => {
                     if (!isFinished) {
                         return;
                     }
-                    scheduleOnRN(endRoll, digit);
+                    scheduleOnRN(endRoll);
                 }),
             ),
         );
-        width.set(withDelay(isInterrupting ? 0 : resizeDelay, withTiming(digitWidths.at(digit) ?? 0, ROLL_TIMING)));
+        width.set(withDelay(resizeDelay, withTiming(digitWidths.at(digit) ?? 0, ROLL_TIMING)));
     }, [digit, isIncrease, delay, resizeDelay, position, width, digitWidths]);
 
     const cellStyle = useAnimatedStyle(() => ({width: width.get()}));
@@ -116,13 +107,8 @@ type InsightsRollingDigitProps = Omit<InsightsDigitStripProps, 'fromDigit' | 'on
 function InsightsRollingDigit({digit, isIncrease, delay, resizeDelay, digitWidths, stripLineHeight, lineHeight, variant, color}: InsightsRollingDigitProps) {
     const [roll, setRoll] = useState<{digit: number; fromDigit?: number}>({digit});
     if (digit !== roll.digit) {
-        setRoll({digit, fromDigit: roll.fromDigit ?? roll.digit});
+        setRoll({digit, fromDigit: roll.digit});
     }
-
-    // Keeps the strip while a newer digit is still rolling in
-    const endRoll = (rolledDigit: number) => {
-        setRoll((current) => (current.digit === rolledDigit ? {digit: rolledDigit} : current));
-    };
 
     if (roll.fromDigit === undefined) {
         return (
@@ -147,7 +133,7 @@ function InsightsRollingDigit({digit, isIncrease, delay, resizeDelay, digitWidth
             lineHeight={lineHeight}
             variant={variant}
             color={color}
-            onRollEnd={endRoll}
+            onRollEnd={() => setRoll({digit})}
         />
     );
 }
@@ -215,9 +201,9 @@ function InsightsFadingLayer({isEntering, isMovingDown, shouldAnimate, delay, li
 }
 
 type InsightsRollingNumberProps = {
-    text: string;
+    formattedValue: string;
 
-    /** The number `text` shows, which says whether the digits roll up or down */
+    /** The number `formattedValue` shows, which says whether the digits roll up or down */
     value: number;
 
     variant: TextVariant;
@@ -227,20 +213,20 @@ type InsightsRollingNumberProps = {
     delay?: number;
 };
 
-function InsightsRollingNumber({text, value, variant, color, delay = 0}: InsightsRollingNumberProps) {
+function InsightsRollingNumber({formattedValue, value, variant, color, delay = 0}: InsightsRollingNumberProps) {
     const styles = useThemeStyles();
     const [digitMetrics, setDigitMetrics] = useState(() => measuredDigitMetrics.get(variant));
     const measuredWidthsRef = useRef<number[]>([]);
     const measuredStripHeightRef = useRef<number>(undefined);
-    const [shown, setShown] = useState<ShownNumber>({text, value, previousText: text, isIncrease: true, shapeChangeCount: 0});
-    if (text !== shown.text) {
-        setShown(getNextShownNumber(shown, text, value));
+    const [shown, setShown] = useState<ShownNumber>({formattedValue, value, previousFormattedValue: formattedValue, isIncrease: true, shapeChangeCount: 0});
+    if (formattedValue !== shown.formattedValue) {
+        setShown(getNextShownNumber(shown, formattedValue, value));
     }
-    const {previousText, isIncrease, shapeChangeCount, shapeChange} = shown;
+    const {previousFormattedValue, isIncrease, shapeChangeCount, fadingFormattedValue} = shown;
     const lineHeight = textVariants[variant].lineHeight;
-    const rollOrders = getRollOrders(previousText, text);
+    const rollOrders = getRollOrders(previousFormattedValue, formattedValue);
     const width = useSharedValue(0);
-    const isChangingShape = !!shapeChange;
+    const isChangingShape = fadingFormattedValue !== undefined;
     // Stays attached once the change of shape ends, so its last width can't stay applied on native
     const sizeStyle = useAnimatedStyle(() => (isChangingShape ? {width: width.get(), height: lineHeight} : {width: 'auto', height: 'auto'}));
 
@@ -312,10 +298,6 @@ function InsightsRollingNumber({text, value, variant, color, delay = 0}: Insight
         );
     };
 
-    const endShapeChange = (endedShapeChangeCount: number) => {
-        setShown((current) => finishShapeChange(current, endedShapeChangeCount));
-    };
-
     return (
         <Animated.View
             style={sizeStyle}
@@ -323,32 +305,32 @@ function InsightsRollingNumber({text, value, variant, color, delay = 0}: Insight
             importantForAccessibility="no-hide-descendants"
             accessibilityElementsHidden
         >
-            {!!shapeChange && (
+            {isChangingShape && (
                 <InsightsFadingLayer
                     key={`fading-${shapeChangeCount}`}
                     isEntering={false}
-                    isMovingDown={shapeChange.isIncrease}
+                    isMovingDown={isIncrease}
                     shouldAnimate
                     delay={delay}
                     lineHeight={lineHeight}
                     style={[styles.pAbsolute, styles.t0, styles.l0]}
-                    onFadeEnd={() => endShapeChange(shapeChangeCount)}
+                    onFadeEnd={() => setShown({...shown, fadingFormattedValue: undefined})}
                 >
-                    {renderNumber(shapeChange.fadingText, [])}
+                    {renderNumber(fadingFormattedValue, [])}
                 </InsightsFadingLayer>
             )}
             {/* Numbers of one shape roll from one to the other, so a new shape replaces the number */}
             <InsightsFadingLayer
                 key={shapeChangeCount}
                 isEntering
-                isMovingDown={shapeChange?.isIncrease ?? true}
-                shouldAnimate={!!shapeChange}
+                isMovingDown={isIncrease}
+                shouldAnimate={isChangingShape}
                 delay={delay}
                 lineHeight={lineHeight}
-                style={shapeChange ? [styles.pAbsolute, styles.t0, styles.l0] : undefined}
+                style={isChangingShape ? [styles.pAbsolute, styles.t0, styles.l0] : undefined}
                 onResize={resizeNumber}
             >
-                {renderNumber(text, rollOrders)}
+                {renderNumber(formattedValue, rollOrders)}
             </InsightsFadingLayer>
             {!digitMetrics && (
                 <View

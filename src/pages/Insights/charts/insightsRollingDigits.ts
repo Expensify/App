@@ -1,16 +1,14 @@
 /**
- * Helpers for rolling a number's digits like an odometer. A digit's roll position is a running count of the digits it rolled through,
- * so a digit that rolls up from 8 to 1 goes from 8 to 11 and one that rolls down from 1 to 8 goes from 1 to -2.
+ * Helpers for rolling a number's digits like an odometer. A digit's roll position counts on past 9 and below 0, and the digit
+ * it shows is the position modulo 10, so rolling up from 8 to 1 moves the position from 8 to 11, through 9 and 0.
  */
+
+import {isNumeric} from '@libs/ValidationUtils';
 
 const DIGIT_COUNT = 10;
 
 /** Marks where a translated sentence puts the number that rolls, as a private use character that real text never contains */
 const VALUE_PLACEHOLDER = '\uE000';
-
-function isDigit(character: string | undefined): boolean {
-    return !!character && character >= '0' && character <= '9';
-}
 
 /** Returns the digit a roll position shows, from 0 to 9 */
 function getShownDigit(position: number): number {
@@ -19,28 +17,20 @@ function getShownDigit(position: number): number {
     return ((position % DIGIT_COUNT) + DIGIT_COUNT) % DIGIT_COUNT;
 }
 
-/** Replaces each digit with 0, so two numbers with the same result differ only in their digits and can roll from one to the other */
-function getDigitShape(text: string): string {
-    return text.replaceAll(/[0-9]/g, '0');
+/** Returns whether the digits can roll from one number to the other in place, so $9.00 rolls to $1.00 but fades into $10.00 */
+function canRollBetween(previousText: string, text: string): boolean {
+    const getShape = (number: string) => number.replaceAll(/[0-9]/g, '0');
+    return getShape(previousText) === getShape(text);
 }
 
 /** Returns each character's place among the digits that changed, counted from the right, so the rightmost changed digit rolls first */
 function getRollOrders(previousText: string, text: string): number[] {
-    const characters = [...text];
     const previousCharacters = [...previousText];
-    const orders: number[] = characters.map(() => 0);
-    let order = 0;
-    for (let index = characters.length - 1; index >= 0; index--) {
-        const character = characters.at(index);
-        if (isDigit(character) && character !== previousCharacters.at(index)) {
-            orders[index] = order;
-            order++;
-        }
-    }
-    return orders;
+    const isDigitChanged = [...text].map((character, index) => isNumeric(character) && character !== previousCharacters.at(index));
+    return isDigitChanged.map((isChanged, index) => (isChanged ? isDigitChanged.slice(index + 1).filter(Boolean).length : 0));
 }
 
-/** Returns the roll position a digit rolls to from where it is on screen, only ever moving in the number's direction and going through 9 and 0 when it passes them */
+/** Returns the roll position a digit rolls to from where it is on screen, rolling up when the number grew and down when it shrank */
 function getRollTarget(position: number, digit: number, isIncrease: boolean): number {
     return position + (isIncrease ? getShownDigit(digit - position) : -getShownDigit(position - digit));
 }
@@ -49,62 +39,37 @@ function getRollTarget(position: number, digit: number, isIncrease: boolean): nu
 type NumberRun = {index: number; digit: number} | {index: number; text: string};
 
 function splitIntoRuns(text: string): NumberRun[] {
-    const runs: NumberRun[] = [];
-    let staticRun: {index: number; text: string} | undefined;
-    for (const [index, character] of [...text].entries()) {
-        if (isDigit(character)) {
-            staticRun = undefined;
-            runs.push({index, digit: Number(character)});
-            continue;
-        }
-        if (staticRun) {
-            staticRun.text += character;
-            continue;
-        }
-        staticRun = {index, text: character};
-        runs.push(staticRun);
-    }
-    return runs;
+    return [...text.matchAll(/[0-9]|[^0-9]+/g)].map(({index, 0: run}) => (isNumeric(run) ? {index, digit: Number(run)} : {index, text: run}));
 }
 
 type ShownNumber = {
-    text: string;
+    formattedValue: string;
     value: number;
 
-    /** The text the number last changed from, whose changed digits roll */
-    previousText: string;
+    /** The formatted value the number last changed from, whose changed digits roll */
+    previousFormattedValue: string;
 
     isIncrease: boolean;
 
     /** How many times the number changed shape, which keys the layer it fades in on */
     shapeChangeCount: number;
 
-    /** The last change of shape, until the number it replaced has faded out */
-    shapeChange?: {
-        fadingText: string;
-
-        /** Whether the number went up, which sets the way both layers slide */
-        isIncrease: boolean;
-    };
+    /** The number from before the last change of shape, until it has faded out */
+    fadingFormattedValue?: string;
 };
 
-/** Returns what a number shows after it changes to a new text and value, starting a change of shape when the new text has another shape */
-function getNextShownNumber(shown: ShownNumber, text: string, value: number): ShownNumber {
-    const isNewShape = getDigitShape(text) !== getDigitShape(shown.text);
+/** Returns what a number shows after it changes to a new formatted value, starting a change of shape when the new one has another shape */
+function getNextShownNumber(shown: ShownNumber, formattedValue: string, value: number): ShownNumber {
+    const isNewShape = !canRollBetween(shown.formattedValue, formattedValue);
     const isIncrease = value >= shown.value;
     return {
-        text,
+        formattedValue,
         value,
-        previousText: shown.text,
+        previousFormattedValue: shown.formattedValue,
         isIncrease,
         shapeChangeCount: shown.shapeChangeCount + (isNewShape ? 1 : 0),
-        shapeChange: isNewShape ? {fadingText: shown.text, isIncrease} : shown.shapeChange,
+        fadingFormattedValue: isNewShape ? shown.formattedValue : shown.fadingFormattedValue,
     };
-}
-
-/** Ends the change of shape once its old number has faded out, unless a newer change of shape has started since */
-function finishShapeChange(shown: ShownNumber, shapeChangeCount: number): ShownNumber {
-    return shown.shapeChangeCount === shapeChangeCount ? {...shown, shapeChange: undefined} : shown;
 }
 
 /** Splits text into words that keep the spaces after them, each with the index it starts at, so a row of them wraps between words like plain text */
@@ -122,4 +87,4 @@ function splitAroundValue(sentence: string): [string, string] | undefined {
 }
 
 export type {ShownNumber};
-export {DIGIT_COUNT, VALUE_PLACEHOLDER, finishShapeChange, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitAroundValue, splitIntoRuns, splitIntoWords};
+export {DIGIT_COUNT, VALUE_PLACEHOLDER, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitAroundValue, splitIntoRuns, splitIntoWords};
