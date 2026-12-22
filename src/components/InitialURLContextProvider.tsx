@@ -1,5 +1,4 @@
 import CONST from '@src/CONST';
-import type {Route} from '@src/ROUTES';
 
 import type {ReactNode} from 'react';
 
@@ -7,18 +6,16 @@ import React, {createContext, useContext, useEffect, useState} from 'react';
 import {Linking} from 'react-native';
 
 type InitialUrlStateContextType = {
-    initialURL: Route | null;
+    initialURL: string | null;
     isLoadingInitialURL: boolean;
     isAuthenticatedAtStartup: boolean;
 };
 
 type InitialUrlActionsContextType = {
-    setInitialURL: React.Dispatch<React.SetStateAction<Route | null>>;
     setIsAuthenticatedAtStartup: React.Dispatch<React.SetStateAction<boolean>>;
 };
 
 const defaultInitialURLActionsContext: InitialUrlActionsContextType = {
-    setInitialURL: () => {},
     setIsAuthenticatedAtStartup: () => {},
 };
 
@@ -37,7 +34,7 @@ type InitialURLContextProviderProps = {
 };
 
 function InitialURLContextProvider({children}: InitialURLContextProviderProps) {
-    const [initialURL, setInitialURL] = useState<Route | null>(null);
+    const [initialURL, setInitialURL] = useState<string | null>(null);
     const [isLoadingInitialURL, setIsLoadingInitialURL] = useState<boolean>(true);
     const [isAuthenticatedAtStartup, setIsAuthenticatedAtStartup] = useState<boolean>(false);
 
@@ -51,7 +48,7 @@ function InitialURLContextProvider({children}: InitialURLContextProviderProps) {
                 if (!initURL) {
                     return;
                 }
-                setInitialURL(initURL as Route);
+                setInitialURL(initURL);
             })
             .finally(() => {
                 clearTimeout(timeoutId);
@@ -72,7 +69,6 @@ function InitialURLContextProvider({children}: InitialURLContextProviderProps) {
     // Because of the React Compiler we don't need to memoize it manually
     // eslint-disable-next-line react/jsx-no-constructed-context-values
     const actionsContextValue = {
-        setInitialURL,
         setIsAuthenticatedAtStartup,
     };
 

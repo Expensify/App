@@ -218,7 +218,8 @@ describe('WorkspaceMoreFeaturesPage', () => {
     });
 
     describe('Distance rates toggle', () => {
-        it('locks Distance rates and explains why while home and office commuter exclusions are enabled', async () => {
+        it.each(Object.values(CONST.POLICY.COMMUTER_EXCLUSION_METHOD))('locks Distance rates and explains why while %s commuter exclusions are enabled', async (method) => {
+            // Given Distance rates are enabled with a saved commuter exclusion dependency
             await TestHelper.signInWithTestUser();
             await act(async () => {
                 await Onyx.merge(
@@ -226,15 +227,17 @@ describe('WorkspaceMoreFeaturesPage', () => {
                     buildPolicy({
                         id: POLICY_ID,
                         areDistanceRatesEnabled: true,
-                        commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE},
+                        commuterExclusions: {method},
                     }),
                 );
             });
 
+            // When an admin tries to turn off Distance rates from More features
             renderPage({policyID: POLICY_ID});
             await waitForBatchedUpdatesWithAct();
             fireEvent.press(await findLockedSwitch('workspace.moreFeatures.distanceRates.subtitle'));
 
+            // Then either exclusion method explains why Distance rates must remain enabled
             await waitFor(() => {
                 expect(screen.getByText(TestHelper.translateLocal('workspace.moreFeatures.distanceRates.commuterExclusionsOnTitle'))).toBeOnTheScreen();
                 expect(screen.getByText(TestHelper.translateLocal('workspace.moreFeatures.distanceRates.disableLockedByCommuterExclusionsPrompt'))).toBeOnTheScreen();
@@ -242,7 +245,8 @@ describe('WorkspaceMoreFeaturesPage', () => {
             });
         });
 
-        it('keeps Distance rates available to re-enable when commuter exclusions remain active', async () => {
+        it.each(Object.values(CONST.POLICY.COMMUTER_EXCLUSION_METHOD))('keeps Distance rates available to re-enable when %s commuter exclusions remain active', async (method) => {
+            // Given Distance rates are already off despite a saved exclusion configuration
             await TestHelper.signInWithTestUser();
             await act(async () => {
                 await Onyx.merge(
@@ -250,14 +254,38 @@ describe('WorkspaceMoreFeaturesPage', () => {
                     buildPolicy({
                         id: POLICY_ID,
                         areDistanceRatesEnabled: false,
-                        commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE},
+                        commuterExclusions: {method},
                     }),
                 );
             });
 
+            // When the admin opens More features to re-enable the feature
             renderPage({policyID: POLICY_ID});
             await waitForBatchedUpdatesWithAct();
 
+            // Then neither exclusion method prevents re-enabling Distance rates
+            await expect(findUnlockedSwitch('workspace.moreFeatures.distanceRates.subtitle')).resolves.toBeOnTheScreen();
+        });
+
+        it('unlocks Distance rates after commuter exclusions are turned off', async () => {
+            // Given fixed-distance exclusions prevent turning off Distance rates
+            await TestHelper.signInWithTestUser();
+            await act(async () => {
+                await Onyx.merge(
+                    `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`,
+                    buildPolicy({id: POLICY_ID, areDistanceRatesEnabled: true, commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE}}),
+                );
+            });
+            renderPage({policyID: POLICY_ID});
+            await waitForBatchedUpdatesWithAct();
+            await expect(findLockedSwitch('workspace.moreFeatures.distanceRates.subtitle')).resolves.toBeOnTheScreen();
+
+            // When Do not exclude commutes removes the saved configuration optimistically
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {commuterExclusions: null});
+            });
+
+            // Then the dependency no longer prevents turning off Distance rates
             await expect(findUnlockedSwitch('workspace.moreFeatures.distanceRates.subtitle')).resolves.toBeOnTheScreen();
         });
     });
@@ -360,12 +388,12 @@ describe('WorkspaceMoreFeaturesPage', () => {
         });
     });
 
-    describe('Travel toggle (locked when Travel Invoicing is enabled)', () => {
+    describe('Travel toggle (locked when Travel Billing is enabled)', () => {
         const workspaceAccountID = LHNTestUtils.getFakePolicy().policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
 
         const enableTravelBilling = () => Onyx.merge(getTravelBillingCardSettingsKey(workspaceAccountID), {[CONST.TRAVEL.PROGRAM_TRAVEL_US]: {isEnabled: true}});
 
-        it('locks the Travel switch when Travel Invoicing is enabled', async () => {
+        it('locks the Travel switch when Travel Billing is enabled', async () => {
             await TestHelper.signInWithTestUser();
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({id: POLICY_ID, isTravelEnabled: true}));
@@ -378,7 +406,7 @@ describe('WorkspaceMoreFeaturesPage', () => {
             await expect(findLockedSwitch('workspace.moreFeatures.travel.subtitle')).resolves.toBeOnTheScreen();
         });
 
-        it('leaves the Travel switch interactive when Travel Invoicing is not enabled', async () => {
+        it('leaves the Travel switch interactive when Travel Billing is not enabled', async () => {
             await TestHelper.signInWithTestUser();
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({id: POLICY_ID, isTravelEnabled: true}));
@@ -756,16 +784,38 @@ describe('WorkspaceMoreFeaturesPage', () => {
             }
         });
 
-        // Business Central is still beta-gated, so it stays hidden when the beta is off.
-        it('hides the Vendors row for a beta-gated integration (Business Central) when the beta is disabled', async () => {
+        it('shows the Vendors row for COUNT without the beta', async () => {
+            // Given a configured COUNT connection
+            const connections = {[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: true}}};
+
+            // When the More features page renders without the vendor matching beta
+            await renderWithVendorMatching(connections, false);
+
+            // Then the Vendors row stays visible and active
+            expect(await findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).toBeChecked();
+        });
+
+        it('hides the Vendors row on an Odoo-only workspace', async () => {
+            // Given Odoo is connected for accounting exports
+            const connections = {[CONST.POLICY.CONNECTIONS.NAME.ODOO]: {config: {isConfigured: true}}};
+
+            // When the admin opens More features with the vendor matching beta enabled
+            await renderWithVendorMatching(connections, true);
+
+            // Then Odoo alone does not qualify the workspace for expense vendor matching
+            expect(vendorsSwitchQuery()).toBeNull();
+        });
+
+        // Business Central vendor matching is generally available without the beta.
+        it('shows the Vendors row for Business Central when the beta is disabled', async () => {
             // Given a configured Business Central connection
             const connections = {[CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: {config: {isConfigured: true}}};
 
             // When the More features page renders without the vendorMatching beta
             await renderWithVendorMatching(connections, false);
 
-            // Then the Vendors row is hidden because Business Central still depends on the beta
-            expect(vendorsSwitchQuery()).toBeNull();
+            // Then the Vendors row is visible and active because Business Central is generally available
+            expect(await findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).toBeChecked();
         });
 
         // Certinia FFA is GA, so the row shows regardless of the vendorMatching beta while PSA stays hidden.

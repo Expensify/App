@@ -24,7 +24,7 @@ import useLocalize from '@hooks/useLocalize';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -92,7 +92,7 @@ type WorkspaceExpensifyCardListPageProps = {
 
 function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExpensifyCardListPageProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Gear', 'Plus']);
-    const {shouldUseNarrowLayout, isMediumScreenWidth, isInLandscapeMode} = useResponsiveLayout();
+    const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
@@ -100,7 +100,6 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
     const {showConfirmModal} = useConfirmModal();
     const policyID = route.params.policyID;
     const policy = usePolicy(policyID);
-    const [personalDetails] = useAllPersonalDetails();
     const [cardOnWaitlist] = useOnyx(`${ONYXKEYS.COLLECTION.NVP_EXPENSIFY_ON_CARD_WAITLIST}${policyID}`);
     const [cardSettings] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${fundID}`);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
@@ -119,6 +118,10 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
     const shouldChangeLayout = isMediumScreenWidth || shouldUseNarrowLayout;
     const {windowHeight} = useWindowDimensions();
     const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
+    // A narrow layout with room for the buttons in a row (a phone held sideways, a tablet, an unfolded foldable phone) puts
+    // them next to the feed selector, which takes the rest of the row. A medium width web window keeps its compact header,
+    // with the buttons under the selector.
+    const shouldShowFeedSelectorNextToButtons = shouldUseNarrowLayout && !shouldDisplayButtonsInSeparateLine;
     const {canWrite: canWriteExpensifyCard, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.EXPENSIFY_CARD);
     // Only the page header stays fixed above the card list; the header buttons scroll away with the table rows.
     const headerHeight = useEmptyViewHeaderHeight(false, isBankAccountVerified);
@@ -147,6 +150,8 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
     const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
     const policyMembersAccountIDs = Object.values(getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails));
     const allCards = getCardsByCardholderName(cardsList, policyMembersAccountIDs);
+    // Only the cardholders and the people who froze a card are read, so writes to anyone else's profile skip this page
+    const [personalDetails] = usePersonalDetailsByIDs(allCards.flatMap((card) => [card.accountID, card.nameValuePairs?.frozen?.byAccountID]));
 
     // Row click handlers close over the card from that render. Read the live list from a ref so
     // no-op/confirm checks use the same card persist will use, and so confirm still persists
@@ -337,7 +342,7 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
                         shouldAlwaysShowDropdownMenu
                         isDisabled={!selectedCardIDs.length}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE_EXPENSIFY_CARD.BULK_ACTIONS_DROPDOWN}
-                        wrapperStyle={[!isInLandscapeMode && styles.flexGrow1, shouldDisplayButtonsInSeparateLine && styles.flexShrink1]}
+                        wrapperStyle={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.flexShrink1]}
                     />
                 </View>
             );
@@ -365,7 +370,7 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
                         options={secondaryActions}
                         isSplitButton={false}
                         shouldUseOptionIcon
-                        wrapperStyle={isCardListEmpty && !isInLandscapeMode ? styles.flexGrow1 : styles.flexGrow0}
+                        wrapperStyle={isCardListEmpty && shouldDisplayButtonsInSeparateLine ? styles.flexGrow1 : styles.flexGrow0}
                         sentryLabel={secondaryActions.length > 1 ? CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.MORE_DROPDOWN : CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.MORE_MENU_SETTINGS}
                     />
                 )}
@@ -410,11 +415,11 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
                     styles.ph5,
                     styles.pb3,
                     styles.gap3,
-                    (!shouldChangeLayout || isInLandscapeMode) && [styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween],
+                    (!shouldChangeLayout || shouldShowFeedSelectorNextToButtons) && [styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween],
                 ]}
             >
                 <FeedSelector
-                    wrapperStyle={isInLandscapeMode ? styles.flex1 : undefined}
+                    wrapperStyle={shouldShowFeedSelectorNextToButtons ? styles.flex1 : undefined}
                     onFeedSelect={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_SELECT_FEED.path))}
                     CardFeedIcon={cardFeedIcon}
                     feedName={translate('workspace.common.expensifyCard')}

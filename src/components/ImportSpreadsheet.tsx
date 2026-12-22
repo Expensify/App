@@ -18,6 +18,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route as Routes} from '@src/ROUTES';
 import type {FileObject} from '@src/types/utils/Attachment';
 
+import type {ComponentRef} from 'react';
+
 import {format, isValid} from 'date-fns';
 import React, {useRef, useState} from 'react';
 import {PanResponder, PixelRatio, Platform, View} from 'react-native';
@@ -35,6 +37,9 @@ import ScrollView from './ScrollView';
 import Text from './Text';
 
 type ImportSpreadsheetProps = {
+    /** Header title, which defaults to "Import spreadsheet" */
+    title?: string;
+
     /** The route to navigate to when the back button is pressed */
     backTo?: Routes;
 
@@ -57,9 +62,13 @@ type ImportSpreadsheetProps = {
 
     /** Uploads a picked OFX/QFX bank statement */
     onStatementPicked?: (file: FileObject) => Promise<void>;
+
+    /** Returns the error shown when the picked file's rows (header first) are rejected, keeping the user on this page */
+    getSpreadsheetDataError?: (rows: string[][]) => TranslationPaths | undefined;
 };
 
 function ImportSpreadsheet({
+    title,
     backTo,
     goTo,
     shouldForceReplaceNavigation = false,
@@ -68,6 +77,7 @@ function ImportSpreadsheet({
     shouldExpandToFitData = false,
     shouldAllowBankStatements,
     onStatementPicked,
+    getSpreadsheetDataError,
 }: ImportSpreadsheetProps) {
     const [importedSpreadsheet] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
     const icons = useMemoizedLazyExpensifyIcons(['SpreadsheetComputer']);
@@ -76,6 +86,7 @@ function ImportSpreadsheet({
     const {showConfirmModal} = useConfirmModal();
     const [isReadingFile, setIsReadingFile] = useState(false);
     const [fileTopPosition, setFileTopPosition] = useState(0);
+    const uploadIllustrationRef = useRef<ComponentRef<typeof View>>(null);
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to use different copies depending on the screen size
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth} = useResponsiveLayout();
@@ -87,9 +98,9 @@ function ImportSpreadsheet({
         }),
     ).current;
 
-    const showUploadFileError = (title: TranslationPaths, reason: TranslationPaths) => {
+    const showUploadFileError = (errorTitle: TranslationPaths, reason: TranslationPaths) => {
         showConfirmModal({
-            title: translate(title),
+            title: translate(errorTitle),
             prompt: translate(reason),
             confirmText: translate('common.close'),
             shouldShowCancelButton: false,
@@ -197,6 +208,11 @@ function ImportSpreadsheet({
                                 return JSON.stringify(cell);
                             }),
                         );
+                        const dataError = getSpreadsheetDataError?.(formattedSpreadsheetData);
+                        if (dataError) {
+                            showUploadFileError('spreadsheet.importFailedTitle', dataError);
+                            return;
+                        }
                         return setSpreadsheetData(
                             formattedSpreadsheetData,
                             fileURI,
@@ -206,10 +222,9 @@ function ImportSpreadsheet({
                             importedSpreadsheet?.importTransactionSettings,
                             isAppendingToExistingLists,
                             shouldExpandToFitData,
-                        );
-                    })
-                    .then(() => {
-                        Navigation.navigate(goTo, {forceReplace: shouldForceReplaceNavigation});
+                        ).then(() => {
+                            Navigation.navigate(goTo, {forceReplace: shouldForceReplaceNavigation});
+                        });
                     })
                     .catch(() => {
                         showUploadFileError('spreadsheet.importFailedTitle', 'spreadsheet.invalidFileMessage');
@@ -244,11 +259,12 @@ function ImportSpreadsheet({
     const desktopView = (
         <>
             <View
-                onLayout={({nativeEvent}) => {
-                    const {layout} = nativeEvent;
-                    // Only web layout events include the element's top position
-                    if ('top' in layout && typeof layout.top === 'number') {
-                        setFileTopPosition(PixelRatio.roundToNearestPixel(layout.top));
+                ref={uploadIllustrationRef}
+                onLayout={() => {
+                    // The drop overlay places its image at this view's viewport position, so it doesn't jump when a drag starts
+                    const top = uploadIllustrationRef.current?.getBoundingClientRect().top;
+                    if (top !== undefined) {
+                        setFileTopPosition(PixelRatio.roundToNearestPixel(top));
                     }
                 }}
             >
@@ -303,7 +319,7 @@ function ImportSpreadsheet({
                 <DragAndDropProvider setIsDraggingOver={setIsDraggingOver}>
                     <View style={[styles.flex1, safeAreaPaddingBottomStyle]}>
                         <HeaderWithBackButton
-                            title={translate('spreadsheet.importSpreadsheet')}
+                            title={title ?? translate('spreadsheet.importSpreadsheet')}
                             onBackButtonPress={() => {
                                 if (isImportingMultiLevelTags) {
                                     setImportedSpreadsheetIsImportingMultiLevelTags(false);

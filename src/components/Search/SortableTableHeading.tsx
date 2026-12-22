@@ -37,16 +37,19 @@ type SortableTableHeadingProps = {
 
     /** Replaces the heading when it shows a label or an icon, reading the column from `useSortableColumn`. */
     children?: React.ReactNode;
+
+    /** How far past the column's edge its resize grip and line sit. */
+    resizeEdgeOffset?: number;
 };
 
-function SortableTableHeading({column, columnStyleOptions, shouldShowSorting, sortBy, sortOrder, onSortPress, children}: SortableTableHeadingProps) {
+function SortableTableHeading({column, columnStyleOptions, shouldShowSorting, sortBy, sortOrder, onSortPress, children, resizeEdgeOffset}: SortableTableHeadingProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const getSearchColumnStyles = useSearchColumnStyles();
     const {translate} = useLocalize();
     const columnResize = useColumnResizeController();
 
-    const {columnName, translationKey, icon, isColumnSortable, sortColumnName, canEdit} = column;
+    const {columnName, translationKey, label: columnOwnLabel, icon, isColumnSortable, sortColumnName, canEdit} = column;
     const isSortable = shouldShowSorting && isColumnSortable;
     const sortByColumnName = sortColumnName ?? columnName;
     const isActive = sortBy === sortByColumnName;
@@ -60,7 +63,7 @@ function SortableTableHeading({column, columnStyleOptions, shouldShowSorting, so
         columnName === CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_REIMBURSED ||
         columnName === CONST.SEARCH.TABLE_COLUMNS.AMOUNT_DEBITED ||
         columnName === CONST.SEARCH.TABLE_COLUMNS.AMOUNT_REIMBURSED;
-    const label = translationKey ? translate(translationKey) : '';
+    const label = columnOwnLabel ?? (translationKey ? translate(translationKey) : '');
     // Icon-only heading uses its Columns page name, so menu and resize handle stay named.
     const columnLabel = label || translate(getSearchColumnTranslationKey(columnName));
     const textStyle = isYesNoColumn || isConversionAmountColumn ? styles.flexShrink1 : null;
@@ -73,6 +76,7 @@ function SortableTableHeading({column, columnStyleOptions, shouldShowSorting, so
         <ColumnResizeHandle
             columnKey={columnName}
             columnLabel={columnLabel}
+            edgeOffset={resizeEdgeOffset}
         />
     );
 

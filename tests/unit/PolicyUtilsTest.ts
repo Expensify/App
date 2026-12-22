@@ -56,6 +56,7 @@ import {
     getCampfireVendors,
     getDualEntryVendors,
     getDigitsVendors,
+    getCountVendors,
     getCertiniaVendors,
     getZohoBooksVendors,
     getEligibleBankAccountShareRecipientEmails,
@@ -65,6 +66,7 @@ import {
     getForwardsToAccount,
     getForwardsToFromRules,
     getGroupPoliciesWhereReportCanBeCreated,
+    getIntegrationAccountingMethod,
     getIntegrationLastSuccessfulDate,
     getManagerAccountID,
     getMemberAccountIDsForWorkspace,
@@ -88,6 +90,7 @@ import {
     getSageIntacctVendors,
     arePaymentsEnabled,
     canPayViaABA,
+    getAccessibleABAWithdrawalAccount,
     isPolicyPayingViaABA,
     getPolicyBankAccountCountry,
     getReimbursementAccountCountries,
@@ -168,6 +171,7 @@ import {
     shouldShowPolicy,
     sortPoliciesByName,
     getDefaultVendorID,
+    isPreferredExporter,
     sortVendors,
     sortWorkspacesBySelected,
     tryNavigateToSubmitWorkspaceUpgrade,
@@ -181,6 +185,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {
     BankAccount,
+    BankAccountList,
     PersonalDetailsList,
     Policy,
     PolicyCategories,
@@ -196,6 +201,7 @@ import type {ApprovalWorkflowRule} from '@src/types/onyx/ApprovalWorkflowRules';
 import type {
     CampfireVendor,
     Connections,
+    CountVendor,
     DigitsVendor,
     DualEntryVendor,
     FinancialForceSyncedEntity,
@@ -213,6 +219,7 @@ import type {TransactionCollectionDataSet} from '@src/types/onyx/Transaction';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import createCollection from '../utils/collections/createCollection';
@@ -1859,6 +1866,24 @@ describe('PolicyUtils', () => {
                 },
             );
 
+            it.each([
+                [CONST.POLICY.ROLE.ADMIN, true, true],
+                [CONST.POLICY.ROLE.PEOPLE_ADMIN, true, false],
+                [CONST.POLICY.ROLE.CARD_ADMIN, true, false],
+                [CONST.POLICY.ROLE.PAYMENTS_ADMIN, true, false],
+                [CONST.POLICY.ROLE.AUDITOR, true, false],
+                [CONST.POLICY.ROLE.USER, true, false],
+                [CONST.POLICY.ROLE.GUEST, false, false],
+            ])('gives %s read=%s and write=%s on the agents feature', (role, canRead, canWrite) => {
+                // Given a member with the role on a Control workspace
+                const policy = buildPolicy(role);
+
+                // When the app decides whether they can see the Agents page and create agents there
+                // Then only admins can write it, because the server rejects company agents created by anyone else
+                expect(canMemberRead(policy, memberLogin, CONST.POLICY.POLICY_FEATURE.AGENTS)).toBe(canRead);
+                expect(canMemberWrite(policy, memberLogin, CONST.POLICY.POLICY_FEATURE.AGENTS)).toBe(canWrite);
+            });
+
             it('allows auditors to read every policy feature but write only rooms and expense creation', () => {
                 const policy = buildPolicy(CONST.POLICY.ROLE.AUDITOR);
 
@@ -2316,6 +2341,73 @@ describe('PolicyUtils', () => {
                     },
                 };
                 expect([...getPolicyApproverLogins(policy)]).toEqual(['director@test.com']);
+            });
+
+            it.each([undefined, ''])('does not include the owner automatically when approver is %p', (approver) => {
+                // Given an owner who is not explicitly configured as an approver
+                const policy: Policy = {...createRandomPolicy(0), owner: 'owner@test.com', approver, employeeList: {}};
+
+                // When collecting approvers for the Members filter
+                const result = getPolicyApproverLogins(policy);
+
+                // Then ownership alone does not make them an approver
+                expect([...result]).toEqual([]);
+            });
+
+            it('includes rules-only approvers alongside legacy approvers without duplicates', () => {
+                // Given an optimistic workflow whose approvers have no employee routing fields
+                const policy: Policy = {
+                    ...createRandomPolicy(0),
+                    approver: 'boss@test.com',
+                    employeeList: {'employee@test.com': {email: 'employee@test.com', submitsTo: 'manager@test.com'}},
+                };
+                const rulesCollection: OnyxCollection<Rule> = {
+                    [`${ONYXKEYS.COLLECTION.RULE}1`]: {
+                        scope: CONST.RULES.SCOPE.POLICY,
+                        scopeID: policy.id,
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                        triggers: {'1': CONST.RULES.TRIGGERS.REPORT_SUBMIT},
+                        filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: 'employee@test.com'},
+                        actions: {
+                            '1': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'rules-only@test.com'},
+                            '2': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'manager@test.com'},
+                            '3': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'director@test.com'},
+                            '4': {name: CONST.RULES.ACTIONS.APPROVE_REPORT},
+                            '5': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: ''},
+                        },
+                    },
+                };
+
+                // When collecting approvers before the workflow save completes
+                const result = getPolicyApproverLogins(policy, rulesCollection);
+
+                // Then every forwarding target is available in the filter, but empty targets are not
+                expect([...result].sort()).toEqual(['boss@test.com', 'director@test.com', 'manager@test.com', 'rules-only@test.com']);
+            });
+
+            it.each<Partial<Pick<Rule, 'scopeID' | 'scope' | 'pendingAction'>>>([
+                {scopeID: 'other-policy'},
+                {scope: CONST.RULES.SCOPE.ACCOUNT},
+                {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            ])('excludes approvers from unrelated or deleted rules: %p', (overrides) => {
+                // Given a ForwardTo action outside an active approval workflow on this policy
+                const policy: Policy = {...createRandomPolicy(0), approver: 'boss@test.com', employeeList: {}};
+                const rulesCollection: OnyxCollection<Rule> = {
+                    [`${ONYXKEYS.COLLECTION.RULE}1`]: {
+                        scope: CONST.RULES.SCOPE.POLICY,
+                        scopeID: policy.id,
+                        triggers: {'1': CONST.RULES.TRIGGERS.REPORT_SUBMIT},
+                        filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: 'employee@test.com'},
+                        actions: {'1': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'unrelated@test.com'}},
+                        ...overrides,
+                    },
+                };
+
+                // When collecting approvers for this workspace
+                const result = getPolicyApproverLogins(policy, rulesCollection);
+
+                // Then the unrelated action cannot add a member to this workspace's Approvers filter
+                expect([...result]).toEqual(['boss@test.com']);
             });
         });
     });
@@ -3851,19 +3943,30 @@ describe('PolicyUtils', () => {
                 },
             });
 
+            it('does not infer non-membership before members have loaded', () => {
+                // Given an inactive workspace summary can already have reimbursement settings but only one employee
+                const partialPolicy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES};
+
+                // When checking an approver absent from that partial list
+                const isNonMember = isNonMemberApprover(partialPolicy, 'approver@example.com', false);
+
+                // Then unknown membership must not show an error, regardless of the reimbursement or loading settings
+                expect(isNonMember).toBe(false);
+            });
+
             it('flags an approver who is no longer on the workspace, but not a member', () => {
                 // Given a workspace with one member
                 // When checking a removed approver and that member
                 // Then only the removed approver is flagged
-                expect(isNonMemberApprover(policy, 'removed@example.com')).toBe(true);
-                expect(isNonMemberApprover(policy, employeeEmail)).toBe(false);
+                expect(isNonMemberApprover(policy, 'removed@example.com', true)).toBe(true);
+                expect(isNonMemberApprover(policy, employeeEmail, true)).toBe(false);
             });
 
             it('does not flag the owner when their employee entry is missing', () => {
                 // Given a workspace whose employeeList has no entry for the owner
                 // When checking the owner as an approver
                 // Then they still count as a member, since the owner always belongs to the workspace
-                expect(isNonMemberApprover(policy, ownerEmail)).toBe(false);
+                expect(isNonMemberApprover(policy, ownerEmail, true)).toBe(false);
             });
         });
     });
@@ -5145,6 +5248,30 @@ describe('PolicyUtils', () => {
         });
 
         describe('isCurrencyChangeBlockedByDirectReimbursement', () => {
+            it('should allow a change to HKD on a NOK Direct workspace when the linked account currency only comes from the bank account list', () => {
+                // Given a NOK Direct workspace whose achAccount has no bank currency and a linked non-US Corpay EUR account in the list
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: 'NOK',
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 123, state: CONST.BANK_ACCOUNT.STATE.OPEN},
+                });
+                const bankAccountList = createMock<BankAccountList>({
+                    '123': {
+                        methodID: 123,
+                        bankCurrency: 'EUR',
+                        bankCountry: 'DE',
+                        accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY}},
+                    },
+                });
+
+                // When the admin picks HKD with the beta on
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'HKD', true, bankAccountList);
+
+                // Then the change is allowed, because HKD differs from the EUR account currency
+                expect(isBlocked).toBe(false);
+            });
+
             it('should block a currency outside the direct reimbursement list on a Direct workspace', () => {
                 // Given a USD workspace on Direct reimbursement, which the server only lets switch to a direct reimbursement currency
                 const policy = createMock<Policy>({id: '1', outputCurrency: CONST.CURRENCY.USD, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES});
@@ -5180,6 +5307,110 @@ describe('PolicyUtils', () => {
                     expect(isBlocked).toBe(false);
                 },
             );
+
+            it('should allow a currency that differs from the VBA currency when a mismatched currency VBA is usable', () => {
+                // Given a Direct workspace with an open EUR VBA and the mismatched currency beta on
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.EUR,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.EUR},
+                });
+
+                // When the admin picks NOK, which is outside the direct reimbursement list and differs from the VBA currency
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', true);
+
+                // Then the change goes through, because the server accepts it
+                expect(isBlocked).toBe(false);
+            });
+
+            it('should block a currency outside the direct reimbursement list when the linked account is a US USD account without a copy', () => {
+                // Given a Direct workspace whose linked account is in USD and has no copy in the bank account list
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.USD,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.USD},
+                });
+
+                // When the admin picks NOK with the beta on
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', true, {});
+
+                // Then the change is blocked, because the server rejects a US account
+                expect(isBlocked).toBe(true);
+            });
+
+            it('should block a currency outside the direct reimbursement list when the linked account is a US Corpay account in the list', () => {
+                // Given a Direct workspace whose linked account is a US account in the bank account list
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.USD,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.USD},
+                });
+                const bankAccountList = createMock<BankAccountList>({
+                    '1': {
+                        methodID: 1,
+                        bankCurrency: CONST.CURRENCY.USD,
+                        bankCountry: CONST.COUNTRY.US,
+                        accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY}},
+                    },
+                });
+
+                // When the admin picks NOK with the beta on
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', true, bankAccountList);
+
+                // Then the change is blocked, because the server needs a non-US Corpay account
+                expect(isBlocked).toBe(true);
+            });
+
+            it('should still block a currency outside the direct reimbursement list when the beta is off', () => {
+                // Given a Direct workspace with an open EUR VBA and the mismatched currency beta off
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.EUR,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.EUR},
+                });
+
+                // When the admin picks NOK
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', false);
+
+                // Then the change stays blocked
+                expect(isBlocked).toBe(true);
+            });
+
+            it('should allow switching back to the VBA currency when it is a Corpay currency', () => {
+                // Given a Direct workspace with an open NOK VBA and the beta on
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.EUR,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: 'NOK'},
+                });
+
+                // When the admin picks NOK, the same currency as the VBA
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', true);
+
+                // Then the change goes through, because the server only requires a Corpay currency
+                expect(isBlocked).toBe(false);
+            });
+
+            it('should block a currency that Corpay does not support when a mismatched currency VBA is usable', () => {
+                // Given a Direct workspace with an open EUR VBA and the beta on
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.EUR,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.EUR},
+                });
+
+                // When the admin picks CHF, which is not a Corpay currency
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'CHF', true);
+
+                // Then the change is blocked, because the server rejects it
+                expect(isBlocked).toBe(true);
+            });
 
             it('should allow picking the current currency on a Direct workspace', () => {
                 // Given an HKD workspace on Direct reimbursement, which can exist on legacy workspaces
@@ -5342,10 +5573,13 @@ describe('PolicyUtils', () => {
         });
 
         describe('canPayViaABA', () => {
-            const AUWithdrawalAccount = {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN};
+            const AUWithdrawalAccount = {bankAccountID: 1, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN};
+            const bankAccountList: BankAccountList = {
+                1: createMock<BankAccount>({accountData: {bankAccountID: 1, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}}),
+            };
 
             it('should return true for an admin of an AUD workspace with an open AU withdrawal account', () => {
-                // Given an AUD workspace with an open AU withdrawal account, viewed by an admin
+                // Given an AUD workspace's open AU withdrawal account that is shared with the admin
                 const policy = createMock<Policy>({
                     id: '1',
                     role: CONST.POLICY.ROLE.ADMIN,
@@ -5353,8 +5587,8 @@ describe('PolicyUtils', () => {
                     reimbursement: {countries: {[CONST.COUNTRY.AU]: AUWithdrawalAccount}},
                 });
 
-                // When checking whether its reports can be paid via ABA
-                const result = canPayViaABA(policy, true);
+                // When checking whether the admin can pay the workspace's reports via ABA
+                const result = canPayViaABA(policy, true, bankAccountList);
 
                 // Then they can, since the ABA file debits that withdrawal account
                 expect(result).toBe(true);
@@ -5380,10 +5614,75 @@ describe('PolicyUtils', () => {
                 });
 
                 // When checking whether its reports can be paid via ABA
-                const result = canPayViaABA(policy, true);
+                const result = canPayViaABA(policy, true, bankAccountList);
 
                 // Then they can't, since only admins can pay via ABA, and the file needs an open AU withdrawal account
                 expect(result).toBe(false);
+            });
+
+            it("should return false when the AU withdrawal account isn't shared with the admin", () => {
+                // Given an AUD workspace's open AU withdrawal account that isn't shared with the admin
+                const policy = createMock<Policy>({
+                    id: '1',
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    outputCurrency: CONST.CURRENCY.AUD,
+                    reimbursement: {countries: {[CONST.COUNTRY.AU]: AUWithdrawalAccount}},
+                });
+
+                // When checking whether the admin can pay the workspace's reports via ABA
+                const result = canPayViaABA(policy, true, {});
+
+                // Then the admin can't pay, since they can only pay from an account shared with them
+                expect(result).toBe(false);
+            });
+        });
+
+        describe('getAccessibleABAWithdrawalAccount', () => {
+            const policy = createMock<Policy>({
+                id: '1',
+                reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}}},
+            });
+            const sharedCopy = createMock<BankAccount>({
+                accountData: {bankAccountID: 2, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN},
+            });
+
+            it('should return the copy of the workspace AU withdrawal account that was shared with the user', () => {
+                // Given the workspace's AU withdrawal account was shared with the user
+                const bankAccountList: BankAccountList = {2: sharedCopy};
+
+                // When looking for a copy in the user's bank accounts
+                const result = getAccessibleABAWithdrawalAccount(policy, bankAccountList);
+
+                // Then their copy is found, even though its bankAccountID is different from the workspace's
+                expect(result).toBe(sharedCopy);
+            });
+
+            it.each([
+                ['the user has no bank accounts', undefined],
+                ['the user deleted their copy', {2: {...sharedCopy, accountData: {...sharedCopy.accountData, state: CONST.BANK_ACCOUNT.STATE.DELETED}}}],
+                ['the user only has another account with the same BSB', {3: {...sharedCopy, accountData: {...sharedCopy.accountData, bankAccountID: 3, accountNumber: 'XXXX9999'}}}],
+                [
+                    'the user only has another account with the same account number',
+                    {3: {...sharedCopy, accountData: {...sharedCopy.accountData, bankAccountID: 3, routingNumber: '062-000'}}},
+                ],
+            ])('should return undefined when %s', (_, bankAccountList: BankAccountList | undefined) => {
+                // Given the user has no copy of the workspace's AU withdrawal account they can pay from
+                // When looking for a copy in the user's bank accounts
+                const result = getAccessibleABAWithdrawalAccount(policy, bankAccountList);
+
+                // Then none is found
+                expect(result).toBeUndefined();
+            });
+
+            it('should return undefined when the workspace has no AU withdrawal account', () => {
+                // Given a workspace without an AU withdrawal account
+                const policyWithoutAUAccount = createMock<Policy>({id: '1', reimbursement: {countries: {}}});
+
+                // When looking for a copy in the user's bank accounts
+                const result = getAccessibleABAWithdrawalAccount(policyWithoutAUAccount, {2: sharedCopy});
+
+                // Then none is found, even though the user has an AU bank account
+                expect(result).toBeUndefined();
             });
         });
 
@@ -7647,12 +7946,13 @@ describe('PolicyUtils', () => {
             });
 
         describe('Business Central vendors', () => {
-            it('requires a configured connection and the matching beta', () => {
+            it('requires a configured connection but not the matching beta', () => {
                 const policy = buildBusinessCentralPolicy();
                 expect(isBusinessCentralVendorMatchingActive(policy)).toBe(true);
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(false);
+                expect(hasVendorFeature(policy, false)).toBe(true);
                 expect(hasVendorFeature(buildBusinessCentralPolicy(undefined, {isConfigured: false}), true)).toBe(false);
+                expect(hasVendorFeature(buildBusinessCentralPolicy(undefined, {isConfigured: false}), false)).toBe(false);
                 expect(isBusinessCentralVendorMatchingActive(undefined)).toBe(false);
             });
 
@@ -7684,7 +7984,7 @@ describe('PolicyUtils', () => {
                 // When resolving the vendor source without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeature(policy, false);
 
-                // Then Campfire is the source, so the vendor field never shows the beta-gated Business Central list
+                // Then Campfire is the source, so the vendor field uses its list
                 expect(isVendorFeatureAvailable).toBe(true);
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE);
                 expect(getMatchingVendors(policy).map((vendor) => vendor.id)).toEqual(['cf-1']);
@@ -7710,7 +8010,7 @@ describe('PolicyUtils', () => {
                 // When resolving the vendor source without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeature(policy, false);
 
-                // Then Zoho Books is the source, so the vendor field never shows the beta-gated Business Central list,
+                // Then Zoho Books is the source, so the vendor field never shows the Business Central list,
                 // and only active vendor-type records can be picked
                 expect(isVendorFeatureAvailable).toBe(true);
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS);
@@ -7752,7 +8052,7 @@ describe('PolicyUtils', () => {
                 // When resolving the vendor source without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeature(policy, false);
 
-                // Then Digits is the source, so the vendor field never shows the beta-gated Business Central list,
+                // Then Digits is the source, so the vendor field never shows the Business Central list,
                 // and every Digits vendor with an ID can be picked, including one without ledger activity yet
                 expect(isVendorFeatureAvailable).toBe(true);
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.DIGITS);
@@ -7788,6 +8088,78 @@ describe('PolicyUtils', () => {
                 expect(emptyState).toEqual({
                     title: translate('workspace.common.noVendorsFound'),
                     subtitle: translate('workspace.digits.noVendorsFoundDescription'),
+                });
+            });
+
+            it('uses the COUNT vendors once COUNT is configured', () => {
+                // Given a workspace configured with COUNT, whose list also has an inactive vendor and a vendor COUNT sent without an ID
+                const policy = createMock<Policy>({
+                    connections: createMock<Connections>({
+                        [CONST.POLICY.CONNECTIONS.NAME.COUNT]: {
+                            config: {isConfigured: true},
+                            data: {
+                                vendors: [
+                                    {id: 'count-vendor-1', name: 'Acme Supplies', isActive: true},
+                                    {id: 'count-vendor-2', name: 'Retired Vendor', isActive: false},
+                                    {id: '', name: 'COUNT vendor without ID', isActive: true},
+                                ],
+                            },
+                        },
+                    }),
+                });
+
+                // When resolving the vendor source without the vendorMatching beta
+                const isVendorFeatureAvailable = hasVendorFeature(policy, false);
+
+                // Then COUNT is the source, and expenses can only be coded to the active vendors COUNT sent with an ID,
+                // since the backend skips inactive ones
+                expect(isVendorFeatureAvailable).toBe(true);
+                expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.COUNT);
+                expect(getMatchingVendors(policy).map((vendor) => vendor.id)).toEqual(['count-vendor-1']);
+            });
+
+            it('keeps the vendor feature off until COUNT is configured', () => {
+                // Given a workspace connected to COUNT whose first sync hasn't finished, so COUNT isn't configured yet
+                const policy = createMock<Policy>({connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: false}, data: {}}})});
+
+                // When checking whether expenses show the Vendor field, with and without the vendorMatching beta
+                const isVendorFeatureAvailable = hasVendorFeature(policy, false);
+                const isVendorFeatureAvailableWithBeta = hasVendorFeature(policy, true);
+
+                // Then they don't, so expenses never show the Vendor field with an empty vendor list
+                expect(isVendorFeatureAvailable).toBe(false);
+                expect(isVendorFeatureAvailableWithBeta).toBe(false);
+            });
+
+            it('treats the COUNT vendor list as loaded only once a sync saves it, even when it is empty', () => {
+                // Given configured COUNT workspaces before the first sync and after a sync that found no vendors
+                const policyBeforeSync = createMock<Policy>({connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: true}, data: {}}})});
+                const policyAfterSync = createMock<Policy>({
+                    connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: true}, data: {vendors: []}}}),
+                });
+
+                // When checking whether each vendor list has loaded
+                const isLoadedBeforeSync = isMatchingVendorListLoaded(policyBeforeSync);
+                const isLoadedAfterSync = isMatchingVendorListLoaded(policyAfterSync);
+
+                // Then only the synced list counts as loaded, so a vendor saved on an expense isn't flagged as inactive
+                // while the list is still on its way
+                expect(isLoadedBeforeSync).toBe(false);
+                expect(isLoadedAfterSync).toBe(true);
+            });
+
+            it('uses the COUNT empty state when the synced list has no vendors', () => {
+                // Given a configured COUNT workspace whose synced vendor list is empty
+                const translate = TestHelper.translateLocal;
+                const policy = createMock<Policy>({connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: true}, data: {vendors: []}}})});
+
+                // When the vendor picker asks for its empty state
+                const emptyState = getVendorEmptyState(policy, translate);
+
+                // Then it points the admin to COUNT, where the vendors have to be added
+                expect(emptyState).toEqual({
+                    title: translate('workspace.common.noVendorsFound'),
+                    subtitle: translate('workspace.count.noVendorsFoundDescription'),
                 });
             });
 
@@ -7951,6 +8323,119 @@ describe('PolicyUtils', () => {
             });
         });
 
+        describe('COUNT vendors', () => {
+            it('lists only the active vendors with an ID for the default vendor picker', () => {
+                // Given cached COUNT vendors, including an inactive one and one COUNT sent without an ID
+                const vendors: CountVendor[] = [
+                    {id: 'count-vendor-1', name: 'Acme Supplies', isActive: true},
+                    {id: 'count-vendor-2', name: 'Retired Vendor', isActive: false},
+                    {id: '', name: 'Missing ID', isActive: true},
+                ];
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {data: {vendors}}}});
+
+                // When the default vendor picker reads the COUNT vendors
+                const countVendors = getCountVendors(policy);
+
+                // Then only the active vendor with an ID is offered, since the backend rejects an inactive default vendor
+                expect(countVendors).toEqual([{id: 'count-vendor-1', name: 'Acme Supplies', currency: '', email: ''}]);
+            });
+
+            it('builds the vendor list once per synced list, so expense rows reuse it', () => {
+                // Given a configured COUNT connection whose sync saved its vendors
+                const vendors: CountVendor[] = [{id: 'count-vendor-1', name: 'Acme Supplies', isActive: true}];
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {isConfigured: true}, data: {vendors}}}});
+
+                // When several expense rows read the vendors and their vendor names
+                const firstRead = getCountVendors(policy);
+                const secondRead = getCountVendors(policy);
+                const vendorName = getVendorDisplayName(policy, {externalID: 'count-vendor-1', wasManuallySet: true});
+
+                // Then they share one list instead of each row rebuilding it, and the vendor is still found by its ID
+                expect(secondRead).toBe(firstRead);
+                expect(vendorName).toBe('Acme Supplies');
+            });
+
+            it('finds the active COUNT vendor by ID for vendor rules', () => {
+                // Given a configured COUNT connection whose sync saved its vendors, one of them inactive
+                const vendors: CountVendor[] = [
+                    {id: 'count-vendor-1', name: 'Acme Supplies', isActive: true},
+                    {id: 'count-vendor-2', name: 'Globex', isActive: true},
+                    {id: 'count-vendor-4', name: 'Retired Vendor', isActive: false},
+                ];
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {isConfigured: true}, data: {vendors}}}});
+
+                // When a vendor rule resolves its saved vendor, another rule points at a vendor COUNT no longer has, and a
+                // third points at the inactive vendor
+                const ruleVendor = getMatchingVendorByID(policy, 'count-vendor-2');
+                const removedVendor = getMatchingVendorByID(policy, 'count-vendor-3');
+                const inactiveVendor = getMatchingVendorByID(policy, 'count-vendor-4');
+
+                // Then the rule shows the COUNT vendor, and the removed and inactive ones are reported as missing, since the
+                // backend skips an inactive vendor without an error
+                expect(ruleVendor).toEqual({id: 'count-vendor-2', name: 'Globex', currency: '', email: ''});
+                expect(removedVendor).toBeUndefined();
+                expect(inactiveVendor).toBeUndefined();
+            });
+
+            it('rebuilds the vendor list after a sync saves new vendors', () => {
+                // Given a COUNT connection read before and after a sync that added a vendor
+                const policyBeforeSync = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {count: {data: {vendors: [{id: 'count-vendor-1', name: 'Acme Supplies', isActive: true}]}}},
+                });
+                const policyAfterSync = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {
+                        count: {
+                            data: {
+                                vendors: [
+                                    {id: 'count-vendor-1', name: 'Acme Supplies', isActive: true},
+                                    {id: 'count-vendor-2', name: 'Globex', isActive: true},
+                                ],
+                            },
+                        },
+                    },
+                });
+
+                // When the vendors are read for each version
+                getCountVendors(policyBeforeSync);
+                const vendorsAfterSync = getCountVendors(policyAfterSync);
+
+                // Then the new vendor shows, because a sync saves a new list that isn't served from the old one
+                expect(vendorsAfterSync.map((vendor) => vendor.id)).toEqual(['count-vendor-1', 'count-vendor-2']);
+            });
+
+            it('still names a COUNT vendor on a past expense after the connection stops being configured', () => {
+                // Given a COUNT connection that is no longer configured, but still has the vendor an expense was coded to
+                const vendors: CountVendor[] = [{id: 'count-vendor-1', name: 'Acme Supplies', isActive: true}];
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {isConfigured: false}, data: {vendors}}}});
+
+                // When the expense shows its vendor
+                const vendorName = getVendorDisplayName(policy, {externalID: 'count-vendor-1', wasManuallySet: true});
+
+                // Then it shows the COUNT vendor name instead of the raw COUNT ID
+                expect(vendorName).toBe('Acme Supplies');
+            });
+
+            it('treats the COUNT preferred exporter as an exporter', () => {
+                // Given a COUNT connection whose export settings name a preferred exporter
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {export: {exporter: 'exporter@example.com'}}}}});
+
+                // When checking whether that member exports the workspace's reports
+                // Then they do, so the Export option shows for them on approved reports
+                expect(isPreferredExporter(policy, 'exporter@example.com')).toBe(true);
+            });
+
+            it('reads the default vendor from the COUNT export settings', () => {
+                // Given a COUNT connection whose export settings pick a default vendor for company card expenses
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {export: {defaultVendorID: 'count-vendor-1'}}}}});
+
+                // When an expense coded through COUNT asks for its fallback vendor
+                // Then it gets the vendor the admin picked on the Export page
+                expect(getDefaultVendorID(policy, CONST.POLICY.CONNECTIONS.NAME.COUNT)).toBe('count-vendor-1');
+            });
+        });
+
         describe('Certinia vendors', () => {
             const vendors: FinancialForceSyncedEntity[] = [
                 {id: 'certinia-1', name: 'Acme Supplies'},
@@ -8089,6 +8574,22 @@ describe('PolicyUtils', () => {
                 expect(hasVendorFeature(policy, true)).toBe(true);
                 expect(hasVendorFeature(policy, false)).toBe(false);
                 expect(isQuickbooksDesktopVendorMatchingActive(undefined)).toBe(false);
+            });
+
+            it('prefers Business Central when QuickBooks Desktop is configured and the beta is off', () => {
+                // Given a workspace with both Business Central and QuickBooks Desktop vendor connections
+                const policy = buildQBDPolicy(CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD);
+                policy.connections = createMock<Connections>({...policy.connections, ...buildBusinessCentralPolicy().connections});
+
+                // When resolving the vendor feature and its source without the beta
+                const isVendorFeatureAvailable = hasVendorFeature(policy, false);
+                const activeIntegration = getActiveVendorMatchingIntegration(policy);
+                const vendorIDs = getMatchingVendors(policy).map((vendor) => vendor.id);
+
+                // Then the generally available Business Central connection supplies the vendors
+                expect(isVendorFeatureAvailable).toBe(true);
+                expect(activeIntegration).toBe(CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL);
+                expect(vendorIDs).toEqual(['bc-1']);
             });
 
             it.each([
@@ -8906,26 +9407,15 @@ describe('PolicyUtils', () => {
                 expect(isVendorFeatureAvailable).toBe(true);
             });
 
-            it('is true for a Business Central workspace with the beta', () => {
-                // Given a configured Business Central workspace, an integration that still depends on the beta
+            it.each([true, false])('is true for a Business Central workspace with the beta set to %s', (betaEnabled) => {
+                // Given a configured Business Central workspace and one without vendor matching
                 const policies = {[businessCentralKey]: businessCentralPolicy, [plainKey]: plainPolicy};
 
-                // When the vendor feature is checked across the workspaces with the vendorMatching beta
-                const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, true);
+                // When Search checks vendor availability with the beta enabled or disabled
+                const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, betaEnabled);
 
-                // Then the feature is available because the beta unlocks Business Central
+                // Then Business Central makes the feature available regardless of beta enrollment
                 expect(isVendorFeatureAvailable).toBe(true);
-            });
-
-            it('ignores beta-gated integrations while the beta is off', () => {
-                // Given only a Business Central workspace, an integration that still depends on the beta
-                const policies = {[businessCentralKey]: businessCentralPolicy};
-
-                // When the vendor feature is checked across the workspaces without the vendorMatching beta
-                const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, false);
-
-                // Then the feature is not available on any workspace because Business Central still depends on the beta
-                expect(isVendorFeatureAvailable).toBe(false);
             });
 
             it('lists the workspaces that have the vendor feature', () => {
@@ -8936,9 +9426,9 @@ describe('PolicyUtils', () => {
                 const policyIDsWithBeta = getVendorFeaturePolicyIDs(policies, true);
                 const policyIDsWithoutBeta = getVendorFeaturePolicyIDs(policies, false);
 
-                // Then every connected workspace is listed with the beta, and Business Central is dropped without it because it still depends on the beta
+                // Then every configured workspace is listed regardless of beta enrollment
                 expect(policyIDsWithBeta.toSorted()).toEqual(['businessCentral', 'qbo', 'xero']);
-                expect(policyIDsWithoutBeta.toSorted()).toEqual(['qbo', 'xero']);
+                expect(policyIDsWithoutBeta.toSorted()).toEqual(['businessCentral', 'qbo', 'xero']);
             });
         });
 
@@ -10079,6 +10569,25 @@ describe('PolicyUtils', () => {
 
                 // Then the Odoo exporter is listed, so that member gets the Export button and the warnings when they leave the workspace
                 expect(exporters).toContain('odoo-exporter@example.com');
+            });
+        });
+
+        describe('getIntegrationAccountingMethod', () => {
+            it('reads the Odoo export method, and treats a missing one as accrual', () => {
+                // Given one Odoo workspace that exports when reports are paid and one that never set an export method
+                const cashPolicy = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {[CONST.POLICY.CONNECTIONS.NAME.ODOO]: {config: {export: {accountingMethod: COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH}}}},
+                });
+                const unsetPolicy = createMock<Policy>({
+                    ...createRandomPolicy(1),
+                    connections: {[CONST.POLICY.CONNECTIONS.NAME.ODOO]: {config: {}}},
+                });
+
+                // When their accounting methods are read
+                // Then the cash workspace reads as cash, so its reports only offer export once paid, and the other falls back to accrual like the backend does
+                expect(getIntegrationAccountingMethod(cashPolicy, CONST.POLICY.CONNECTIONS.NAME.ODOO)).toBe(COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH);
+                expect(getIntegrationAccountingMethod(unsetPolicy, CONST.POLICY.CONNECTIONS.NAME.ODOO)).toBe(COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL);
             });
         });
     });

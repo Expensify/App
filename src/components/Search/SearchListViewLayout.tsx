@@ -8,6 +8,7 @@ import useVerticalScrollbarWidth from '@hooks/useVerticalScrollbarWidth';
 
 import getSearchColumnContentToMeasure from '@libs/getSearchColumnContentToMeasure';
 import {canMeasureText} from '@libs/measureTextWidth';
+import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import {getSearchColumnResizingID} from '@libs/SearchKeyUtils';
 import {isSearchTableRowSlot, SEARCH_TABLE_ROW_SLOT_WIDTHS} from '@libs/SearchUIUtils';
 
@@ -27,7 +28,9 @@ import type {SearchListItem} from './SearchList/ListItem/types';
 import type {SearchQueryJSON, SearchTableColumn} from './types';
 
 import useSearchTableSizing from './hooks/useSearchTableSizing';
+import {usePinnedGroupTrailingInset} from './PinnedColumnsContext';
 import HorizontalTableScroll from './primitives/HorizontalTableScroll';
+import {canListScrollBothAxes} from './primitives/ListScrollAxesContext';
 import SearchColumnResizeScope from './SearchColumnResizeScope';
 import {useSearchQueryContext} from './SearchContext';
 
@@ -76,6 +79,9 @@ type SearchListViewLayoutProps = {
     /** Every policy's tag lists, so the tag GL code column can be sized from the codes it renders. */
     policyTags?: OnyxCollection<PolicyTagLists>;
 
+    /** Each report field column's workspace field name, so its heading is measured at the name it shows. */
+    reportFieldColumnNames?: ReportFieldColumnNames;
+
     /** The list and any header/modal blocks, composed by the view (e.g. SelectionTopBar, BaseSearchList, long-press menu). */
     children: React.ReactNode;
 
@@ -105,6 +111,7 @@ function SearchListViewLayoutContent({
     nonPersonalAndWorkspaceCards,
     policyCategories,
     policyTags,
+    reportFieldColumnNames,
     columnResizingID,
     storedTableColumnWidths,
     children,
@@ -117,6 +124,9 @@ function SearchListViewLayoutContent({
     // A classic vertical scrollbar takes width from the table, so the columns are sized without it (0 for overlay bars).
     const {scrollbarWidth, measureScrollbarRef} = useVerticalScrollbarWidth();
 
+    // Read here, above the list that provides whether it scrolls both ways, so the columns are sized for the pinned group too.
+    const pinnedGroupTrailingInset = usePinnedGroupTrailingInset(canListScrollBothAxes(!!shouldListScrollBothAxes, isHeaderVisible));
+
     const tableSizing = useSearchTableSizing({
         columns,
         data: data ?? [],
@@ -128,6 +138,8 @@ function SearchListViewLayoutContent({
         columnSizeOptions,
         columnResizingID,
         storedTableColumnWidths,
+        reportFieldColumnNames,
+        pinnedGroupTrailingInset,
     });
     const {columnWidths, resizableLayout, tableWidth} = tableSizing;
 
@@ -191,6 +203,7 @@ function SearchListViewLayoutContent({
                 availableWidth={isSizingColumns ? tableWidth : undefined}
                 resizableScrollWidth={resizableLayout?.scrollWidth}
                 shouldListScrollBothAxes={shouldListScrollBothAxes}
+                pinnedGroupTrailingInset={pinnedGroupTrailingInset}
                 measureScrollbarRef={measureScrollbarRef}
             >
                 <View style={[styles.flex1, !isKeyboardShown && safeAreaPaddingBottomStyle, containerStyle]}>{children}</View>

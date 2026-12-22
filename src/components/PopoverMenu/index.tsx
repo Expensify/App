@@ -41,11 +41,12 @@ import type {AnchorPosition} from '@src/styles';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent, WebElement} from '@src/types/utils/PlatformTypes';
 import type WithSentryLabel from '@src/types/utils/SentryLabel';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef, ReactNode, RefObject} from 'react';
-import type {GestureResponderEvent, LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextStyle, ViewStyle} from 'react-native';
+import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextStyle, ViewStyle} from 'react-native';
 
 import {deepEqual} from 'fast-equals';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
@@ -64,7 +65,8 @@ type PopoverMenuItem = MenuItemProps &
         /** Badge text to be shown near the right end. */
         badgeText?: string;
 
-        onSelected?: () => void | Promise<void>;
+        /** Gets menuHidden when shouldPassMenuHidden is set */
+        onSelected?: (menuHidden?: Promise<void>) => void | Promise<void>;
         subMenuItems?: PopoverMenuItem[];
 
         /** Header text to be displayed when this item's sub menu is opened */
@@ -80,6 +82,9 @@ type PopoverMenuItem = MenuItemProps &
          *  It is meant to be used in situations where, after clicking on the modal, another one is opened.
          */
         shouldCallAfterModalHide?: boolean;
+
+        /** Whether onSelected runs at the press and gets menuHidden, which resolves once the menu has closed */
+        shouldPassMenuHidden?: boolean;
 
         shouldCloseAllModals?: boolean;
         pendingAction?: PendingAction;
@@ -154,7 +159,7 @@ type PopoverMenuProps = Partial<ModalAnimationProps> & {
     isVisible: boolean;
 
     /** Callback to fire when a CreateMenu item is selected */
-    onItemSelected?: (selectedItem: PopoverMenuItem, index: number, event?: GestureResponderEvent | KeyboardEvent) => void;
+    onItemSelected?: (selectedItem: PopoverMenuItem, index: number, event?: PressEvent) => void;
 
     menuItems: PopoverMenuItem[];
 
@@ -169,7 +174,7 @@ type PopoverMenuProps = Partial<ModalAnimationProps> & {
     /** The horizontal and vertical anchors points for the popover */
     anchorPosition: AnchorPosition;
 
-    anchorRef: RefObject<ComponentRef<typeof View> | HTMLDivElement | null>;
+    anchorRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
 
     /** Where the popover should be positioned relative to the anchor points. */
     anchorAlignment?: AnchorAlignment;
@@ -553,7 +558,7 @@ function BasePopoverMenu({
         return () => removeKeyDownPressListener(handleKeyDown);
     }, [isVisible, isRadioButtonMode, isSearchEnabled]);
 
-    const selectItem = (index: number, event?: GestureResponderEvent | KeyboardEvent) => {
+    const selectItem = (index: number, event?: PressEvent) => {
         const selectedItem = currentMenuItems.at(index);
         if (!selectedItem) {
             return;
@@ -573,13 +578,19 @@ function BasePopoverMenu({
         } else {
             const shouldSuppressFocusRestore = prepareForSelection(selectedItem);
             onItemSelected?.(selectedItem, index, event);
-            if (selectedItem.shouldCallAfterModalHide && (!isSafari() || shouldAvoidSafariException)) {
-                const onModalClose = () => selectedItem.onSelected?.();
+            const closeAfterSelection = (onModalClose: () => void | Promise<void>) => {
                 if (shouldSuppressFocusRestore) {
                     requestCloseAfterFocusPolicyCommit(onModalClose, selectedItem.shouldCloseAllModals);
                 } else {
                     close(onModalClose, undefined, selectedItem.shouldCloseAllModals);
                 }
+            };
+            if (selectedItem.shouldPassMenuHidden) {
+                const {promise: menuHidden, resolve} = Promise.withResolvers<void>();
+                closeAfterSelection(resolve);
+                selectedItem.onSelected?.(menuHidden);
+            } else if (selectedItem.shouldCallAfterModalHide && (!isSafari() || shouldAvoidSafariException)) {
+                closeAfterSelection(() => selectedItem.onSelected?.());
             } else {
                 selectedItem.onSelected?.();
             }
@@ -601,7 +612,7 @@ function BasePopoverMenu({
                 style={hasBackButtonText ? styles.pv0 : undefined}
                 additionalIconStyles={[{width: variables.iconSizeNormal, height: variables.iconSizeNormal}, styles.opacitySemiTransparent, styles.mr1]}
                 iconStyles={[{width: variables.iconSizeNormal, height: variables.iconSizeNormal}]}
-                wrapperStyle={[styles.ph5, styles.pv3]}
+                wrapperStyle={styles.pv3}
                 innerContainerStyle={styles.alignItemsCenter}
                 title={backButtonTitle}
                 accessibilityLabel={`${translate('common.goBack')}, ${backButtonTitle}`}
@@ -624,6 +635,7 @@ function BasePopoverMenu({
             onSelected,
             subMenuItems,
             shouldCallAfterModalHide,
+            shouldPassMenuHidden,
             shouldSkipFocusRestore,
             key,
             shouldIgnoreKeyForRendering,
@@ -638,8 +650,7 @@ function BasePopoverMenu({
             ...menuItemProps
         } = item;
         // Only an interactive item handles presses, and its type requires a label. Its own onPress wins over selecting it.
-        const pressProps =
-            interactive === false ? {} : {sentryLabel, onPress: onPress ?? ((event: GestureResponderEvent | KeyboardEvent) => selectItem(menuIndex, event)), onSecondaryInteraction};
+        const pressProps = interactive === false ? {} : {sentryLabel, onPress: onPress ?? ((event: PressEvent) => selectItem(menuIndex, event)), onSecondaryInteraction};
         const icon = typeof item.icon === 'string' ? expensifyIcons[item.icon as keyof typeof expensifyIcons] : item.icon;
 
         const reactKey = shouldIgnoreKeyForRendering ? `${item.text}_${menuIndex}` : (key ?? `${item.text}_${menuIndex}`);
@@ -742,7 +753,7 @@ function BasePopoverMenu({
         {isActive: isVisible && !isInteractiveElementFocused},
     );
 
-    const keyboardShortcutSpaceCallback = (e?: GestureResponderEvent | KeyboardEvent) => {
+    const keyboardShortcutSpaceCallback = (e?: PressEvent) => {
         if (!shouldUseScrollView) {
             e?.preventDefault();
         }
