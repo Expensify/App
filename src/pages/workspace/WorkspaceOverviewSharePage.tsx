@@ -13,6 +13,7 @@ import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
 import useEnvironment from '@hooks/useEnvironment';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -47,6 +48,7 @@ import ToggleSettingOptionRow from './workflows/ToggleSettingsOptionRow';
 function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Copy', 'Download', 'FallbackAvatar']);
     const styles = useThemeStyles();
+    const {cardMenuItemHoverInset} = useLayoutSpacing();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const {environmentURL} = useEnvironment();
@@ -128,7 +130,8 @@ function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
                                 successText={translate('qrCodes.copied')}
                                 onPress={() => Clipboard.setString(url)}
                                 shouldLimitWidth={false}
-                                wrapperStyle={styles.sectionMenuItemTopDescription}
+                                // Matches the rounded highlight of the Download row below
+                                wrapperStyle={[cardMenuItemHoverInset, styles.br2]}
                             />
                             {/* Remove this once https://github.com/Expensify/App/issues/19834 is done.
                             We shouldn't introduce platform specific code in our codebase.

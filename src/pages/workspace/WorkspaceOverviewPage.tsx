@@ -641,9 +641,9 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                         errorRowStyles={styles.mt3}
                     />
                     <OfflineWithFeedback pendingAction={policy?.pendingFields?.name}>
-                        <MenuItem.Root
+                        <MenuItemSectionRoot
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.NAME}
-                            style={[styles.sectionMenuItemTopDescription, shouldUseNarrowLayout && styles.mt3]}
+                            style={shouldUseNarrowLayout && styles.mt3}
                             onPress={readOnly ? undefined : callIfAuthenticated(onPressName, session)}
                             linkRoute={getLinkRouteIfAuthenticated(ROUTES.WORKSPACE_OVERVIEW_NAME.getRoute(routePolicyID), session)}
                         >
@@ -664,7 +664,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                                     </MenuItem.Trailing>
                                 )}
                             </MenuItem.Row>
-                        </MenuItem.Root>
+                        </MenuItemSectionRoot>
                     </OfflineWithFeedback>
                     {(!StringUtils.isEmptyString(policy?.description ?? '') || !readOnly || (prevIsPendingDelete && !isPendingDelete)) && (
                         <OfflineWithFeedback
