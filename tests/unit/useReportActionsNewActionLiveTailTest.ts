@@ -206,18 +206,112 @@ describe('useReportActionsNewActionLiveTail', () => {
         );
     });
 
-    it('returns the openReport helper that the "Latest messages" pill reuses', async () => {
-        // Given the hook for report 1. The pill in useReportActionsScrollBehavior calls this helper instead of reading the inputs itself.
-        const {result} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: buildParams()});
+    it('makes the "Latest messages" pill wait for the newest page before it leaves an old message link', async () => {
+        // Given a chat opened at an old message, whose newest page is not loaded
+        const params = buildParams({linkedReportActionID: '2'});
+        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
 
-        // When the pill calls the returned helper
-        await act(async () => {
-            await result.current.openReportAtLiveTail();
+        // When the reader presses the pill twice before the newest page has arrived
+        act(() => {
+            result.current.requestLiveTailJump();
+            result.current.requestLiveTailJump();
         });
+        await waitForBatchedUpdates();
+        await act(() => setInitialReportActionsLoading(params.reportID, true));
 
-        // Then openReport runs once, for this report
+        // Then one request is sent, and the chat neither leaves the link nor scrolls to the end of the old page
         expect(mockOpenReport).toHaveBeenCalledTimes(1);
         expect(mockOpenReport).toHaveBeenCalledWith(expect.objectContaining({reportID: '1'}));
+        expect(mockNavigationSetParams).not.toHaveBeenCalled();
+        expect(reportScrollManager.scrollToBottom).not.toHaveBeenCalled();
+
+        // When the newest page arrives and the list lays out
+        await act(() => setInitialReportActionsLoading(params.reportID, false));
+        rerender({...params, linkedReportActionID: undefined, treatAsNoPaginationAnchor: true, hasNewestReportAction: true});
+        await waitForBatchedUpdates();
+        act(() => result.current.flushPendingScrollToBottom());
+
+        // Then the chat has left the link and shows the newest messages
+        expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets the "Latest messages" pill leave an old message link again after a request that failed', async () => {
+        // Given a pill press whose request failed, so the loading flag cleared but the newest page never arrived
+        const params = buildParams({linkedReportActionID: '2'});
+        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        act(() => result.current.requestLiveTailJump());
+        await act(() => setInitialReportActionsLoading(params.reportID, true));
+        await act(() => setInitialReportActionsLoading(params.reportID, false));
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+
+        // When another old message is linked on the same screen, the pill is pressed and this time the page arrives
+        rerender({...params, linkedReportActionID: '3', treatAsNoPaginationAnchor: true});
+        act(() => result.current.requestLiveTailJump());
+        await waitForBatchedUpdates();
+        expect(mockOpenReport).toHaveBeenCalledTimes(2);
+        // The new link must anchor the list again until its own jump ends, and releasing it later is what runs the scroll
+        expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(false);
+        rerender({...params, linkedReportActionID: '3', hasNewestReportAction: true});
+        await act(() => setInitialReportActionsLoading(params.reportID, true));
+        await act(() => setInitialReportActionsLoading(params.reportID, false));
+        rerender({...params, linkedReportActionID: undefined, treatAsNoPaginationAnchor: true, hasNewestReportAction: true});
+        await waitForBatchedUpdates();
+        act(() => result.current.flushPendingScrollToBottom());
+
+        // Then the chat scrolls to the newest messages, because the failed jump does not block the new one
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the linked page in the side panel, where the link cannot be cleared', async () => {
+        // Given the side panel open at an old message
+        mockIsInSidePanel = true;
+        const params = buildParams({linkedReportActionID: '2'});
+        const {result} = renderHook(() => useReportActionsNewActionLiveTail(params));
+
+        // When the reader presses the "Latest messages" pill and the request finishes
+        act(() => result.current.requestLiveTailJump());
+        await act(() => setInitialReportActionsLoading(params.reportID, true));
+        await act(() => setInitialReportActionsLoading(params.reportID, false));
+        act(() => result.current.flushPendingScrollToBottom());
+
+        // Then it only scrolls, because pruning to the newest page would leave the linked message alone in the chat
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+        expect(params.setTreatAsNoPaginationAnchor).not.toHaveBeenCalled();
+        expect(mockPruneReportActionPages).not.toHaveBeenCalled();
+    });
+
+    it('leaves an old message link offline for the cached newest messages without a request', () => {
+        // Given an offline chat at an old message, where there is no newest page to wait for
+        const params = buildParams({linkedReportActionID: '2'});
+        const {result} = renderHook(() => useReportActionsNewActionLiveTail(params));
+        const offlineStatus = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(true);
+
+        // When the reader presses the "Latest messages" pill and the list lays out
+        act(() => result.current.requestLiveTailJump());
+        offlineStatus.mockRestore();
+        act(() => result.current.flushPendingScrollToBottom());
+
+        // Then the chat leaves the link at once and scrolls to the cached newest messages
+        expect(mockOpenReport).not.toHaveBeenCalled();
+        expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
+    });
+
+    it('scrolls right away and requests the newest page when there is no link to leave', async () => {
+        // Given a chat without a link whose cached messages are out of date
+        const params = buildParams();
+        const {result} = renderHook(() => useReportActionsNewActionLiveTail(params));
+
+        // When the reader presses the "Latest messages" pill
+        act(() => result.current.requestLiveTailJump());
+        await waitForBatchedUpdates();
+
+        // Then the list scrolls at once, because without a link nothing remounts it to run a deferred scroll
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+        expect(mockNavigationSetParams).not.toHaveBeenCalled();
     });
 
     it('clears the report screen param after loading the live tail without changing the focused route', async () => {

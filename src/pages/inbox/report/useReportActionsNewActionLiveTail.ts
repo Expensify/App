@@ -102,6 +102,41 @@ function useReportActionsNewActionLiveTail({
         });
     };
 
+    const startLiveTailJump = () => {
+        if (liveTailJumpRef.current.stage !== 'idle') {
+            return;
+        }
+        liveTailJumpRef.current = {stage: 'open_report'};
+        openReportAtLiveTail();
+    };
+
+    const leaveLinkForCachedNewestActions = () => {
+        liveTailJumpRef.current = {stage: 'await_prune'};
+        setTreatAsNoPaginationAnchor(true);
+        navigation.setParams({reportActionID: ''});
+    };
+
+    const requestLiveTailJump = () => {
+        // The side panel cannot clear its link, so a jump there would prune the linked page and keep the link.
+        if (!linkedReportActionID || isInSidePanel) {
+            openReportAtLiveTail();
+            reportScrollManager.scrollToBottom();
+            return;
+        }
+        if (getIsOffline()) {
+            leaveLinkForCachedNewestActions();
+            setIsScrollToBottomEnabled(true);
+            return;
+        }
+        // A failed request leaves the jump waiting for a page that never arrived, so start over.
+        if (liveTailJumpRef.current.stage === 'await_scroll') {
+            liveTailJumpRef.current = {stage: 'idle'};
+            setTreatAsNoPaginationAnchor(false);
+        }
+        // Scrolling now would only reach the end of the linked page, so the list stays there until the newest page has arrived.
+        startLiveTailJump();
+    };
+
     const scrollToBottomForCurrentUserAction = useEffectEvent((isFromCurrentUser: boolean, action?: OnyxTypes.ReportAction) => {
         TransitionTracker.runAfterTransitions({
             callback: () => {
@@ -120,18 +155,13 @@ function useReportActionsNewActionLiveTail({
                     (hasNewerActions || !!linkedReportActionID || (!!unreadMarkerReportActionID && !hasNewestReportAction));
 
                 if (shouldJumpToLiveTail) {
-                    if (liveTailJumpRef.current.stage === 'idle') {
-                        liveTailJumpRef.current = {stage: 'open_report'};
-                        openReportAtLiveTail();
-                    }
+                    startLiveTailJump();
                     return;
                 }
 
                 // Release the old pagination anchor so offline sends appear without waiting for openReport.
                 if (isOffline && linkedReportActionID && action?.actionName !== CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW) {
-                    liveTailJumpRef.current = {stage: 'await_prune'};
-                    setTreatAsNoPaginationAnchor(true);
-                    navigation.setParams({reportActionID: ''});
+                    leaveLinkForCachedNewestActions();
                 }
                 const index = sortedVisibleReportActions.findIndex((item) => item.reportActionID === action?.reportActionID);
                 if (action?.actionName === CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW) {
@@ -249,7 +279,7 @@ function useReportActionsNewActionLiveTail({
 
     return {
         flushPendingScrollToBottom,
-        openReportAtLiveTail,
+        requestLiveTailJump,
     };
 }
 
