@@ -19,12 +19,23 @@ import type {LayoutChangeEvent} from 'react-native';
 
 import React, {useEffect, useRef, useState} from 'react';
 import ReactDOM from 'react-dom';
-import {StyleSheet, View} from 'react-native';
+import {PixelRatio, StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, FadeOut} from 'react-native-reanimated';
 
 import type ReceiptPreviewProps from './types';
 
 import getAnchoredPreviewPosition from './getAnchoredPreviewPosition';
+
+/** The server's thumbnail fits the receipt in 1024px on its longest side, so a long receipt gets a narrow thumbnail */
+const THUMBNAIL_LONGEST_SIDE = 1024;
+
+type PlaceholderLoadResult = {
+    /** Small image that finished loading or failed */
+    source: ReceiptPreviewProps['placeholderSource'];
+
+    /** Its width divided by its height, when it loaded */
+    aspectRatio?: number;
+};
 
 function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isEReceipt = false, transactionItem, anchorPosition}: ReceiptPreviewProps) {
     const isDistanceEReceipt = isDistanceRequest(transactionItem) && !isManualDistanceRequest(transactionItem);
@@ -41,6 +52,7 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
     const {windowWidth, windowHeight} = useWindowDimensions();
     const [isLoading, setIsLoading] = useState(true);
     const [failedSource, setFailedSource] = useState<ReceiptPreviewProps['source']>();
+    const [placeholderLoadResult, setPlaceholderLoadResult] = useState<PlaceholderLoadResult>();
     // Measured preview height, used to clamp the vertical position so a tall receipt never runs off the bottom edge.
     const [previewHeight, setPreviewHeight] = useState(0);
 
@@ -72,9 +84,18 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
         setImageAspectRatio(height ? width / height : 'auto');
     };
 
+    // The small image has the receipt's shape, so the preview waits for it to choose between the 1024px thumbnail and the full photo.
+    const canChooseByShape = !!placeholderSource && !!fallbackSource && fallbackSource !== source;
+    const hasPlaceholderSettled = placeholderLoadResult?.source === placeholderSource;
+    const isWaitingForPlaceholder = canChooseByShape && !hasPlaceholderSettled;
+    const placeholderAspectRatio = hasPlaceholderSettled ? placeholderLoadResult?.aspectRatio : undefined;
+    // A long receipt's thumbnail is narrower than the preview on this screen, so it would be stretched and look blurry. Those load the full photo.
+    const isThumbnailTooNarrow =
+        canChooseByShape && !!placeholderAspectRatio && THUMBNAIL_LONGEST_SIDE * Math.min(placeholderAspectRatio, 1) < variables.receiptPreviewWidth * PixelRatio.get();
+
     // Once the 1024px thumbnail has failed, the preview loads the full photo and doesn't go back to the thumbnail, even if the full photo fails too.
     const hasThumbnailFailed = failedSource === source || (!!fallbackSource && failedSource === fallbackSource);
-    const imageSource = hasThumbnailFailed && fallbackSource ? fallbackSource : source;
+    const imageSource = (hasThumbnailFailed || isThumbnailTooNarrow) && fallbackSource ? fallbackSource : source;
     const willLoadFallback = imageSource === source && !!fallbackSource && fallbackSource !== source;
 
     const handleLoad = (e: ImageOnLoadEvent) => {
@@ -88,6 +109,15 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
                 return currentFailedSource;
             }
             return imageSource === source ? undefined : source;
+        });
+    };
+
+    const handlePlaceholderLoad = (e: ImageOnLoadEvent) => {
+        const {width, height} = e.nativeEvent;
+        updateImageAspectRatio(width, height);
+        setPlaceholderLoadResult({
+            source: placeholderSource,
+            aspectRatio: height ? width / height : undefined,
         });
     };
 
@@ -112,7 +142,7 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
     const shouldShowDistanceEReceipt = isDistanceEReceipt && !isEReceipt && !isPerDiemEReceipt;
     const sourceObject = typeof imageSource === 'string' ? {uri: imageSource} : imageSource;
     // The small image also stays when the shown image failed, so the user still sees the receipt.
-    const shouldShowPlaceholder = (isLoading || failedSource === imageSource) && !!placeholderSource;
+    const shouldShowPlaceholder = (isLoading || failedSource === imageSource || isWaitingForPlaceholder) && !!placeholderSource;
     const placeholderObject = typeof placeholderSource === 'string' ? {uri: placeholderSource} : placeholderSource;
 
     const anchoredPositionStyle = getAnchoredPreviewPosition(anchorPosition, windowWidth, windowHeight, previewHeight);
@@ -131,7 +161,9 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
                         <Image
                             source={placeholderObject}
                             style={[styles.pAbsolute, styles.w100, styles.h100]}
-                            onLoad={(e) => updateImageAspectRatio(e.nativeEvent.width, e.nativeEvent.height)}
+                            onLoad={handlePlaceholderLoad}
+                            // Without the small image's shape the preview loads the 1024px thumbnail, and the full photo if that fails.
+                            onError={() => setPlaceholderLoadResult({source: placeholderSource})}
                             isAuthTokenRequired
                         />
                     )}
@@ -142,22 +174,24 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
                     )}
 
                     <View style={[styles.w100, {aspectRatio: imageAspectRatio ?? 1}]}>
-                        {/* eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop. */}
-                        <Image
-                            // A new image for the fallback, because the failed one would download the photo twice.
-                            key={imageSource === source ? 'source' : 'fallback'}
-                            source={sourceObject}
-                            style={[styles.w100, styles.h100]}
-                            onLoadStart={() => {
-                                if (isLoading) {
-                                    return;
-                                }
-                                setIsLoading(true);
-                            }}
-                            onError={handleError}
-                            onLoad={handleLoad}
-                            isAuthTokenRequired
-                        />
+                        {!isWaitingForPlaceholder && (
+                            // eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop.
+                            <Image
+                                // A new image for the fallback, because the failed one would download the photo twice.
+                                key={imageSource === source ? 'source' : 'fallback'}
+                                source={sourceObject}
+                                style={[styles.w100, styles.h100]}
+                                onLoadStart={() => {
+                                    if (isLoading) {
+                                        return;
+                                    }
+                                    setIsLoading(true);
+                                }}
+                                onError={handleError}
+                                onLoad={handleLoad}
+                                isAuthTokenRequired
+                            />
+                        )}
                     </View>
                 </View>
             ) : (

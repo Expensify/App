@@ -9,6 +9,7 @@ import type * as ReactDOMModule from 'react-dom';
 import type ReactNative from 'react-native';
 
 import React from 'react';
+import {PixelRatio} from 'react-native';
 
 const RECEIPT_URL = 'https://www.expensify.com/receipts/w_receipt';
 const LOCAL_RECEIPT_URI = 'blob:https://new.expensify.com/receipt';
@@ -91,6 +92,20 @@ function expectPreviewImages(uris: string[]) {
     }
 }
 
+/** Fires an event on the image at the back, which is the small one from the row. */
+function fireSmallImageEvent(eventName: string, data?: unknown) {
+    const smallImage = screen.getAllByTestId('preview-image').at(0);
+    if (!smallImage) {
+        throw new Error('The preview has no image');
+    }
+    fireEvent(smallImage, eventName, data);
+}
+
+/** Loads the small image with the size of an ordinary receipt photo, so the preview can choose the large image. */
+function loadOrdinarySmallImage() {
+    fireSmallImageEvent('load', {nativeEvent: {width: 320, height: 240}});
+}
+
 /** Fires an event on the image in front, which is the large one. */
 function fireLargeImageEvent(eventName: string, data?: unknown) {
     const largeImage = screen.getAllByTestId('preview-image').at(-1);
@@ -103,19 +118,70 @@ function fireLargeImageEvent(eventName: string, data?: unknown) {
 describe('ReceiptCell hover preview', () => {
     beforeEach(() => {
         jest.useFakeTimers();
+        // A 2x screen, like most laptop screens, so the preview needs 760px of image across.
+        jest.spyOn(PixelRatio, 'get').mockReturnValue(2);
     });
 
     afterEach(() => {
         jest.useRealTimers();
+        jest.restoreAllMocks();
     });
 
     it.each(['jpg', 'png'])('asks for the 1024px thumbnail of an uploaded %s receipt instead of the full photo', (extension) => {
         // Given an expense whose receipt photo is on the server
         // When the user points at the receipt
         hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.${extension}`, `w_receipt.${extension}`)});
+        loadOrdinarySmallImage();
 
         // Then the preview loads the 1024px thumbnail over the 320px one that the row already shows
         expectPreviewImages([`${RECEIPT_URL}.${extension}.320.jpg`, `${RECEIPT_URL}.${extension}.1024.jpg`]);
+    });
+
+    it('waits for the small image before it loads the large one', () => {
+        // Given an expense whose receipt photo is on the server
+        // When the user points at the receipt and the row's small image hasn't loaded in the preview yet
+        hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+
+        // Then the preview only shows the small image and a spinner, because it needs the receipt's shape to choose the large image
+        expectPreviewImages([`${RECEIPT_URL}.jpg.320.jpg`]);
+        expect(screen.getByTestId('preview-spinner')).toBeOnTheScreen();
+    });
+
+    it.each([
+        ['3 times', 107],
+        ['twice', 160],
+    ])('loads the full photo instead of the 1024px thumbnail for a receipt %s as tall as it is wide', (_, smallImageWidth) => {
+        // Given an open preview of a long receipt, whose 1024px thumbnail is narrower than the preview needs
+        hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+
+        // When the row's small image loads and shows the receipt's shape
+        fireSmallImageEvent('load', {nativeEvent: {width: smallImageWidth, height: 320}});
+
+        // Then the preview loads the full photo, so the receipt isn't stretched and blurry
+        expectPreviewImages([`${RECEIPT_URL}.jpg.320.jpg`, `${RECEIPT_URL}.jpg`]);
+    });
+
+    it('keeps the 1024px thumbnail for a long receipt on a 1x screen', () => {
+        // Given a 1x screen, where the preview needs 380px of image across
+        jest.spyOn(PixelRatio, 'get').mockReturnValue(1);
+        hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+
+        // When the small image of a receipt twice as tall as it is wide loads
+        fireSmallImageEvent('load', {nativeEvent: {width: 160, height: 320}});
+
+        // Then the 512px wide thumbnail is enough, so the preview loads it
+        expectPreviewImages([`${RECEIPT_URL}.jpg.320.jpg`, `${RECEIPT_URL}.jpg.1024.jpg`]);
+    });
+
+    it('loads the 1024px thumbnail when the small image fails to load', () => {
+        // Given an open preview whose small image can't be loaded, so the receipt's shape is unknown
+        hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+
+        // When the small image fails to load
+        fireSmallImageEvent('error');
+
+        // Then the preview loads the 1024px thumbnail, and still has the full photo to fall back on
+        expectPreviewImages([`${RECEIPT_URL}.jpg.320.jpg`, `${RECEIPT_URL}.jpg.1024.jpg`]);
     });
 
     it('keeps the local photo for a receipt that has not been uploaded yet', () => {
@@ -130,6 +196,7 @@ describe('ReceiptCell hover preview', () => {
     it('shows the small image until the large one has loaded', () => {
         // Given an open preview whose large image is still loading
         hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+        loadOrdinarySmallImage();
         expectPreviewImages([`${RECEIPT_URL}.jpg.320.jpg`, `${RECEIPT_URL}.jpg.1024.jpg`]);
         expect(screen.getByTestId('preview-spinner')).toBeOnTheScreen();
 
@@ -144,6 +211,7 @@ describe('ReceiptCell hover preview', () => {
     it('loads the full photo when the 1024px thumbnail fails to load', () => {
         // Given an open preview of a receipt that has no 1024px thumbnail on the server
         hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+        loadOrdinarySmallImage();
 
         // When the thumbnail fails to load
         fireLargeImageEvent('error');
@@ -156,6 +224,7 @@ describe('ReceiptCell hover preview', () => {
     it('shows only the full photo once it has loaded after the 1024px thumbnail failed', () => {
         // Given an open preview whose thumbnail has failed to load, so it is loading the full photo
         hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+        loadOrdinarySmallImage();
         fireLargeImageEvent('error');
 
         // When the full photo loads
@@ -169,6 +238,7 @@ describe('ReceiptCell hover preview', () => {
     it('keeps the small image when the full photo fails to load too', () => {
         // Given an open preview whose thumbnail has failed to load
         hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+        loadOrdinarySmallImage();
         fireLargeImageEvent('error');
 
         // When the full photo fails to load too
@@ -182,6 +252,7 @@ describe('ReceiptCell hover preview', () => {
     it('removes the small image when the full photo loads after failing, e.g. back online', () => {
         // Given an open preview whose thumbnail and full photo have both failed to load
         hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+        loadOrdinarySmallImage();
         fireLargeImageEvent('error');
         fireLargeImageEvent('error');
 
@@ -226,6 +297,7 @@ describe('ReceiptCell hover preview', () => {
     it('goes straight to the full photo when the receipt is hovered again after the thumbnail failed', () => {
         // Given a receipt whose thumbnail failed, so the preview showed the full photo
         hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+        loadOrdinarySmallImage();
         fireLargeImageEvent('error');
         fireLargeImageEvent('load', {nativeEvent: {width: 768, height: 1024}});
 

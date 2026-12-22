@@ -78,7 +78,7 @@ function ReceiptCell({
     const {thumbnailUri: localThumbnail} = useLocalReceiptThumbnail(isLocalReceipt ? localImageUri : undefined, isLocalReceipt);
     const source = isLocalReceipt ? (localThumbnail ?? '') : tryResolveUrlFromApiRoot(serverThumbnail ?? receiptURIs.image ?? '');
 
-    // The hovered preview is 380px wide, so the 1024px thumbnail is enough. A receipt that hasn't been uploaded yet only has its local file.
+    // The hovered preview is 380px wide, so the 1024px thumbnail is enough unless the receipt is long. A receipt that hasn't been uploaded yet only has its local file.
     const previewImageURI = receiptURIs.isLocalFile && Str.isImage(filename) ? receiptURIs.image : receiptURIs.thumbnail;
     const previewSource = tryResolveUrlFromApiRoot(previewImageURI ?? '');
     const previewFallbackSource = Str.isImage(filename) ? tryResolveUrlFromApiRoot(receiptURIs.image ?? '') : undefined;
