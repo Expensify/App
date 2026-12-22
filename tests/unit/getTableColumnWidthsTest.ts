@@ -203,4 +203,17 @@ describe('getTableColumnWidths', () => {
         expect(contentWidth).toBe(NATIVE_VIEWPORT_WIDTH);
         expect(columnWidths.at(1)).toBeGreaterThanOrEqual(estimateTextWidth('2026-11-19', textVariants.text.fontSize, false) + variables.htmlTableCellSpacing);
     });
+
+    it('gives a merchant name of wide capitals the room it renders in on native', () => {
+        // Given a platform that can't measure text (native), and a merchant name of wide capitals that an estimate
+        // from the average character width would size too narrow
+        mockCanMeasure = false;
+        const expenseTable = table(EXPENSE_HEADERS, [['WOODWARD', '2026-11-19', '$756.79'], ...EXPENSE_ROWS]);
+
+        // When it is laid out in a message wide enough for every value
+        const {columnWidths} = getTableColumnWidths(expenseTable, expenseAlignments(3), NATIVE_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the merchant column holds the whole name, so it isn't truncated while the table appears to fit
+        expect(columnWidths.at(0)).toBeGreaterThanOrEqual(estimateTextWidth('WOODWARD', textVariants.text.fontSize, false) + variables.htmlTableCellSpacing);
+    });
 });
