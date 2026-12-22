@@ -14,7 +14,7 @@ import getTagArrayFromName from './TransactionUtils/getTagArrayFromName';
 import {containsHtmlTag} from './ValidationUtils';
 
 /** Keeps saved rule tags editable even when their workspace tag lists are unavailable. */
-function getRuleTagRows(policyTags: Array<ValueOf<PolicyTagLists>>, tag: string, fallbackName: string): Array<Pick<ValueOf<PolicyTagLists>, 'name' | 'orderWeight'>> {
+function getRuleTagRows(policyTags: Array<ValueOf<PolicyTagLists>>, tag: string, translate: LocaleContextProps['translate']): Array<Pick<ValueOf<PolicyTagLists>, 'name' | 'orderWeight'>> {
     const formTags = getTagArrayFromName(tag);
     const rows = policyTags
         .filter(({orderWeight, tags}) => !!formTags.at(orderWeight) || getEnabledTags(tags, tag, orderWeight).length > 0)
@@ -25,7 +25,7 @@ function getRuleTagRows(policyTags: Array<ValueOf<PolicyTagLists>>, tag: string,
         if (!formTag || listIndexes.has(orderWeight)) {
             continue;
         }
-        rows.push({name: fallbackName, orderWeight});
+        rows.push({name: translate('common.tag'), orderWeight});
     }
 
     return rows.sort((left, right) => left.orderWeight - right.orderWeight);

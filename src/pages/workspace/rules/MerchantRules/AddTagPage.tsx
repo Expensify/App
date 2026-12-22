@@ -67,7 +67,8 @@ function AddTagPage({route}: AddTagPageProps) {
 
     const onSave = (value?: string) => {
         const newTags = [...formTags];
-        if (hasDependentTags) {
+        // Without its list, a level's dependent tags are unknown, so clearing it clears the levels below too.
+        if (hasDependentTags || !tagList) {
             newTags.splice(orderWeight, newTags.length - orderWeight, value ?? '');
         } else {
             newTags[orderWeight] = value ?? '';

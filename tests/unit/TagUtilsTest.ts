@@ -1,18 +1,25 @@
 import {getDecodedTagName, getRuleTagRows, getTagNameError, isTagMissing, trimTag} from '@libs/TagUtils';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import type {PolicyTagLists} from '@src/types/onyx';
 
 import type {ValueOf} from 'type-fest';
 
+import {translateLocal} from '../utils/TestHelper';
+
 describe('TagUtils', () => {
     describe('getRuleTagRows', () => {
+        beforeAll(() => {
+            IntlStore.load(CONST.LOCALES.EN);
+        });
+
         it('keeps saved levels with escaped colons and gaps accessible without workspace lists', () => {
             // Given a saved rule whose workspace no longer supplies any tag lists.
             const tag = 'Sales\\:West::Project';
 
             // When building its editable tag rows.
-            const rows = getRuleTagRows([], tag, 'Tag');
+            const rows = getRuleTagRows([], tag, translateLocal);
 
             // Then only nonempty saved levels get rows, retaining their original navigation indexes.
             expect(rows).toEqual([
@@ -30,8 +37,8 @@ describe('TagUtils', () => {
             ];
 
             // When building rows before and after the missing list is loaded.
-            const rows = getRuleTagRows(lists, 'Sales:Client:OldProject', 'Tag');
-            const loadedRows = getRuleTagRows([...lists, {name: 'Client', orderWeight: 1, required: false, tags: {}}], 'Sales:Client:OldProject', 'Tag');
+            const rows = getRuleTagRows(lists, 'Sales:Client:OldProject', translateLocal);
+            const loadedRows = getRuleTagRows([...lists, {name: 'Client', orderWeight: 1, required: false, tags: {}}], 'Sales:Client:OldProject', translateLocal);
 
             // Then existing names survive, missing levels are visible, and hydration replaces the fallback.
             expect(rows).toEqual([
@@ -50,7 +57,7 @@ describe('TagUtils', () => {
             // Given a new rule and no workspace lists.
             // When building its rows.
             // Then no empty fallback is shown.
-            expect(getRuleTagRows([], '', 'Tag')).toEqual([]);
+            expect(getRuleTagRows([], '', translateLocal)).toEqual([]);
         });
     });
 

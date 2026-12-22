@@ -688,7 +688,7 @@ function ExpenseDefaultRulePageBase({
                       }
                     : undefined,
                 ...(hasTags()
-                    ? getRuleTagRows(policyTags, form?.tag ?? '', translate('common.tag')).map(({name, orderWeight}) => {
+                    ? getRuleTagRows(policyTags, form?.tag ?? '', translate).map(({name, orderWeight}) => {
                           const formTag = formTags.at(orderWeight);
                           const tagList = policyTags.find((list) => list.orderWeight === orderWeight);
                           // A deleted tag stays on the rule but is hidden, matching the Rules table, so only a level with

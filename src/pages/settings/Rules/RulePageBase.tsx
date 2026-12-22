@@ -147,7 +147,7 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
     };
 
     const hasMerchantToMatchError = shouldShowError && !form?.merchantToMatch;
-    const tagsToShow = getRuleTagRows(policyTags, form?.tag ?? '', translate('common.tag'));
+    const tagsToShow = getRuleTagRows(policyTags, form?.tag ?? '', translate);
 
     return (
         <RuleNotFoundPageWrapper

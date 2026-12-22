@@ -139,19 +139,19 @@ describe('Rule tag pickers', () => {
         unmount();
     });
 
-    it.each([SCREENS.SETTINGS.RULES.EDIT_TAG, SCREENS.WORKSPACE.RULES_MERCHANT_TAG] as const)('keeps a saved tag selected with no workspace lists on %s', async (initialRouteName) => {
-        // Given a saved value and a workspace with no tag lists at all.
+    it.each([SCREENS.SETTINGS.RULES.EDIT_TAG, SCREENS.WORKSPACE.RULES_MERCHANT_TAG] as const)('clears lower saved levels with no workspace lists on %s', async (initialRouteName) => {
+        // Given a saved multilevel tag and no tag lists, so whether its levels depend on each other is unknown.
         const formKey = initialRouteName === SCREENS.SETTINGS.RULES.EDIT_TAG ? ONYXKEYS.FORMS.EXPENSE_RULE_FORM : ONYXKEYS.FORMS.MERCHANT_RULE_FORM;
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}`, {});
-            await Onyx.set(formKey, {tag: 'Sales', category: 'Coffee'});
+            await Onyx.set(formKey, {tag: 'Sales:Client', category: 'Coffee'});
         });
 
-        // When opening the picker.
+        // When opening the first level and clearing its saved value.
         const {unmount} = renderPicker(initialRouteName);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the saved option remains selected and can be explicitly cleared.
+        // Then the levels below are cleared too, so a dependent child isn't left without its parent.
         fireEvent.press(screen.getByText('Sales'));
         await waitForBatchedUpdatesWithAct();
         const form = await getSavedForm(initialRouteName);
