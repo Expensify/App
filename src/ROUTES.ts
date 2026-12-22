@@ -1626,6 +1626,10 @@ const DYNAMIC_ROUTES = {
         entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.MEMBER_DETAILS],
         getRoute: (cardID: string) => `card-details/${cardID}` as const,
     },
+    WORKSPACE_EXPENSIFY_CARD_DEACTIVATED: {
+        path: 'card-deactivated',
+        entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.MEMBER_DETAILS],
+    },
     WORKSPACE_MEMBER_DISPLAY_NAME: {
         path: 'display-name',
         entryScreens: [SCREENS.WORKSPACE.MEMBER_DETAILS],
@@ -1718,7 +1722,12 @@ const DYNAMIC_ROUTES = {
     },
     WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW: {
         path: 'issue-new',
-        entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.EXPENSIFY_CARD_BANK_ACCOUNT, SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_SELECT_FEED],
+        entryScreens: [
+            SCREENS.WORKSPACE.EXPENSIFY_CARD,
+            SCREENS.WORKSPACE.EXPENSIFY_CARD_BANK_ACCOUNT,
+            SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_SELECT_FEED,
+            SCREENS.WORKSPACE.MEMBER_DETAILS,
+        ],
     },
     KEYBOARD_SHORTCUTS: {
         path: 'keyboard-shortcuts',
@@ -2593,6 +2602,7 @@ const ROUTES = {
     // This route renders the list of reports.
     INBOX: 'inbox',
     HOME: 'home',
+    CREATE_BILL: 'create-bill',
 
     WORKSPACES_LIST: {
         route: 'workspaces',
@@ -4103,6 +4113,15 @@ const ROUTES = {
                 Log.warn('Invalid policyID is used to build the WORKSPACE_VENDORS route');
             }
             return `workspaces/${policyID}/vendors` as const;
+        },
+    },
+    WORKSPACE_VENDOR_CREATE: {
+        route: 'workspaces/:policyID/vendors/new',
+        getRoute: (policyID: string | undefined) => {
+            if (!policyID) {
+                Log.warn('Invalid policyID is used to build the WORKSPACE_VENDOR_CREATE route');
+            }
+            return `workspaces/${policyID}/vendors/new` as const;
         },
     },
     WORKSPACE_VENDOR_DETAILS: {
@@ -6110,6 +6129,30 @@ const ROUTES = {
     POLICY_ACCOUNTING_ODOO_COMPANY_CARD_ACCOUNT: {
         route: 'workspaces/:policyID/accounting/odoo/export/company-card-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/company-card-account` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_ADVANCED: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_EXPORT_METHOD: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/export-method',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/export-method` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_BILL_PAYMENT_JOURNAL: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/bill-payment-journal',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/bill-payment-journal` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_EXPENSIFY_CARD_SETTLEMENT_JOURNAL: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/expensify-card-settlement-journal',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/expensify-card-settlement-journal` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_TRAVEL_BILLING_SETTLEMENT_JOURNAL: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/travel-billing-settlement-journal',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/travel-billing-settlement-journal` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_TRAVEL_BILLING_PAYABLE_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/travel-billing-payable-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/travel-billing-payable-account` as const,
     },
     POLICY_ACCOUNTING_COUNT_OAUTH: {
         route: 'workspaces/:policyID/accounting/count/oauth',

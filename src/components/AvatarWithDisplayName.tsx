@@ -3,7 +3,7 @@ import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import {useReportNames} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
@@ -46,8 +46,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {ColorValue, GestureResponderEvent, StyleProp, TextStyle, ViewStyle} from 'react-native';
+import type {ColorValue, StyleProp, TextStyle, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -217,7 +218,6 @@ function AvatarWithDisplayName({
     const [invoiceReceiverPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`, {
         selector: getInvoiceReceiverPolicyID,
     });
-    const [personalDetails] = useAllPersonalDetails() ?? CONST.EMPTY_OBJECT;
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     // Only the title edit button reads these, and it only shows with detail page navigation, so headers without it skip the subscription
@@ -244,6 +244,10 @@ function AvatarWithDisplayName({
         }
         actorAccountID.current = parentReportActionActorAccountID ?? CONST.DEFAULT_NUMBER_ID;
     }, [parentReportActionActorAccountID, report?.parentReportActionID]);
+
+    const humanAgentAccountID = getHumanAgentAccountIDFromReportAction(parentReportAction);
+    // Only the report owner, its manager and the human agent are read, so writes to anyone else's profile skip this header
+    const [personalDetails] = usePersonalDetailsByIDs([report?.ownerAccountID, report?.managerID, humanAgentAccountID]);
 
     const derivedReportName = getReportNameFromNames(derivedReportNames, report?.reportID);
 
@@ -273,14 +277,14 @@ function AvatarWithDisplayName({
     const ownerPersonalDetails = getPersonalDetailsForAccountIDs(report?.ownerAccountID ? [report.ownerAccountID] : [], personalDetails);
     const displayNamesWithTooltips = getDisplayNamesWithTooltips(Object.values(ownerPersonalDetails), false, localeCompare, formatPhoneNumber, translate);
     const avatarBorderColor = avatarBorderColorProp ?? (isAnonymous ? theme.highlightBG : theme.componentBG);
-    const statusText = shouldDisplayStatus ? getReportStatusTranslation({stateNum: report?.stateNum, statusNum: report?.statusNum, reportType: report?.type, translate}) : undefined;
+    const statusText = shouldDisplayStatus ? getReportStatusTranslation({stateNum: report?.stateNum, statusNum: report?.statusNum, translate}) : undefined;
     const hasParentNavigationSubtitle = Object.keys(parentNavigationSubtitleData).length > 0;
     // ParentNavigationSubtitle renders nothing without a parent name unless the report is a bill showing its workspace name
     const isParentNavigationSubtitleShown = !!parentNavigationSubtitleData.reportName || (isBillReport(report) && !!parentNavigationSubtitleData.workspaceName);
     // The badge is drawn inside the parent subtitle, so it only shows when both render
     const isStatusBadgeShown = !!report && !!title && isParentNavigationSubtitleShown;
     const statusTooltipText = shouldDisplayStatus ? getReportStatusTooltipTranslation({stateNum: report?.stateNum, statusNum: report?.statusNum, translate}) : undefined;
-    const reportStatusColorStyle = shouldDisplayStatus ? getReportStatusColorStyle(theme, report?.stateNum, report?.statusNum, undefined, report?.type) : {};
+    const reportStatusColorStyle = shouldDisplayStatus ? getReportStatusColorStyle(theme, report?.stateNum, report?.statusNum) : {};
     const shouldShowReportTitleEditButton =
         shouldEnableDetailPageNavigation &&
         !isSmallScreenWidth &&
@@ -293,14 +297,13 @@ function AvatarWithDisplayName({
             getLoginByAccountID(report?.managerID, personalDetails),
             submittedAndForwardedActions,
         );
-    const humanAgentAccountID = getHumanAgentAccountIDFromReportAction(parentReportAction);
     const humanAgentName = getHumanAgentFirstName(parentReportAction, personalDetails);
 
     const goToDetailsPage = () => {
         navigateToDetailsPage(report, isInSidePanel);
     };
 
-    const navigateToEditReportTitle = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const navigateToEditReportTitle = (event?: PressEvent) => {
         event?.stopPropagation?.();
         if (!report?.policyID) {
             return;
