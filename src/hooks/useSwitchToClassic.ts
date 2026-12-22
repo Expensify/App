@@ -2,16 +2,19 @@
  * Records a switch to Expensify Classic from the exit survey and Troubleshoot, and opens Classic once the server has saved it.
  */
 import Growl from '@libs/Growl';
+import {isTryNewDotLoading, shouldHideOldAppRedirect} from '@libs/TryNewDotUtils';
 
 import Navigation from '@navigation/Navigation';
 
 import {clearSwitchToOldDotResult, switchToOldDot} from '@userActions/ExitSurvey';
 
+import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {useEffect, useState} from 'react';
 
+import useEnvironment from './useEnvironment';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
 import useOpenClassic from './useOpenClassic';
@@ -25,6 +28,9 @@ type UseSwitchToClassic = {
     /** Records the switch with the exit survey response and opens Classic once the server has saved it */
     switchToClassic: (exitSurveyResponse: string | undefined) => void;
 
+    /** Whether the account is loaded and allowed to switch. While this is false, `switchToClassic` does nothing */
+    canSwitchToClassic: boolean;
+
     /** Whether a switch started here is waiting for the server */
     isSwitchingToClassic: boolean;
 };
@@ -32,6 +38,13 @@ type UseSwitchToClassic = {
 function useSwitchToClassic({shouldDismissModal = false}: UseSwitchToClassicOptions = {}): UseSwitchToClassic {
     const {translate} = useLocalize();
     const openClassic = useOpenClassic();
+    const {isDevelopment} = useEnvironment();
+    const [tryNewDot] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT);
+    const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
+
+    // The server accepts a switch from an account locked to New Expensify, so the same rule that hides the Troubleshoot entry is checked before sending one
+    const isLoadingTryNewDot = isTryNewDotLoading(tryNewDot, false, isLoadingApp);
+    const canSwitchToClassic = !isLoadingTryNewDot && !shouldHideOldAppRedirect(tryNewDot, isLoadingTryNewDot, CONFIG.IS_HYBRID_APP, isDevelopment);
 
     // Only the request started on this screen can open Classic or show an error here, so a switch from another tab doesn't act on it
     const [pendingRequestID, setPendingRequestID] = useState<string>();
@@ -60,10 +73,13 @@ function useSwitchToClassic({shouldDismissModal = false}: UseSwitchToClassicOpti
     }, [pendingRequestID, requestResult, translate, openClassic, shouldDismissModal]);
 
     const switchToClassic = (exitSurveyResponse: string | undefined) => {
+        if (!canSwitchToClassic) {
+            return;
+        }
         setPendingRequestID(switchToOldDot(exitSurveyResponse));
     };
 
-    return {switchToClassic, isSwitchingToClassic: !!pendingRequestID};
+    return {switchToClassic, canSwitchToClassic, isSwitchingToClassic: !!pendingRequestID};
 }
 
 export default useSwitchToClassic;

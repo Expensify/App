@@ -138,7 +138,7 @@ const exportedState = {test: {value: 1}};
 const maskedState = {test: {value: 0}};
 
 function arrangeSwitchToClassic(isSwitchingToClassic: boolean) {
-    jest.mocked(useSwitchToClassic).mockReturnValue({switchToClassic: mockSwitchToClassic, isSwitchingToClassic});
+    jest.mocked(useSwitchToClassic).mockReturnValue({switchToClassic: mockSwitchToClassic, canSwitchToClassic: true, isSwitchingToClassic});
 }
 
 describe('TroubleshootPage Onyx export', () => {
@@ -398,7 +398,7 @@ describe('TroubleshootPage switch to Classic after a cache reset on web', () => 
         isLoadingApp = false;
         rerender(React.createElement(TroubleshootPage));
         expect(screen.getByRole('button', {name: goToClassicButtonName})).toBeEnabled();
-        fireEvent.press(screen.getByRole('button', {name: goToClassicButtonName}));
+        fireEvent.press(screen.getByRole('button', {name: goToClassicButtonName}), PRESS_EVENT);
 
         // Then the reason page, which has "Go back just once", opens
         expect(createDynamicRoute).toHaveBeenCalledWith(DYNAMIC_ROUTES.EXIT_SURVEY_REASON.path);
@@ -411,7 +411,7 @@ describe('TroubleshootPage switch to Classic after a cache reset on web', () => 
         render(React.createElement(TroubleshootPage));
 
         // Then the entry works and opens the quick-tips confirm page
-        fireEvent.press(screen.getByRole('button', {name: goToClassicButtonName}));
+        fireEvent.press(screen.getByRole('button', {name: goToClassicButtonName}), PRESS_EVENT);
         expect(createDynamicRoute).toHaveBeenCalledWith(DYNAMIC_ROUTES.EXIT_SURVEY_CONFIRM.path);
         expect(Navigation.navigate).toHaveBeenCalledTimes(1);
     });

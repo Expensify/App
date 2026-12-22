@@ -15,13 +15,15 @@ import {openOldDotLink} from '@userActions/Link';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Beta, Session} from '@src/types/onyx';
+import type {Beta, Session, TryNewDot} from '@src/types/onyx';
 
 import type {ValueOf} from 'type-fest';
 
+import {subDays} from 'date-fns';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../../utils/createMock';
 import getOnyxValue from '../../utils/getOnyxValue';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
@@ -100,6 +102,8 @@ describe('useSwitchToClassic', () => {
 
     beforeEach(async () => {
         await Onyx.clear();
+        // OpenApp has finished, so an account without the NVP is known to be allowed to switch
+        await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
         jest.clearAllMocks();
     });
 
@@ -313,6 +317,50 @@ describe('useSwitchToClassic', () => {
         // Then Classic opens, but the agent's own cookie in this browser isn't changed
         expect(openOldDotLink).toHaveBeenCalledWith(CONST.OLDDOT_URLS.INBOX, true);
         expect(writeExperienceCookie).not.toHaveBeenCalled();
+    });
+
+    it('does not switch while OpenApp is loading the account after a cache reset', async () => {
+        // Given a cache reset that removed the NVP, with OpenApp still loading
+        await arrangeAccount([]);
+        await Onyx.set(ONYXKEYS.IS_LOADING_APP, true);
+        const {result} = await renderSwitchToClassic();
+
+        // When a switch is started
+        act(() => result.current.switchToClassic('Too many clicks'));
+
+        // Then nothing is sent, because the account may be locked to New Expensify
+        expect(result.current.canSwitchToClassic).toBe(false);
+        expect(switchToOldDot).not.toHaveBeenCalled();
+        expect(result.current.isSwitchingToClassic).toBe(false);
+
+        // When OpenApp returns an account that may switch
+        await act(async () => {
+            await Onyx.multiSet({[ONYXKEYS.NVP_TRY_NEW_DOT]: createMock<TryNewDot>({classicRedirect: {dismissed: false}}), [ONYXKEYS.IS_LOADING_APP]: false});
+        });
+        await waitForBatchedUpdatesWithAct();
+        startSwitch(result.current, 'request');
+
+        // Then the switch is sent
+        expect(result.current.canSwitchToClassic).toBe(true);
+        expect(switchToOldDot).toHaveBeenCalledTimes(1);
+    });
+
+    it.each<[string, TryNewDot]>([
+        ['locked to New Expensify', createMock<TryNewDot>({classicRedirect: {dismissed: false, isLockedToNewDot: true}})],
+        ['in New Expensify for more than 30 days', createMock<TryNewDot>({classicRedirect: {dismissed: false, timestamp: subDays(new Date(), 31).toISOString()}})],
+    ])('does not switch an account that is %s', async (_, tryNewDot) => {
+        // Given an account whose Classic entry is hidden, on a page it opened by URL
+        await arrangeAccount([]);
+        await Onyx.set(ONYXKEYS.NVP_TRY_NEW_DOT, tryNewDot);
+        const {result} = await renderSwitchToClassic({shouldDismissModal: true});
+
+        // When a switch is started
+        act(() => result.current.switchToClassic('Too many clicks'));
+
+        // Then nothing is sent, because the server would accept it
+        expect(result.current.canSwitchToClassic).toBe(false);
+        expect(switchToOldDot).not.toHaveBeenCalled();
+        expect(result.current.isSwitchingToClassic).toBe(false);
     });
 
     it('opens Classic right away without recording a switch', async () => {
