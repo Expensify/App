@@ -30,6 +30,9 @@ type BaseImageProps = {
     /** Called when the image starts to load. */
     onLoadStart?: () => void;
 
+    /** Called when the image is drawn on screen, which on iOS can be a few frames after onLoad for a large image */
+    onDisplay?: () => void;
+
     style?: StyleProp<ExpoImageStyle>;
     cachePolicy?: ImagePrefetchOptions['cachePolicy'];
 

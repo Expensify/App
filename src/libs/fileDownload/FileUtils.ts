@@ -551,6 +551,19 @@ function isLocalFile(receiptUri?: string | number): boolean {
     return typeof receiptUri === 'number' || receiptUri?.startsWith('blob:') || receiptUri?.startsWith('file:') || receiptUri?.startsWith('/');
 }
 
+/**
+ * A source is "optimistic-local" when it's a `blob:`/`file:` object URL. These are created for
+ * not-yet-synced uploads and are revoked when the page unloads, so after a reload they resolve to
+ * nothing and must be re-read from the cache.
+ *
+ * Note: this is intentionally narrower than `isLocalFile`. That helper also treats root-relative remote
+ * URLs (e.g. `/staging/chat-attachments/...`) as local, which would make callers resolve already-synced
+ * remote attachments from the cache and mint object URLs that can go stale on re-render.
+ */
+function isOptimisticLocalSource(source: string | undefined): boolean {
+    return !!source && CONST.ATTACHMENT_LOCAL_URL_PREFIX.some((prefix) => source.startsWith(prefix));
+}
+
 function getFileResolution(targetFile: FileObject | undefined): Promise<{width: number; height: number} | null> {
     if (!targetFile) {
         return Promise.resolve(null);
@@ -997,6 +1010,7 @@ export {
     base64ToFile,
     convertFileObjectOrUriToBase64DataURL,
     isLocalFile,
+    isOptimisticLocalSource,
     validateImageForCorruption,
     getFileResolution,
     isHighResolutionImage,

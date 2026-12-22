@@ -3,6 +3,7 @@ import AttachmentOfflineIndicator from '@components/AttachmentOfflineIndicator';
 import {useAttachmentCarouselPagerActions, useAttachmentCarouselPagerState} from '@components/Attachments/AttachmentCarousel/Pager/AttachmentCarouselPagerContext';
 import type {Attachment} from '@components/Attachments/types';
 import Image from '@components/Image';
+import RESIZE_MODES from '@components/Image/resizeModes';
 import type {ImageOnLoadEvent} from '@components/Image/types';
 import ImageLoadEventContext from '@components/ImageLoadEventContext';
 import ImageLoadTimeoutNotice from '@components/ImageLoadTimeoutNotice';
@@ -17,6 +18,8 @@ import useNetwork from '@hooks/useNetwork';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getPreviewContentSize} from '@libs/AttachmentThumbnailUtils';
+import type {AttachmentPreview} from '@libs/AttachmentThumbnailUtils';
 import {isLocalFile} from '@libs/fileDownload/FileUtils';
 
 import CONST from '@src/CONST';
@@ -24,13 +27,16 @@ import type {Dimensions} from '@src/types/utils/Layout';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
-import React, {useContext, useRef, useState} from 'react';
+import React, {useContext, useEffect, useRef, useState} from 'react';
 import {PixelRatio, StyleSheet, View} from 'react-native';
 import {useSharedValue} from 'react-native-reanimated';
 
 import NUMBER_OF_CONCURRENT_LIGHTBOXES from './numberOfConcurrentLightboxes';
 
 const FALLBACK_OFFSET = 2;
+
+// How long the thumbnail stays under the full image after the swap, so no blank frame shows while the full image is drawn
+const PREVIEW_REMOVAL_DELAY_MS = 300;
 
 const LOADING_CONTEXT = {context: 'Lightbox'};
 
@@ -53,6 +59,9 @@ type LightboxProps = Pick<Attachment, 'attachmentID'> & {
     /** URI to full-sized attachment, or a static image asset on native */
     uri: string | number;
 
+    /** Already cached thumbnail of the same image, shown instead of a spinner until the full image loads */
+    preview?: AttachmentPreview;
+
     /** Triggers whenever the zoom scale changes */
     onScaleChanged?: OnScaleChangedCallback;
 
@@ -68,7 +77,7 @@ type LightboxProps = Pick<Attachment, 'attachmentID'> & {
 /**
  * On the native layer, we use a image library to handle zoom functionality
  */
-function Lightbox({attachmentID, isAuthTokenRequired = false, uri, onScaleChanged: onScaleChangedProp, onError, style, zoomRange = DEFAULT_ZOOM_RANGE}: LightboxProps) {
+function Lightbox({attachmentID, isAuthTokenRequired = false, uri, preview, onScaleChanged: onScaleChangedProp, onError, style, zoomRange = DEFAULT_ZOOM_RANGE}: LightboxProps) {
     const StyleUtils = useStyleUtils();
     const styles = useThemeStyles();
 
@@ -161,6 +170,9 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, onScaleChange
         setHasLoadTimedOut(value);
     };
     const [reloadKey, setReloadKey] = useState(0);
+    // Natural size of the loaded thumbnail, which gives the full image's orientation before it loads
+    const [previewThumbnailSize, setPreviewThumbnailSize] = useState<Dimensions>();
+    const [isLightboxImageDisplayed, setIsLightboxImageDisplayed] = useState(false);
 
     const isFallbackVisible = !hasSiblingCarouselItems ? !isLightboxVisible : !(isActive && isLightboxVisible && isLightboxImageLoaded);
     const [isFallbackImageLoaded, setFallbackImageLoaded] = useState(false);
@@ -191,6 +203,7 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, onScaleChange
         setPrevLightboxVisible(isLightboxVisible);
         if (!isLightboxVisible) {
             setLightboxImageLoaded(false);
+            setIsLightboxImageDisplayed(false);
             setInternalContentSize(undefined);
             cachedImageDimensions.set(uri, undefined);
         }
@@ -214,7 +227,37 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, onScaleChange
 
     const isALocalFile = isLocalFile(uri);
     const shouldShowOfflineIndicator = isOffline && !isLoading && !isALocalFile;
-    const shouldShowLoadingIndicator = !isImageLoaded && !shouldShowOfflineIndicator && !hasLoadFailed && !hasLoadTimedOut;
+    // The thumbnail stays under the full image for a moment after it is drawn: iOS draws a large image a few frames
+    // after onLoad, and Android needs a frame after the full image becomes opaque
+    const isFullImageShown = shouldShowLightbox && isLightboxImageDisplayed;
+    const [isPreviewRemoved, setIsPreviewRemoved] = useState(false);
+    // A neighbor page draws its full image before it becomes active, so there is no wait left to cover
+    if (isActive && isLightboxImageDisplayed && !previewThumbnailSize && !isPreviewRemoved) {
+        setIsPreviewRemoved(true);
+    }
+    useEffect(() => {
+        if (!isFullImageShown) {
+            return;
+        }
+        const timeout = setTimeout(() => setIsPreviewRemoved(true), PREVIEW_REMOVAL_DELAY_MS);
+        return () => clearTimeout(timeout);
+    }, [isFullImageShown]);
+    const isWaitingForImage = !isImageLoaded && !shouldShowOfflineIndicator && !hasLoadFailed && !hasLoadTimedOut;
+    // Only the active page shows the thumbnail, so neighbors keep preloading the full image.
+    // The timeout notice has no background, so it replaces the thumbnail the same way it replaces the spinner.
+    const shouldShowPreview = !!preview && isActive && !isPreviewRemoved && !hasLoadFailed && !hasLoadTimedOut;
+    const shouldShowLoadingIndicator = isWaitingForImage && !(shouldShowPreview && !!previewThumbnailSize);
+
+    // The thumbnail takes the size the canvas will give the full image, so the swap doesn't move or resize the image
+    let previewSize: Dimensions | undefined;
+    if (preview && previewThumbnailSize && !isCanvasLoading) {
+        const previewContentSize = getPreviewContentSize(previewThumbnailSize, preview.fullImageLongerSide);
+        const {minScale} = getCanvasFitScale({canvasSize, contentSize: previewContentSize});
+        previewSize = {
+            width: PixelRatio.roundToNearestPixel(previewContentSize.width * minScale),
+            height: PixelRatio.roundToNearestPixel(previewContentSize.height * minScale),
+        };
+    }
 
     const handleError = () => {
         reportImageLoadEvent?.({type: 'error', afterTimeout: hasLoadTimedOutRef.current, component: 'Lightbox', source: uri});
@@ -240,7 +283,8 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, onScaleChange
         setReloadKey((key) => key + 1);
     };
 
-    const reportLoadActivity = useImageLoadStall(!isOffline && shouldShowLoadingIndicator, handleLoadTimeout);
+    // The stall watch keeps running under the thumbnail, so a stuck download still offers a retry
+    const reportLoadActivity = useImageLoadStall(!isOffline && isWaitingForImage, handleLoadTimeout);
 
     return (
         <View
@@ -250,6 +294,22 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, onScaleChange
         >
             {!isCanvasLoading && (
                 <>
+                    {!!preview && shouldShowPreview && (
+                        // The thumbnail is already cached from the chat, so it fills the wait for the full-size download
+                        <View
+                            style={StyleUtils.getFullscreenCenteredContentStyles()}
+                            pointerEvents="none"
+                        >
+                            {/* eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop. */}
+                            <Image
+                                source={{uri: preview.uri}}
+                                isAuthTokenRequired={isAuthTokenRequired}
+                                style={previewSize ?? styles.invisibleImage}
+                                resizeMode={RESIZE_MODES.contain}
+                                onLoad={({nativeEvent}) => setPreviewThumbnailSize({width: nativeEvent.width, height: nativeEvent.height})}
+                            />
+                        </View>
+                    )}
                     {isLightboxVisible && (
                         <View style={[StyleUtils.getFullscreenCenteredContentStyles(), StyleUtils.getOpacityStyle(Number(shouldShowLightbox))]}>
                             <MultiGestureCanvas
@@ -296,6 +356,7 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, onScaleChange
                                     onLoadEnd={() => {
                                         setIsLoading(false);
                                     }}
+                                    onDisplay={() => setIsLightboxImageDisplayed(true)}
                                 />
                             </MultiGestureCanvas>
                         </View>

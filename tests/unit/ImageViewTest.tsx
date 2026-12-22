@@ -250,6 +250,74 @@ describe('ImageView (web) load events and source changes', () => {
     });
 });
 
+describe('ImageView (web) chat thumbnail', () => {
+    const PREVIEW = {uri: 'https://example.com/receipt.jpg.1024.jpg', fullImageLongerSide: 4000};
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        mockIsOffline = false;
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    function findImage(uri: string) {
+        return screen.queryAllByTestId('full-image').find((element) => (element.props as {source?: {uri?: string}}).source?.uri === uri);
+    }
+
+    function getImage(uri: string) {
+        const image = findImage(uri);
+        if (!image) {
+            throw new Error(`No image rendered for ${uri}`);
+        }
+        return image;
+    }
+
+    function renderWithPreview() {
+        render(
+            <ImageView
+                url={IMAGE_URL}
+                preview={PREVIEW}
+                fileName="receipt.jpg"
+            />,
+        );
+    }
+
+    it('shows the cached thumbnail instead of the spinner until the full image loads', () => {
+        // Given an image the chat already showed as a thumbnail, whose full file is still downloading
+        renderWithPreview();
+        expect(findImage(PREVIEW.uri)).toBeTruthy();
+
+        // When the cached thumbnail loads
+        fireEvent(getImage(PREVIEW.uri), 'load', {nativeEvent: {width: 768, height: 1024}});
+
+        // Then the user sees the thumbnail without a spinner over it
+        expect(screen.queryByTestId('loading-indicator')).toBeNull();
+
+        // When the full image loads
+        fireEvent(getImage(IMAGE_URL), 'load', {nativeEvent: {width: 3000, height: 4000}});
+
+        // Then the thumbnail is removed, so only the full image is left on screen
+        expect(findImage(PREVIEW.uri)).toBeUndefined();
+    });
+
+    it('replaces the thumbnail with the retry notice when the download stalls', () => {
+        // Given a thumbnail on screen while the full image never sends a byte
+        renderWithPreview();
+        fireEvent(getImage(PREVIEW.uri), 'load', {nativeEvent: {width: 768, height: 1024}});
+
+        // When the download runs past the timeout
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.IMAGE_LOAD_CEILING_TIMEOUT);
+        });
+
+        // Then the user can retry, the same way as without a thumbnail
+        expect(screen.getByTestId('retry-button')).toBeTruthy();
+        expect(findImage(PREVIEW.uri)).toBeUndefined();
+    });
+});
+
 describe('ImageView FullStory masking', () => {
     it('names a masked image generically instead of after its file', () => {
         // Given an image from a masked chat, whose file name can hold personal data

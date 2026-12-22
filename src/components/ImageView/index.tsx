@@ -17,6 +17,7 @@ import useNetwork from '@hooks/useNetwork';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getPreviewContentSize} from '@libs/AttachmentThumbnailUtils';
 import {canUseTouchScreen as canUseTouchScreenUtil} from '@libs/DeviceCapabilities';
 import {isLocalFile} from '@libs/fileDownload/FileUtils';
 
@@ -41,7 +42,7 @@ function calculateZoomScale(containerSize: Dimensions, imageSize: Dimensions) {
 
 const LOADING_CONTEXT = {context: 'ImageView'};
 
-function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageViewProps) {
+function ImageView({isAuthTokenRequired = false, url, preview, fileName, onError}: ImageViewProps) {
     // On the web, file names from a masked chat stay out of the label, which FullStory would record. The image has no text inside, so it keeps a generic name
     const isFileNameMasked = useIsFSLabelMasked();
     const {translate} = useLocalize();
@@ -62,6 +63,14 @@ function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageV
         setHasLoadTimedOut(value);
     };
     const [reloadKey, setReloadKey] = useState(0);
+    // Natural size of the loaded thumbnail, which gives the full image's orientation before it loads
+    const [previewThumbnailSize, setPreviewThumbnailSize] = useState<Dimensions>();
+    // A new thumbnail has to load again before it can replace the spinner
+    const [prevPreviewUri, setPrevPreviewUri] = useState(preview?.uri);
+    if (prevPreviewUri !== preview?.uri) {
+        setPrevPreviewUri(preview?.uri);
+        setPreviewThumbnailSize(undefined);
+    }
     const [containerSize, setContainerSize] = useState<Dimensions>({width: 0, height: 0});
     const [imageSize, setImageSize] = useState<Dimensions>({width: 0, height: 0});
 
@@ -137,15 +146,21 @@ function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageV
     }
 
     const shouldShowOfflineIndicator = isOffline && !isLoading && !isLocalToUserDeviceFile;
-    const shouldShowLoadingIndicator = !isImageLoaded && !shouldShowOfflineIndicator && !hasLoadFailed && !hasLoadTimedOut;
+    const isWaitingForImage = !isImageLoaded && !shouldShowOfflineIndicator && !hasLoadFailed && !hasLoadTimedOut;
+    // The timeout notice has no background, so it replaces the thumbnail the same way it replaces the spinner
+    const shouldShowPreview = !!preview && !isImageLoaded && !hasLoadFailed && !hasLoadTimedOut;
+    const shouldShowLoadingIndicator = isWaitingForImage && !(shouldShowPreview && !!previewThumbnailSize);
+    const previewContentSize = preview && previewThumbnailSize ? getPreviewContentSize(previewThumbnailSize, preview.fullImageLongerSide) : undefined;
 
-    const reportLoadActivity = useImageLoadStall(shouldShowLoadingIndicator && !isOffline && !canUseTouchScreen, handleLoadTimeout);
+    // The stall watch keeps running under the thumbnail, so a stuck download still offers a retry
+    const reportLoadActivity = useImageLoadStall(isWaitingForImage && !isOffline && !canUseTouchScreen, handleLoadTimeout);
 
     if (canUseTouchScreen) {
         return (
             <Lightbox
                 key={url}
                 uri={url}
+                preview={preview}
                 isAuthTokenRequired={isAuthTokenRequired}
                 onError={onError}
             />
@@ -158,6 +173,36 @@ function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageV
             onLayout={onContainerLayoutChanged}
             style={[styles.imageViewContainer, styles.overflowAuto, styles.pRelative]}
         >
+            {!!preview && shouldShowPreview && (
+                // The thumbnail is already cached from the chat, so it fills the wait for the full-size download.
+                // It is sized and placed with the full image's dimensions, so the swap doesn't move or resize the image.
+                <View
+                    style={
+                        previewContentSize
+                            ? [
+                                  styles.pAbsolute,
+                                  StyleUtils.getZoomSizingStyle({
+                                      imageSize: previewContentSize,
+                                      containerSize,
+                                      isZoomed: false,
+                                      zoomScale: calculateZoomScale(containerSize, previewContentSize),
+                                      isLoading: false,
+                                  }),
+                              ]
+                            : [styles.pAbsolute, styles.invisibleImage]
+                    }
+                    pointerEvents="none"
+                >
+                    {/* eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop. */}
+                    <Image
+                        source={{uri: preview.uri}}
+                        isAuthTokenRequired={isAuthTokenRequired}
+                        style={[styles.h100, styles.w100]}
+                        resizeMode={RESIZE_MODES.contain}
+                        onLoad={({nativeEvent}) => setPreviewThumbnailSize({width: nativeEvent.width, height: nativeEvent.height})}
+                    />
+                </View>
+            )}
             <PressableWithoutFeedback
                 style={{
                     ...StyleUtils.getZoomSizingStyle({imageSize, containerSize, isZoomed, zoomScale, isLoading: !isImageLoaded}),

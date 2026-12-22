@@ -5,6 +5,8 @@ import type {AttachmentCarouselPagerActionsContextType, AttachmentCarouselPagerS
 import ImageLoadEventContext from '@components/ImageLoadEventContext';
 import Lightbox from '@components/Lightbox';
 
+import type {AttachmentPreview} from '@libs/AttachmentThumbnailUtils';
+
 import CONST from '@src/CONST';
 
 import type ReactNative from 'react-native';
@@ -98,6 +100,7 @@ async function renderLightboxInCarousel(
     uri: string,
     stateValue: AttachmentCarouselPagerStateContextType,
     actionsValue: AttachmentCarouselPagerActionsContextType,
+    preview?: AttachmentPreview,
 ) {
     render(
         <AttachmentCarouselPagerStateContext.Provider value={stateValue}>
@@ -105,6 +108,7 @@ async function renderLightboxInCarousel(
                 <Lightbox
                     attachmentID={attachmentID}
                     uri={uri}
+                    preview={preview}
                 />
             </AttachmentCarouselPagerActionsContext.Provider>
         </AttachmentCarouselPagerStateContext.Provider>,
@@ -362,6 +366,96 @@ describe('Lightbox', () => {
             expect(screen.queryByTestId('retry-button')).toBeNull();
             expect(onError).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe('Lightbox chat thumbnail', () => {
+    const FULL_URI = 'https://example.com/photo.jpg';
+    const PREVIEW = {uri: 'https://example.com/photo.jpg.1024.jpg', fullImageLongerSide: 4000};
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        mockIsOffline = false;
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    function findImage(uri: string) {
+        return screen.queryAllByTestId('image').find((element) => (element.props as {source?: {uri?: string}}).source?.uri === uri);
+    }
+
+    function getImage(uri: string) {
+        const image = findImage(uri);
+        if (!image) {
+            throw new Error(`No image rendered for ${uri}`);
+        }
+        return image;
+    }
+
+    function renderStandaloneLightbox() {
+        render(
+            <Lightbox
+                uri={FULL_URI}
+                preview={PREVIEW}
+            />,
+        );
+        fireEvent(screen.getByTestId('lightbox-wrapper'), 'onLayout', {
+            nativeEvent: {layout: {width: 400, height: 800}},
+        });
+    }
+
+    function loadThumbnail() {
+        fireEvent(getImage(PREVIEW.uri), 'load', {nativeEvent: {width: 768, height: 1024}});
+    }
+
+    it('shows the thumbnail instead of the spinner and removes it after the full image is drawn', () => {
+        // Given an image the chat already showed as a thumbnail, whose full file is still downloading
+        renderStandaloneLightbox();
+
+        // When the cached thumbnail loads
+        loadThumbnail();
+
+        // Then the user sees the thumbnail without a spinner over it
+        expect(screen.queryByTestId('activity-indicator')).toBeNull();
+        expect(findImage(PREVIEW.uri)).toBeTruthy();
+
+        // When the full image loads and is drawn
+        fireEvent(getImage(FULL_URI), 'load', {nativeEvent: {width: 3000, height: 4000}});
+        fireEvent(getImage(FULL_URI), 'display');
+
+        // Then the thumbnail stays a moment longer to cover the frames the full image takes to show, and then goes away
+        expect(findImage(PREVIEW.uri)).toBeTruthy();
+        act(() => {
+            jest.advanceTimersByTime(300);
+        });
+        expect(findImage(PREVIEW.uri)).toBeUndefined();
+    });
+
+    it('replaces the thumbnail with the retry notice when the download stalls', () => {
+        // Given a thumbnail on screen while the full image never sends a byte
+        renderStandaloneLightbox();
+        loadThumbnail();
+
+        // When the download runs past the timeout
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.IMAGE_LOAD_CEILING_TIMEOUT);
+        });
+
+        // Then the user can retry, the same way as without a thumbnail
+        expect(screen.getByTestId('retry-button')).toBeTruthy();
+        expect(findImage(PREVIEW.uri)).toBeUndefined();
+    });
+
+    it('does not show the thumbnail on a page that is not active', async () => {
+        // Given a carousel where this image is the next page, not the one on screen
+        jest.useRealTimers();
+        await renderLightboxInCarousel('attachment-1', FULL_URI, createStateValue(0, 3), createActionsValue(), PREVIEW);
+
+        // When the page renders
+        // Then it only preloads the full image, and no thumbnail is drawn for a page the user doesn't see
+        expect(findImage(PREVIEW.uri)).toBeUndefined();
     });
 });
 
