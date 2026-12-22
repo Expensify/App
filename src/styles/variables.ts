@@ -334,6 +334,7 @@ export default {
     htmlTableColumnMinWidth: 120,
     htmlTableColumnMaxWidth: 240,
     htmlTableChevronColumnWidth: 20,
+    htmlTableCellSpacing: 8,
     tableGroupRowPaddingVertical: 4,
     tableGroupRowHeight: 36,
     bulkActionBarPaddingVertical: 20,
