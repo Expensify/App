@@ -1,5 +1,11 @@
 const menuItemHorizontalPadding = 20;
 
+// Rows in popovers keep their hover background this far from the popover edge, so it reads as a rounded pill instead of a full-width stripe
+const popoverMenuItemInset = 8;
+
+// Rows in cards extend their hover background this far past the card content on each side, so the row content stays lined up with the card title
+const cardMenuItemBackgroundPadding = 12;
+
 type LayoutSpacingToken = {
     narrow: number;
     wide: number;
@@ -26,6 +32,11 @@ function resolveLayoutSpacing(shouldUseNarrowLayout: boolean) {
         cardPaddingLeft: {paddingLeft: cardPadding},
         cardEdgeToEdge: {marginHorizontal: -cardPadding},
         cardMenuItemInset: {paddingHorizontal: cardPadding - menuItemHorizontalPadding},
+        cardMenuItemBleed: {marginHorizontal: -cardMenuItemBackgroundPadding},
+        cardMenuItemPadding: {paddingHorizontal: cardMenuItemBackgroundPadding},
+        // For rows that span a card without its padding: the row stops short of the card edge and keeps its content aligned with the card title.
+        // The width is auto so the margin narrows the row instead of pushing a full-width row past the card edge.
+        cardRowHoverInset: {marginHorizontal: cardPadding - cardMenuItemBackgroundPadding, paddingHorizontal: cardMenuItemBackgroundPadding, width: 'auto' as const},
         cardGapBottom: {marginBottom: cardGap},
         pageGutter: {paddingHorizontal: pageGutter},
         pageGutterMargin: {marginHorizontal: pageGutter},
@@ -39,5 +50,5 @@ function resolveLayoutSpacing(shouldUseNarrowLayout: boolean) {
 type LayoutSpacing = ReturnType<typeof resolveLayoutSpacing>;
 
 export default layoutSpacing;
-export {menuItemHorizontalPadding, resolveLayoutSpacing};
+export {menuItemHorizontalPadding, popoverMenuItemInset, resolveLayoutSpacing};
 export type {LayoutSpacing};
