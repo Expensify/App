@@ -99,7 +99,7 @@ function createOption(
 /** Builds a stable selection identity separate from real accounts, preserving the entered capitalization. */
 function createNameOnlyAttendeeOption(displayName: string, avatarUrl?: string): OptionData {
     const name = normalizeAttendeeName(displayName);
-    const login = `external-attendee:${name.toLowerCase()}`;
+    const login = `${CONST.EXTERNAL_ATTENDEE_LOGIN_PREFIX}${name.toLowerCase()}`;
     const accountID = generateAccountID(login);
     return {
         text: name,
@@ -107,7 +107,7 @@ function createNameOnlyAttendeeOption(displayName: string, avatarUrl?: string): 
         login,
         accountID,
         // List keys become DOM attributes, so do not include the guest's name in the key.
-        keyForList: `external-attendee:${accountID}`,
+        keyForList: `${CONST.EXTERNAL_ATTENDEE_LOGIN_PREFIX}${accountID}`,
         searchText: deburr(name.toLocaleLowerCase()),
         isNameOnlyAttendee: true,
         isOptimisticPersonalDetail: true,
