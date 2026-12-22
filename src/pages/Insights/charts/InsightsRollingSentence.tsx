@@ -8,12 +8,12 @@ import type {TextVariant} from '@styles/typography';
 import React from 'react';
 import {View} from 'react-native';
 
-import {splitAroundValue} from './insightsRollingDigits';
+import {splitAroundValue, VALUE_PLACEHOLDER} from './insightsRollingDigits';
 import InsightsRollingNumber from './InsightsRollingNumber';
 
 type InsightsRollingSentenceProps = {
-    /** The translated sentence, with VALUE_PLACEHOLDER where the number goes */
-    sentence: string;
+    /** Function to build the translated sentence around the formatted number, which shows the number alone when left out */
+    getSentence?: (formattedNumber: string) => string;
 
     /** The formatted number */
     text: string;
@@ -31,16 +31,16 @@ type InsightsRollingSentenceProps = {
     accessibilityLabel?: string;
 };
 
-function InsightsRollingSentence({sentence, text, value, variant, color, delay, accessibilityLabel}: InsightsRollingSentenceProps) {
+function InsightsRollingSentence({getSentence = (formattedNumber) => formattedNumber, text, value, variant, color, delay, accessibilityLabel}: InsightsRollingSentenceProps) {
     const styles = useThemeStyles();
-    const parts = splitAroundValue(sentence);
+    const parts = splitAroundValue(getSentence(VALUE_PLACEHOLDER));
     if (!parts) {
         return (
             <Text
                 variant={variant}
                 color={color}
             >
-                {sentence}
+                {getSentence(text)}
             </Text>
         );
     }

@@ -26,7 +26,6 @@ import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 import {getEfficiencyHeadlineAverage, getEfficiencyHeadlineStages} from './insightsHeadlineValues';
-import {VALUE_PLACEHOLDER} from './insightsRollingDigits';
 import InsightsRollingSentence from './InsightsRollingSentence';
 
 const SKELETON_HEADLINE_WIDTH = 136;
@@ -50,8 +49,8 @@ type InsightsChartSummaryProps = {
 
 /** A number in the summary and the sentence it sits in */
 type SummaryNumber = {
-    /** The translated sentence, with VALUE_PLACEHOLDER where the number goes */
-    sentence: string;
+    /** Function to build the translated sentence around the formatted number, which shows the number alone when left out */
+    getSentence?: (formattedNumber: string) => string;
 
     /** The formatted number */
     text: string;
@@ -96,7 +95,7 @@ function InsightsChartSummaryChange({text, value, isIncrease}: InsightsChartSumm
                 height={variables.iconSizeXXSmall}
             />
             <InsightsRollingSentence
-                sentence={translate('insightsPage.headline.vsPreviousPeriod', VALUE_PLACEHOLDER)}
+                getSentence={(change) => translate('insightsPage.headline.vsPreviousPeriod', change)}
                 text={text}
                 value={value}
                 variant="label"
@@ -124,11 +123,11 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
     if ('total' in current) {
         value = current.total;
         previousValue = previous && 'total' in previous ? previous.total : undefined;
-        headline = {sentence: VALUE_PLACEHOLDER, text: convertToDisplayString(value, currency), value};
+        headline = {text: convertToDisplayString(value, currency), value};
         breakdown = [
             {
                 key: 'expenseCount',
-                sentence: translate('iou.expenseCount', {count: current.expenseCount, formattedCount: VALUE_PLACEHOLDER}),
+                getSentence: (formattedCount) => translate('iou.expenseCount', {count: current.expenseCount, formattedCount}),
                 text: numberFormat(current.expenseCount),
                 value: current.expenseCount,
             },
@@ -137,7 +136,7 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
             const averageExpense = current.total / current.expenseCount;
             breakdown.push({
                 key: 'averageExpense',
-                sentence: translate('insightsPage.headline.averageExpense', VALUE_PLACEHOLDER),
+                getSentence: (amount) => translate('insightsPage.headline.averageExpense', amount),
                 text: convertToDisplayString(averageExpense, currency),
                 value: averageExpense,
             });
@@ -146,14 +145,14 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
         value = current.violations;
         previousValue = previous && 'violations' in previous ? previous.violations : undefined;
         headline = {
-            sentence: translate('insightsPage.headline.violationCount', {count: value, formattedCount: VALUE_PLACEHOLDER}),
+            getSentence: (formattedCount) => translate('insightsPage.headline.violationCount', {count: current.violations, formattedCount}),
             text: numberFormat(value),
             value,
         };
         breakdown = [
             {
                 key: 'flaggedExpenses',
-                sentence: translate('insightsPage.headline.flaggedExpenses', {count: current.flaggedExpenses, formattedCount: VALUE_PLACEHOLDER}),
+                getSentence: (formattedCount) => translate('insightsPage.headline.flaggedExpenses', {count: current.flaggedExpenses, formattedCount}),
                 text: numberFormat(current.flaggedExpenses),
                 value: current.flaggedExpenses,
             },
@@ -171,10 +170,10 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
             previousValue = getEfficiencyHeadlineAverage(previousStages);
         }
         isDuration = true;
-        headline = {sentence: VALUE_PLACEHOLDER, text: formatDuration(value), value};
+        headline = {text: formatDuration(value), value};
         breakdown = currentStages.map(({workflowStage, duration}) => ({
             key: workflowStage,
-            sentence: translate(stageLabels[workflowStage], VALUE_PLACEHOLDER),
+            getSentence: (formattedDuration) => translate(stageLabels[workflowStage], formattedDuration),
             text: formatDuration(duration),
             value: duration,
         }));
@@ -199,7 +198,7 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
         <View style={[cardPaddingHorizontal, styles.mb3, styles.gap1]}>
             <View style={shouldUseNarrowLayout ? [styles.flexColumn, styles.alignItemsStart, styles.gap1] : [styles.flexRow, styles.flexWrap, styles.alignItemsCenter, styles.gap2]}>
                 <InsightsRollingSentence
-                    sentence={headline.sentence}
+                    getSentence={headline.getSentence}
                     text={headline.text}
                     value={headline.value}
                     variant="h1"
@@ -224,7 +223,7 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
                             </Text>
                         )}
                         <InsightsRollingSentence
-                            sentence={item.sentence}
+                            getSentence={item.getSentence}
                             text={item.text}
                             value={item.value}
                             variant="label"

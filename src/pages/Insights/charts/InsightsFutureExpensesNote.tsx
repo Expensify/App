@@ -23,7 +23,6 @@ import {View} from 'react-native';
 import Animated, {useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
-import {VALUE_PLACEHOLDER} from './insightsRollingDigits';
 import InsightsRollingSentence from './InsightsRollingSentence';
 
 const NOTE_DURATION = 300;
@@ -97,7 +96,7 @@ function InsightsFutureExpensesNote({futureExpenses, asOfDate, filters, shouldSh
                 onLayout={storeContentHeight}
             >
                 <InsightsRollingSentence
-                    sentence={translate('insightsPage.futureExpensesNotShown', VALUE_PLACEHOLDER)}
+                    getSentence={(amount) => translate('insightsPage.futureExpensesNotShown', amount)}
                     text={convertToDisplayString(shownNote.futureExpenses.total, shownNote.futureExpenses.currency)}
                     value={shownNote.futureExpenses.total}
                     variant="label"
