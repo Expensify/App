@@ -39,6 +39,7 @@ const RUNNING_TITLES = {
     [CONST.SEARCH.BULK_ACTION_TYPES.REJECT]: 'bulkAction.rejectingTitle',
     [CONST.SEARCH.BULK_ACTION_TYPES.DELETE]: 'bulkAction.deletingTitle',
     [CONST.BULK_ACTION.DELETE_EXPENSES]: 'bulkAction.deletingExpensesTitle',
+    [CONST.BULK_ACTION.EDIT_EXPENSES]: 'bulkAction.editingExpensesTitle',
     [CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE]: 'bulkAction.changingWorkspaceTitle',
 } as const satisfies Record<BulkActionType, TranslationPaths>;
 
@@ -52,6 +53,7 @@ const DONE_TITLES = {
     [CONST.SEARCH.BULK_ACTION_TYPES.REJECT]: 'bulkAction.rejectedTitle',
     [CONST.SEARCH.BULK_ACTION_TYPES.DELETE]: 'bulkAction.deletedTitle',
     [CONST.BULK_ACTION.DELETE_EXPENSES]: 'bulkAction.deletedExpensesTitle',
+    [CONST.BULK_ACTION.EDIT_EXPENSES]: 'bulkAction.editedExpensesTitle',
     [CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE]: 'bulkAction.changedWorkspaceTitle',
 } as const satisfies Record<BulkActionType, TranslationPaths>;
 
@@ -66,6 +68,7 @@ const FAILED_BODIES = {
     [CONST.SEARCH.BULK_ACTION_TYPES.DELETE]: 'bulkAction.notDeletedBody',
     [CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE]: 'bulkAction.notMovedBody',
     [CONST.BULK_ACTION.DELETE_EXPENSES]: 'bulkAction.expensesNotDeletedBody',
+    [CONST.BULK_ACTION.EDIT_EXPENSES]: 'bulkAction.expensesNotEditedBody',
 } as const satisfies Record<BulkActionType, TranslationPaths>;
 
 const SKIPPED_BODIES = {
