@@ -1,7 +1,7 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import type {SelectedReports, SelectedTransactions} from '@components/Search/types';
 
-import {rejectExpenseReport} from '@libs/actions/IOU/RejectMoneyRequest';
+import {rejectExpenseReport, rejectMoneyRequest} from '@libs/actions/IOU/RejectMoneyRequest';
 import {
     deleteSavedSearch,
     exportSearchItemsToCSV,
@@ -539,7 +539,6 @@ describe('SearchActions', () => {
                 delegateAccountID: undefined,
                 getCurrencyDecimals: jest.fn(() => 2),
                 allReportsTransactionsAndViolations,
-                allTransactions: {},
                 rules: undefined,
             });
         }
@@ -566,6 +565,24 @@ describe('SearchActions', () => {
             const urlToNavigateBack = reject(undefined);
 
             expect(urlToNavigateBack).toBeUndefined();
+        });
+
+        it('passes the selected transaction from the report index to the reject', () => {
+            // Given a report whose index holds the selected transaction and one more, so only part of the report is selected
+            const tx1 = {...createRandomTransaction(1), transactionID: 'tx1', reportID};
+            const tx2 = {...createRandomTransaction(2), transactionID: 'tx2', reportID};
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {
+                [reportID]: {
+                    transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${tx1.transactionID}`]: tx1, [`${ONYXKEYS.COLLECTION.TRANSACTION}${tx2.transactionID}`]: tx2},
+                    violations: {},
+                },
+            };
+
+            // When the selected transaction is rejected from Search
+            reject(allReportsTransactionsAndViolations);
+
+            // Then the reject gets that transaction, since a wrong lookup key would pass undefined and the reject would silently do nothing
+            expect(jest.mocked(rejectMoneyRequest)).toHaveBeenCalledWith(expect.objectContaining({transactionID: 'tx1', transaction: tx1}));
         });
     });
 

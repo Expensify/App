@@ -174,7 +174,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
         });
 
         it('should reject the transaction it is given, even when that transaction is not stored in Onyx', async () => {
-            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- the spy only captures the reject write so the test can inspect its params, it never sends a request
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
             if (!transaction?.transactionID || !iouReport?.reportID) {
                 throw new Error('Required transaction or report data is missing');
