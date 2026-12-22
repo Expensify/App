@@ -34,6 +34,7 @@ type InsightsChartMenuAction = {
     icon: IconAsset;
     sentryLabel: SentryLabel;
     onSelected: () => void;
+    shouldCallAfterModalHide?: boolean;
 };
 
 type InsightsChartMenuProps = {
@@ -123,6 +124,7 @@ function InsightsChartMenu({graphKey, violationStage, onViolationStageChange, ac
         <FilterPopupButton
             popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
             PopoverComponent={renderPopover}
+            shouldReturnFocus
             // Mirrors WidgetHeaderMenu's trigger, since ThreeDotsMenu can only open a PopoverMenu, which has no Reset/Apply sub-view
             renderButton={({ref, onPress}) => (
                 <Tooltip text={translate('common.more')}>

@@ -76,13 +76,20 @@ jest.mock('@pages/inbox/report/useReportUnreadMessageScrollTracking', () => ({
 
 // --- useReportActionsNewActionLiveTail ---
 const mockFlushPendingScrollToBottom = jest.fn();
-const mockRequestLiveTailJump = jest.fn();
+const mockOpenReportAtLiveTail = jest.fn();
 jest.mock('@pages/inbox/report/useReportActionsNewActionLiveTail', () => ({
     __esModule: true,
     default: () => ({
         flushPendingScrollToBottom: mockFlushPendingScrollToBottom,
-        requestLiveTailJump: mockRequestLiveTailJump,
+        openReportAtLiveTail: mockOpenReportAtLiveTail,
     }),
+}));
+
+// --- useIsKeyboardOpenForOtherInput ---
+let mockIsKeyboardOpenForOtherInput = false;
+jest.mock('@pages/inbox/report/useIsKeyboardOpenForOtherInput', () => ({
+    __esModule: true,
+    default: () => mockIsKeyboardOpenForOtherInput,
 }));
 
 // --- useScrollToEndOnNewMessageReceived ---
@@ -107,6 +114,7 @@ jest.mock('@libs/Navigation/TransitionTracker', () => ({
 // --- Navigation ---
 const mockNavigate = jest.fn();
 const mockSetParams = jest.fn();
+let mockReportRHPActiveRoute: string | undefined;
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {
@@ -116,6 +124,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
         setParams: (...args: unknown[]) => {
             mockSetParams(...args);
         },
+        getReportRHPActiveRoute: () => mockReportRHPActiveRoute,
     },
 }));
 
@@ -246,10 +255,12 @@ describe('useReportActionsScrollBehavior', () => {
         await waitForBatchedUpdates();
         mockTransitionCallbacks.length = 0;
         mockRouteParams = {};
+        mockReportRHPActiveRoute = undefined;
         mockIsFloatingMessageCounterVisible = false;
         mockIsActionBadgeAboveViewport = false;
         mockIsActionBadgeBelowViewport = false;
         mockShouldDisablePillTracking = undefined;
+        mockIsKeyboardOpenForOtherInput = false;
         mockHasMessages = undefined;
         mockIsTransactionThread = false;
         mockIsSentMoneyReportAction = false;
@@ -331,11 +342,11 @@ describe('useReportActionsScrollBehavior', () => {
         });
 
         it('positions a linked newest answer at its beginning, including index zero', async () => {
-            // Given a preloaded reply is the newest action in its thread.
+            // Given the linked reply is the newest action in its thread.
             mockRouteParams = {reportActionID: LINKED_ACTION_ID};
             const reply = makeAction(LINKED_ACTION_ID);
 
-            // When Explain opens that action, then explicitly position its top rather than defaulting to the chat bottom.
+            // When the link opens the thread, then scroll to the beginning of the reply.
             const {result} = await renderScroll({sortedVisibleReportActions: [reply], renderedVisibleReportActions: [reply]});
 
             expect(result.current.initialScrollKey).toBe(LINKED_ACTION_ID);
@@ -413,25 +424,34 @@ describe('useReportActionsScrollBehavior', () => {
             expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
             expect(mockMarkNewestActionAsRead).toHaveBeenCalledTimes(1);
             expect(mockNavigate).not.toHaveBeenCalled();
-            expect(mockRequestLiveTailJump).not.toHaveBeenCalled();
+            expect(mockOpenReportAtLiveTail).not.toHaveBeenCalled();
         });
 
-        it('waits for the newest page instead of navigating or scrolling when the newest action is not present', async () => {
-            // Given a loaded page that ends before the report's newest action, without an unread marker to scroll to
+        it('navigates and opens the report when the newest action is not present', async () => {
             mockLastVisibleActionCreated = '2099-01-01 00:00:00.000';
-            const {result} = await renderScroll();
 
-            // When the reader presses the "Latest messages" pill
+            const {result} = await renderScroll();
             act(() => {
                 result.current.scrollToBottomAndMarkReportAsRead();
             });
 
-            // Then the live-tail jump fetches the newest page, and nothing leaves the link or scrolls the old page before it arrives
-            expect(mockSetIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
-            expect(mockRequestLiveTailJump).toHaveBeenCalledTimes(1);
-            expect(mockNavigate).not.toHaveBeenCalled();
-            expect(mockScrollToBottom).not.toHaveBeenCalled();
+            expect(mockNavigate).toHaveBeenCalledTimes(1);
+            expect(mockOpenReportAtLiveTail).toHaveBeenCalledTimes(1);
+            expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
             expect(mockMarkNewestActionAsRead).not.toHaveBeenCalled();
+        });
+
+        it('does not navigate when a report RHP route is already active', async () => {
+            mockLastVisibleActionCreated = '2099-01-01 00:00:00.000';
+            mockReportRHPActiveRoute = 'r/1/rhp';
+
+            const {result} = await renderScroll();
+            act(() => {
+                result.current.scrollToBottomAndMarkReportAsRead();
+            });
+
+            expect(mockNavigate).not.toHaveBeenCalled();
+            expect(mockOpenReportAtLiveTail).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -570,7 +590,32 @@ describe('useReportActionsScrollBehavior', () => {
                 result.current.onLoad();
             });
 
-            // The threshold must drop to 0 (not undefined) so FlashList keeps clearing its internal pending-autoscroll flag.
+            // The threshold drops to 0 rather than going away, so a list that sits at its very top still stays there
+            expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(0);
+        });
+
+        it('removes the threshold while the keyboard is open for an input other than the composer', async () => {
+            // Given a report that opened at its top and has released its mount autoscroll, so the threshold is 0
+            mockIsTransactionThread = true;
+            await setReportLoadingState({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
+            const {result, rerender} = await renderScroll();
+            act(() => {
+                result.current.onLoad();
+            });
+            expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(0);
+
+            // When the keyboard opens for an input in the list, like an expense's inline amount
+            mockIsKeyboardOpenForOtherInput = true;
+            rerender(buildParams());
+
+            // Then the list has no threshold, because scrolling back to the top would fight the keyboard moving the content up
+            expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBeUndefined();
+
+            // When the keyboard has closed
+            mockIsKeyboardOpenForOtherInput = false;
+            rerender(buildParams());
+
+            // Then the threshold is back, so the list stays at its top again
             expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(0);
         });
 

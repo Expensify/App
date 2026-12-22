@@ -564,10 +564,9 @@ const timezoneBackwardToNewMap: Record<string, TupleToUnion<typeof TIMEZONES>> =
     WET: 'Europe/Lisbon',
 };
 
-const timezoneNewToBackwardMap = Object.fromEntries(Object.entries(timezoneBackwardToNewMap).map(([oldTimezone, newTimezone]) => [newTimezone, oldTimezone])) as Record<
-    TupleToUnion<typeof TIMEZONES>,
-    string
->;
+const timezoneNewToBackwardMap: Partial<Record<TupleToUnion<typeof TIMEZONES>, string>> = Object.fromEntries<string>(
+    Object.entries(timezoneBackwardToNewMap).map(([oldTimezone, newTimezone]) => [newTimezone, oldTimezone]),
+);
 
 export {timezoneBackwardToNewMap, timezoneNewToBackwardMap};
 

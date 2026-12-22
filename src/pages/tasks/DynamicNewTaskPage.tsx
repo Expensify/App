@@ -47,6 +47,7 @@ import type {ComponentRef} from 'react';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 /**
  * The leading avatar of the participant field below. A component of its own so that it renders inside
@@ -77,7 +78,6 @@ function DynamicNewTaskPage() {
     const [pendingDeleteMemberAccountIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${task?.shareDestination}`, {selector: pendingDeleteMemberAccountIDsSelector});
     const policy = usePolicy(parentReport?.policyID);
     const [personalDetails] = useAllPersonalDetails();
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const derivedSharedDestinationReportName = useReportName(parentReport?.reportID);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
@@ -129,7 +129,7 @@ function DynamicNewTaskPage() {
 
     // On submit, we want to call the createTask function and wait to validate
     // the response
-    const onSubmit = () => {
+    const confirmTask = async () => {
         if (!task?.title && !task?.shareDestination) {
             setError({message: translate('newTaskPage.confirmError'), taskKey});
             return;
@@ -151,6 +151,7 @@ function DynamicNewTaskPage() {
             return;
         }
 
+        const quickAction = await Onyx.get(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
         const taskParams = {
             parentReport,
             title: task.title,
@@ -299,7 +300,7 @@ function DynamicNewTaskPage() {
                             message={errorMessage}
                             shouldShowLoadingImmediatelyOnPress={false}
                             isLoading={isLoading}
-                            onSubmit={onSubmit}
+                            onSubmit={confirmTask}
                             enabledWhenOffline
                             buttonRef={confirmButtonRef}
                             buttonText={translate('newTaskPage.confirmTask')}

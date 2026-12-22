@@ -55,6 +55,7 @@ function useReportActionsScrollBehavior({
     const {scrollOffsetRef, syncScrollSharedValues, getListRef} = useActionListContext();
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const linkedReportActionID = route?.params?.reportActionID;
+    const backTo = route?.params?.backTo;
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
     // The list holds the stable report, which leaves out the last action time
     const [reportLastVisibleAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: reportLastVisibleActionCreatedSelector});
@@ -138,7 +139,7 @@ function useReportActionsScrollBehavior({
         syncPillAfterComposerCollapse();
     }, [isComposerFullSize]);
 
-    const {flushPendingScrollToBottom, requestLiveTailJump} = useReportActionsNewActionLiveTail({
+    const {flushPendingScrollToBottom, openReportAtLiveTail} = useReportActionsNewActionLiveTail({
         reportID,
         reportScrollManager,
         resetScrollOffset: () => {
@@ -170,13 +171,15 @@ function useReportActionsScrollBehavior({
     });
 
     const {scrollToBottomAndMarkReportAsRead, scrollToActionBadgeTarget} = useReportActionsJumpActions({
+        reportID,
         markNewestActionAsRead,
         unreadMarkerReportActionIndex,
         actionBadgeTargetIndex,
+        backTo,
         reportScrollManager,
         hasNewestReportAction,
         isComposerFullSize,
-        requestLiveTailJump,
+        openReportAtLiveTail,
         setIsFloatingMessageCounterVisible,
         setIsActionBadgeAboveViewport,
         setIsActionBadgeBelowViewport,

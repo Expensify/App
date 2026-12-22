@@ -103,6 +103,7 @@ jest.mock('@pages/inbox/ConciergeChatHistoryContext', () => ({
     useConciergeChatHistoryActions: jest.fn(),
 }));
 jest.mock('@pages/inbox/ConciergeDraftContext', () => ({
+    ConciergeDraftProvider: ({children}: {children: React.ReactNode}) => children,
     useConciergeDraft: jest.fn(),
     useConciergeDraftActions: jest.fn(),
 }));
@@ -451,14 +452,16 @@ describe('ReportActionsList (body)', () => {
             mockUseMarkAsRead.mockReturnValue({markNewestActionAsRead, completeSkippedMarkAsRead: jest.fn()});
             const scrollToBottom = jest.fn();
             const scrollToIndex = jest.fn();
-            const requestLiveTailJump = jest.fn();
+            const openReportAtLiveTail = jest.fn();
+            const activeRouteSpy = jest.spyOn(Navigation, 'getReportRHPActiveRoute').mockReturnValue('');
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
             const scrollManagerSpy = jest.spyOn(ReportScrollManager, 'default').mockReturnValue(createMock<ReturnType<typeof ReportScrollManager.default>>({scrollToBottom, scrollToIndex}));
             const trackingSpy = jest
                 .spyOn(ReportUnreadMessageScrollTracking, 'default')
                 .mockReturnValue(createMock<ReturnType<typeof ReportUnreadMessageScrollTracking.default>>({setIsFloatingMessageCounterVisible: jest.fn()}));
             const liveTailSpy = jest
                 .spyOn(ReportActionsNewActionLiveTail, 'default')
-                .mockReturnValue(createMock<ReturnType<typeof ReportActionsNewActionLiveTail.default>>({requestLiveTailJump}));
+                .mockReturnValue(createMock<ReturnType<typeof ReportActionsNewActionLiveTail.default>>({openReportAtLiveTail}));
             const defaultScrollImplementation = mockUseReportActionsScrollBehavior.getMockImplementation();
             mockUseReportActionsScrollBehavior.mockImplementation(jest.requireActual<{default: typeof useReportActionsScrollBehavior}>('@hooks/useReportActionsScrollBehavior').default);
 
@@ -471,17 +474,18 @@ describe('ReportActionsList (body)', () => {
                 // Then only a loaded latest page is marked read; a cached survey alone cannot prove freshness
                 expect(getCapturedVisibleActions()).not.toContain(survey);
                 expect(markNewestActionAsRead).toHaveBeenCalledTimes(hasNewestPage ? 1 : 0);
-                expect(requestLiveTailJump).toHaveBeenCalledTimes(!hasNewestPage && !hasUnreadMarker ? 1 : 0);
-                // Without the latest page or a marker, the live-tail jump scrolls once that page has arrived
+                expect(openReportAtLiveTail).toHaveBeenCalledTimes(!hasNewestPage && !hasUnreadMarker ? 1 : 0);
                 if (hasUnreadMarker) {
                     expect(scrollToIndex).toHaveBeenCalledWith(0);
-                } else if (hasNewestPage) {
+                } else {
                     expect(scrollToBottom).toHaveBeenCalled();
                 }
             } finally {
                 scrollManagerSpy.mockRestore();
                 trackingSpy.mockRestore();
                 liveTailSpy.mockRestore();
+                activeRouteSpy.mockRestore();
+                navigateSpy.mockRestore();
                 mockUseReportActionsScrollBehavior.mockReset();
                 if (defaultScrollImplementation) {
                     mockUseReportActionsScrollBehavior.mockImplementation(defaultScrollImplementation);
