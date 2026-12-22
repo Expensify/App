@@ -39,6 +39,13 @@ type WideRHPActionsContextType = {
 
     // Leaves a width for the screen this press opens. The latest mark wins.
     markReportRHPWidth: (reportID: string | undefined, width: RHPWidthHint) => void;
+
+    // Number of RHP screens to close to reveal the nearest narrow or wider one
+    getRHPScreenCountToClose: () => number;
 };
 
-export type {RHPWidth, RHPWidthHint, WideRHPStateContextType, WideRHPActionsContextType};
+type SubscribeToRHPRouteKeys = (listener: () => void) => () => void;
+
+type GetRHPRouteWidth = (routeKey: string | undefined) => RHPWidthHint | undefined;
+
+export type {GetRHPRouteWidth, RHPWidth, RHPWidthHint, SubscribeToRHPRouteKeys, WideRHPStateContextType, WideRHPActionsContextType};

@@ -7,7 +7,7 @@ import type {ListItem as NewListItem, ListItemProps} from '@components/Selection
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {Section, SelectionListWithSectionsHandle} from '@components/SelectionList/SelectionListWithSections/types';
 
-import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import useAutocompleteSuggestions from '@hooks/useAutocompleteSuggestions';
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -20,6 +20,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import usePersonalAndWorkspaceCardList from '@hooks/usePersonalAndWorkspaceCardList';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSortedReportActionsData from '@hooks/useSortedReportActionsData';
@@ -240,10 +241,9 @@ function SearchAutocompleteList({
     const lastActions = sortedReportActionsData?.lastActions;
     const personalDetails = usePersonalDetails();
     const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [personalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
+    const allCards = usePersonalAndWorkspaceCardList();
     const [allFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const allCards = personalAndWorkspaceCards ?? CONST.EMPTY_OBJECT;
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [searchResultReportIDs] = useOnyx(ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
@@ -296,6 +296,7 @@ function SearchAutocompleteList({
     // A split or track action's transaction isn't part of its chat, so read it here for the chat preview line.
     const splitAndTrackTransactionIDs = listOptions === null ? undefined : getSplitAndTrackTransactionIDs(listOptions.reports, sortedActions, visibleReportActionsData);
     const [splitAndTrackTransactions] = useTransactionsByID(splitAndTrackTransactionIDs);
+    const accountIDToName = useAccountIDToNameMap();
 
     const searchOptions = useRouterSearchOptions(
         listOptions === null
@@ -337,6 +338,7 @@ function SearchAutocompleteList({
                   translate,
                   getReportByID,
                   rules,
+                  accountIDToName,
                   bankAccountList,
               },
     );
@@ -389,6 +391,7 @@ function SearchAutocompleteList({
             getReportByID,
             rules,
             formatPhoneNumber,
+            accountIDToName,
             bankAccountList,
         }).options;
         const optionsByReportID = new Map(options.recentReports.map((option) => [option.reportID, option]));
@@ -654,11 +657,6 @@ function SearchAutocompleteList({
             sectionIndex: sectionIndex++,
         });
     }
-    const recentReportsTexts = recentReportsOptions
-        .map((option) => option.text)
-        .filter(Boolean)
-        .join(' ');
-    const accountIDToName = useMentionedAccountIDToNameMap(recentReportsTexts);
     const nextStyledRecentReports = recentReportsOptions.map((option) => {
         const report = getReportOrDraftReport({reportID: option.reportID, report: reports?.[`${ONYXKEYS.COLLECTION.REPORT}${option.reportID}`]});
         const reportAction = getReportAction(report?.parentReportID, report?.parentReportActionID);

@@ -105,7 +105,8 @@ function usePolicyCopySettingsSelection(
     const shouldShowCurrency = isNewPolicy || hasCurrencyConflictWithAnyTarget(sourcePolicy, targets);
     const currencyBlockedByBA = isCurrencyBlockedByTargetBA(sourcePolicy, targets);
     const currencyNeededForWorkflows = needsCurrencyForWorkflows(sourcePolicy, targets);
-    const hasOverviewContent = !!formattedAddress || !!sourcePolicy?.description || (isNewPolicy && !!sourcePolicy?.rulesDocumentURL);
+    const hasOffices = Object.values(sourcePolicy?.officeLocations ?? {}).some((office) => !!office && office.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+    const hasOverviewContent = !!formattedAddress || !!sourcePolicy?.description || hasOffices || (isNewPolicy && !!sourcePolicy?.rulesDocumentURL);
 
     const sourceFeatureContext = {
         policy: sourcePolicy,

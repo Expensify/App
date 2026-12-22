@@ -6,7 +6,7 @@ import type {
     TransactionReportGroupListItemType,
     TripListItemType,
 } from '@components/Search/SearchList/ListItem/types';
-import type {SearchFooterTotal, SearchGroupBy, SearchSortBy, SortOrder} from '@components/Search/types';
+import type {ReportFieldTextKey, SearchFooterTotal, SearchGroupBy, SearchSortBy, SortOrder} from '@components/Search/types';
 
 import type CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -34,7 +34,7 @@ type ListItemDataType<C extends SearchDataTypes, G extends SearchGroupBy | undef
     ? ReportActionListItemType[]
     : C extends typeof CONST.SEARCH.DATA_TYPES.TASK
       ? TaskListItemType[]
-      : C extends typeof CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT
+      : C extends typeof CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT | typeof CONST.SEARCH.DATA_TYPES.BILL
         ? TransactionReportGroupListItemType[]
         : C extends typeof CONST.SEARCH.DATA_TYPES.TRIP
           ? TripListItemType[] | TransactionListItemType[]
@@ -200,6 +200,9 @@ type SearchMemberGroup = SearchGroupBase & {
     averageDuration?: number | null;
 };
 
+/** Data used to localize a card feed label in Search. */
+type SearchFeedLabel = {type: 'literal' | 'default'; name: string; ownerAccountID?: number} | {type: 'personal' | 'deleted' | 'travel'};
+
 /** Model of card grouped search result */
 type SearchCardGroup = SearchGroupBase & {
     /** Cardholder account ID */
@@ -219,6 +222,9 @@ type SearchCardGroup = SearchGroupBase & {
 
     /** Expensify Card program (e.g. `TRAVEL_US`) */
     feedCountry?: string;
+
+    /** Null displays blank; older snapshots omit this and look up the feed name locally. */
+    feedLabel?: SearchFeedLabel | null;
 };
 
 /** Model of withdrawal ID grouped search result */
@@ -369,6 +375,18 @@ type SearchWorkflowStageGroup = SearchGroupBase & {
     averageDuration: number | null;
 };
 
+/** Model of a grouped search result counting reports by who finished a workflow stage. Only Insights returns it. */
+type SearchHandledByGroup = SearchGroupBase & {
+    /** Whether people, an AI agent or rules finished the stage */
+    handledBy: ValueOf<typeof CONST.INSIGHTS.HANDLED_BY_SOURCE>;
+
+    /** The AI agent's account ID, set only when `handledBy` is `agent` */
+    accountID?: number;
+
+    /** Average time the group's reports spent in the stage, in seconds, null when no report finished it */
+    averageDuration: number | null;
+};
+
 /** Any group entry of a grouped search result */
 type SearchGroup =
     | SearchMemberGroup
@@ -384,18 +402,34 @@ type SearchGroup =
     | SearchQuarterGroup
     | SearchApproverGroup
     | SearchViolationGroup
-    | SearchWorkflowStageGroup;
+    | SearchWorkflowStageGroup
+    | SearchHandledByGroup;
 
 /** Model of an expense in the search results */
 type SearchTransaction = Transaction & {
     /** Whether the expense was ever rejected, only returned when the Rejected column is shown or sorted by */
     declined?: boolean;
+
+    /** Submit-time violation names without those the submitter dismissed, only returned with a has:submitted-violation filter */
+    submittedViolations?: string[];
+
+    /** Approve-time violation names without those the submitter dismissed, only returned with a has:approved-violation filter */
+    approvedViolations?: string[];
+
+    /** Fallback feed name from older Search snapshots. */
+    feedName?: string;
+
+    /** Null displays blank; older snapshots omit this and use feedName. */
+    feedLabel?: SearchFeedLabel | null;
 };
 
 /** Model of a report in the search results */
 type SearchReport = Report & {
     /** Whether the expense report was ever rejected, only returned when the Rejected column is shown or sorted by */
     declined?: boolean;
+
+    /** The report's value for each report field column shown, falling back to the field's initial value. Null when the report doesn't have the field */
+    reportFieldValues?: Record<ReportFieldTextKey, string | null>;
 };
 
 /** SearchResultDataType */
@@ -448,6 +482,7 @@ export type {
     SearchGroup,
     SearchMemberGroup,
     SearchCardGroup,
+    SearchFeedLabel,
     SearchWithdrawalIDGroup,
     SearchCategoryGroup,
     SearchMerchantGroup,
@@ -461,4 +496,5 @@ export type {
     SearchApproverGroup,
     SearchViolationGroup,
     SearchWorkflowStageGroup,
+    SearchHandledByGroup,
 };

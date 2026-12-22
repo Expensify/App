@@ -8,8 +8,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     BankAccountList,
     Card,
-    GuideAccountIDsDerivedValue,
-    PersonalDetails,
     PersonalDetailsList,
     PolicyTagLists,
     ReportActions,
@@ -260,6 +258,7 @@ function shouldDisplayReportInLHN({
         currentUserAccountID,
         conciergeReportID,
         hasGuidesEmails,
+        isOffline,
     });
 
     return {shouldDisplay};
@@ -363,7 +362,7 @@ function getReportsToDisplayInLHN({
     currentUserAccountID: number;
     reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
     reportAttributes?: ReportAttributesDerivedValue['reports'];
-    guideAccountIDs?: GuideAccountIDsDerivedValue;
+    guideAccountIDs?: number[];
     conciergeReportID: string | undefined;
     session: OnyxEntry<Session>;
 }) {
@@ -437,7 +436,7 @@ type UpdateReportsToDisplayInLHNProps = {
     isOffline: boolean;
     currentUserLogin: string;
     currentUserAccountID: number;
-    guideAccountIDs?: GuideAccountIDsDerivedValue;
+    guideAccountIDs?: number[];
     conciergeReportID: string | undefined;
     session: OnyxEntry<Session>;
 };
@@ -778,11 +777,11 @@ function getReasonAndReportActionThatHasRedBrickRoad({
         };
     }
 
-    const {reportAction} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(report, reportActions, transactions, currentUserAccountID, isReportArchived, reports);
-    const errors = reportErrors;
-    const hasErrors = Object.keys(errors).length !== 0;
+    const hasErrors = Object.keys(reportErrors).length !== 0;
 
     if (hasErrors) {
+        // This scans every action of the report and runs for every report, so only do it for the few reports that have errors.
+        const {reportAction} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(report, reportActions, transactions, currentUserAccountID, isReportArchived, reports);
         return {
             reason: CONST.RBR_REASONS.HAS_ERRORS,
             reportAction,
@@ -836,6 +835,7 @@ function getOptionData({
     reportMetadata: reportMetadataParam,
     hasPendingJoinRequest,
     lastActionTransaction,
+    accountIDToName,
 }: {
     report: OnyxEntry<Report>;
     oneTransactionThreadReport: OnyxEntry<Report>;
@@ -879,6 +879,7 @@ function getOptionData({
 
     /** The transaction of `lastAction`. Pass it from a subscription for the same reason as `reportMetadata`. */
     lastActionTransaction?: OnyxEntry<Transaction>;
+    accountIDToName?: Record<string, string>;
 }): OptionData | undefined {
     // When a user signs out, Onyx is cleared. Due to the lazy rendering with a virtual list, it's possible for
     // this method to be called after the Onyx data has been cleared out. In that case, it's fine to do
@@ -927,7 +928,7 @@ function getOptionData({
     const visibleParticipantAccountIDs = excludeParticipantsForDisplay(participantAccountIDs, report.participants ?? {}, reportMetadata, {shouldExcludeHidden: true});
 
     const participantPersonalDetailList = Object.values(getPersonalDetailsForAccountIDs(participantAccountIDs, personalDetails));
-    const personalDetail = participantPersonalDetailList.at(0) ?? ({} as PersonalDetails);
+    const personalDetail = participantPersonalDetailList.at(0);
 
     result.isThread = isChatThread(report);
     result.isChatRoom = isChatRoom(report);
@@ -1034,6 +1035,7 @@ function getOptionData({
         rules,
         bankAccountList,
         lastActionTransaction,
+        accountIDToName,
     });
 
     result.isIOUReportOwner = isIOUOwnedByCurrentUser(result as Report);

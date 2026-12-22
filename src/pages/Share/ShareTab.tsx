@@ -4,6 +4,7 @@ import SelectionList from '@components/SelectionList';
 import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
 import Text from '@components/Text';
 
+import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebouncedState from '@hooks/useDebouncedState';
@@ -28,6 +29,7 @@ import {expensifyLoginsSelector} from '@libs/UserUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useEffect, useState} from 'react';
@@ -66,6 +68,7 @@ function ShareTab() {
     const currentUserEmail = currentUserPersonalDetails.email ?? '';
     const personalDetails = usePersonalDetails();
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
+    const accountIDToName = useAccountIDToNameMap();
 
     const {didScreenTransitionEnd} = useScreenWrapperTransitionStatus();
     const {
@@ -112,6 +115,7 @@ function ShareTab() {
               getReportByID,
               rules,
               formatPhoneNumber,
+              accountIDToName,
           }).options
         : defaultListOptions;
 
@@ -184,7 +188,7 @@ function ShareTab() {
 
     return (
         <SelectionList
-            data={areOptionsInitialized ? styledRecentReports : (CONST.EMPTY_ARRAY as unknown as never[])}
+            data={areOptionsInitialized ? styledRecentReports : getEmptyArray<never>()}
             customListHeaderContent={customListHeader}
             textInputOptions={textInputOptions}
             style={{listStyle: [styles.ph2, styles.pb2, styles.overscrollBehaviorContain]}}
