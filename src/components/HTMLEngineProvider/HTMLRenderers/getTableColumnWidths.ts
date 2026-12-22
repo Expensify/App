@@ -61,12 +61,13 @@ function getTableColumnWidths(tableNode: TNode, columnAlignments: CellHorizontal
         }
     }
 
-    const constraints: DynamicColumnConstraints[] = cellsByColumn.map((cells) => {
+    const constraints: DynamicColumnConstraints[] = cellsByColumn.map((cells, columnIndex) => {
         const contentWidth = getColumnContentWidth(cells);
+        const isRightAligned = columnAlignments.at(columnIndex) === 'right';
 
         return {
             contentWidth,
-            minWidth: contentWidth,
+            minWidth: isRightAligned ? contentWidth : Math.min(contentWidth, variables.htmlTableColumnMinWidth),
             maxWidth: Number.POSITIVE_INFINITY,
         };
     });
