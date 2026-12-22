@@ -2,13 +2,14 @@ import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {ShareTempFile, Transaction} from '@src/types/onyx';
-import type {Receipt, ReceiptError, ReceiptPage, ReceiptSource} from '@src/types/onyx/Transaction';
+import type {Receipt, ReceiptPage, ReceiptSource} from '@src/types/onyx/Transaction';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
 import findLast from 'lodash/findLast';
 
+import {isReceiptError} from './ErrorUtils';
 import {isLocalFile as isLocalFileUtils, splitExtensionFromFileName} from './fileDownload/FileUtils';
 import ReceiptStorage from './ReceiptStorage';
 import {hasReceipt, hasReceiptSource, isFetchingWaypointsFromServer} from './TransactionUtils';
@@ -51,7 +52,8 @@ function getThumbnailAndImageURIs(transaction: OnyxEntry<Transaction>, receiptPa
         return {isThumbnail: true, isLocalFile: true};
     }
     // If there're errors, we need to display them in preview. We can store many files in errors, but we just need to get the last one
-    const errors = findLast(transaction?.errors) as ReceiptError | undefined;
+    const lastError = findLast(transaction?.errors);
+    const errors = isReceiptError(lastError) ? lastError : undefined;
     // URI to image, i.e. blob:new.expensify.com/9ef3a018-4067-47c6-b29f-5f1bd35f213d or expensify.com/receipts/w_e616108497ef940b7210ec6beb5a462d01a878f4.jpg
     // When receipt.source is missing but filename exists (e.g. receipts added via email or billing), fall back to constructing the URL from the filename
     const receiptFilename = transaction?.receipt?.filename;
