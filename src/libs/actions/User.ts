@@ -25,6 +25,7 @@ import type {
     VerifyAddSecondaryLoginCodeParams,
 } from '@libs/API/parameters';
 import type LockAccountParams from '@libs/API/parameters/LockAccountParams';
+import type {ResendValidateCodeReasonParams} from '@libs/API/parameters/ResendValidateCodeParams';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {doServersShareDatabase} from '@libs/ApiUtils';
 import type {Server} from '@libs/ApiUtils';
@@ -40,6 +41,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
 import * as PersonalDetailsUtils from '@libs/PersonalDetailsUtils';
+import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
@@ -90,6 +92,15 @@ Onyx.connectWithoutView({
     key: ONYXKEYS.SESSION,
     callback: (value) => {
         sessionAccountID = value?.accountID;
+    },
+});
+
+// Code requests can start when a screen opens. Keep the primary login available to the action without a read in the screen effect.
+let primaryLogin: string | undefined;
+Onyx.connectWithoutView({
+    key: ONYXKEYS.ACCOUNT,
+    callback: (account) => {
+        primaryLogin = account?.primaryLogin;
     },
 });
 
@@ -217,7 +228,7 @@ function closeAccount(reason: string, validateCode: string) {
 /**
  * Resend a validation link to a given login
  */
-function resendValidateCode(reasonParams: ResendValidateCodeParams, login: string) {
+function resendValidateCode(reasonParams: ResendValidateCodeReasonParams, login: string) {
     sessionResendValidateCode(reasonParams, login);
 }
 
@@ -571,6 +582,9 @@ function addNewContactMethod(contactMethod: string, validateCode = '') {
  * Requests a validateCode to verify current user
  */
 function requestValidateCodeAction(params?: ResendValidateCodeParams) {
+    const email = params?.email || addSMSDomainIfPhoneNumber(primaryLogin) || undefined;
+    // Without a primary contact or an explicit destination, the network layer still supplies the session login.
+    const requestParams = params || email ? {...(params ?? {reasonCode: null}), email} : null;
     const requestedAt = Date.now();
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.VALIDATE_ACTION_CODE>> = [
         {
@@ -624,7 +638,7 @@ function requestValidateCodeAction(params?: ResendValidateCodeParams) {
         },
     ];
 
-    API.write(WRITE_COMMANDS.RESEND_VALIDATE_CODE, params ?? null, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.RESEND_VALIDATE_CODE, requestParams, {optimisticData, successData, failureData});
 }
 
 /**

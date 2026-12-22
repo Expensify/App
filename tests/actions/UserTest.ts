@@ -659,43 +659,88 @@ describe('actions/User', () => {
             });
         });
 
-        it('should forward no reason to the backend when called without params (e.g. physical-card shipping)', () => {
-            // When requestValidateCodeAction is called with no params
+        it.each([
+            {primaryLogin: 'work@example.com', expectedParams: {email: 'work@example.com', reasonCode: null}},
+            {primaryLogin: '', expectedParams: null},
+        ])('uses the same destination rule when the request has no reason ($primaryLogin)', async ({primaryLogin, expectedParams}) => {
+            // Given a signed-in user and an account that can have no primary contact.
+            await Onyx.merge(ONYXKEYS.SESSION, {email: 'login@example.com'});
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {primaryLogin});
+            await waitForBatchedUpdates();
+
+            // When the user requests a code without giving a reason.
             UserActions.requestValidateCodeAction();
 
-            return waitForBatchedUpdates().then(() => {
-                // Then RESEND_VALIDATE_CODE is sent with a null payload, so the backend uses the generic email copy
-                expect(mockAPI.write.mock.calls.at(0)?.[0]).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
-                expect(mockAPI.write.mock.calls.at(0)?.[1]).toBeNull();
-            });
+            // Then the request uses the primary contact when present or lets the network use the session login.
+            expect(mockAPI.write.mock.calls.at(0)?.[0]).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
+            expect(mockAPI.write.mock.calls.at(0)?.[1]).toEqual(expectedParams);
         });
 
-        it('sends the supplied primary contact with the security code reason', () => {
-            // Given that the code screen names the primary contact as the destination
-            const email = 'user@example.com';
+        it.each([
+            {email: 'user@example.com', expectedEmail: 'user@example.com'},
+            {email: '', expectedEmail: 'work@example.com'},
+        ])('uses the primary contact only when the caller supplies no destination ($email)', async ({email, expectedEmail}) => {
+            // Given that the account has a primary contact and the caller supplies an email field.
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {primaryLogin: 'work@example.com'});
+            await waitForBatchedUpdates();
             const reasonCode = COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS;
 
-            // When the screen requests a code
+            // When the caller requests a code with that email field.
             UserActions.requestValidateCodeAction({email, reasonCode});
 
-            // Then the API request keeps both the destination and the reason for the code
+            // Then the request prefers a nonempty destination and keeps the reason for the code.
             const [command, parameters] = mockAPI.write.mock.calls.at(0) ?? [];
             expect(command).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
-            expect(parameters).toEqual({email, reasonCode});
+            expect(parameters).toEqual({email: expectedEmail, reasonCode});
         });
 
-        it('should forward the reveal reason and card ID to the backend so the card-reveal email is sent', () => {
-            // Given a virtual card being revealed via the missing-personal-details flow
-            const reasonCardID = 885522;
+        it('keeps the card reason and ID when the network supplies the session login', async () => {
+            // Given a signed-in user with no primary contact.
+            await Onyx.merge(ONYXKEYS.SESSION, {email: 'login@example.com'});
+            await waitForBatchedUpdates();
+            const params = {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID: 885522} as const;
 
-            // When requestValidateCodeAction is called with the reveal reason
-            UserActions.requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID});
+            // When the user requests a code to reveal the card.
+            UserActions.requestValidateCodeAction(params);
 
-            return waitForBatchedUpdates().then(() => {
-                // Then RESEND_VALIDATE_CODE carries the reason/card ID the backend keys the templated email off
-                expect(mockAPI.write.mock.calls.at(0)?.[0]).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
-                expect(mockAPI.write.mock.calls.at(0)?.[1]).toEqual({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID});
-            });
+            // Then the request keeps the card fields and leaves the destination for the network to supply.
+            const [command, parameters] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
+            expect(parameters).toEqual(params);
+        });
+
+        it.each([
+            {
+                flow: 'card details',
+                primaryLogin: 'work@example.com',
+                expectedEmail: 'work@example.com',
+                params: {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID: 885522},
+            },
+            {
+                flow: 'Copilot',
+                primaryLogin: '+12025550123',
+                expectedEmail: `+12025550123${CONST.SMS.DOMAIN}`,
+                params: {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ADD_DELEGATE, reasonTargetEmail: 'copilot@example.com'},
+            },
+            {
+                flow: 'multifactor authentication',
+                primaryLogin: 'work@example.com',
+                expectedEmail: 'work@example.com',
+                params: {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REGISTER_AUTHENTICATION_KEY},
+            },
+        ] as const)('uses the primary contact and preserves the request for $flow', async ({primaryLogin, expectedEmail, params}) => {
+            // Given that the account primary contact differs from the login in the session.
+            await Onyx.merge(ONYXKEYS.SESSION, {email: 'login@example.com'});
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {primaryLogin});
+            await waitForBatchedUpdates();
+
+            // When the user requests a code for the protected action.
+            UserActions.requestValidateCodeAction(params);
+
+            // Then the request uses the primary contact and keeps the fields for that action.
+            const [command, parameters] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
+            expect(parameters).toEqual({...params, email: expectedEmail});
         });
     });
 
