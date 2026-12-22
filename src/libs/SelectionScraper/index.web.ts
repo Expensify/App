@@ -400,7 +400,7 @@ const replaceNodes = (dom: ChildNode, isChildOfEditorElement: boolean, isInsideM
 
         // We need to preserve href attribute in order to copy links.
         if (dom.attribs?.href) {
-            clonedDom.attribs.href = dom.attribs.href;
+            clonedDom.attribs.href = Str.htmlEncode(dom.attribs.href);
         }
 
         const isEditorChild = isChildOfEditorElement || !!dom.attribs?.[tagAttribute];
