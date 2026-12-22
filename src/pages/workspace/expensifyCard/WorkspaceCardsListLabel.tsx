@@ -10,6 +10,8 @@ import useDefaultFundID from '@hooks/useDefaultFundID';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
+import usePolicy from '@hooks/usePolicy';
+import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -83,6 +85,8 @@ function WorkspaceCardsListLabel({type, value, style}: WorkspaceCardsListLabelPr
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     const {translate} = useLocalize();
+    const policy = usePolicy(policyID);
+    const {canWrite: canWriteExpensifyCard, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.EXPENSIFY_CARD);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [hasReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeReportID}`, {selector: Boolean});
@@ -178,6 +182,10 @@ function WorkspaceCardsListLabel({type, value, style}: WorkspaceCardsListLabelPr
             : translate('workspace.expensifyCard.balanceWillBeSettledOn', settlementDate);
 
     const handleSettleBalanceButtonClick = () => {
+        if (!canWriteExpensifyCard) {
+            showReadOnlyModal();
+            return;
+        }
         Navigation.navigate(ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTLE_BALANCE.getRoute(policyID));
     };
 
@@ -208,7 +216,8 @@ function WorkspaceCardsListLabel({type, value, style}: WorkspaceCardsListLabelPr
                         <Button
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.SETTLE_BALANCE}
                             onPress={handleSettleBalanceButtonClick}
-                            innerStyles={[styles.buttonSmall]}
+                            innerStyles={[styles.buttonSmall, !canWriteExpensifyCard && styles.buttonOpacityDisabled]}
+                            hoverStyles={!canWriteExpensifyCard ? styles.buttonOpacityDisabled : undefined}
                         >
                             <Button.Text style={[styles.buttonSmallText]}>{translate('workspace.expensifyCard.settleBalance')}</Button.Text>
                         </Button>
