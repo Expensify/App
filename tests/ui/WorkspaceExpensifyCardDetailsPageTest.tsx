@@ -243,7 +243,9 @@ describe('Workspace Expensify Card details cardholder contact', () => {
 
     it('opens the card deactivated page on the workspace after deactivating a card opened from a chat', async () => {
         // Given a card opened from its link in a workspace chat
-        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => afterTransition?.());
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => {
+            afterTransition?.();
+        });
         const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
         await act(async () => {
             await Onyx.set(ONYXKEYS.CARD_LIST, {[cardID]: buildCard(true)});
