@@ -1330,6 +1330,7 @@ const translations: TranslationDeepObject<typeof en> = {
         parent: 'Ouder',
         shareOfTotal: 'Aandeel van totaal (%)',
         viewOnSpend: 'Bekijken in Uitgaven',
+        viewOnExpenses: 'Bekijken in Declaraties',
         emptyState: {title: 'Niets om weer te geven', subtitle: 'Probeer je criteria hierboven aan te passen'},
         noExpensesState: {title: 'Zie waar je geld naartoe gaat', subtitle: 'Zodra je uitgaven hebt, zie je bestedingspatronen, topverkopers en meer.'},
         compare: {

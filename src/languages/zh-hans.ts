@@ -1287,6 +1287,7 @@ const translations: TranslationDeepObject<typeof en> = {
         parent: '父级',
         shareOfTotal: '占总计的比例（%）',
         viewOnSpend: '在支出中查看',
+        viewOnExpenses: '在报销费用中查看',
         emptyState: {title: '没有可显示的内容', subtitle: '请尝试调整上面的条件'},
         noExpensesState: {title: '查看你的资金流向', subtitle: '添加报销后，您就能查看消费趋势、主要商家等更多信息。'},
         compare: {

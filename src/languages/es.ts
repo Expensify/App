@@ -1322,6 +1322,7 @@ const translations: TranslationDeepObject<typeof en> = {
         parent: 'Principal',
         shareOfTotal: 'Porcentaje del total (%)',
         viewOnSpend: 'Ver en Gastos',
+        viewOnExpenses: 'Ver en Gastos',
         emptyState: {title: 'Nada que mostrar', subtitle: 'Prueba a ajustar tus criterios de arriba'},
         noExpensesState: {title: 'Ve adónde va tu dinero', subtitle: 'Una vez que tengas gastos, encontrarás tendencias de gasto, principales comercios y mucho más.'},
         compare: {

@@ -1489,6 +1489,7 @@ const translations = {
         parent: 'Parent',
         shareOfTotal: 'Share of total (%)',
         viewOnSpend: 'View on Spend',
+        viewOnExpenses: 'View on Expenses',
         copyChartImage: 'Copy as image',
         chartImageCopied: 'Image copied',
         copyChartImageError: 'Couldn’t copy the image. Please try again.',

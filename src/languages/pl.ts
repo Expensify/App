@@ -1369,6 +1369,7 @@ const translations: TranslationDeepObject<typeof en> = {
         parent: 'Rodzic',
         shareOfTotal: 'Udział w całości (%)',
         viewOnSpend: 'Zobacz w Wydatkach',
+        viewOnExpenses: 'Zobacz w Wydatkach',
         emptyState: {title: 'Nic do wyświetlenia', subtitle: 'Spróbuj zmienić kryteria powyżej'},
         noExpensesState: {title: 'Zobacz, na co idą twoje pieniądze', subtitle: 'Gdy będziesz mieć wydatki, zobaczysz trendy w wydawaniu, najważniejszych sprzedawców i więcej.'},
         compare: {

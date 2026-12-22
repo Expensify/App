@@ -1333,6 +1333,7 @@ const translations: TranslationDeepObject<typeof en> = {
         parent: 'Parent',
         shareOfTotal: 'Part du total (%)',
         viewOnSpend: 'Voir dans Dépenses',
+        viewOnExpenses: 'Voir dans Dépenses',
         emptyState: {title: 'Rien à afficher', subtitle: 'Essayez de modifier vos critères ci-dessus'},
         noExpensesState: {
             title: 'Voyez où va votre argent',

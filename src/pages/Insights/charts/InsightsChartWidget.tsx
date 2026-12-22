@@ -1,5 +1,6 @@
 import AlwaysPaintedView from '@components/AlwaysPaintedView';
 import {ChartCaptureContext, useReportChartCaptureLoading} from '@components/Charts/context/ChartCaptureContext';
+import useIsSpendTabHidden from '@components/Navigation/FlatNavigationBar/useIsSpendTabHidden';
 import type {ChartAverage} from '@components/Search/buildChartSeries';
 import type {ChartStackStage} from '@components/Search/buildStackedSeries';
 import {buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
@@ -205,6 +206,7 @@ function InsightsChartCard({
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
+    const isSpendTabHidden = useIsSpendTabHidden();
     const {cardPaddingHorizontal, cardPaddingBottom} = useLayoutSpacing();
     const icons = useMemoizedLazyExpensifyIcons(['Expand', 'Table', 'EyeDisabled', 'Copy']);
     const [chartElement, setChartElement] = useState<ComponentRef<typeof View> | null>(null);
@@ -341,13 +343,15 @@ function InsightsChartCard({
         if (!queryJSONForSearch) {
             return;
         }
-        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildViewOnSpendQuery(queryJSONForSearch)}));
+        // Some charts, such as Top merchants, match a search that no flat nav section lists. The Expenses key keeps the page in the section the menu item names.
+        const searchKey = isSpendTabHidden ? CONST.SEARCH.SEARCH_KEYS.EXPENSES : undefined;
+        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildViewOnSpendQuery(queryJSONForSearch), searchKey}));
     };
 
     const menuActions: InsightsChartMenuAction[] = [];
     if (canOpenOnSpend) {
         menuActions.push({
-            text: translate('insightsPage.viewOnSpend'),
+            text: isSpendTabHidden ? translate('insightsPage.viewOnExpenses') : translate('insightsPage.viewOnSpend'),
             sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIEW_ON_SPEND,
             icon: icons.Expand,
             onSelected: openOnSpend,

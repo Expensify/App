@@ -1331,6 +1331,7 @@ const translations: TranslationDeepObject<typeof en> = {
         parent: 'Genitore',
         shareOfTotal: 'Quota del totale (%)',
         viewOnSpend: 'Visualizza in Spese',
+        viewOnExpenses: 'Visualizza in Spese',
         emptyState: {title: 'Niente da mostrare', subtitle: 'Prova a modificare i criteri qui sopra'},
         noExpensesState: {title: 'Scopri dove va il tuo denaro', subtitle: 'Una volta che avrai delle spese, troverai tendenze di spesa, principali esercenti e altro ancora.'},
         compare: {

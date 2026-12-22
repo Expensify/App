@@ -4,6 +4,7 @@ import {ChartCaptureContext, useReportChartCaptureLoading} from '@components/Cha
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import useIsSpendTabHidden from '@components/Navigation/FlatNavigationBar/useIsSpendTabHidden';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import SearchChartView from '@components/Search/SearchChartView';
 import type {GroupedItem} from '@components/Search/types';
@@ -39,6 +40,7 @@ import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@components/WidgetHeaderMenu', () => jest.fn(() => null));
+jest.mock('@components/Navigation/FlatNavigationBar/useIsSpendTabHidden', () => ({__esModule: true, default: jest.fn(() => false)}));
 jest.mock('@components/Search/SearchChartView', () => jest.fn(() => null));
 jest.mock('@components/WidgetContainer', () => {
     const {View: MockView} = jest.requireActual<{View: typeof View}>('react-native');
@@ -251,7 +253,10 @@ describe('Insights chart CSV action', () => {
         jest.mocked(useInsightsChartData).mockReturnValue({data: DATA, state: INSIGHTS_CHART_STATE.READY, comparison: undefined});
     });
 
-    afterEach(() => Onyx.clear());
+    afterEach(() => {
+        jest.mocked(useIsSpendTabHidden).mockReturnValue(false);
+        return Onyx.clear();
+    });
 
     it("names the chart's menu after the chart, so each card's menu can be told apart", async () => {
         // Given a ready chart
@@ -280,6 +285,35 @@ describe('Insights chart CSV action', () => {
 
         // Then the existing local download helper receives only the grouped current-period values
         expect(localFileDownload).toHaveBeenCalledWith(`Expensify-${CHART.graphKey}.csv`, '\uFEFFDate,Expenses,Total,Currency\r\n2026-02-01,2,123.45,USD', expect.any(Function));
+    });
+
+    it('names the drill-in after Expenses when flat navigation hides the Spend tab', async () => {
+        // Given flat navigation, where the Spend tab no longer exists
+        jest.mocked(useIsSpendTabHidden).mockReturnValue(true);
+
+        // When the chart menu renders
+        renderWidget();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the drill-in points to Expenses instead of the missing Spend tab
+        expect(jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.map((item) => item.text)).toEqual(['View on Expenses', 'Download CSV']);
+    });
+
+    it.each([
+        {isSpendTabHidden: true, expectedSearchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES},
+        {isSpendTabHidden: false, expectedSearchKey: null},
+    ])('opens the drill-in with the search key $expectedSearchKey when isSpendTabHidden is $isSpendTabHidden', async ({isSpendTabHidden, expectedSearchKey}) => {
+        // Given a chart by month, whose query alone matches a search that no flat nav section lists
+        jest.mocked(useIsSpendTabHidden).mockReturnValue(isSpendTabHidden);
+        renderWidget();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user selects the drill-in
+        jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.at(0)?.onSelected?.();
+
+        // Then only flat navigation names the Expenses search, so the page opens in the section the menu item names
+        const route = String(jest.mocked(Navigation.navigate).mock.lastCall?.[0]);
+        expect(new URLSearchParams(route.slice(route.indexOf('?') + 1)).get('searchKey')).toBe(expectedSearchKey);
     });
 
     it.each([INSIGHTS_CHART_STATE.LOADING, INSIGHTS_CHART_STATE.EMPTY, INSIGHTS_CHART_STATE.ERROR, INSIGHTS_CHART_STATE.OFFLINE])(

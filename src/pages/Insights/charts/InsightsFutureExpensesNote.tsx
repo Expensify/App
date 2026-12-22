@@ -1,4 +1,5 @@
 /** Note on Spend over time saying how much spend dated after today the dashboard leaves out, with a link to those expenses on the Spend page. */
+import useIsSpendTabHidden from '@components/Navigation/FlatNavigationBar/useIsSpendTabHidden';
 import TextLink from '@components/TextLink';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -31,9 +32,12 @@ type InsightsFutureExpensesNoteProps = {
 function InsightsFutureExpensesNote({futureExpenses, asOfDate, filters}: InsightsFutureExpensesNoteProps) {
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
+    const isSpendTabHidden = useIsSpendTabHidden();
 
     const openFutureExpenses = () => {
-        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildFutureExpensesQueryString(filters, asOfDate)}));
+        // Grouped by month, the query matches a search that no flat nav section lists. The Expenses key keeps the page in the Expenses section.
+        const searchKey = isSpendTabHidden ? CONST.SEARCH.SEARCH_KEYS.EXPENSES : undefined;
+        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildFutureExpensesQueryString(filters, asOfDate), searchKey}));
     };
 
     return (

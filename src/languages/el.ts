@@ -1371,6 +1371,7 @@ const translations: TranslationDeepObject<typeof en> = {
         parent: 'Γονέας',
         shareOfTotal: 'Μερίδιο του συνόλου (%)',
         viewOnSpend: 'Προβολή στο Spend',
+        viewOnExpenses: 'Προβολή στα Έξοδα',
         emptyState: {title: 'Τίποτα προς εμφάνιση', subtitle: 'Δοκιμάστε να προσαρμόσετε τα κριτήριά σας παραπάνω'},
         noExpensesState: {title: 'Δείτε πού πηγαίνουν τα χρήματά σας', subtitle: 'Μόλις έχετε δαπάνες, θα βλέπετε τάσεις δαπανών, κορυφαίους εμπόρους και άλλα.'},
         compare: {
