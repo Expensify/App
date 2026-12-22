@@ -4,7 +4,6 @@ import Tooltip from '@components/Tooltip';
 
 import useAccountTabIndicatorStatus from '@hooks/useAccountTabIndicatorStatus';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -18,6 +17,7 @@ import SCREENS from '@src/SCREENS';
 
 import {useIsFocused, useRoute} from '@react-navigation/native';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import getTabAccessibilityLabel from './NavigationTabBar/getTabAccessibilityLabel';
 
@@ -36,17 +36,17 @@ function AccountAvatarButton() {
 }
 
 function AccountAvatarButtonContent() {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {status} = useAccountTabIndicatorStatus();
     const isFocused = useIsFocused();
     const isSelected = useRoute().name === SCREENS.SETTINGS.ROOT;
 
-    const navigateToAccount = () => {
+    const navigateToAccount = async () => {
         if (isSelected) {
             return;
         }
+        const session = await Onyx.get(ONYXKEYS.SESSION);
         interceptAnonymousUser(() => {
             Navigation.navigate(ROUTES.SETTINGS);
         }, session);
