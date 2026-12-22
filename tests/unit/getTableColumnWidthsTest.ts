@@ -4,6 +4,8 @@ import getTableColumnWidths from '@components/HTMLEngineProvider/HTMLRenderers/g
 import FontUtils from '@styles/utils/FontUtils';
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
+
 import type {TNode} from '@native-html/render';
 
 // Text measurement is a web-only canvas call, so it is mocked to return whatever each test declares, keyed by the
@@ -221,6 +223,22 @@ describe('getTableColumnWidths', () => {
 
         // Then every one fits without scrolling, since a merchant name gives up room down to the floor whatever its width
         expect(contentWidths.every((contentWidth) => contentWidth === NARROW_VIEWPORT_WIDTH)).toBe(true);
+    });
+
+    it('widens squeezed text columns once the table scrolls anyway', () => {
+        // Given a table with more text columns than a narrow message can hold even at their narrowest
+        const longCell = 'A long free text value';
+        mockMeasuredWidths.set(longCell, 200);
+        const wideTable = table(['Merchant', 'Description', 'Category', 'Tag', 'Amount'], [[longCell, longCell, longCell, longCell, '$14']]);
+
+        // When it is laid out in a narrow message
+        const {columnWidths} = getTableColumnWidths(wideTable, NARROW_VIEWPORT_WIDTH, 0, FONT_SIZES);
+
+        // Then the text columns keep the wider minimum used once a table scrolls, instead of staying squeezed while the
+        // user already scrolls sideways to read them
+        for (const columnWidth of columnWidths.slice(0, 4)) {
+            expect(columnWidth).toBeGreaterThanOrEqual(CONST.TABLES.DYNAMIC_COLUMNS.SCROLLED_FREE_TEXT_COLUMN_WIDTH);
+        }
     });
 
     it('keeps a bold amount whole, sizing its column for the wider bold face', () => {
