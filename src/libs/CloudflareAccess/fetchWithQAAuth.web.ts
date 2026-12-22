@@ -19,35 +19,39 @@ type QAAuthRequestOptions = {
     body?: FormData | string;
 };
 
-/**
- * Attaches the bearer only for an exact match on one of the configured QA origins. On a 401 it refreshes once and
- * retries once, and a second 401 rejects with CF_REAUTH_REQUIRED. Transient refresh failures reject as-is.
- */
-async function fetchWithQAAuth(url: string, options: QAAuthRequestOptions = {}, isRetry = false): Promise<Response> {
-    const accessToken = getQAAccessToken(url);
-
-    const response = await fetch(url, {
+function sendRequest(url: string, options: QAAuthRequestOptions, accessToken: string | null): Promise<Response> {
+    return fetch(url, {
         method: options.method,
         body: options.body,
         headers: accessToken ? {...options.headers, Authorization: `Bearer ${accessToken}`} : options.headers,
         // Same as HttpUtils: no cookies on API requests, the token travels in the header
         credentials: 'omit',
     });
+}
 
+/**
+ * Attaches the bearer only for an exact match on one of the configured QA origins. On a 401 it refreshes once and
+ * retries once, and a second 401 rejects with CF_REAUTH_REQUIRED. Transient refresh failures reject as-is.
+ */
+async function fetchWithQAAuth(url: string, options: QAAuthRequestOptions = {}): Promise<Response> {
+    const accessToken = getQAAccessToken(url);
+    const response = await sendRequest(url, options, accessToken);
     if (response.status !== CONST.HTTP_STATUS.UNAUTHORIZED || !accessToken) {
         return response;
     }
 
-    if (isRetry) {
-        throw new Error(CF_REAUTH_REQUIRED);
-    }
-
     const refreshResult = await refreshCloudflareSession(accessToken);
-    if (refreshResult === 'reauth-required') {
+    if (refreshResult.status === 'reauth-required') {
         throw new Error(CF_REAUTH_REQUIRED);
     }
 
-    return fetchWithQAAuth(url, options, true);
+    // The renewed pair isn't saved when storage changed during the renewal, so the retry takes it from the result
+    const retryAccessToken = refreshResult.status === 'refreshed' ? refreshResult.session.accessToken : getQAAccessToken(url);
+    const retryResponse = await sendRequest(url, options, retryAccessToken);
+    if (retryResponse.status === CONST.HTTP_STATUS.UNAUTHORIZED && retryAccessToken) {
+        throw new Error(CF_REAUTH_REQUIRED);
+    }
+    return retryResponse;
 }
 
 export default fetchWithQAAuth;

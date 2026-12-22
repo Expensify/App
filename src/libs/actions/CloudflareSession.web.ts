@@ -96,7 +96,8 @@ function getCloudflareCodeExchangeError(): string | undefined {
     return codeExchangeErrorMessage;
 }
 
-type CloudflareRefreshResult = 'refreshed' | 'skipped-newer-token' | 'reauth-required';
+/** `refreshed` carries the renewed pair, which may not have been saved, so the request that asked for it can still go out with it */
+type CloudflareRefreshResult = {status: 'refreshed'; session: CloudflareSession} | {status: 'skipped-newer-token'} | {status: 'reauth-required'};
 
 let refreshPromise: Promise<CloudflareRefreshResult> | null = null;
 
@@ -115,34 +116,38 @@ async function refreshCloudflareSessionUnderLock(staleAccessToken: string): Prom
     const generation = sessionGeneration;
     const current = readCloudflareSession();
     if (!current?.refreshToken) {
-        return 'reauth-required';
+        return {status: 'reauth-required'};
     }
     if (current.accessToken !== staleAccessToken) {
-        return 'skipped-newer-token';
+        return {status: 'skipped-newer-token'};
     }
 
     const submittedRefreshToken = current.refreshToken;
     try {
         const session = await refreshTokens(submittedRefreshToken);
         if (generation !== sessionGeneration) {
-            return 'reauth-required';
+            return {status: 'reauth-required'};
         }
-        saveCloudflareSession(session);
-        return 'refreshed';
+        // A sign-out in another tab and a finished round trip write without the lock. Saving over either would
+        // bring back a session that was signed out, or replace a newer one with this pair
+        if (readCloudflareSession()?.refreshToken === submittedRefreshToken) {
+            saveCloudflareSession(session);
+        }
+        return {status: 'refreshed', session};
     } catch (error) {
         if (!(error instanceof OAuthError) || (error.code !== 'invalid_grant' && error.code !== 'invalid_response')) {
             throw error;
         }
         if (generation !== sessionGeneration) {
-            return 'reauth-required';
+            return {status: 'reauth-required'};
         }
         if (readCloudflareSession()?.refreshToken !== submittedRefreshToken) {
             // Another tab already rotated the token this call submitted. The caller retries with the newer one
-            return 'skipped-newer-token';
+            return {status: 'skipped-newer-token'};
         }
         // Both codes mean the submitted token is spent (invalid_response = CF rotated but the new pair was
         // unreadable). Never delete the shared session here. Another tab may hold a working rotation.
-        return 'reauth-required';
+        return {status: 'reauth-required'};
     }
 }
 

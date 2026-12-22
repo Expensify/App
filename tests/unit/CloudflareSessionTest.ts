@@ -57,6 +57,7 @@ jest.mock('@libs/CloudflareAccess/generatePKCE', () => ({
 
 const SESSION_A: CloudflareSession = {accessToken: 'oauth:access-a', refreshToken: 'oauth:refresh-a', expiresAt: 1900000000000};
 const SESSION_B: CloudflareSession = {accessToken: 'oauth:access-b', refreshToken: 'oauth:refresh-b', expiresAt: 1900000900000};
+const SESSION_C: CloudflareSession = {accessToken: 'oauth:access-c', refreshToken: 'oauth:refresh-c', expiresAt: 1900001800000};
 
 const PAIR_1: PKCEPair = {codeVerifier: 'verifier-1', codeChallenge: 'challenge-1'};
 const PAIR_2: PKCEPair = {codeVerifier: 'verifier-2', codeChallenge: 'challenge-2'};
@@ -151,8 +152,8 @@ describe('refreshCloudflareSession', () => {
 
         // Then both callers observe the single rotation and the rotated pair is the stored session
         refreshDeferred.resolve(SESSION_B);
-        await expect(first).resolves.toBe('refreshed');
-        await expect(second).resolves.toBe('refreshed');
+        await expect(first).resolves.toEqual({status: 'refreshed', session: SESSION_B});
+        await expect(second).resolves.toEqual({status: 'refreshed', session: SESSION_B});
         expect(oAuthClient.refreshTokens).toHaveBeenCalledTimes(1);
         expect(sessionStorage.readCloudflareSession()).toEqual(SESSION_B);
     });
@@ -162,7 +163,7 @@ describe('refreshCloudflareSession', () => {
         seedSession(SESSION_B);
         // When the caller submits the outdated token, Then it resolves skipped-newer-token with no network
         // call: the caller should retry with the newer token rather than needlessly spend a refresh token
-        await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toBe('skipped-newer-token');
+        await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toEqual({status: 'skipped-newer-token'});
         expect(oAuthClient.refreshTokens).not.toHaveBeenCalled();
     });
 
@@ -174,7 +175,7 @@ describe('refreshCloudflareSession', () => {
 
         // When the refresh runs, Then it resolves reauth-required rather than rejecting: only a fresh
         // authorize round trip can recover, so callers must be told to re-auth, not tempted to retry
-        await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toBe('reauth-required');
+        await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toEqual({status: 'reauth-required'});
         // Then the session is deliberately not cleared: the store is shared across tabs and recovery is by
         // replacement. A deletion here could destroy a working rotation another tab persisted moments earlier
         expect(sessionStorage.readCloudflareSession()).toEqual(SESSION_A);
@@ -199,8 +200,9 @@ describe('refreshCloudflareSession', () => {
         makeSavesFail();
 
         // When the refresh runs
-        // Then it reports success and alerts: the pair is lost, so the tester has to sign in again
-        await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toBe('refreshed');
+        // Then it hands back the pair, so the request that asked for it still goes out once, and alerts, because
+        // the next renewal will need a new sign-in
+        await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toEqual({status: 'refreshed', session: SESSION_B});
         expect(mockLogAlert).toHaveBeenCalledWith(expect.stringContaining('Failed to save the Cloudflare session'), {message: 'QuotaExceededError'});
     });
 
@@ -209,7 +211,7 @@ describe('refreshCloudflareSession', () => {
         seedSession(null);
         // When a refresh is requested, Then it resolves reauth-required without touching the network,
         // because the authorize round trip is the only path that can produce a session from nothing
-        await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toBe('reauth-required');
+        await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toEqual({status: 'reauth-required'});
         expect(oAuthClient.refreshTokens).not.toHaveBeenCalled();
     });
 
@@ -226,7 +228,7 @@ describe('refreshCloudflareSession', () => {
 
         // Then the rejection is terminal only for the spent token: clearing here would destroy the pair the
         // other tab just persisted, so the caller is told to retry with the newer token instead
-        await expect(refresh).resolves.toBe('skipped-newer-token');
+        await expect(refresh).resolves.toEqual({status: 'skipped-newer-token'});
         expect(sessionStorage.readCloudflareSession()).toEqual(SESSION_B);
     });
 
@@ -245,7 +247,7 @@ describe('refreshCloudflareSession', () => {
         seedSession(SESSION_B);
         lockDeferred.resolve();
 
-        await expect(refresh).resolves.toBe('skipped-newer-token');
+        await expect(refresh).resolves.toEqual({status: 'skipped-newer-token'});
         // Then no request was ever sent: the staleness check that matched at call time must be repeated once
         // the lock is held, or the tab that waited would spend a token that was rotated while it queued
         expect(oAuthClient.refreshTokens).not.toHaveBeenCalled();
@@ -263,7 +265,7 @@ describe('refreshCloudflareSession', () => {
         refreshDeferred.resolve(SESSION_B);
 
         // Then the late result must be dropped, so a session deliberately thrown away is never resurrected
-        await expect(refresh).resolves.toBe('reauth-required');
+        await expect(refresh).resolves.toEqual({status: 'reauth-required'});
         expect(sessionStorage.readCloudflareSession()).toBeNull();
     });
 
@@ -281,26 +283,42 @@ describe('refreshCloudflareSession', () => {
         // Then the caller learns it must sign in again. The cleared session also no longer holds the submitted
         // token, which reads like another tab's rotation, so without the sign-out bump the caller would be told
         // to retry with a newer token that does not exist
-        await expect(refresh).resolves.toBe('reauth-required');
+        await expect(refresh).resolves.toEqual({status: 'reauth-required'});
         expect(sessionStorage.readCloudflareSession()).toBeNull();
     });
 
-    it('removes a session this tab renewed after another tab signed out', async () => {
+    it('does not save a renewal that finishes after another tab signed out, and still hands the pair to its caller', async () => {
         // Given a stored session and a refresh in flight in this tab
         seedSession(SESSION_A);
         const refreshDeferred = Promise.withResolvers<CloudflareSession>();
         jest.mocked(oAuthClient.refreshTokens).mockReturnValue(refreshDeferred.promise);
         const refresh = SessionActions.refreshCloudflareSession(SESSION_A.accessToken);
 
-        // When another tab signs out and removes the session, and this tab's refresh saves the renewed pair
-        // before this tab learns of the sign-out and runs its cleanup
+        // When another tab signs out and removes the session, and this tab's renewal finishes before it hears of
+        // the sign-out
         seedSession(null);
         refreshDeferred.resolve(SESSION_B);
-        await expect(refresh).resolves.toBe('refreshed');
-        sessionCleanup.runSessionCleanupCallbacks();
 
-        // Then the renewed session is gone too, so it does not outlive the sign-out
+        // Then the pair isn't saved, so the session doesn't come back after the sign-out, and the request that
+        // asked for the renewal still gets it
+        await expect(refresh).resolves.toEqual({status: 'refreshed', session: SESSION_B});
         expect(sessionStorage.readCloudflareSession()).toBeNull();
+    });
+
+    it('does not overwrite a session a round trip saved while the renewal was in flight', async () => {
+        // Given a stored session and a refresh in flight in this tab
+        seedSession(SESSION_A);
+        const refreshDeferred = Promise.withResolvers<CloudflareSession>();
+        jest.mocked(oAuthClient.refreshTokens).mockReturnValue(refreshDeferred.promise);
+        const refresh = SessionActions.refreshCloudflareSession(SESSION_A.accessToken);
+
+        // When a round trip in another tab saves a newer session, and then the renewal finishes
+        seedSession(SESSION_C);
+        refreshDeferred.resolve(SESSION_B);
+
+        // Then the round trip's session stays, so the renewal doesn't replace a newer session with its pair
+        await expect(refresh).resolves.toEqual({status: 'refreshed', session: SESSION_B});
+        expect(sessionStorage.readCloudflareSession()).toEqual(SESSION_C);
     });
 });
 
