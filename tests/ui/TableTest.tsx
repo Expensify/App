@@ -1931,13 +1931,17 @@ describe('Table', () => {
                 </Table>,
             );
             expect(screen.queryByTestId('flash-list')).toBeNull();
+            expect(tableRef.current).not.toBeNull();
 
-            // When a caller scrolls through the table ref.
-            const result = tableRef.current?.scrollToIndex({index: 0, animated: false});
+            // When a caller scrolls through the table ref, by row or by offset (the Workspaces page scrolls to the top by offset).
+            const indexResult = tableRef.current?.scrollToIndex({index: 0, animated: false});
+            const offsetResult = tableRef.current?.scrollToOffset({offset: 0, animated: false});
 
-            // Then nothing scrolls and the call does not throw, since there is no list to scroll yet.
-            expect(result).toBeUndefined();
+            // Then nothing scrolls and neither call throws, since there is no list to scroll yet.
+            expect(indexResult).toBeUndefined();
+            expect(offsetResult).toBeUndefined();
             expect(mockFlashListScrollToIndex).not.toHaveBeenCalled();
+            expect(mockFlashListScrollToOffset).not.toHaveBeenCalled();
         });
 
         it('should defer sticky table header activation when the declared header returns', () => {
