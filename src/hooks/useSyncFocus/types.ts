@@ -14,4 +14,4 @@ type UseSyncFocusOptions = {
 type UseSyncFocus = (ref: FocusableRef, isFocused: boolean, options?: UseSyncFocusOptions) => void;
 
 export default UseSyncFocus;
-export type {FocusableRef, UseSyncFocusOptions};
+export type {FocusableRef};
