@@ -56,7 +56,7 @@ function Button({
     ref,
     accessibilityState,
     hitSlop,
-    accessibilityHasPopup,
+    'aria-haspopup': ariaHasPopup,
 }: ButtonProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -149,7 +149,7 @@ function Button({
             accessibilityLabel={accessibilityLabel}
             accessibilityState={accessibilityState}
             hitSlop={hitSlop}
-            accessibilityHasPopup={accessibilityHasPopup}
+            aria-haspopup={ariaHasPopup}
             sentryLabel={castToSentryLabel(sentryLabel)}
             role={CONST.ROLE.BUTTON}
             isNested={isNested}
