@@ -128,12 +128,15 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
             clearSelectedTransactions(true);
         } else {
             const transactionIDs = Object.keys(selectedTransactions);
+            // relevantReports is a render snapshot, so each hold starts from the totals the previous hold on the same
+            // report returned. Otherwise every hold subtracts from the original totals and the last one overwrites the others.
             const updatedReports = new Map<string, Report>();
             for (const transactionID of transactionIDs) {
                 const transactionThreadReportID = selectedTransactions[transactionID].reportAction?.childReportID;
                 const transactionViolations = selectedTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
                 const transaction = transactionsByID.get(transactionID) ?? selectedTransactions[transactionID].transaction;
                 const transactionReportActions = currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction?.reportID}`];
+                const transactionReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`;
 
                 const updatedReport = putOnHold({
                     transactionID,
@@ -141,7 +144,7 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
                     comment,
                     initialReportID: transactionThreadReportID,
                     initialReport: relevantReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`],
-                    transactionReport: updatedReports.get(transaction?.reportID ?? '') ?? relevantReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
+                    transactionReport: updatedReports.get(transactionReportKey) ?? relevantReports?.[transactionReportKey],
                     transactionReportActions,
                     isOffline,
                     currentUserLogin: currentUserLogin ?? '',
@@ -153,7 +156,7 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
                     ancestors,
                 });
                 if (updatedReport) {
-                    updatedReports.set(updatedReport.reportID, updatedReport);
+                    updatedReports.set(transactionReportKey, updatedReport);
                 }
             }
             clearSelectedTransactions();

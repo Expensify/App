@@ -411,11 +411,12 @@ describe('actions/IOU/Hold', () => {
                     return [action.reportActionID, action];
                 }),
             );
-            await Onyx.multiSet({
-                [`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`]: expenseReport,
-                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`]: reportActions,
-                ...Object.fromEntries(transactions.map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction])),
-            });
+            const reportCollectionDataSet: ReportCollectionDataSet = {[`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`]: expenseReport};
+            const actionCollectionDataSet: ReportActionsCollectionDataSet = {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`]: reportActions};
+            const transactionCollectionDataSet: TransactionCollectionDataSet = Object.fromEntries(
+                transactions.map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction]),
+            );
+            await Onyx.multiSet({...reportCollectionDataSet, ...transactionCollectionDataSet, ...actionCollectionDataSet});
             await waitForBatchedUpdates();
 
             // When both expenses are held in one synchronous loop, each deduction must include the previous one.
@@ -443,12 +444,14 @@ describe('actions/IOU/Hold', () => {
             const heldTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactions[1].transactionID}`);
             const updatedActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`);
             const threadReportID = updatedActions?.[Object.values(reportActions)[1].reportActionID]?.childReportID;
-            expect(threadReportID).toBeDefined();
+            if (!threadReportID) {
+                throw new Error('Expected the bulk hold to create a thread for the $15 expense');
+            }
 
             // When only the $15 expense is unheld, use the report totals left by the bulk hold.
             const optimisticUnheldReport = unholdRequest({
                 transactionID: transactions[1].transactionID,
-                reportID: threadReportID ?? '',
+                reportID: threadReportID,
                 transactionReport: heldReport,
                 report: undefined,
                 transaction: heldTransaction,

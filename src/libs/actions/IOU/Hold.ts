@@ -407,12 +407,15 @@ function putTransactionsOnHold({
 }) {
     const transactionsByID = new Map(transactions.map((t) => [t.transactionID, t]));
     const iouActionsByTransactionID = reportID ? getIOUActionsByTransactionID(getAllReportActions(reportID)) : undefined;
+    // allReports was read before the loop, so each hold starts from the totals the previous hold on the same report
+    // returned. Otherwise every hold subtracts from the original totals and the last one overwrites the others.
     const updatedReports = new Map<string, OnyxTypes.Report>();
 
     for (const transactionID of transactionsID) {
         const {childReportID} = iouActionsByTransactionID?.get(transactionID) ?? {};
         const transactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
         const transaction = transactionsByID.get(transactionID);
+        const transactionReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`;
 
         const updatedReport = putOnHold({
             transactionID,
@@ -420,7 +423,7 @@ function putTransactionsOnHold({
             comment,
             initialReportID: childReportID,
             initialReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`],
-            transactionReport: updatedReports.get(transaction?.reportID ?? '') ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
+            transactionReport: updatedReports.get(transactionReportKey) ?? allReports?.[transactionReportKey],
             transactionReportActions: reportActions,
             isOffline,
             currentUserLogin,
@@ -432,7 +435,7 @@ function putTransactionsOnHold({
             ancestors,
         });
         if (updatedReport) {
-            updatedReports.set(updatedReport.reportID, updatedReport);
+            updatedReports.set(transactionReportKey, updatedReport);
         }
     }
 }
