@@ -20,7 +20,7 @@ type AttachmentZoomControlsProps = {
 
 function AttachmentZoomControls({zoom, onZoomChange, onReset}: AttachmentZoomControlsProps) {
     const styles = useThemeStyles();
-    const icons = useMemoizedLazyExpensifyIcons(['Expand', 'Minus', 'Plus']);
+    const icons = useMemoizedLazyExpensifyIcons(['ArrowCollapse', 'Minus', 'Plus']);
     const {translate, numberFormat} = useLocalize();
     return (
         <View style={[styles.pAbsolute, styles.t5, styles.r4, styles.flexRow, styles.alignItemsCenter, styles.gap1, styles.p1, styles.borderRadiusNormal, styles.appBG, styles.zIndex10]}>
@@ -30,7 +30,7 @@ function AttachmentZoomControls({zoom, onZoomChange, onReset}: AttachmentZoomCon
                 onPress={onReset}
                 sentryLabel={CONST.SENTRY_LABEL.ATTACHMENT_ZOOM.RESET}
             >
-                <Button.Icon src={icons.Expand} />
+                <Button.Icon src={icons.ArrowCollapse} />
             </Button>
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
