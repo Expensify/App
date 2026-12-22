@@ -1,6 +1,8 @@
 import useAppIntents from '@hooks/useAppIntents';
-import useRunAppIntent from '@hooks/useRunAppIntent';
+import type {AppIntentResult} from '@hooks/useRunAppIntent';
+import useRunAppIntent, {APP_INTENT_OUTCOMES} from '@hooks/useRunAppIntent';
 
+import {getErrorMessage} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -21,14 +23,18 @@ function AppIntentsHandler() {
         try {
             await AppIntents.removePendingInvocation(invocation.id);
         } catch (error) {
-            Log.warn('[AppIntents] Could not remove the invocation from the queue', {name: invocation.name, error});
+            Log.warn('[AppIntents] Could not remove the invocation from the queue', {name: invocation.name, error: getErrorMessage(error)});
         }
 
+        let result: AppIntentResult = {outcome: APP_INTENT_OUTCOMES.FAILED};
         try {
-            await runAppIntent(invocation);
+            result = await runAppIntent(invocation);
         } catch (error) {
-            Log.warn('[AppIntents] Could not handle the invocation', {name: invocation.name, error});
+            Log.warn('[AppIntents] Could not handle the invocation', {name: invocation.name, error: getErrorMessage(error)});
         }
+        // Sentry gets this line through forwardLogsToSentry with the user attached, so it counts how many people use
+        // each intent and how often it works
+        Log.info('[AppIntents] Ran the intent', false, {name: invocation.name, ...result});
     });
 
     return null;

@@ -2,6 +2,7 @@
  * Adapted from expo-app-intents (https://github.com/expo/expo/tree/main/packages/expo-app-intents).
  * Copyright (c) 2015-present 650 Industries, Inc. (aka Expo). MIT License, see modules/app-intents/ios/LICENSE-expo-app-intents.
  */
+import {getErrorMessage} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 
 import type {AppIntentInvocation} from '@expensify/react-native-app-intents';
@@ -47,7 +48,7 @@ function useAppIntents(handler: AppIntentHandler) {
                 try {
                     await runHandler(invocation);
                 } catch (error) {
-                    Log.warn('[AppIntents] The invocation handler failed', {name: invocation.name, error});
+                    Log.warn('[AppIntents] The invocation handler failed', {name: invocation.name, error: getErrorMessage(error)});
                 }
             });
         });

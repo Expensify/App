@@ -1,6 +1,8 @@
 import {render, waitFor} from '@testing-library/react-native';
 
 import type {AppIntentHandler} from '@hooks/useAppIntents';
+import type {AppIntentResult} from '@hooks/useRunAppIntent';
+import {APP_INTENT_OUTCOMES} from '@hooks/useRunAppIntent';
 
 import AppIntentsHandler from '@libs/Navigation/AppNavigator/AppIntentsHandler/index.ios';
 
@@ -10,12 +12,16 @@ import AppIntents from '@expensify/react-native-app-intents';
 import React from 'react';
 
 let deliverInvocation: AppIntentHandler = () => {};
-const mockRunAppIntent = jest.fn<Promise<void>, [AppIntentInvocation]>(() => Promise.resolve());
+const mockRunAppIntent = jest.fn<Promise<AppIntentResult>, [AppIntentInvocation]>(() => Promise.resolve({outcome: APP_INTENT_OUTCOMES.OPENED}));
 
 jest.mock('@hooks/useAppIntents', () => (handler: AppIntentHandler) => {
     deliverInvocation = handler;
 });
-jest.mock('@hooks/useRunAppIntent', () => () => mockRunAppIntent);
+jest.mock('@hooks/useRunAppIntent', () => ({
+    __esModule: true,
+    ...jest.requireActual<Record<string, unknown>>('@hooks/useRunAppIntent'),
+    default: () => mockRunAppIntent,
+}));
 jest.mock('@libs/Navigation/Navigation', () => ({waitForProtectedRoutes: jest.fn(() => Promise.resolve())}));
 jest.mock('@expensify/react-native-app-intents', () => ({
     __esModule: true,
@@ -39,7 +45,7 @@ describe('AppIntentsHandler', () => {
         });
         mockRunAppIntent.mockImplementationOnce(() => {
             calls.push('run');
-            return Promise.resolve();
+            return Promise.resolve({outcome: APP_INTENT_OUTCOMES.OPENED});
         });
 
         // When a request arrives

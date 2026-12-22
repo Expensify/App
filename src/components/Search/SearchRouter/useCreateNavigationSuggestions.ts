@@ -58,7 +58,8 @@ type CreateNavigationItem = {
     visible: boolean;
     text: string;
     icon: IconAsset;
-    action: () => void | Promise<void>;
+    // The Create actions wait for the modal on top to close, and nothing reads what they resolve with
+    action: () => void | Promise<unknown>;
     keyForList: string;
     matchTerms?: string[];
 };

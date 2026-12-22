@@ -44,17 +44,21 @@ async function closeModal(modalKey: string | undefined): Promise<boolean> {
     return true;
 }
 
-async function runAfterClosingTopmostModal(action: () => void | Promise<void>): Promise<void> {
+/**
+ * @returns whether the action ran, or false when the user kept the form
+ */
+async function runAfterClosingTopmostModal(action: () => void | Promise<void>): Promise<boolean> {
     if (!Navigation.isTopmostRouteModalScreen()) {
         await action();
-        return;
+        return true;
     }
 
     const isClosed = await closeModal(navigationRef.getRootState()?.routes.at(-1)?.key);
     if (!isClosed) {
-        return;
+        return false;
     }
     await action();
+    return true;
 }
 
 export default runAfterClosingTopmostModal;

@@ -208,7 +208,7 @@ describe.each([
         const openNextFlow = jest.fn(() => {
             rootRouteNamesWhenRun = getRootRouteNames();
         });
-        let result: Promise<void> | undefined;
+        let result: Promise<boolean> | undefined;
         act(() => {
             result = runAfterClosingTopmostModal(openNextFlow);
         });
