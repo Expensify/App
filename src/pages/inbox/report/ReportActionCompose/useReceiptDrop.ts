@@ -73,7 +73,7 @@ function useReceiptDrop({reportID, report, shouldAddOrReplaceReceipt, transactio
             if (!file) {
                 return;
             }
-            const source = URL.createObjectURL(file);
+            const source = file.uri ?? URL.createObjectURL(file);
             replaceReceipt({
                 isVendorMatchingBetaEnabled,
                 transaction,
@@ -103,7 +103,7 @@ function useReceiptDrop({reportID, report, shouldAddOrReplaceReceipt, transactio
         });
 
         for (const [index, file] of files.entries()) {
-            const source = URL.createObjectURL(file);
+            const source = file.uri ?? URL.createObjectURL(file);
             const newTransaction =
                 index === 0
                     ? initialTransaction

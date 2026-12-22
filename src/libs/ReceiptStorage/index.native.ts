@@ -264,6 +264,10 @@ const toLocalUri: ReceiptStorage['toLocalUri'] = (durableName) => `file://${getR
 
 const retain: ReceiptStorage['retain'] = () => {};
 
+const holdWhileShown: ReceiptStorage['holdWhileShown'] = () => undefined;
+
+const markUploaded: ReceiptStorage['markUploaded'] = () => {};
+
 const resolve: ReceiptStorage['resolve'] = (source) => {
     if (typeof source !== 'string') {
         return undefined;
@@ -350,6 +354,6 @@ const sweepLeftovers: ReceiptStorage['sweepLeftovers'] = async () => {
     }
 };
 
-const receiptStorage: ReceiptStorage = {adopt, overwrite, discard, locate, settle, recheckAfterSwap, toLocalUri, retain, resolve, sweepLeftovers};
+const receiptStorage: ReceiptStorage = {adopt, overwrite, discard, locate, settle, recheckAfterSwap, toLocalUri, retain, resolve, holdWhileShown, markUploaded, sweepLeftovers};
 
 export default receiptStorage;

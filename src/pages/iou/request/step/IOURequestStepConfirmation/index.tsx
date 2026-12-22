@@ -579,7 +579,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         if (!(file instanceof File)) {
             return;
         }
-        const source = URL.createObjectURL(file);
+        const source = file.uri ?? URL.createObjectURL(file);
         setMoneyRequestReceipt(currentTransactionID, source, file.name ?? '', true, file.type);
     };
 

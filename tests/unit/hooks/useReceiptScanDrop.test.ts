@@ -150,4 +150,21 @@ describe('useReceiptScanDrop', () => {
         expect(jest.mocked(navigateToParticipantPage)).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, CONST.IOU.OPTIMISTIC_TRANSACTION_ID, expect.any(String));
         expect(jest.mocked(Navigation.navigate)).not.toHaveBeenCalled();
     });
+    it('reuses the address the dropped file already has instead of making a second one', async () => {
+        // Given a validated file that already carries its object URL, which is the one the upload frees afterwards
+        const createObjectURLSpy = jest.spyOn(URL, 'createObjectURL');
+        renderHook(() => useReceiptScanDrop());
+        await waitForBatchedUpdatesWithAct();
+        jest.mocked(initMoneyRequest).mockReturnValue(createMock<NonNullable<ReturnType<typeof initMoneyRequest>>>({}));
+        const pickedFile = Object.assign(new File(['picked'], 'picked.png', {type: 'image/png'}), {uri: 'blob:picked'});
+
+        // When it is dropped
+        await act(async () => {
+            await mockOnFilesValidated([pickedFile], []);
+        });
+
+        // Then the receipt uses that same address, so no second URL is left that nothing frees
+        expect(jest.mocked(setMoneyRequestReceipt)).toHaveBeenLastCalledWith(CONST.IOU.OPTIMISTIC_TRANSACTION_ID, 'blob:picked', 'picked.png', true, 'image/png');
+        expect(createObjectURLSpy).not.toHaveBeenCalled();
+    });
 });
