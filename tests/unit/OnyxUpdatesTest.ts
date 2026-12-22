@@ -158,6 +158,173 @@ describe('OnyxUpdatesTest', () => {
         expect(await getOnyxValue(pagesKey)).toEqual([['9', '7'], hasSecondWrite ? ['6', '5', '4'] : ['6', '4'], ['3', '1']]);
     });
 
+    describe('when a READ stores its actions while a WRITE response is staged', () => {
+        const reportID = '3';
+        const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+        const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
+        const createActions = (...ids: string[]) =>
+            Object.fromEntries(ids.map((id) => [id, {reportActionID: id, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, created: `2026-08-21 12:00:0${id}.000`}]));
+
+        const applyPage = async (
+            command: typeof WRITE_COMMANDS.OPEN_REPORT | typeof READ_COMMANDS.GET_OLDER_ACTIONS,
+            cursorID: string,
+            lastUpdateID: number,
+            ids: string[],
+            hasOlderActions: boolean,
+        ) => {
+            const apiRequestType = command === WRITE_COMMANDS.OPEN_REPORT ? CONST.API_REQUEST_TYPE.WRITE : CONST.API_REQUEST_TYPE.READ;
+            const request = {command, resourceID: reportID, cursorID, isPaginated: true as const, data: {apiRequestType}};
+            const response = await Pagination(
+                Promise.resolve({jsonCode: 200, hasNewerActions: true, hasOlderActions, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: actionsKey, value: createActions(...ids)}]}),
+                request,
+                true,
+            );
+            await OnyxUpdates.apply({type: CONST.ONYX_UPDATE_TYPES.HTTPS, previousUpdateID: 100, lastUpdateID, request, response: response ?? undefined});
+        };
+        const applyWrite = (lastUpdateID: number, ids: string[]) => applyPage(WRITE_COMMANDS.OPEN_REPORT, ids.at(0) ?? '', lastUpdateID, ids, true);
+        const applyRead = () => applyPage(READ_COMMANDS.GET_OLDER_ACTIONS, '4', 115, ['3', '1'], false);
+
+        /** Holds the next Onyx update, which is the one that stores the READ's actions, until it is released or rejected */
+        const holdNextUpdate = () => {
+            const originalUpdate = Onyx.update;
+            let settle: (error?: Error) => void = () => {};
+            const updateSpy = jest.spyOn(Onyx, 'update').mockImplementationOnce(
+                (updates) =>
+                    new Promise<void>((resolve, reject) => {
+                        settle = (error) => (error ? reject(error) : resolve(originalUpdate(updates)));
+                    }),
+            );
+            return {settle: (error?: Error) => settle(error), restore: () => updateSpy.mockRestore()};
+        };
+
+        beforeEach(async () => {
+            await registerReportActionsPagination();
+            await Onyx.merge(actionsKey, createActions('6', '4'));
+            await Onyx.set(pagesKey, [['6', '4']]);
+            await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 100);
+            await waitForBatchedUpdates();
+        });
+
+        it.each(['before', 'after'])('does not save the page when storing its actions fails and the queue is flushed %s the failure', async (flushTime) => {
+            // Given a staged WRITE page, and a READ with the oldest messages whose actions are still being stored
+            await applyWrite(110, ['9', '7']);
+            const heldUpdate = holdNextUpdate();
+            const readPromise = applyRead();
+            const readResult = expect(readPromise).rejects.toThrow('storage write failed');
+            await waitForBatchedUpdates();
+
+            // When storing the actions fails, and the queue is flushed around that time
+            if (flushTime === 'before') {
+                await flushQueue();
+            }
+            heldUpdate.settle(new Error('storage write failed'));
+            await readResult;
+            heldUpdate.restore();
+            await flushQueue();
+            await waitForBatchedUpdates();
+
+            // Then only the other pages are saved, because the READ's page would claim that the missing messages are loaded and stop the chat from fetching them
+            expect(await getOnyxValue(pagesKey)).toEqual([
+                ['9', '7'],
+                ['6', '4'],
+            ]);
+        });
+
+        it.each([
+            {description: 'the staged pages are flushed', isStagedBefore: true, isFlushedMeanwhile: true},
+            {description: 'the first WRITE response is staged', isStagedBefore: false, isFlushedMeanwhile: false},
+            {description: 'a WRITE response is staged and flushed', isStagedBefore: false, isFlushedMeanwhile: true},
+        ])('keeps the pages of both responses when $description while the actions are stored', async ({isStagedBefore, isFlushedMeanwhile}) => {
+            // Given a READ whose actions are still being stored
+            if (isStagedBefore) {
+                await applyWrite(110, ['9', '7']);
+            }
+            const heldUpdate = holdNextUpdate();
+            const readPromise = applyRead();
+            await waitForBatchedUpdates();
+
+            // When the WRITE response changes the queued or stored pages before the actions are stored
+            if (!isStagedBefore) {
+                await applyWrite(120, ['9', '7']);
+            }
+            if (isFlushedMeanwhile) {
+                await flushQueue();
+            }
+            heldUpdate.settle();
+            await readPromise;
+            heldUpdate.restore();
+            await flushQueue();
+            await waitForBatchedUpdates();
+
+            // Then neither response overwrites the other's page, because the chat could no longer load messages around a lost page
+            expect(await getOnyxValue(pagesKey)).toEqual([
+                ['9', '7'],
+                ['6', '4'],
+                ['3', '1', CONST.PAGINATION_END_ID],
+            ]);
+        });
+
+        it('keeps the pages of two READs that wait for the same flush', async () => {
+            // Given a staged WRITE page whose flush has started but isn't written yet
+            await applyWrite(110, ['9', '7']);
+            const heldFlush = holdNextUpdate();
+            const flush = flushQueue();
+
+            // When two READs store their actions before that flush is written
+            const readPromises = [applyRead(), applyPage(READ_COMMANDS.GET_OLDER_ACTIONS, '6', 116, ['5'], true)];
+            await waitForBatchedUpdates();
+            heldFlush.settle();
+            await Promise.all([flush, ...readPromises]);
+            heldFlush.restore();
+            await waitForBatchedUpdates();
+
+            // Then both pages are saved, because each READ has to build on the pages the other one wrote
+            const savedIDs = (await getOnyxValue(pagesKey))?.flat();
+            expect(savedIDs).toEqual(expect.arrayContaining(['9', '7', '6', '5', '4', '3', '1', CONST.PAGINATION_END_ID]));
+        });
+
+        it('does not save the page when its actions are cleared while it waits for a flush', async () => {
+            // Given a READ that stored its actions and waits for a flush that is still being written
+            await applyWrite(110, ['9', '7']);
+            const heldFlush = holdNextUpdate();
+            const flush = flushQueue();
+            const readPromise = applyRead();
+            await waitForBatchedUpdates();
+
+            // When the user signs out, which clears the stored actions, before the flush is written
+            await Onyx.clear();
+            heldFlush.settle();
+            await Promise.all([flush, readPromise]);
+            heldFlush.restore();
+            await waitForBatchedUpdates();
+
+            // Then the READ's page isn't saved, because it would claim that the cleared messages are loaded
+            expect((await getOnyxValue(pagesKey))?.flat() ?? []).not.toContain('1');
+        });
+
+        it('keeps the pages of a flush that is still being written when the actions are stored', async () => {
+            // Given a staged WRITE page whose flush has started but isn't written yet
+            await applyWrite(110, ['9', '7']);
+            const heldFlush = holdNextUpdate();
+            const flush = flushQueue();
+
+            // When a READ stores its actions before that flush is written
+            const readPromise = applyRead();
+            await waitForBatchedUpdates();
+            heldFlush.settle();
+            await Promise.all([flush, readPromise]);
+            heldFlush.restore();
+            await waitForBatchedUpdates();
+
+            // Then the READ builds on the flushed pages, because its own list would otherwise overwrite them
+            expect(await getOnyxValue(pagesKey)).toEqual([
+                ['9', '7'],
+                ['6', '4'],
+                ['3', '1', CONST.PAGINATION_END_ID],
+            ]);
+        });
+    });
+
     it('applies Airship Onyx updates correctly', () => {
         const reportID = NumberUtils.rand64();
         const reportActionID = NumberUtils.rand64();
