@@ -14,8 +14,9 @@ import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
 
 import {IOURequestStepPerDiemWorkspaceContent as IOURequestStepPerDiemWorkspace} from '@pages/iou/request/step/IOURequestStepPerDiemWorkspace';
 
-import {setCustomUnitID} from '@userActions/IOU/MoneyRequest';
+import {setCustomUnitID, setMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
 import {resetPerDiemCustomUnit} from '@userActions/IOU/PerDiem';
+import {setTransactionReport} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -44,7 +45,6 @@ const mockPolicyExpenseChats: Record<string, Report> = {};
 jest.mock('@libs/ReportUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/ReportUtils'),
     getPolicyExpenseChat: jest.fn((_ownerAccountID: number | undefined, policyID: string | undefined) => (policyID ? mockPolicyExpenseChats[policyID] : undefined)),
-    findSelfDMReportID: jest.fn(() => 'self-dm'),
 }));
 
 // The test plays the server's part by setting the loading flag and the workspace's per diem unit itself
@@ -182,6 +182,29 @@ async function setOffline(isOffline: boolean) {
 
 type WorkspaceScreenProps = PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.MONEY_REQUEST.CREATE>;
 
+/** The page inside the providers it reads from, so a test can render it again with an updated draft */
+function buildPage(transaction: Transaction, isTabFocused = () => true) {
+    return (
+        <NavigationContext.Provider value={createMock<NavigationProp<ParamListBase>>({isFocused: isTabFocused, addListener: () => () => {}})}>
+            <OnyxListItemProvider>
+                <CurrentUserPersonalDetailsProvider>
+                    <LocaleContextProvider>
+                        <IOURequestStepPerDiemWorkspace
+                            route={createMock<WorkspaceScreenProps['route']>({
+                                key: 'IOURequestStepPerDiemWorkspace',
+                                name: SCREENS.MONEY_REQUEST.CREATE,
+                                params: {iouType: CONST.IOU.TYPE.CREATE, transactionID: TRANSACTION_ID, reportID: '1'},
+                            })}
+                            navigation={createMock<WorkspaceScreenProps['navigation']>({isFocused: () => true, addListener: () => () => {}})}
+                            transaction={transaction}
+                        />
+                    </LocaleContextProvider>
+                </CurrentUserPersonalDetailsProvider>
+            </OnyxListItemProvider>
+        </NavigationContext.Provider>
+    );
+}
+
 /** Renders the page and returns the handler it gives the workspace list, which runs when a workspace is confirmed */
 async function renderPage(transaction: Transaction, shouldUseActualPicker = false, isTabFocused = () => true) {
     let onSelectWorkspace: ((policy: Policy) => void | Promise<void>) | undefined;
@@ -202,25 +225,7 @@ async function renderPage(transaction: Transaction, shouldUseActualPicker = fals
         };
     });
 
-    render(
-        <NavigationContext.Provider value={createMock<NavigationProp<ParamListBase>>({isFocused: isTabFocused, addListener: () => () => {}})}>
-            <OnyxListItemProvider>
-                <CurrentUserPersonalDetailsProvider>
-                    <LocaleContextProvider>
-                        <IOURequestStepPerDiemWorkspace
-                            route={createMock<WorkspaceScreenProps['route']>({
-                                key: 'IOURequestStepPerDiemWorkspace',
-                                name: SCREENS.MONEY_REQUEST.CREATE,
-                                params: {iouType: CONST.IOU.TYPE.CREATE, transactionID: TRANSACTION_ID, reportID: '1'},
-                            })}
-                            navigation={createMock<WorkspaceScreenProps['navigation']>({isFocused: () => true, addListener: () => () => {}})}
-                            transaction={transaction}
-                        />
-                    </LocaleContextProvider>
-                </CurrentUserPersonalDetailsProvider>
-            </OnyxListItemProvider>
-        </NavigationContext.Provider>,
-    );
+    render(buildPage(transaction, isTabFocused));
     await waitForBatchedUpdatesWithAct();
     return (policy: Policy) => act(async () => onSelectWorkspace?.(policy));
 }
@@ -264,6 +269,37 @@ describe('IOURequestStepPerDiemWorkspace', () => {
 
         // Then the footer allows the workspace selection to be confirmed
         expect(jest.mocked(SelectionList).mock.lastCall?.[0].confirmButtonOptions?.isDisabled).toBe(false);
+    });
+
+    it.each([{policyIDs: [POLICY_B_ID]}, {policyIDs: [POLICY_A_ID, POLICY_B_ID]}])('selects A after confirming $policyIDs and switching to A on the form', async ({policyIDs}) => {
+        // Given the picker stays mounted while the user confirms workspaces and returns from the form
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_A_ID}`, createPerDiemPolicy(POLICY_A_ID, UNIT_A_ID));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_B_ID}`, createPerDiemPolicy(POLICY_B_ID, UNIT_B_ID));
+        });
+        const draftOnWorkspaceA: Transaction = {...createEmptyDraft(), participants: [{policyID: POLICY_A_ID, isPolicyExpenseChat: true, selected: true, reportID: '1'}]};
+        const draftOnWorkspaceB: Transaction = {...createEmptyDraft(), participants: [{policyID: POLICY_B_ID, isPolicyExpenseChat: true, selected: true, reportID: '2'}]};
+        await renderPage(createEmptyDraft(), true);
+        for (const policyID of policyIDs) {
+            const picker = jest.mocked(SelectionList).mock.lastCall?.[0];
+            const row = picker?.data.find((item) => item.keyForList === policyID);
+            if (!row) {
+                throw new Error(`Expected a row for workspace ${policyID}`);
+            }
+            await act(async () => picker?.onSelectRow?.(row));
+            await act(async () => jest.mocked(SelectionList).mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
+            expect(resetPerDiemCustomUnit).toHaveBeenLastCalledWith(TRANSACTION_ID, policyID === POLICY_A_ID ? UNIT_A_ID : UNIT_B_ID, policyID);
+            screen.rerender(buildPage(policyID === POLICY_A_ID ? draftOnWorkspaceA : draftOnWorkspaceB));
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        // When the user changes "To" from B to A on the form and goes back
+        screen.rerender(buildPage(draftOnWorkspaceA));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only A is selected, even if the user marked B while the draft was on A
+        const selectedRows = jest.mocked(SelectionList).mock.lastCall?.[0].data.filter((row) => row.isSelected);
+        expect(selectedRows?.map((row) => row.keyForList)).toEqual([POLICY_A_ID]);
     });
 
     it('clears the destination and subrates when the user goes back and picks another workspace', async () => {
@@ -311,6 +347,40 @@ describe('IOURequestStepPerDiemWorkspace', () => {
         // Then what they filled in stays, since the per diem unit still belongs to A
         expect(resetPerDiemCustomUnit).not.toHaveBeenCalled();
         expect(setCustomUnitID).toHaveBeenCalledWith(TRANSACTION_ID, UNIT_A_ID, POLICY_A_ID);
+    });
+
+    it('puts a draft from global create on the self DM whose stored ID arrives after the page opens', async () => {
+        // Given the page opened before the self DM report ID was stored
+        const selectWorkspace = await renderPage(createSelfDMDraftFilledForWorkspaceA());
+
+        // When the stored self DM report ID and its report arrive, and the user picks a workspace
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, SELF_DM_REPORT_ID);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, {
+                reportID: SELF_DM_REPORT_ID,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                type: CONST.REPORT.TYPE.CHAT,
+            });
+        });
+        await selectWorkspace(createPerDiemPolicy(POLICY_A_ID, UNIT_A_ID));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the draft is tracked on that self DM
+        expect(setTransactionReport).toHaveBeenCalledWith(TRANSACTION_ID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
+        expect(setMoneyRequestParticipantsFromReport).toHaveBeenCalledWith(TRANSACTION_ID, expect.objectContaining({reportID: SELF_DM_REPORT_ID}), ACCOUNT_ID, false);
+    });
+
+    it('does not open confirmation for a draft from global create while no self DM is known', async () => {
+        // Given a draft from global create without auto reporting, and no self DM stored or loaded
+        const selectWorkspace = await renderPage(createSelfDMDraftFilledForWorkspaceA());
+
+        // When the user picks a workspace
+        await selectWorkspace(createPerDiemPolicy(POLICY_A_ID, UNIT_A_ID));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is written, because the draft has no self DM to sit on yet
+        expect(setTransactionReport).not.toHaveBeenCalled();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
     it('stops waiting on a workspace whose rates fetch failed', async () => {

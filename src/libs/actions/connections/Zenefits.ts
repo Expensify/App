@@ -4,6 +4,7 @@ import type {ConnectPolicyToZenefitsParams} from '@libs/API/parameters';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import {hasApprovalWorkflowRules} from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -90,7 +91,10 @@ function updateZenefitsApprovalMode(
         ...(approvalWorkflowRulesOnyxData?.failureData ?? []),
     ];
 
-    write(WRITE_COMMANDS.UPDATE_ZENEFITS_APPROVAL_MODE, {policyID, approvalMode}, {optimisticData, successData, failureData});
+    // The approval mode page warns that these rules get deleted before saving a mode but custom. The backend rejects the
+    // change when it finds rules the admin wasn't warned about, like ones another admin added while this one was offline.
+    const hasConfirmedApprovalWorkflowRulesDeletion = approvalMode !== CONST.ZENEFITS.APPROVAL_MODE.CUSTOM && hasApprovalWorkflowRules(rules, policyID);
+    write(WRITE_COMMANDS.UPDATE_ZENEFITS_APPROVAL_MODE, {policyID, approvalMode, hasConfirmedApprovalWorkflowRulesDeletion}, {optimisticData, successData, failureData});
 }
 
 function updateZenefitsFinalApprover(policyID: string | undefined, finalApprover: string | null, currentFinalApprover?: string | null) {

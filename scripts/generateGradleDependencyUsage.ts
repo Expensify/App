@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Proposes android/app/dependency-usage.json entries for the dependencies
- * declared in android/app/build.gradle.
+ * declared in android/app/build.gradle.kts.
  *
  * A Maven coordinate does not tell you the Java package its classes live in —
  * `com.github.bumptech.glide:glide` ships `com.bumptech.glide` — so this script
