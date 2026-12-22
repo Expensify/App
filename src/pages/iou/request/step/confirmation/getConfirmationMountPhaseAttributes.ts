@@ -20,16 +20,20 @@ type ConfirmationMountTimestamps = {
 };
 
 function getConfirmationMountPhaseAttributes({mountStartedAt, renderStartedAt, committedAt, endedAt}: ConfirmationMountTimestamps): Record<string, number> {
-    // The phases must add up to the span's duration. Without a span start or a commit time, or when the page rendered
-    // before the span started, the split can't be measured, so none is reported rather than one that doesn't add up.
-    if (mountStartedAt === undefined || committedAt === undefined || renderStartedAt < mountStartedAt) {
+    // The phases must add up to the span's duration. Without a span start or a commit time, or when the timestamps are out
+    // of order, the split can't be measured, so none is reported rather than one that doesn't add up.
+    if (mountStartedAt === undefined || committedAt === undefined || renderStartedAt < mountStartedAt || committedAt < renderStartedAt || endedAt < committedAt) {
         return {};
     }
 
+    const renderStartMs = Math.round(renderStartedAt - mountStartedAt);
+    const commitMs = Math.round(committedAt - mountStartedAt);
+    const durationMs = Math.round(endedAt - mountStartedAt);
+
     return {
-        [CONST.TELEMETRY.ATTRIBUTE_BEFORE_RENDER_MS]: Math.round(renderStartedAt - mountStartedAt),
-        [CONST.TELEMETRY.ATTRIBUTE_RENDER_MS]: Math.round(committedAt - renderStartedAt),
-        [CONST.TELEMETRY.ATTRIBUTE_AFTER_COMMIT_MS]: Math.round(endedAt - committedAt),
+        [CONST.TELEMETRY.ATTRIBUTE_BEFORE_RENDER_MS]: renderStartMs,
+        [CONST.TELEMETRY.ATTRIBUTE_RENDER_MS]: commitMs - renderStartMs,
+        [CONST.TELEMETRY.ATTRIBUTE_AFTER_COMMIT_MS]: durationMs - commitMs,
     };
 }
 

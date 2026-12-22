@@ -1,7 +1,8 @@
 /**
  * Records when React committed the confirmation page's first render, for the ManualConfirmationMount phase split.
- * Layout effects run child-first and siblings in order, so this component must be the last child of the page:
- * then its layout effect runs after every sibling's, and their layout-effect work counts as render time.
+ * Layout effects run child-first and siblings in order, so this component must be the last child of the page body:
+ * then its layout effect runs after those of the body's other children, and their work counts as render time.
+ * The layout effects of the body's parents (the page wrappers and ScreenWrapper) run after it and count as after commit.
  */
 import type {RefObject} from 'react';
 

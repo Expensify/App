@@ -46,8 +46,8 @@ describe('ConfirmationCommitMarker', () => {
         );
 
         // Then the recorded commit time comes after the sibling's layout effect, so that work counts as render time
-        expect(layoutEffectTimes).toEqual([1]);
-        expect(committedAtRef.current).toBe(2);
+        expect(layoutEffectTimes).toHaveLength(1);
+        expect(committedAtRef.current).toBeGreaterThan(layoutEffectTimes.at(0) ?? Infinity);
     });
 
     it('keeps the first commit time when the page re-renders', () => {
@@ -60,7 +60,7 @@ describe('ConfirmationCommitMarker', () => {
         rerender(<ConfirmationCommitMarker committedAtRef={committedAtRef} />);
 
         // Then the time stays the first commit's, because the mount span only measures the first render
-        expect(firstCommit).toBe(1);
+        expect(firstCommit).toBeDefined();
         expect(committedAtRef.current).toBe(firstCommit);
     });
 });

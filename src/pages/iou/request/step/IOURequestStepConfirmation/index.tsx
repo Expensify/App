@@ -819,7 +819,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                     </View>
                 </View>
             </DragAndDropProvider>
-            {/* Keep last: its layout effect must run after every other layout effect of the page (see the component) */}
+            {/* Keep last: its layout effect must run after the layout effects of the body's other children (see the component) */}
             <ConfirmationCommitMarker committedAtRef={committedAtRef} />
         </>
     );
