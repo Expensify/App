@@ -594,28 +594,32 @@ describe('actions/User', () => {
         const phoneLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${phone}`;
 
         it.each([
-            [true, true, null],
-            [false, null, true],
-        ])('updates nvp_whatsAppPhones optimistically when enabled is %s and rolls back on failure', (enabled, optimisticValue, rollbackValue) => {
-            // Given a verified phone contact method toggled between SMS and WhatsApp
-            // When the user toggles the WhatsApp preference
-            UserActions.setContactMethodWhatsAppPreference(phone, enabled);
+            [true, undefined, true, null],
+            [false, true, null, true],
+            [false, false, null, false],
+        ])(
+            'updates nvp_whatsAppPhones optimistically when enabled is %s (previous=%s) and restores exact value on failure',
+            (enabled, previousPreference, optimisticValue, rollbackValue) => {
+                // Given a verified phone contact method with a known previous WhatsApp preference
+                // When the user connects or disconnects WhatsApp
+                UserActions.setContactMethodWhatsAppPreference(phone, enabled, false, previousPreference);
 
-            // Then SetContactMethodWhatsAppPreference is sent with optimistic Onyx state and a matching failure rollback
-            const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
-            expect(command).toBe(WRITE_COMMANDS.SET_CONTACT_METHOD_WHATSAPP_PREFERENCE);
-            expect(parameters).toEqual({partnerUserID: phone, enabled});
-            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: optimisticValue});
-            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
-                [phoneLoginKey]: {pendingFields: {whatsAppPreference: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errorFields: {whatsAppPreference: null}},
-            });
-            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
-                [phoneLoginKey]: {pendingFields: {whatsAppPreference: null}},
-            });
-            expect(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: rollbackValue});
-            const failedLogins = JSON.stringify(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value);
-            expect(failedLogins).toContain('"whatsAppPreference":{"0":"contacts.genericFailureMessages.setWhatsAppPreference"}');
-        });
+                // Then SetContactMethodWhatsAppPreference is sent with optimistic Onyx state and restores the exact prior preference on failure
+                const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
+                expect(command).toBe(WRITE_COMMANDS.SET_CONTACT_METHOD_WHATSAPP_PREFERENCE);
+                expect(parameters).toEqual({partnerUserID: phone, enabled});
+                expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: optimisticValue});
+                expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                    [phoneLoginKey]: {pendingFields: {whatsAppPreference: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errorFields: {whatsAppPreference: null}},
+                });
+                expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                    [phoneLoginKey]: {pendingFields: {whatsAppPreference: null}},
+                });
+                expect(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: rollbackValue});
+                const failedLogins = JSON.stringify(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value);
+                expect(failedLogins).toContain('"whatsAppPreference":{"0":"contacts.genericFailureMessages.setWhatsAppPreference"}');
+            },
+        );
 
         it('clears isAlertLogin optimistically and rolls it back on failure when removing the active WhatsApp alerts row', () => {
             // Given a verified phone whose WhatsApp row is currently the active alerts contact method

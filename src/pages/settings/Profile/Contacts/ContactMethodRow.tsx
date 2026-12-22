@@ -46,6 +46,7 @@ import {View} from 'react-native';
 
 // The menu's actions can fail after the user is back on the list, and a verified row has no details page to show the error on
 const ROW_ACTION_ERROR_FIELDS = ['defaultLogin', 'alertLogin', 'deletedLogin'] as const;
+const PLAIN_PHONE_ERROR_FIELDS_WITHOUT_WHATSAPP = ['defaultLogin', 'alertLogin', 'deletedLogin', 'whatsAppPreference'] as const;
 const WHATSAPP_ROW_ERROR_FIELDS = ['whatsAppPreference'] as const;
 
 type ContactMethodRowContentProps = {
@@ -122,7 +123,19 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     const {showLockedAccountModal} = useLockedAccountActions();
     const confirmRemoveContactMethod = useConfirmRemoveContactMethod();
 
-    const {partnerUserID, menuItemTitle, description, indicator, pendingAction, isDefault, isAlert, isValidated, isWhatsApp = false} = contactMethod;
+    const {
+        partnerUserID,
+        menuItemTitle,
+        description,
+        indicator,
+        pendingAction,
+        isDefault,
+        isAlert,
+        isValidated,
+        isWhatsApp = false,
+        hasWhatsAppRow = false,
+        whatsAppPreference,
+    } = contactMethod;
     const isPhone = Str.isSMSLogin(partnerUserID);
     const isSMSSupportedPhone = isPhone && isSMSSupportedPhoneNumber(partnerUserID);
 
@@ -188,13 +201,18 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
             return;
         }
         if (isWhatsApp) {
-            setContactMethodWhatsAppPreference(partnerUserID, false, isAlert);
+            setContactMethodWhatsAppPreference(partnerUserID, false, isAlert, whatsAppPreference);
             return;
         }
         deleteContactMethod(partnerUserID, loginList ?? {});
     };
 
-    const errorFields = isWhatsApp ? WHATSAPP_ROW_ERROR_FIELDS : ROW_ACTION_ERROR_FIELDS;
+    let errorFields: readonly string[] = ROW_ACTION_ERROR_FIELDS;
+    if (isWhatsApp) {
+        errorFields = WHATSAPP_ROW_ERROR_FIELDS;
+    } else if (isPhone && !hasWhatsAppRow) {
+        errorFields = PLAIN_PHONE_ERROR_FIELDS_WITHOUT_WHATSAPP;
+    }
     const rowActionErrors: Errors = {};
     for (const field of errorFields) {
         Object.assign(rowActionErrors, getLatestErrorField(loginList?.[partnerUserID], field));

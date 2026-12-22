@@ -346,6 +346,12 @@ type ContactMethodListOption = ContactMethodOption & {
 
     /** True for the synthetic Alerts-only WhatsApp row paired with a WhatsApp-connected validated phone login */
     isWhatsApp?: boolean;
+
+    /** True on a plain phone row that currently has a paired WhatsApp row */
+    hasWhatsAppRow?: boolean;
+
+    /** Exact stored value from nvp_whatsAppPhones for a WhatsApp row, used to roll back a failed removal */
+    whatsAppPreference?: boolean;
 };
 
 /**
@@ -384,7 +390,21 @@ function getContactMethodListOptions(
             description = translate('contacts.usedForNotifications');
         }
 
-        options.push({...option, description, isDefault, isAlert: isPlainRowAlert, isValidated});
+        let plainIndicator = option.indicator;
+        if (hasWhatsAppRow && option.indicator === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR) {
+            const hasNonWhatsAppError = Object.entries(login?.errorFields ?? {}).some(([field, errorField]) => field !== 'whatsAppPreference' && !isEmptyObject(errorField));
+            plainIndicator = hasNonWhatsAppError ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined;
+        }
+
+        options.push({
+            ...option,
+            indicator: plainIndicator,
+            description,
+            isDefault,
+            isAlert: isPlainRowAlert,
+            isValidated,
+            ...(hasWhatsAppRow ? {hasWhatsAppRow: true} : {}),
+        });
 
         if (hasWhatsAppRow) {
             const hasWhatsAppError = !isEmptyObject(login?.errorFields?.whatsAppPreference);
@@ -398,6 +418,7 @@ function getContactMethodListOptions(
                 isAlert: isWhatsAppAlert,
                 isValidated: true,
                 isWhatsApp: true,
+                whatsAppPreference: whatsAppPhones[e164Phone],
             });
         }
     }

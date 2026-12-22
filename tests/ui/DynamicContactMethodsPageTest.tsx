@@ -326,7 +326,7 @@ describe('DynamicContactMethodsPage', () => {
             expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.useForAlerts'))).toBeNull();
             fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'common.remove')), {nativeEvent: {}});
             await waitForBatchedUpdatesWithAct();
-            expect(toggleSpy).toHaveBeenCalledWith(nonUsPhone, false, true);
+            expect(toggleSpy).toHaveBeenCalledWith(nonUsPhone, false, true, true);
             expect(deleteSpy).not.toHaveBeenCalled();
 
             // When opening the plain non-US phone row's menu ([4])
@@ -349,5 +349,38 @@ describe('DynamicContactMethodsPage', () => {
             toggleSpy.mockRestore();
             deleteSpy.mockRestore();
         }
+    });
+
+    it('displays and dismisses whatsAppPreference errors on the surviving plain phone row when no WhatsApp row exists', async () => {
+        // Given a beta user whose attempt to connect WhatsApp on an existing phone failed and rolled back nvp_whatsAppPhones
+        const defaultEmail = 'default@example.com';
+        const usPhone = `+14155550199${CONST.SMS.DOMAIN}`;
+        const errorKey = 1;
+        const errorMessage = 'Failed to connect WhatsApp';
+
+        await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
+        await Onyx.merge(ONYXKEYS.SESSION, {email: defaultEmail});
+        await Onyx.merge(ONYXKEYS.LOGINS, {
+            [`1_${defaultEmail}`]: {partnerID: 1, partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+            [`1_${usPhone}`]: {
+                partnerID: 1,
+                partnerUserID: usPhone,
+                validatedDate: '2024-01-02',
+                errorFields: {whatsAppPreference: {[errorKey]: errorMessage}},
+            },
+        });
+        await waitForBatchedUpdates();
+
+        // When the contact methods page is rendered
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the plain phone row surfaces the error and allows dismissing it
+        expect(screen.getByText(errorMessage)).toBeOnTheScreen();
+        fireEvent.press(screen.getByLabelText(translate(CONST.LOCALES.EN, 'common.dismiss')));
+        await waitForBatchedUpdatesWithAct();
+
+        expect(screen.queryByText(errorMessage)).toBeNull();
+        expect(screen.queryByTestId('contact-method-indicator')).toBeNull();
     });
 });

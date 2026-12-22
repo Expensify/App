@@ -1234,8 +1234,9 @@ function setAlertContactMethod(contactMethod: string, validateCode: string, defa
  * Connects or disconnects WhatsApp for a verified phone contact method without re-verifying it.
  *
  * @param shouldClearAlertLogin - when disconnecting the active WhatsApp alerts row, optimistically clears its alert flag so alerts fall back to the default
+ * @param previousWhatsAppPreference - exact stored boolean in nvp_whatsAppPhones before disconnecting, restored on failure
  */
-function setContactMethodWhatsAppPreference(contactMethod: string, enabled: boolean, shouldClearAlertLogin = false) {
+function setContactMethodWhatsAppPreference(contactMethod: string, enabled: boolean, shouldClearAlertLogin = false, previousWhatsAppPreference?: boolean) {
     if (!Str.isSMSLogin(contactMethod)) {
         return;
     }
@@ -1243,6 +1244,7 @@ function setContactMethodWhatsAppPreference(contactMethod: string, enabled: bool
     const e164Phone = Str.removeSMSDomain(contactMethod);
     const loginKey = getExpensifyLoginKey(contactMethod);
     const shouldResetAlertFlag = !enabled && shouldClearAlertLogin;
+    const rollbackPreference = previousWhatsAppPreference ?? shouldClearAlertLogin;
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_WHATSAPP_PHONES | typeof ONYXKEYS.LOGINS>> = [
         {
@@ -1288,7 +1290,7 @@ function setContactMethodWhatsAppPreference(contactMethod: string, enabled: bool
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.NVP_WHATSAPP_PHONES,
             value: {
-                [e164Phone]: enabled ? null : true,
+                [e164Phone]: enabled ? null : rollbackPreference,
             },
         },
         {
