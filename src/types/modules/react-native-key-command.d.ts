@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 declare module 'react-native-key-command' {
+    import type {KeyboardShortcutEvent} from '@src/types/utils/PlatformTypes';
+
     // eslint-disable-next-line no-restricted-syntax
     enum constants {
         keyInputDownArrow = 'keyInputDownArrow',
@@ -25,7 +27,7 @@ declare module 'react-native-key-command' {
 
     type KeyCommand = {input: string; modifierFlags?: string};
 
-    function addListener(keyCommand: KeyCommand, callback: (keycommandEvent: KeyCommand, event: KeyboardEvent) => void): () => void;
+    function addListener(keyCommand: KeyCommand, callback: (keycommandEvent: KeyCommand, event: KeyboardShortcutEvent) => void): () => void;
     function registerKeyCommands(): void;
     function unregisterKeyCommands(): void;
     function eventEmitter(): void;

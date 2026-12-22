@@ -235,6 +235,41 @@ describe('ReportListItemHeader', () => {
         expect(useConfirmApproveReportViolations).toHaveBeenCalledWith(expect.objectContaining({transactions: [transaction], violationsCollection: {[key]: violations}}));
     });
 
+    it.each([
+        {isLargeScreenWidth: true, pendingDelete: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+        {isLargeScreenWidth: true, pendingDelete: {pendingFields: {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}},
+        {isLargeScreenWidth: false, pendingDelete: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+        {isLargeScreenWidth: false, pendingDelete: {pendingFields: {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}},
+    ])('disables the checkbox of a report deleted offline (wide layout: $isLargeScreenWidth, $pendingDelete)', async ({isLargeScreenWidth, pendingDelete}) => {
+        // Given a report deleted while offline, so only the live report knows about the delete and the Search snapshot row is still enabled
+        jest.spyOn(ResponsiveLayoutModule, 'default').mockReturnValue(createMock<ReturnType<typeof ResponsiveLayoutModule.default>>({isLargeScreenWidth}));
+        const reportItem = createReportListItem(CONST.REPORT.TYPE.EXPENSE, 'john', 'jane', {isDisabled: undefined, isDisabledCheckbox: undefined});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportItem.reportID}`, {reportID: reportItem.reportID, ...pendingDelete});
+
+        // When the row renders in selection mode
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <MockSearchContextProvider
+                    state={mockSearchStateContext}
+                    actions={mockSearchActionsContext}
+                >
+                    <ExpenseReportListItem
+                        item={createMock<ExpenseReportListItemType>(reportItem)}
+                        onSelectRow={jest.fn()}
+                        showTooltip={false}
+                        canSelectMultiple
+                    />
+                </MockSearchContextProvider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then its checkbox is disabled like the row around it, so the deleted report cannot be selected and gets no green hover.
+        // The checkbox's own state is checked because toBeDisabled() would also pass from the already disabled row.
+        const checkbox = screen.getByRole('checkbox', {name: reportItem.reportName});
+        expect(checkbox.props.accessibilityState).toEqual(expect.objectContaining({disabled: true}));
+    });
+
     describe('UserInfoCellsWithArrow', () => {
         describe('when report type is IOU', () => {
             it('should display only submitter without recipient on narrow layout', async () => {

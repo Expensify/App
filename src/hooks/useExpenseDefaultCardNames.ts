@@ -6,7 +6,7 @@ import CONST from '@src/CONST';
 import useCardsLists from './useCardsLists';
 import useLoadSearchCardData from './useLoadSearchCardData';
 import useLocalize from './useLocalize';
-import {useAllPersonalDetails} from './usePersonalDetails';
+import {usePersonalDetailsByIDs} from './usePersonalDetails';
 
 /**
  * The names an expense default rule's card conditions read as, keyed by card ID.
@@ -19,9 +19,17 @@ import {useAllPersonalDetails} from './usePersonalDetails';
  */
 function useExpenseDefaultCardNames(shouldLoadCards = true): Record<string, string> {
     const {translate, formatPhoneNumber} = useLocalize();
-    const [allPersonalDetails] = useAllPersonalDetails();
     useLoadSearchCardData(shouldLoadCards);
     const [cardsLists] = useCardsLists();
+    // Only the owners of the cards of all feeds are read, so writes to anyone else's profile skip this hook
+    const cardOwnerAccountIDs = [];
+    for (const cardsList of Object.values(cardsLists ?? {})) {
+        const {cardList, ...feedCards} = cardsList ?? {};
+        for (const card of Object.values(feedCards)) {
+            cardOwnerAccountIDs.push(card.accountID);
+        }
+    }
+    const [allPersonalDetails] = usePersonalDetailsByIDs(cardOwnerAccountIDs);
 
     const cards: Record<string, string> = {};
     for (const cardsList of Object.values(cardsLists ?? {})) {

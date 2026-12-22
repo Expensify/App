@@ -19,6 +19,7 @@ import {WebView} from 'react-native-webview';
 
 import type {WalletStatementProps} from './types';
 
+import getStatementWebViewSource from './getStatementWebViewSource';
 import handleWalletStatementNavigation from './walletNavigationUtils';
 
 function WalletStatementModal({statementPageURL}: WalletStatementProps) {
@@ -34,13 +35,18 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
 
     const webViewRef = useRef<WebView>(null);
 
-    const authToken = session?.authToken ?? null;
+    const authToken = session?.authToken;
 
     const renderLoading = () => (
         <View style={[StyleSheet.absoluteFill, styles.fullScreenLoading]}>
             <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
         </View>
     );
+
+    // Android WebView skips another load of the same URL even if its request body changes.
+    if (!authToken) {
+        return <View style={styles.flex1}>{renderLoading()}</View>;
+    }
 
     const onMessage = (event: WebViewMessageEvent) => {
         let parsedData: unknown;
@@ -70,13 +76,9 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
         <WebView
             ref={webViewRef}
             originWhitelist={['https://*']}
-            source={{
-                uri: statementPageURL,
-                headers: {
-                    Cookie: `authToken=${authToken}`,
-                },
-            }}
-            incognito // 'incognito' prop required for Android, issue here https://github.com/react-native-webview/react-native-webview/issues/1352
+            source={getStatementWebViewSource(statementPageURL, authToken)}
+            // Avoid saving wallet statement data in the WebView cache.
+            incognito
             startInLoadingState
             renderLoading={renderLoading}
             onMessage={onMessage}

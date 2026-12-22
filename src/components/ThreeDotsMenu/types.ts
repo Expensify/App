@@ -4,9 +4,10 @@ import type {TranslationPaths} from '@src/languages/types';
 import type {AnchorPosition} from '@src/styles';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
-import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {StyleProp, ViewStyle} from 'react-native';
 
 type ThreeDotsMenuHandle = {
     hidePopoverMenu: () => void;
@@ -48,7 +49,7 @@ type ThreeDotsMenuProps = WithRequiredSentryLabel & {
     shouldChangeFillOnOpen?: boolean;
 
     testID?: string;
-    onIconPress?: (() => void) | ((e?: GestureResponderEvent | KeyboardEvent | undefined) => void);
+    onIconPress?: (() => void) | ((e?: PressEvent | undefined) => void);
 
     /** Called once the menu has fully closed and its modal is gone from the screen */
     onModalHide?: () => void;
