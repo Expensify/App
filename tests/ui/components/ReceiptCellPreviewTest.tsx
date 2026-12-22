@@ -194,6 +194,28 @@ describe('ReceiptCell hover preview', () => {
         expectPreviewImages([`${RECEIPT_URL}.jpg`]);
     });
 
+    it('keeps a long receipt on the full photo when the small image fails on a later hover', () => {
+        // Given a long receipt whose full photo the preview has shown
+        hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+        fireSmallImageEvent('load', {nativeEvent: {width: 107, height: 320}});
+        fireLargeImageEvent('load', {nativeEvent: {width: 2880, height: 8640}});
+
+        // When the user points at the receipt again, the full photo starts loading again and the small image fails this time, e.g. offline
+        fireEvent(screen.getByTestId('row-image'), 'mouseLeave');
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.SHOW_HOVER_PREVIEW_DELAY);
+        });
+        fireEvent(screen.getByTestId('row-image'), 'mouseEnter');
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.SHOW_HOVER_PREVIEW_DELAY);
+        });
+        fireLargeImageEvent('loadStart');
+        fireSmallImageEvent('error');
+
+        // Then the preview keeps the shape it already knew and stays on the full photo instead of the blurry 1024px thumbnail
+        expectPreviewImages([`${RECEIPT_URL}.jpg.320.jpg`, `${RECEIPT_URL}.jpg`]);
+    });
+
     it('waits for the new small image when the receipt changes while the preview is open', () => {
         // Given an open preview of a long receipt
         const {rerender} = hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
