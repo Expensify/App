@@ -50,8 +50,6 @@ type InsightsChartSummaryProps = {
 
 /** A number in the summary and the sentence it sits in */
 type SummaryNumber = {
-    key: string;
-
     /** The translated sentence, with VALUE_PLACEHOLDER where the number goes */
     sentence: string;
 
@@ -119,14 +117,14 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
     const {current, previous} = summary;
     const formatDuration = (value: number) => DateUtils.formatAverageDuration(value, translate, numberFormat);
     let headline: SummaryNumber;
-    let breakdown: SummaryNumber[];
+    let breakdown: Array<SummaryNumber & {key: string}>;
     let value: number;
     let previousValue: number | undefined;
     let isDuration = false;
     if ('total' in current) {
         value = current.total;
         previousValue = previous && 'total' in previous ? previous.total : undefined;
-        headline = {key: 'total', sentence: VALUE_PLACEHOLDER, text: convertToDisplayString(value, currency), value};
+        headline = {sentence: VALUE_PLACEHOLDER, text: convertToDisplayString(value, currency), value};
         breakdown = [
             {
                 key: 'expenseCount',
@@ -148,7 +146,6 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
         value = current.violations;
         previousValue = previous && 'violations' in previous ? previous.violations : undefined;
         headline = {
-            key: 'violations',
             sentence: translate('insightsPage.headline.violationCount', {count: value, formattedCount: VALUE_PLACEHOLDER}),
             text: numberFormat(value),
             value,
@@ -174,7 +171,7 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
             previousValue = getEfficiencyHeadlineAverage(previousStages);
         }
         isDuration = true;
-        headline = {key: 'average', sentence: VALUE_PLACEHOLDER, text: formatDuration(value), value};
+        headline = {sentence: VALUE_PLACEHOLDER, text: formatDuration(value), value};
         breakdown = currentStages.map(({workflowStage, duration}) => ({
             key: workflowStage,
             sentence: translate(stageLabels[workflowStage], VALUE_PLACEHOLDER),
