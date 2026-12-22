@@ -273,6 +273,20 @@ describe('getTableColumnWidths', () => {
         expect(columnWidths.at(0)).toBeGreaterThanOrEqual(100 + variables.htmlTableCellSpacing);
     });
 
+    it('measures emoji at the size they render at', () => {
+        // Given a status column of emoji, which render larger than the text around them, and a long merchant name that
+        // makes the table squeeze its columns down to their minimums
+        mockMeasuredWidths.set('OK', 12).set('✅', 15).set(LONG_MERCHANT, LONG_MERCHANT_WIDTH);
+        mockEmojiMeasuredWidths.set('✅', 21);
+        const statusTable = table(['Merchant', 'OK', 'Amount'], [[LONG_MERCHANT, node('emoji', [text('✅')]), '$14']]);
+
+        // When it is laid out in a narrow message
+        const {columnWidths} = getTableColumnWidths(statusTable, NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH, FONT_SIZES);
+
+        // Then the status column fits the emoji at its rendered size, so it isn't truncated
+        expect(columnWidths.at(1)).toBeGreaterThanOrEqual(21 + variables.htmlTableCellSpacing);
+    });
+
     it('keeps a bold amount whole, sizing its column for the wider bold face', () => {
         // Given a bold total that renders a few px wider than the same amount in the regular face, and a long merchant
         // name that makes the table squeeze its columns down to their minimums
