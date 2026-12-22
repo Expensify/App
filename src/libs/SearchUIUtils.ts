@@ -262,6 +262,7 @@ import {
     hasValuesIncludeViolationFilter,
     isFilterSupported,
     isFilterNegated,
+    isReportSearchType,
     isSearchDatePreset,
     removeNegation,
     serializeQueryJSONForBackend,
@@ -5370,11 +5371,6 @@ function getExportCurrencyColumn(column: SearchColumnType): ExportCurrencyColumn
         default:
             return undefined;
     }
-}
-
-/** Whether the search lists reports, one row per report. Bills use the expense report table. */
-function isReportSearchType(type?: SearchDataTypes): boolean {
-    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.BILL;
 }
 
 /** Expense reports, bills and tasks show a non-editable created timestamp in their date column, so it's labelled "Created"/"Created date" instead of "Date". */
