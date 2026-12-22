@@ -2,11 +2,10 @@
 import {canCurrentUserOpenReport, canUserPerformWriteAction, hasExpensifyGuidesEmails, navigateToLinkedReportAction} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction} from '@src/types/onyx';
 
-import useNetwork from './useNetwork';
-import useOnyx from './useOnyx';
+import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
+import useGuideAccountIDs from './useGuideAccountIDs';
 import usePermissions from './usePermissions';
 import useResponsiveLayout from './useResponsiveLayout';
 
@@ -19,14 +18,14 @@ type OpenAncestorReport = {
 };
 
 function useOpenAncestorReport(report: Report, reportAction: ReportAction, shouldDisplayNewMarker: boolean, isAncestorReportArchived: boolean): OpenAncestorReport {
-    const [guideAccountIDs] = useOnyx(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS);
+    const guideAccountIDs = useGuideAccountIDs();
     const {isBetaEnabled} = usePermissions();
-    const {isOffline} = useNetwork();
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {isInNarrowPaneModal} = useResponsiveLayout();
     const hasGuidesEmails = hasExpensifyGuidesEmails(Object.keys(report?.participants ?? {}).map(Number), guideAccountIDs);
 
     const openAncestorReport = (isArchived: boolean) => {
-        navigateToLinkedReportAction({report, reportAction, shouldDisplayNewMarker}, isInNarrowPaneModal, canUserPerformWriteAction(report, isArchived), isOffline);
+        navigateToLinkedReportAction({report, reportAction, shouldDisplayNewMarker}, isInNarrowPaneModal, canUserPerformWriteAction(report, isArchived), currentUserAccountID);
     };
 
     return {

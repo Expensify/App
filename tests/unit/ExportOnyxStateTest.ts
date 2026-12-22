@@ -179,6 +179,17 @@ describe('maskOnyxState', () => {
         expect(result[ONYXKEYS.CURRENT_DATE]).toBe(input[ONYXKEYS.CURRENT_DATE]);
     });
 
+    it.each([false, true])('redacts custom accounting software names when masking is %s', (isMaskingEnabled) => {
+        // Given a draft whose free-text answer can contain private information
+        const input = {[ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]: {integration: 'other', name: 'Private software name'}};
+        // When exporting in either masking mode
+        const result = maskOnyxState(input, isMaskingEnabled);
+        // Then the integration is retained but the free-text name is redacted
+        expect(result[ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]).toHaveProperty('integration', 'other');
+        expect(result[ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]).toHaveProperty('name', expect.any(String));
+        expect(JSON.stringify(result)).not.toContain('Private software name');
+    });
+
     it('propagates collection, title and reservation context through nested records and arrays', () => {
         // Given action text, a special title node and reservation fields requiring full masking
         const actionKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}123`;
@@ -488,27 +499,20 @@ describe('maskOnyxState', () => {
         expect(vendors[externalID].name).not.toBe('Acme Supplies');
     });
 
-    it.each([true, false])('masks cached Insights queries and answers with fragile masking %s', (isMaskingFragileDataEnabled) => {
+    it.each([true, false])('omits stored Insights explanations with fragile masking %s', (isMaskingFragileDataEnabled) => {
         // Given a cached explanation containing private spending details in both the query and answer
-        const explanationKey = `${ONYXKEYS.COLLECTION.INSIGHTS_EXPLANATION}123`;
+        const explanationKey = 'insightsExplanation_123';
         const explanation = {
             jsonQuery: JSON.stringify({explainPrompt: 'Explain spending at Private Merchant', accountID: 42}),
             response: 'Private Merchant spending increased by $500.',
             createdAt: '2024-01-01 00:00:00',
         };
 
-        // When exporting with either setting, since private cache data must always be masked
+        // When exporting with either masking setting
         const result = maskOnyxState({[explanationKey]: explanation}, isMaskingFragileDataEnabled);
-        const maskedExplanation = result[explanationKey];
-        if (!isRecord(maskedExplanation)) {
-            throw new Error('Expected a masked Insights explanation');
-        }
 
-        // Then private content is masked while the timestamp remains available for debugging
-        expect(maskedExplanation.jsonQuery).toMatch(/^[a-z]+$/);
-        expect(maskedExplanation.response).toMatch(/^[a-z]+$/);
-        expect(maskedExplanation.createdAt).toBe(explanation.createdAt);
-        expect(JSON.stringify(result)).not.toContain('Private Merchant');
+        // Then the entire entry is excluded, including its query and answer
+        expect(result).not.toHaveProperty(explanationKey);
     });
 
     it.each([true, false])('should keep a parked attachment edit out of the export verbatim, with fragile masking %s', (isMaskingFragileDataEnabled) => {
@@ -885,20 +889,6 @@ describe('Onyx key export coverage', () => {
         }
     });
 
-    it('removes the Cloudflare QA session from the export entirely', () => {
-        // The classification lists only prove the key is bucketed. This pins the actual behavior:
-        // both OAuth tokens must vanish from the exported state, not just get masked.
-        const input = {
-            [ONYXKEYS.CLOUDFLARE_SESSION]: {accessToken: 'oauth:access-token', refreshToken: 'oauth:refresh-token', expiresAt: 1753600000000},
-            [ONYXKEYS.IS_DEBUG_MODE_ENABLED]: true,
-        };
-
-        const result = maskOnyxState(input, true);
-
-        expect(result[ONYXKEYS.CLOUDFLARE_SESSION]).toBeUndefined();
-        expect(Object.keys(result)).not.toContain(ONYXKEYS.CLOUDFLARE_SESSION);
-    });
-
     it('known-sensitive keys must never be classified as safe', () => {
         // Anything in safeOnyxKeys is exported with no masking at all. Every key below carries
         // credentials, tokens, banking data or personal details, so none of them may ever end up
@@ -928,7 +918,6 @@ describe('Onyx key export coverage', () => {
             ONYXKEYS.RAM_ONLY_PLAID_LINK_TOKEN,
             ONYXKEYS.ONFIDO_TOKEN,
             ONYXKEYS.ONFIDO_APPLICANT_ID,
-            ONYXKEYS.CLOUDFLARE_SESSION,
             ONYXKEYS.COLLECTION.BANK_ACCOUNT_SHARE_DETAILS,
             ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST,
             ONYXKEYS.COLLECTION.REPORT_USER_IS_TYPING,

@@ -52,7 +52,6 @@ type EditTaskAssigneeOptions = {
     currentUserEmail: string;
     currentUserAccountID: number;
     hasOutstandingChildTask: boolean;
-    delegateEmail: string | undefined;
     delegateAccountID: number | undefined;
     assigneeAccountID?: number | null;
     assigneeChatReport?: OnyxEntry<OnyxTypes.Report>;
@@ -521,7 +520,7 @@ function buildTaskData(
     hasOutstandingChildTaskInParentReport: boolean,
     hasOutstandingChildTask: boolean,
     parentReportAction: OnyxEntry<ReportAction> | undefined,
-    delegateEmail: string | undefined,
+    delegateAccountID: number | undefined,
     actorAccountID?: number,
     completedTaskReportActionID?: string,
     parentReportIDOverride?: string,
@@ -534,7 +533,7 @@ function buildTaskData(
     const message = `marked as complete`;
     // `actorAccountID` lets the caller attribute the optimistic completion to whoever the backend will (e.g. Concierge
     // when a task is completed as a side effect). It falls back to the current user inside buildOptimisticTaskReportAction.
-    const completedTaskReportAction = ReportUtils.buildOptimisticTaskReportAction(taskReportID, CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED, delegateEmail, message, actorAccountID);
+    const completedTaskReportAction = ReportUtils.buildOptimisticTaskReportAction(taskReportID, CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED, delegateAccountID, message, actorAccountID);
     if (completedTaskReportActionID) {
         completedTaskReportAction.reportActionID = completedTaskReportActionID;
     }
@@ -677,16 +676,20 @@ function completeTaskAfterSuccessfulSideEffect(
  */
 type OnboardingTaskCompletionOnyxData = OnyxData<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> & {
     completedTaskReportActionID?: string;
+
+    /** Runs the guided setup that creates the task already completed, for when the task does not exist yet */
+    startGuidedSetup?: () => void;
 };
 
 /**
  * Merge the optimistic "Review your workspace settings" onboarding-task completion data into a workspace-settings
- * command's onyxData, so the task tick shares that command's success and failure fate.
+ * command's onyxData, so the task tick shares that command's success and failure fate. When the task does not exist
+ * yet, this also starts the guided setup that creates it completed. Starting it here, rather than when the data is
+ * built, means a save that sends no command, like one that changes nothing, leaves the task open.
  */
-function withReviewWorkspaceSettingsTaskData<TKey extends OnyxKey>(
-    onyxData: OnyxData<TKey>,
-    reviewWorkspaceSettingsTaskData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>,
-) {
+function withReviewWorkspaceSettingsTaskData<TKey extends OnyxKey>(onyxData: OnyxData<TKey>, reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData) {
+    reviewWorkspaceSettingsTaskData.startGuidedSetup?.();
+
     return {
         ...onyxData,
         optimisticData: [...(onyxData.optimisticData ?? []), ...(reviewWorkspaceSettingsTaskData.optimisticData ?? [])],
@@ -709,7 +712,7 @@ function completeTask(
     hasOutstandingChildTaskInParentReport: boolean,
     hasOutstandingChildTask: boolean,
     parentReportAction: OnyxEntry<ReportAction> | undefined,
-    delegateEmail: string | undefined,
+    delegateAccountID: number | undefined,
     reportIDFromAction?: string,
     shouldPlaySound = true,
     shouldSendCompleteTaskRequest = true,
@@ -727,7 +730,7 @@ function completeTask(
         hasOutstandingChildTaskInParentReport,
         hasOutstandingChildTask,
         parentReportAction,
-        delegateEmail,
+        delegateAccountID,
         actorAccountID,
     );
 
@@ -747,7 +750,7 @@ function reopenTask(
     taskReport: OnyxEntry<OnyxTypes.Report>,
     parentReport: OnyxEntry<OnyxTypes.Report>,
     currentUserAccountID: number,
-    delegateEmail: string | undefined,
+    delegateAccountID: number | undefined,
     reportIDFromAction?: string,
 ) {
     const taskReportID = taskReport?.reportID ?? reportIDFromAction;
@@ -755,7 +758,7 @@ function reopenTask(
         return;
     }
     const message = `marked as incomplete`;
-    const reopenedTaskReportAction = ReportUtils.buildOptimisticTaskReportAction(taskReportID, CONST.REPORT.ACTIONS.TYPE.TASK_REOPENED, delegateEmail, message);
+    const reopenedTaskReportAction = ReportUtils.buildOptimisticTaskReportAction(taskReportID, CONST.REPORT.ACTIONS.TYPE.TASK_REOPENED, delegateAccountID, message);
     const hasOutstandingChildTask = taskReport?.managerID === currentUserAccountID ? true : parentReport?.hasOutstandingChildTask;
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
@@ -857,9 +860,9 @@ function reopenTask(
     API.write(WRITE_COMMANDS.REOPEN_TASK, parameters, {optimisticData, successData, failureData});
 }
 
-function editTask(report: OnyxTypes.Report, {title, description}: OnyxTypes.Task, delegateEmail: string | undefined) {
+function editTask(report: OnyxTypes.Report, {title, description}: OnyxTypes.Task, delegateAccountID: number | undefined) {
     // Create the EditedReportAction on the task
-    const editTaskReportAction = ReportUtils.buildOptimisticEditedTaskFieldReportAction({title, description}, delegateEmail);
+    const editTaskReportAction = ReportUtils.buildOptimisticEditedTaskFieldReportAction({title, description}, delegateAccountID);
 
     // Ensure title is defined before parsing it with getParsedComment. If title is undefined, fall back to reportName from report.
     // Trim the final parsed title for consistency.
@@ -969,7 +972,6 @@ function editTaskAssignee({
     currentUserEmail,
     currentUserAccountID,
     hasOutstandingChildTask,
-    delegateEmail,
     delegateAccountID,
     assigneeAccountID = 0,
     assigneeChatReport,
@@ -980,7 +982,7 @@ function editTaskAssignee({
     const editTaskReportAction = ReportUtils.buildOptimisticChangedTaskAssigneeReportAction(
         assigneeAccountID ?? CONST.DEFAULT_NUMBER_ID,
         currentUserAccountID,
-        delegateEmail,
+        delegateAccountID,
         formatPhoneNumber,
     );
     const reportName = report.reportName?.trim();
@@ -1559,7 +1561,7 @@ function getFinishOnboardingTaskOnyxData(
     currentUserAccountID: number,
     hasOutstandingChildTask: boolean,
     parentReportAction: OnyxEntry<ReportAction> | undefined,
-    delegateEmail: string | undefined,
+    delegateAccountID: number | undefined,
     shouldSendCompleteTaskRequest = true,
     actorAccountID?: number,
 ): OnboardingTaskCompletionOnyxData {
@@ -1571,7 +1573,7 @@ function getFinishOnboardingTaskOnyxData(
                     taskParentReport?.hasOutstandingChildTask ?? false,
                     hasOutstandingChildTask,
                     parentReportAction,
-                    delegateEmail,
+                    delegateAccountID,
                     undefined,
                     false,
                     shouldSendCompleteTaskRequest,
@@ -1642,7 +1644,7 @@ function completeTestDriveTask(
     currentUserAccountID: number,
     hasOutstandingChildTask: boolean,
     parentReportAction: OnyxEntry<ReportAction> | undefined,
-    delegateEmail: string | undefined,
+    delegateAccountID: number | undefined,
     shouldUpdateSelfTourViewedOnlyLocally = false,
 ) {
     setSelfTourViewed(shouldUpdateSelfTourViewedOnlyLocally);
@@ -1653,7 +1655,7 @@ function completeTestDriveTask(
         currentUserAccountID,
         hasOutstandingChildTask,
         parentReportAction,
-        delegateEmail,
+        delegateAccountID,
     );
 }
 

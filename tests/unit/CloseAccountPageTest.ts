@@ -1,6 +1,8 @@
 import {formatE164PhoneNumber, getPhoneNumberWithoutSpecialChars, sanitizePhoneOrEmail} from '@libs/LoginUtils';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import {shouldCalculateBillBeforeClosingAccount} from '@src/pages/settings/Security/CloseAccount/CloseAccountPage';
 import {shouldBlockCloseAccountAction} from '@src/pages/settings/Security/CloseAccount/CloseAccountValidateCodePage';
 import type {Policy} from '@src/types/onyx';
 
@@ -58,6 +60,37 @@ describe('CloseAccountPage Validation', () => {
         it('Should reject invalid deep links or direct route access that do not include a valid reason', () => {
             expect(shouldBlockCloseAccountAction(42, {}, undefined)).toBe(true);
             expect(shouldBlockCloseAccountAction(42, {}, '')).toBe(true);
+        });
+    });
+
+    describe('Final bill check', () => {
+        const OWNER_ACCOUNT_ID = 42;
+        const createPolicy = (index: number, type: Policy['type'], ownerAccountID: number, archivedDate?: string): Policy => ({
+            ...createRandomPolicy(index, type),
+            ownerAccountID,
+            archivedDate,
+        });
+
+        it.each([
+            ['one paid workspace', CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, [createPolicy(1, CONST.POLICY.TYPE.TEAM, OWNER_ACCOUNT_ID)], true],
+            ['one archived paid workspace', CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, [createPolicy(1, CONST.POLICY.TYPE.CORPORATE, OWNER_ACCOUNT_ID, '2026-12-01 00:00:00')], true],
+            [
+                'two paid workspaces',
+                CONST.SUBSCRIPTION.TYPE.PAY_PER_USE,
+                [createPolicy(1, CONST.POLICY.TYPE.TEAM, OWNER_ACCOUNT_ID), createPolicy(2, CONST.POLICY.TYPE.TEAM, OWNER_ACCOUNT_ID)],
+                false,
+            ],
+            ['an annual subscription', CONST.SUBSCRIPTION.TYPE.ANNUAL, [createPolicy(1, CONST.POLICY.TYPE.TEAM, OWNER_ACCOUNT_ID)], false],
+            ['an invoiced subscription', CONST.SUBSCRIPTION.TYPE.INVOICING, [createPolicy(1, CONST.POLICY.TYPE.TEAM, OWNER_ACCOUNT_ID)], false],
+            ['only a personal workspace', CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, [createPolicy(1, CONST.POLICY.TYPE.PERSONAL, OWNER_ACCOUNT_ID)], false],
+            ["only someone else's paid workspace", CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, [createPolicy(1, CONST.POLICY.TYPE.TEAM, 99)], false],
+        ])('Should decide whether to calculate the final bill before closing an account with %s', (_, subscriptionType, policyList, expected) => {
+            // Given the workspaces of the account being closed
+            const policies: OnyxCollection<Policy> = Object.fromEntries(policyList.map((policy) => [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy]));
+
+            // When checking whether closing it needs to pay the final bill first
+            // Then the bill is only calculated for a monthly subscription with exactly one paid workspace left, since that is the only case where it can be paid and the workspace deleted
+            expect(shouldCalculateBillBeforeClosingAccount(subscriptionType, OWNER_ACCOUNT_ID, policies)).toBe(expected);
         });
     });
 

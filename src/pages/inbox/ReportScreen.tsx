@@ -31,7 +31,6 @@ import type ReportScreenNavigationProps from './types';
 
 import {ActionListContextProvider} from './ActionListContext';
 import {AgentZeroStatusProvider} from './AgentZeroStatusContext';
-import {ConciergeDraftProvider} from './ConciergeDraftContext';
 import ConciergePageRedirectHandler from './ConciergePageRedirectHandler';
 import DeleteTransactionNavigateBackHandler from './DeleteTransactionNavigateBackHandler';
 import LinkedActionNotFoundGuard from './LinkedActionNotFoundGuard';
@@ -158,27 +157,25 @@ function ReportScreen({route, navigation, shouldDeferReportActions = false}: Rep
                                                     <WideRHPReceiptPanel />
                                                 </ReportNonEssentialsDeferredMount>
                                                 <AgentZeroStatusProvider reportID={reportIDFromRoute}>
-                                                    <ConciergeDraftProvider reportID={reportIDFromRoute}>
-                                                        <View
-                                                            style={[
-                                                                styles.flex1,
-                                                                shouldCenterWelcomeWithComposer ? styles.justifyContentCenter : styles.justifyContentEnd,
-                                                                styles.overflowHidden,
-                                                            ]}
-                                                            testID="report-actions-view-wrapper"
+                                                    <View
+                                                        style={[
+                                                            styles.flex1,
+                                                            shouldCenterWelcomeWithComposer ? styles.justifyContentCenter : styles.justifyContentEnd,
+                                                            styles.overflowHidden,
+                                                        ]}
+                                                        testID="report-actions-view-wrapper"
+                                                    >
+                                                        <ReportActionsWithInboxTabDeferredMount
+                                                            reportID={reportIDFromRoute}
+                                                            shouldDefer={shouldDeferReportActions}
+                                                        />
+                                                        <ReportNonEssentialsDeferredMount
+                                                            reportID={reportIDFromRoute}
+                                                            placeholder={<ReportActionCompose.Placeholder />}
                                                         >
-                                                            <ReportActionsWithInboxTabDeferredMount
-                                                                reportID={reportIDFromRoute}
-                                                                shouldDefer={shouldDeferReportActions}
-                                                            />
-                                                            <ReportNonEssentialsDeferredMount
-                                                                reportID={reportIDFromRoute}
-                                                                placeholder={<ReportActionCompose.Placeholder />}
-                                                            >
-                                                                <ReportFooter />
-                                                            </ReportNonEssentialsDeferredMount>
-                                                        </View>
-                                                    </ConciergeDraftProvider>
+                                                            <ReportFooter />
+                                                        </ReportNonEssentialsDeferredMount>
+                                                    </View>
                                                 </AgentZeroStatusProvider>
                                             </View>
                                         </OfflineWithFeedback>

@@ -5,7 +5,7 @@ import DebugTabView from '@components/Navigation/DebugTabView';
 import {DEFAULT_INSIGHTS_TAB_ROUTE} from '@components/Navigation/NavigationTabBar/getInsightsTabRoute';
 import getTabAccessibilityLabel from '@components/Navigation/NavigationTabBar/getTabAccessibilityLabel';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
-import useAccountTabNavigation from '@components/Navigation/NavigationTabBar/useAccountTabNavigation';
+import useActiveInsightsDashboard from '@components/Navigation/NavigationTabBar/useActiveInsightsDashboard';
 import useConciergeTabNavigation from '@components/Navigation/NavigationTabBar/useConciergeTabNavigation';
 import useHomeTabNavigation from '@components/Navigation/NavigationTabBar/useHomeTabNavigation';
 import useInsightsTabNavigation from '@components/Navigation/NavigationTabBar/useInsightsTabNavigation';
@@ -35,10 +35,13 @@ import useRestoreWorkspacesTabOnNavigate from '@hooks/useRestoreWorkspacesTabOnN
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspacesTabIndicatorStatus from '@hooks/useWorkspacesTabIndicatorStatus';
 
+import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import isHTMLElement from '@libs/isHTMLElement';
 import {setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
+import Navigation from '@libs/Navigation/Navigation';
 
 import useCreateMenuVisibility from '@pages/inbox/sidebar/FABPopoverContent/useCreateMenuVisibility';
+import useAccessibleDashboards from '@pages/Insights/useAccessibleDashboards';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -50,12 +53,13 @@ import type {ValueOf} from 'type-fest';
 
 import {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 import Animated from 'react-native-reanimated';
 
 import FlatNavAccountStatus from './FlatNavAccountStatus';
 import FlatNavCollapseToggle from './FlatNavCollapseToggle';
 import FlatNavCreateButton from './FlatNavCreateButton';
-import FlatNavDivider from './FlatNavDivider';
+import FlatNavInsightsSubnav from './FlatNavInsightsSubnav';
 import FlatNavItem from './FlatNavItem';
 import FlatNavLogo from './FlatNavLogo';
 import FlatNavSpendSections from './FlatNavSpendSections';
@@ -87,11 +91,28 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     const navigateToConcierge = useConciergeTabNavigation(selectedTab === NAVIGATION_TABS.CONCIERGE);
     const navigateToInbox = useWideInboxNavigation(selectedTab === NAVIGATION_TABS.INBOX);
     const getSignedInLinkRoute = useSignedInLinkRoute();
-    const navigateToInsights = useInsightsTabNavigation(selectedTab === NAVIGATION_TABS.INSIGHTS);
+    const isInsightsSelected = selectedTab === NAVIGATION_TABS.INSIGHTS;
+    const [accessibleDashboards] = useAccessibleDashboards();
+    const shouldShowInsightsSubnav = isInsightsSelected && (accessibleDashboards?.length ?? 0) > 1;
+    const activeInsightsDashboardID = useActiveInsightsDashboard();
+    // Selecting Insights opens Spend, so the press has nothing to do only when Spend is already on screen. From another dashboard it is a switch inside the tab.
+    const navigateToInsights = useInsightsTabNavigation(
+        isInsightsSelected && activeInsightsDashboardID === CONST.INSIGHTS.DASHBOARD.SPEND,
+        CONST.INSIGHTS.DASHBOARD.SPEND,
+        isInsightsSelected,
+    );
     const navigateToWorkspaces = useRestoreWorkspacesTabOnNavigate();
 
     const navigateToHome = useHomeTabNavigation(isHomeSelected);
-    const navigateToAccount = useAccountTabNavigation(isAccountSelected);
+    const navigateToAccount = async () => {
+        if (isAccountSelected) {
+            return;
+        }
+        const session = await Onyx.get(ONYXKEYS.SESSION);
+        interceptAnonymousUser(() => {
+            Navigation.navigate(ROUTES.SETTINGS);
+        }, session);
+    };
 
     // The Spend row gets no hover out when the bar goes away while hovered, on a switch to the narrow layout or an unmount.
     useEffect(() => () => setIsSearchTabHovered(false), []);
@@ -273,11 +294,18 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                             isCollapsed={isVisuallyCollapsed}
                                             label={translate('common.insights')}
                                             icon={icons.PieChart}
-                                            isSelected={selectedTab === NAVIGATION_TABS.INSIGHTS}
+                                            isSelected={isInsightsSelected}
+                                            isExpanded={(shouldShowInsightsSubnav && !isVisuallyCollapsed) || undefined}
                                             sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.INSIGHTS}
                                             onPress={navigateToInsights}
                                             linkRoute={getSignedInLinkRoute(DEFAULT_INSIGHTS_TAB_ROUTE)}
                                         />
+                                        {shouldShowInsightsSubnav && (
+                                            <FlatNavInsightsSubnav
+                                                activeDashboardID={activeInsightsDashboardID}
+                                                isVisible={!isVisuallyCollapsed}
+                                            />
+                                        )}
                                         <FlatNavItem
                                             isCollapsed={isVisuallyCollapsed}
                                             label={translate('common.workspacesTabTitle')}
@@ -292,7 +320,6 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                     </ScrollView>
                                 </View>
                                 <View style={styles.pb3}>
-                                    <FlatNavDivider />
                                     {/* Hover covers Supportal too, so the pointer can move up from Account onto it without it disappearing.
                                         The switcher's portal is a React child of this area, so synthetic hover events would count its overlay as part of the area and never end the hover once it closes. */}
                                     <Hoverable shouldUseNativeHoverEvents>

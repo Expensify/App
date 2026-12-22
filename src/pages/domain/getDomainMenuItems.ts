@@ -54,13 +54,16 @@ type GetDomainMenuItemsParams = {
     /** The domain itself, used to tell which adminship request errors still have a row to be dismissed from. */
     domain?: OnyxEntry<Domain>;
 
+    /** IDs of this domain's still-reviewable merge requests, so a retryable denial failure marks the Members section */
+    reviewableMergeRequestIDs?: string[];
+
     icons: DomainMenuIconMap;
 };
 
 /**
  * Menu order is significant because it controls the on-screen layout. Callers attach navigation actions so those actions can retain page-specific lifecycle handling.
  */
-function getDomainMenuItems({domainAccountID, domainErrors, hasPendingAdminRequests, domain, icons}: GetDomainMenuItemsParams): DomainMenuItem[] {
+function getDomainMenuItems({domainAccountID, domainErrors, hasPendingAdminRequests, domain, reviewableMergeRequestIDs, icons}: GetDomainMenuItemsParams): DomainMenuItem[] {
     return [
         {
             translationKey: 'domain.domainMembers',
@@ -68,7 +71,7 @@ function getDomainMenuItems({domainAccountID, domainErrors, hasPendingAdminReque
             icon: icons.User,
             route: ROUTES.DOMAIN_MEMBERS.getRoute(domainAccountID),
             screenName: SCREENS.DOMAIN.MEMBERS,
-            brickRoadIndicator: hasDomainMembersErrors(domainErrors) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
+            brickRoadIndicator: hasDomainMembersErrors(domainErrors, reviewableMergeRequestIDs) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
         },
         {
             translationKey: 'domain.domainAdmins',

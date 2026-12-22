@@ -5,6 +5,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import useConciergePageReportID from './useConciergePageReportID';
+import useGuideAccountIDs from './useGuideAccountIDs';
 import useIsAnonymousUser from './useIsAnonymousUser';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
@@ -21,7 +22,7 @@ function useFindLastAccessedReport({openOnAdminRoom, enabled = true}: UseFindLas
     const {isBetaEnabled} = usePermissions();
     const ignoreDomainRooms = !isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS);
     const shouldPreferAdminRoom = openOnAdminRoom ?? shouldOpenOnAdminRoom();
-    const [guideAccountIDs] = useOnyx(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS);
+    const guideAccountIDs = useGuideAccountIDs();
     const isAnonymousUser = useIsAnonymousUser();
     const excludedConciergeReportID = useConciergePageReportID();
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);

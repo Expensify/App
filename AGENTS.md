@@ -46,7 +46,9 @@ Before investigating or changing server-update ordering, gap recovery, or client
 
 ### Reading Onyx data (`useOnyx`, `Onyx.connectWithoutView`, `Onyx.get`)
 
-Prefer pure functions taking data as params over direct Onyx reads: callers read and pass data in. When a read is needed, use **`useOnyx`** (`@hooks/useOnyx`) by default; reach for **`Onyx.connectWithoutView`** only for non-render logic (actions/libraries) that genuinely can't use `useOnyx`. Don't copy-paste `Onyx.connectWithoutView` usages. Justify each with a comment. Using it in components for perf needs `@frontend-performance` Slack approval linked in PR description. `Onyx.get` and `Onyx.multiGet` are one-shot reads for event handlers in components, pages and hooks. See [Onyx Data Management](contributingGuides/philosophies/ONYX-DATA-MANAGEMENT.md#reading-onyx-data-useonyx-onyxconnectwithoutview-onyxget-and-onyxmultiget).
+Prefer pure functions taking data as params over direct Onyx reads: callers read and pass data in. When a read is needed, use **`useOnyx`** (`@hooks/useOnyx`) by default; reach for **`Onyx.connectWithoutView`** only for non-render logic (actions/libraries) that genuinely can't use `useOnyx`. Don't copy-paste `Onyx.connectWithoutView` usages. Justify each with a comment. Using it in components for perf needs `@frontend-performance` Slack approval linked in PR description. `Onyx.get` and `Onyx.multiGet` are one-shot reads for event handlers in components, pages and hooks. See [Onyx Data Management](contributingGuides/philosophies/ONYX-DATA-MANAGEMENT.md#reading-onyx-data-useonyx-useonyxstate-onyxconnectwithoutview-onyxget-and-onyxmultiget).
+
+Use `useOnyx` for single-key reads. Use **`useOnyxState`** (`@hooks/useOnyxState`) for results derived from multiple keys. See [Choosing between `useOnyx` and `useOnyxState`](contributingGuides/philosophies/ONYX-DATA-MANAGEMENT.md#choosing-between-useonyx-and-useonyxstate).
 
 ## Related Repositories
 
@@ -83,7 +85,7 @@ Do not use `useMemo`, `useCallback`, or `React.memo` in components or hooks that
 **ALWAYS run these steps after making code changes, before committing:**
 
 1. **Lint**: Run `npm run lint-changed` to catch lint errors early.
-2. **TypeScript**: Run `npm run typecheck` after changes that may affect typing (types, interfaces, or function signatures). It runs the TypeScript 7 native compiler and is the required merge gate in CI.
+2. **TypeScript**: Run `npm run typecheck` after changes that may affect typing (types, interfaces, or function signatures). It runs the TypeScript 7 native compiler and is the required merge gate in CI. The app is checked as web and as native; native is compared with a per-file baseline of known errors, so a new native error fails it (see [Type-checking web and native](contributingGuides/philosophies/CROSS-PLATFORM.md#type-checking-web-and-native)). Fix new native errors in the code. Use `TYPECHECK_BASELINE_UPDATE=<path> npm run typecheck` only when you moved or renamed a file that already had errors, never to accept errors your change adds.
 3. **React Compiler**: If you added new React components/hooks or modified existing ones, run `npm run react-compiler-compliance-check check-changed` to verify they compile with React Compiler. This applies the same rules as CI: new components/hooks must compile, and existing compiled files must not regress. See `contributingGuides/REACT_COMPILER.md` for details and common fixes.
 4. **Spelling**: Run `npm run spell-changed` to catch spelling errors (it discovers changed files itself; pass an explicit file list only if you want to check specific files instead). CI validates with cspell, which remains the required merge gate.
 

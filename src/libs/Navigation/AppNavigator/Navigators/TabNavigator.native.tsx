@@ -9,6 +9,7 @@ import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {findSearchTabRoute, getSearchTabEmptyStateSectionID, getSearchTabSearchKey} from '@libs/Navigation/FlatNav/searchTabRouteUtils';
 import type {FlatNavSectionID} from '@libs/Navigation/FlatNav/types';
 import getMoreTabItemID from '@libs/Navigation/MoreMenu/getMoreTabItemID';
 import {bottomTabScreenLayoutWrapper} from '@libs/Navigation/PlatformStackNavigation/ScreenLayout';
@@ -28,15 +29,17 @@ import type {NavigationState} from '@react-navigation/native';
 import {createNativeBottomTabNavigator} from '@react-navigation/bottom-tabs/unstable';
 import {useNavigationState, useRoute} from '@react-navigation/native';
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {createContext, useContext} from 'react';
+import React, {createContext, useContext, useState} from 'react';
 import {View} from 'react-native';
 
+import type {MoreMenuState} from './NativeTabNavigator/MoreMenuStateContext';
 import type {NativeTabLayoutProps} from './NativeTabNavigator/NativeTabLayout';
 
 import ConciergeSplitNavigator from './ConciergeSplitNavigator';
 import getActiveTabRoute from './NativeTabNavigator/getActiveTabRoute';
 import isTabHostFullWidth from './NativeTabNavigator/isTabHostFullWidth';
-import {findSearchTabRoute, getFlatNavTabHiddenRouteName, getFlatNavTabHostRouteName, getSearchTabSearchKey} from './NativeTabNavigator/nativeTabItemUtils';
+import MoreMenuStateContext, {isMoreItemSelectedByMenu} from './NativeTabNavigator/MoreMenuStateContext';
+import {getFlatNavTabHiddenRouteName, getFlatNavTabHostRouteName} from './NativeTabNavigator/nativeTabItemUtils';
 import NativeTabLayout from './NativeTabNavigator/NativeTabLayout';
 import tabScreenListeners from './NativeTabNavigator/tabScreenListeners';
 import useNativeFlatNavSearchSection from './NativeTabNavigator/useNativeFlatNavSearchSection';
@@ -68,7 +71,12 @@ type FlatNavSearchSectionResolver = (searchKey: SearchKey | undefined) => FlatNa
 const FlatNavSearchSectionContext = createContext<FlatNavSearchSectionResolver | undefined>(undefined);
 
 function getSearchSectionID(resolveSearchSectionID: FlatNavSearchSectionResolver | undefined, tabState: NavigationState) {
-    return resolveSearchSectionID?.(getSearchTabSearchKey(findSearchTabRoute(tabState)));
+    if (!resolveSearchSectionID) {
+        return undefined;
+    }
+    const searchTabRoute = findSearchTabRoute(tabState);
+    // An empty state page has no search key to resolve, but it belongs to a section.
+    return getSearchTabEmptyStateSectionID(searchTabRoute) ?? resolveSearchSectionID(getSearchTabSearchKey(searchTabRoute));
 }
 
 /** The More item of the flat nav bar, which shows the hidden routes under it rather than a screen of its own. */
@@ -110,10 +118,16 @@ type NativeTabNavigatorProps = {
 
 function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigatorProps) {
     const resolveSearchSectionID = useContext(FlatNavSearchSectionContext);
-    const {shouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled} = useNativeTabNavigator({isFlatNavTabBarEnabled});
+    const {shouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled, isTabItemSelectedOverCurrentTabOnPress} = useNativeTabNavigator({
+        isFlatNavTabBarEnabled,
+    });
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const isTabBarVertical = useHasVerticalBar();
     const {screenOptions, getTabOptions} = useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotColors, tabLabels});
+    const [moreMenuState] = useContext(MoreMenuStateContext);
+    // While the More menu is up the bar shows the More item as selected over the screen the user is on. Every tab gets
+    // the name, since the bar reads it from the focused one.
+    const selectedItemOptions = {tabBarSelectedItemRouteName: isMoreItemSelectedByMenu(moreMenuState) ? SCREENS.NATIVE_TAB_ITEM.MORE : undefined};
     // The More menu entry the More item shows is read from the navigator's current state, like the search key, so its
     // glyph changes in the same commit as the focused tab.
     const getMoreTabItemIDFromState = (navigation: {getState: () => NavigationState}) => {
@@ -128,11 +142,18 @@ function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigator
         route.name in tabLabels && route.name !== NAVIGATORS.CONCIERGE_SPLIT_NAVIGATOR
             ? {
                   ...screenOptions,
+                  ...selectedItemOptions,
                   ...getTabOptions(route.name, route.name === SCREENS.NATIVE_TAB_ITEM.MORE ? getMoreTabItemIDFromState(navigation) : undefined),
                   tabBarSelectionEnabled: isTabSelectionEnabled(route.name),
+                  tabBarItemSelectedOverCurrentTabOnPress: isTabItemSelectedOverCurrentTabOnPress(route.name),
                   tabBarItemHiddenRouteName: getFlatNavTabHiddenRouteName(route.name),
               }
-            : {...screenOptions, ...HIDDEN_TAB_OPTIONS, tabBarItemHostRouteName: getFlatNavTabHostRouteName(route.name, getSearchSectionID(resolveSearchSectionID, navigation.getState()))};
+            : {
+                  ...screenOptions,
+                  ...selectedItemOptions,
+                  ...HIDDEN_TAB_OPTIONS,
+                  tabBarItemHostRouteName: getFlatNavTabHostRouteName(route.name, getSearchSectionID(resolveSearchSectionID, navigation.getState())),
+              };
 
     const tabNavigator = (
         <>
@@ -199,8 +220,12 @@ function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigator
     return isTabHostFullWidth ? tabNavigator : <HorizontalSafeArea>{tabNavigator}</HorizontalSafeArea>;
 }
 
-/** The tab navigator with the flat nav bar, which reads where Search is so the bar can highlight its item. */
+/**
+ * The tab navigator with the flat nav bar, which reads where Search is so the bar can highlight its item, and keeps the
+ * state of the More menu so the bar can show the More item selected under it.
+ */
 function FlatNavNativeTabNavigator() {
+    const moreMenuState = useState<MoreMenuState>('closed');
     const route = useRoute();
     const getTabState = (parentState: NavigationState) => parentState.routes.find((parentRoute) => parentRoute.key === route.key)?.state;
     const isSearchFocused = useNavigationState((parentState) => getActiveTabRoute(getTabState(parentState))?.name === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
@@ -208,7 +233,9 @@ function FlatNavNativeTabNavigator() {
 
     return (
         <FlatNavSearchSectionContext.Provider value={getFlatNavSearchSectionID}>
-            <NativeTabNavigator isFlatNavTabBarEnabled />
+            <MoreMenuStateContext.Provider value={moreMenuState}>
+                <NativeTabNavigator isFlatNavTabBarEnabled />
+            </MoreMenuStateContext.Provider>
         </FlatNavSearchSectionContext.Provider>
     );
 }
