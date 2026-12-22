@@ -11886,6 +11886,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             }
             return `ha aggiornato il fuso orario dello spazio di lavoro a "${newValue}" (in precedenza "${oldValue}")`;
         },
+        addVendor: (vendorName: string) => `ha aggiunto il fornitore «${vendorName}»`,
     },
     roomMembersPage: {
         memberNotFound: 'Membro non trovato.',

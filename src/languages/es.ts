@@ -11830,6 +11830,7 @@ ${reportName}`,
             }
             return `actualizó la zona horaria del espacio de trabajo a «${newValue}» (previamente «${oldValue}»)`;
         },
+        addVendor: (vendorName: string) => `añadió al proveedor «${vendorName}»`,
     },
     roomMembersPage: {
         memberNotFound: 'Miembro no encontrado.',

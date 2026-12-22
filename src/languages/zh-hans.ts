@@ -11391,6 +11391,7 @@ ${reportName}`,
             }
             return `已将工作区时区更新为“${newValue}”（先前为“${oldValue}”）`;
         },
+        addVendor: (vendorName: string) => `已添加供应商“${vendorName}”`,
     },
     roomMembersPage: {
         memberNotFound: '未找到成员。',

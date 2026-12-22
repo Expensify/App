@@ -11867,6 +11867,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             }
             return `atualizou o fuso horário do workspace para "${newValue}" (antes era "${oldValue}")`;
         },
+        addVendor: (vendorName: string) => `adicionou o fornecedor "${vendorName}"`,
     },
     roomMembersPage: {
         memberNotFound: 'Membro não encontrado.',
