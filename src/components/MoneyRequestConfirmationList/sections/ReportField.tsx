@@ -1,18 +1,21 @@
 import DropdownField from '@components/DropdownField';
 import MenuItemFieldHTML from '@components/MenuItem/presets/MenuItemFieldHTML';
+import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
 import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useOutstandingReports from '@hooks/useOutstandingReports';
+import useOutstandingReportsForPolicy from '@hooks/useOutstandingReportsForPolicy';
 import usePermissions from '@hooks/usePermissions';
-import {usePersonalDetail} from '@hooks/usePersonalDetails';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {usePersonalDetail, usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
+import {useReportName} from '@hooks/useReportAttributes';
 
 import {isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
+import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import {
     canAddTransaction,
@@ -20,6 +23,7 @@ import {
     getDefaultMoneyRequestReport,
     getMoneyRequestReportCandidate,
     getOutstandingReportsForUser,
+    getOwnerReportsManagerIDs,
     isMoneyRequestReport,
     isOpenExpenseReport,
     isReportOutstanding,
@@ -36,7 +40,7 @@ import type {Participant} from '@src/types/onyx/IOU';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {createOutstandingReportsForPolicySelector} from '@selectors/Report';
+import {loginListSelector, loginSelector} from '@selectors/PersonalDetails';
 import React from 'react';
 
 import ExpenseFieldContainer from './ExpenseFieldContainer';
@@ -61,13 +65,14 @@ type ReportFieldProps = {
 
 function ReportField({selectedParticipants, iouType, reportID, reportActionID, action, transactionID, isPerDiemRequest, isPolicyExpenseChat}: ReportFieldProps) {
     const {shouldUseDropdownRows} = useExpenseFormLayout();
+    const {onActiveFieldChange} = useConfirmationFields();
     const {translate, localeCompare} = useLocalize();
     const {isBetaEnabled} = usePermissions();
     const ownerAccountID = selectedParticipants?.at(0)?.ownerAccountID;
     const [ownerPersonalDetail] = usePersonalDetail(ownerAccountID);
 
     const policyID = selectedParticipants?.at(0)?.policyID;
-    const [outstandingReportsForPolicy] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID, {selector: createOutstandingReportsForPolicySelector(policyID)});
+    const outstandingReportsForPolicy = useOutstandingReportsForPolicy(policyID);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
@@ -83,6 +88,12 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
     const [mainReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${participantReportID}`);
     const iouReportIDFromMain = mainReport?.iouReportID;
     const [iouReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${iouReportIDFromMain}`);
+    const [transactionReportOwnerLogin] = usePersonalDetail(transactionReportEntry?.ownerAccountID, loginSelector);
+
+    const [managersPersonalDetails] = usePersonalDetailsByIDs(
+        [transactionReportEntry?.managerID, ...getOwnerReportsManagerIDs(outstandingReportsForPolicy, ownerAccountID)],
+        loginListSelector,
+    );
 
     const isUnreported = transactionReportID === CONST.REPORT.UNREPORTED_REPORT_ID;
     const isCreatingExpense = action === CONST.IOU.ACTION.CREATE;
@@ -93,14 +104,35 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
      * Also we need to check if transaction report exists in outstanding reports in order to show a correct report name.
      */
     const transactionReportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${transactionReportID}`];
-    const shouldUseTransactionReport = (!!transactionReportEntry && isReportOutstanding(transactionReportEntry, policyID, rules, transactionReportNameValuePair, false)) || isUnreported;
+    const transactionReportManagerLogin = getLoginByAccountID(transactionReportEntry?.managerID, managersPersonalDetails);
+    const shouldUseTransactionReport =
+        (!!transactionReportEntry &&
+            isReportOutstanding(transactionReportEntry, policyID, rules, transactionReportOwnerLogin, transactionReportManagerLogin, transactionReportNameValuePair, false)) ||
+        isUnreported;
 
-    const availableOutstandingReports = getOutstandingReportsForUser(policyID, ownerAccountID, rules, reportNameValuePairs, outstandingReportsForPolicy ?? {}, false).sort(
-        (report1, report2) => sortOutstandingReportsBySelected(report1, report2, undefined, localeCompare),
-    );
+    const availableOutstandingReports = getOutstandingReportsForUser(
+        policyID,
+        ownerAccountID,
+        ownerPersonalDetail?.login,
+        rules,
+        managersPersonalDetails,
+        reportNameValuePairs,
+        outstandingReportsForPolicy ?? {},
+        false,
+    ).sort((report1, report2) => sortOutstandingReportsBySelected(report1, report2, undefined, localeCompare));
 
     // Match the save path's automatic destination before checking eligibility, rather than falling back to a report it would not use.
-    const candidateReport = getMoneyRequestReportCandidate(iouReport, action, policyID, ownerAccountID, rules, reportNameValuePairs, outstandingReportsForPolicy);
+    const candidateReport = getMoneyRequestReportCandidate(
+        iouReport,
+        action,
+        policyID,
+        ownerAccountID,
+        ownerPersonalDetail?.login,
+        rules,
+        managersPersonalDetails,
+        reportNameValuePairs,
+        outstandingReportsForPolicy,
+    );
     const defaultReport = candidateReport ?? (isSavedThroughMoneyRequestBuilder(action) ? undefined : availableOutstandingReports.at(0));
     const defaultReportID = getDefaultMoneyRequestReport(defaultReport, mainReport, isScanRequest, isBetaEnabled(CONST.BETAS.ASAP_SUBMIT), rules, action)?.reportID;
 
@@ -131,7 +163,7 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
         return [reportIDToUse, reportToUse ?? undefined] as const;
     })();
 
-    const derivedReportName = useDerivedReportNameByReportID(selectedReportID);
+    const derivedReportName = useReportName(selectedReportID);
 
     const reportName = (() => {
         const name = getReportName(selectedReport, derivedReportName);
@@ -169,6 +201,7 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
                     // flattened first. Plain names pass through unchanged, with their entities decoded.
                     value={Parser.htmlToText(reportName)}
                     onPress={openReportPage}
+                    onOpen={onActiveFieldChange}
                     shouldOpenInDropdown={shouldOpenInDropdown}
                     listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                     renderDropdown={(dropdownProps) =>

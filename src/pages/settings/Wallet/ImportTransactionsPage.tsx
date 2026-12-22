@@ -10,7 +10,10 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {setImportTransactionSettings} from '@libs/actions/ImportSpreadsheet';
+import {closeImportPage, setImportTransactionCardName, setImportTransactionSettings} from '@libs/actions/ImportSpreadsheet';
+import {getExistingCardImportSettings} from '@libs/actions/ImportTransactions';
+import {isPersonalCard} from '@libs/CardUtils';
+import getNextCardUploadName from '@libs/getNextCardUploadName';
 import Navigation from '@libs/Navigation/Navigation';
 
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
@@ -22,7 +25,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 function ImportTransactionsPage() {
@@ -30,6 +33,43 @@ function ImportTransactionsPage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [importedSpreadsheet] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
+    const [cards] = useOnyx(ONYXKEYS.CARD_LIST);
+    const [customNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
+    const [savedLayouts] = useOnyx(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST);
+    const hasInitializedName = useRef(false);
+
+    useEffect(() => {
+        if (hasInitializedName.current) {
+            return;
+        }
+        hasInitializedName.current = true;
+        // Preserve both custom names and intentionally cleared names when returning from the editor.
+        if (importedSpreadsheet?.importTransactionSettings?.cardDisplayName !== undefined) {
+            return;
+        }
+        const personalCardIDs = new Set<string>();
+        const existingNames = Object.values(cards ?? {}).flatMap((card) => {
+            if (!card || card.cardName === CONST.COMPANY_CARDS.CARD_NAME.CASH || !isPersonalCard(card)) {
+                return [];
+            }
+            personalCardIDs.add(String(card.cardID));
+            return [getExistingCardImportSettings(card, savedLayouts?.[card.cardID], customNames?.[card.cardID]).cardDisplayName];
+        });
+        existingNames.push(
+            ...Object.entries(savedLayouts ?? {})
+                .filter(([cardID]) => !personalCardIDs.has(cardID))
+                .map(([, layout]) => layout.name),
+        );
+        setImportTransactionCardName(getNextCardUploadName(CONST.PERSONAL_CARDS.DEFAULT_UPLOAD_NAME_PREFIX, existingNames));
+    }, [importedSpreadsheet?.importTransactionSettings?.cardDisplayName, cards, customNames, savedLayouts]);
+
+    useEffect(() => {
+        // The root stays mounted while editing settings or uploading; reset the draft only once the whole flow has unmounted,
+        // so pages still animating out keep their data.
+        return () => {
+            closeImportPage();
+        };
+    }, []);
 
     const cardDisplayName = importedSpreadsheet?.importTransactionSettings?.cardDisplayName ?? '';
     const currency = importedSpreadsheet?.importTransactionSettings?.currency ?? 'USD';

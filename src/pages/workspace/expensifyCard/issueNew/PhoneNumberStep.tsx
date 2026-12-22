@@ -81,6 +81,7 @@ function PhoneNumberStep({policyID, stepNames, startStepIndex}: PhoneNumberStepP
             headerTitle={translate('workspace.card.issueCard')}
             handleBackButtonPress={handleBackButtonPress}
             startStepIndex={startStepIndex}
+            shouldRemountSubHeaderOnStepChange
             stepNames={stepNames}
             enableEdgeToEdgeBottomSafeAreaPadding
         >

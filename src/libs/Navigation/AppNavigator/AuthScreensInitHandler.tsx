@@ -4,6 +4,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import useActivePolicy from '@hooks/useActivePolicy';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
+import useFetchMissingMoneyRequestParents from '@hooks/useFetchMissingMoneyRequestParents';
 import useHasActiveAdminPolicies from '@hooks/useHasActiveAdminPolicies';
 import useHasOwnedPaidPolicy from '@hooks/useHasOwnedPaidPolicy';
 import useLastWorkspaceNumber from '@hooks/useLastWorkspaceNumber';
@@ -60,6 +61,7 @@ import {accountIDSelector, displayNameSelector} from '@selectors/PersonalDetails
 import {isSupportalSessionSelector} from '@selectors/Session';
 import React, {useEffect, useRef} from 'react';
 
+import DeleteSeededMyExpensesSearchHandler from './DeleteSeededMyExpensesSearchHandler';
 import ExperienceCookieRepairHandler from './ExperienceCookieRepairHandler';
 import SearchTabPreload from './SearchTabPreload';
 
@@ -138,6 +140,7 @@ function AuthScreensInitHandler() {
 
     useReconcileHighContrastIntent();
     useRequestsKeptOnSAMLSignOut();
+    useFetchMissingMoneyRequestParents();
 
     const topmostReportID = useRootNavigationState(Navigation.getFocusedReportId);
     // Not `Navigation.isNavigationReady()`: that resolves on the container's first render, before this navigator exists.
@@ -295,6 +298,7 @@ function AuthScreensInitHandler() {
         });
 
         Download.clearDownloads();
+        Report.clearExpiredOpenReportResults();
         clearStaleExportDownloads();
 
         return () => {
@@ -332,6 +336,8 @@ function AuthScreensInitHandler() {
         <>
             {/* Only the host that serves both products uses the cookie, so the repair's Onyx reads exist nowhere else */}
             {isSharedProductHost() && <ExperienceCookieRepairHandler />}
+            {/* Its own component, so its Onyx reads re-render only the cleanup. */}
+            <DeleteSeededMyExpensesSearchHandler />
             {/* Its own component, so its Onyx reads re-render only the preload. Rendered here to reuse isLoadingApp and tabNavigatorStateKey. */}
             <SearchTabPreload
                 isLoadingApp={isLoadingApp}
