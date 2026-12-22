@@ -47,7 +47,6 @@ import {getKeptSourceOfFunds, SOURCE_OF_FUNDS_PAGE_KEY} from './forms/requiremen
 import getWiseBusinessOnboardingPrefill, {getMissingPrefill, WISE_BUSINESS_ACCOUNT_KEYS} from './getWiseBusinessOnboardingPrefill';
 import getWiseOnboardingForm, {getFieldOverNewFileLimit, getFirstUnansweredRequirementPageKey, getOnboardingStep, getRoutePageKey} from './getWiseOnboardingForm';
 import {getStringList} from './kycRequirementAttributes';
-import WiseSetupInProgressContent from './WiseSetupInProgressContent';
 import WiseUnsupportedIndustryContent from './WiseUnsupportedIndustryContent';
 
 type WiseBusinessOnboardingPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_BUSINESS_ONBOARDING>;
@@ -200,6 +199,15 @@ function WiseBusinessOnboardingPage({route}: WiseBusinessOnboardingPageProps) {
 
     // The business page's save returns the requirements Expensify collects before Submit, such as enhanced due diligence for a high-risk industry
     const isBusinessAccountForThisBank = businessAccount?.data?.bankAccountID === bankAccountID;
+
+    // The intro tells the admin who is setting up the shared bank account, so the form hands over to it instead of showing the same screen behind it
+    const isSetupInProgressElsewhere = isBusinessAccountForThisBank && !!businessAccount?.data?.wise?.sharedOnboardingAccountID;
+    useEffect(() => {
+        if (!isSetupInProgressElsewhere || !isIntroPathReady) {
+            return;
+        }
+        goBackToIntro();
+    }, [isSetupInProgressElsewhere, isIntroPathReady, goBackToIntro]);
     const kycRequirements = isBusinessAccountForThisBank ? businessAccount?.data?.wise?.kycRequirements : undefined;
 
     // A reload or a direct link on one of the pages skips the visit's read, so this bank account's requirements are read without holding up the flow
@@ -317,24 +325,8 @@ function WiseBusinessOnboardingPage({route}: WiseBusinessOnboardingPageProps) {
         return <NotFoundPage onBackButtonPress={goBackToIntro} />;
     }
 
-    const sharedOnboardingAccountID = isBusinessAccountForThisBank ? businessAccount?.data?.wise?.sharedOnboardingAccountID : undefined;
-    if (sharedOnboardingAccountID) {
-        return (
-            <ScreenWrapper
-                testID="WiseBusinessOnboardingPage"
-                includeSafeAreaPaddingBottom
-            >
-                <Header>
-                    <Header.BackButton onPress={goBackToIntro} />
-                    <Header.Title title={translate('walletPage.wiseGlobalReimbursementsIntro.headerTitle')} />
-                </Header>
-                <WiseSetupInProgressContent
-                    bankAccountID={bankAccountID}
-                    adminAccountID={sharedOnboardingAccountID}
-                    onDone={goBackToIntro}
-                />
-            </ScreenWrapper>
-        );
+    if (isSetupInProgressElsewhere) {
+        return <FullScreenLoadingIndicator shouldUseGoBackButton />;
     }
 
     if (shouldShowUnsupportedIndustry) {

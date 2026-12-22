@@ -72,12 +72,6 @@ const INTRO_PATH = 'settings/wallet/global-reimbursements/1';
 
 // The real hook reads the root state, which a deep link fills only after the page renders
 let mockBackPath = INTRO_PATH;
-jest.mock('@components/RenderHTML', () => {
-    const ReactMock = jest.requireActual<typeof React>('react');
-    const {Text} = jest.requireActual<typeof ReactNative>('react-native');
-
-    return ({html}: {html: string}) => ReactMock.createElement(Text, null, html);
-});
 jest.mock('@hooks/useDynamicBackPath', () => () => mockBackPath);
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 
@@ -1198,16 +1192,18 @@ describe('WiseBusinessOnboardingPage', () => {
         expect(navigateSpy).toHaveBeenCalledWith(expect.stringMatching(/business-onboarding\/business$/), {forceReplace: true});
     });
 
-    it('shows that another admin is setting up the shared bank account instead of the form', async () => {
+    it('hands over to the intro when another admin is setting up the shared bank account', async () => {
         // Given business details that name the admin setting up their own copy of this shared bank account
+        const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
         const reimbursementAccount = {achData: {...REIMBURSEMENT_ACCOUNT.achData, wise: {sharedOnboardingAccountID: 4471}}};
 
         // When the user opens the form on a direct link
         await renderPage({reimbursementAccount, readResponse: reimbursementAccount});
 
-        // Then the form gives way to the explanation, since a save from this copy would be refused
+        // Then the form gives way to the intro, which says who is setting it up, so the admin closes that screen only once
         expect(screen.queryByTestId(FLOW_TEST_ID)).not.toBeOnTheScreen();
-        expect(screen.getByText('walletPage.wiseOnboarding.setupInProgress.heading')).toBeOnTheScreen();
+        expect(goBackSpy).toHaveBeenCalledWith(INTRO_PATH);
+        goBackSpy.mockRestore();
     });
 
     it('keeps the form when the business details naming another admin are for a different bank account', async () => {
@@ -1219,7 +1215,6 @@ describe('WiseBusinessOnboardingPage', () => {
 
         // Then the flow shows, since the other account's details say nothing about this one
         expect(screen.getByTestId(FLOW_TEST_ID)).toBeOnTheScreen();
-        expect(screen.queryByText('walletPage.wiseOnboarding.setupInProgress.heading')).not.toBeOnTheScreen();
     });
 
     it('keeps the business page open when its saved industry cannot be onboarded, so the industry can be changed', async () => {

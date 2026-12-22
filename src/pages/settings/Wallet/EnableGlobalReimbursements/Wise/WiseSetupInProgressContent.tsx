@@ -34,7 +34,11 @@ function WiseSetupInProgressContent({bankAccountID, adminAccountID, onDone}: Wis
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const illustrations = useMemoizedLazyIllustrations(['NotebookGremlin']);
-    const [admin] = usePersonalDetail(adminAccountID);
+    const [admin] = usePersonalDetail(adminAccountID, (personalDetail) => ({
+        displayName: personalDetail?.displayName,
+        login: personalDetail?.login,
+        firstName: personalDetail?.firstName,
+    }));
     const [accountNumber = ''] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => bankAccountList?.[bankAccountID]?.accountData?.accountNumber});
     const chatWithAdmin = useChatWithAgent();
 
