@@ -719,6 +719,18 @@ describe('useAdvancedSearchFilters', () => {
     });
 
     describe('section order', () => {
+        it('shows invoice filters for bills', async () => {
+            // Given bills use the invoice filter set
+            const {result: invoiceFilters} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.INVOICE), {wrapper});
+            const {result: billFilters} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.BILL), {wrapper});
+
+            // When the invoice and bill filters are listed
+            // Then bills show the same filters as invoices
+            await waitFor(() => {
+                expect(billFilters.current).toEqual(invoiceFilters.current);
+            });
+        });
+
         it('groups expense filters into sections and keeps Keyword with the core filters', async () => {
             // Given no cards, so the card transactions section has nothing to show
             // When the expense filters are listed
