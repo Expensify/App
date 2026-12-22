@@ -17,6 +17,7 @@ function getFollowupResponseHtml(html: string, responseElement: Element): string
     if (startIndex === null || responseElement.endIndex === null) {
         return '';
     }
+    // endIndex is the end of the closing tag, so the last `</` before it is where the answer stops.
     return html.slice(startIndex, html.lastIndexOf('</', responseElement.endIndex));
 }
 

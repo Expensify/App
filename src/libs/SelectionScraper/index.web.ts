@@ -398,7 +398,8 @@ const replaceNodes = (dom: ChildNode, isChildOfEditorElement: boolean, isInsideM
             return replaceNodes(child, isChildOfEditorElement, isInsideMarkdownElement, isInsideListItem);
         }
 
-        // We need to preserve href attribute in order to copy links.
+        // We need to preserve href attribute in order to copy links. Parsing decoded it and render() writes it as is,
+        // so without encoding, an address containing `&lt` would be pasted with `<` instead.
         if (dom.attribs?.href) {
             clonedDom.attribs.href = Str.htmlEncode(dom.attribs.href);
         }
