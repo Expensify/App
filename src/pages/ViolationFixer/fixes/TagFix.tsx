@@ -12,6 +12,7 @@ import {getTagLists, hasDependentTags as hasDependentTagsPolicyUtils} from '@lib
 import {applyTagChanges, hasEnabledTags} from '@libs/TagsOptionsListUtils';
 import {getTag, getTagForDisplay} from '@libs/TransactionUtils';
 
+import {getBulkEditTagChange} from '@pages/Search/SearchEditMultiple/SearchEditMultipleUtils';
 import {isFixResolvedByValue} from '@pages/ViolationFixer/getViolationFixes';
 
 import CONST from '@src/CONST';
@@ -29,17 +30,23 @@ function TagFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
     const {translate} = useLocalize();
     const tagListIndex = fix.tagListIndex ?? 0;
     const [policyTagLists] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(data.policy?.id)}`);
+    const [hasLoadedPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE}${getNonEmptyStringOnyxID(data.policy?.id)}`, {
+        selector: (loadingState) => !!loadingState?.hasOnceLoaded,
+    });
     const tagLists = getTagLists(policyTagLists);
     const tagListName = tagLists.at(tagListIndex)?.name;
     const confirmFieldDelete = useConfirmFieldDelete();
     const messages = useViolationMessages(fix.violations, data);
     const transactionTag = getTag(data.transaction);
     const hasDependentTags = hasDependentTagsPolicyUtils(data.policy, policyTagLists);
-    // The tag as it will be saved, so a level below a picked parent is cleared and its list follows the new parent.
+    const hasMultipleTagLists = data.policy?.hasMultipleTagLists ?? false;
+    // The tag as the batched edit saves it, so a level below a picked parent is cleared and its list follows the new
+    // parent. As there, a level the workspace removed is only dropped once its tags have loaded.
     const draftTag = applyTagChanges(transactionTag, draft.tagChanges ?? {}, {
         policyTags: policyTagLists,
         hasDependentTags,
-        hasMultipleTagLists: data.policy?.hasMultipleTagLists ?? false,
+        hasMultipleTagLists,
+        tagListCount: hasLoadedPolicyTags ? tagLists.length : undefined,
     });
     const pickedTag = draft.tagChanges?.[tagListIndex];
     // As on the full expense: with tags off or none left enabled there is nothing to pick, so the row only offers to delete the tag.
@@ -108,9 +115,19 @@ function TagFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
                             if (!selectedTag) {
                                 return;
                             }
-                            // A new parent clears the levels below it, so a tag picked there earlier no longer applies.
-                            const tagChanges = Object.fromEntries(Object.entries(draft.tagChanges ?? {}).filter(([index]) => !hasDependentTags || Number(index) < tagListIndex));
-                            onDraftChange({tagChanges: {...tagChanges, [tagListIndex]: selectedTag}});
+                            // A new parent clears the levels below it, as in the batched edit, so a tag picked there earlier no longer applies.
+                            const {bulkEditTagChanges} = getBulkEditTagChange({
+                                selectedTagName: selectedTag,
+                                currentTag: tag,
+                                tagListIndex,
+                                transactionTag: draftTag,
+                                recordedTagChanges: draft.tagChanges ?? {},
+                                policyTags: policyTagLists,
+                                hasDependentTags,
+                                hasMultipleTagLists,
+                            });
+                            const tagChanges = Object.entries({...draft.tagChanges, ...bulkEditTagChanges}).filter((entry): entry is [string, string] => entry[1] !== null);
+                            onDraftChange({tagChanges: Object.fromEntries(tagChanges)});
                         }}
                     />
                 )}

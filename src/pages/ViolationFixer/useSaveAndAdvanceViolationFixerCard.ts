@@ -4,6 +4,9 @@
  * that only got a reason, counts as skipped. Once the card leaves, saved or ignored, the other expenses of its duplicate
  * that are settled leave the stack with it.
  */
+import useLocalize from '@hooks/useLocalize';
+
+import {getInlineDescriptionErrorMessage} from '@libs/isValidMoneyRequestDescription';
 import Log from '@libs/Log';
 
 import {getReviewableViolations, hasReviewableViolations} from '@pages/home/ForYouSection/useReviewFlaggedExpenses';
@@ -18,7 +21,7 @@ import type {ViolationFixerDraft} from './useSaveViolationFixerDraft';
 import type {ViolationFixerCardData} from './useViolationFixerCardData';
 
 import {VIOLATION_FIX_TYPE} from './getViolationFixes';
-import useSaveViolationFixerDraft, {hasDraftChanges} from './useSaveViolationFixerDraft';
+import useSaveViolationFixerDraft, {getDraftDescription, hasDraftChanges, isDraftAmountValid} from './useSaveViolationFixerDraft';
 
 /** Violations only the server sets, which a local save can't add, so they never keep a card open */
 const SERVER_ONLY_VIOLATIONS = new Set<string>([CONST.VIOLATIONS.MODIFIED_AMOUNT, CONST.VIOLATIONS.MODIFIED_DATE, CONST.VIOLATIONS.RTER, CONST.VIOLATIONS.DUPLICATED_TRANSACTION]);
@@ -39,6 +42,7 @@ type SaveAndAdvanceViolationFixerCardParams = {
 };
 
 function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetDraft, onSaved, onSkipped}: SaveAndAdvanceViolationFixerCardParams) {
+    const {translate} = useLocalize();
     // The card that started leaving, so a second Next or Ignore can't save it again or skip the card after it. The hook stays
     // mounted from card to card, so the next card isn't leaving until it starts to.
     const leavingTransactionIDRef = useRef<string | undefined>(undefined);
@@ -55,13 +59,19 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
         transaction: data.transaction,
         expenseReport: data.expenseReport,
         transactionThreadReport: data.transactionThreadReport,
+        iouAction: data.iouAction,
         duplicateTransactionIDs,
         ensureTransactionThreadReportID: data.ensureThread,
     });
-    // The expense's violations were fixed elsewhere (the receipt or duplicate flow, or the full expense), or the expense was
-    // deleted, so Next only moves on.
+    // The expense's violations were fixed elsewhere (the receipt or duplicate flow, the full expense or another device), or
+    // the expense was deleted, so Next moves on, saving only what the draft still holds.
     const isResolved = data.fixes.length === 0;
-    const canSave = isResolved || hasDraftChanges(draft, data.transaction);
+    const hasChanges = hasDraftChanges(draft, data.transaction);
+    // A description or amount the expense's own fields wouldn't save keeps the card until it is fixed. The field shows why.
+    const draftDescription = getDraftDescription(draft);
+    const hasDescriptionError = !!draftDescription && !!getInlineDescriptionErrorMessage(translate, draftDescription);
+    const hasAmountError = !isDraftAmountValid(draft, data.expenseReport);
+    const canSave = (isResolved || hasChanges) && !hasDescriptionError && !hasAmountError;
 
     // Closing the fixer mid-save drops the recheck, so it can't advance a queue that is gone.
     useEffect(() => () => clearTimeout(recheckTimerRef.current), []);
@@ -78,10 +88,11 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
         const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${expenseTransaction.reportID}` as const;
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the fixer is an RHP screen opened from Home, never inside a SearchScopeProvider, so its cards show live data
         const expenseReport = await Onyx.get(reportKey);
-        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${expenseReport?.policyID}` as const;
+        // All policies, since a distance rate from another workspace is checked against the one that has it.
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the fixer is an RHP screen opened from Home, never inside a SearchScopeProvider, so its cards show live data
-        const expensePolicy = await Onyx.get(policyKey);
-        return hasReviewableViolations(expenseTransaction, expenseViolations, expenseReport, expensePolicy, session);
+        const policies = await Onyx.get(ONYXKEYS.COLLECTION.POLICY);
+        const expensePolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${expenseReport?.policyID}`];
+        return hasReviewableViolations(expenseTransaction, expenseViolations, expenseReport, expensePolicy, session, policies);
     };
 
     // The other expenses of this card's duplicate leave the stack with it once nothing on them needs review: a merge
@@ -109,15 +120,16 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
         if (!startLeaving()) {
             return true;
         }
-        // A card whose violations were fixed elsewhere has nothing to save.
-        if (!isResolved) {
+        // A card whose violations were fixed elsewhere only saves the edits its draft holds.
+        if (!isResolved || hasChanges) {
             try {
                 const violationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}` as const;
-                // Compared against the stored list rather than the card's, which leaves out violations the submitter can't fix
-                // or doesn't see, so those don't count as new when they are still there after the save.
+                // Compared against the stored list, since the card's leaves out violations the submitter can't fix or doesn't
+                // see, so those don't count as new when they are still there after the save. The card's own count too: it
+                // checks the distance rate itself, and the save stores the rate violation it finds.
                 // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the fixer is an RHP screen opened from Home, never inside a SearchScopeProvider, so its cards show live data
                 const previousViolations = await Onyx.get(violationsKey);
-                const previousNames = new Set((previousViolations ?? []).map((violation) => violation.name));
+                const previousNames = new Set([...(previousViolations ?? []), ...data.fixes.flatMap((fix) => fix.violations)].map((violation) => violation.name));
                 await saveDraft(draft);
                 // The save writes its optimistic violations in a later tick, so give it time to land before reading them.
                 await new Promise<void>((resolve) => {

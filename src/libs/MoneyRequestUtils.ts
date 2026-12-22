@@ -91,6 +91,15 @@ function validateAmount(amount: string, decimals: number, amountMaxLength: numbe
 }
 
 /**
+ * The typed amount to send along with a newly picked currency, in the backend's units. Decimals the new currency
+ * doesn't have are cut, the way the amount page's input cuts them. Gives null when nothing usable was typed.
+ */
+function getAmountForNewCurrency(inputValue: string, newDecimals: number, shouldAllowNegative: boolean): number | null {
+    const amountForCurrency = validateAmount(inputValue, newDecimals, undefined, shouldAllowNegative) ? inputValue : stripDecimalsFromAmount(inputValue);
+    return getBackendAmountFromInput(amountForCurrency);
+}
+
+/**
  * Basic validation for percentage input.
  *
  * By default we keep backwards-compatible behavior and only allow whole-number percentages between 0 and 100.
@@ -390,6 +399,7 @@ function isConfirmationDateMissing(
 
 export {
     getBackendAmountFromInput,
+    getAmountForNewCurrency,
     addLeadingZero,
     getConfirmationAmount,
     isConfirmationAmountMissing,

@@ -3,7 +3,11 @@ import TextInput from '@components/TextInput';
 
 import useLocalize from '@hooks/useLocalize';
 
+import {getInlineDescriptionErrorMessage} from '@libs/isValidMoneyRequestDescription';
+import Parser from '@libs/Parser';
 import {getDescription} from '@libs/TransactionUtils';
+
+import {getDraftDescription} from '@pages/ViolationFixer/useSaveViolationFixerDraft';
 
 import variables from '@styles/variables';
 
@@ -23,7 +27,10 @@ function DescriptionFix({fix, data, draft, onDraftChange, onInputFocus}: Violati
     const {translate} = useLocalize();
     const inputContainerRef = useRef<ComponentRef<typeof View>>(null);
     const messages = useViolationMessages(fix.violations, data);
-    const description = draft.comment ?? getDescription(data.transaction);
+    // The saved description is HTML, so it is edited as markdown, as on the full expense.
+    const description = draft.comment ?? Parser.htmlToMarkdown(getDescription(data.transaction));
+    const draftDescription = getDraftDescription(draft);
+    const inputError = draftDescription ? getInlineDescriptionErrorMessage(translate, draftDescription) : undefined;
 
     return (
         <ExpenseFieldContainer>
@@ -33,7 +40,7 @@ function DescriptionFix({fix, data, draft, onDraftChange, onInputFocus}: Violati
                     onChangeText={(comment) => onDraftChange({comment})}
                     label={translate('common.description')}
                     accessibilityLabel={translate('common.description')}
-                    errorText={description.trim() ? undefined : messages.join('\n')}
+                    errorText={inputError ?? (description.trim() ? undefined : messages.join('\n'))}
                     errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
                     autoGrowHeight
                     maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}

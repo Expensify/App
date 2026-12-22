@@ -1005,6 +1005,7 @@ const SENTRY_LABEL = {
         CATEGORY_FIELD: 'ViolationFixer-CategoryField',
         TAG_FIELD: 'ViolationFixer-TagField',
         TAX_FIELD: 'ViolationFixer-TaxField',
+        DISTANCE_RATE_FIELD: 'ViolationFixer-DistanceRateField',
         ATTENDEES_FIELD: 'ViolationFixer-AttendeesField',
         DONE_CLOSE_BUTTON: 'ViolationFixer-DoneCloseButton',
         TOGGLE_PREVIOUS_COMMENTS: 'ViolationFixer-TogglePreviousComments',
@@ -1741,6 +1742,9 @@ const SENTRY_LABEL = {
     },
     TAX_PICKER_MODAL: {
         BACK_BUTTON: 'TaxPickerModal-BackButton',
+    },
+    DISTANCE_RATE_PICKER_MODAL: {
+        BACK_BUTTON: 'DistanceRatePickerModal-BackButton',
     },
     VALUE_FIELD_DROPDOWN: {
         BACK_BUTTON: 'ValueFieldDropdown-BackButton',

@@ -1,10 +1,25 @@
-import getViolationFixes, {hasEditableFix, VIOLATION_FIX_TYPE} from '@pages/ViolationFixer/getViolationFixes';
+import getViolationFixes, {hasEditableFix, isFixResolvedByValue, VIOLATION_FIX_TYPE} from '@pages/ViolationFixer/getViolationFixes';
 import type {ViolationFix} from '@pages/ViolationFixer/getViolationFixes';
 
 import CONST from '@src/CONST';
 import type {TransactionViolation} from '@src/types/onyx';
 
-const NO_PERMISSIONS = {canRemoveHold: false, canMarkAsCash: false};
+const NO_PERMISSIONS = {
+    canRemoveHold: false,
+    canMarkAsCash: false,
+    canPickDistanceRate: false,
+    canEditAmount: false,
+    canPickTax: false,
+    canDeleteTax: false,
+    canEditCategory: false,
+    canEditTag: false,
+    canEditDescription: false,
+    canEditDate: false,
+    canEditAttendees: false,
+};
+
+/** A submitter on an open report, who may change the coding fields but takes no action on the expense */
+const FIELD_PERMISSIONS = {...NO_PERMISSIONS, canEditCategory: true, canEditTag: true, canEditDescription: true, canEditDate: true, canEditAttendees: true};
 
 function violation(name: TransactionViolation['name'], data?: TransactionViolation['data']): TransactionViolation {
     return {type: CONST.VIOLATION_TYPES.VIOLATION, name, data};
@@ -14,12 +29,17 @@ describe('getViolationFixes', () => {
     it.each<[string, TransactionViolation, ViolationFix['type']]>([
         ['missing category', violation(CONST.VIOLATIONS.MISSING_CATEGORY), VIOLATION_FIX_TYPE.CATEGORY],
         ['category out of policy', violation(CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY), VIOLATION_FIX_TYPE.CATEGORY],
-        ['tax out of policy', violation(CONST.VIOLATIONS.TAX_OUT_OF_POLICY), VIOLATION_FIX_TYPE.TAX],
+        ['tax out of policy the user may not change', violation(CONST.VIOLATIONS.TAX_OUT_OF_POLICY), VIOLATION_FIX_TYPE.OPEN_EXPENSE],
+        ['missing tax the user may not pick', violation(CONST.VIOLATIONS.TAX_REQUIRED), VIOLATION_FIX_TYPE.OPEN_EXPENSE],
         ['missing comment', violation(CONST.VIOLATIONS.MISSING_COMMENT), VIOLATION_FIX_TYPE.DESCRIPTION],
         ['future date', violation(CONST.VIOLATIONS.FUTURE_DATE), VIOLATION_FIX_TYPE.DATE],
         ['over limit', violation(CONST.VIOLATIONS.OVER_LIMIT), VIOLATION_FIX_TYPE.AMOUNT],
         ['over category limit', violation(CONST.VIOLATIONS.OVER_CATEGORY_LIMIT), VIOLATION_FIX_TYPE.AMOUNT],
-        ['amount edited away from the scan', violation(CONST.VIOLATIONS.MODIFIED_AMOUNT, {type: CONST.MODIFIED_AMOUNT_VIOLATION_DATA.SMARTSCAN}), VIOLATION_FIX_TYPE.SCANNED_AMOUNT],
+        [
+            'amount edited away from the scan, which the user may not change',
+            violation(CONST.VIOLATIONS.MODIFIED_AMOUNT, {type: CONST.MODIFIED_AMOUNT_VIOLATION_DATA.SMARTSCAN}),
+            VIOLATION_FIX_TYPE.OPEN_EXPENSE,
+        ],
         ['amount edited away from the card charge', violation(CONST.VIOLATIONS.MODIFIED_AMOUNT, {type: CONST.MODIFIED_AMOUNT_VIOLATION_DATA.CARD}), VIOLATION_FIX_TYPE.OPEN_EXPENSE],
         ['date edited away from the scan', violation(CONST.VIOLATIONS.MODIFIED_DATE), VIOLATION_FIX_TYPE.SCANNED_DATE],
         ['missing attendees', violation(CONST.VIOLATIONS.MISSING_ATTENDEES), VIOLATION_FIX_TYPE.ATTENDEES],
@@ -30,10 +50,11 @@ describe('getViolationFixes', () => {
         ['hold', violation(CONST.VIOLATIONS.HOLD), VIOLATION_FIX_TYPE.READ_ONLY],
         ['too old', violation(CONST.VIOLATIONS.MAX_AGE), VIOLATION_FIX_TYPE.DATE],
         ['custom rule', violation(CONST.VIOLATIONS.CUSTOM_RULES), VIOLATION_FIX_TYPE.OPEN_EXPENSE],
+        ['per diem rate out of policy', violation(CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY), VIOLATION_FIX_TYPE.OPEN_EXPENSE],
     ])('offers the right fix for %s', (_, input, expectedType) => {
         // Given an expense with one violation
         // When the card builds its fixes
-        const fixes = getViolationFixes([input], ['Tag'], NO_PERMISSIONS);
+        const fixes = getViolationFixes([input], ['Tag'], FIELD_PERMISSIONS);
 
         // Then the card offers the control that resolves that violation
         expect(fixes).toEqual([expect.objectContaining({type: expectedType, violations: [input]})]);
@@ -47,14 +68,41 @@ describe('getViolationFixes', () => {
             {canMarkAsCash: true},
             VIOLATION_FIX_TYPE.MARK_AS_CASH,
         ],
+        ['a distance rate the workspace no longer allows', violation(CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY), {canPickDistanceRate: true}, VIOLATION_FIX_TYPE.DISTANCE_RATE],
+        ['a distance rate not valid on the expense date', violation(CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE), {canPickDistanceRate: true}, VIOLATION_FIX_TYPE.DISTANCE_RATE],
+        ['a tax rate the user may pick', violation(CONST.VIOLATIONS.TAX_REQUIRED), {canPickTax: true}, VIOLATION_FIX_TYPE.TAX],
+        ['an out-of-policy tax a distance expense may only delete', violation(CONST.VIOLATIONS.TAX_OUT_OF_POLICY), {canDeleteTax: true}, VIOLATION_FIX_TYPE.TAX],
+        [
+            'an amount edited away from the scan the user may change',
+            violation(CONST.VIOLATIONS.MODIFIED_AMOUNT, {type: CONST.MODIFIED_AMOUNT_VIOLATION_DATA.SMARTSCAN}),
+            {canEditAmount: true},
+            VIOLATION_FIX_TYPE.SCANNED_AMOUNT,
+        ],
     ])('offers a control for %s', (_, input, permissions, expectedType) => {
         // Given a violation the expense view lets the current user clear
         // When the card builds its fixes
-        const fixes = getViolationFixes([input], ['Tag'], {...NO_PERMISSIONS, ...permissions});
+        const fixes = getViolationFixes([input], ['Tag'], {...FIELD_PERMISSIONS, ...permissions});
 
         // Then the card offers the same action instead of only skipping it
         expect(fixes).toEqual([expect.objectContaining({type: expectedType, violations: [input]})]);
         expect(hasEditableFix(fixes)).toBe(true);
+    });
+
+    it.each<[string, TransactionViolation]>([
+        ['missing category', violation(CONST.VIOLATIONS.MISSING_CATEGORY)],
+        ['tag out of policy', violation(CONST.VIOLATIONS.TAG_OUT_OF_POLICY)],
+        ['missing comment', violation(CONST.VIOLATIONS.MISSING_COMMENT)],
+        ['future date', violation(CONST.VIOLATIONS.FUTURE_DATE)],
+        ['date edited away from the scan', violation(CONST.VIOLATIONS.MODIFIED_DATE)],
+        ['missing attendees', violation(CONST.VIOLATIONS.MISSING_ATTENDEES)],
+    ])('sends %s to the full expense when the user may not change the field', (_, input) => {
+        // Given a violation on a field the batched edit would leave as it is, such as on a report already forwarded
+        // When the card builds its fixes
+        const fixes = getViolationFixes([input], ['Tag'], NO_PERMISSIONS);
+
+        // Then the card only offers to open the expense, rather than a control whose edit isn't saved
+        expect(fixes).toEqual([{type: VIOLATION_FIX_TYPE.OPEN_EXPENSE, violations: [input]}]);
+        expect(hasEditableFix(fixes)).toBe(false);
     });
 
     it('groups violations one control resolves into a single fix', () => {
@@ -63,7 +111,7 @@ describe('getViolationFixes', () => {
         const outOfPolicy = violation(CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY);
 
         // When the card builds its fixes
-        const fixes = getViolationFixes([missing, outOfPolicy], ['Tag'], NO_PERMISSIONS);
+        const fixes = getViolationFixes([missing, outOfPolicy], ['Tag'], FIELD_PERMISSIONS);
 
         // Then it shows one picker that lists both messages
         expect(fixes).toEqual([{type: VIOLATION_FIX_TYPE.CATEGORY, violations: [missing, outOfPolicy]}]);
@@ -79,7 +127,7 @@ describe('getViolationFixes', () => {
     ])('picks the tag lists from %s', (_, input, tagListNames, expectedIndexes) => {
         // Given a tag violation on a policy with the tag lists `tagListNames`
         // When the card builds its fixes
-        const fixes = getViolationFixes([input], tagListNames, NO_PERMISSIONS);
+        const fixes = getViolationFixes([input], tagListNames, FIELD_PERMISSIONS);
 
         // Then it shows one tag picker per broken level
         expect(fixes.map((fix) => fix.tagListIndex)).toEqual(expectedIndexes);
@@ -91,7 +139,7 @@ describe('getViolationFixes', () => {
         const duplicate = violation(CONST.VIOLATIONS.DUPLICATED_TRANSACTION, {duplicates: ['t2', 't3']});
 
         // When the card builds its fixes
-        const fixes = getViolationFixes([duplicate], ['Tag'], NO_PERMISSIONS);
+        const fixes = getViolationFixes([duplicate], ['Tag'], FIELD_PERMISSIONS);
 
         // Then the duplicate fix can show both other expenses
         expect(fixes).toEqual([{type: VIOLATION_FIX_TYPE.DUPLICATE, duplicateTransactionIDs: ['t2', 't3'], violations: [duplicate]}]);
@@ -105,10 +153,33 @@ describe('hasEditableFix', () => {
         ['only violations fixed on the full expense', [violation(CONST.VIOLATIONS.CUSTOM_RULES)], false],
     ])('decides whether Next can save when there is %s', (_, violations, expected) => {
         // Given an expense's fixes
-        const fixes = getViolationFixes(violations, ['Tag'], NO_PERMISSIONS);
+        const fixes = getViolationFixes(violations, ['Tag'], FIELD_PERMISSIONS);
 
         // When the footer decides whether Next can save
         // Then Next is enabled only when some fix holds an edit
         expect(hasEditableFix(fixes)).toBe(expected);
+    });
+});
+
+describe('isFixResolvedByValue for a distance rate', () => {
+    const mileageRates = {
+        current: {customUnitRateID: 'current', unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, rate: 70, enabled: true, startDate: '2026-01-01'},
+        disabled: {customUnitRateID: 'disabled', unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, rate: 50, enabled: false},
+    };
+
+    it.each<[string, TransactionViolation['name'], string | undefined, boolean]>([
+        ['no rate picked', CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY, undefined, false],
+        ['a disabled rate picked', CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY, 'disabled', false],
+        ['an enabled rate picked', CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY, 'current', true],
+        ['a rate valid on the expense date picked', CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE, 'current', true],
+    ])('decides the rate row is fixed with %s', (_, violationName, pickedRateID, expected) => {
+        // Given a rate row showing a violation about the expense's rate
+        const fix: ViolationFix = {type: VIOLATION_FIX_TYPE.DISTANCE_RATE, violations: [violation(violationName)]};
+
+        // When the user picks a rate on the row
+        const isFixed = isFixResolvedByValue(fix, pickedRateID, {mileageRates, expenseDate: '2026-06-01'});
+
+        // Then the row stops showing the violation only for a rate the workspace allows on the expense's date
+        expect(isFixed).toBe(expected);
     });
 });

@@ -47,6 +47,7 @@ import AttendeesFix from './fixes/AttendeesFix';
 import CategoryFix from './fixes/CategoryFix';
 import DateFix from './fixes/DateFix';
 import DescriptionFix from './fixes/DescriptionFix';
+import DistanceRateFix from './fixes/DistanceRateFix';
 import DraftToggleFix from './fixes/DraftToggleFix';
 import DuplicateFix from './fixes/DuplicateFix';
 import MessageFix from './fixes/MessageFix';
@@ -54,6 +55,7 @@ import ReceiptFix from './fixes/ReceiptFix';
 import TagFix from './fixes/TagFix';
 import TaxFix from './fixes/TaxFix';
 import {VIOLATION_FIX_TYPE} from './getViolationFixes';
+import useTransactionWithDraft from './useTransactionWithDraft';
 import ViolationFixerComments from './ViolationFixerComments';
 
 type ViolationFixerCardProps = {
@@ -82,6 +84,8 @@ function ViolationFixRow(props: ViolationFixProps) {
             return <TagFix {...props} />;
         case VIOLATION_FIX_TYPE.TAX:
             return <TaxFix {...props} />;
+        case VIOLATION_FIX_TYPE.DISTANCE_RATE:
+            return <DistanceRateFix {...props} />;
         case VIOLATION_FIX_TYPE.DESCRIPTION:
             return <DescriptionFix {...props} />;
         case VIOLATION_FIX_TYPE.DATE:
@@ -102,6 +106,7 @@ function ViolationFixRow(props: ViolationFixProps) {
                     {...props}
                     draftKey="shouldMarkAsCash"
                     labelTranslationKey="iou.markAsCash"
+                    isLoading={false}
                     sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.MARK_AS_CASH}
                 />
             );
@@ -111,6 +116,7 @@ function ViolationFixRow(props: ViolationFixProps) {
                     {...props}
                     draftKey="shouldRemoveHold"
                     labelTranslationKey="iou.unhold"
+                    isLoading={props.data.isHoldActionLoading}
                     sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.REMOVE_HOLD}
                 />
             );
@@ -131,10 +137,12 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
     const icons = useMemoizedLazyExpensifyIcons(['ArrowUpRight']);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {transaction, expenseReport, transactionThreadReport, fixes} = data;
+    // The summary shows the expense as Next will save it, with the amount and merchant a picked distance rate gives.
+    const summaryTransaction = useTransactionWithDraft(data, draft);
     const statusColors = getReportStatusColorStyle(theme, expenseReport?.stateNum, expenseReport?.statusNum, false);
     const receiptURIs = hasReceipt(transaction) ? getThumbnailAndImageURIs(transaction) : undefined;
-    const category = draft.category ?? getCategory(transaction);
-    const created = draft.created ?? getFormattedCreated(transaction);
+    const category = getCategory(summaryTransaction);
+    const created = getFormattedCreated(summaryTransaction);
     // The same date format as the expense previews: the year shows only when it isn't the current one.
     const summaryParts = [created ? DateUtils.formatToMonthDayWithOptionalYearInUTC(created, dateFnsLocale) : '', category].filter(Boolean);
     const isPreview = !onDraftChange;
@@ -226,13 +234,13 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
                         numberOfLines={1}
                         style={styles.flexShrink1}
                     >
-                        {getMerchant(transaction)}
+                        {getMerchant(summaryTransaction)}
                     </Text>
                     <Text
                         variant="text"
                         style={styles.ml2}
                     >
-                        {convertToDisplayString(getAmount(transaction, isExpenseReport(expenseReport)), getCurrency(transaction))}
+                        {convertToDisplayString(getAmount(summaryTransaction, isExpenseReport(expenseReport)), getCurrency(summaryTransaction))}
                     </Text>
                 </View>
                 <View style={[styles.flexRow, styles.justifyContentBetween, styles.alignItemsCenter]}>

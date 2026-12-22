@@ -1,6 +1,7 @@
 /**
  * Saves a violation fixer card's draft when the user presses Next or swipes right. Marking the expense as cash, removing
- * its hold and dismissing its duplicates go out first, then the field edits as one batched write, then the reason comment.
+ * its hold, dismissing its duplicates and picking a new distance rate go out first, then the field edits as one batched
+ * write, then the reason comment.
  */
 import useAncestors from '@hooks/useAncestors';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -16,16 +17,25 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 
 import {updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
-import {unholdRequest} from '@libs/actions/IOU/Hold';
-import {updateMoneyRequestTaxRate} from '@libs/actions/IOU/UpdateMoneyRequest';
+import {getUnheldReportTotals, unholdRequest} from '@libs/actions/IOU/Hold';
+import {setLastSelectedDistanceRate} from '@libs/actions/IOU/MoneyRequest';
+import {getUpdatedMoneyRequestReportData} from '@libs/actions/IOU/MoneyRequestBuilder';
+import {getDistanceRateTransactionChanges, updateMoneyRequestDistanceRate, updateMoneyRequestTaxRate} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {addComment} from '@libs/actions/Report';
 import {dismissDuplicateTransactionViolation, markAsCash} from '@libs/actions/Transaction';
+import DistanceRequestUtils from '@libs/DistanceRequestUtils';
+import {isValidMoneyRequestAmount} from '@libs/MoneyRequestUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
+import {isTaxTrackingEnabled} from '@libs/PolicyUtils';
+import {isExpenseReport, isIOUReport} from '@libs/ReportUtils';
+import StringUtils from '@libs/StringUtils';
+import {getDistanceRateTaxUpdates, getUpdatedTransaction, isOnHold} from '@libs/TransactionUtils';
+import {removeStaleDistanceViolations} from '@libs/Violations/ViolationsUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, Transaction, TransactionViolations} from '@src/types/onyx';
+import type {Report, ReportAction, Transaction, TransactionViolations} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
 import type {TransactionChanges} from '@src/types/onyx/Transaction';
 
@@ -48,6 +58,9 @@ type ViolationFixerDraft = {
     tagChanges?: Record<string, string>;
     taxCode?: string;
 
+    /** Rate picked for a distance expense whose rate the workspace no longer allows. The amount and tax follow from it. */
+    customUnitRateID?: string;
+
     /** New description */
     comment?: string;
 
@@ -68,8 +81,11 @@ type SaveViolationFixerDraftParams = {
     /** The expense report the transaction is on */
     expenseReport: OnyxEntry<Report>;
 
-    /** The expense's transaction thread, which takes the reason comment. The expense report takes it when there is no thread yet. */
+    /** The expense's transaction thread, which takes the reason comment */
     transactionThreadReport: OnyxEntry<Report>;
+
+    /** The expense report's action for the expense, which a thread created on save hangs off */
+    iouAction: OnyxEntry<ReportAction>;
 
     /** Other expenses the duplicate violation points at, dismissed together with this one */
     duplicateTransactionIDs: string[];
@@ -77,6 +93,16 @@ type SaveViolationFixerDraftParams = {
     /** Gives the expense thread's ID, creating the thread when the expense has none, for the writes that go to it */
     ensureTransactionThreadReportID: () => string | undefined;
 };
+
+/** The new description as the description form saves it: without invisible characters, and trimmed */
+function getDraftDescription(draft: ViolationFixerDraft): string | undefined {
+    return draft.comment === undefined ? undefined : StringUtils.removeInvisibleCharacters(draft.comment).trim();
+}
+
+/** Whether the draft's amount is one the expense's amount field would save, which checks it as that field does */
+function isDraftAmountValid(draft: ViolationFixerDraft, expenseReport: OnyxEntry<Report>): boolean {
+    return draft.amount === undefined || isValidMoneyRequestAmount(draft.amount, CONST.IOU.TYPE.SUBMIT, isExpenseReport(expenseReport), isIOUReport(expenseReport));
+}
 
 function getTransactionChanges(draft: ViolationFixerDraft, transaction: Transaction): TransactionChanges {
     const changes: TransactionChanges = {};
@@ -87,9 +113,9 @@ function getTransactionChanges(draft: ViolationFixerDraft, transaction: Transact
     if (draft.category !== undefined) {
         changes.category = draft.category;
     }
-    const trimmedComment = draft.comment?.trim();
-    if (trimmedComment) {
-        changes.comment = trimmedComment;
+    const description = getDraftDescription(draft);
+    if (description) {
+        changes.comment = description;
     }
     if (draft.created) {
         changes.created = draft.created;
@@ -125,12 +151,21 @@ function hasDraftChanges(draft: ViolationFixerDraft, transaction: OnyxEntry<Tran
         !!draft.shouldKeepAllDuplicates ||
         !!draft.shouldMarkAsCash ||
         !!draft.shouldRemoveHold ||
+        // A picked rate is saved by its own update, which the bulk update can't make.
+        !!draft.customUnitRateID ||
         // A deleted tax is saved by its own update, so getTransactionChanges leaves the empty tax code out.
         draft.taxCode === ''
     );
 }
 
-function useSaveViolationFixerDraft({transaction, expenseReport, transactionThreadReport, duplicateTransactionIDs, ensureTransactionThreadReportID}: SaveViolationFixerDraftParams) {
+function useSaveViolationFixerDraft({
+    transaction,
+    expenseReport,
+    transactionThreadReport,
+    iouAction,
+    duplicateTransactionIDs,
+    ensureTransactionThreadReportID,
+}: SaveViolationFixerDraftParams) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
@@ -142,8 +177,8 @@ function useSaveViolationFixerDraft({transaction, expenseReport, transactionThre
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const {readSaveOnlyParams, ...taxUpdateParams} = useMoneyRequestUpdateParams(transaction?.transactionID, transactionThreadReport);
     const expenseReportOwnerLogin = usePersonalDetail(expenseReport?.ownerAccountID, loginSelector)[0];
-    const commentReport = transactionThreadReport ?? expenseReport;
-    const commentAncestors = useAncestors(commentReport);
+    // Without a loaded thread these are the expense report's ancestors, and the thread adds the expense report below them.
+    const commentAncestors = useAncestors(transactionThreadReport ?? expenseReport);
 
     const saveDraft = async (draft: ViolationFixerDraft) => {
         if (!transaction) {
@@ -193,16 +228,35 @@ function useSaveViolationFixerDraft({transaction, expenseReport, transactionThre
         // dismissed duplicate changes below already applied. Otherwise it would put the old values back.
         const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}` as const;
         const pendingTransactions: OnyxCollection<Transaction> = {...transactions};
-        const pendingTransaction: Transaction = {...(transactions?.[transactionKey] ?? transaction), comment: {...(transactions?.[transactionKey] ?? transaction).comment}};
+        let pendingTransaction: Transaction = {...(transactions?.[transactionKey] ?? transaction), comment: {...(transactions?.[transactionKey] ?? transaction).comment}};
         pendingTransactions[transactionKey] = pendingTransaction;
+        // The batched field edit also writes the expense report back, so it starts from the report with the hold removal's
+        // and the new rate's totals already applied.
+        const expenseReportKey = `${ONYXKEYS.COLLECTION.REPORT}${expenseReport?.reportID}` as const;
+        const pendingReports: OnyxCollection<Report> = {...reports};
 
-        // Hold removal and tax deletion are written to the expense's thread, which may not be loaded yet.
-        const needsThread = !!draft.shouldRemoveHold || draft.taxCode === '';
+        // Marking as cash, hold removal, tax deletion, a new rate and the reason comment are written to the expense's thread,
+        // which may not be loaded or exist yet. It is looked up once, since each call for a missing thread creates one.
+        const trimmedReason = draft.reason?.trim();
+        const needsThread = !!draft.shouldMarkAsCash || !!draft.shouldRemoveHold || draft.taxCode === '' || !!draft.customUnitRateID || !!trimmedReason;
         const threadReportID = needsThread ? (transactionThreadReport?.reportID ?? ensureTransactionThreadReportID()) : undefined;
 
-        const markAsCashThreadReportID = draft.shouldMarkAsCash ? ensureTransactionThreadReportID() : undefined;
-        if (markAsCashThreadReportID) {
-            markAsCash(transactionID, markAsCashThreadReportID, getPendingViolations(transactionID));
+        const getThreadReport = async (reportID: string) =>
+            transactionThreadReport ??
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the fixer is an RHP screen opened from Home, never inside a SearchScopeProvider, so its cards show live data
+            (await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)) ??
+            buildThreadReportStub(reportID, expenseReport);
+
+        // A thread created just now isn't in the data read above, and the batched field edit would make another one.
+        const createdThreadReportID = transactionThreadReport ? undefined : threadReportID;
+        if (createdThreadReportID) {
+            pendingTransaction.transactionThreadReportID = createdThreadReportID;
+            const createdThreadReportKey = `${ONYXKEYS.COLLECTION.REPORT}${createdThreadReportID}` as const;
+            pendingReports[createdThreadReportKey] = pendingReports[createdThreadReportKey] ?? (await getThreadReport(createdThreadReportID));
+        }
+
+        if (draft.shouldMarkAsCash && threadReportID) {
+            markAsCash(transactionID, threadReportID, getPendingViolations(transactionID));
             removePendingViolation([transactionID], CONST.VIOLATIONS.RTER);
         }
 
@@ -225,6 +279,11 @@ function useSaveViolationFixerDraft({transaction, expenseReport, transactionThre
             removePendingViolation([transactionID], CONST.VIOLATIONS.HOLD);
             if (pendingTransaction.comment) {
                 delete pendingTransaction.comment.hold;
+            }
+            const unheldReportTotals = getUnheldReportTotals(expenseReport, transaction);
+            const reportBeforeUnhold = pendingReports[expenseReportKey] ?? expenseReport;
+            if (unheldReportTotals && reportBeforeUnhold) {
+                pendingReports[expenseReportKey] = {...reportBeforeUnhold, ...unheldReportTotals};
             }
         }
 
@@ -261,22 +320,20 @@ function useSaveViolationFixerDraft({transaction, expenseReport, transactionThre
         // Deleting the tax, which the bulk update can't do, goes through the same update the full expense uses for it.
         // The policy and the expense report come from the card, so the update has them even when the thread isn't loaded.
         if (draft.taxCode === '' && threadReportID) {
-            const threadReport =
-                transactionThreadReport ??
-                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the fixer is an RHP screen opened from Home, never inside a SearchScopeProvider, so its cards show live data
-                (await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`)) ??
-                buildThreadReportStub(threadReportID, expenseReport);
+            const threadReport = await getThreadReport(threadReportID);
             updateMoneyRequestTaxRate({
                 ...taxUpdateParams,
                 ...(await readSaveOnlyParams(expenseReport?.policyID)),
                 reportPolicyTags: policyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${expenseReport?.policyID}`],
                 parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport?.reportID}`],
                 transactionThreadReport: threadReport,
-                parentReport: expenseReport,
+                parentReport: pendingReports[expenseReportKey] ?? expenseReport,
                 iouReportOwnerLogin: expenseReportOwnerLogin,
                 policy,
                 transactionID,
-                transaction,
+                // The update writes the whole expense back, so it starts from the expense with the hold removal and the
+                // dismissed duplicates already applied.
+                transaction: pendingTransaction,
                 taxCode: '',
                 taxValue: '',
                 taxAmount: 0,
@@ -288,7 +345,90 @@ function useSaveViolationFixerDraft({transaction, expenseReport, transactionThre
             pendingTransaction.taxValue = '';
         }
 
-        const changes = getTransactionChanges(draft, transaction);
+        // A new rate, which the bulk update can't make, goes through the same update the full expense's rate selector
+        // uses. The new rate also sets the amount, and the tax when the workspace tracks it on distance expenses. A tax the
+        // user picked or deleted on the card wins over the rate's default tax.
+        const rateID = draft.customUnitRateID;
+        if (rateID && threadReportID) {
+            const threadReport = await getThreadReport(threadReportID);
+            const rateUnit = DistanceRequestUtils.getDistanceUnit(pendingTransaction, DistanceRequestUtils.getRateByCustomUnitRateID({customUnitRateID: rateID, policy}));
+            const taxUpdates =
+                draft.taxCode === undefined && isTaxTrackingEnabled(true, policy, true)
+                    ? getDistanceRateTaxUpdates(policy, pendingTransaction, rateID, rules, getCurrencyDecimals, rateUnit, draft.category)
+                    : undefined;
+            setLastSelectedDistanceRate(policy, rateID);
+            updateMoneyRequestDistanceRate({
+                ...taxUpdateParams,
+                ...(await readSaveOnlyParams(expenseReport?.policyID)),
+                reportPolicyTags: policyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${expenseReport?.policyID}`],
+                parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport?.reportID}`],
+                transactionThreadReport: threadReport,
+                parentReport: pendingReports[expenseReportKey] ?? expenseReport,
+                iouReportOwnerLogin: expenseReportOwnerLogin,
+                policy,
+                transaction: pendingTransaction,
+                rateID,
+                updatedTaxAmount: taxUpdates?.taxAmount,
+                updatedTaxCode: taxUpdates?.taxCode,
+                updatedTaxValue: taxUpdates?.taxValue,
+                isOffline,
+                currentTransactionViolations: getPendingViolations(transactionID),
+                personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
+                rules,
+            });
+
+            // The update drops the violations about the old rate's dates and the amount it gave, and the batched edit
+            // below must not bring them back. Both updates check again whether the new rate is valid.
+            pendingViolations[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`] = removeStaleDistanceViolations(getPendingViolations(transactionID), {
+                hasModifiedRate: true,
+                hasModifiedTrip: false,
+            });
+
+            // The same changes the update makes to the expense, so the batched edit below starts from them.
+            const transactionBeforeRate = pendingTransaction;
+            const rateTransactionChanges = getDistanceRateTransactionChanges({
+                transaction: transactionBeforeRate,
+                rateID,
+                policy,
+                updatedTaxAmount: taxUpdates?.taxAmount,
+                updatedTaxCode: taxUpdates?.taxCode,
+                updatedTaxValue: taxUpdates?.taxValue,
+            });
+            pendingTransaction = getUpdatedTransaction({
+                translate,
+                transaction: transactionBeforeRate,
+                transactionChanges: rateTransactionChanges,
+                isFromExpenseReport: isExpenseReport(expenseReport),
+                policy,
+                policies,
+                personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
+                getCurrencySymbol,
+                getCurrencyDecimals,
+                rules,
+            });
+            pendingTransactions[transactionKey] = pendingTransaction;
+
+            const {updatedMoneyRequestReport, isTotalIndeterminate} = getUpdatedMoneyRequestReportData(
+                pendingReports[expenseReportKey] ?? expenseReport,
+                pendingTransaction,
+                transactionBeforeRate,
+                isOnHold(transactionBeforeRate),
+                policy,
+                getCurrencyDecimals,
+                undefined,
+                rateTransactionChanges,
+                undefined,
+                reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport?.reportID}`],
+            );
+            if (updatedMoneyRequestReport) {
+                pendingReports[expenseReportKey] = isTotalIndeterminate
+                    ? {...updatedMoneyRequestReport, pendingFields: {...updatedMoneyRequestReport.pendingFields, total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}
+                    : updatedMoneyRequestReport;
+            }
+        }
+
+        // The currency an amount edit keeps is the one the new rate gave, if any.
+        const changes = getTransactionChanges(draft, pendingTransaction);
         const hasTagChanges = !!draft.tagChanges && Object.keys(draft.tagChanges).length > 0;
         if (Object.keys(changes).length > 0 || hasTagChanges) {
             updateMultipleMoneyRequests({
@@ -297,7 +437,7 @@ function useSaveViolationFixerDraft({transaction, expenseReport, transactionThre
                 changes,
                 bulkEditTagChanges: draft.tagChanges,
                 policy,
-                reports,
+                reports: pendingReports,
                 transactions: pendingTransactions,
                 reportActions,
                 policyCategories,
@@ -317,12 +457,20 @@ function useSaveViolationFixerDraft({transaction, expenseReport, transactionThre
             });
         }
 
-        const trimmedReason = draft.reason?.trim();
+        // The reason goes to the expense's thread, as a comment on the full expense does. The expense report only takes it
+        // when no thread could be made.
+        const commentReport = threadReportID
+            ? (transactionThreadReport ?? pendingReports[`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`] ?? (await getThreadReport(threadReportID)))
+            : expenseReport;
+        const ancestors =
+            threadReportID && !transactionThreadReport && expenseReport && iouAction
+                ? [...commentAncestors, {report: expenseReport, reportAction: iouAction, shouldDisplayNewMarker: false}]
+                : commentAncestors;
         if (trimmedReason && commentReport?.reportID) {
             addComment({
                 report: commentReport,
                 notifyReportID: commentReport.reportID,
-                ancestors: commentAncestors,
+                ancestors,
                 text: trimmedReason,
                 timezoneParam: currentUserPersonalDetails.timezone ?? CONST.DEFAULT_TIME_ZONE,
                 currentUserAccountID: currentUserPersonalDetails.accountID,
@@ -337,5 +485,5 @@ function useSaveViolationFixerDraft({transaction, expenseReport, transactionThre
 }
 
 export default useSaveViolationFixerDraft;
-export {hasDraftChanges};
+export {getDraftDescription, getTransactionChanges, hasDraftChanges, isDraftAmountValid};
 export type {ViolationFixerDraft};

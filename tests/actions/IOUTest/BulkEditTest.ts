@@ -1019,6 +1019,69 @@ describe('actions/IOU/BulkEdit', () => {
             canEditFieldSpy.mockRestore();
         });
 
+        it('sends an empty tag and removes TAG_OUT_OF_POLICY optimistically when a single-level tag is deleted', () => {
+            // Given an expense whose only tag the workspace no longer allows, with tags turned off
+            const transactionID = 'transaction-tag-delete-1';
+            const iouReportID = 'iou-tag-delete-1';
+            const policy = {...createRandomPolicy(81, CONST.POLICY.TYPE.TEAM), areTagsEnabled: false, requiresTag: false, hasMultipleTagLists: false};
+            const iouReport: Report = {
+                ...createRandomReport(81, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID,
+                reportID: iouReportID,
+                transactionThreadReportID: 'thread-tag-delete-1',
+                tag: 'OldTag',
+            };
+            const policyTagList = {Tag: {name: 'Tag', orderWeight: 0, required: false, tags: {OldTag: {name: 'OldTag', enabled: false}}}};
+            const violations = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`]: [{name: CONST.VIOLATIONS.TAG_OUT_OF_POLICY, type: CONST.VIOLATION_TYPES.VIOLATION}],
+            };
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the tag is deleted through the per-level changes, as the violation fixer and the tag row do
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {},
+                bulkEditTagChanges: Object.fromEntries([[0, '']]),
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport},
+                transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction},
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy.id}`]: policyTagList},
+                violations,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then the empty tag reaches the server, and the violation it fixed is gone right away
+            const updates = getBulkEditUpdates(writeSpy);
+            expect(updates.tag).toBe('');
+            const [, , onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+            const violationsUpdate = getRequiredOnyxUpdates(onyxData, 'optimisticData').find(
+                (update) => isObject(update) && update.key === `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`,
+            );
+            const optimisticViolations = isObject(violationsUpdate) && Array.isArray(violationsUpdate.value) ? violationsUpdate.value : [];
+            expect(optimisticViolations).not.toContainEqual(expect.objectContaining({name: CONST.VIOLATIONS.TAG_OUT_OF_POLICY}));
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
         it('clears category-out-of-policy violation when the new category is valid', async () => {
             const transactionID = 'transaction-1';
             const transactionThreadReportID = 'thread-1';

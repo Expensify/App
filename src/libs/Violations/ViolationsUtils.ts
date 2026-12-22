@@ -581,6 +581,9 @@ function getIsViolationFixed(violationError: string, params: ViolationFixParams)
             return taxValue !== undefined ? matchingTaxRate.value === taxValue : true;
         },
         [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.MISSING_ATTENDEES}`]: () => !isMissingAttendees,
+        // The same rule the violation is raised by: the rate must exist, be enabled and not be waiting to be deleted.
+        [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY}`]: () =>
+            !!mileageRate && mileageRate.enabled !== false && mileageRate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
         [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE}`]: () => {
             if (!expenseDate || !mileageRate) {
                 return true;
@@ -591,6 +594,24 @@ function getIsViolationFixed(violationError: string, params: ViolationFixParams)
 
     const validator = violationValidators[violationError];
     return validator ? validator() : false;
+}
+
+/**
+ * Drops the violations a distance expense's edit makes stale while the server reprocesses it: a new rate drops the
+ * rate's date range warning, and a new rate or trip drops the ones about the amount and distance it gave. The server
+ * adds back any that still apply.
+ */
+function removeStaleDistanceViolations(violations: TransactionViolation[], {hasModifiedRate, hasModifiedTrip}: {hasModifiedRate: boolean; hasModifiedTrip: boolean}): TransactionViolation[] {
+    return violations.filter((violation) => {
+        if (hasModifiedRate && violation.name === CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE) {
+            return false;
+        }
+        if (!hasModifiedRate && !hasModifiedTrip) {
+            return true;
+        }
+        const isDistanceAmountViolation = violation.name === CONST.VIOLATIONS.MODIFIED_AMOUNT && violation.data?.type === CONST.MODIFIED_AMOUNT_VIOLATION_DATA.DISTANCE;
+        return !isDistanceAmountViolation && violation.name !== CONST.VIOLATIONS.INCREASED_DISTANCE;
+    });
 }
 
 /**
@@ -1488,7 +1509,7 @@ const ViolationsUtils = {
     },
 };
 
-export {getIsViolationFixed, isHardViolationOrRateDateWarning, syncCustomUnitOutOfPolicyViolation, syncCustomUnitRateOutOfDateRangeViolation};
+export {getIsViolationFixed, isHardViolationOrRateDateWarning, removeStaleDistanceViolations, syncCustomUnitOutOfPolicyViolation, syncCustomUnitRateOutOfDateRangeViolation};
 export default ViolationsUtils;
 export {filterReceiptViolations};
 export type {ViolationTranslationParams};

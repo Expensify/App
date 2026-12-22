@@ -29,6 +29,7 @@ import type ViolationFixProps from './types';
 
 import useConfirmFieldDelete from './useConfirmFieldDelete';
 import useViolationMessages from './useViolationMessages';
+import ViolationMessageList from './ViolationMessageList';
 
 /** The tax rate row on a violation fixer card. The picked rate waits in the draft until Next. */
 function TaxFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
@@ -77,6 +78,11 @@ function TaxFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
                 />
             </ExpenseFieldContainer>
         );
+    }
+
+    // A distance expense's tax comes from its rate, so its out-of-policy tax can only be deleted, not replaced.
+    if (isDistance) {
+        return <ViolationMessageList messages={messages} />;
     }
 
     return (

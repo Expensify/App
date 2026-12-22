@@ -24,9 +24,12 @@ type DraftToggleFixProps = ViolationFixProps &
 
         /** The button's label */
         labelTranslationKey: TranslationPaths;
+
+        /** Shows the button as loading while the data that decides whether the action is allowed loads */
+        isLoading: boolean;
     };
 
-function DraftToggleFix({fix, data, draft, onDraftChange, draftKey, labelTranslationKey, sentryLabel}: DraftToggleFixProps) {
+function DraftToggleFix({fix, data, draft, onDraftChange, draftKey, labelTranslationKey, isLoading, sentryLabel}: DraftToggleFixProps) {
     const {translate} = useLocalize();
     // Worded for the mark-as-cash button, which changes only the card match's message.
     const messages = useViolationMessages(fix.violations, data, true);
@@ -38,6 +41,7 @@ function DraftToggleFix({fix, data, draft, onDraftChange, draftKey, labelTransla
                 size={CONST.BUTTON_SIZE.SMALL}
                 variant={isSelected ? CONST.BUTTON_VARIANT.SUCCESS : undefined}
                 onPress={() => onDraftChange({[draftKey]: !isSelected})}
+                isLoading={isLoading}
                 accessibilityState={{selected: isSelected}}
                 sentryLabel={sentryLabel}
             >

@@ -14,7 +14,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useUpdateTransactionAmount from '@hooks/useUpdateTransactionAmount';
 
 import {getLocalizedCurrencySymbol} from '@libs/CurrencyUtils';
-import {getBackendAmountFromInput, isValidMoneyRequestAmount, stripDecimalsFromAmount, validateAmount} from '@libs/MoneyRequestUtils';
+import {getAmountForNewCurrency, isValidMoneyRequestAmount} from '@libs/MoneyRequestUtils';
 
 import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
@@ -119,9 +119,7 @@ function AmountInputField({
         }
         // The typed amount goes along with the currency, cut to the decimals the new currency has, the way the amount
         // page's input cuts it. A typed amount the field refused, or none at all, leaves the saved amount as it is.
-        const newDecimals = getCurrencyDecimals(newCurrency);
-        const typedAmountForCurrency = validateAmount(inputValue, newDecimals, undefined, allowNegative) ? inputValue : stripDecimalsFromAmount(inputValue);
-        const typedAmount = inputError ? null : getBackendAmountFromInput(typedAmountForCurrency);
+        const typedAmount = inputError ? null : getAmountForNewCurrency(inputValue, getCurrencyDecimals(newCurrency), allowNegative);
         const hasValidTypedAmount = typedAmount !== null && !getAmountError(typedAmount);
         if (isAmountPlaceholder && !hasValidTypedAmount) {
             setPickedCurrency(newCurrency);

@@ -1,9 +1,11 @@
 import useOnyx from '@hooks/useOnyx';
 
 import Navigation from '@libs/Navigation/Navigation';
+import {getDistanceRateCustomUnitRate, getPolicyForDistanceRateID} from '@libs/PolicyUtils';
 import {getSubmitterUnfixableViolationNames, isReportEligibleForViolationFix} from '@libs/ReportUtils';
 import startOpenViolationFixerSpan from '@libs/telemetry/startOpenViolationFixerSpan';
-import {getVisibleTransactionViolations} from '@libs/TransactionUtils';
+import {getVisibleTransactionViolations, isDistanceRequest} from '@libs/TransactionUtils';
+import {syncCustomUnitOutOfPolicyViolation, syncCustomUnitRateOutOfDateRangeViolation} from '@libs/Violations/ViolationsUtils';
 
 import getHomeReportIndex from '@pages/home/getHomeReportIndex';
 
@@ -122,21 +124,42 @@ function pickViolationsForTransactions(allTransactionViolations: OnyxCollection<
     return violations;
 }
 
-/** The violations on one of the current user's expenses that the violation fixer asks them to review, in their stored order */
+/** The policy that owns a distance expense's rate when the expense's own policy doesn't have it, which is where the rate's violations are checked */
+function getDistanceRateOriginalPolicy(transaction: OnyxEntry<Transaction>, policy: OnyxEntry<Policy>, allPolicies: OnyxCollection<Policy>): OnyxEntry<Policy> {
+    const customUnitRateID = isDistanceRequest(transaction) ? transaction?.comment?.customUnit?.customUnitRateID : undefined;
+    if (!customUnitRateID || getDistanceRateCustomUnitRate(policy, customUnitRateID)) {
+        return undefined;
+    }
+    return getPolicyForDistanceRateID(customUnitRateID, allPolicies);
+}
+
+/**
+ * The violations on one of the current user's expenses that the violation fixer asks them to review, in their stored
+ * order. The distance rate violations are checked against the rate as the full expense checks them, since the server
+ * doesn't recheck them when the rate changes on the workspace.
+ */
 function getSubmitterReviewableViolations(
     transaction: OnyxEntry<Transaction>,
     violations: TransactionViolations | null | undefined,
     report: OnyxEntry<Report>,
     policy: OnyxEntry<Policy>,
     session: OnyxEntry<Session>,
+    distanceRateOriginalPolicy: OnyxEntry<Policy>,
 ): TransactionViolations {
-    if (!violations || violations.length === 0) {
+    const ratePolicy = distanceRateOriginalPolicy ?? policy;
+    const syncedViolations = syncCustomUnitOutOfPolicyViolation(
+        syncCustomUnitRateOutOfDateRangeViolation(violations ?? [], transaction, ratePolicy),
+        transaction,
+        ratePolicy,
+        distanceRateOriginalPolicy,
+    );
+    if (syncedViolations.length === 0) {
         return [];
     }
     const currentUserAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     const currentUserEmail = session?.email ?? '';
     // The report is owned by the current user, so the owner login is currentUserEmail.
-    const visibleViolations = getVisibleTransactionViolations(transaction, violations, currentUserEmail, currentUserAccountID, report, currentUserEmail, policy);
+    const visibleViolations = getVisibleTransactionViolations(transaction, syncedViolations, currentUserEmail, currentUserAccountID, report, currentUserEmail, policy);
     return getReviewableViolations(visibleViolations, report);
 }
 
@@ -147,8 +170,9 @@ function hasReviewableViolations(
     report: OnyxEntry<Report>,
     policy: OnyxEntry<Policy>,
     session: OnyxEntry<Session>,
+    allPolicies: OnyxCollection<Policy>,
 ): boolean {
-    return getSubmitterReviewableViolations(transaction, violations, report, policy, session).length > 0;
+    return getSubmitterReviewableViolations(transaction, violations, report, policy, session, getDistanceRateOriginalPolicy(transaction, policy, allPolicies)).length > 0;
 }
 
 // Scans the current user's still-fixable expense reports for transactions with a reviewable violation.
@@ -181,7 +205,7 @@ function getFlaggedExpenses(
         }
 
         const violations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`];
-        if (!hasReviewableViolations(transaction, violations, report, policy, session)) {
+        if (!hasReviewableViolations(transaction, violations, report, policy, session, allPolicies)) {
             continue;
         }
 

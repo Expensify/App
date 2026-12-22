@@ -421,7 +421,8 @@ function updateMultipleMoneyRequests({
         if (transactionChanges.category !== undefined) {
             updates.category = transactionChanges.category;
         }
-        if (transactionChanges.tag) {
+        // An empty tag deletes it, as an empty category does.
+        if (transactionChanges.tag !== undefined) {
             updates.tag = transactionChanges.tag;
         }
         if (transactionChanges.comment) {
@@ -582,6 +583,10 @@ function updateMultipleMoneyRequests({
             optimisticViolations =
                 transactionChanges.category !== undefined && transactionChanges.category === ''
                     ? optimisticViolations.filter((violation) => violation.name !== CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY)
+                    : optimisticViolations;
+            optimisticViolations =
+                transactionChanges.tag !== undefined && transactionChanges.tag === ''
+                    ? optimisticViolations.filter((violation) => violation.name !== CONST.VIOLATIONS.TAG_OUT_OF_POLICY)
                     : optimisticViolations;
             const transactionPolicyTagList = policyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${transactionPolicy?.id}`] ?? {};
             const transactionPolicyCategories = policyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${transactionPolicy?.id}`] ?? {};

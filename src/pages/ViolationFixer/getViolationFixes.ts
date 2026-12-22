@@ -1,3 +1,4 @@
+import type {MileageRate} from '@libs/DistanceRequestUtils';
 /**
  * Maps a flagged expense's violations to the fixes its violation fixer card offers. Each fix groups the violations
  * that one control resolves, so two violations on the category show one picker.
@@ -15,6 +16,7 @@ const VIOLATION_FIX_TYPE = {
     CATEGORY: 'category',
     TAG: 'tag',
     TAX: 'tax',
+    DISTANCE_RATE: 'distanceRate',
     DESCRIPTION: 'description',
     DATE: 'date',
     AMOUNT: 'amount',
@@ -52,6 +54,7 @@ const TAG_VIOLATIONS = new Set<string>([
     CONST.VIOLATIONS.ALL_TAG_LEVELS_REQUIRED,
 ]);
 const TAX_VIOLATIONS = new Set<string>([CONST.VIOLATIONS.TAX_OUT_OF_POLICY, CONST.VIOLATIONS.TAX_REQUIRED]);
+const DISTANCE_RATE_VIOLATIONS = new Set<string>([CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY, CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE]);
 const LIMIT_VIOLATIONS = new Set<string>([CONST.VIOLATIONS.OVER_LIMIT, CONST.VIOLATIONS.OVER_CATEGORY_LIMIT, CONST.VIOLATIONS.PER_DAY_LIMIT, CONST.VIOLATIONS.OVER_TRIP_LIMIT]);
 const RECEIPT_VIOLATIONS = new Set<string>([CONST.VIOLATIONS.RECEIPT_REQUIRED, CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED, CONST.VIOLATIONS.CASH_EXPENSE_WITH_NO_RECEIPT]);
 
@@ -63,6 +66,7 @@ const EDITABLE_FIX_TYPES = new Set<ViolationFixType>([
     VIOLATION_FIX_TYPE.CATEGORY,
     VIOLATION_FIX_TYPE.TAG,
     VIOLATION_FIX_TYPE.TAX,
+    VIOLATION_FIX_TYPE.DISTANCE_RATE,
     VIOLATION_FIX_TYPE.DESCRIPTION,
     VIOLATION_FIX_TYPE.DATE,
     VIOLATION_FIX_TYPE.AMOUNT,
@@ -75,8 +79,14 @@ const EDITABLE_FIX_TYPES = new Set<ViolationFixType>([
     VIOLATION_FIX_TYPE.REMOVE_HOLD,
 ]);
 
-/** Out-of-policy violations that a picked value only fixes when the policy has it enabled */
-const POLICY_CHECKED_VIOLATIONS = new Set<string>([CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY, CONST.VIOLATIONS.TAG_OUT_OF_POLICY, CONST.VIOLATIONS.TAX_OUT_OF_POLICY]);
+/** Violations that a picked value only fixes when the policy allows it: enabled, and for a distance rate, valid on the expense's date */
+const POLICY_CHECKED_VIOLATIONS = new Set<string>([
+    CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY,
+    CONST.VIOLATIONS.TAG_OUT_OF_POLICY,
+    CONST.VIOLATIONS.TAX_OUT_OF_POLICY,
+    CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY,
+    CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE,
+]);
 
 /** What the current user may do to the expense, decided by the same rules as the full expense's actions */
 type ViolationFixPermissions = {
@@ -84,12 +94,36 @@ type ViolationFixPermissions = {
 
     /** Whether the user may mark the expense as cash to clear a broken card connection */
     canMarkAsCash: boolean;
+
+    /** Whether the user may pick another rate for the expense, which only a distance expense has */
+    canPickDistanceRate: boolean;
+
+    canEditAmount: boolean;
+
+    /** Whether the user may pick a tax rate. A distance expense takes its tax from its rate. */
+    canPickTax: boolean;
+
+    /** Whether the user may delete a tax the workspace no longer allows, which a distance expense allows too */
+    canDeleteTax: boolean;
+
+    canEditCategory: boolean;
+    canEditTag: boolean;
+    canEditDescription: boolean;
+
+    /** Whether the user may change the date, which fixes a date in the future, too old or edited away from the scan */
+    canEditDate: boolean;
+
+    canEditAttendees: boolean;
 };
 
 type PolicyLists = {
     policyCategories?: PolicyCategories;
     policyTagLists?: PolicyTagLists;
     policyTaxRates?: TaxRates;
+    mileageRates?: Record<string, MileageRate>;
+
+    /** The expense's date, which a distance rate must be valid on */
+    expenseDate?: string;
 };
 
 /**
@@ -113,32 +147,42 @@ function getTagListIndexes(violation: TransactionViolation, tagListNames: string
     return tagListNames.map((_, index) => index);
 }
 
-function getFixType(violation: TransactionViolation, {canRemoveHold, canMarkAsCash}: ViolationFixPermissions): ViolationFixType {
+function getFixType(
+    violation: TransactionViolation,
+    {canRemoveHold, canMarkAsCash, canPickDistanceRate, canEditAmount, canPickTax, canDeleteTax, canEditCategory, canEditDescription, canEditDate, canEditAttendees}: ViolationFixPermissions,
+): ViolationFixType {
     const {name} = violation;
+    // A field the user may not change is fixed on the full expense, since the save would leave it as it is.
     if (CATEGORY_VIOLATIONS.has(name)) {
-        return VIOLATION_FIX_TYPE.CATEGORY;
+        return canEditCategory ? VIOLATION_FIX_TYPE.CATEGORY : VIOLATION_FIX_TYPE.OPEN_EXPENSE;
     }
-    if (TAX_VIOLATIONS.has(name)) {
+    // A tax the workspace no longer allows can be deleted even where no rate can be picked.
+    if (TAX_VIOLATIONS.has(name) && (canPickTax || (name === CONST.VIOLATIONS.TAX_OUT_OF_POLICY && canDeleteTax))) {
         return VIOLATION_FIX_TYPE.TAX;
     }
+    // A per diem rate is out of policy the same way, but only a distance expense has a rate list to pick from.
+    if (DISTANCE_RATE_VIOLATIONS.has(name) && canPickDistanceRate) {
+        return VIOLATION_FIX_TYPE.DISTANCE_RATE;
+    }
     if (name === CONST.VIOLATIONS.MISSING_COMMENT) {
-        return VIOLATION_FIX_TYPE.DESCRIPTION;
+        return canEditDescription ? VIOLATION_FIX_TYPE.DESCRIPTION : VIOLATION_FIX_TYPE.OPEN_EXPENSE;
     }
     if (name === CONST.VIOLATIONS.FUTURE_DATE || name === CONST.VIOLATIONS.MAX_AGE) {
-        return VIOLATION_FIX_TYPE.DATE;
+        return canEditDate ? VIOLATION_FIX_TYPE.DATE : VIOLATION_FIX_TYPE.OPEN_EXPENSE;
     }
+    // Without an editable amount the card still takes a reason for the limit.
     if (LIMIT_VIOLATIONS.has(name)) {
         return VIOLATION_FIX_TYPE.AMOUNT;
     }
     if (name === CONST.VIOLATIONS.MODIFIED_AMOUNT) {
-        return violation.data?.type === CONST.MODIFIED_AMOUNT_VIOLATION_DATA.SMARTSCAN ? VIOLATION_FIX_TYPE.SCANNED_AMOUNT : VIOLATION_FIX_TYPE.OPEN_EXPENSE;
+        return violation.data?.type === CONST.MODIFIED_AMOUNT_VIOLATION_DATA.SMARTSCAN && canEditAmount ? VIOLATION_FIX_TYPE.SCANNED_AMOUNT : VIOLATION_FIX_TYPE.OPEN_EXPENSE;
     }
     if (name === CONST.VIOLATIONS.MODIFIED_DATE) {
-        return VIOLATION_FIX_TYPE.SCANNED_DATE;
+        return canEditDate ? VIOLATION_FIX_TYPE.SCANNED_DATE : VIOLATION_FIX_TYPE.OPEN_EXPENSE;
     }
     // Adding attendees splits the amount across more people, which brings it under a per-person limit.
     if (name === CONST.VIOLATIONS.MISSING_ATTENDEES || name === CONST.VIOLATIONS.OVER_LIMIT_ATTENDEE) {
-        return VIOLATION_FIX_TYPE.ATTENDEES;
+        return canEditAttendees ? VIOLATION_FIX_TYPE.ATTENDEES : VIOLATION_FIX_TYPE.OPEN_EXPENSE;
     }
     if (RECEIPT_VIOLATIONS.has(name)) {
         return VIOLATION_FIX_TYPE.RECEIPT;
@@ -173,7 +217,7 @@ function getViolationFixes(violations: TransactionViolation[], tagListNames: str
     };
 
     for (const violation of violations) {
-        if (TAG_VIOLATIONS.has(violation.name)) {
+        if (TAG_VIOLATIONS.has(violation.name) && permissions.canEditTag) {
             for (const tagListIndex of getTagListIndexes(violation, tagListNames)) {
                 addToFix(`${VIOLATION_FIX_TYPE.TAG}_${tagListIndex}`, () => ({type: VIOLATION_FIX_TYPE.TAG, tagListIndex, violations: []}), violation);
             }
@@ -200,8 +244,8 @@ function hasEditableFix(fixes: ViolationFix[]): boolean {
 }
 
 /**
- * Whether the value picked on a category, tag or tax row fixes every violation the row shows, so the row can stop
- * showing them. An empty value fixes none, and an out-of-policy violation also needs the value enabled on the policy.
+ * Whether the value picked on a category, tag, tax or distance rate row fixes every violation the row shows, so the
+ * row can stop showing them. An empty value fixes none, and an out-of-policy violation also needs the policy to allow it.
  */
 function isFixResolvedByValue(fix: ViolationFix, value: string | undefined, policyLists: PolicyLists): boolean {
     if (!value) {
@@ -216,6 +260,8 @@ function isFixResolvedByValue(fix: ViolationFix, value: string | undefined, poli
         policyTagLists: policyLists.policyTagLists,
         policyTaxRates: policyLists.policyTaxRates,
         isMissingAttendees: false,
+        mileageRate: policyLists.mileageRates?.[value],
+        expenseDate: policyLists.expenseDate,
     };
     return fix.violations.every((violation) => !POLICY_CHECKED_VIOLATIONS.has(violation.name) || getIsViolationFixed(`${CONST.VIOLATIONS_PREFIX}${violation.name}`, params));
 }
