@@ -1,7 +1,7 @@
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import {putOnHold} from '@libs/actions/IOU/Hold';
-import {cancelPayment, completePaymentOnboarding, markReportPaymentReceived, payInvoice, payMoneyRequest, payViaABA} from '@libs/actions/IOU/PayMoneyRequest';
+import {cancelPayment, completePaymentOnboarding, markReportPaymentReceived, payInvoice, payMoneyRequest, payViaABA, payViaABAOnSearch} from '@libs/actions/IOU/PayMoneyRequest';
 import type {PayMoneyRequestFunctionParams} from '@libs/actions/IOU/PayMoneyRequest';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
@@ -2652,12 +2652,14 @@ describe('actions/IOU/PayMoneyRequest', () => {
             ['an expense report', CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.APPROVAL_MODE.OPTIONAL, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.CLOSED],
             ['an expense report', CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.APPROVAL_MODE.BASIC, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED],
         ] as const)('moves %s with approval mode %s to the state Auth gives it when canceling a payment', (_, type, approvalMode, expectedStateNum, expectedStatusNum) => {
-            // Given a paid report on a policy with the given approval mode
+            // Given a report paid elsewhere on a policy with the given approval mode. It is not waiting on a bank account,
+            // because Auth cancels that kind of payment as an ACH payment.
             const policy: Policy = {...createRandomPolicy(101), approvalMode};
             const paidReport: Report = {
                 ...createRandomReport(101, undefined),
                 type,
                 policyID: policy.id,
+                isWaitingOnBankAccount: false,
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
                 total: -amount,
@@ -2984,6 +2986,77 @@ describe('actions/IOU/PayMoneyRequest', () => {
             expect(updatedReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.CLOSED);
             expect(updatedReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.APPROVED);
             expect(updatedReport?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.NO_FURTHER_ACTION);
+        });
+
+        it('moves the report to Submitted and Closed when canceling an ACH payment on a policy with optional approval', async () => {
+            const adminEmail = 'admin4@expensifail.com';
+            const adminAccountID = 50;
+            const employeeAccountID = 51;
+            const parentReportActionID = 'cancelACHPreviewAction';
+
+            // Given a report on a policy with optional approval, with an ACH payment that has not settled yet
+            await Onyx.set(ONYXKEYS.SESSION, {email: adminEmail, accountID: adminAccountID});
+            const policy = {
+                id: 'cancelACHOptionalPolicy',
+                name: 'Test Policy',
+                role: CONST.POLICY.ROLE.ADMIN,
+                owner: adminEmail,
+                ownerAccountID: adminAccountID,
+                outputCurrency: CONST.CURRENCY.USD,
+                type: CONST.POLICY.TYPE.CORPORATE,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                achAccount: {
+                    bankAccountID: 1,
+                    accountNumber: '123456789',
+                    routingNumber: '011000015',
+                    addressName: 'Test User',
+                    bankName: 'Test Bank',
+                    reimburser: adminEmail,
+                },
+            };
+            const expenseReport = {
+                reportID: 'cancelACHOptionalExpense',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: employeeAccountID,
+                managerID: adminAccountID,
+                policyID: policy.id,
+                stateNum: CONST.REPORT.STATE_NUM.BILLING,
+                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                canCancelReimbursement: true,
+                total: -1000,
+                nonReimbursableTotal: 0,
+                currency: 'USD',
+                parentReportID: 'cancelACHOptionalChat',
+                parentReportActionID,
+                chatReportID: 'cancelACHOptionalChat',
+            };
+            const chatReport = {
+                reportID: 'cancelACHOptionalChat',
+                isOwnPolicyExpenseChat: true,
+                ownerAccountID: employeeAccountID,
+                iouReportID: expenseReport.reportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport);
+
+            // When the admin cancels the payment while the request is still pending
+            mockFetch?.pause?.();
+            cancelPayment(expenseReport, chatReport, policy, true, adminAccountID, adminEmail, false, false, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the report and its preview are Submitted and Closed, matching what Auth sets when it cancels an ACH payment
+            const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(optimisticReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(optimisticReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.CLOSED);
+            expect(optimisticReport?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY);
+            const optimisticPreview = (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`))?.[parentReportActionID];
+            expect(optimisticPreview?.childStateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(optimisticPreview?.childStatusNum).toBe(CONST.REPORT.STATUS_NUM.CLOSED);
         });
 
         it('clears canCancelReimbursement optimistically and restores it when the cancellation fails', async () => {
@@ -3877,6 +3950,21 @@ describe('actions/IOU/PayMoneyRequest', () => {
             expect(result).toEqual({abaFile: {fileName: 'ABA_Report_123.aba', content: 'ABA file'}, skippedReportIDs: {}});
         });
 
+        it('sends a JWT authToken in the Authorization header', async () => {
+            // Given a session whose authToken is a JWT
+            const jwtAuthToken = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg';
+            await Onyx.merge(ONYXKEYS.SESSION, {authToken: jwtAuthToken});
+            await waitForBatchedUpdates();
+
+            // When a report is paid via ABA, which fetches the file outside the API queue
+            await payViaABA({...payViaABAParams, reportIDs: ['123']});
+
+            // Then the request carries the JWT in the header too, so Cloudflare can validate it at the edge
+            expect(getPayViaABACalls()).toHaveLength(1);
+            const [, payViaABARequest] = getPayViaABACalls().at(0) ?? [];
+            expect(payViaABARequest?.headers).toEqual({Authorization: `Bearer ${jwtAuthToken}`});
+        });
+
         it('returns the ABA file when the API sends its text in JSON', async () => {
             // Given an API that sends the ABA file's text inside its JSON response instead of as a file, with an empty array when it skipped no reports
             mockPayViaABAResponse({
@@ -4010,6 +4098,45 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             // And the skipped reports are returned as string IDs by reason, leaving out reasons without reports, so the user can be told which weren't paid
             expect(result?.skippedReportIDs).toEqual({[CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]: ['456', '789']});
+        });
+    });
+
+    describe('payViaABAOnSearch', () => {
+        const jsonQuery = '{"type":"expense-report","policyID":"ABC"}';
+
+        const getExportDownloads = async () => Object.values((await getOnyxValue(ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD)) ?? {});
+
+        it('sends the search with an export ID and shows the ABA file as preparing', async () => {
+            // Given the request is still on its way to the server
+            const writeSpy = jest.spyOn(APIActions, 'write');
+            mockFetch.pause();
+
+            // When every report matching the search is paid via ABA
+            payViaABAOnSearch(jsonQuery);
+            await waitForBatchedUpdates();
+
+            // Then the export shows the ABA file as preparing, so the export download modal opens straight away
+            const exportDownloads = (await getOnyxValue(ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD)) ?? {};
+            expect(Object.values(exportDownloads)).toEqual([{state: CONST.EXPORT_DOWNLOAD.STATE.PREPARING, exportType: CONST.EXPORT_DOWNLOAD.TYPE.ABA}]);
+
+            // And the search is sent with that export's ID, so the backend reports the ABA file's progress on it
+            const exportID = Object.keys(exportDownloads).at(0)?.replace(ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD, '');
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.PAY_VIA_ABA_ON_SEARCH, {jsonQuery, exportID}, expect.anything());
+
+            mockFetch.resume();
+            await waitForBatchedUpdates();
+        });
+
+        it('shows the ABA file as failed when the request fails', async () => {
+            // Given the backend rejects the request, as it does for a search that isn't for expense reports
+            mockFetch.fail();
+
+            // When every report matching the search is paid via ABA
+            payViaABAOnSearch(jsonQuery);
+            await waitForBatchedUpdates();
+
+            // Then the export shows the ABA file as failed, so the modal tells the user instead of waiting forever
+            expect(await getExportDownloads()).toEqual([{state: CONST.EXPORT_DOWNLOAD.STATE.FAILED, exportType: CONST.EXPORT_DOWNLOAD.TYPE.ABA}]);
         });
     });
 

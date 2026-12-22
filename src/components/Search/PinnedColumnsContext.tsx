@@ -1,5 +1,5 @@
 /** Left-pinned Spend columns and how rows group them. */
-import useThemeStyles from '@hooks/useThemeStyles';
+import useStyleUtils from '@hooks/useStyleUtils';
 
 import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
 
@@ -12,7 +12,7 @@ import React, {createContext, useContext} from 'react';
 
 import type {SearchColumnType} from './types';
 
-import {getPinnedGroupFlexStyle, getPinnedLineStyle} from './pinnedCellStyles';
+import {getPinnedGroupFlexStyle, getPinnedLineStyle, PINNED_GROUP_TRAILING_INSET} from './pinnedCellStyles';
 import {useIsListScrollingBothAxes} from './primitives/ListScrollAxesContext';
 import {useSearchColumnStyles} from './SearchColumnWidthsContext';
 
@@ -43,10 +43,25 @@ function useLeftPinnedColumns(): SearchColumnType[] {
 }
 
 /** Pins stick to the nearest scroller, so they hold only in a two-axis list. */
+function getShouldHoldPins(leftPinned: SearchColumnType[], isListScrollingBothAxes: boolean): boolean {
+    return leftPinned.length > 0 && isListScrollingBothAxes;
+}
+
 function useShouldHoldPins(): boolean {
     const leftPinned = useLeftPinnedColumns();
     const isListScrollingBothAxes = useIsListScrollingBothAxes();
-    return leftPinned.length > 0 && isListScrollingBothAxes;
+    return getShouldHoldPins(leftPinned, isListScrollingBothAxes);
+}
+
+/**
+ * Width the pinned group adds to a row past its columns and gaps, 0 while pins don't hold. The table's width math counts it, so
+ * pinning doesn't push the last column out of the row.
+ *
+ * @param isListScrollingBothAxes Whether the list scrolls both ways. Passed in by callers above the list, where the context isn't set yet.
+ */
+function usePinnedGroupTrailingInset(isListScrollingBothAxes: boolean): number {
+    const leftPinned = useLeftPinnedColumns();
+    return getShouldHoldPins(leftPinned, isListScrollingBothAxes) ? PINNED_GROUP_TRAILING_INSET : 0;
 }
 
 type PinnedColumnSplitOptions<Column> = {
@@ -108,6 +123,7 @@ function usePinnedColumnSplit<Column>({columns, getColumnName, edgeInset, hasChe
         const basis = flexBasis !== undefined && flexBasis !== 'auto' ? flexBasis : fallbackBasis;
         basisParts.push(typeof basis === 'number' || typeof basis === 'string' ? basis : 0);
     }
+    basisParts.push(PINNED_GROUP_TRAILING_INSET);
     return {pinnedColumns, otherColumns, pinnedGroupFlexStyle: getPinnedGroupFlexStyle(basisParts, flexGrow, canShrink)};
 }
 
@@ -115,11 +131,12 @@ function usePinnedColumnSplit<Column>({columns, getColumnName, edgeInset, hasChe
  * Error line style while pins hold, else `undefined`. Ends at the group's edge with its border.
  *
  * @param rowPaddingHorizontal Row padding, the same `edgeInset` the row's group covers.
+ * @param isSelected Row is selected, so the line's right border uses `borderSelected`, like the group's, and stays visible on the selected background.
  */
-function usePinnedLineStyle(rowPaddingHorizontal: number): ViewStyle | undefined {
-    const styles = useThemeStyles();
+function usePinnedLineStyle(rowPaddingHorizontal: number, isSelected?: boolean): ViewStyle | undefined {
+    const StyleUtils = useStyleUtils();
     const shouldHoldPins = useShouldHoldPins();
-    return shouldHoldPins ? {...getPinnedLineStyle(rowPaddingHorizontal), ...styles.borderRight} : undefined;
+    return shouldHoldPins ? {...getPinnedLineStyle(rowPaddingHorizontal), ...StyleUtils.getSelectedBorderRightStyle(isSelected)} : undefined;
 }
 
 function usePinnedGroupBackground(): ColorValue | undefined {
@@ -138,6 +155,7 @@ export {
     usePinnedColumnSplit,
     usePinnedGroupBackground,
     usePinnedHeaderLeading,
+    usePinnedGroupTrailingInset,
     usePinnedLineStyle,
     useShouldHoldPins,
 };
