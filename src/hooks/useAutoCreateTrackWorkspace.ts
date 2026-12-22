@@ -17,6 +17,7 @@ import type {OnboardingPurpose, OnboardingRHPVariant, Policy} from '@src/types/o
 import type {OnyxCollection} from 'react-native-onyx';
 
 import {useCallback, useMemo} from 'react';
+import Onyx from 'react-native-onyx';
 
 import useDelegateAccountID from './useDelegateAccountID';
 import useIsAnonymousUser from './useIsAnonymousUser';
@@ -49,7 +50,6 @@ function useAutoCreateTrackWorkspace() {
         lastWorkspaceNumber,
         shouldUseNarrowLayout,
     } = useOnboardingWorkspaceCreationState();
-    const [onboardingPersonalTrackGoal] = useOnyx(ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL);
 
     const paidGroupPolicySelector = useMemo(
         () => (policies: OnyxCollection<Policy>) => Object.values(policies ?? {}).some((policy) => isPaidGroupPolicy(policy) && isPolicyAdmin(policy, currentUserEmail)),
@@ -58,22 +58,24 @@ function useAutoCreateTrackWorkspace() {
     const [hasPaidGroupAdminPolicy] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: paidGroupPolicySelector});
 
     const [conciergeChatReportID = ''] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeChatReportID}`);
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`);
-    const [onboardingValues] = useOnyx(ONYXKEYS.NVP_ONBOARDING);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const isAnonymousUser = useIsAnonymousUser();
     const {isBetaEnabled} = usePermissions();
     const delegateAccountID = useDelegateAccountID();
 
-    const mergedAccountConciergeReportID = !onboardingValues?.shouldRedirectToClassicAfterMerge && onboardingValues?.shouldValidate ? conciergeChatReportID : undefined;
-
     const autoCreateTrackWorkspace = useCallback(
         async (firstName: string, lastName: string, onboardingPurposeSelected: OnboardingPurpose, personalTrackGoalOverride?: string) => {
+            const [onboardingPersonalTrackGoal, onboardingValues, conciergeChat] = await Onyx.multiGet([
+                ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL,
+                ONYXKEYS.NVP_ONBOARDING,
+                `${ONYXKEYS.COLLECTION.REPORT}${conciergeChatReportID}`,
+            ]);
+            const mergedAccountConciergeReportID = !onboardingValues?.shouldRedirectToClassicAfterMerge && onboardingValues?.shouldValidate ? conciergeChatReportID : undefined;
             const shouldCreateWorkspace = !isRestrictedPolicyCreation && !onboardingPolicyID && !hasPaidGroupAdminPolicy;
             const displayName = createDisplayName(currentUserEmail, {firstName, lastName}, formatPhoneNumber);
-            // Callers that set the goal in the same tick must pass it explicitly, because the Onyx value read above is still stale here.
+            // A caller that has just chosen the goal passes it explicitly, and it wins over the stored one.
             const personalTrackGoal = personalTrackGoalOverride ?? onboardingPersonalTrackGoal;
 
             const engagementChoice =
@@ -163,7 +165,6 @@ function useAutoCreateTrackWorkspace() {
             onboardingPolicyID,
             hasPaidGroupAdminPolicy,
             onboardingAdminsChatReportID,
-            onboardingPersonalTrackGoal,
             localCurrencyCode,
             introSelected,
             activePolicy,
@@ -176,8 +177,6 @@ function useAutoCreateTrackWorkspace() {
             conciergeChatReportID,
             reportNameValuePairs,
             isAnonymousUser,
-            mergedAccountConciergeReportID,
-            conciergeChat,
             selfDMReport,
             delegateAccountID,
         ],

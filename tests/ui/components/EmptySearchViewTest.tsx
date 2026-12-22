@@ -8,6 +8,8 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import * as SearchTypeMenuSections from '@hooks/useSearchTypeMenuSections';
 
 import * as MoneyRequest from '@libs/actions/IOU/MoneyRequest';
+import * as ReportActions from '@libs/actions/Report';
+import * as SessionActions from '@libs/actions/Session';
 import Navigation from '@libs/Navigation/Navigation';
 import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
@@ -17,11 +19,12 @@ import EmptySearchView from '@pages/Search/EmptySearchView';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {defaultTheme} from '@src/styles/theme';
-import type {Beta, Policy} from '@src/types/onyx';
+import type {Beta, Policy, Rule} from '@src/types/onyx';
 
 import React, {Profiler, useContext, useMemo} from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../../utils/createMock';
 import {translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
@@ -58,6 +61,11 @@ const CURRENT_USER_ACCOUNT_ID = 1;
 const SESSION = {
     email: CURRENT_USER_EMAIL,
     accountID: CURRENT_USER_ACCOUNT_ID,
+};
+const ANONYMOUS_SESSION = {
+    email: CURRENT_USER_EMAIL,
+    accountID: CURRENT_USER_ACCOUNT_ID,
+    authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS,
 };
 const POLICY_ID = '1';
 const createPolicy = (type: Policy['type'] = CONST.POLICY.TYPE.TEAM) => ({
@@ -349,6 +357,32 @@ describe('EmptySearchView', () => {
             await waitFor(() => expect(startMoneyRequestSpy).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, expect.any(String), ['draft1']));
         });
 
+        it('should send an anonymous user to sign in instead of starting Create expense', async () => {
+            // Given an anonymous session, which may browse Search but not create expenses
+            const startMoneyRequestSpy = jest.spyOn(MoneyRequest, 'startMoneyRequest').mockImplementation(() => {});
+            const signOutAndRedirectToSignInSpy = jest.spyOn(SessionActions, 'signOutAndRedirectToSignIn').mockImplementation(() => {});
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, ANONYMOUS_SESSION);
+            });
+            render(
+                <Wrapper>
+                    <EmptySearchView
+                        similarSearchHash={1}
+                        type={dataType}
+                        hasResults={false}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Create expense
+            fireEvent.press(await screen.findByText(translateLocal('iou.createExpense')));
+
+            // Then the stored session sends them to sign in, and no money request flow starts
+            await waitFor(() => expect(signOutAndRedirectToSignInSpy).toHaveBeenCalledWith(expect.objectContaining(ANONYMOUS_SESSION)));
+            expect(startMoneyRequestSpy).not.toHaveBeenCalled();
+        });
+
         it('should display correct buttons and subtitle when user has not clicked on "Take a test drive"', async () => {
             // Given user hasn't clicked on "Take a test drive" yet
             await act(async () => {
@@ -576,6 +610,37 @@ describe('EmptySearchView', () => {
 
             // Then the empty report warning opens, because the check reads the report from live data
             await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: `${translateLocal('report.newReport.emptyReportConfirmationTitle')} `})));
+        });
+
+        it('creates the report with the stored onboarding choice and rules when Create report is pressed', async () => {
+            // Given a track-intent user with one workspace, no empty report and a rule stored
+            const policy = createPolicy();
+            const ruleKey = `${ONYXKEYS.COLLECTION.RULE}rule-1` as const;
+            const storedRule = createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: policy.id});
+            const createNewReportSpy = jest.spyOn(ReportActions, 'createNewReport').mockReturnValue(createMock<ReturnType<typeof ReportActions.createNewReport>>({reportID: 'newReport'}));
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, SESSION);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+                await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, policy.id);
+                await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL});
+                await Onyx.set(ruleKey, storedRule);
+            });
+            render(
+                <Wrapper>
+                    <EmptySearchView
+                        similarSearchHash={1}
+                        type={dataType}
+                        hasResults={false}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Create report
+            fireEvent.press(await screen.findByText(translateLocal('quickAction.createReport')));
+
+            // Then the report is created with the onboarding choice and rules useCreateReport read at the press
+            await waitFor(() => expect(createNewReportSpy).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[ruleKey]: storedRule}})));
         });
     });
 

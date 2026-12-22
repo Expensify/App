@@ -4,6 +4,8 @@ import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import FlatNavTabPressListeners from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/FlatNavTabPressListeners';
+import MoreMenuStateContext, {isMoreItemSelectedByMenu} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/MoreMenuStateContext';
+import type {MoreMenuState} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/MoreMenuStateContext';
 import type {NativeTabLayoutProps} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/NativeTabLayout';
 import useNativeTabBarCreateMenuState from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarCreateMenuState';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
@@ -18,7 +20,7 @@ import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
-import React from 'react';
+import React, {useState} from 'react';
 // The listeners animate the More menu out with Animated from 'react-native', which the test holds.
 // eslint-disable-next-line no-restricted-imports
 import {Animated, View} from 'react-native';
@@ -138,15 +140,33 @@ function buildProps(focusedRouteName: string): Pick<NativeTabLayoutProps, 'state
     };
 }
 
+// Keeps the state of the More menu, as the tab navigator does around its tabs, and marks the bar as showing the More
+// item selected the way the navigator decides it
+function MoreMenuStateProvider({children}: {children: React.ReactNode}) {
+    const moreMenuState = useState<MoreMenuState>('closed');
+    return (
+        <MoreMenuStateContext.Provider value={moreMenuState}>
+            {isMoreItemSelectedByMenu(moreMenuState[0]) && <View testID="MoreItemSelected" />}
+            {children}
+        </MoreMenuStateContext.Provider>
+    );
+}
+
+function isMoreItemSelected() {
+    return screen.queryByTestId('MoreItemSelected') !== null;
+}
+
 async function renderListeners(focusedRouteName: string, searchKey?: string) {
     liveFocusedRouteName = focusedRouteName;
     liveSearchKey = searchKey;
     const props = buildProps(focusedRouteName);
     render(
-        <FlatNavTabPressListeners
-            state={props.state}
-            descriptors={props.descriptors}
-        />,
+        <MoreMenuStateProvider>
+            <FlatNavTabPressListeners
+                state={props.state}
+                descriptors={props.descriptors}
+            />
+        </MoreMenuStateProvider>,
     );
     await waitForBatchedUpdatesWithAct();
 }
@@ -673,6 +693,112 @@ describe('FlatNavTabPressListeners', () => {
 
         // Then the menu closes, so Android back goes to that screen rather than to the hidden menu
         expect(getMoreMenuProps()?.isVisible).toBe(false);
+    });
+
+    it('keeps the More item selected only until the menu starts closing when the user picks nothing', async () => {
+        // Given Home focused with the More menu closed, so the bar shows Home as selected
+        holdMoreMenuFades();
+        await renderListeners(SCREENS.HOME);
+        expect(isMoreItemSelected()).toBe(false);
+
+        // When the user presses More
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+
+        // Then the menu keeps the More item selected
+        expect(isMoreItemSelected()).toBe(true);
+
+        // When the user closes the menu without a pick, as a tap outside it or the back button does
+        act(() => getMoreMenuProps()?.onClose());
+
+        // Then the selection goes back to the tab the user is on at once, without waiting for the menu to finish closing
+        expect(getMoreMenuProps()?.isVisible).toBe(false);
+        expect(isMoreItemSelected()).toBe(false);
+    });
+
+    it('keeps the More item selected after a pick until the menu has closed', async () => {
+        // Given Home focused with the More menu open
+        const fadeEndCallbacks = holdMoreMenuFades();
+        await renderListeners(SCREENS.HOME);
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+
+        // When the user picks an entry that navigates within the press
+        const openItem = jest.fn();
+        act(() => getMoreMenuProps()?.onItemPicked(openItem));
+
+        // Then the entry opens and the menu fades out with the More item still selected, since every entry is shown
+        // under More and the selection would otherwise go back to Home and return
+        expect(openItem).toHaveBeenCalledTimes(1);
+        expect(getMoreMenuProps()?.isVisible).toBe(false);
+        expect(isMoreItemSelected()).toBe(true);
+
+        // When the menu has finished closing
+        act(() => fadeEndCallbacks.at(-1)?.({finished: true}));
+
+        // Then the menu no longer holds the selection, which now follows the tab the picked entry opened
+        expect(isMoreItemSelected()).toBe(false);
+    });
+
+    it('keeps the More item selected after a pick until the entry has navigated, when that outlasts the closing of the menu', async () => {
+        // Given Home focused with the More menu open
+        jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        const fadeEndCallbacks = holdMoreMenuFades();
+        await renderListeners(SCREENS.HOME);
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+
+        // When the user picks an entry that navigates only after a lookup, as Workspaces does, and the menu finishes
+        // closing while the lookup is still running
+        let finishOpening: () => void = () => {};
+        const opening = new Promise<void>((resolve) => {
+            finishOpening = resolve;
+        });
+        act(() => getMoreMenuProps()?.onItemPicked(() => opening));
+        await act(async () => {
+            fadeEndCallbacks.at(-1)?.({finished: true});
+            await Promise.resolve();
+        });
+
+        // Then the More item is still selected over Home, since giving the selection back now would highlight Home
+        // until the entry opens under More
+        expect(isMoreItemSelected()).toBe(true);
+        // And the menu takes no touches meanwhile
+        expect(getMoreMenuProps()?.isVisible).toBe(false);
+
+        // When the entry has navigated
+        await act(async () => {
+            finishOpening();
+            await opening;
+        });
+
+        // Then the menu is gone and no longer holds the selection, which now follows the tab the picked entry opened
+        expect(isMoreItemSelected()).toBe(false);
+        expect(screen.queryByTestId('MoreMenu')).toBeNull();
+    });
+
+    it('leaves a menu opened again alone when the entry of an earlier pick navigates', async () => {
+        // Given the More menu closed by a pick whose entry is still looking up what to open after the menu has closed
+        const fadeEndCallbacks = holdMoreMenuFades();
+        await renderListeners(SCREENS.HOME);
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+        let finishOpening: () => void = () => {};
+        const opening = new Promise<void>((resolve) => {
+            finishOpening = resolve;
+        });
+        act(() => getMoreMenuProps()?.onItemPicked(() => opening));
+        await act(async () => {
+            fadeEndCallbacks.at(-1)?.({finished: true});
+            await Promise.resolve();
+        });
+
+        // When the user opens the menu again and the entry of the earlier pick then navigates
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+        await act(async () => {
+            finishOpening();
+            await opening;
+        });
+
+        // Then the new menu stays open, since the earlier pick closes only the menu it was made in
+        expect(getMoreMenuProps()?.isVisible).toBe(true);
+        expect(isMoreItemSelected()).toBe(true);
     });
 
     it('closes the More menu when the create menu opens', async () => {
