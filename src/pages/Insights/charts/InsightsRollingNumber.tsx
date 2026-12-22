@@ -14,7 +14,9 @@ import {View} from 'react-native';
 import Animated, {Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
-import {DIGIT_COUNT, getDigitShape, getRollOrders, getRollTarget, getShownDigit, isDigit} from './insightsRollingDigits';
+import type {ShownNumber} from './insightsRollingDigits';
+
+import {DIGIT_COUNT, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitIntoRuns} from './insightsRollingDigits';
 
 const ROLL_TIMING = {duration: 500, easing: Easing.inOut(Easing.ease)};
 
@@ -204,22 +206,6 @@ function InsightsFadingLayer({isEntering, isMovingDown, shouldAnimate, delay, li
     );
 }
 
-type ShownNumber = {
-    text: string;
-    value: number;
-    previousText: string;
-    isIncrease: boolean;
-
-    /** How many times the number changed shape, which keys the layer it fades in on */
-    shapeChangeCount: number;
-
-    /** Whether the last change of shape went up, which sets the way both layers slide */
-    isShapeIncrease: boolean;
-
-    /** The number shown before the last change of shape, until it has faded out */
-    fadingText?: string;
-};
-
 type InsightsRollingNumberProps = {
     text: string;
 
@@ -239,17 +225,7 @@ function InsightsRollingNumber({text, value, variant, color, delay = 0}: Insight
     const measuredWidthsRef = useRef<number[]>([]);
     const [shown, setShown] = useState<ShownNumber>({text, value, previousText: text, isIncrease: true, shapeChangeCount: 0, isShapeIncrease: true});
     if (text !== shown.text) {
-        const isNewShape = getDigitShape(text) !== getDigitShape(shown.text);
-        const isIncrease = value >= shown.value;
-        setShown({
-            text,
-            value,
-            previousText: shown.text,
-            isIncrease,
-            shapeChangeCount: shown.shapeChangeCount + (isNewShape ? 1 : 0),
-            isShapeIncrease: isNewShape ? isIncrease : shown.isShapeIncrease,
-            fadingText: isNewShape ? shown.text : shown.fadingText,
-        });
+        setShown(getNextShownNumber(shown, text, value));
     }
     const {previousText, isIncrease, shapeChangeCount, isShapeIncrease, fadingText} = shown;
     const hasChangedShape = shapeChangeCount > 0;
@@ -284,51 +260,33 @@ function InsightsRollingNumber({text, value, variant, color, delay = 0}: Insight
                 </Text>
             );
         }
-        const cells: React.ReactNode[] = [];
-        let staticRun = '';
-        for (const [index, character] of [...numberText].entries()) {
-            if (!isDigit(character)) {
-                staticRun += character;
-                continue;
-            }
-            if (staticRun) {
-                cells.push(
-                    <Text
-                        key={`static-${index}`}
-                        variant={variant}
-                        color={color}
-                    >
-                        {staticRun}
-                    </Text>,
-                );
-                staticRun = '';
-            }
-            cells.push(
-                <InsightsRollingDigit
-                    key={`digit-${index}`}
-                    digit={Number(character)}
-                    isIncrease={isIncrease}
-                    delay={delay + (orders.at(index) ?? 0) * DIGIT_STAGGER}
-                    resizeDelay={delay}
-                    digitWidths={digitWidths}
-                    lineHeight={lineHeight}
-                    variant={variant}
-                    color={color}
-                />,
-            );
-        }
-        if (staticRun) {
-            cells.push(
-                <Text
-                    key="static-end"
-                    variant={variant}
-                    color={color}
-                >
-                    {staticRun}
-                </Text>,
-            );
-        }
-        return <View style={styles.flexRow}>{cells}</View>;
+        return (
+            <View style={styles.flexRow}>
+                {splitIntoRuns(numberText).map((run) =>
+                    'digit' in run ? (
+                        <InsightsRollingDigit
+                            key={`digit-${run.index}`}
+                            digit={run.digit}
+                            isIncrease={isIncrease}
+                            delay={delay + (orders.at(run.index) ?? 0) * DIGIT_STAGGER}
+                            resizeDelay={delay}
+                            digitWidths={digitWidths}
+                            lineHeight={lineHeight}
+                            variant={variant}
+                            color={color}
+                        />
+                    ) : (
+                        <Text
+                            key={`text-${run.index}`}
+                            variant={variant}
+                            color={color}
+                        >
+                            {run.text}
+                        </Text>
+                    ),
+                )}
+            </View>
+        );
     };
 
     // Removes the faded out number, unless another change of shape has replaced it since

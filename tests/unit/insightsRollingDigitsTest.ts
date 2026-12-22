@@ -1,4 +1,16 @@
-import {getDigitShape, getRollOrders, getRollTarget, getShownDigit, splitAroundValue, VALUE_PLACEHOLDER} from '@pages/Insights/charts/insightsRollingDigits';
+import type {ShownNumber} from '@pages/Insights/charts/insightsRollingDigits';
+import {
+    getDigitShape,
+    getNextShownNumber,
+    getRollOrders,
+    getRollTarget,
+    getShownDigit,
+    splitAroundValue,
+    splitIntoRuns,
+    VALUE_PLACEHOLDER,
+} from '@pages/Insights/charts/insightsRollingDigits';
+
+const SHOWN_NUMBER: ShownNumber = {text: '$99.00', value: 99, previousText: '$99.00', isIncrease: true, shapeChangeCount: 0, isShapeIncrease: true};
 
 describe('insightsRollingDigits', () => {
     describe('getDigitShape', () => {
@@ -57,6 +69,66 @@ describe('insightsRollingDigits', () => {
             // Then each maps to the digit on screen
             expect(getShownDigit(11)).toBe(1);
             expect(getShownDigit(-2)).toBe(8);
+        });
+    });
+
+    describe('splitIntoRuns', () => {
+        it('keeps each digit apart and groups the characters between them', () => {
+            // Given an amount with a currency symbol, a thousands separator and a decimal point
+            // When it is split
+            // Then every digit is its own run and each separator is a run at the index it starts at
+            expect(splitIntoRuns('$1,204.5')).toEqual([
+                {index: 0, text: '$'},
+                {index: 1, digit: 1},
+                {index: 2, text: ','},
+                {index: 3, digit: 2},
+                {index: 4, digit: 0},
+                {index: 5, digit: 4},
+                {index: 6, text: '.'},
+                {index: 7, digit: 5},
+            ]);
+        });
+
+        it('groups consecutive characters that are not digits into one run', () => {
+            // Given a currency written with letters and a space before the amount
+            // When it is split
+            // Then the letters and space form one run before the digits
+            expect(splitIntoRuns('PLN 12')).toEqual([
+                {index: 0, text: 'PLN '},
+                {index: 4, digit: 1},
+                {index: 5, digit: 2},
+            ]);
+        });
+    });
+
+    describe('getNextShownNumber', () => {
+        it('rolls a number of the same shape without fading anything', () => {
+            // Given $99.00 on screen
+            // When it changes to $42.00
+            const next = getNextShownNumber(SHOWN_NUMBER, '$42.00', 42);
+
+            // Then its digits roll down from $99.00 and no number fades out
+            expect(next).toEqual({...SHOWN_NUMBER, text: '$42.00', value: 42, previousText: '$99.00', isIncrease: false});
+        });
+
+        it('fades out the old number when the new one gains a digit', () => {
+            // Given $99.00 on screen
+            // When it grows to $100.00
+            const next = getNextShownNumber(SHOWN_NUMBER, '$100.00', 100);
+
+            // Then the shape count goes up, so the new number gets its own layer, and $99.00 is kept to fade out
+            expect(next).toEqual({text: '$100.00', value: 100, previousText: '$99.00', isIncrease: true, shapeChangeCount: 1, isShapeIncrease: true, fadingText: '$99.00'});
+        });
+
+        it('keeps the fading number and its direction when the new number rolls', () => {
+            // Given $99.00 still fading out after the number dropped to $9.00
+            const fading = getNextShownNumber(SHOWN_NUMBER, '$9.00', 9);
+
+            // When it drops again to $8.50, which has the same shape as $9.00
+            const next = getNextShownNumber(fading, '$8.50', 8.5);
+
+            // Then $99.00 keeps fading the way it started while the digits roll
+            expect(next).toMatchObject({previousText: '$9.00', isIncrease: false, shapeChangeCount: 1, isShapeIncrease: false, fadingText: '$99.00'});
         });
     });
 

@@ -51,6 +51,60 @@ function getRollTarget(position: number, digit: number, isIncrease: boolean): nu
     return start + steps;
 }
 
+/** A digit of a formatted number, or a run of the other characters between its digits */
+type NumberRun = {index: number; digit: number} | {index: number; text: string};
+
+/** Splits a formatted number into its digits and the runs of other characters between them, each with the index it starts at */
+function splitIntoRuns(text: string): NumberRun[] {
+    const runs: NumberRun[] = [];
+    let staticRun: {index: number; text: string} | undefined;
+    for (const [index, character] of [...text].entries()) {
+        if (isDigit(character)) {
+            staticRun = undefined;
+            runs.push({index, digit: Number(character)});
+            continue;
+        }
+        if (staticRun) {
+            staticRun.text += character;
+            continue;
+        }
+        staticRun = {index, text: character};
+        runs.push(staticRun);
+    }
+    return runs;
+}
+
+type ShownNumber = {
+    text: string;
+    value: number;
+    previousText: string;
+    isIncrease: boolean;
+
+    /** How many times the number changed shape, which keys the layer it fades in on */
+    shapeChangeCount: number;
+
+    /** Whether the last change of shape went up, which sets the way both layers slide */
+    isShapeIncrease: boolean;
+
+    /** The number shown before the last change of shape, until it has faded out */
+    fadingText?: string;
+};
+
+/** Returns what a number shows after it changes to a new text and value, keeping a number of another shape to fade out */
+function getNextShownNumber(shown: ShownNumber, text: string, value: number): ShownNumber {
+    const isNewShape = getDigitShape(text) !== getDigitShape(shown.text);
+    const isIncrease = value >= shown.value;
+    return {
+        text,
+        value,
+        previousText: shown.text,
+        isIncrease,
+        shapeChangeCount: shown.shapeChangeCount + (isNewShape ? 1 : 0),
+        isShapeIncrease: isNewShape ? isIncrease : shown.isShapeIncrease,
+        fadingText: isNewShape ? shown.text : shown.fadingText,
+    };
+}
+
 /** Splits a translated sentence into the text before and after its number, or returns undefined when it has no VALUE_PLACEHOLDER */
 function splitAroundValue(sentence: string): [string, string] | undefined {
     const index = sentence.indexOf(VALUE_PLACEHOLDER);
@@ -60,4 +114,5 @@ function splitAroundValue(sentence: string): [string, string] | undefined {
     return [sentence.slice(0, index), sentence.slice(index + VALUE_PLACEHOLDER.length)];
 }
 
-export {DIGIT_COUNT, VALUE_PLACEHOLDER, getDigitShape, getRollOrders, getRollTarget, getShownDigit, isDigit, splitAroundValue};
+export type {ShownNumber};
+export {DIGIT_COUNT, VALUE_PLACEHOLDER, getDigitShape, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitAroundValue, splitIntoRuns};
