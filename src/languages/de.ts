@@ -1920,6 +1920,12 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `${amount} mit persönlichem Konto ${last4Digits} bezahlt` : `Mit Privatkonto bezahlt`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `${amount} mit Geschäftskonto ${last4Digits} bezahlt` : `Mit Geschäftskonto bezahlt`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Bezahle ${formattedAmount} über ${policyName}` : `Bezahlen über ${policyName}`),
+        repricedReportsTitle: 'Kilometersätze aktualisiert',
+        repricedReportsDescription: () => ({
+            one: 'Dieser Bericht wurde nicht bezahlt, weil beim Verschieben in den Workspace seine Kilometersätze und sein Gesamtbetrag aktualisiert wurden. Prüfen Sie den neuen Gesamtbetrag und bezahlen Sie ihn erneut.',
+            other: 'Diese Berichte wurden nicht bezahlt, weil beim Verschieben in den Workspace ihre Kilometersätze und Gesamtbeträge aktualisiert wurden. Prüfen Sie die neuen Gesamtbeträge und bezahlen Sie sie erneut.',
+        }),
+        repricedReportTotal: (reportName: string, formattedTotal: string) => `${reportName}: ${formattedTotal}`,
         bankPaySkippedReportsDescription:
             'Diese Berichte wurden nicht über das Bankkonto bezahlt, da sie entweder nicht erstattungsfähig sind oder einen Gesamtbetrag von null oder weniger haben. Sie können sie bei Bedarf manuell als bezahlt markieren.',
         bankPayAllReportsSkippedDescription:

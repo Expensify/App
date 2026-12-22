@@ -2009,6 +2009,14 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `zapłacono ${amount} z konta osobistego ${last4Digits}` : `Zapłacono z konta osobistego`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `zapłacono ${amount} z firmowego konta ${last4Digits}` : `Zapłacono z konta firmowego`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Zapłać ${formattedAmount} przez ${policyName}` : `Zapłać przez ${policyName}`),
+        repricedReportsTitle: 'Zaktualizowano stawki za dystans',
+        repricedReportsDescription: () => ({
+            one: 'Ten raport nie został opłacony, ponieważ po przeniesieniu do przestrzeni roboczej zaktualizowano jego stawki za dystans i sumę. Sprawdź nową sumę i opłać go ponownie.',
+            few: 'Te raporty nie zostały opłacone, ponieważ po przeniesieniu do przestrzeni roboczej zaktualizowano ich stawki za dystans i sumy. Sprawdź nowe sumy i opłać je ponownie.',
+            many: 'Te raporty nie zostały opłacone, ponieważ po przeniesieniu do przestrzeni roboczej zaktualizowano ich stawki za dystans i sumy. Sprawdź nowe sumy i opłać je ponownie.',
+            other: 'Te raporty nie zostały opłacone, ponieważ po przeniesieniu do przestrzeni roboczej zaktualizowano ich stawki za dystans i sumy. Sprawdź nowe sumy i opłać je ponownie.',
+        }),
+        repricedReportTotal: (reportName: string, formattedTotal: string) => `${reportName}: ${formattedTotal}`,
         bankPaySkippedReportsDescription:
             'Te raporty nie zostały opłacone z konta bankowego, ponieważ albo nie podlegają zwrotowi, albo ich łączna kwota wynosi zero lub mniej. Jeśli wolisz, możesz ręcznie oznaczyć je jako opłacone.',
         bankPayAllReportsSkippedDescription:

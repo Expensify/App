@@ -1913,6 +1913,12 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `pagou ${amount} com a conta pessoal ${last4Digits}` : `Pago com conta pessoal`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `pagou ${amount} com a conta empresarial ${last4Digits}` : `Pago com conta empresarial`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Pagar ${formattedAmount} via ${policyName}` : `Pagar via ${policyName}`),
+        repricedReportsTitle: 'Taxas de distância atualizadas',
+        repricedReportsDescription: () => ({
+            one: 'Este relatório não foi pago porque, ao movê-lo para o espaço de trabalho, suas taxas de distância e seu total foram atualizados. Confira o novo total e pague-o novamente.',
+            other: 'Estes relatórios não foram pagos porque, ao movê-los para o espaço de trabalho, suas taxas de distância e seus totais foram atualizados. Confira os novos totais e pague-os novamente.',
+        }),
+        repricedReportTotal: (reportName: string, formattedTotal: string) => `${reportName}: ${formattedTotal}`,
         bankPaySkippedReportsDescription:
             'Esses relatórios não foram pagos pela conta bancária porque são não reembolsáveis ou têm valor total igual ou menor que zero. Você pode marcá-los como pagos manualmente, se preferir.',
         bankPayAllReportsSkippedDescription:

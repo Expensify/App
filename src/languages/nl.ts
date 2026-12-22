@@ -1913,6 +1913,12 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `heeft ${amount} betaald met persoonlijke rekening ${last4Digits}` : `Betaald met privérekening`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `heeft ${amount} betaald met zakelijke rekening ${last4Digits}` : `Betaald met zakelijke rekening`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Betaal ${formattedAmount} via ${policyName}` : `Betaal via ${policyName}`),
+        repricedReportsTitle: 'Kilometertarieven bijgewerkt',
+        repricedReportsDescription: () => ({
+            one: 'Dit rapport is niet betaald, omdat bij het verplaatsen naar de werkruimte de kilometertarieven en het totaal zijn bijgewerkt. Controleer het nieuwe totaal en betaal het opnieuw.',
+            other: 'Deze rapporten zijn niet betaald, omdat bij het verplaatsen naar de werkruimte de kilometertarieven en de totalen zijn bijgewerkt. Controleer de nieuwe totalen en betaal ze opnieuw.',
+        }),
+        repricedReportTotal: (reportName: string, formattedTotal: string) => `${reportName}: ${formattedTotal}`,
         bankPaySkippedReportsDescription:
             'Deze declaraties zijn niet via de bankrekening betaald, omdat ze niet-vergoedbaar zijn of een totaalbedrag van nul of minder hebben. Je kunt ze handmatig als betaald markeren als je dat wilt.',
         bankPayAllReportsSkippedDescription:

@@ -2087,6 +2087,12 @@ const translations = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `paid ${amount} with personal account ${last4Digits}` : `Paid with personal account`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `paid ${amount} with business account ${last4Digits}` : `Paid with business account`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Pay ${formattedAmount} via ${policyName}` : `Pay via ${policyName}`),
+        repricedReportsTitle: 'Distance rates updated',
+        repricedReportsDescription: () => ({
+            one: "This report wasn't paid because moving it to the workspace updated its distance rates and total. Check the new total and pay it again.",
+            other: "These reports weren't paid because moving them to the workspace updated their distance rates and totals. Check the new totals and pay them again.",
+        }),
+        repricedReportTotal: (reportName: string, formattedTotal: string) => `${reportName}: ${formattedTotal}`,
         bankPaySkippedReportsDescription:
             "These reports weren't paid through the bank account because they are either non-reimbursable or have a total amount of zero or less. You can manually mark them as paid if you'd prefer.",
         bankPayAllReportsSkippedDescription: 'The reports selected are non-reimbursable or have a total amount of zero or less. You can manually mark these reports as paid if preferred.',

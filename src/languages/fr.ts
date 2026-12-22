@@ -1923,6 +1923,12 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `a payé ${amount} avec le compte personnel ${last4Digits}` : `Payé avec un compte personnel`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `a payé ${amount} avec le compte professionnel ${last4Digits}` : `Payé avec le compte professionnel`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Payer ${formattedAmount} via ${policyName}` : `Payer via ${policyName}`),
+        repricedReportsTitle: 'Taux de distance mis à jour',
+        repricedReportsDescription: () => ({
+            one: "Ce rapport n'a pas été payé, car son déplacement vers l'espace de travail a mis à jour ses taux de distance et son total. Vérifiez le nouveau total et payez-le à nouveau.",
+            other: "Ces rapports n'ont pas été payés, car leur déplacement vers l'espace de travail a mis à jour leurs taux de distance et leurs totaux. Vérifiez les nouveaux totaux et payez-les à nouveau.",
+        }),
+        repricedReportTotal: (reportName: string, formattedTotal: string) => `${reportName} : ${formattedTotal}`,
         bankPaySkippedReportsDescription:
             "Ces notes de frais n'ont pas été payées via le compte bancaire car elles sont soit non remboursables, soit ont un montant total égal ou inférieur à zéro. Vous pouvez les marquer manuellement comme payées si vous préférez.",
         bankPayAllReportsSkippedDescription:

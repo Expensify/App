@@ -1849,6 +1849,12 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `使用个人账户 ${last4Digits} 支付了 ${amount}` : `使用个人账户支付`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `已使用商务账户 ${last4Digits} 支付 ${amount}` : `使用公司账户支付`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `通过 ${policyName} 支付 ${formattedAmount}` : `通过 ${policyName} 支付`),
+        repricedReportsTitle: '距离费率已更新',
+        repricedReportsDescription: () => ({
+            one: '移至工作区后，此报销单的距离费率和总计已更新，因此未支付。请检查新的总计并重新支付。',
+            other: '移至工作区后，报销单的距离费率和总计已更新，因此未支付。请检查新的总计并重新支付。',
+        }),
+        repricedReportTotal: (reportName: string, formattedTotal: string) => `${reportName}：${formattedTotal}`,
         bankPaySkippedReportsDescription: '这些报销单未通过银行账户支付，因为它们要么不可报销，要么总金额为零或小于零。如果你愿意，可以手动将它们标记为已支付。',
         bankPayAllReportsSkippedDescription: '所选报表为不可报销报表，或其总金额小于或等于 0。如有需要，您可以手动将这些报表标记为已支付。',
         bankPayReportSkippedDescription: '此报销单不可报销或总金额小于等于零。如有需要，你可以手动将其标记为已支付。',

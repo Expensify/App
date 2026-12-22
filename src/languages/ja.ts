@@ -1898,6 +1898,12 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `個人アカウント（下4桁 ${last4Digits}）で ${amount} を支払いました` : `個人アカウントで支払い済み`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `ビジネス口座（末尾${last4Digits}）で${amount}を支払いました` : `ビジネスアカウントで支払済み`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `${policyName}で${formattedAmount}を支払う` : `${policyName}で支払う`),
+        repricedReportsTitle: '距離単価が更新されました',
+        repricedReportsDescription: () => ({
+            one: 'ワークスペースへの移動で距離単価と合計が更新されたため、このレポートは支払われませんでした。新しい合計を確認して、もう一度支払ってください。',
+            other: 'ワークスペースへの移動で距離単価と合計が更新されたため、レポートは支払われませんでした。新しい合計を確認して、もう一度支払ってください。',
+        }),
+        repricedReportTotal: (reportName: string, formattedTotal: string) => `${reportName}：${formattedTotal}`,
         bankPaySkippedReportsDescription:
             'これらのレポートは、返金対象外であるか、合計金額が0以下であるため、銀行口座を通じて支払われていません。必要に応じて、手動で支払い済みにマークすることができます。',
         bankPayAllReportsSkippedDescription: '選択されたレポートは精算対象外であるか、合計金額が0以下です。必要に応じて、これらのレポートを手動で支払い済みにすることができます。',

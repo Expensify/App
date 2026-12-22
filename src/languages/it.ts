@@ -1911,6 +1911,12 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `pagato ${amount} con conto personale ${last4Digits}` : `Pagato con conto personale`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `ha pagato ${amount} con il conto aziendale ${last4Digits}` : `Pagato con conto aziendale`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Paga ${formattedAmount} tramite ${policyName}` : `Paga tramite ${policyName}`),
+        repricedReportsTitle: 'Tariffe chilometriche aggiornate',
+        repricedReportsDescription: () => ({
+            one: 'Questo report non è stato pagato perché spostandolo nello spazio di lavoro sono stati aggiornati le tariffe chilometriche e il totale. Controlla il nuovo totale e pagalo di nuovo.',
+            other: 'Questi report non sono stati pagati perché spostandoli nello spazio di lavoro sono stati aggiornati le tariffe chilometriche e i totali. Controlla i nuovi totali e pagali di nuovo.',
+        }),
+        repricedReportTotal: (reportName: string, formattedTotal: string) => `${reportName}: ${formattedTotal}`,
         bankPaySkippedReportsDescription:
             'Questi report non sono stati pagati tramite il conto bancario perché sono non rimborsabili oppure hanno un importo totale pari a zero o inferiore. Puoi contrassegnarli come pagati manualmente se preferisci.',
         bankPayAllReportsSkippedDescription:
