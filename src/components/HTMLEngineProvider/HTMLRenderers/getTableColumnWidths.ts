@@ -5,6 +5,8 @@
 import calculateDynamicColumnWidths, {distributeEqualWidths} from '@components/Table/calculateDynamicColumnWidths';
 import type {DynamicColumnConstraints} from '@components/Table/calculateDynamicColumnWidths';
 
+import measureTextWidth from '@libs/measureTextWidth';
+import type {MeasurableFont} from '@libs/measureTextWidth/types';
 import createWidestTextMeasurer from '@libs/measureTextWidth/widestTextMeasurer';
 
 import {textVariants} from '@styles/typography';
@@ -26,6 +28,15 @@ const BOLD_TAG_NAMES = new Set(['strong', 'b']);
 
 /** Tag the comment wraps emoji in, which renders them larger than the text around them. */
 const EMOJI_TAG_NAME = 'emoji';
+
+/** Font sizes the table's text renders at, read from the styles that render it so measurements can't drift from them. */
+type TableFontSizes = {
+    header: number;
+    body: number;
+
+    /** Emoji render larger than the text around them. */
+    emoji: number;
+};
 
 type TableColumnWidths = {
     /** Px width of each column, in column order. */
@@ -69,6 +80,23 @@ function getCellTextRuns(cell: TNode): TextRun[] {
         lastRun.text = lastRun.text.trimEnd();
     }
     return runs.filter((run) => run.text.length > 0);
+}
+
+/**
+ * Width of the cell's text, each run in the font it renders in. Web measures it; native can't measure text
+ * synchronously, so there it is estimated from the font's glyph widths.
+ */
+function getCellTextWidth(runs: TextRun[], fontSize: number, emojiFontSize: number, isMeasurable: boolean): number {
+    const boldFont = {fontWeight: String(FontUtils.fontWeight.bold), fontFamily: FontUtils.fontFamily.platform.EXP_NEUE_BOLD.fontFamily};
+
+    return runs.reduce((total, {text, isBold, isEmoji}) => {
+        const runFontSize = isEmoji ? emojiFontSize : fontSize;
+        if (!isMeasurable) {
+            return total + estimateTextWidth(text, runFontSize, isBold);
+        }
+        const font: MeasurableFont = isBold ? {...boldFont, fontSize: runFontSize} : {fontSize: runFontSize};
+        return total + (measureTextWidth(text, font) ?? 0);
+    }, 0);
 }
 
 /** Whether any of the node's text renders bold. */
