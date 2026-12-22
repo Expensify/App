@@ -7,6 +7,11 @@ type CarouselActionsProps = {
     onCycleThroughAttachments: (deltaSlide: number) => boolean;
 };
 
+function shouldCycleAttachments(event: KeyboardEvent | undefined) {
+    const target = event?.target;
+    return !(target instanceof HTMLElement && target.closest('.react-pdf__Document') && target.scrollWidth > target.clientWidth);
+}
+
 function CarouselActions({onCycleThroughAttachments}: CarouselActionsProps) {
     useKeyboardShortcut(
         CONST.KEYBOARD_SHORTCUTS.ARROW_LEFT,
@@ -18,7 +23,7 @@ function CarouselActions({onCycleThroughAttachments}: CarouselActionsProps) {
             // prevents focus from highlighting around the modal
             event.target.blur();
         },
-        {captureOnInputs: false},
+        {captureOnInputs: false, shouldHandleEvent: shouldCycleAttachments},
     );
 
     useKeyboardShortcut(
@@ -31,7 +36,7 @@ function CarouselActions({onCycleThroughAttachments}: CarouselActionsProps) {
             // prevents focus from highlighting around the modal
             event.target.blur();
         },
-        {captureOnInputs: false},
+        {captureOnInputs: false, shouldHandleEvent: shouldCycleAttachments},
     );
 
     return null;

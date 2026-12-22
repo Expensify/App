@@ -5312,6 +5312,9 @@ const translations = {
         bankAccountAddedMessage: 'Congrats, your personal bank account is set up and ready to receive reimbursements.',
     },
     attachmentView: {
+        fit: 'Fit to view',
+        zoomIn: 'Zoom in',
+        zoomOut: 'Zoom out',
         unknownFilename: 'Unknown filename',
         passwordRequired: 'Please enter a password',
         passwordIncorrect: 'Incorrect password. Please try again.',

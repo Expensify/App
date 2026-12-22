@@ -7,7 +7,7 @@ import type {ImageOnLoadEvent} from '@components/Image/types';
 import ImageLoadEventContext from '@components/ImageLoadEventContext';
 import ImageLoadTimeoutNotice from '@components/ImageLoadTimeoutNotice';
 import MultiGestureCanvas, {DEFAULT_ZOOM_RANGE} from '@components/MultiGestureCanvas';
-import type {OnScaleChangedCallback, ZoomRange} from '@components/MultiGestureCanvas/types';
+import type {OnScaleChangedCallback, ZoomRange, ZoomRequest} from '@components/MultiGestureCanvas/types';
 import {getCanvasFitScale} from '@components/MultiGestureCanvas/utils';
 
 import useCanvasSize from '@hooks/useCanvasSize';
@@ -22,7 +22,7 @@ import {isLocalFile} from '@libs/fileDownload/FileUtils';
 import CONST from '@src/CONST';
 import type {Dimensions} from '@src/types/utils/Layout';
 
-import type {StyleProp, ViewStyle} from 'react-native';
+import type {LayoutChangeEvent, StyleProp, ViewStyle} from 'react-native';
 
 import React, {useContext, useRef, useState} from 'react';
 import {PixelRatio, StyleSheet, View} from 'react-native';
@@ -31,6 +31,7 @@ import {useSharedValue} from 'react-native-reanimated';
 import NUMBER_OF_CONCURRENT_LIGHTBOXES from './numberOfConcurrentLightboxes';
 
 const FALLBACK_OFFSET = 2;
+const PAGER_ZOOMED_SCALE = 2;
 
 const LOADING_CONTEXT = {context: 'Lightbox'};
 
@@ -63,12 +64,25 @@ type LightboxProps = Pick<Attachment, 'attachmentID'> & {
 
     /** Range of zoom that can be applied to the content by pinching or double tapping. */
     zoomRange?: Partial<ZoomRange>;
+    zoomRequest?: ZoomRequest;
+    /** Web can retain its initial fitted CSS dimensions until explicit Fit. */
+    fitCanvasSize?: Dimensions;
 };
 
 /**
  * On the native layer, we use a image library to handle zoom functionality
  */
-function Lightbox({attachmentID, isAuthTokenRequired = false, uri, onScaleChanged: onScaleChangedProp, onError, style, zoomRange = DEFAULT_ZOOM_RANGE}: LightboxProps) {
+function Lightbox({
+    attachmentID,
+    isAuthTokenRequired = false,
+    uri,
+    onScaleChanged: onScaleChangedProp,
+    onError,
+    style,
+    zoomRange = DEFAULT_ZOOM_RANGE,
+    zoomRequest,
+    fitCanvasSize,
+}: LightboxProps) {
     const StyleUtils = useStyleUtils();
     const styles = useThemeStyles();
 
@@ -169,7 +183,7 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, onScaleChange
     if (!hasSiblingCarouselItems || !contentSize || isCanvasLoading) {
         fallbackSize = undefined;
     } else {
-        const {minScale} = getCanvasFitScale({canvasSize, contentSize});
+        const {minScale} = getCanvasFitScale({canvasSize: fitCanvasSize ?? canvasSize, contentSize});
         fallbackSize = {
             width: PixelRatio.roundToNearestPixel(contentSize.width * minScale),
             height: PixelRatio.roundToNearestPixel(contentSize.height * minScale),
@@ -205,9 +219,26 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, onScaleChange
         }
     }
 
+    const currentScaleRef = useRef(1);
+    const getPagerScale = (scale: number, size: Dimensions | undefined) => {
+        if (!fitCanvasSize || !contentSize || !size?.width || !size.height) {
+            return scale;
+        }
+        const {minScale} = getCanvasFitScale({canvasSize: fitCanvasSize, contentSize});
+        const hasOverflow = contentSize.width * minScale * scale > size.width + 1 || contentSize.height * minScale * scale > size.height + 1;
+        return hasOverflow ? Math.max(scale, PAGER_ZOOMED_SCALE) : scale;
+    };
     const scaleChange = (scale: number) => {
+        currentScaleRef.current = scale;
         onScaleChangedProp?.(scale);
-        onScaleChangedContext?.(scale);
+        onScaleChangedContext?.(getPagerScale(scale, canvasSize));
+    };
+    const handleCanvasLayout = (event: LayoutChangeEvent) => {
+        updateCanvasSize(event);
+        if (!fitCanvasSize) {
+            return;
+        }
+        onScaleChangedContext?.(getPagerScale(currentScaleRef.current, event.nativeEvent.layout));
     };
 
     const imagePriority = getImagePriority(isActive, isLightboxVisible);
@@ -246,7 +277,7 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, onScaleChange
         <View
             testID="lightbox-wrapper"
             style={[StyleSheet.absoluteFill, style]}
-            onLayout={updateCanvasSize}
+            onLayout={handleCanvasLayout}
         >
             {!isCanvasLoading && (
                 <>
@@ -257,6 +288,8 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, onScaleChange
                                 canvasSize={canvasSize}
                                 contentSize={contentSize}
                                 zoomRange={zoomRange}
+                                zoomRequest={zoomRequest}
+                                fitCanvasSize={fitCanvasSize}
                                 pagerGesture={pagerGesture}
                                 isUsedInCarousel={isUsedInCarousel}
                                 shouldDisableTransformationGestures={isPagerScrolling}

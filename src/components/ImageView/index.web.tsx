@@ -1,19 +1,20 @@
 import AttachmentOfflineIndicator from '@components/AttachmentOfflineIndicator';
+import AttachmentZoomControls from '@components/AttachmentZoomControls';
+import {MIN_ZOOM} from '@components/AttachmentZoomControls/constants';
 import Image from '@components/Image';
 import RESIZE_MODES from '@components/Image/resizeModes';
 import type {ImageOnLoadEvent} from '@components/Image/types';
 import ImageLoadEventContext from '@components/ImageLoadEventContext';
 import ImageLoadTimeoutNotice from '@components/ImageLoadTimeoutNotice';
-import Lightbox from '@components/Lightbox';
 import LoadingIndicator from '@components/LoadingIndicator';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 
-import useClickZoomPan from '@hooks/useClickZoomPan';
 import useImageLoadStall from '@hooks/useImageLoadStall';
 import type {ImageLoadStallReason} from '@hooks/useImageLoadStall';
 import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
+import useReceiptZoomPan from '@hooks/useReceiptZoomPan';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -31,6 +32,8 @@ import {View} from 'react-native';
 
 import type ImageViewProps from './types';
 
+import TouchImageView from './TouchImageView';
+
 function calculateZoomScale(containerSize: Dimensions, imageSize: Dimensions) {
     if (!containerSize.width || !containerSize.height || !imageSize.width || !imageSize.height) {
         return 0;
@@ -41,7 +44,7 @@ function calculateZoomScale(containerSize: Dimensions, imageSize: Dimensions) {
 
 const LOADING_CONTEXT = {context: 'ImageView'};
 
-function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageViewProps) {
+function ImageView({attachmentID, isFocused, isAuthTokenRequired = false, url, fileName, onError}: ImageViewProps) {
     // On the web, file names from a masked chat stay out of the label, which FullStory would record. The image has no text inside, so it keeps a generic name
     const isFileNameMasked = useIsFSLabelMasked();
     const {translate} = useLocalize();
@@ -63,20 +66,23 @@ function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageV
     };
     const [reloadKey, setReloadKey] = useState(0);
     const [containerSize, setContainerSize] = useState<Dimensions>({width: 0, height: 0});
+    const [fitContainerSize, setFitContainerSize] = useState<Dimensions>({width: 0, height: 0});
     const [imageSize, setImageSize] = useState<Dimensions>({width: 0, height: 0});
 
-    const zoomScale = calculateZoomScale(containerSize, imageSize);
+    const zoomScale = Math.min(1, calculateZoomScale(fitContainerSize, imageSize));
 
-    // The image is displayed at `zoomScale` of its natural size, so a displayed point maps into
-    // the zoomed (natural-size) render by the inverse of that scale.
-    const {isZoomed, isDragging, onContainerPressIn, onContainerPress, resetZoom} = useClickZoomPan({
+    // Retain fitted CSS dimensions so browser zoom does not immediately shrink the receipt again.
+    const {zoom, changeZoom, isDragging, startPan, toggleZoom, resetZoom, width, height} = useReceiptZoomPan({
         scrollableRef,
-        containerSize,
-        zoomFactor: zoomScale > 0 ? 1 / zoomScale : 0,
+        imageSize,
+        fitScale: zoomScale,
     });
 
     const onContainerLayoutChanged = (e: LayoutChangeEvent) => {
         setContainerSize(e.nativeEvent.layout);
+        if (!fitContainerSize.width && e.nativeEvent.layout.width && e.nativeEvent.layout.height) {
+            setFitContainerSize(e.nativeEvent.layout);
+        }
     };
 
     const isImageLoaded = imageSize.width > 0 && imageSize.height > 0;
@@ -143,9 +149,12 @@ function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageV
 
     if (canUseTouchScreen) {
         return (
-            <Lightbox
+            <TouchImageView
                 key={url}
-                uri={url}
+                attachmentID={attachmentID}
+                isFocused={isFocused}
+                url={url}
+                fileName={fileName}
                 isAuthTokenRequired={isAuthTokenRequired}
                 onError={onError}
             />
@@ -153,53 +162,66 @@ function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageV
     }
 
     return (
-        <View
-            ref={scrollableRef}
-            onLayout={onContainerLayoutChanged}
-            style={[styles.imageViewContainer, styles.overflowAuto, styles.pRelative]}
-        >
-            <PressableWithoutFeedback
-                style={{
-                    ...StyleUtils.getZoomSizingStyle({imageSize, containerSize, isZoomed, zoomScale, isLoading: !isImageLoaded}),
-                    ...StyleUtils.getZoomCursorStyle(isZoomed, isDragging),
-                    ...(isZoomed && zoomScale >= 1 ? styles.pRelative : styles.pAbsolute),
-                    ...styles.flex1,
-                }}
-                onPressIn={onContainerPressIn}
-                onPress={onContainerPress}
-                role={CONST.ROLE.IMG}
-                accessibilityLabel={isFileNameMasked ? translate('common.attachment') : fileName}
-                sentryLabel={CONST.SENTRY_LABEL.ATTACHMENT_MODAL.IMAGE_ZOOM}
+        <View style={[styles.flex1, styles.w100, styles.h100, styles.pRelative]}>
+            <View
+                ref={scrollableRef}
+                testID="receipt-image-scroll"
+                onLayout={onContainerLayoutChanged}
+                style={[styles.imageViewContainer, styles.overflowAuto, styles.pRelative, styles.alignItemsStart, styles.justifyContentStart]}
             >
-                {/* eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop. */}
-                <Image
-                    key={reloadKey}
-                    source={typeof url === 'string' ? {uri: url} : url}
-                    isAuthTokenRequired={isAuthTokenRequired}
-                    style={[styles.h100, styles.w100]}
-                    resizeMode={RESIZE_MODES.contain}
-                    onLoadStart={imageLoadingStart}
-                    onProgress={reportLoadActivity}
-                    onLoad={imageLoad}
-                    onLoadEnd={imageLoadingEnd}
-                    waitForSession={() => {
-                        setImageSize({width: 0, height: 0});
-                        setIsLoading(true);
-                        setHasLoadFailed(false);
+                <PressableWithoutFeedback
+                    style={[
+                        StyleUtils.getWidthAndHeightStyle(width, height),
+                        {marginLeft: Math.max(0, (containerSize.width - width) / 2), marginTop: Math.max(0, (containerSize.height - height) / 2)},
+                        StyleUtils.getZoomCursorStyle(zoom > MIN_ZOOM, isDragging),
+                        styles.flexShrink0,
+                    ]}
+                    onPressIn={startPan}
+                    onPress={toggleZoom}
+                    role={CONST.ROLE.IMG}
+                    accessibilityLabel={isFileNameMasked ? translate('common.attachment') : fileName}
+                    sentryLabel={CONST.SENTRY_LABEL.ATTACHMENT_MODAL.IMAGE_ZOOM}
+                >
+                    {/* eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop. */}
+                    <Image
+                        key={reloadKey}
+                        source={typeof url === 'string' ? {uri: url} : url}
+                        isAuthTokenRequired={isAuthTokenRequired}
+                        style={[styles.h100, styles.w100]}
+                        resizeMode={RESIZE_MODES.contain}
+                        onLoadStart={imageLoadingStart}
+                        onProgress={reportLoadActivity}
+                        onLoad={imageLoad}
+                        onLoadEnd={imageLoadingEnd}
+                        waitForSession={() => {
+                            setImageSize({width: 0, height: 0});
+                            setIsLoading(true);
+                            setHasLoadFailed(false);
+                            resetZoom();
+                        }}
+                        onError={handleError}
+                    />
+                </PressableWithoutFeedback>
+
+                {shouldShowLoadingIndicator && (
+                    <LoadingIndicator
+                        style={[styles.opacity1, styles.bgTransparent]}
+                        extraLoadingContext={LOADING_CONTEXT}
+                    />
+                )}
+                {hasLoadTimedOut && !isOffline && <ImageLoadTimeoutNotice onRetry={retryLoad} />}
+                {!isImageLoaded && shouldShowOfflineIndicator && <AttachmentOfflineIndicator />}
+            </View>
+            {isImageLoaded && !hasLoadFailed && isFocused !== false && (
+                <AttachmentZoomControls
+                    zoom={zoom}
+                    onZoomChange={changeZoom}
+                    onReset={() => {
+                        setFitContainerSize(containerSize);
                         resetZoom();
                     }}
-                    onError={handleError}
-                />
-            </PressableWithoutFeedback>
-
-            {shouldShowLoadingIndicator && (
-                <LoadingIndicator
-                    style={[styles.opacity1, styles.bgTransparent]}
-                    extraLoadingContext={LOADING_CONTEXT}
                 />
             )}
-            {hasLoadTimedOut && !isOffline && <ImageLoadTimeoutNotice onRetry={retryLoad} />}
-            {!isImageLoaded && shouldShowOfflineIndicator && <AttachmentOfflineIndicator />}
         </View>
     );
 }

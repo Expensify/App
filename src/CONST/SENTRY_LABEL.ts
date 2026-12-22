@@ -316,6 +316,12 @@ const SENTRY_LABEL = {
         SEND_BUTTON: 'AttachmentModal-SendButton',
         IMAGE_ZOOM: 'AttachmentModal-ImageZoom',
     },
+    ATTACHMENT_ZOOM: {
+        RESET: 'AttachmentZoom-Reset',
+        OUT: 'AttachmentZoom-ZoomOut',
+        IN: 'AttachmentZoom-ZoomIn',
+        SLIDER: 'AttachmentZoom-Slider',
+    },
     IMAGE_LOAD: {
         RETRY_BUTTON: 'ImageLoadTimeoutNotice-RetryButton',
     },

@@ -1,6 +1,9 @@
 import {useAttachmentCarouselPagerActions, useAttachmentCarouselPagerState} from '@components/Attachments/AttachmentCarousel/Pager/AttachmentCarouselPagerContext';
+import AttachmentZoomControls from '@components/AttachmentZoomControls';
+import {clampZoom, MIN_ZOOM} from '@components/AttachmentZoomControls/constants';
 import LoadingIndicator from '@components/LoadingIndicator';
 import MultiGestureCanvas from '@components/MultiGestureCanvas';
+import type {ZoomRequest} from '@components/MultiGestureCanvas/types';
 import PDF_DOCUMENT_OPTIONS from '@components/PDFThumbnail/pdfDocumentOptions';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 
@@ -56,6 +59,9 @@ function MobilePDFGestureCanvas({children, onScaleChanged}: MobilePDFGestureCanv
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const [canvasSize, setCanvasSize] = useState<Dimensions>();
+    const [fitCanvasSize, setFitCanvasSize] = useState<Dimensions>();
+    const [zoom, setZoom] = useState(MIN_ZOOM);
+    const [zoomRequest, setZoomRequest] = useState<ZoomRequest>();
     const isPagerScrollingFallback = useSharedValue(false);
     const isScrollEnabledFallback = useSharedValue(true);
     const isTransformGestureActive = useSharedValue(false);
@@ -109,11 +115,19 @@ function MobilePDFGestureCanvas({children, onScaleChanged}: MobilePDFGestureCanv
 
             return {width, height};
         });
+        setFitCanvasSize((previous) => previous ?? {width, height});
     };
 
     const scaleChange = (scale: number) => {
+        setZoom(scale);
         scaleRef.current = scale;
         updatePDFGestureState();
+    };
+
+    const changeZoom = (value: number) => {
+        const scale = clampZoom(value);
+        scaleChange(scale);
+        setZoomRequest((request) => ({scale, revision: (request?.revision ?? 0) + 1}));
     };
 
     const transformGestureStateChange = (isTransforming: boolean) => {
@@ -130,13 +144,15 @@ function MobilePDFGestureCanvas({children, onScaleChanged}: MobilePDFGestureCanv
 
     return (
         <View
-            style={[styles.flex1, styles.w100, styles.h100]}
+            style={[styles.flex1, styles.w100, styles.h100, styles.pRelative]}
             onLayout={updateCanvasSize}
         >
-            {!!canvasSize && (
+            {!!canvasSize && !!fitCanvasSize && (
                 <MultiGestureCanvas
                     canvasSize={canvasSize}
-                    contentSize={canvasSize}
+                    contentSize={fitCanvasSize}
+                    fitCanvasSize={fitCanvasSize}
+                    zoomRequest={zoomRequest}
                     zoomRange={PDF_ZOOM_RANGE}
                     pagerGesture={state?.pagerGesture}
                     isUsedInCarousel={!!state?.pagerRef}
@@ -149,15 +165,39 @@ function MobilePDFGestureCanvas({children, onScaleChanged}: MobilePDFGestureCanv
                     shouldPreventTouchEndDefault={false}
                     externalGestureHandler={state?.externalGestureHandler}
                 >
-                    <View style={StyleUtils.getWidthAndHeightStyle(canvasSize.width, canvasSize.height)}>{children(shouldDisablePDFScroll)}</View>
+                    <View style={StyleUtils.getWidthAndHeightStyle(fitCanvasSize.width, fitCanvasSize.height)}>{children(shouldDisablePDFScroll)}</View>
                 </MultiGestureCanvas>
+            )}
+            {!!canvasSize && (
+                <AttachmentZoomControls
+                    zoom={zoom}
+                    onZoomChange={changeZoom}
+                    onReset={() => {
+                        setFitCanvasSize(canvasSize);
+                        changeZoom(MIN_ZOOM);
+                    }}
+                />
             )}
         </View>
     );
 }
 
-function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged, sourceURL, style, isUsedInAttachmentModal, isUsedAsChatAttachment, onLoadError, rotation}: PDFViewProps) {
+function PDFViewContent({
+    onToggleKeyboard,
+    fileName,
+    onPress,
+    isFocused,
+    onScaleChanged,
+    sourceURL,
+    style,
+    isUsedInAttachmentModal,
+    isUsedAsChatAttachment,
+    onLoadError,
+    rotation,
+}: PDFViewProps) {
     const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+    const [zoom, setZoom] = useState(MIN_ZOOM);
+    const [fitRevision, setFitRevision] = useState(0);
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {windowHeight} = useWindowDimensions();
@@ -172,6 +212,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     const [maxCanvasWidth] = useOnyx(ONYXKEYS.MAX_CANVAS_WIDTH);
     const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
     const shouldUsePDFGestureZoom = isMobile() && !!isUsedInAttachmentModal && !isUsedAsChatAttachment;
+    const shouldShowZoomControls = !!isUsedInAttachmentModal && !isUsedAsChatAttachment && isFocused !== false && !shouldUsePDFGestureZoom;
     const containerRef = useRef<ComponentRef<typeof View>>(null);
     const httpHeaders = getAPIAuthorizationHeader(sourceURL, authToken);
     const documentOptions = httpHeaders ? {...PDF_DOCUMENT_OPTIONS, httpHeaders} : PDF_DOCUMENT_OPTIONS;
@@ -262,6 +303,8 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
                     file={sourceURL}
                     options={documentOptions}
                     pageMaxWidth={variables.pdfPageMaxWidth}
+                    zoom={shouldShowZoomControls ? zoom : undefined}
+                    fitRevision={fitRevision}
                     isSmallScreen={shouldUseNarrowLayout}
                     maxCanvasWidth={maxCanvasWidth}
                     maxCanvasHeight={maxCanvasHeight}
@@ -301,10 +344,20 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
         return (
             <View
                 ref={containerRef}
-                style={outerContainerStyle}
+                style={[outerContainerStyle, styles.pRelative]}
                 tabIndex={0}
             >
                 {shouldUsePDFGestureZoom ? mobilePDFGestureCanvas : pdfPreviewer}
+                {shouldShowZoomControls && (
+                    <AttachmentZoomControls
+                        zoom={zoom}
+                        onZoomChange={(value) => setZoom(clampZoom(value))}
+                        onReset={() => {
+                            setZoom(MIN_ZOOM);
+                            setFitRevision((value) => value + 1);
+                        }}
+                    />
+                )}
             </View>
         );
     };
@@ -325,6 +378,15 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
         </PressableWithoutFeedback>
     ) : (
         renderPDFView()
+    );
+}
+
+function PDFView(props: PDFViewProps) {
+    return (
+        <PDFViewContent
+            key={props.sourceURL}
+            {...props}
+        />
     );
 }
 

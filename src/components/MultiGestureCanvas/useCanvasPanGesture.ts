@@ -38,6 +38,8 @@ type UseCanvasPanGestureProps = Pick<
 > & {
     /** Gestures outside of the canvas (e.g. the pager) that can run simultaneously with the pan */
     simultaneousWith: PanGestureConfig['simultaneousWith'];
+    /** A retained web fit can overflow the live viewport without a pinch gesture. */
+    shouldAllowFitPanning?: boolean;
 };
 
 const useCanvasPanGesture = ({
@@ -55,6 +57,7 @@ const useCanvasPanGesture = ({
     shouldDisableSwipeDownToClose,
     onSwipeDown,
     simultaneousWith,
+    shouldAllowFitPanning = false,
 }: UseCanvasPanGestureProps): PanGesture => {
     // The content size after fitting it to the canvas and zooming
     const zoomedContentWidth = useDerivedValue(() => contentSize.width * totalScale.get(), [contentSize.width]);
@@ -165,7 +168,7 @@ const useCanvasPanGesture = ({
         } else {
             const finalTranslateY = offsetY.get() + panVelocityY.get() * 0.2;
 
-            if (!shouldDisableSwipeDownToClose && onSwipeDown && finalTranslateY > SNAP_POINT && zoomScale.get() <= 1) {
+            if (!shouldAllowFitPanning && !shouldDisableSwipeDownToClose && onSwipeDown && finalTranslateY > SNAP_POINT && zoomScale.get() <= 1) {
                 offsetY.set(
                     withSpring(SNAP_POINT_HIDDEN, SPRING_CONFIG, () => {
                         isSwipingDownToClose.set(false);
@@ -199,7 +202,7 @@ const useCanvasPanGesture = ({
         },
         onTouchesMove: (evt) => {
             // We only allow panning when the content is zoomed in
-            if (zoomScale.get() > 1 && !shouldDisableTransformationGestures.get()) {
+            if ((zoomScale.get() > 1 || shouldAllowFitPanning) && !shouldDisableTransformationGestures.get()) {
                 GestureStateManager.activate(evt.handlerTag);
             }
 
@@ -212,7 +215,7 @@ const useCanvasPanGesture = ({
 
             // TODO: this needs tuning to work properly
             const previousTouchValue = previousTouch.get();
-            if (!shouldDisableSwipeDownToClose && !shouldDisableTransformationGestures.get() && zoomScale.get() === 1 && previousTouchValue !== null) {
+            if (!shouldAllowFitPanning && !shouldDisableSwipeDownToClose && !shouldDisableTransformationGestures.get() && zoomScale.get() === 1 && previousTouchValue !== null) {
                 const velocityX = Math.abs((evt.allTouches.at(0)?.x ?? 0) - previousTouchValue.x);
                 const velocityY = (evt.allTouches.at(0)?.y ?? 0) - previousTouchValue.y;
 
@@ -247,7 +250,7 @@ const useCanvasPanGesture = ({
             panVelocityY.set(evt.velocityY);
 
             if (!isSwipingDownToClose.get()) {
-                if (!isMobileBrowser || (isMobileBrowser && zoomScale.get() !== 1)) {
+                if (!isMobileBrowser || zoomScale.get() !== 1 || shouldAllowFitPanning) {
                     panTranslateX.set((value) => value + evt.changeX);
                 }
             }

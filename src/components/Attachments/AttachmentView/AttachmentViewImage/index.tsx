@@ -11,7 +11,7 @@ import React from 'react';
 
 import type {AttachmentViewProps} from '..';
 
-type AttachmentViewImageProps = Pick<AttachmentViewProps, 'attachmentID' | 'isAuthTokenRequired' | 'file' | 'onPress'> & {
+type AttachmentViewImageProps = Pick<AttachmentViewProps, 'attachmentID' | 'isFocused' | 'isAuthTokenRequired' | 'file' | 'onPress'> & {
     url: string | number;
 
     loadComplete: boolean;
@@ -20,7 +20,7 @@ type AttachmentViewImageProps = Pick<AttachmentViewProps, 'attachmentID' | 'isAu
     onError?: () => void;
 };
 
-function AttachmentViewImage({attachmentID, url, file, isAuthTokenRequired, loadComplete, onPress, onError, isImage}: AttachmentViewImageProps) {
+function AttachmentViewImage({attachmentID, isFocused, url, file, isAuthTokenRequired, loadComplete, onPress, onError, isImage}: AttachmentViewImageProps) {
     // On the web, file names from a masked chat stay out of the label, which FullStory would record
     const isFileNameMasked = useIsFSLabelMasked();
     const {translate} = useLocalize();
@@ -30,6 +30,7 @@ function AttachmentViewImage({attachmentID, url, file, isAuthTokenRequired, load
         <ImageView
             key={url}
             attachmentID={attachmentID}
+            isFocused={isFocused}
             onError={onError}
             url={url}
             fileName={file?.name ?? ''}

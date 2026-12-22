@@ -5001,6 +5001,9 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
         bankAccountAddedMessage: '個人の銀行口座の設定が完了し、精算の受け取り準備が整いました。',
     },
     attachmentView: {
+        fit: '表示領域に合わせる',
+        zoomIn: '拡大',
+        zoomOut: '縮小',
         unknownFilename: '不明なファイル名',
         passwordRequired: 'パスワードを入力してください',
         passwordIncorrect: 'パスワードが正しくありません。もう一度お試しください。',
