@@ -12160,6 +12160,7 @@ ${reportName}`,
             }
             return `ενημέρωσε τη ζώνη ώρας του χώρου εργασίας σε «${newValue}» (προηγουμένως «${oldValue}»)`;
         },
+        addVendor: (vendorName: string) => `πρόσθεσε τον προμηθευτή «${vendorName}»`,
     },
     roomMembersPage: {
         memberNotFound: 'Το μέλος δεν βρέθηκε.',

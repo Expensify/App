@@ -12007,6 +12007,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             }
             return `zaktualizowano strefę czasową przestrzeni roboczej na „${newValue}” (wcześniej „${oldValue}”)`;
         },
+        addVendor: (vendorName: string) => `dodano dostawcę „${vendorName}”`,
     },
     roomMembersPage: {
         memberNotFound: 'Nie znaleziono członka.',
