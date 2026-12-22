@@ -2,6 +2,9 @@
  * Sizes the columns of an HTML table (e.g. the expense tables Concierge sends) from their content, so a table only
  * scrolls horizontally when its content genuinely needs more room than the message has.
  */
+import calculateDynamicColumnWidths, {distributeEqualWidths} from '@components/Table/calculateDynamicColumnWidths';
+import type {DynamicColumnConstraints} from '@components/Table/calculateDynamicColumnWidths';
+
 import createWidestTextMeasurer from '@libs/measureTextWidth/widestTextMeasurer';
 
 import {textVariants} from '@styles/typography';
@@ -9,6 +12,9 @@ import variables from '@styles/variables';
 
 import type {TNode} from '@native-html/render';
 
+import type {CellHorizontalAlignment} from './TableColumnAlignmentContext';
+
+import {getElementChildren} from './TableChildrenRenderer';
 import {getTextContent} from './TableRowLink';
 
 /**
@@ -45,4 +51,34 @@ function getColumnContentWidth(cells: TNode[]): number {
     return Math.ceil((measurer.getWidestWidth() ?? estimatedWidth) + variables.htmlTableCellSpacing);
 }
 
+function getTableColumnWidths(tableNode: TNode, columnAlignments: CellHorizontalAlignment[], viewportWidth: number, chevronWidth: number): TableColumnWidths {
+    const rows = getElementChildren(tableNode).flatMap((section) => getElementChildren(section));
+    const cellsByColumn: TNode[][] = columnAlignments.map(() => []);
+
+    for (const row of rows) {
+        for (const [columnIndex, cell] of getElementChildren(row).entries()) {
+            cellsByColumn.at(columnIndex)?.push(cell);
+        }
+    }
+
+    const constraints: DynamicColumnConstraints[] = cellsByColumn.map((cells) => {
+        const contentWidth = getColumnContentWidth(cells);
+
+        return {
+            contentWidth,
+            minWidth: contentWidth,
+            maxWidth: Number.POSITIVE_INFINITY,
+        };
+    });
+
+    const rowChromeWidth = 2 * variables.tableRowPaddingHorizontal + chevronWidth;
+    const availableWidth = viewportWidth - rowChromeWidth;
+    const {widths} = calculateDynamicColumnWidths(constraints, availableWidth);
+    const columnWidths = widths.length > 0 ? widths : distributeEqualWidths(constraints.length, availableWidth);
+    const columnsWidth = columnWidths.reduce((total, width) => total + width, 0) + rowChromeWidth;
+
+    return {columnWidths, contentWidth: Math.max(viewportWidth, columnsWidth)};
+}
+
+export default getTableColumnWidths;
 export type {TableColumnWidths};
