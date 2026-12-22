@@ -107,6 +107,7 @@ function detachReceipt({
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             value: {
                 receipt: null,
+                errorFields: {scan: null},
                 pendingFields: {
                     receipt: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 },
@@ -134,6 +135,7 @@ function detachReceipt({
             value: {
                 receipt: transaction?.receipt ?? null,
                 errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.receiptDeleteFailureError'),
+                errorFields: {scan: transaction?.errorFields?.scan ?? null},
                 pendingFields: {
                     receipt: null,
                 },
@@ -462,6 +464,7 @@ function replaceReceipt({
                     receipt: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 },
                 errors: null,
+                errorFields: {scan: null},
             },
         },
     ];
@@ -485,6 +488,7 @@ function replaceReceipt({
             value: {
                 receipt: !isEmptyObject(oldReceipt) ? oldReceipt : null,
                 errors: getReceiptError(receiptOptimistic, file.name, undefined, undefined, CONST.IOU.ACTION_PARAMS.REPLACE_RECEIPT, retryParams),
+                errorFields: {scan: transaction?.errorFields?.scan ?? null},
                 pendingFields: {
                     receipt: null,
                 },
