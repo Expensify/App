@@ -1101,8 +1101,6 @@ type BuildOptimisticExpenseReportParams = {
     policyDraft?: OnyxEntry<Policy>;
 };
 
-type ReportByPolicyMap = Record<string, OnyxCollection<Report>>;
-
 let deprecatedCurrentUserEmail: string | undefined;
 let deprecatedCurrentUserPrivateDomain: string | undefined;
 let deprecatedCurrentUserAccountID: number | undefined;
@@ -1174,36 +1172,48 @@ Onyx.connectWithoutView({
     callback: (value) => (policyExpenseChatIDsByPolicyIDAndOwner = value),
 });
 
+let reportIDsByPolicyID: OnyxCollection<readonly string[]>;
+// Actions and utilities look up a workspace's reports outside React, so they need the index in a variable they can read synchronously.
+Onyx.connectWithoutView({
+    key: ONYXKEYS.INDEXES.REPORT_IDS_BY_POLICY_ID,
+    callback: (value) => (reportIDsByPolicyID = value),
+});
+
 let deprecatedAllReports: OnyxCollection<Report>;
-let deprecatedReportsByPolicyID: ReportByPolicyMap;
 Onyx.connect({
     key: ONYXKEYS.COLLECTION.REPORT,
     callback: (value) => {
         deprecatedAllReports = value;
-
-        if (!value) {
-            return;
-        }
-
-        deprecatedReportsByPolicyID = {};
-        for (const reportID of Object.keys(value)) {
-            const report = value[reportID];
-            if (!report) {
-                continue;
-            }
-
-            // Get all reports, which are the ones that are:
-            // - Owned by the same user
-            // - Are either open or submitted
-            // - Belong to the same workspace
-            if (report.policyID && report.ownerAccountID === deprecatedCurrentUserAccountID && (report.stateNum ?? 0) <= 1) {
-                const reportsForPolicy = deprecatedReportsByPolicyID[report.policyID] ?? {};
-                reportsForPolicy[reportID] = report;
-                deprecatedReportsByPolicyID[report.policyID] = reportsForPolicy;
-            }
-        }
     },
 });
+
+type PolicyReportsCacheEntry = {
+    allReports: OnyxCollection<Report>;
+    policyReports: readonly Report[];
+};
+
+/** The reports of a workspace, per group of the index, rebuilt only when the report collection changed since. */
+const policyReportsByGroup = new WeakMap<readonly string[], PolicyReportsCacheEntry>();
+
+function getIndexedPolicyReports(policyID: string): readonly Report[] {
+    const reportIDs = reportIDsByPolicyID?.[`${ONYXKEYS.INDEXES.REPORT_IDS_BY_POLICY_ID}${policyID}`];
+    if (!reportIDs) {
+        return [];
+    }
+    const cached = policyReportsByGroup.get(reportIDs);
+    if (cached && cached.allReports === deprecatedAllReports) {
+        return cached.policyReports;
+    }
+    const policyReports: Report[] = [];
+    for (const reportID of reportIDs) {
+        const report = deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        if (report) {
+            policyReports.push(report);
+        }
+    }
+    policyReportsByGroup.set(reportIDs, {allReports: deprecatedAllReports, policyReports});
+    return policyReports;
+}
 
 let allReportActions: OnyxCollection<ReportActions>;
 Onyx.connect({
@@ -11781,12 +11791,14 @@ function getViolatingReportIDForRBRInLHN(
     if (!isCurrentUserSubmitter(report)) {
         return null;
     }
-    if (!report.policyID || !deprecatedReportsByPolicyID) {
+    if (!report.policyID) {
         return null;
     }
 
-    // If any report has a violation, then it should have a RBR
-    const potentialReports = Object.values(deprecatedReportsByPolicyID[report.policyID] ?? {}) ?? [];
+    // If any open or submitted report the user owns on this workspace has a violation, then it should have a RBR
+    const potentialReports = getIndexedPolicyReports(report.policyID).filter(
+        (policyReport) => policyReport.ownerAccountID === deprecatedCurrentUserAccountID && (policyReport.stateNum ?? 0) <= 1,
+    );
     const violatingReport = potentialReports
         // eslint-disable-next-line rulesdir/prefer-locale-compare-from-context
         .sort((a, b) => (a?.created ?? '').localeCompare(b?.created ?? ''))
@@ -12604,7 +12616,7 @@ function getChatReportFromMoneyRequestReport(report: OnyxEntry<Report>, chatRepo
 }
 
 function getAllPolicyReports(policyID: string): Array<OnyxEntry<Report>> {
-    return Object.values(deprecatedAllReports ?? {}).filter((report) => report?.policyID === policyID);
+    return [...getIndexedPolicyReports(policyID)];
 }
 
 /**
@@ -13311,7 +13323,7 @@ function getAllWorkspaceReports(policyID?: string): Array<OnyxEntry<Report>> {
     if (!policyID) {
         return [];
     }
-    return Object.values(deprecatedAllReports ?? {}).filter((report) => report?.policyID === policyID);
+    return [...getIndexedPolicyReports(policyID)];
 }
 
 /**
@@ -13704,7 +13716,7 @@ function shouldUseFullTitleToDisplay(report: OnyxEntry<Report>): boolean {
 }
 
 function getRoom(type: ValueOf<typeof CONST.REPORT.CHAT_TYPE>, policyID: string): OnyxEntry<Report> {
-    const room = Object.values(deprecatedAllReports ?? {}).find((report) => report?.policyID === policyID && report?.chatType === type && !isThread(report));
+    const room = getIndexedPolicyReports(policyID).find((report) => report.chatType === type && !isThread(report));
     return room;
 }
 
@@ -15532,7 +15544,7 @@ function getFieldViolationTranslation(reportField: PolicyReportField, violation?
 }
 
 function findPolicyExpenseChatByPolicyID(policyID: string): OnyxEntry<Report> {
-    return Object.values(deprecatedAllReports ?? {}).find((report) => isPolicyExpenseChat(report) && report?.policyID === policyID);
+    return getIndexedPolicyReports(policyID).find((report) => isPolicyExpenseChat(report));
 }
 
 /**

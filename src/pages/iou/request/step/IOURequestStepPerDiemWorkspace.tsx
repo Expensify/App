@@ -13,9 +13,9 @@ import {useResolvedSelfDMReport} from '@hooks/useSelfDMReport';
 
 import {getInitialPerDiemTargetReport} from '@libs/IOUUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import {getPolicyExpenseChatGroupKey} from '@libs/OnyxIndexes';
 import {hasAvailablePerDiemRates} from '@libs/PolicyPerDiemUtils';
 import {getActivePoliciesWithExpenseChatAndPerDiemEnabled, getPerDiemCustomUnit} from '@libs/PolicyUtils';
-import {getPolicyExpenseChat} from '@libs/ReportUtils';
 
 import {setCustomUnitID, setMoneyRequestCategory, setMoneyRequestParticipants, setMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
 import {resetPerDiemCustomUnit} from '@userActions/IOU/PerDiem';
@@ -119,13 +119,15 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
     };
 
     const selectWorkspace = async (policy: Policy) => {
-        // The workspace chat is only needed on selection, so read it once here instead of subscribing to every report.
+        // The index gives the workspace chat's ID, so only that report is read instead of every report
+        const [expenseChatID] = policy.id
+            ? ((await Onyx.get(`${ONYXKEYS.INDEXES.POLICY_EXPENSE_CHAT_IDS_BY_POLICY_ID_AND_OWNER}${getPolicyExpenseChatGroupKey(policy.id, accountID)}`)) ?? [])
+            : [];
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces getPolicyExpenseChat's module-level Onyx.connect fallback, which never read a Search snapshot
-        const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
+        const expenseChat = expenseChatID ? await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${expenseChatID}`) : undefined;
         if (!tabNavigation.isFocused()) {
             return;
         }
-        const expenseChat = getPolicyExpenseChat(accountID, policy.id, reports);
         if (hasAvailablePerDiemRates(getPerDiemCustomUnit(policy)?.rates)) {
             applyWorkspace(policy, expenseChat);
             return;

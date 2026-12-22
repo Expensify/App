@@ -7,6 +7,7 @@ import {PressableWithoutFeedback} from '@components/Pressable';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePolicyExpenseChat from '@hooks/usePolicyExpenseChat';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -15,7 +16,7 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import Navigation from '@libs/Navigation/Navigation';
 import {isGroupPolicy} from '@libs/PolicyUtils';
-import {generateReportID, getWorkspaceChats} from '@libs/ReportUtils';
+import {generateReportID} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {getSpan, startSpan} from '@libs/telemetry/activeSpans';
 
@@ -27,12 +28,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
-import type * as OnyxTypes from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {StyleProp, ViewStyle} from 'react-native';
-import type {OnyxCollection} from 'react-native-onyx';
 
 import React, {useEffect, useState} from 'react';
 import {Platform, View} from 'react-native';
@@ -69,14 +68,8 @@ function BaseFloatingCameraButton({icon, style, buttonStyle}: BaseFloatingCamera
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [reportID] = useState(() => generateReportID());
 
-    const policyChatForActivePolicySelector = (reports: OnyxCollection<OnyxTypes.Report>) => {
-        if (isEmptyObject(activePolicy) || !isGroupPolicy(activePolicy)) {
-            return undefined;
-        }
-        const policyChatsForActivePolicy = getWorkspaceChats(activePolicyID, [accountID], reports);
-        return policyChatsForActivePolicy.at(0);
-    };
-    const [policyChatForActivePolicy] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: policyChatForActivePolicySelector});
+    const policyChat = usePolicyExpenseChat(accountID, activePolicyID);
+    const policyChatForActivePolicy = !isEmptyObject(activePolicy) && isGroupPolicy(activePolicy) ? policyChat : undefined;
 
     const onPress = () => {
         interceptAnonymousUser(() => {

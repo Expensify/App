@@ -1327,16 +1327,21 @@ function hasMissingSmartscanFieldsForRBR(transaction: OnyxEntry<Transaction>, re
 }
 
 /**
+ * Whether the transaction is a split made from the given original transaction and isn't pending deletion.
+ */
+function isActiveChildTransaction(transaction: OnyxEntry<Transaction>, originalTransactionID: string | undefined): boolean {
+    const isSplitChild = transaction?.comment?.originalTransactionID === originalTransactionID;
+    if (!isSplitChild || transaction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+        return false;
+    }
+    return transaction?.comment?.source === CONST.IOU.TYPE.SPLIT;
+}
+
+/**
  * Retrieves all "child" transactions associated with a given original transaction.
  */
 function getChildTransactions(transactions: OnyxCollection<Transaction>, originalTransactionID: string | undefined) {
-    return Object.values(transactions ?? {}).filter((currentTransaction) => {
-        const isSplitChild = currentTransaction?.comment?.originalTransactionID === originalTransactionID;
-        if (!isSplitChild || currentTransaction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
-            return false;
-        }
-        return currentTransaction?.comment?.source === CONST.IOU.TYPE.SPLIT;
-    });
+    return Object.values(transactions ?? {}).filter((currentTransaction) => isActiveChildTransaction(currentTransaction, originalTransactionID));
 }
 
 /**
@@ -1767,6 +1772,7 @@ export {
     getTransactionPendingAction,
     isTransactionPendingDelete,
     getChildTransactions,
+    isActiveChildTransaction,
     createUnreportedExpenses,
     getEligibleTransactionsToAdd,
     isDemoTransaction,

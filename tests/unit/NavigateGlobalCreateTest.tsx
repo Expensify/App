@@ -9,9 +9,11 @@ import {setMoneyRequestParticipants, setMoneyRequestParticipantsFromReport} from
 import {setTransactionReport} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type Transaction from '@src/types/onyx/Transaction';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -25,7 +27,6 @@ jest.mock('@hooks/useSelfDMReport', () => ({__esModule: true, default: () => ({r
 jest.mock('@hooks/useOnyx', () => ({__esModule: true, default: () => [undefined]}));
 jest.mock('@libs/shouldUseDefaultExpensePolicy', () => ({__esModule: true, default: () => true}));
 jest.mock('@libs/ReportUtils', () => ({
-    getPolicyExpenseChat: () => ({reportID: 'defaultWorkspaceChat', policyID: 'defaultPolicy'}),
     isSelfDM: () => false,
 }));
 jest.mock('@libs/IOUUtils', () => ({navigateToConfirmationPage: jest.fn(), navigateToParticipantPage: jest.fn()}));
@@ -68,8 +69,21 @@ async function renderProvider(transaction: Partial<Transaction> | undefined): Pr
 }
 
 describe('navigateGlobalCreate', () => {
-    beforeEach(() => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
         jest.clearAllMocks();
+        await Onyx.clear();
+        // The default workspace chat of the current user, which the scan reads through the workspace chat index
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${DEFAULT_WORKSPACE_CHAT_ID}`, {
+            reportID: DEFAULT_WORKSPACE_CHAT_ID,
+            policyID: DEFAULT_POLICY_ID,
+            ownerAccountID: 1,
+            chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+        });
+        await waitForBatchedUpdates();
     });
 
     it('flags the drafts as global create when they are assigned to the default workspace chat', async () => {

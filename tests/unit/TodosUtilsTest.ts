@@ -179,6 +179,33 @@ describe('TodosUtils', () => {
         });
     });
 
+    describe('transactionIDsByReportID', () => {
+        it('should read the expense reports transactions from the reportID index when it is given', () => {
+            // Given two expense reports and an index that lists one transaction under each, next to a chat report the index also covers
+            const params = {
+                ...baseParams,
+                allReports: toReportsCollection([createMockReport('r1'), createMockReport('r2'), createMockReport('chat', {type: CONST.REPORT.TYPE.CHAT})]),
+                allTransactions: toTransactionsCollection([createMockTransaction('t1', 'r1'), createMockTransaction('t2', 'r2'), createMockTransaction('t3', 'chat')]),
+                transactionIDsByReportID: {
+                    [`${ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_REPORT_ID}r1`]: ['t1'],
+                    [`${ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_REPORT_ID}r2`]: ['t2', 'missing'],
+                    [`${ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_REPORT_ID}chat`]: ['t3'],
+                },
+                allPolicies: toPoliciesCollection([createMockPolicy(POLICY_ID)]),
+            };
+
+            // When the reports are classified
+            const {transactionsByReportID} = createTodosReportsAndTransactions(params);
+
+            // Then each expense report gets the transactions its index group lists, skipping a member that isn't loaded,
+            // and the chat report's transactions are never read because no to-do bucket holds a chat
+            expect(transactionsByReportID).toEqual({
+                r1: [params.allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}t1`]],
+                r2: [params.allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}t2`]],
+            });
+        });
+    });
+
     describe('filterReportIDsNeedingTodoAction', () => {
         it('skips empty submission-review candidates while preserving nonempty report order', () => {
             // Given a review queue containing an emptied report, a missing report, and two reports with expenses

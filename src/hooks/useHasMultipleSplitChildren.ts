@@ -1,40 +1,32 @@
+import {useIsOnSearch} from '@components/Search/SearchScopeProvider';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, Transaction} from '@src/types/onyx';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import type {OnyxEntry} from 'react-native-onyx';
 
-import useOnyx from './useOnyx';
+import useOnyxState from './useOnyxState';
 
-type ChildTransactionInfo = {
-    reportID: string | undefined;
-    isSplitSource: boolean;
-};
-
-function selectChildTransactionInfo(transactions: OnyxCollection<Transaction>, originalTransactionID: string | undefined): ChildTransactionInfo[] {
-    if (!originalTransactionID) {
-        return [];
-    }
-    const result: ChildTransactionInfo[] = [];
-    for (const t of Object.values(transactions ?? {})) {
-        if (
-            t?.comment?.originalTransactionID === originalTransactionID &&
-            t?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
-            t?.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID
-        ) {
-            result.push({reportID: t?.reportID, isSplitSource: t?.comment?.source === CONST.IOU.TYPE.SPLIT});
-        }
-    }
-    return result;
-}
-
-function selectHasMultipleSplitChildReports(reports: OnyxCollection<Report>, childInfo: ChildTransactionInfo[] | undefined): boolean {
-    if (!childInfo || childInfo.length <= 1) {
+function isCountedSplitChild(transaction: OnyxEntry<Transaction>, originalTransactionID: string, getReport: (reportID: string | undefined) => OnyxEntry<Report>): boolean {
+    if (
+        transaction?.comment?.originalTransactionID !== originalTransactionID ||
+        transaction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ||
+        transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID
+    ) {
         return false;
     }
+    return transaction?.comment?.source === CONST.IOU.TYPE.SPLIT || !!getReport(transaction?.reportID);
+}
+
+function hasMultipleCountedSplitChildren(
+    transactions: Iterable<OnyxEntry<Transaction>>,
+    originalTransactionID: string,
+    getReport: (reportID: string | undefined) => OnyxEntry<Report>,
+): boolean {
     let count = 0;
-    for (const child of childInfo) {
-        if (child.isSplitSource || !!reports?.[`${ONYXKEYS.COLLECTION.REPORT}${child.reportID}`]) {
+    for (const transaction of transactions) {
+        if (isCountedSplitChild(transaction, originalTransactionID, getReport)) {
             count++;
             if (count > 1) {
                 return true;
@@ -45,22 +37,32 @@ function selectHasMultipleSplitChildReports(reports: OnyxCollection<Report>, chi
 }
 
 /**
- * Replaces the full-collection subscription pattern for `hasMultipleSplitChildren`.
- * Uses selectors on both TRANSACTION and REPORT collections so the consumer
- * only re-renders when the boolean result actually changes.
+ * Whether more than one split of the original transaction is still around. The split IDs come from the Onyx index, so
+ * the consumer only reads those splits and their reports, and re-renders only when the boolean changes.
  */
 function useHasMultipleSplitChildren(originalTransactionID: string | undefined): boolean {
-    const childInfoSelector = (transactions: OnyxCollection<Transaction>) => selectChildTransactionInfo(transactions, originalTransactionID);
-    const [childInfo] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {
-        selector: childInfoSelector,
-    });
+    const isOnSearch = useIsOnSearch();
 
-    const hasMultipleSelector = (reports: OnyxCollection<Report>) => selectHasMultipleSplitChildReports(reports, childInfo);
-    const [hasMultiple] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
-        selector: hasMultipleSelector,
+    return useOnyxState((state) => {
+        if (!originalTransactionID) {
+            return false;
+        }
+        // On Search the splits and their reports have to come from the Search snapshot, which the index is not built from
+        if (isOnSearch) {
+            const reports = state[ONYXKEYS.COLLECTION.REPORT];
+            return hasMultipleCountedSplitChildren(
+                Object.values(state[ONYXKEYS.COLLECTION.TRANSACTION] ?? {}),
+                originalTransactionID,
+                (reportID) => reports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`],
+            );
+        }
+        const childTransactionIDs = state[`${ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_ORIGINAL_TRANSACTION_ID}${originalTransactionID}`] ?? [];
+        return hasMultipleCountedSplitChildren(
+            childTransactionIDs.map((childTransactionID) => state[`${ONYXKEYS.COLLECTION.TRANSACTION}${childTransactionID}`]),
+            originalTransactionID,
+            (reportID) => (reportID ? state[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] : undefined),
+        );
     });
-
-    return !!hasMultiple;
 }
 
 export default useHasMultipleSplitChildren;

@@ -1,12 +1,13 @@
+import {useIsOnSearch} from '@components/Search/SearchScopeProvider';
+
 import useAllReportsTransactionsAndViolations from '@hooks/useAllReportsTransactionsAndViolations';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import usePolicy from '@hooks/usePolicy';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, ReportTransactionsAndViolationsByReportID} from '@src/types/onyx';
 import type {OnyxValueWithOfflineFeedback} from '@src/types/onyx/OnyxCommon';
-
-import type {OnyxCollection} from 'react-native-onyx';
 
 import type PolicyData from './types';
 
@@ -19,26 +20,42 @@ function usePolicyData(policyID?: string): PolicyData {
     const policy = usePolicy(policyID);
     const allReportsTransactionsAndViolations = useAllReportsTransactionsAndViolations();
 
-    // Stable selector for useOnyx to avoid defining the selector inline
-    const reportsSelectorCallback = (allReports: OnyxCollection<Report>) => {
-        if (!policyID || !allReports || !allReportsTransactionsAndViolations) {
+    const isOnSearch = useIsOnSearch();
+
+    // The reports of the policy that have transactions
+    const reports = useOnyxState((state) => {
+        if (!policyID || !allReportsTransactionsAndViolations) {
             return {};
         }
 
-        // Filter reports to only include those that belong to the specified policy and have associated transactions
-        return Object.keys(allReportsTransactionsAndViolations).reduce<Record<string, Report>>((acc, reportID) => {
-            const policyReport = allReports[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-            if (policyReport?.policyID === policyID) {
-                acc[reportID] = policyReport;
+        // On Search the reports come from the Search snapshot, which the index can't answer for
+        if (isOnSearch) {
+            const allReports = state[ONYXKEYS.COLLECTION.REPORT];
+            if (!allReports) {
+                return {};
             }
-            return acc;
-        }, {});
-    };
+            return Object.keys(allReportsTransactionsAndViolations).reduce<Record<string, Report>>((acc, reportID) => {
+                const policyReport = allReports[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+                if (policyReport?.policyID === policyID) {
+                    acc[reportID] = policyReport;
+                }
+                return acc;
+            }, {});
+        }
+
+        const policyReports: Record<string, Report> = {};
+        for (const reportID of state[`${ONYXKEYS.INDEXES.REPORT_IDS_BY_POLICY_ID}${policyID}`] ?? []) {
+            const policyReport = state[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+            if (policyReport && allReportsTransactionsAndViolations[reportID]) {
+                policyReports[reportID] = policyReport;
+            }
+        }
+        return policyReports;
+    });
 
     const [tags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
     const [categories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
     const [vendors] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_VENDORS}${policyID}`);
-    const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: reportsSelectorCallback});
     const transactionsAndViolations =
         !reports || !allReportsTransactionsAndViolations
             ? {}

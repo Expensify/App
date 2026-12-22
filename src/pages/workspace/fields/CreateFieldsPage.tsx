@@ -9,6 +9,7 @@ import TextPicker from '@components/TextPicker';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -29,10 +30,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route as Routes} from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/WorkspaceReportFieldForm';
-import type {Policy, Report} from '@src/types/onyx';
+import type {Policy} from '@src/types/onyx';
 import type {PolicyReportFieldType} from '@src/types/onyx/Policy';
 
-import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import React, {useRef} from 'react';
@@ -59,12 +60,9 @@ function CreateFieldsPage({policy, policyID, isInvoiceField, listValuesRoute, ge
     const reportTypeForTarget = isInvoiceField ? CONST.REPORT.TYPE.INVOICE : CONST.REPORT.TYPE.EXPENSE;
     const fieldTarget = isInvoiceField ? CONST.REPORT_FIELD_TARGETS.INVOICE : CONST.REPORT_FIELD_TARGETS.EXPENSE;
 
-    const policyReportIDsSelector = (reports: OnyxCollection<Report>) =>
-        Object.values(reports ?? {})
-            .filter((report) => report?.policyID === policyID && report.type === reportTypeForTarget)
-            .map((report) => report?.reportID);
-
-    const [policyReportIDs] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: policyReportIDsSelector});
+    const policyReportIDs = useOnyxState((state) =>
+        (state[`${ONYXKEYS.INDEXES.REPORT_IDS_BY_POLICY_ID}${policyID}`] ?? []).filter((reportID) => state[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.type === reportTypeForTarget),
+    );
 
     const availableListValuesLength = (formDraft?.[INPUT_IDS.DISABLED_LIST_VALUES] ?? []).filter((disabledListValue) => !disabledListValue).length;
 

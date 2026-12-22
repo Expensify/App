@@ -40,13 +40,6 @@ jest.mock('@components/SelectionList', () => jest.fn(() => null));
 jest.mock('@hooks/useRequestStepWorkspaceList', () => jest.fn());
 jest.mock('@hooks/useOpenRecipientPicker', () => jest.fn());
 
-// The workspace chats are looked up from a report cache filled outside of render, so the test hands them over directly
-const mockPolicyExpenseChats: Record<string, Report> = {};
-jest.mock('@libs/ReportUtils', () => ({
-    ...jest.requireActual<Record<string, unknown>>('@libs/ReportUtils'),
-    getPolicyExpenseChat: jest.fn((_ownerAccountID: number | undefined, policyID: string | undefined) => (policyID ? mockPolicyExpenseChats[policyID] : undefined)),
-}));
-
 // The test plays the server's part by setting the loading flag and the workspace's per diem unit itself
 jest.mock('@libs/actions/Policy/PerDiem', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Policy/PerDiem'),
@@ -238,8 +231,12 @@ describe('IOURequestStepPerDiemWorkspace', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         await signInWithTestUser(ACCOUNT_ID, ACCOUNT_LOGIN);
-        mockPolicyExpenseChats[POLICY_A_ID] = createPolicyExpenseChat('1', POLICY_A_ID);
-        mockPolicyExpenseChats[POLICY_B_ID] = createPolicyExpenseChat('2', POLICY_B_ID);
+        await act(async () => {
+            await Onyx.multiSet({
+                [`${ONYXKEYS.COLLECTION.REPORT}1` as const]: createPolicyExpenseChat('1', POLICY_A_ID),
+                [`${ONYXKEYS.COLLECTION.REPORT}2` as const]: createPolicyExpenseChat('2', POLICY_B_ID),
+            });
+        });
     });
 
     afterEach(async () => {

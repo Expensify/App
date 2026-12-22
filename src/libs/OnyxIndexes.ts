@@ -28,6 +28,18 @@ const ONYX_INDEXES = {
             return getPolicyExpenseChatGroupKey(report.policyID, report.ownerAccountID);
         },
     },
+    [ONYXKEYS.INDEXES.REPORT_IDS_BY_POLICY_ID]: {
+        sourceCollection: ONYXKEYS.COLLECTION.REPORT,
+        getGroupKey: (report) => report.policyID,
+    },
+    [ONYXKEYS.INDEXES.REPORT_IDS_BY_CHAT_REPORT_ID]: {
+        sourceCollection: ONYXKEYS.COLLECTION.REPORT,
+        getGroupKey: (report) => report.chatReportID,
+    },
+    [ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_ORIGINAL_TRANSACTION_ID]: {
+        sourceCollection: ONYXKEYS.COLLECTION.TRANSACTION,
+        getGroupKey: (transaction) => transaction.comment?.originalTransactionID,
+    },
 } satisfies IndexConfigs;
 
 export default ONYX_INDEXES;

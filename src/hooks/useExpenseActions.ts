@@ -3,6 +3,7 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import type {SecondaryActionEntry} from '@components/MoneyReportHeaderActions/types';
 import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactionThreadContext';
 import {useSearchQueryContext, useSearchSelectionActions} from '@components/Search/SearchContext';
+import {useIsOnSearch} from '@components/Search/SearchScopeProvider';
 
 import {duplicateReport as duplicateReportAction, duplicateExpenseTransaction as duplicateTransactionAction} from '@libs/actions/IOU/Duplicate';
 import {setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
@@ -37,6 +38,7 @@ import {
     getDescription,
     getOriginalTransactionWithSplitInfo,
     hasCustomUnitOutOfPolicyViolation as hasCustomUnitOutOfPolicyViolationTransactionUtils,
+    isActiveChildTransaction,
     isDistanceRequest,
     isPerDiemRequest,
     isTransactionPendingDelete,
@@ -74,6 +76,7 @@ import {useMemoizedLazyExpensifyIcons} from './useLazyAsset';
 import useLocalize from './useLocalize';
 import useMoneyRequestPolicyTagsForReport from './useMoneyRequestPolicyTagsForReport';
 import useOnyx from './useOnyx';
+import useOnyxState from './useOnyxState';
 import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 import useParentReportAction from './useParentReportAction';
 import {getPolicyTagsSelector} from './useParticipantsPolicyTags';
@@ -155,7 +158,6 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     const [chatIOUReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(iouReport?.chatReportID)}`);
 
     // Global collections
-    const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [transactionDrafts] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftsSelector});
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
@@ -225,7 +227,21 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
 
     // Split indicator
     const {isExpenseSplit} = getOriginalTransactionWithSplitInfo(transaction, originalTransaction);
-    const hasMultipleSplits = !!transaction?.comment?.originalTransactionID && getChildTransactions(allTransactions, transaction.comment.originalTransactionID).length > 1;
+    const isOnSearch = useIsOnSearch();
+    const originalTransactionID = transaction?.comment?.originalTransactionID;
+    const hasMultipleSplits = useOnyxState((state) => {
+        if (!originalTransactionID) {
+            return false;
+        }
+        // On Search the splits have to come from the transactions of the Search snapshot, which the index is not built from
+        if (isOnSearch) {
+            return getChildTransactions(state[ONYXKEYS.COLLECTION.TRANSACTION], originalTransactionID).length > 1;
+        }
+        const childTransactionIDs = state[`${ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_ORIGINAL_TRANSACTION_ID}${originalTransactionID}`] ?? [];
+        return (
+            childTransactionIDs.filter((childTransactionID) => isActiveChildTransaction(state[`${ONYXKEYS.COLLECTION.TRANSACTION}${childTransactionID}`], originalTransactionID)).length > 1
+        );
+    });
     const hasSplitIndicator = isExpenseSplit && hasMultipleSplits;
     const isDeletingOwnExpense = requestParentReportAction?.actorAccountID === accountID;
     const shouldShowEditSplitOnDeleteAction = isDeletingOwnExpense && !!transaction?.transactionID && shouldOpenSplitExpenseEditFlowOnDelete([transaction.transactionID]);

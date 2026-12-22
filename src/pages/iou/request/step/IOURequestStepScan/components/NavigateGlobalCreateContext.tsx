@@ -8,7 +8,8 @@ import useSelfDMReport from '@hooks/useSelfDMReport';
 import {navigateToConfirmationPage, navigateToParticipantPage} from '@libs/IOUUtils';
 import deferNavigate from '@libs/Navigation/deferNavigate';
 import Navigation from '@libs/Navigation/Navigation';
-import {getPolicyExpenseChat, isSelfDM} from '@libs/ReportUtils';
+import {getPolicyExpenseChatGroupKey} from '@libs/OnyxIndexes';
+import {isSelfDM} from '@libs/ReportUtils';
 import shouldUseDefaultExpensePolicy from '@libs/shouldUseDefaultExpensePolicy';
 import {endSpan} from '@libs/telemetry/activeSpans';
 
@@ -149,10 +150,15 @@ function NavigateGlobalCreateSubscriber({fnRef, iouType, reportID, transactionID
                 return;
             }
 
-            // The workspace chat is only needed after capture, so read it once here instead of subscribing to every report
+            // The index gives the workspace chat's ID, so only that report is read instead of every report
+            const [policyExpenseChatID] = defaultExpensePolicy?.id
+                ? ((await Onyx.get(
+                      `${ONYXKEYS.INDEXES.POLICY_EXPENSE_CHAT_IDS_BY_POLICY_ID_AND_OWNER}${getPolicyExpenseChatGroupKey(defaultExpensePolicy?.id, currentUserPersonalDetails.accountID)}`,
+                  )) ?? [])
+                : [];
             // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces getPolicyExpenseChat's module-level Onyx.connect fallback, which never read a Search snapshot
-            const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
-            assignDraftsToTargetReport(getPolicyExpenseChat(currentUserPersonalDetails.accountID, defaultExpensePolicy?.id, reports));
+            const policyExpenseChat = policyExpenseChatID ? await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${policyExpenseChatID}`) : undefined;
+            assignDraftsToTargetReport(policyExpenseChat);
         } else {
             endSpan(CONST.TELEMETRY.SPAN_SCAN_PROCESS_AND_NAVIGATE);
             navigateToParticipantPage(iouType, transactionID, reportID);

@@ -16,8 +16,8 @@ import {setTransactionReport} from '@libs/actions/Transaction';
 import {navigateToConfirmationPage, shouldUseTransactionDraft} from '@libs/IOUUtils';
 import {getStringFieldHasUnsavedChanges} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import {getPolicyExpenseChatGroupKey} from '@libs/OnyxIndexes';
 import {getDefaultTimeTrackingRate} from '@libs/PolicyUtils';
-import {getPolicyExpenseChat} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {computeTimeAmount, formatTimeMerchant} from '@libs/TimeTrackingUtils';
 
@@ -142,10 +142,12 @@ function IOURequestStepHours({
 
         if (isEmbeddedInStartPage) {
             if (explicitPolicyID) {
-                // The workspace chat is only needed on submit, so read it once here instead of subscribing to every report
+                // The index gives the workspace chat's ID, so only that report is read instead of every report
+                const [policyExpenseChatID] = policyID
+                    ? ((await Onyx.get(`${ONYXKEYS.INDEXES.POLICY_EXPENSE_CHAT_IDS_BY_POLICY_ID_AND_OWNER}${getPolicyExpenseChatGroupKey(policyID, accountID)}`)) ?? [])
+                    : [];
                 // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces getPolicyExpenseChat's module-level Onyx.connect fallback, which never read a Search snapshot
-                const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
-                const policyExpenseChat = getPolicyExpenseChat(accountID, policyID, reports);
+                const policyExpenseChat = policyExpenseChatID ? await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${policyExpenseChatID}`) : undefined;
                 if (!policyExpenseChat) {
                     console.error(`Couldn't find policy expense chat for policyID: ${policyID}`);
                     return;

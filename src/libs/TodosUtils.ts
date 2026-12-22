@@ -29,6 +29,9 @@ type CreateTodosReportsAndTransactionsParams = {
     /** Every transaction, keyed by transaction Onyx key - bucketed per report so each report's expenses are known */
     allTransactions: OnyxCollection<Transaction>;
 
+    /** The `TRANSACTION_IDS_BY_REPORT_ID` index over `allTransactions`. When given, only the expense reports' transactions are read instead of every transaction */
+    transactionIDsByReportID?: OnyxCollection<readonly string[]>;
+
     /** Every policy, keyed by policy Onyx key - a report's policy drives its submit/approve/pay/export eligibility */
     allPolicies: OnyxCollection<Policy>;
 
@@ -75,6 +78,42 @@ function buildTransactionsByReportID(allTransactions: OnyxCollection<Transaction
         (transactionsByReportID[transaction.reportID] ??= []).push(transaction);
     }
     return transactionsByReportID;
+}
+
+/**
+ * Buckets the transactions of the given reports by report ID. Through the reportID index this reads only those reports'
+ * transactions, so it falls back to bucketing every transaction only when there is no index.
+ */
+function getTransactionsByReportIDForReports(
+    reportIDs: Iterable<string>,
+    {allTransactions, transactionIDsByReportID}: Pick<CreateTodosReportsAndTransactionsParams, 'allTransactions' | 'transactionIDsByReportID'>,
+): Record<string, Transaction[]> {
+    if (!transactionIDsByReportID) {
+        return buildTransactionsByReportID(allTransactions);
+    }
+    const transactionsByReportID: Record<string, Transaction[]> = {};
+    for (const reportID of reportIDs) {
+        const transactionIDs = transactionIDsByReportID[`${ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_REPORT_ID}${reportID}`];
+        if (!transactionIDs) {
+            continue;
+        }
+        const reportTransactions: Transaction[] = [];
+        for (const transactionID of transactionIDs) {
+            const transaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
+            if (transaction) {
+                reportTransactions.push(transaction);
+            }
+        }
+        if (reportTransactions.length > 0) {
+            transactionsByReportID[reportID] = reportTransactions;
+        }
+    }
+    return transactionsByReportID;
+}
+
+/** Whether the report is an expense report, the only kind the to-do buckets hold. */
+function isTodoCandidateReport(report: OnyxEntry<Report>): report is Report {
+    return !!report?.reportID && report.type === CONST.REPORT.TYPE.EXPENSE;
 }
 
 type TodoBucketContext = {
@@ -235,7 +274,7 @@ function reportMatchesTodoBucket(
  * transactions by report ID. Used by the TODOS derived value and the on-demand to-do count hook.
  */
 function createTodosReportsAndTransactions(params: CreateTodosReportsAndTransactionsParams) {
-    const {allReports, allTransactions} = params;
+    const {allReports} = params;
     const reportsToSubmit: Report[] = [];
     const reportsToApprove: Report[] = [];
     const reportsToPay: Report[] = [];
@@ -247,12 +286,16 @@ function createTodosReportsAndTransactions(params: CreateTodosReportsAndTransact
         return {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport, transactionsByReportID};
     }
 
-    Object.assign(transactionsByReportID, buildTransactionsByReportID(allTransactions));
+    const expenseReports = reports.filter(isTodoCandidateReport);
+    Object.assign(
+        transactionsByReportID,
+        getTransactionsByReportIDForReports(
+            expenseReports.map((report) => report.reportID),
+            params,
+        ),
+    );
 
-    for (const report of reports) {
-        if (!report?.reportID || report.type !== CONST.REPORT.TYPE.EXPENSE) {
-            continue;
-        }
+    for (const report of expenseReports) {
         const context = buildTodoBucketContext(report, transactionsByReportID, params);
         if (reportMatchesTodoBucket(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report, context)) {
             reportsToSubmit.push(report);
@@ -313,12 +356,13 @@ function getTodosReportsAndTransactions(params: CreateTodosReportsAndTransaction
  */
 function getTodoReportsForSearchKey(searchKey: SearchKey, params: CreateTodosReportsAndTransactionsParams) {
     const reports: Report[] = [];
-    const transactionsByReportID = buildTransactionsByReportID(params.allTransactions);
+    const expenseReports = Object.values(params.allReports ?? {}).filter(isTodoCandidateReport);
+    const transactionsByReportID = getTransactionsByReportIDForReports(
+        expenseReports.map((report) => report.reportID),
+        params,
+    );
 
-    for (const report of Object.values(params.allReports ?? {})) {
-        if (!report?.reportID || report.type !== CONST.REPORT.TYPE.EXPENSE) {
-            continue;
-        }
+    for (const report of expenseReports) {
         const context = buildTodoBucketContext(report, transactionsByReportID, params);
 
         if (reportMatchesTodoBucket(searchKey, report, context)) {
@@ -339,10 +383,10 @@ function isEmptySubmitReport(searchKey: SearchKey, reportID: string, transaction
  * Home to-do review skip reports that left the row after it started, such as one another approver already approved.
  */
 function filterReportIDsNeedingTodoAction(searchKey: SearchKey, reportIDs: string[], params: CreateTodosReportsAndTransactionsParams): string[] {
-    const transactionsByReportID = buildTransactionsByReportID(params.allTransactions);
+    const transactionsByReportID = getTransactionsByReportIDForReports(reportIDs, params);
     return reportIDs.filter((reportID) => {
         const report = params.allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-        if (!report?.reportID || report.type !== CONST.REPORT.TYPE.EXPENSE) {
+        if (!isTodoCandidateReport(report)) {
             return false;
         }
         if (isEmptySubmitReport(searchKey, reportID, transactionsByReportID)) {

@@ -55,7 +55,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {Report, Transaction} from '@src/types/onyx';
+import type {Transaction} from '@src/types/onyx';
 import type {Rate} from '@src/types/onyx/Policy';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -95,19 +95,8 @@ function PolicyDistanceRatesPage({
 
     const rateIDs = new Set(Object.keys(selectableRates));
 
-    const policyReportsSelector = (reports: OnyxCollection<Report>) => {
-        const reportIDs: Record<string, true> = {};
-        for (const report of Object.values(reports ?? {})) {
-            if (report?.policyID === policyID) {
-                reportIDs[report.reportID] = true;
-            }
-        }
-        return reportIDs;
-    };
-
-    const [policyReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
-        selector: policyReportsSelector,
-    });
+    const [policyReportIDs] = useOnyx(`${ONYXKEYS.INDEXES.REPORT_IDS_BY_POLICY_ID}${policyID}`);
+    const policyReportIDSet = new Set(policyReportIDs);
 
     const transactionsSelector = (transactions: OnyxCollection<Transaction>) => {
         if (!customUnit?.customUnitID || rateIDs.size === 0) {
@@ -117,7 +106,7 @@ function PolicyDistanceRatesPage({
             (transactionsData, transaction) => {
                 if (
                     transaction?.reportID &&
-                    policyReports?.[transaction.reportID] &&
+                    policyReportIDSet.has(transaction.reportID) &&
                     transaction?.comment?.customUnit?.customUnitRateID &&
                     rateIDs.has(transaction?.comment?.customUnit?.customUnitRateID)
                 ) {

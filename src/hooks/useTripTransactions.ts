@@ -1,10 +1,12 @@
+import {useIsOnSearch} from '@components/Search/SearchScopeProvider';
+
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, Transaction} from '@src/types/onyx';
+import type {Transaction} from '@src/types/onyx';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import {getIndexedReportTransactions} from '@selectors/Transaction';
 
-import useOnyx from './useOnyx';
+import useOnyxState from './useOnyxState';
 
 /**
  * Hook to fetch transactions associated with a specific `tripRoom` report.
@@ -17,24 +19,30 @@ import useOnyx from './useOnyx';
  * @returns Transactions linked to the specified trip room.
  */
 function useTripTransactions(reportID: string | undefined): Transaction[] {
-    const [tripTransactionReportIDs = getEmptyArray<string>()] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
-        selector: (reports: OnyxCollection<Report>) =>
-            Object.values(reports ?? {})
+    const isOnSearch = useIsOnSearch();
+    const tripTransactionReportIDs = useOnyxState((state): ReadonlyArray<string | undefined> => {
+        // On Search the reports come from the Search snapshot, which the index can't answer for
+        if (isOnSearch || !reportID) {
+            return Object.values(state[ONYXKEYS.COLLECTION.REPORT] ?? {})
                 .filter((report) => report && report.chatReportID === reportID)
-                .map((report) => report?.reportID),
+                .map((report) => report?.reportID);
+        }
+        return state[`${ONYXKEYS.INDEXES.REPORT_IDS_BY_CHAT_REPORT_ID}${reportID}`] ?? getEmptyArray<string>();
     });
 
-    const tripTransactionReportIDsSet = new Set(tripTransactionReportIDs);
-    const [tripTransactions = getEmptyArray<Transaction>()] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {
-        selector: (transactions: OnyxCollection<Transaction>) => {
-            if (!tripTransactionReportIDsSet.size) {
-                return [];
-            }
-
-            return Object.values(transactions ?? {}).filter((transaction): transaction is Transaction => !!transaction && tripTransactionReportIDsSet.has(transaction.reportID));
-        },
+    return useOnyxState((state): Transaction[] => {
+        if (!tripTransactionReportIDs.length) {
+            return getEmptyArray<Transaction>();
+        }
+        // On Search the transactions come from the Search snapshot, which the index can't answer for
+        if (isOnSearch) {
+            const tripTransactionReportIDsSet = new Set(tripTransactionReportIDs);
+            return Object.values(state[ONYXKEYS.COLLECTION.TRANSACTION] ?? {}).filter(
+                (transaction): transaction is Transaction => !!transaction && tripTransactionReportIDsSet.has(transaction.reportID),
+            );
+        }
+        return tripTransactionReportIDs.flatMap((tripReportID) => getIndexedReportTransactions(state, tripReportID));
     });
-    return tripTransactions;
 }
 
 export default useTripTransactions;

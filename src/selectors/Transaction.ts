@@ -1,24 +1,30 @@
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type TransactionType from '@src/types/onyx/Transaction';
 
-import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {OnyxEntry, OnyxStateView} from 'react-native-onyx';
 
 /** Resolves the original (container) transaction ID that a split child points to. */
 const originalTransactionIDSelector = (transaction: OnyxEntry<TransactionType>): string | undefined => transaction?.comment?.originalTransactionID;
 
 const isSplitContainerTransactionSelector = (transaction: OnyxEntry<TransactionType>): boolean | undefined => transaction?.reportID === CONST.REPORT.SPLIT_REPORT_ID;
 
-const transactionsByReportIDSelector = (transactions: OnyxCollection<TransactionType>): Record<string, TransactionType[]> => {
-    const result: Record<string, TransactionType[]> = {};
-    if (!transactions) {
-        return result;
+/**
+ * Reads a report's transactions through the reportID index, so a `useOnyxState` selector depends only on that report's
+ * transactions. The index is built from live data, so this can't answer for a Search snapshot.
+ */
+function getIndexedReportTransactions(state: OnyxStateView, reportID: string | undefined): TransactionType[] {
+    const reportTransactions: TransactionType[] = [];
+    if (!reportID) {
+        return reportTransactions;
     }
-    for (const transaction of Object.values(transactions)) {
-        if (!transaction?.reportID) {
-            continue;
+    for (const transactionID of state[`${ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_REPORT_ID}${reportID}`] ?? []) {
+        const transaction = state[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
+        if (transaction) {
+            reportTransactions.push(transaction);
         }
-        (result[transaction.reportID] ??= []).push(transaction);
     }
-    return result;
-};
-export {transactionsByReportIDSelector, originalTransactionIDSelector, isSplitContainerTransactionSelector};
+    return reportTransactions;
+}
+
+export {originalTransactionIDSelector, isSplitContainerTransactionSelector, getIndexedReportTransactions};

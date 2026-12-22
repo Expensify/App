@@ -2,6 +2,7 @@ import ColumnsSettingsList from '@components/ColumnsSettingsList';
 import type {SearchCustomColumnIds} from '@components/Search/types';
 
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import usePermissions from '@hooks/usePermissions';
 
 import {setReportDetailsColumns} from '@libs/actions/ReportLayout';
@@ -16,12 +17,11 @@ import type {ReportSettingsNavigatorParamList} from '@navigation/types';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import type {Transaction} from '@src/types/onyx';
 import arraysEqual from '@src/utils/arraysEqual';
 
-import type {OnyxCollection} from 'react-native-onyx';
-
 import {useRoute} from '@react-navigation/native';
+import {areTransactionsLoadedSelector} from '@selectors/ReportTransactionsAndViolations';
+import {getIndexedReportTransactions} from '@selectors/Transaction';
 import React from 'react';
 
 /**
@@ -46,16 +46,8 @@ function ReportDetailsColumnsPage() {
     const [reportDetailsColumns] = useOnyx(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS);
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
-    // Selector keeps re-renders scoped to this report's transactions. We intentionally return undefined
-    // while the collection is loading so the caller can distinguish "loading" from "no transactions".
-    const [reportTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {
-        selector: (transactions: OnyxCollection<Transaction>): Transaction[] | undefined => {
-            if (!transactions) {
-                return undefined;
-            }
-            return Object.values(transactions).filter((transaction): transaction is Transaction => !!transaction && transaction.reportID === reportID);
-        },
-    });
+    // We intentionally return undefined while the collection is loading so the caller can distinguish "loading" from "no transactions".
+    const reportTransactions = useOnyxState((state) => (areTransactionsLoadedSelector(state) ? getIndexedReportTransactions(state, reportID) : undefined));
     const {isBetaEnabled} = usePermissions();
 
     // The vendor column only exists for workspaces with the vendor feature, so hide it when this report's workspace lacks it.

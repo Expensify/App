@@ -5,8 +5,8 @@ import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
+import {getPolicyExpenseChatGroupKey} from '@libs/OnyxIndexes';
 import {getActivePoliciesWithExpenseChatAndTimeEnabled, getDefaultTimeTrackingRate} from '@libs/PolicyUtils';
-import {getPolicyExpenseChat} from '@libs/ReportUtils';
 
 import {setMoneyRequestParticipantsFromReport, setMoneyRequestTimeRate} from '@userActions/IOU/MoneyRequest';
 
@@ -33,10 +33,12 @@ function IOURequestStepTimeWorkspace({route, navigation}: IOURequestStepTimeWork
     const isTransactionDraft = shouldUseTransactionDraft(action);
 
     const selectWorkspace = async (policy: OnyxEntry<Policy>) => {
-        // The workspace chat is only needed on selection, so read it once here instead of subscribing to every report
+        // The index gives the workspace chat's ID, so only that report is read instead of every report
+        const [policyExpenseChatID] = policy?.id
+            ? ((await Onyx.get(`${ONYXKEYS.INDEXES.POLICY_EXPENSE_CHAT_IDS_BY_POLICY_ID_AND_OWNER}${getPolicyExpenseChatGroupKey(policy?.id, accountID)}`)) ?? [])
+            : [];
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces getPolicyExpenseChat's module-level Onyx.connect fallback, which never read a Search snapshot
-        const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
-        const policyExpenseChat = getPolicyExpenseChat(accountID, policy?.id, reports);
+        const policyExpenseChat = policyExpenseChatID ? await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${policyExpenseChatID}`) : undefined;
         if (!policyExpenseChat) {
             console.error(`Couldn't find policy expense chat for policyID: ${policy?.id}`);
             return;

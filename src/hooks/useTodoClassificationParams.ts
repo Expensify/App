@@ -19,6 +19,7 @@ function useTodoClassificationParams(): CreateTodosReportsAndTransactionsParams 
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
+    const [transactionIDsByReportID] = useOnyx(ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_REPORT_ID);
     const areTransactionsLoaded = useOnyxState(areTransactionsLoadedSelector, {shouldUseLiveData: true});
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const [allReportMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT_METADATA);
@@ -32,6 +33,7 @@ function useTodoClassificationParams(): CreateTodosReportsAndTransactionsParams 
     return {
         allReports,
         allTransactions,
+        transactionIDsByReportID,
         allPolicies,
         allReportNameValuePairs,
         allReportActions,

@@ -1672,6 +1672,15 @@ const ONYXKEYS = {
 
         /** IDs of the workspace chats of each member of each workspace. Build the group key with `getPolicyExpenseChatGroupKey`. */
         POLICY_EXPENSE_CHAT_IDS_BY_POLICY_ID_AND_OWNER: 'policyExpenseChatIDsByPolicyIDAndOwner_',
+
+        /** IDs of the reports on each workspace. The group key is the policy ID. */
+        REPORT_IDS_BY_POLICY_ID: 'reportIDsByPolicyID_',
+
+        /** IDs of the reports linked to each chat, like its money request reports. The group key is the chat report ID. */
+        REPORT_IDS_BY_CHAT_REPORT_ID: 'reportIDsByChatReportID_',
+
+        /** IDs of the split expenses made from each original transaction. The group key is the original transaction ID. */
+        TRANSACTION_IDS_BY_ORIGINAL_TRANSACTION_ID: 'transactionIDsByOriginalTransactionID_',
     },
 
     /** Stores HybridApp specific state required to interoperate with OldDot */
@@ -1833,6 +1842,9 @@ type OnyxFormDraftValuesMapping = {
 type OnyxCollectionValuesMapping = {
     [ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_REPORT_ID]: readonly string[];
     [ONYXKEYS.INDEXES.POLICY_EXPENSE_CHAT_IDS_BY_POLICY_ID_AND_OWNER]: readonly string[];
+    [ONYXKEYS.INDEXES.REPORT_IDS_BY_POLICY_ID]: readonly string[];
+    [ONYXKEYS.INDEXES.REPORT_IDS_BY_CHAT_REPORT_ID]: readonly string[];
+    [ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_ORIGINAL_TRANSACTION_ID]: readonly string[];
     [ONYXKEYS.COLLECTION.AGENT]: OnyxTypes.Agent;
     [ONYXKEYS.COLLECTION.ATTACHMENT]: OnyxTypes.Attachment;
     [ONYXKEYS.COLLECTION.DOMAIN]: OnyxTypes.Domain;

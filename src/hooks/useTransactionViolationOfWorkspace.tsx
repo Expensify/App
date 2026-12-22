@@ -2,7 +2,6 @@ import {extractCollectionItemID, isViolationEntry} from '@libs/CollectionUtils';
 import {isChatRoom, isPolicyExpenseChat, isPolicyRelatedReport, isTaskReport} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import {transactionsByReportIDSelector} from '@src/selectors/Transaction';
 import type {Report, TransactionViolations} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -11,7 +10,7 @@ import useOnyx from './useOnyx';
 
 function useTransactionViolationOfWorkspace(policyID?: string) {
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [transactionsByReportID] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: transactionsByReportIDSelector});
+    const [transactionIDsByReportID] = useOnyx(ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_REPORT_ID);
     const reportsToArchive = Object.values(allReports ?? {}).filter(
         (report): report is Report => report != null && isPolicyRelatedReport(report, policyID) && (isChatRoom(report) || isPolicyExpenseChat(report) || isTaskReport(report)),
     );
@@ -20,9 +19,8 @@ function useTransactionViolationOfWorkspace(policyID?: string) {
         if (!report?.iouReportID) {
             continue;
         }
-        const reportTransactions = transactionsByReportID?.[report.iouReportID] ?? [];
-        for (const transaction of reportTransactions) {
-            transactionIDSet.add(transaction.transactionID);
+        for (const transactionID of transactionIDsByReportID?.[`${ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_REPORT_ID}${report.iouReportID}`] ?? []) {
+            transactionIDSet.add(transactionID);
         }
     }
 

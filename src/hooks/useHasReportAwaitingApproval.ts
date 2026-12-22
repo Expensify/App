@@ -14,6 +14,7 @@ import {useOnyx} from 'react-native-onyx';
 // While idle, every write to a collection selects the same `undefined`, so Onyx skips the re-render.
 const idleReportsSelector = (): OnyxCollection<Report> => undefined;
 const idleTransactionsSelector = (): OnyxCollection<Transaction> => undefined;
+const idleTransactionIDsByReportIDSelector = (): OnyxCollection<readonly string[]> => undefined;
 const idlePoliciesSelector = (): OnyxCollection<Policy> => undefined;
 const idleReportMetadataSelector = (): OnyxCollection<ReportMetadata> => undefined;
 const idleApprovalRulesSelector = (): ApprovalRulesByPolicyIDDerivedValue | undefined => undefined;
@@ -40,6 +41,7 @@ function useHasReportAwaitingApproval(shouldWatchForApprovals = true, shouldStay
         selector: isIdle ? idleReportsSelector : undefined,
     });
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: isIdle ? idleTransactionsSelector : undefined});
+    const [transactionIDsByReportID] = useOnyx(ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_REPORT_ID, {selector: isIdle ? idleTransactionIDsByReportIDSelector : undefined});
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: isIdle ? idlePoliciesSelector : undefined,
     });
@@ -67,6 +69,7 @@ function useHasReportAwaitingApproval(shouldWatchForApprovals = true, shouldStay
     const {reports} = getTodoReportsForSearchKey(CONST.SEARCH.SEARCH_KEYS.APPROVE, {
         allReports,
         allTransactions,
+        transactionIDsByReportID,
         allPolicies,
         allReportMetadata,
         allReportNameValuePairs: undefined,
