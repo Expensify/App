@@ -13,7 +13,7 @@ import {PinnedGroupBackgroundContext, usePinnedLineStyle} from '@components/Sear
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
 import {useListItemBackgroundColor} from '@components/SelectionList/ListItemContext';
-import Text from '@components/Text';
+import TextWithTooltip from '@components/TextWithTooltip';
 
 import useConfirmApproveReportViolations from '@hooks/useConfirmApproveReportViolations';
 import useConfirmModal from '@hooks/useConfirmModal';
@@ -414,9 +414,11 @@ function ExpenseReportListItemInner({
                     width={12}
                     height={12}
                 />
-                <Text
-                    // Truncated on one line while it ends at the group, like an expense's error line.
-                    numberOfLines={isLargeScreenWidth && pinnedLineStyle ? 1 : undefined}
+                <TextWithTooltip
+                    text={descriptionMessages.join(' ')}
+                    // Cut to one line while it ends at the group, like an expense's error line, so a tooltip shows all of it.
+                    shouldShowTooltip={isLargeScreenWidth && !!pinnedLineStyle}
+                    numberOfLines={isLargeScreenWidth && pinnedLineStyle ? 1 : 0}
                     style={[
                         isLargeScreenWidth ? styles.textMicro : styles.mutedNormalTextLabel,
                         {
@@ -424,9 +426,7 @@ function ExpenseReportListItemInner({
                         },
                         styles.flexShrink1,
                     ]}
-                >
-                    {descriptionMessages.join(' ')}
-                </Text>
+                />
             </View>
         );
     }
