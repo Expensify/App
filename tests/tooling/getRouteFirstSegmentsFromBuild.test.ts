@@ -2,7 +2,7 @@
 import {describe, expect, test} from 'bun:test';
 
 import devSharedRoutes from '../../config/rsbuild/devSharedRoutes.json';
-import getRouteFirstSegmentsFromBuild from '../../config/rsbuild/getRouteFirstSegmentsFromBuild';
+import getRouteFirstSegmentsFromBuild, {getRouteSegmentsFromBuild} from '../../config/rsbuild/getRouteFirstSegmentsFromBuild';
 import {getSharedConfiguration} from '../../config/rsbuild/rsbuild.common';
 import {createAppOnlyNavigationPaths} from '../../src/libs/NavigationPaths';
 import navigationPathsFixture from '../unit/navigationPaths.fixture.json';
@@ -15,6 +15,17 @@ describe('route first segments from the build', () => {
 
         // Then they include the report route, so they come from the real linking config and not from an empty or a stubbed one
         expect(segments).toContain('r');
+    });
+
+    test('tells the routes with a one-segment path from the ones with only deeper paths', async () => {
+        // Given the web build's shared configuration
+        // When the build reads the route segments
+        const {routeFirstSegments, topLevelRoutes} = await getRouteSegmentsFromBuild(getSharedConfiguration({}));
+
+        // Then the settings route is a whole path, and the workspace route is only the start of one
+        expect(topLevelRoutes).toContain('settings');
+        expect(routeFirstSegments).toContain('workspace');
+        expect(topLevelRoutes).not.toContain('workspace');
     });
 
     test('gives every tested path the owner the app gives it', async () => {

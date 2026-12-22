@@ -9,7 +9,7 @@ import devSharedRoutes from '../../config/rsbuild/devSharedRoutes.json';
 import getSharedRoutes from '../../config/rsbuild/getSharedRoutes';
 
 // The routes of a build that has every route of the development copy
-const ROUTE_FIRST_SEGMENTS = ['r', 'search', ...devSharedRoutes];
+const ROUTE_FIRST_SEGMENTS = ['r', 'search', ...devSharedRoutes.shared, ...devSharedRoutes.classicPages, ...devSharedRoutes.classicPrefixes];
 
 describe('getSharedRoutes', () => {
     let directory: string;
@@ -52,34 +52,37 @@ describe('getSharedRoutes', () => {
 
     test('uses only the routes of the named file', () => {
         // Given a deploy that names a shared routes file with a route the development copy lacks, and without most of its routes
-        writeSharedRoutesFile(JSON.stringify(['inbox', 'search']));
+        const namedRoutes = {shared: ['inbox', 'search'], classicPages: ['policy'], classicPrefixes: ['u']};
+        writeSharedRoutesFile(JSON.stringify(namedRoutes));
         const warn = spyOnWarnings();
 
         // When the build reads the shared routes
         const sharedRoutes = getSharedRoutes(ROUTE_FIRST_SEGMENTS);
 
         // Then the named file decides which routes are shared
-        expect(sharedRoutes).toEqual(['inbox', 'search']);
+        expect(sharedRoutes).toEqual(namedRoutes);
         expect(warn).not.toHaveBeenCalled();
     });
 
     test('leaves out a shared route that is not a route of the build', () => {
-        // Given a shared routes file with a name that only Expensify Classic serves
-        writeSharedRoutesFile(JSON.stringify(['inbox', 'signin']));
+        // Given a shared routes file with names that only Expensify Classic serves
+        writeSharedRoutesFile(JSON.stringify({shared: ['inbox', 'signin'], classicPages: ['policy'], classicPrefixes: ['api']}));
 
         // When a build with a few routes reads the shared routes
         const sharedRoutes = getSharedRoutes(['r', 'inbox']);
 
         // Then only the build's own routes are shared
-        expect(sharedRoutes).toEqual(['inbox']);
+        expect(sharedRoutes).toEqual({shared: ['inbox'], classicPages: [], classicPrefixes: []});
     });
 
     test.each([
         ['missing', undefined],
         ['not JSON', 'not json'],
-        ['an empty list', '[]'],
-        ['a list with a value that is not a path segment', '["inbox", ".*"]'],
-        ['a list with no route of the build', '["signin"]'],
+        ['a list', '["inbox"]'],
+        ['without one of the lists', '{"shared": ["inbox"], "classicPages": []}'],
+        ['three empty lists', '{"shared": [], "classicPages": [], "classicPrefixes": []}'],
+        ['a list with a value that is not a path segment', '{"shared": ["inbox", ".*"], "classicPages": [], "classicPrefixes": []}'],
+        ['lists with no route of the build', '{"shared": ["signin"], "classicPages": [], "classicPrefixes": ["api"]}'],
     ])('warns and uses the development copy when the named file is %s', (_description, contents) => {
         // Given a deploy that names a shared routes file it can't use
         writeSharedRoutesFile(contents);

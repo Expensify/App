@@ -749,7 +749,9 @@ describe('shared host without usable lists of route segments', () => {
         'with no route segments': {files: {[ROUTE_FIRST_SEGMENTS_FILE]: '[]'}},
         'with a route segment that is not a path segment': {files: {[ROUTE_FIRST_SEGMENTS_FILE]: JSON.stringify(['r', '.*'])}},
         'without the shared routes': {omittedFiles: [SHARED_ROUTES_FILE]},
-        'with no shared routes': {files: {[SHARED_ROUTES_FILE]: '[]'}},
+        'with shared routes that are a list': {files: {[SHARED_ROUTES_FILE]: JSON.stringify(['inbox'])}},
+        'with no shared routes': {files: {[SHARED_ROUTES_FILE]: JSON.stringify({shared: [], classicPages: [], classicPrefixes: []})}},
+        'with a shared route that is not a path segment': {files: {[SHARED_ROUTES_FILE]: JSON.stringify({shared: ['inbox', '.*'], classicPages: [], classicPrefixes: []})}},
     })) {
         describe(description, () => {
             const worker = useWorker('shared-production', {...options, vars: ROUTING_ENABLED});
@@ -792,7 +794,7 @@ describe('shared host without usable lists of route segments', () => {
 
             test('uses only the current build to route pages', async () => {
                 // Given a missing list that a previous build can serve
-                const contents = JSON.stringify(['r', 'search']);
+                const contents = JSON.stringify(file === SHARED_ROUTES_FILE ? {shared: ['search'], classicPages: [], classicPrefixes: []} : ['r', 'search']);
                 await worker.addPreviousBuildFiles([{path: file, contents, contentType: 'application/json'}]);
 
                 // When a browser without a cookie opens a page

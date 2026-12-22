@@ -1,3 +1,5 @@
+import type {SharedRoutes} from '@libs/NavigationPaths';
+
 declare global {
     // Injected by Rspack's DefinePlugin at build time; empty string in non-development builds.
     // eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle
@@ -20,10 +22,10 @@ declare global {
     // eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle
     const __SHARED_PRODUCT_HOST__: string;
 
-    // Injected by Rspack's DefinePlugin at build time in web builds: the first path segments of New Expensify's routes that Expensify Classic
-    // also serves on the shared product host. See `config/rsbuild/getSharedRoutes.ts`.
+    // Injected by Rspack's DefinePlugin at build time in web builds: the first path segments of New Expensify's routes that are also paths
+    // of Expensify Classic on the shared product host. See `config/rsbuild/getSharedRoutes.ts`.
     // eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle
-    const __SHARED_ROUTES__: string[];
+    const __SHARED_ROUTES__: SharedRoutes;
 }
 
 export {};

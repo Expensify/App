@@ -1,8 +1,8 @@
 /**
  * Classifies navigations on the host that serves both New Expensify and Expensify Classic. Each pattern is tested against the pathname and query.
  * It does not list routes. The callers pass in the first path segments of New Expensify's routes, which come from the linking config
- * (see `getRouteFirstSegments`), and the shared routes: the ones among them that Expensify Classic also serves, which the web build reads
- * from Expensify Classic (see `config/rsbuild/getSharedRoutes.ts`). The patterns here only add what the lists can't tell.
+ * (see `getRouteFirstSegments`), and the shared routes: the ones among them that are also paths of Expensify Classic, which the web build
+ * reads from Expensify Classic (see `config/rsbuild/getSharedRoutes.ts`). The patterns here only add what the lists can't tell.
  *
  * The service worker and the shared host router bundle this file without the rest of the app, so it must not import anything.
  *
@@ -10,7 +10,7 @@
  * - Shared paths are served by both products, and the experience cookie on the server decides which one, so the worker must ask the network.
  * - Any other path belongs to Expensify Classic or the backend, and the worker leaves it alone.
  *
- * Expensify Classic matches paths case-sensitively. By default it serves only the exact path of a shared route, so deeper paths under it are app-only.
+ * Expensify Classic matches paths case-sensitively. It serves a page only at its exact path, so deeper paths under a page are app-only.
  * Every pattern ends at a segment boundary, because Classic pages share prefixes with app routes (`/r` and `/reports`, `/a` and `/admin`).
  */
 const SEGMENT_END = String.raw`(?:\/|\?|$)`;
@@ -20,8 +20,8 @@ const SEGMENT = String.raw`[^/?]+`;
 // Each segment goes into a regular expression, so a list may only hold plain names
 const PATH_SEGMENT = /^[A-Za-z0-9_-]+$/;
 
-// Shared routes whose paths have other shapes than the default. The patterns below describe them, so they are shared whatever the list holds.
-const SHARED_ROUTES_WITH_OWN_SHAPES = new Set(['concierge', 'policy', 'reports', 'statements', 'u', 'v']);
+// Routes whose paths have shapes the shared routes can't describe. The patterns below describe them, whatever the shared routes hold.
+const ROUTES_WITH_OWN_SHAPES = new Set(['concierge', 'statements', 'u', 'v']);
 
 // The alias of `/home` that New Expensify parses but no route lists. Classic only serves the lowercase path.
 const HOME_ALIAS_SEGMENT = 'Home';
@@ -30,9 +30,34 @@ const HOME_ALIAS_SEGMENT = 'Home';
 const ROUTE_FIRST_SEGMENTS_FILE = 'routeFirstSegments.json';
 const SHARED_ROUTES_FILE = 'sharedRoutes.json';
 
+/** The first path segments of New Expensify's routes that are also paths of Expensify Classic. */
+type SharedRoutes = {
+    /** Classic has a page of that name and New Expensify has a route at exactly that path, so both products serve it */
+    shared: string[];
+
+    /** Classic has a page of that name and New Expensify only has routes below it, so only the exact path is Classic's */
+    classicPages: string[];
+
+    /** Classic serves every path that starts with the name, so New Expensify's routes under it can't open on this host */
+    classicPrefixes: string[];
+};
+
+function isPathSegmentArray(value: unknown): value is string[] {
+    return Array.isArray(value) && value.every((segment) => typeof segment === 'string' && PATH_SEGMENT.test(segment));
+}
+
 /** Whether the value is a non-empty list of plain path segments. */
 function isPathSegmentList(value: unknown): value is string[] {
-    return Array.isArray(value) && value.length > 0 && value.every((segment) => typeof segment === 'string' && PATH_SEGMENT.test(segment));
+    return isPathSegmentArray(value) && value.length > 0;
+}
+
+/** Whether the value has the three lists of shared routes, with only plain path segments and at least one of them. */
+function isSharedRoutes(value: unknown): value is SharedRoutes {
+    if (typeof value !== 'object' || value === null || !('shared' in value) || !('classicPages' in value) || !('classicPrefixes' in value)) {
+        return false;
+    }
+    const {shared, classicPages, classicPrefixes} = value;
+    return isPathSegmentArray(shared) && isPathSegmentArray(classicPages) && isPathSegmentArray(classicPrefixes) && shared.length + classicPages.length + classicPrefixes.length > 0;
 }
 
 /** Builds a pattern for paths that start with one of the segments, or none without segments, because an empty alternation matches paths without a first segment. */
@@ -40,18 +65,18 @@ function createFirstSegmentPaths(segments: readonly string[], rest: string): Reg
     return segments.length > 0 ? [new RegExp(String.raw`^\/(?:${segments.join('|')})${rest}`)] : [];
 }
 
-function getDefaultShapeSharedRoutes(sharedRoutes: readonly string[]): string[] {
-    return sharedRoutes.filter((segment) => !SHARED_ROUTES_WITH_OWN_SHAPES.has(segment));
+function filterOutRoutesWithOwnShapes(segments: readonly string[]): string[] {
+    return segments.filter((segment) => !ROUTES_WITH_OWN_SHAPES.has(segment));
 }
 
 /**
  * Builds the app-only paths from the first path segments of New Expensify's routes and the shared routes.
  * The app reads the route segments from the linking config at runtime, and the service worker gets both lists from build defines.
  */
-function createAppOnlyNavigationPaths(routeFirstSegments: Iterable<string>, sharedRoutes: readonly string[]): RegExp[] {
-    const sharedRouteSet = new Set([...sharedRoutes, ...SHARED_ROUTES_WITH_OWN_SHAPES]);
+function createAppOnlyNavigationPaths(routeFirstSegments: Iterable<string>, {shared, classicPages, classicPrefixes}: SharedRoutes): RegExp[] {
+    const classicSegments = new Set([...shared, ...classicPages, ...classicPrefixes, ...ROUTES_WITH_OWN_SHAPES]);
     return [
-        ...createFirstSegmentPaths([...[...routeFirstSegments].filter((segment) => !sharedRouteSet.has(segment)), HOME_ALIAS_SEGMENT], SEGMENT_END),
+        ...createFirstSegmentPaths([...[...routeFirstSegments].filter((segment) => !classicSegments.has(segment)), HOME_ALIAS_SEGMENT], SEGMENT_END),
 
         // The shortcut to the Concierge chat. Classic serves the directory `/concierge/`.
         /^\/concierge(?:\?|$)/,
@@ -59,24 +84,20 @@ function createAppOnlyNavigationPaths(routeFirstSegments: Iterable<string>, shar
         // The installed app shell, which upgrade navigations load
         /^\/index\.html(?:\?|$)/,
 
-        // Deeper paths under shared paths
-        ...createFirstSegmentPaths(getDefaultShapeSharedRoutes(sharedRoutes), String.raw`\/${SEGMENT}`),
+        // Deeper paths under Classic pages
+        ...createFirstSegmentPaths(filterOutRoutesWithOwnShapes([...shared, ...classicPages]), String.raw`\/${SEGMENT}`),
         new RegExp(String.raw`^\/statements\/${SEGMENT}\/${SEGMENT}`),
 
         // Deeper paths under validation links, except the make-primary link, which Expensify Classic serves
         new RegExp(String.raw`^\/(?!v\/\d+\/\w+\.?\/primary(?:\?|$))[uv]\/${SEGMENT}\/${SEGMENT}\/${SEGMENT}`),
-
-        // Deeper paths under Classic pages
-        new RegExp(String.raw`^\/policy\/${SEGMENT}\/copy-settings${SEGMENT_END}`),
-        new RegExp(String.raw`^\/reports\/reject\/${SEGMENT}`),
     ];
 }
 
 /** Builds the paths both products serve, where the experience cookie picks the product, from the shared routes. */
-function createSharedNavigationPaths(sharedRoutes: readonly string[]): RegExp[] {
+function createSharedNavigationPaths({shared}: SharedRoutes): RegExp[] {
     return [
         /^\/(?:\?|$)/,
-        ...createFirstSegmentPaths(getDefaultShapeSharedRoutes(sharedRoutes), OPTIONAL_TRAILING_SLASH),
+        ...createFirstSegmentPaths(filterOutRoutesWithOwnShapes(shared), OPTIONAL_TRAILING_SLASH),
         new RegExp(String.raw`^\/statements\/${SEGMENT}${OPTIONAL_TRAILING_SLASH}`),
         new RegExp(String.raw`^\/[uv]\/${SEGMENT}\/${SEGMENT}${OPTIONAL_TRAILING_SLASH}`),
     ];
@@ -88,4 +109,5 @@ function createSharedNavigationPaths(sharedRoutes: readonly string[]): RegExp[] 
  */
 const SIGN_OUT_NAVIGATION_PATHS: RegExp[] = [/^\/signout(?:\.php|\/*)(?:\?|$)/i, /^\/authentication\/saml\/logoutCallback(?:\.php)?\/*(?:\?|$)/i];
 
-export {createAppOnlyNavigationPaths, createSharedNavigationPaths, isPathSegmentList, ROUTE_FIRST_SEGMENTS_FILE, SHARED_ROUTES_FILE, SIGN_OUT_NAVIGATION_PATHS};
+export {createAppOnlyNavigationPaths, createSharedNavigationPaths, isPathSegmentList, isSharedRoutes, ROUTE_FIRST_SEGMENTS_FILE, SHARED_ROUTES_FILE, SIGN_OUT_NAVIGATION_PATHS};
+export type {SharedRoutes};

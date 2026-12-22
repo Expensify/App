@@ -1,1 +1,1 @@
-["concierge", "home", "inbox", "policy", "reports", "settings", "travel"]
+{"shared": ["home", "inbox", "settings", "travel"], "classicPages": ["policy", "reports"], "classicPrefixes": ["concierge", "statements", "u", "v"]}

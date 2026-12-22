@@ -183,7 +183,9 @@ describe('NavigationPaths', () => {
         '/travel/upgrade/workspace/confirmation',
         '/statements/202501/keyboard-shortcuts',
         '/v/1/abc/keyboard-shortcuts',
+        '/policy/1',
         '/policy/1/copy-settings',
+        '/reports/reject',
         '/reports/reject/1',
         '/flag/1/2',
         '/merge/1',
@@ -241,8 +243,9 @@ describe('NavigationPaths', () => {
 
     it('gives a shared route without patterns of its own the default shape', () => {
         // Given a New Expensify route that Expensify Classic also serves, and that no pattern describes
-        const appOnlyPaths = createAppOnlyNavigationPaths(['r', 'feature'], ['feature']);
-        const sharedPaths = createSharedNavigationPaths(['feature']);
+        const sharedRoutes = {shared: ['feature'], classicPages: [], classicPrefixes: []};
+        const appOnlyPaths = createAppOnlyNavigationPaths(['r', 'feature'], sharedRoutes);
+        const sharedPaths = createSharedNavigationPaths(sharedRoutes);
 
         // When its paths are classified
         const pathClasses = ['/feature', '/feature/', '/feature?x=1', '/feature/x', '/r/1'].map((path) => ({
@@ -260,14 +263,49 @@ describe('NavigationPaths', () => {
         ]);
     });
 
-    it.each(['/reports', '/policy', '/concierge/', '/statements/202501', '/u/1/abc', '/v/1/abc'])("keeps '%s' away from New Expensify when the shared routes lack its route", (path) => {
-        // Given a list of shared routes without the routes that have patterns of their own
-        const appOnlyPaths = createAppOnlyNavigationPaths(['r', 'concierge', 'policy', 'reports', 'statements', 'u', 'v'], ['inbox']);
+    it('leaves the exact path of a Classic page to Classic when New Expensify only has routes under it', () => {
+        // Given a Classic page whose name starts New Expensify routes, none of which is the page's own path
+        const sharedRoutes = {shared: [], classicPages: ['feature'], classicPrefixes: []};
+        const appOnlyPaths = createAppOnlyNavigationPaths(['r', 'feature'], sharedRoutes);
+        const sharedPaths = createSharedNavigationPaths(sharedRoutes);
+
+        // When its paths are classified
+        const pathClasses = ['/feature', '/feature/', '/feature?x=1', '/feature/x', '/feature/x/y'].map((path) => ({
+            isAppOnly: appOnlyPaths.some((pattern) => pattern.test(path)),
+            isShared: sharedPaths.some((pattern) => pattern.test(path)),
+        }));
+
+        // Then the exact path has no class, so it stays with Classic, and New Expensify serves the deeper paths
+        expect(pathClasses).toEqual([
+            {isAppOnly: false, isShared: false},
+            {isAppOnly: false, isShared: false},
+            {isAppOnly: false, isShared: false},
+            {isAppOnly: true, isShared: false},
+            {isAppOnly: true, isShared: false},
+        ]);
+    });
+
+    it('leaves every path under a Classic prefix to Classic', () => {
+        // Given a name under which Classic serves every path, and which also starts a New Expensify route
+        const sharedRoutes = {shared: ['inbox'], classicPages: [], classicPrefixes: ['feature']};
+        const appOnlyPaths = createAppOnlyNavigationPaths(['r', 'feature'], sharedRoutes);
+        const sharedPaths = createSharedNavigationPaths(sharedRoutes);
+
+        // When its paths are classified
+        const classifiedPaths = ['/feature', '/feature/', '/feature/x', '/feature/x/y'].filter((path) => [...appOnlyPaths, ...sharedPaths].some((pattern) => pattern.test(path)));
+
+        // Then none has a class, so each one stays with Classic
+        expect(classifiedPaths).toEqual([]);
+    });
+
+    it.each(['/concierge/', '/statements/202501', '/u/1/abc', '/v/1/abc'])("keeps '%s' away from New Expensify when the shared routes lack its route", (path) => {
+        // Given shared routes without the routes that have patterns of their own
+        const appOnlyPaths = createAppOnlyNavigationPaths(['r', 'concierge', 'statements', 'u', 'v'], {shared: ['inbox'], classicPages: [], classicPrefixes: []});
 
         // When a path that Expensify Classic serves under one of those routes is classified
         const isAppOnly = appOnlyPaths.some((pattern) => pattern.test(path));
 
-        // Then it is not app-only, because those routes are shared whatever the list holds
+        // Then it is not app-only, because the patterns describe those routes whatever the shared routes hold
         expect(isAppOnly).toBe(false);
     });
 

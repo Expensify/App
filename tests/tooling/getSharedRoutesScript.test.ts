@@ -7,8 +7,9 @@ import os from 'os';
 import path from 'path';
 
 const SCRIPT_PATH = path.resolve(__dirname, '../../.github/scripts/getSharedRoutes.sh');
-const GENERATED_ROUTES = '["inbox","search"]';
-const SERVED_ROUTES = '["inbox"]';
+const ROUTE_SEGMENTS = '{"routeFirstSegments":["inbox","r","search"],"topLevelRoutes":["inbox","search"]}';
+const GENERATED_ROUTES = '{"shared":["inbox","search"],"classicPages":[],"classicPrefixes":[]}';
+const SERVED_ROUTES = '{"shared":["inbox"],"classicPages":[],"classicPrefixes":[]}';
 
 // cspell:ignore esac mktemp
 // Stands in for the GitHub CLI: records its arguments, starts a run, reports how it ended, and downloads its artifact, as the environment says
@@ -35,7 +36,7 @@ describe('getSharedRoutes.sh', () => {
     let callsFile: string;
 
     function runScript(environment: Record<string, string>) {
-        const result = spawnSync('bash', [SCRIPT_PATH, outputFile, path.join(directory, 'routeFirstSegments.json')], {
+        const result = spawnSync('bash', [SCRIPT_PATH, outputFile, path.join(directory, 'routeSegments.json')], {
             encoding: 'utf8',
             env: {
                 ...process.env,
@@ -64,7 +65,7 @@ describe('getSharedRoutes.sh', () => {
         directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shared-routes-script-'));
         outputFile = path.join(directory, 'output.json');
         callsFile = path.join(directory, 'calls');
-        fs.writeFileSync(path.join(directory, 'routeFirstSegments.json'), '["inbox","r","search"]');
+        fs.writeFileSync(path.join(directory, 'routeSegments.json'), ROUTE_SEGMENTS);
         fs.writeFileSync(path.join(directory, 'gh'), FAKE_GH, {mode: 0o755});
         fs.writeFileSync(path.join(directory, 'curl'), FAKE_CURL, {mode: 0o755});
     });
@@ -75,7 +76,7 @@ describe('getSharedRoutes.sh', () => {
 
     test('skips dispatch when the build has no route segments file', () => {
         // Given a missing input that would send an empty field to Classic
-        fs.unlinkSync(path.join(directory, 'routeFirstSegments.json'));
+        fs.unlinkSync(path.join(directory, 'routeSegments.json'));
 
         // When the deploy requests shared routes
         const result = runScript({});
@@ -119,7 +120,7 @@ describe('getSharedRoutes.sh', () => {
         // Then it starts the workflow on Classic's staging branch and passes the route segments
         expect(result.calls).toContain('repos/Expensify/Web-Expensify/actions/workflows/generateSharedRoutes.yml/dispatches');
         expect(result.calls).toContain('ref=staging');
-        expect(result.calls).toContain('inputs[routeFirstSegments]=["inbox","r","search"]');
+        expect(result.calls).toContain(`inputs[routeSegments]=${ROUTE_SEGMENTS}`);
     });
 
     test.each([
@@ -133,8 +134,10 @@ describe('getSharedRoutes.sh', () => {
         ['the run does not finish in time', {FAKE_CONCLUSION: ''}],
         ['the artifact contains two JSON values', {FAKE_ARTIFACT: `{} ${GENERATED_ROUTES}`}],
         ['the artifact starts with a byte order mark', {FAKE_ARTIFACT: `\uFEFF${GENERATED_ROUTES}`}],
-        ['the generated list is empty', {FAKE_ARTIFACT: '[]'}],
-        ['the generated list has a value that is not a path segment', {FAKE_ARTIFACT: '["inbox",".*"]'}],
+        ['the generated routes are a list', {FAKE_ARTIFACT: '["inbox"]'}],
+        ['the generated routes lack one of the lists', {FAKE_ARTIFACT: '{"shared":["inbox"],"classicPages":[]}'}],
+        ['the generated lists are empty', {FAKE_ARTIFACT: '{"shared":[],"classicPages":[],"classicPrefixes":[]}'}],
+        ['a generated list has a value that is not a path segment', {FAKE_ARTIFACT: '{"shared":["inbox",".*"],"classicPages":[],"classicPrefixes":[]}'}],
     ])('writes the list the environment serves when %s', (_description, environment) => {
         // Given a deploy that gets no usable list from Classic's repository
         // When it gets the shared routes

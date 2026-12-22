@@ -1,5 +1,5 @@
 /**
- * Reads the shared routes for the web build: the first path segments of New Expensify's routes that Expensify Classic also serves.
+ * Reads the shared routes for the web build: the first path segments of New Expensify's routes that are also paths of Expensify Classic.
  * Expensify Classic generates the list, and a deploy names its file in the SHARED_ROUTES_PATH environment variable.
  * Every other build uses the copy in `devSharedRoutes.json`.
  */
@@ -7,23 +7,30 @@ import fs from 'fs';
 import path from 'path';
 import {fileURLToPath} from 'url';
 
-// Relative on purpose: module aliases are not resolved when this config is evaluated.
+// Both imports are relative on purpose: module aliases are not resolved when this config is evaluated.
+import type {SharedRoutes} from '../../src/libs/NavigationPaths.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
+
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
-import {isPathSegmentList} from '../../src/libs/NavigationPaths.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
+import {isSharedRoutes} from '../../src/libs/NavigationPaths.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
 
 const DEV_SHARED_ROUTES_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'devSharedRoutes.json');
 
 /**
  * Reads the shared routes from the file and keeps the ones that are routes of the build, because any other belongs only to Classic.
- * Throws when the file has no list of path segments, or when none of them is a route of the build.
+ * Throws when the file doesn't have the three lists of path segments, or when none of the segments is a route of the build.
  */
-function readSharedRoutes(file: string, routeFirstSegments: readonly string[]): string[] {
-    const segments: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!isPathSegmentList(segments)) {
-        throw new Error('Expected a non-empty JSON array of path segments');
+function readSharedRoutes(file: string, routeFirstSegments: readonly string[]): SharedRoutes {
+    const fileContents: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!isSharedRoutes(fileContents)) {
+        throw new Error('Expected a JSON object with the lists shared, classicPages and classicPrefixes of path segments');
     }
-    const sharedRoutes = segments.filter((segment) => routeFirstSegments.includes(segment));
-    if (sharedRoutes.length === 0) {
+    const keepBuildRoutes = (segments: string[]) => segments.filter((segment) => routeFirstSegments.includes(segment));
+    const sharedRoutes = {
+        shared: keepBuildRoutes(fileContents.shared),
+        classicPages: keepBuildRoutes(fileContents.classicPages),
+        classicPrefixes: keepBuildRoutes(fileContents.classicPrefixes),
+    };
+    if (!isSharedRoutes(sharedRoutes)) {
         throw new Error('None of the shared routes is a route of this build');
     }
     return sharedRoutes;
@@ -33,8 +40,8 @@ function readSharedRoutes(file: string, routeFirstSegments: readonly string[]): 
  * Returns the shared routes of a build with the given route segments, from the file SHARED_ROUTES_PATH names or else from `devSharedRoutes.json`.
  * A named file that can't be used doesn't stop the build: it warns and uses `devSharedRoutes.json`. A `devSharedRoutes.json` that can't be used stops it.
  */
-function getSharedRoutes(routeFirstSegments: readonly string[]): string[] {
-    let sharedRoutes: string[] | undefined;
+function getSharedRoutes(routeFirstSegments: readonly string[]): SharedRoutes {
+    let sharedRoutes: SharedRoutes | undefined;
     const file: unknown = process.env.SHARED_ROUTES_PATH;
     if (typeof file === 'string' && file !== '') {
         try {
