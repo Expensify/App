@@ -32,7 +32,10 @@ const measuredDigitWidths = new Map<TextVariant, number[]>();
 /** How far a number slides when it fades to a new shape, as a share of its line height */
 const SLIDE_SHARE = 0.5;
 
-type InsightsRollingDigitProps = {
+type InsightsDigitStripProps = {
+    /** The digit the strip shows when it mounts, before it rolls to `digit` */
+    fromDigit: number;
+
     digit: number;
     isIncrease: boolean;
     delay: number;
@@ -45,21 +48,35 @@ type InsightsRollingDigitProps = {
     lineHeight: number;
     variant: TextVariant;
     color?: string;
+
+    /** Called with the digit the strip rolled to once it stops */
+    onRollEnd: (digit: number) => void;
 };
 
-function InsightsRollingDigit({digit, isIncrease, delay, resizeDelay, digitWidths, lineHeight, variant, color}: InsightsRollingDigitProps) {
+function InsightsDigitStrip({fromDigit, digit, isIncrease, delay, resizeDelay, digitWidths, lineHeight, variant, color, onRollEnd}: InsightsDigitStripProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const position = useSharedValue(digit);
-    const width = useSharedValue(digitWidths.at(digit) ?? 0);
-    const targetDigitRef = useRef(digit);
+    const position = useSharedValue(fromDigit);
+    const width = useSharedValue(digitWidths.at(fromDigit) ?? 0);
+    const targetDigitRef = useRef(fromDigit);
+    const endRoll = useEffectEvent((rolledDigit: number) => onRollEnd(rolledDigit));
 
     useEffect(() => {
         if (targetDigitRef.current === digit) {
             return;
         }
         targetDigitRef.current = digit;
-        position.set(withDelay(delay, withTiming(getRollTarget(position.get(), digit, isIncrease), ROLL_TIMING)));
+        position.set(
+            withDelay(
+                delay,
+                withTiming(getRollTarget(position.get(), digit, isIncrease), ROLL_TIMING, (isFinished) => {
+                    if (!isFinished) {
+                        return;
+                    }
+                    scheduleOnRN(endRoll, digit);
+                }),
+            ),
+        );
         width.set(withDelay(resizeDelay, withTiming(digitWidths.at(digit) ?? 0, ROLL_TIMING)));
     }, [digit, isIncrease, delay, resizeDelay, position, width, digitWidths]);
 
@@ -81,6 +98,47 @@ function InsightsRollingDigit({digit, isIncrease, delay, resizeDelay, digitWidth
                 ))}
             </Animated.View>
         </Animated.View>
+    );
+}
+
+type InsightsRollingDigitProps = Omit<InsightsDigitStripProps, 'fromDigit' | 'onRollEnd'>;
+
+/** Digit of a rolling number, which only mounts its strip of digits while it rolls */
+function InsightsRollingDigit({digit, isIncrease, delay, resizeDelay, digitWidths, lineHeight, variant, color}: InsightsRollingDigitProps) {
+    const [roll, setRoll] = useState<{digit: number; fromDigit?: number}>({digit});
+    if (digit !== roll.digit) {
+        setRoll({digit, fromDigit: roll.fromDigit ?? roll.digit});
+    }
+
+    // Keeps the strip while a newer digit is still rolling in
+    const endRoll = (rolledDigit: number) => {
+        setRoll((current) => (current.digit === rolledDigit ? {digit: rolledDigit} : current));
+    };
+
+    if (roll.fromDigit === undefined) {
+        return (
+            <Text
+                variant={variant}
+                color={color}
+            >
+                {digit}
+            </Text>
+        );
+    }
+
+    return (
+        <InsightsDigitStrip
+            fromDigit={roll.fromDigit}
+            digit={digit}
+            isIncrease={isIncrease}
+            delay={delay}
+            resizeDelay={resizeDelay}
+            digitWidths={digitWidths}
+            lineHeight={lineHeight}
+            variant={variant}
+            color={color}
+            onRollEnd={endRoll}
+        />
     );
 }
 
