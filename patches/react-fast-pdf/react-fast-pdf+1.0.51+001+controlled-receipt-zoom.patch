@@ -1,0 +1,154 @@
+diff --git a/node_modules/react-fast-pdf/src/PDFPreviewer.tsx b/node_modules/react-fast-pdf/src/PDFPreviewer.tsx
+--- a/node_modules/react-fast-pdf/src/PDFPreviewer.tsx
++++ b/node_modules/react-fast-pdf/src/PDFPreviewer.tsx
+@@ -19,1 +19,5 @@
+     pageMaxWidth: number;
++    /** Magnification relative to the initial fitted width. Omit for responsive sizing. */
++    zoom?: number;
++    /** Increment to fit the document to the current viewport again. */
++    fitRevision?: number;
+@@ -42,1 +46,3 @@
+     pageMaxWidth,
++    zoom,
++    fitRevision = 0,
+@@ -62,1 +68,2 @@
+     const [containerHeight, setContainerHeight] = useState(0);
++    const [fittedPageWidth, setFittedPageWidth] = useState<number>();
+@@ -68,1 +75,3 @@
+     const listRef = useRef<List>(null);
++    const listElementRef = useRef<HTMLDivElement | null>(null);
++    const previousPageWidthRef = useRef(0);
+@@ -101,2 +110,23 @@
+-        return pageWidth + PAGE_BORDER * 2;
+-    }, [containerWidth, pageMaxWidth, isSmallScreen]);
++        return (zoom === undefined ? pageWidth + PAGE_BORDER * 2 : fittedPageWidth ?? pageWidth + PAGE_BORDER * 2) * (zoom ?? 1);
++    }, [containerWidth, pageMaxWidth, isSmallScreen, zoom, fittedPageWidth]);
++
++    // Keep CSS dimensions when browser zoom or ordinary resizing changes the viewport.
++    useLayoutEffect(() => {
++        if (containerWidth <= 0 || zoom === undefined) {
++            return;
++        }
++        setFittedPageWidth((previous) => previous ?? (isSmallScreen ? containerWidth : Math.min(containerWidth - LARGE_SCREEN_SIDE_SPACING * 2, pageMaxWidth)) + PAGE_BORDER * 2);
++    }, [containerWidth, isSmallScreen, pageMaxWidth, zoom]);
++
++    useLayoutEffect(() => {
++        if (containerWidth > 0 && zoom !== undefined) {
++            previousPageWidthRef.current = 0;
++            setFittedPageWidth((isSmallScreen ? containerWidth : Math.min(containerWidth - LARGE_SCREEN_SIDE_SPACING * 2, pageMaxWidth)) + PAGE_BORDER * 2);
++            listRef.current?.scrollTo(0);
++            if (listElementRef.current) {
++                listElementRef.current.scrollLeft = 0;
++            }
++        }
++        // Viewport changes must not implicitly refit the receipt.
++        // eslint-disable-next-line react-hooks/exhaustive-deps
++    }, [fitRevision]);
+@@ -222,1 +252,12 @@
+-    }, [containerWidth, containerHeight, rotation]);
++    }, [containerWidth, containerHeight, rotation, pageWidth, pageViewports]);
++
++    useLayoutEffect(() => {
++        const element = listElementRef.current;
++        const previousWidth = previousPageWidthRef.current;
++        if (element && previousWidth > 0 && zoom !== undefined && previousWidth !== pageWidth) {
++            const ratio = pageWidth / previousWidth;
++            element.scrollLeft = Math.max(0, (element.scrollLeft + element.clientWidth / 2 - Math.max(0, (element.clientWidth - previousWidth) / 2)) * ratio - element.clientWidth / 2);
++            listRef.current?.scrollTo(Math.max(0, (element.scrollTop + element.clientHeight / 2) * ratio - element.clientHeight / 2));
++        }
++        previousPageWidthRef.current = pageWidth;
++    }, [pageWidth, zoom]);
+@@ -271,3 +312,3 @@
+-                            style={{...styles.list, ...contentContainerStyle}}
+-                            outerRef={setListAttributes}
+-                            width={isSmallScreen ? pageWidth : containerWidth}
++                            style={{...styles.list, ...(zoom === undefined ? {} : {overflowX: 'auto'}), ...contentContainerStyle}}
++                            outerRef={(element: HTMLDivElement | null) => {listElementRef.current = element; if (element) {setListAttributes(element);}}}
++                            width={zoom === undefined && isSmallScreen ? pageWidth : containerWidth}
+@@ -283,1 +324,2 @@
+                                 numPages,
++                                viewportWidth: containerWidth,
+diff --git a/node_modules/react-fast-pdf/src/PageRenderer.tsx b/node_modules/react-fast-pdf/src/PageRenderer.tsx
+--- a/node_modules/react-fast-pdf/src/PageRenderer.tsx
++++ b/node_modules/react-fast-pdf/src/PageRenderer.tsx
+@@ -10,1 +10,2 @@
+         pageWidth: number;
++        viewportWidth: number;
+@@ -28,1 +29,1 @@
+-        <div style={{...styles.pageWrapper, ...style, top: `${topPadding}px`}}>
++        <div style={{...styles.pageWrapper, ...style, width: Math.max(pageWidth, data.viewportWidth), justifyContent: 'center', top: `${topPadding}px`}}>
+diff --git a/node_modules/react-fast-pdf/dist/PDFPreviewer.js b/node_modules/react-fast-pdf/dist/PDFPreviewer.js
+--- a/node_modules/react-fast-pdf/dist/PDFPreviewer.js
++++ b/node_modules/react-fast-pdf/dist/PDFPreviewer.js
+@@ -14,1 +14,1 @@
+-function PDFPreviewer({ file, pageMaxWidth, isSmallScreen, maxCanvasWidth, maxCanvasHeight, maxCanvasArea, LoadingComponent = DefaultLoadingComponent, ErrorComponent = DefaultErrorComponent, renderPasswordForm, containerStyle, contentContainerStyle, shouldShowErrorComponent = true, onLoadError, rotation = 0, options = DEFAULT_DOCUMENT_OPTIONS, }) {
++function PDFPreviewer({ file, pageMaxWidth, zoom, fitRevision = 0, isSmallScreen, maxCanvasWidth, maxCanvasHeight, maxCanvasArea, LoadingComponent = DefaultLoadingComponent, ErrorComponent = DefaultErrorComponent, renderPasswordForm, containerStyle, contentContainerStyle, shouldShowErrorComponent = true, onLoadError, rotation = 0, options = DEFAULT_DOCUMENT_OPTIONS, }) {
+@@ -18,1 +18,2 @@
+     const [containerHeight, setContainerHeight] = useState(0);
++    const [fittedPageWidth, setFittedPageWidth] = useState();
+@@ -23,1 +24,3 @@
+     const listRef = useRef(null);
++    const listElementRef = useRef(null);
++    const previousPageWidthRef = useRef(0);
+@@ -53,2 +56,19 @@
+-        return pageWidth + PAGE_BORDER * 2;
+-    }, [containerWidth, pageMaxWidth, isSmallScreen]);
++        return (zoom === undefined ? pageWidth + PAGE_BORDER * 2 : fittedPageWidth ?? pageWidth + PAGE_BORDER * 2) * (zoom ?? 1);
++    }, [containerWidth, pageMaxWidth, isSmallScreen, zoom, fittedPageWidth]);
++    // Keep CSS dimensions when browser zoom or ordinary resizing changes the viewport.
++    useLayoutEffect(() => {
++        if (containerWidth <= 0 || zoom === undefined) {
++            return;
++        }
++        setFittedPageWidth((previous) => previous ?? (isSmallScreen ? containerWidth : Math.min(containerWidth - LARGE_SCREEN_SIDE_SPACING * 2, pageMaxWidth)) + PAGE_BORDER * 2);
++    }, [containerWidth, isSmallScreen, pageMaxWidth, zoom]);
++    useLayoutEffect(() => {
++        if (containerWidth > 0 && zoom !== undefined) {
++            previousPageWidthRef.current = 0;
++            setFittedPageWidth((isSmallScreen ? containerWidth : Math.min(containerWidth - LARGE_SCREEN_SIDE_SPACING * 2, pageMaxWidth)) + PAGE_BORDER * 2);
++            listRef.current?.scrollTo(0);
++            if (listElementRef.current) {
++                listElementRef.current.scrollLeft = 0;
++            }
++        }
++    }, [fitRevision]);
+@@ -144,1 +164,11 @@
+-    }, [containerWidth, containerHeight, rotation]);
++    }, [containerWidth, containerHeight, rotation, pageWidth, pageViewports]);
++    useLayoutEffect(() => {
++        const element = listElementRef.current;
++        const previousWidth = previousPageWidthRef.current;
++        if (element && previousWidth > 0 && zoom !== undefined && previousWidth !== pageWidth) {
++            const ratio = pageWidth / previousWidth;
++            element.scrollLeft = Math.max(0, (element.scrollLeft + element.clientWidth / 2 - Math.max(0, (element.clientWidth - previousWidth) / 2)) * ratio - element.clientWidth / 2);
++            listRef.current?.scrollTo(Math.max(0, (element.scrollTop + element.clientHeight / 2) * ratio - element.clientHeight / 2));
++        }
++        previousPageWidthRef.current = pageWidth;
++    }, [pageWidth, zoom]);
+@@ -169,1 +199,1 @@
+-            React.createElement(Document, { file: file, options: options, externalLinkTarget: DEFAULT_EXTERNAL_LINK_TARGET, error: shouldShowErrorComponent ? ErrorComponent : null, onLoadError: onLoadError, loading: LoadingComponent, rotate: rotation, onLoadSuccess: onDocumentLoadSuccess, onPassword: initiatePasswordChallenge }, pageViewports.length > 0 && (React.createElement(List, { ref: listRef, style: Object.assign(Object.assign({}, styles.list), contentContainerStyle), outerRef: setListAttributes, width: isSmallScreen ? pageWidth : containerWidth, height: numPages === 1 && estimatedPageHeight < containerHeight ? estimatedPageHeight : containerHeight, itemCount: numPages, itemSize: calculatePageHeight, estimatedItemSize: calculatePageHeight(0), itemData: {
++            React.createElement(Document, { file: file, options: options, externalLinkTarget: DEFAULT_EXTERNAL_LINK_TARGET, error: shouldShowErrorComponent ? ErrorComponent : null, onLoadError: onLoadError, loading: LoadingComponent, rotate: rotation, onLoadSuccess: onDocumentLoadSuccess, onPassword: initiatePasswordChallenge }, pageViewports.length > 0 && (React.createElement(List, { ref: listRef, style: {...styles.list, ...(zoom === undefined ? {} : {overflowX: 'auto'}), ...contentContainerStyle}, outerRef: (element) => {listElementRef.current = element; if (element) {setListAttributes(element);}}, width: zoom === undefined && isSmallScreen ? pageWidth : containerWidth, height: numPages === 1 && estimatedPageHeight < containerHeight ? estimatedPageHeight : containerHeight, itemCount: numPages, itemSize: calculatePageHeight, estimatedItemSize: calculatePageHeight(0), itemData: {
+@@ -174,1 +204,2 @@
+                     numPages,
++                    viewportWidth: containerWidth,
+diff --git a/node_modules/react-fast-pdf/dist/PageRenderer.js b/node_modules/react-fast-pdf/dist/PageRenderer.js
+--- a/node_modules/react-fast-pdf/dist/PageRenderer.js
++++ b/node_modules/react-fast-pdf/dist/PageRenderer.js
+@@ -15,1 +15,1 @@
+-    return (React.createElement("div", { style: Object.assign(Object.assign(Object.assign({}, styles.pageWrapper), style), { top: `${topPadding}px` }) },
++    return (React.createElement("div", { style: {...styles.pageWrapper, ...style, width: Math.max(pageWidth, data.viewportWidth), justifyContent: 'center', top: `${topPadding}px`} },
+diff --git a/node_modules/react-fast-pdf/dist/PDFPreviewer.d.ts b/node_modules/react-fast-pdf/dist/PDFPreviewer.d.ts
+--- a/node_modules/react-fast-pdf/dist/PDFPreviewer.d.ts
++++ b/node_modules/react-fast-pdf/dist/PDFPreviewer.d.ts
+@@ -10,1 +10,5 @@
+     pageMaxWidth: number;
++    /** Magnification relative to the initial fitted width. Omit for responsive sizing. */
++    zoom?: number;
++    /** Increment to fit the document to the current viewport again. */
++    fitRevision?: number;
+diff --git a/node_modules/react-fast-pdf/dist/PageRenderer.d.ts b/node_modules/react-fast-pdf/dist/PageRenderer.d.ts
+--- a/node_modules/react-fast-pdf/dist/PageRenderer.d.ts
++++ b/node_modules/react-fast-pdf/dist/PageRenderer.d.ts
+@@ -7,1 +7,2 @@
+         pageWidth: number;
++        viewportWidth: number;

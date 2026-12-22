@@ -8,6 +8,9 @@ type ZoomRange = {
     max: number;
 };
 
+/** A new revision allows Fit to reset an already fitted canvas. */
+type ZoomRequest = {scale: number; revision: number};
+
 /** Triggered whenever the scale of the MultiGestureCanvas changes */
 type OnScaleChangedCallback = (zoomScale: number) => void;
 
@@ -44,4 +47,4 @@ type MultiGestureCanvasVariables = {
     onSwipeDown: OnSwipeDownCallback | undefined;
 };
 
-export type {ZoomRange, OnScaleChangedCallback, OnTapCallback, MultiGestureCanvasVariables, OnSwipeDownCallback};
+export type {ZoomRange, ZoomRequest, OnScaleChangedCallback, OnTapCallback, MultiGestureCanvasVariables, OnSwipeDownCallback};

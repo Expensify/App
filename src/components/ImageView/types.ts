@@ -4,6 +4,8 @@ import type {ZoomRange} from '@components/MultiGestureCanvas/types';
 import type {StyleProp, ViewStyle} from 'react-native';
 
 type ImageViewProps = Pick<Attachment, 'attachmentID'> & {
+    /** False for off-screen carousel items, which must not expose zoom controls. */
+    isFocused?: boolean;
     /** Whether source url requires authentication */
     isAuthTokenRequired?: boolean;
 

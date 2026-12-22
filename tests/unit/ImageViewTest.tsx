@@ -15,7 +15,7 @@ import React from 'react';
 import {translateLocal} from '../utils/TestHelper';
 
 // Load the web implementation explicitly, since Jest resolves the native one by default
-const ImageView = jest.requireActual<{default: React.ComponentType<ImageViewProps>}>('@components/ImageView/index.tsx').default;
+const ImageView = jest.requireActual<{default: React.ComponentType<ImageViewProps>}>('@components/ImageView/index.web.tsx').default;
 
 const IMAGE_URL = 'https://example.com/receipt.jpg';
 
@@ -28,7 +28,7 @@ jest.mock('@hooks/useNetwork', () => () => ({isOffline: mockIsOffline}));
 jest.mock('@libs/DeviceCapabilities', () => ({canUseTouchScreen: () => false}));
 
 // AttachmentViewImage imports ImageView by its folder, which Jest would resolve to the native file
-jest.mock('@components/ImageView', () => jest.requireActual<{default: React.ComponentType<ImageViewProps>}>('@components/ImageView/index.tsx'));
+jest.mock('@components/ImageView', () => jest.requireActual<{default: React.ComponentType<ImageViewProps>}>('@components/ImageView/index.web.tsx'));
 
 jest.mock('@components/Image', () => {
     const MockReact = jest.requireActual<typeof React>('react');
@@ -65,6 +65,29 @@ function renderImageView() {
 }
 
 describe('ImageView (web)', () => {
+    it('preserves fitted CSS dimensions across viewport changes until Fit is pressed', () => {
+        // Given a receipt fitted to the initial viewport
+        render(
+            <LocaleContextProvider>
+                <ImageView
+                    url={IMAGE_URL}
+                    fileName="receipt.jpg"
+                />
+            </LocaleContextProvider>,
+        );
+        fireEvent(screen.getByTestId('receipt-image-scroll'), 'layout', {nativeEvent: {layout: {width: 400, height: 300}}});
+        fireEvent(screen.getByTestId('full-image'), 'load', {nativeEvent: {width: 1600, height: 1200}});
+        expect(screen.getByLabelText('receipt.jpg')).toHaveStyle({width: 400, height: 300});
+        // When browser zoom reduces the CSS viewport
+        fireEvent(screen.getByTestId('receipt-image-scroll'), 'layout', {nativeEvent: {layout: {width: 200, height: 150}}});
+        // Then explicit Fit, rather than layout, adopts the new viewport
+        expect(screen.getByLabelText('receipt.jpg')).toHaveStyle({width: 400, height: 300});
+        fireEvent.press(screen.getByLabelText(translateLocal('attachmentView.fit')));
+        expect(screen.getByLabelText('receipt.jpg')).toHaveStyle({width: 200, height: 150});
+        fireEvent.press(screen.getByLabelText(translateLocal('attachmentView.zoomIn')));
+        expect(screen.getByLabelText('receipt.jpg')).toHaveStyle({width: 250, height: 187.5});
+    });
+
     beforeEach(() => {
         jest.useFakeTimers();
         mockIsOffline = false;

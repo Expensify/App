@@ -30,6 +30,7 @@ type TouchPoint = {x: number; y: number};
 type PanGestureEndEvent = Parameters<NonNullable<PanGestureConfig['onDeactivate']>>[0];
 
 type PanGestureOptions = {
+    shouldAllowFitPanning?: boolean;
     /** Scale applied to the content, where 1 means the content is fitted to the canvas */
     scale?: number;
 
@@ -49,7 +50,14 @@ type PanGestureOptions = {
 /**
  * Renders the hook with working shared values and returns the config it passed to usePanGesture.
  */
-function renderPanGesture({scale = 1, offsetX: initialOffsetX = 0, isPagerScrolling = false, isSwipingDownToClose: isInitiallySwipingDown = false, onSwipeDown}: PanGestureOptions = {}) {
+function renderPanGesture({
+    scale = 1,
+    offsetX: initialOffsetX = 0,
+    isPagerScrolling = false,
+    isSwipingDownToClose: isInitiallySwipingDown = false,
+    onSwipeDown,
+    shouldAllowFitPanning,
+}: PanGestureOptions = {}) {
     const {result} = renderHook(() => {
         const zoomScale = useSharedValue(scale);
         const totalScale = useSharedValue(scale);
@@ -75,6 +83,7 @@ function renderPanGesture({scale = 1, offsetX: initialOffsetX = 0, isPagerScroll
             shouldDisableSwipeDownToClose: false,
             onSwipeDown,
             simultaneousWith: undefined,
+            shouldAllowFitPanning,
         });
 
         return {isSwipingDownToClose, panTranslateX};
@@ -113,6 +122,15 @@ function endPan(config: PanGestureConfig) {
 }
 
 describe('useCanvasPanGesture', () => {
+    it('allows panning when browser zoom overflows a retained fit at magnification one', () => {
+        // Given web content that overflows its viewport without a pinch zoom
+        mockActivate.mockClear();
+        const {config} = renderPanGesture({scale: 1, shouldAllowFitPanning: true});
+        // When a finger moves over that content
+        moveTouches(config, [{x: 20, y: 20}]);
+        // Then the pan gesture activates rather than leaving the clipped content unreachable
+        expect(mockActivate).toHaveBeenCalledWith(HANDLER_TAG);
+    });
     beforeEach(() => {
         jest.clearAllMocks();
     });

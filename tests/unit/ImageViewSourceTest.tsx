@@ -15,7 +15,7 @@ jest.mock('@components/Image', () => (props: ImageProps) => {
 jest.mock('@libs/DeviceCapabilities', () => ({canUseTouchScreen: () => false}));
 
 // Jest prefers .native files, so load the web implementation by its file name.
-const ImageView = jest.requireActual<typeof WebImageViewModule>('../../src/components/ImageView/index.tsx').default;
+const ImageView = jest.requireActual<typeof WebImageViewModule>('../../src/components/ImageView/index.web.tsx').default;
 
 describe('ImageView source', () => {
     beforeEach(() => {

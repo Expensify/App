@@ -9,8 +9,13 @@ import React from 'react';
 // Captures registered shortcuts so tests can fire them with a keyboard event targeting a chosen element
 const registeredShortcuts: Record<string, (event?: Partial<KeyboardEvent>) => void> = {};
 jest.mock('@hooks/useKeyboardShortcut', () => {
-    return (shortcut: {shortcutKey: string}, callback: (event?: Partial<KeyboardEvent>) => void) => {
-        registeredShortcuts[shortcut.shortcutKey] = callback;
+    return (shortcut: {shortcutKey: string}, callback: (event?: Partial<KeyboardEvent>) => void, config?: {shouldHandleEvent?: (event: Partial<KeyboardEvent>) => boolean}) => {
+        registeredShortcuts[shortcut.shortcutKey] = (event) => {
+            if (event && config?.shouldHandleEvent && !config.shouldHandleEvent(event)) {
+                return;
+            }
+            callback(event);
+        };
     };
 });
 
@@ -28,6 +33,24 @@ function pressArrowKey(shortcutKey: string, target: HTMLElement) {
 }
 
 describe('CarouselActions', () => {
+    it('leaves horizontal arrow keys to a focused overflowing PDF', () => {
+        // Given a horizontally enlarged PDF in a carousel with another attachment
+        const onCycleThroughAttachments = jest.fn(() => true);
+        render(<CarouselActions onCycleThroughAttachments={onCycleThroughAttachments} />);
+        const scroller = focusPDFScroller();
+        const documentNode = document.createElement('div');
+        documentNode.className = 'react-pdf__Document';
+        document.body.appendChild(documentNode);
+        documentNode.appendChild(scroller);
+        scroller.focus();
+        Object.defineProperties(scroller, {scrollWidth: {value: 1200}, clientWidth: {value: 600}});
+        // When horizontal arrows are pressed
+        pressArrowKey(CONST.KEYBOARD_SHORTCUTS.ARROW_LEFT.shortcutKey, scroller);
+        pressArrowKey(CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT.shortcutKey, scroller);
+        // Then attachment navigation does not consume those keys or blur the scroller
+        expect(onCycleThroughAttachments).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(scroller);
+    });
     afterEach(() => {
         document.body.innerHTML = '';
     });

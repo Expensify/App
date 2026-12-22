@@ -13,12 +13,13 @@ import {GestureDetector, useCompetingGestures, useSimultaneousGestures} from 're
 import Animated, {cancelAnimation, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring} from 'react-native-reanimated';
 import {scheduleOnUI} from 'react-native-worklets';
 
-import type {OnScaleChangedCallback, OnSwipeDownCallback, OnTapCallback, ZoomRange} from './types';
+import type {OnScaleChangedCallback, OnSwipeDownCallback, OnTapCallback, ZoomRange, ZoomRequest} from './types';
 
 import {DEFAULT_ZOOM_RANGE, SPRING_CONFIG} from './constants';
 import useCanvasPanGesture from './useCanvasPanGesture';
 import useCanvasPinchGesture from './useCanvasPinchGesture';
 import useCanvasTapGestures from './useCanvasTapGestures';
+import useCanvasZoomRequest from './useCanvasZoomRequest';
 import * as MultiGestureCanvasUtils from './utils';
 
 type MultiGestureCanvasProps = ChildrenProps & {
@@ -40,6 +41,9 @@ type MultiGestureCanvasProps = ChildrenProps & {
 
     /** Range of zoom that can be applied to the content by pinching or double tapping. */
     zoomRange?: Partial<ZoomRange>;
+    zoomRequest?: ZoomRequest;
+    /** Optional viewport retained across browser zoom until explicit Fit. */
+    fitCanvasSize?: Dimensions;
 
     /** A shared value of type boolean, that indicates disabled the transformation gestures (pinch, pan, double tap) */
     shouldDisableTransformationGestures?: SharedValue<boolean>;
@@ -79,6 +83,8 @@ function MultiGestureCanvas({
     canvasSize,
     contentSize: contentSizeProp,
     zoomRange: zoomRangeProp,
+    zoomRequest,
+    fitCanvasSize,
     isActive = true,
     children,
     pagerGesture,
@@ -110,7 +116,7 @@ function MultiGestureCanvas({
     // Based on the (original) content size and the canvas size, we calculate the horizontal and vertical scale factors
     // to fit the content inside the canvas
     // We later use the lower of the two scale factors to fit the content inside the canvas
-    const {minScale: minContentScale, maxScale: maxContentScale} = MultiGestureCanvasUtils.getCanvasFitScale({canvasSize, contentSize});
+    const {minScale: minContentScale, maxScale: maxContentScale} = MultiGestureCanvasUtils.getCanvasFitScale({canvasSize: fitCanvasSize ?? canvasSize, contentSize});
 
     const zoomScale = useSharedValue(1);
 
@@ -130,6 +136,25 @@ function MultiGestureCanvas({
     // Total offset of the content including previous translations from panning and pinching gestures
     const offsetX = useSharedValue(0);
     const offsetY = useSharedValue(0);
+    useCanvasZoomRequest({
+        zoomRequest,
+        zoomRange,
+        canvasSize,
+        contentSize,
+        minContentScale,
+        zoomScale,
+        offsetX,
+        offsetY,
+        panTranslateX,
+        panTranslateY,
+        pinchTranslateX,
+        pinchTranslateY,
+        pinchScale,
+        onScaleChanged,
+    });
+
+    // Browser zoom can overflow a retained fit even while receipt magnification is still one.
+    const shouldAllowFitPanning = !!fitCanvasSize && (contentSize.width * minContentScale > canvasSize.width + 1 || contentSize.height * minContentScale > canvasSize.height + 1);
 
     useAnimatedReaction(
         () => isSwipingDownToClose.get(),
@@ -222,6 +247,7 @@ function MultiGestureCanvas({
         shouldDisableSwipeDownToClose,
         onSwipeDown,
         simultaneousWith: panGestureExternalGestures,
+        shouldAllowFitPanning,
     });
 
     // The tap gestures are created after the pan gesture, because the single tap waits for it to fail.
