@@ -436,13 +436,37 @@ describe('WorkspaceMembers', () => {
             await waitForBatchedUpdatesWithAct();
         });
 
+        it('keeps the member when dismissing an error that names no field and left no pending action', async () => {
+            // Given an office change error saved by an earlier app version, left after a later save cleared the pending action
+            const errorMessage = 'Office location could not be saved';
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {employeeList: {[userEmail]: {pendingAction: null, errors: {oldOfficeError: errorMessage}}}});
+            });
+
+            // When the admin dismisses the error on the member's row
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+            expect(await screen.findByText(errorMessage)).toBeOnTheScreen();
+            const memberRow = screen.getByLabelText(new RegExp(`^Member User, ${userEmail}`));
+            fireEvent.press(within(memberRow).getByLabelText(TestHelper.translateLocal('common.dismiss')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error is cleared and the member stays, since only a member still marked as added was never added by the server
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
+            expect(updatedPolicy?.employeeList?.[userEmail]?.email).toBe(userEmail);
+            expect(updatedPolicy?.employeeList?.[userEmail]?.errors).toBeUndefined();
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
         it('removes a member whose invite failed, even when a field change made during the invite failed too', async () => {
             // Given an invite and an office change that the server both rejected
             const inviteError = 'Member could not be added';
             const officeError = 'Office location could not be saved';
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
-                    employeeList: {[userEmail]: {pendingAction: null, errors: {inviteError, officeError}, errorFields: {officeID: {officeError}}}},
+                    employeeList: {[userEmail]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, errors: {inviteError, officeError}, errorFields: {officeID: {officeError}}}},
                 });
             });
 

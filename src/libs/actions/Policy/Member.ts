@@ -1154,8 +1154,8 @@ function buildAddMembersToWorkspaceOnyxData(
             ...(hasOfficeWorkArrangement !== undefined ? {hasOfficeWorkArrangement} : {}),
         };
         successMembersState[email] = {pendingAction: null};
+        // The add pending action stays, so dismissing the error removes only a member the server never added
         failureMembersState[email] = {
-            pendingAction: null,
             errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.people.error.genericAdd'),
         };
     }

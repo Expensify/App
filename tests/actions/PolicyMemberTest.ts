@@ -991,6 +991,23 @@ describe('actions/PolicyMember', () => {
             expect(categories?.Fuel?.pendingFields?.visibleTo).toBeFalsy();
         });
 
+        it('keeps a failed invitee marked as added, so dismissing the error removes only a member the server never added', async () => {
+            // Given a workspace an admin invites a new member to
+            const newEmail = 'failed-invite@gmail.com';
+            const policy = createRandomPolicy(1);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When the invite fails
+            mockFetch?.fail?.();
+            Member.addMembersToWorkspace({[newEmail]: 1234}, {}, 'Welcome', policy, [], CONST.POLICY.ROLE.USER, currentUser, {});
+            await waitForBatchedUpdates();
+
+            // Then the invitee keeps the add pending action next to the error
+            const failedInvitee = (await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`))?.employeeList?.[newEmail];
+            expect(failedInvitee?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+            expect(Object.values(failedInvitee?.errors ?? {})).toEqual([TestHelper.translateLocal('workspace.people.error.genericAdd')]);
+        });
+
         it('removes the temporary accountID of an invitee without personal details from limited categories once the invite succeeds', async () => {
             // Given a workspace where Fuel is limited to one member, and two invitees: one with personal details and one without, who gets a temporary accountID
             const policyID = '1';
