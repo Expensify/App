@@ -26,6 +26,7 @@ import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {
     getViolationsFromSearchData,
     isCashBackWithdrawalGroup,
+    isReportSearchType,
     isTransactionApproverGroupListItemType,
     isTransactionCardGroupListItemType,
     isTransactionCategoryGroupListItemType,
@@ -81,7 +82,7 @@ import YearListItemHeader from './YearListItemHeader';
 /**
  * Refreshes a report row's actions from live Onyx data. Only report rows have actions, so only they mount it.
  */
-function LiveReportListItemHeader({report, ...props}: ReportListItemHeaderProps<SearchListItem>) {
+function LiveReportListItemHeader({report, ...props}: ReportListItemHeaderProps) {
     const {currentSearchResults} = useSearchResultsContext();
     const reportID = report.reportID;
     const snapshotActions = reportID ? Object.values(currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {}) : [];
@@ -141,7 +142,7 @@ function TransactionGroupListItemImpl({
 
     const [transactionsSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${groupItem.transactionsQueryJSON?.hash}`);
 
-    const isExpenseReportType = searchType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    const isExpenseReportType = isReportSearchType(searchType);
 
     const [transactionsVisibleLimit, setTransactionsVisibleLimit] = useState(CONST.TRANSACTION.RESULTS_PAGE_SIZE as number);
 
@@ -442,9 +443,10 @@ function TransactionGroupListItemImpl({
             // Only Insights charts group by these, so Search never lists their groups
             [CONST.SEARCH.GROUP_BY.PAID_BY]: null,
             [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: null,
+            [CONST.SEARCH.GROUP_BY.HANDLED_BY]: null,
         };
 
-        if (searchType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
+        if (isReportSearchType(searchType)) {
             return isTransactionReportGroupListItemType(groupItem) ? (
                 <LiveReportListItemHeader
                     report={groupItem}
@@ -576,7 +578,7 @@ function TransactionGroupListItemImpl({
                             onPress={onExpandIconPress}
                             expandButtonStyle={isLargeScreenWidth ? styles.pv2 : styles.pv4Half}
                             shouldShowToggleButton={isLargeScreenWidth && !isCashBackWithdrawal}
-                            borderBottomStyle={isLargeScreenWidth ? styles.borderNone : isItemSelected && {borderColor: theme.buttonHoveredBG}}
+                            borderBottomStyle={isLargeScreenWidth ? styles.borderNone : StyleUtils.getSelectedBorderBottomStyle(isItemSelected)}
                             sentryLabel={CONST.SENTRY_LABEL.SEARCH.GROUP_EXPAND_TOGGLE}
                         >
                             <TransactionGroupListExpandedItem

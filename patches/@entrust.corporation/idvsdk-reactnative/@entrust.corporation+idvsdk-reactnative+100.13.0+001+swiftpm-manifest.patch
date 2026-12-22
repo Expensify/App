@@ -1,0 +1,264 @@
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/EntrustCaptureAPI.xcframework/ios-arm64/EntrustCaptureAPI.framework/.gitignore b/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/EntrustCaptureAPI.xcframework/ios-arm64/EntrustCaptureAPI.framework/.gitignore
+new file mode 100644
+index 0000000..6e6b872
+--- /dev/null
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/EntrustCaptureAPI.xcframework/ios-arm64/EntrustCaptureAPI.framework/.gitignore
+@@ -0,0 +1,23 @@
++.idea
++*.iml
++.vscode
++/build
++build/
++.gradle
++local.properties
++
++# macOS Files
++.DS_Store
++
++# Swift Packages
++.build/
++.swiftpm/
++
++# SPM Artifacts
++Package.resolved
++
++# Xcode
++DerivedData/
++xcuserdata/
++
++kotlin/src/main/kotlin
+\ No newline at end of file
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/EntrustCaptureAPI.xcframework/ios-arm64_x86_64-simulator/EntrustCaptureAPI.framework/.gitignore b/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/EntrustCaptureAPI.xcframework/ios-arm64_x86_64-simulator/EntrustCaptureAPI.framework/.gitignore
+new file mode 100644
+index 0000000..6e6b872
+--- /dev/null
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/EntrustCaptureAPI.xcframework/ios-arm64_x86_64-simulator/EntrustCaptureAPI.framework/.gitignore
+@@ -0,0 +1,23 @@
++.idea
++*.iml
++.vscode
++/build
++build/
++.gradle
++local.properties
++
++# macOS Files
++.DS_Store
++
++# Swift Packages
++.build/
++.swiftpm/
++
++# SPM Artifacts
++Package.resolved
++
++# Xcode
++DerivedData/
++xcuserdata/
++
++kotlin/src/main/kotlin
+\ No newline at end of file
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/TranslationKeys.xcframework/ios-arm64/TranslationKeys.framework/.gitignore b/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/TranslationKeys.xcframework/ios-arm64/TranslationKeys.framework/.gitignore
+new file mode 100644
+index 0000000..a24cf28
+--- /dev/null
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/TranslationKeys.xcframework/ios-arm64/TranslationKeys.framework/.gitignore
+@@ -0,0 +1,5 @@
++node_modules/
++androidBundles/
++kotlinKeys/
++.build/
++.idea/
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/TranslationKeys.xcframework/ios-arm64_x86_64-simulator/TranslationKeys.framework/.gitignore b/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/TranslationKeys.xcframework/ios-arm64_x86_64-simulator/TranslationKeys.framework/.gitignore
+new file mode 100644
+index 0000000..a24cf28
+--- /dev/null
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/TranslationKeys.xcframework/ios-arm64_x86_64-simulator/TranslationKeys.framework/.gitignore
+@@ -0,0 +1,5 @@
++node_modules/
++androidBundles/
++kotlinKeys/
++.build/
++.idea/
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/UITokens.xcframework/ios-arm64/UITokens.framework/.gitignore b/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/UITokens.xcframework/ios-arm64/UITokens.framework/.gitignore
+new file mode 100644
+index 0000000..3058916
+--- /dev/null
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/UITokens.xcframework/ios-arm64/UITokens.framework/.gitignore
+@@ -0,0 +1,11 @@
++node_modules
++.vscode
++.idea
++dist
++*.tgz
++.DS_Store
++build/.DS_Store
++.gradle
++sdk/android/build/
++build/
++local.properties
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/UITokens.xcframework/ios-arm64_x86_64-simulator/UITokens.framework/.gitignore b/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/UITokens.xcframework/ios-arm64_x86_64-simulator/UITokens.framework/.gitignore
+new file mode 100644
+index 0000000..3058916
+--- /dev/null
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative/Frameworks/UITokens.xcframework/ios-arm64_x86_64-simulator/UITokens.framework/.gitignore
+@@ -0,0 +1,11 @@
++node_modules
++.vscode
++.idea
++dist
++*.tgz
++.DS_Store
++build/.DS_Store
++.gradle
++sdk/android/build/
++build/
++local.properties
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative/Package.swift b/node_modules/@entrust.corporation/idvsdk-reactnative/Package.swift
+new file mode 100644
+index 0000000..face1cd
+--- /dev/null
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative/Package.swift
+@@ -0,0 +1,84 @@
++// swift-tools-version: 6.0
++
++// Swift Package Manager manifest, used by React Native's SwiftPM autolinking
++// (React Native 0.88 and newer). CocoaPods builds use the podspec instead.
++//
++// SwiftPM cannot compile Swift and Objective-C++ in one target, so ios/ builds
++// as two:
++//
++//   RNEntrustIDV      (Swift)          EntrustIDVHandler, which drives the Entrust SDK
++//   RNEntrustIDVObjC  (Objective-C++)  the TurboModule, which calls EntrustIDVHandler
++//
++// The Swift target keeps the module name CocoaPods gives the pod, so the
++// Objective-C name of EntrustIDVHandler is the same under both.
++//
++// The seven frameworks in Frameworks/ are the podspec's vendored_frameworks.
++// Their targets are prefixed with "Entrust" where the framework name is a
++// common word (Core, UITokens), because target names have to be unique among
++// all packages of an app. The module names are those of the frameworks.
++
++import PackageDescription
++
++let reactHeaders: [Target.Dependency] = [
++    .product(name: "ReactHeaders", package: "ReactNative"),
++    .product(name: "ReactNativeHeaders", package: "ReactNative"),
++    .product(name: "ReactNativeDependenciesHeaders", package: "ReactNative"),
++    .product(name: "ReactAppHeaders", package: "React-GeneratedCode"),
++]
++
++let frameworks: [Target.Dependency] = [
++    "EntrustIdv",
++    "EntrustCaptureAPI",
++    "EntrustCore",
++    "EntrustCaptureContract",
++    "EntrustAnalyticsEventsCore",
++    "EntrustTranslationKeys",
++    "EntrustUITokens",
++]
++
++let cxxDefines: [CXXSetting] = [
++    .define("DEBUG", .when(configuration: .debug)),
++    .define("NDEBUG", .when(configuration: .release)),
++]
++
++let package = Package(
++    name: "RNEntrustIDV",
++    platforms: [.iOS("15.1")],
++    products: [
++        .library(name: "RNEntrustIDV", targets: ["RNEntrustIDV", "RNEntrustIDVObjC"]),
++    ],
++    dependencies: [
++        .package(name: "ReactNative", path: "../../../../xcframeworks"),
++        .package(name: "React-GeneratedCode", path: "../../../ios"),
++    ],
++    targets: [
++        .binaryTarget(name: "EntrustIdv", path: "Frameworks/EntrustIdv.xcframework"),
++        .binaryTarget(name: "EntrustCaptureAPI", path: "Frameworks/EntrustCaptureAPI.xcframework"),
++        .binaryTarget(name: "EntrustCore", path: "Frameworks/Core.xcframework"),
++        .binaryTarget(name: "EntrustCaptureContract", path: "Frameworks/CaptureContract.xcframework"),
++        .binaryTarget(name: "EntrustAnalyticsEventsCore", path: "Frameworks/AnalyticsEventsCore.xcframework"),
++        .binaryTarget(name: "EntrustTranslationKeys", path: "Frameworks/TranslationKeys.xcframework"),
++        .binaryTarget(name: "EntrustUITokens", path: "Frameworks/UITokens.xcframework"),
++        .target(
++            name: "RNEntrustIDV",
++            dependencies: frameworks,
++            path: ".",
++            sources: [
++                "ios/EntrustIDVHandler.swift",
++                "ios/RNEntrust.swift",
++            ]
++        ),
++        .target(
++            name: "RNEntrustIDVObjC",
++            dependencies: ["RNEntrustIDV"] + reactHeaders,
++            path: ".",
++            sources: [
++                "ios/RNEntrustIDV.mm",
++            ],
++            publicHeadersPath: "spm-headers/public",
++            cxxSettings: cxxDefines + [.headerSearchPath("spm-headers")]
++        ),
++    ],
++    swiftLanguageModes: [.v5],
++    cxxLanguageStandard: .cxx20
++)
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative/package.json b/node_modules/@entrust.corporation/idvsdk-reactnative/package.json
+index 7354ecb..5283ca3 100644
+--- a/node_modules/@entrust.corporation/idvsdk-reactnative/package.json
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative/package.json
+@@ -181,5 +181,8 @@
+     "languages": "kotlin-objc",
+     "type": "turbo-module",
+     "version": "0.52.1"
++  },
++  "swiftpmConfig": {
++    "name": "RNEntrustIDV"
+   }
+ }
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative/spm-headers/RNEntrustIDV-Swift.h b/node_modules/@entrust.corporation/idvsdk-reactnative/spm-headers/RNEntrustIDV-Swift.h
+new file mode 100644
+index 0000000..43627ce
+--- /dev/null
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative/spm-headers/RNEntrustIDV-Swift.h
+@@ -0,0 +1,31 @@
++#pragma once
++// Stands in for the header Xcode generates from the Swift sources, which the
++// Objective-C++ target cannot see under SwiftPM. ios/RNEntrustIDV.mm imports it
++// by this name. It declares the one Swift class that file uses, the way the
++// generated header does. Keep it in step with ios/EntrustIDVHandler.swift.
++
++#import <Foundation/Foundation.h>
++
++NS_ASSUME_NONNULL_BEGIN
++
++// The Objective-C name Swift gives `RNEntrustIDV.EntrustIDVHandler`.
++__attribute__((objc_runtime_name("_TtC12RNEntrustIDV17EntrustIDVHandler")))
++__attribute__((objc_subclassing_restricted))
++@interface EntrustIDVHandler : NSObject
++- (void)initializeSdk:(void (^)(NSString *))onComplete
++                onError:(void (^)(NSString *))onError
++             onUserExit:(void (^)(NSString *))onUserExit
++                onMedia:(BOOL)onMedia
++            onAnalytics:(BOOL)onAnalytics
++       biometricHandler:(BOOL)biometricHandler
++      analyticsCallback:(void (^)(NSString *))analyticsCallback
++          mediaCallback:(void (^)(NSString *))mediaCallback
++biometricTokenGenerated:(void (^)(NSString *))biometricTokenGenerated
++biometricTokenRequested:(void (^)(NSString *))biometricTokenRequested;
++- (void)start:(NSString *)sdkParams;
++- (NSString *)resolveLocalFontUri:(NSString *)filename __attribute__((warn_unused_result));
++- (void)newBiometricTokenGenerated:(NSString *)newToken;
++- (instancetype)init __attribute__((objc_designated_initializer));
++@end
++
++NS_ASSUME_NONNULL_END
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative/spm-headers/public/RNEntrustIDVObjC/RNEntrustIDVObjC.h b/node_modules/@entrust.corporation/idvsdk-reactnative/spm-headers/public/RNEntrustIDVObjC/RNEntrustIDVObjC.h
+new file mode 100644
+index 0000000..7265403
+--- /dev/null
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative/spm-headers/public/RNEntrustIDVObjC/RNEntrustIDVObjC.h
+@@ -0,0 +1,2 @@
++#pragma once
++// This module has no public native API; React Native finds the TurboModule by class name.

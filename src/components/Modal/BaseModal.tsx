@@ -6,6 +6,7 @@ import {PressableWithoutFeedback} from '@components/Pressable';
 import RHPResizeHandle from '@components/RHPResizeHandle';
 import ScreenWrapperOfflineIndicatorContext from '@components/ScreenWrapper/ScreenWrapperOfflineIndicatorContext';
 import ScreenWrapperTopInsetHeaderContext from '@components/ScreenWrapper/ScreenWrapperTopInsetHeaderContext';
+import {getTopInsetHeaderContextValue, useTopInsetHeaderRequests} from '@components/ScreenWrapper/useTopInsetHeaderContextValue';
 import ScrollView from '@components/ScrollView';
 
 import useHasVerticalBar from '@hooks/useHasVerticalBar';
@@ -25,18 +26,22 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import ComposerFocusManager from '@libs/ComposerFocusManager';
 import {canUseTouchScreen as canUseTouchScreenCheck} from '@libs/DeviceCapabilities';
+import getHadTabNavigation from '@libs/hadTabNavigation';
+import isHTMLElement from '@libs/isHTMLElement';
 import NarrowPaneContext from '@libs/Navigation/AppNavigator/Navigators/NarrowPaneContext';
 import Overlay from '@libs/Navigation/AppNavigator/Navigators/Overlay';
 import Navigation from '@libs/Navigation/Navigation';
+import suppressFocusRing from '@libs/suppressFocusRing';
 
 import variables from '@styles/variables';
 
 import {areAllModalsHidden, closeTop, onModalDidClose, setCloseModal, setModalCovering, setModalVisibility, willAlertModalBecomeVisible} from '@userActions/Modal';
 
 import CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
-import type {GestureResponderEvent, LayoutChangeEvent} from 'react-native';
+import type {LayoutChangeEvent} from 'react-native';
 
 import React, {useContext, useEffect, useRef, useState} from 'react';
 // Animated required for side panel navigation
@@ -123,6 +128,7 @@ function BaseModal({
 
     const insets = useSafeAreaInsets();
     const hasVerticalBar = useHasVerticalBar();
+    const topInsetHeaderRequests = useTopInsetHeaderRequests();
 
     const shouldCallHideModalOnUnmount = useRef(false);
     const hideModalCallbackRef = useRef<(callHideCallback: boolean) => void>(undefined);
@@ -228,7 +234,7 @@ function BaseModal({
         onModalShow();
     };
 
-    const handleBackdropPress = (e?: GestureResponderEvent | KeyboardEvent) => {
+    const handleBackdropPress = (e?: PressEvent) => {
         if (e && 'key' in e && e.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) {
             return;
         }
@@ -315,12 +321,16 @@ function BaseModal({
     // When the `enableEdgeToEdgeBottomSafeAreaPadding` prop is explicitly set, we enable edge-to-edge mode.
     const isUsingEdgeToEdgeMode = enableEdgeToEdgeBottomSafeAreaPadding !== undefined;
 
+    // A modal that pads the top inset itself, instead of a ScreenWrapper inside it, gives the inset to its first header the way
+    // a screen does, so the header sits beside the status ring like the header of the screen the modal opened from.
+    const {isHeaderInTopInset, topInsetHeaderContextValue} = getTopInsetHeaderContextValue(topInsetHeaderRequests, shouldUseModalPaddingStyle && shouldAddTopSafeAreaPadding);
+
     const paddings = StyleUtils.getModalPaddingStyles({
         shouldAddBottomSafeAreaMargin,
         shouldAddTopSafeAreaMargin,
         // enableEdgeToEdgeBottomSafeAreaPadding is used as a temporary solution to disable safe area bottom spacing on modals, to allow edge-to-edge content
         shouldAddBottomSafeAreaPadding: !isUsingEdgeToEdgeMode && (!avoidKeyboard || !keyboardStateContextValue.isKeyboardActive) && shouldAddBottomSafeAreaPadding,
-        shouldAddTopSafeAreaPadding,
+        shouldAddTopSafeAreaPadding: shouldAddTopSafeAreaPadding && !isHeaderInTopInset,
         modalContainerStyle,
         insets,
         shouldAddSideSafeAreaPadding,
@@ -350,10 +360,20 @@ function BaseModal({
     };
 
     const shouldShowBottomDockedDismissButton = isSmallScreenWidth && type === CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED && !!(onBackdropPress ?? onClose);
+
     // `bottomDockedDismissButtonRef.current` can be `null` by the time focus-trap reads `initialFocus` (the read is
     // deferred via setTimeout) — e.g. the sheet was dismissed quickly, or a layout change flipped `shouldShowBottomDockedDismissButton`
     // and unmounted the button. focus-trap throws on a `null` (vs `false`) initial focus, so coerce it to `false` ("no initial focus").
-    const modalInitialFocus = shouldShowBottomDockedDismissButton ? () => bottomDockedDismissButtonRef.current ?? false : initialFocus;
+    const modalInitialFocus = shouldShowBottomDockedDismissButton
+        ? () => {
+              const dismissButton = bottomDockedDismissButtonRef.current;
+              // Non-Tab openings should not show an auto-focus ring, but Tab navigation must keep its focus indicator.
+              if (isHTMLElement(dismissButton) && !getHadTabNavigation()) {
+                  suppressFocusRing(dismissButton);
+              }
+              return dismissButton ?? false;
+          }
+        : initialFocus;
 
     return (
         <ModalContext.Provider value={modalContextValue}>
@@ -459,8 +479,8 @@ function BaseModal({
                             <FSClassContext.Provider value={forwardedFSClass}>
                                 <HorizontalSafeAreaContext.Provider value={HORIZONTAL_SAFE_AREA_PLACEMENT.BOX}>
                                     {/* A header in the modal must not take the top inset over from the screen behind it, which keeps its own padding.
-                                        A ScreenWrapper inside the modal provides this context again for its own header. */}
-                                    <ScreenWrapperTopInsetHeaderContext.Provider value={undefined}>
+                                        A ScreenWrapper inside the modal that pads the top inset itself provides this context again for its own header. */}
+                                    <ScreenWrapperTopInsetHeaderContext.Provider value={topInsetHeaderContextValue}>
                                         <ColorSchemeWrapper>{shouldWrapChildrenInScrollView ? <ScrollView>{children}</ScrollView> : children}</ColorSchemeWrapper>
                                     </ScreenWrapperTopInsetHeaderContext.Provider>
                                 </HorizontalSafeAreaContext.Provider>

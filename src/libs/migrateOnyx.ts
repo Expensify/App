@@ -4,7 +4,12 @@ import Log from './Log';
 import MoveFilesOutOfDocuments from './migrations/MoveFilesOutOfDocuments';
 import MoveSearchQueryByHashToSnapshots from './migrations/MoveSearchQueryByHashToSnapshots';
 import RemoveNonArrayFrequentlyUsedEmojis from './migrations/RemoveNonArrayFrequentlyUsedEmojis';
+import RemoveNonPersonalAndWorkspaceCardList from './migrations/RemoveNonPersonalAndWorkspaceCardList';
+import RemovePersonalAndWorkspaceCardListDerivedValue from './migrations/RemovePersonalAndWorkspaceCardListDerivedValue';
+import RemoveReportAttributesDerivedValue from './migrations/RemoveReportAttributesDerivedValue';
+import RemoveReportTransactionsAndViolationsDerivedValue from './migrations/RemoveReportTransactionsAndViolationsDerivedValue';
 import RemoveSearchRowFieldsFromTransactions from './migrations/RemoveSearchRowFieldsFromTransactions';
+import RemoveSpendDataSignatureDerivedValue from './migrations/RemoveSpendDataSignatureDerivedValue';
 import RenameLegacySageIntacctExportDate from './migrations/RenameLegacySageIntacctExportDate';
 import ReplaceShouldUseStagingServerWithActiveServer from './migrations/ReplaceShouldUseStagingServerWithActiveServer';
 import SeedSearchSnapshotAccess from './migrations/SeedSearchSnapshotAccess';
@@ -30,6 +35,11 @@ export default function () {
             RenameLegacySageIntacctExportDate,
             RemoveSearchRowFieldsFromTransactions,
             RemoveNonArrayFrequentlyUsedEmojis,
+            RemoveReportTransactionsAndViolationsDerivedValue,
+            RemoveReportAttributesDerivedValue,
+            RemoveNonPersonalAndWorkspaceCardList,
+            RemovePersonalAndWorkspaceCardListDerivedValue,
+            RemoveSpendDataSignatureDerivedValue,
         ];
 
         // Reduce all promises down to a single promise. All promises run in a linear fashion, waiting for the
