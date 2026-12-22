@@ -952,6 +952,28 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getSortedReportActionsForDisplay', () => {
+        it('lists a whisper only for the account it is whispered to', () => {
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const whisper: ReportAction = {
+                created: '2022-11-09 22:27:01.825',
+                reportActionID: '9590',
+                reportID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                message: [{html: 'whisper', type: 'COMMENT', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            };
+
+            // Given a report whose only action is a comment whispered to one account
+            // When the visible actions are sorted for display for a given account
+            const getListedIDsFor = (accountID: number) =>
+                ReportActionsUtils.getSortedReportActionsForDisplay([whisper], true, false, undefined, undefined, accountID).map((action) => action.reportActionID);
+
+            // Then the whisper's target gets the whisper
+            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID)).toEqual([whisper.reportActionID]);
+
+            // Then anyone else does not, because the whisper is targeted to someone else
+            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toEqual([]);
+        });
+
         it('should filter out non-whitelisted actions', () => {
             const input: ReportAction[] = [
                 {
@@ -1801,6 +1823,21 @@ describe('ReportActionsUtils', () => {
                 {text: `exported to ${CONST.EXPORT_LABELS.ODOO}`, url: ''},
                 {text: 'and successfully created a record for', url: ''},
                 {text: 'company card expenses', url: 'https://acme.odoo.com/odoo/journal-entries'},
+            ]);
+        });
+
+        it('links several COUNT card transactions to their COUNT list instead of QuickBooks Online', () => {
+            // Given a COUNT export that created a record for each of two company card expenses
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.COUNT, ['https://app.getcount.com/transactions/txn-1', 'https://app.getcount.com/transactions/txn-2']);
+
+            // When the export confirmation is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then the company card link opens the COUNT list the records are in, instead of falling back to QuickBooks Online
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.EXPORT_LABELS.COUNT}`, url: ''},
+                {text: 'and successfully created a record for', url: ''},
+                {text: 'company card expenses', url: 'https://app.getcount.com/transactions'},
             ]);
         });
 
@@ -11171,6 +11208,54 @@ describe('ReportActionsUtils', () => {
 
             // Then the fragment, whose HTML holds text the message was already converted to, names the room instead of showing #Hidden
             expect(fragment.html).toBe('<muted-text>removed the description (previously #announce)</muted-text>');
+        });
+    });
+
+    describe('canReportActionTriggerUnreadMarker', () => {
+        const CURRENT_USER_ACCOUNT_ID = 1;
+        const OTHER_USER_ACCOUNT_ID = 2;
+
+        function buildReportPreview(actionableForAccountIDs?: number[]) {
+            return createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>({
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                created: '2025-01-01 00:00:00.000',
+                message: [{type: 'COMMENT', html: 'preview', text: 'preview'}],
+                originalMessage: {linkedReportID: '2', actionableForAccountIDs},
+            });
+        }
+
+        it('does not let an ordinary submission preview trigger the marker', () => {
+            // Given a report preview with no actionable recipients, as an ordinary submission produces
+            const reportAction = buildReportPreview();
+
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it cannot, matching the backend keeping the chat read
+            expect(result).toBe(false);
+        });
+
+        it('lets a preview actionable for the current user trigger the marker', () => {
+            // Given a report preview actionable for the current user
+            const reportAction = buildReportPreview([CURRENT_USER_ACCOUNT_ID]);
+
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it can
+            expect(result).toBe(true);
+        });
+
+        it('does not let a preview actionable only for another user trigger the marker', () => {
+            // Given a report preview actionable only for a different user
+            const reportAction = buildReportPreview([OTHER_USER_ACCOUNT_ID]);
+
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it cannot
+            expect(result).toBe(false);
         });
     });
 });

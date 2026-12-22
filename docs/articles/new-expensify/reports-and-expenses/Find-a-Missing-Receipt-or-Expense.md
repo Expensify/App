@@ -1,8 +1,8 @@
 ---
 title: Find a Missing Receipt or Expense
-description: Find a missing expense or receipt in Expensify, check whether a receipt scan failed, or find out why a receipt is missing from an export.
-keywords: [missing expense, expense not showing, missing receipt, receipt not showing, emailed receipt missing, texted receipt missing, receipt attachment, receipt scan failed, receipt missing details, receipt replaced, receipt missing from export, receipt missing from PDF]
-internalScope: Audience is members and approvers looking for a missing expense or receipt. Covers checking the account and sender details, finding recent expenses and receipt attachments, recovering failed receipt scans, using a downloaded attachment as a primary receipt, and checking why a receipt or expense is missing from an export. Does not cover configuring receipt rules or changing report approval or payment status.
+description: Find a missing expense or receipt in Expensify, troubleshoot company card spreadsheet processing delays, and learn what to do if resetting filters doesn’t help.
+keywords: [missing expense, expense not showing, missing receipt, receipt not showing, emailed receipt missing, texted receipt missing, receipt attachment, receipt scan failed, receipt missing details, receipt replaced, receipt missing from export, receipt missing from PDF, company card spreadsheet, spreadsheet import delay, transactions processing, card assignment, filters reset, expense still missing, contact Concierge]
+internalScope: Audience is members and approvers looking for a missing expense or receipt. Covers checking the account and search filters, company card spreadsheet processing delays and card assignment, contacting Concierge after unsuccessful filter checks, checking sender details, finding recent expenses and receipt attachments, recovering failed receipt scans, using a downloaded attachment as a primary receipt, and checking why a receipt or expense is missing from an export. Does not cover configuring receipt rules or changing report approval or payment status.
 ---
 
 # Find a Missing Receipt or Expense
@@ -69,3 +69,9 @@ If the entire expense is missing from the export, check that it’s on the repor
 ## What should I do if I lost the original receipt?
 
 Ask your workspace admin or approver what your company accepts in place of the original. For example, they may ask for a card statement and an explanation in the comments on the expense.
+
+## Why aren’t expenses from a company card spreadsheet showing yet?
+
+Expenses may not appear immediately after a spreadsheet upload or card assignment while the transactions are processing. Allow time for processing, then check again. Changing search filters won’t make transactions that are still processing appear.
+
+Your workspace admin can follow [Import Company Card Transactions From a Spreadsheet](/articles/new-expensify/connect-credit-cards/connect-company-cards/Import-Company-Card-Transactions-From-a-Spreadsheet) to review the import and assignment steps.

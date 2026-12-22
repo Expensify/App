@@ -5,12 +5,18 @@ import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import createMock from '../../utils/createMock';
 
+// The discard prompt needs a navigator, and these tests only cover what the input holds and saves.
+jest.mock('@hooks/useDiscardChangesConfirmation', () => ({
+    __esModule: true,
+    default: () => ({suppressDiscardPrompt: jest.fn()}),
+}));
+
 describe('useSavedAmountInput', () => {
     it('blurs the input on Enter, so the typed amount is saved the way leaving the input saves it', () => {
         // Given an amount input the user is typing in, which submits rather than blurs on Enter
         const blur = jest.fn();
         const {result} = renderHook(() => useSavedAmountInput({amount: 1000, currency: 'USD', decimals: 2, getAmountError: () => '', onSave: jest.fn()}));
-        result.current.inputRef.current = createMock<BaseTextInputRef>({blur});
+        result.current.inputRef.current = createMock<BaseTextInputRef>({blur, isFocused: () => true});
 
         // When Enter submits the input
         act(() => result.current.blurInput());
