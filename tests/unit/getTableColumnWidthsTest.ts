@@ -1,8 +1,6 @@
 import estimateTextWidth from '@components/HTMLEngineProvider/HTMLRenderers/estimateTextWidth';
 import getTableColumnWidths from '@components/HTMLEngineProvider/HTMLRenderers/getTableColumnWidths';
-import type {CellHorizontalAlignment} from '@components/HTMLEngineProvider/HTMLRenderers/TableColumnAlignmentContext';
 
-import {textVariants} from '@styles/typography';
 import FontUtils from '@styles/utils/FontUtils';
 import variables from '@styles/variables';
 
@@ -67,15 +65,12 @@ function table(headers: string[], rows: Array<Array<string | FakeNode>>): TNode 
     return asTNode(node('table', [node('thead', [headerRow]), node('tbody', bodyRows)]));
 }
 
-/** Concierge expense tables right-align their last (amount) column and left-align the rest. */
-function expenseAlignments(columnCount: number): CellHorizontalAlignment[] {
-    return Array.from({length: columnCount}, (_, index) => (index === columnCount - 1 ? 'right' : 'left'));
-}
-
 function sumOf(values: number[]): number {
     return values.reduce((total, value) => total + value, 0);
 }
 
+// The sizes the table's header, body and emoji text render at.
+const FONT_SIZES = {header: variables.fontSizeSmall, body: variables.fontSizeNormal, emoji: variables.fontSizeEmojisWithinText};
 const ROW_PADDING_WIDTH = 2 * variables.tableRowPaddingHorizontal;
 const CHEVRON_WIDTH = variables.htmlTableChevronColumnWidth;
 
@@ -128,7 +123,7 @@ describe('getTableColumnWidths', () => {
         const expenseTable = table(EXPENSE_HEADERS, EXPENSE_ROWS);
 
         // When it is laid out in a narrow message with a chevron column for its row links
-        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, expenseAlignments(3), NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH, FONT_SIZES);
 
         // Then the rows are exactly as wide as the message, so the table doesn't scroll sideways, and the columns fill it
         expect(contentWidth).toBe(NARROW_VIEWPORT_WIDTH);
@@ -141,7 +136,7 @@ describe('getTableColumnWidths', () => {
         const expenseTable = table(EXPENSE_HEADERS, [...EXPENSE_ROWS, [LONG_MERCHANT, '2026-11-09', '$14']]);
 
         // When it is laid out in the wide dedicated Concierge chat
-        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, expenseAlignments(3), WIDE_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, WIDE_VIEWPORT_WIDTH, CHEVRON_WIDTH, FONT_SIZES);
 
         // Then the rows end exactly at the message's edge, so the chevrons aren't clipped, and the merchant column is
         // wide enough for the whole name, since the message has room to spare
@@ -157,7 +152,7 @@ describe('getTableColumnWidths', () => {
         const expenseTable = table(EXPENSE_HEADERS, [...EXPENSE_ROWS, [LONG_MERCHANT, '2026-11-09', LARGE_AMOUNT]]);
 
         // When it is laid out in a narrow message
-        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, expenseAlignments(3), NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH, FONT_SIZES);
 
         // Then the merchant column gives up room, down to no less than the readable minimum, so the table still fits
         // without scrolling, and the amount column keeps its widest value plus the cell spacing so no amount is cut off
@@ -177,7 +172,7 @@ describe('getTableColumnWidths', () => {
         const expenseTable = table(EXPENSE_HEADERS, [...EXPENSE_ROWS, [LONG_MERCHANT, '2026-11-09', '$14']]);
 
         // When it is laid out in a narrow message, so the merchant column has to give up room
-        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, expenseAlignments(3), NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH, FONT_SIZES);
 
         // Then the merchant column takes the squeeze and the date column keeps its full width, so no date is truncated
         expect(contentWidth).toBe(NARROW_VIEWPORT_WIDTH);
@@ -193,7 +188,7 @@ describe('getTableColumnWidths', () => {
         const wideTable = table(headers, [[longCell, longCell, longCell, longCell, '$14']]);
 
         // When it is laid out in a narrow message
-        const {columnWidths, contentWidth} = getTableColumnWidths(wideTable, expenseAlignments(5), NARROW_VIEWPORT_WIDTH, 0);
+        const {columnWidths, contentWidth} = getTableColumnWidths(wideTable, NARROW_VIEWPORT_WIDTH, 0, FONT_SIZES);
 
         // Then the rows are wider than the message, so the table scrolls, and they are exactly as wide as the columns
         // need so the last column's right edge can be scrolled into view rather than clipped
@@ -210,7 +205,7 @@ describe('getTableColumnWidths', () => {
         const expenseTable = table(EXPENSE_HEADERS, [...EXPENSE_ROWS, [LONG_MERCHANT, '2026-11-09', node('strong', [text(LARGE_AMOUNT)])]]);
 
         // When it is laid out in a narrow message
-        const {columnWidths} = getTableColumnWidths(expenseTable, expenseAlignments(3), NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+        const {columnWidths} = getTableColumnWidths(expenseTable, NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH, FONT_SIZES);
 
         // Then the amount column fits the bold amount, so the total isn't truncated
         expect(columnWidths.at(2)).toBeGreaterThanOrEqual(LARGE_AMOUNT_WIDTH + 3 + variables.htmlTableCellSpacing);
@@ -222,12 +217,12 @@ describe('getTableColumnWidths', () => {
         const expenseTable = table(EXPENSE_HEADERS, EXPENSE_ROWS);
 
         // When the short expense table is laid out in a message only a little wider than a phone's
-        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, expenseAlignments(3), NATIVE_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, NATIVE_VIEWPORT_WIDTH, CHEVRON_WIDTH, FONT_SIZES);
 
         // Then it still fits without scrolling, and the date column is at least as wide as its estimated text, so the
         // dates aren't truncated
         expect(contentWidth).toBe(NATIVE_VIEWPORT_WIDTH);
-        expect(columnWidths.at(1)).toBeGreaterThanOrEqual(estimateTextWidth('2026-11-19', textVariants.text.fontSize, false) + variables.htmlTableCellSpacing);
+        expect(columnWidths.at(1)).toBeGreaterThanOrEqual(estimateTextWidth('2026-11-19', FONT_SIZES.body, false) + variables.htmlTableCellSpacing);
     });
 
     it('estimates a bold amount in the bold face on native', () => {
@@ -237,10 +232,10 @@ describe('getTableColumnWidths', () => {
         const expenseTable = table(EXPENSE_HEADERS, [...EXPENSE_ROWS, [LONG_MERCHANT, '2026-11-09', node('strong', [text(LARGE_AMOUNT)])]]);
 
         // When it is laid out in a narrow message
-        const {columnWidths} = getTableColumnWidths(expenseTable, expenseAlignments(3), NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+        const {columnWidths} = getTableColumnWidths(expenseTable, NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH, FONT_SIZES);
 
         // Then the amount column fits the total's bold width, which is wider than its regular one, so it isn't truncated
-        expect(columnWidths.at(2)).toBeGreaterThanOrEqual(estimateTextWidth(LARGE_AMOUNT, textVariants.text.fontSize, true) + variables.htmlTableCellSpacing);
+        expect(columnWidths.at(2)).toBeGreaterThanOrEqual(estimateTextWidth(LARGE_AMOUNT, FONT_SIZES.body, true) + variables.htmlTableCellSpacing);
     });
 
     it('gives a merchant name of wide capitals the room it renders in on native', () => {
@@ -250,9 +245,9 @@ describe('getTableColumnWidths', () => {
         const expenseTable = table(EXPENSE_HEADERS, [['WOODWARD', '2026-11-19', '$756.79'], ...EXPENSE_ROWS]);
 
         // When it is laid out in a message wide enough for every value
-        const {columnWidths} = getTableColumnWidths(expenseTable, expenseAlignments(3), NATIVE_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+        const {columnWidths} = getTableColumnWidths(expenseTable, NATIVE_VIEWPORT_WIDTH, CHEVRON_WIDTH, FONT_SIZES);
 
         // Then the merchant column holds the whole name, so it isn't truncated while the table appears to fit
-        expect(columnWidths.at(0)).toBeGreaterThanOrEqual(estimateTextWidth('WOODWARD', textVariants.text.fontSize, false) + variables.htmlTableCellSpacing);
+        expect(columnWidths.at(0)).toBeGreaterThanOrEqual(estimateTextWidth('WOODWARD', FONT_SIZES.body, false) + variables.htmlTableCellSpacing);
     });
 });

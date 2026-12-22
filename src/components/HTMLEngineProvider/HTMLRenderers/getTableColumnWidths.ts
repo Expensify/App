@@ -5,23 +5,16 @@
 import calculateDynamicColumnWidths, {distributeEqualWidths} from '@components/Table/calculateDynamicColumnWidths';
 import type {DynamicColumnConstraints} from '@components/Table/calculateDynamicColumnWidths';
 
-import measureTextWidth from '@libs/measureTextWidth';
+import measureTextWidth, {canMeasureText} from '@libs/measureTextWidth';
 import type {MeasurableFont} from '@libs/measureTextWidth/types';
-import createWidestTextMeasurer from '@libs/measureTextWidth/widestTextMeasurer';
 
-import {textVariants} from '@styles/typography';
 import FontUtils from '@styles/utils/FontUtils';
 import variables from '@styles/variables';
 
-import CONST from '@src/CONST';
-
 import type {TNode} from '@native-html/render';
-
-import type {CellHorizontalAlignment} from './TableColumnAlignmentContext';
 
 import estimateTextWidth from './estimateTextWidth';
 import {getElementChildren} from './TableChildrenRenderer';
-import {getTextContent} from './TableRowLink';
 
 /** Tags the HTML engine renders in the bold face, which is wider than the regular one. */
 const BOLD_TAG_NAMES = new Set(['strong', 'b']);
@@ -54,6 +47,21 @@ type TextRun = {
     text: string;
     isBold: boolean;
     isEmoji: boolean;
+};
+
+/** What a column's sizing bounds are derived from. */
+type ColumnMeasurement = {
+    /** Width the column's widest cell, header included, needs to render in full, with the cell's trailing spacing. */
+    contentWidth: number;
+
+    /** Width the header label needs, so squeezing the column never truncates it. */
+    headerWidth: number;
+
+    /**
+     * Whether every value in the column is a date, amount, count or other value without letters. Truncating one of those
+     * hides the value itself, so such a column always keeps its full width.
+     */
+    hasOnlyValuesWithoutLetters: boolean;
 };
 
 /** Collects the node's text as runs, each marked with whether it renders bold or as an emoji. */
@@ -102,21 +110,6 @@ function getCellTextWidth(runs: TextRun[], fontSize: number, emojiFontSize: numb
     }, 0);
 }
 
-/** What a column's sizing bounds are derived from. */
-type ColumnMeasurement = {
-    /** Width the column's widest cell, header included, needs to render in full, with the cell's trailing spacing. */
-    contentWidth: number;
-
-    /** Width the header label needs, so squeezing the column never truncates it. */
-    headerWidth: number;
-
-    /**
-     * Whether every value in the column is a date, amount, count or other value without letters. Truncating one of those
-     * hides the value itself, so such a column always keeps its full width.
-     */
-    hasOnlyValuesWithoutLetters: boolean;
-};
-
 function measureColumn(cells: TNode[], fontSizes: TableFontSizes, isMeasurable: boolean): ColumnMeasurement {
     let widestCellWidth = 0;
     let headerWidth = 0;
@@ -154,69 +147,44 @@ function getMinWidth({contentWidth, hasOnlyValuesWithoutLetters}: ColumnMeasurem
     return Math.min(contentWidth, floor);
 }
 
-/** Whether any of the node's text renders bold. */
-function hasBoldText(node: TNode): boolean {
-    return getElementChildren(node).some((child) => BOLD_TAG_NAMES.has(child.tagName ?? '') || hasBoldText(child));
-}
-
-/**
- * Width the column's widest cell needs to render in full, including the cell's trailing spacing. Header cells are
- * measured in the smaller font they render in, and a cell with any bold text is measured entirely in the bold face, so
- * a bold total is never sized for the narrower regular face. Where text can't be measured (native), each cell's width
- * is estimated from the font's glyph widths instead.
- */
-function getColumnContentWidth(cells: TNode[]): number {
-    const measurer = createWidestTextMeasurer();
-    const boldFont = FontUtils.fontFamily.platform.EXP_NEUE_BOLD;
-    let estimatedWidth = 0;
-
-    for (const cell of cells) {
-        const text = getTextContent(cell).trim();
-        const fontSize = cell.tagName === 'th' ? textVariants.micro.fontSize : textVariants.text.fontSize;
-        const isBold = hasBoldText(cell);
-        measurer.add(text, isBold ? {fontSize, fontWeight: String(FontUtils.fontWeight.bold), fontFamily: boldFont.fontFamily} : {fontSize});
-        estimatedWidth = Math.max(estimatedWidth, estimateTextWidth(text, fontSize, isBold));
-    }
-
-    // Rounded up, since a column a fraction of a px narrower than its text would truncate text that fits.
-    return Math.ceil((measurer.getWidestWidth() ?? estimatedWidth) + variables.htmlTableCellSpacing);
-}
-
 /**
  * Resolves the column widths of an HTML table for the width it is shown in.
  *
  * Columns that fit share the row: equally when every column fits an equal share, otherwise each takes what its content
  * needs and the rest share what's left, so no value is truncated while the message still has room for it. When the
- * content needs more room than the row has, long free-text columns are squeezed down to a readable minimum and
- * truncated, while short values and the right-aligned amount column always stay whole. The table scrolls only once
- * even those minimums don't fit.
+ * content needs more room than the row has, columns with text are squeezed down to a readable minimum and truncated,
+ * while dates, amounts and other values without letters always stay whole. The table scrolls only once even those
+ * minimums don't fit.
  */
-function getTableColumnWidths(tableNode: TNode, columnAlignments: CellHorizontalAlignment[], viewportWidth: number, chevronWidth: number): TableColumnWidths {
+function getTableColumnWidths(tableNode: TNode, viewportWidth: number, chevronWidth: number, fontSizes: TableFontSizes): TableColumnWidths {
     const rows = getElementChildren(tableNode).flatMap((section) => getElementChildren(section));
-    const cellsByColumn: TNode[][] = columnAlignments.map(() => []);
+    const cellsByColumn: TNode[][] = [];
 
+    // Counted across every row, header included, so a header cell beyond the body's columns still gets a width.
     for (const row of rows) {
         for (const [columnIndex, cell] of getElementChildren(row).entries()) {
-            cellsByColumn.at(columnIndex)?.push(cell);
+            const columnCells = cellsByColumn.at(columnIndex);
+            if (columnCells) {
+                columnCells.push(cell);
+            } else {
+                cellsByColumn.push([cell]);
+            }
         }
     }
 
-    const constraints: DynamicColumnConstraints[] = cellsByColumn.map((cells, columnIndex) => {
-        const contentWidth = getColumnContentWidth(cells);
-        const isRightAligned = columnAlignments.at(columnIndex) === 'right';
-
-        return {
-            contentWidth,
-            // Only long free text, like a merchant name, gives up room. Dates, amounts and other short values stay
-            // whole, since truncating them would hide the value itself.
-            minWidth: isRightAligned || contentWidth <= CONST.TABLES.DYNAMIC_COLUMNS.MIN_FREE_TEXT_COLUMN_WIDTH ? contentWidth : variables.htmlTableColumnMinWidth,
-            maxWidth: Number.POSITIVE_INFINITY,
-        };
-    });
+    const isMeasurable = canMeasureText();
+    const measurements = cellsByColumn.map((cells) => measureColumn(cells, fontSizes, isMeasurable));
 
     const rowChromeWidth = 2 * variables.tableRowPaddingHorizontal + chevronWidth;
     // Floored, since the widths are whole px and a fractional budget would leave the last column a sub-px past the row.
     const availableWidth = Math.max(0, Math.floor(viewportWidth - rowChromeWidth));
+
+    const constraints: DynamicColumnConstraints[] = measurements.map((measurement) => ({
+        contentWidth: measurement.contentWidth,
+        minWidth: getMinWidth(measurement, variables.htmlTableColumnMinWidth),
+        maxWidth: Number.POSITIVE_INFINITY,
+    }));
+
     const {widths} = calculateDynamicColumnWidths(constraints, availableWidth);
     const columnWidths = widths.length > 0 ? widths : distributeEqualWidths(constraints.length, availableWidth);
     const columnsWidth = columnWidths.reduce((total, width) => total + width, 0) + rowChromeWidth;
@@ -225,3 +193,4 @@ function getTableColumnWidths(tableNode: TNode, columnAlignments: CellHorizontal
 }
 
 export default getTableColumnWidths;
+export type {TableFontSizes};
