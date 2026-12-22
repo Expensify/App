@@ -1,4 +1,4 @@
-import {extractAAGUID} from '@libs/MultifactorAuthentication/Passkeys/WebAuthn';
+import {extractAAGUID} from '@libs/MultifactorAuthentication/Passkeys/WebAuthn.web';
 
 describe('MultifactorAuthentication Passkeys WebAuthn', () => {
     describe('extractAAGUID', () => {

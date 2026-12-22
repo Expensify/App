@@ -1,6 +1,5 @@
 import type {ListItem} from '@components/SelectionList/ListItem/types';
 import SelectionScreen from '@components/SelectionScreen';
-import type {SelectorType} from '@components/SelectionScreen';
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
@@ -60,7 +59,7 @@ function NetSuiteJournalEntryApprovalLevelSelectPage({policy}: WithPolicyConnect
             title="workspace.netsuite.advancedConfig.exportJournalsTo.label"
             headerContent={headerContent}
             data={data}
-            onSelectRow={(selection: SelectorType) => selectJournalApprovalLevel(selection as MenuListItem)}
+            onSelectRow={selectJournalApprovalLevel}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
