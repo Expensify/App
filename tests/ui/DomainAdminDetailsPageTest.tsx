@@ -89,8 +89,18 @@ jest.mock('@components/MenuItem', () => {
     };
 });
 jest.mock('@components/MenuItem/presets/MenuItemAction', () => {
-    const {Text} = jest.requireActual<{Text: React.ComponentType<TextProps>}>('react-native');
-    return {__esModule: true, default: () => <Text>Reset domain</Text>};
+    const {Pressable, Text} = jest.requireActual<{Pressable: React.ComponentType<PressableProps>; Text: React.ComponentType<TextProps>}>('react-native');
+    return {
+        __esModule: true,
+        default: ({onPress}: Pick<PressableProps, 'onPress'>) => (
+            <Pressable
+                accessibilityRole="button"
+                onPress={onPress}
+            >
+                <Text>Reset domain</Text>
+            </Pressable>
+        ),
+    };
 });
 
 const DOMAIN_ACCOUNT_ID = 100;
@@ -193,6 +203,27 @@ describe('DomainAdminDetailsPage target membership', () => {
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(revokeDomainAdminAccess).not.toHaveBeenCalled();
         expect(Navigation.dismissModal).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])('checks the current admin lock state (%s) before opening Reset domain', async (isAccountLocked) => {
+        // Given the target is the only admin left, so the page offers Reset domain instead of Revoke admin access
+        await Onyx.set(DOMAIN_KEY, {[TARGET_PERMISSION_KEY]: TARGET_ACCOUNT_ID});
+        await waitForBatchedUpdates();
+        jest.mocked(useLockedAccountState).mockReturnValue({isAccountLocked});
+        const screen = render(<DomainAdminDetailsPage {...pageProps} />);
+        await screen.findByText('Reset domain');
+
+        // When the admin presses Reset domain
+        fireEvent.press(screen.getByText('Reset domain'));
+
+        // Then locked admins get the lock explanation, while unlocked admins open the reset page
+        if (isAccountLocked) {
+            expect(mockShowLockedAccountModal).toHaveBeenCalledTimes(1);
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+        } else {
+            expect(mockShowLockedAccountModal).not.toHaveBeenCalled();
+            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.DOMAIN_RESET_DOMAIN.getRoute(DOMAIN_ACCOUNT_ID, TARGET_ACCOUNT_ID));
+        }
     });
 
     it('preserves normal confirmed revocation', async () => {

@@ -102,7 +102,13 @@ function DomainAdminDetailsPage({route}: DomainAdminDetailsPageProps) {
                     sentryLabel={CONST.SENTRY_LABEL.DOMAIN.ADMINS.RESET_DOMAIN}
                     title={translate('domain.admins.resetDomain')}
                     icon={icons.ClosedSign}
-                    onPress={() => Navigation.navigate(ROUTES.DOMAIN_RESET_DOMAIN.getRoute(domainAccountID, accountID))}
+                    onPress={() => {
+                        if (isAccountLocked) {
+                            showLockedAccountModal();
+                            return;
+                        }
+                        Navigation.navigate(ROUTES.DOMAIN_RESET_DOMAIN.getRoute(domainAccountID, accountID));
+                    }}
                     linkRoute={ROUTES.DOMAIN_RESET_DOMAIN.getRoute(domainAccountID, accountID)}
                 />
             )}

@@ -159,8 +159,20 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
                   canApprove: !!login,
                   errors: getLatestError(errors),
                   pendingAction,
-                  approve: () => approveDomainAdminshipRequest(domainAccountID, accountID, login, domainName ?? ''),
-                  deny: () => declineDomainAdminshipRequest(domainAccountID, accountID),
+                  approve: () => {
+                      if (isAccountLocked) {
+                          showLockedAccountModal();
+                          return;
+                      }
+                      approveDomainAdminshipRequest(domainAccountID, accountID, login, domainName ?? '');
+                  },
+                  deny: () => {
+                      if (isAccountLocked) {
+                          showLockedAccountModal();
+                          return;
+                      }
+                      declineDomainAdminshipRequest(domainAccountID, accountID);
+                  },
                   dismissError: () => clearAdminshipRequesterError(domainAccountID, accountID),
               });
 

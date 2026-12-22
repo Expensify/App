@@ -10,7 +10,7 @@ import type {DomainSplitNavigatorParamList, SettingsNavigatorParamList} from '@n
 import DomainAddAdminPage from '@pages/domain/Admins/DomainAddAdminPage';
 import DomainAdminsPage from '@pages/domain/Admins/DomainAdminsPage';
 
-import {addAdminToDomain} from '@userActions/Domain';
+import {addAdminToDomain, approveDomainAdminshipRequest, declineDomainAdminshipRequest} from '@userActions/Domain';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -30,6 +30,8 @@ const DOMAIN_ACCOUNT_ID = 100;
 const ADMIN_ACCOUNT_ID = 200;
 const INVITEE_ACCOUNT_ID = 300;
 const INVITEE_LOGIN = 'invitee@example.com';
+const REQUESTER_ACCOUNT_ID = 400;
+const REQUESTER_LOGIN = 'requester@example.com';
 const ADMIN_PERMISSION_KEY = `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}0` as const;
 const mockShowLockedAccountModal = jest.fn();
 
@@ -41,7 +43,10 @@ jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({trans
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@hooks/useDomainDocumentTitle', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({__esModule: true, default: () => ({accountID: ADMIN_ACCOUNT_ID})}));
-jest.mock('@hooks/usePersonalDetails', () => ({useAllPersonalDetails: () => [{}], usePersonalDetailsByIDs: () => [[]]}));
+jest.mock('@hooks/usePersonalDetails', () => ({
+    useAllPersonalDetails: () => [{[REQUESTER_ACCOUNT_ID]: {accountID: REQUESTER_ACCOUNT_ID, login: REQUESTER_LOGIN}}],
+    usePersonalDetailsByIDs: () => [[]],
+}));
 jest.mock('@hooks/usePressLoading', () => ({__esModule: true, default: () => ({isLoading: false, startWithLoading: (action: () => void) => action()})}));
 jest.mock('@hooks/usePersonalDetailSearchSelector', () => ({
     __esModule: true,
@@ -54,13 +59,40 @@ jest.mock('@hooks/usePersonalDetailSearchSelector', () => ({
     }),
 }));
 jest.mock('@libs/actions/Report', () => ({searchUserInServer: jest.fn()}));
-jest.mock('@userActions/Domain', () => ({addAdminToDomain: jest.fn()}));
+jest.mock('@userActions/Domain', () => ({addAdminToDomain: jest.fn(), approveDomainAdminshipRequest: jest.fn(), declineDomainAdminshipRequest: jest.fn()}));
 jest.mock('@navigation/Navigation', () => ({__esModule: true, default: {navigate: jest.fn(), goBack: jest.fn(), dismissModal: jest.fn()}}));
 jest.mock('@pages/domain/DomainNotFoundPageWrapper', () => ({__esModule: true, default: ({children}: PropsWithChildren) => children}));
 jest.mock('@components/ScreenWrapper', () => ({__esModule: true, default: ({children}: PropsWithChildren) => children}));
 jest.mock('@components/Header/composed/HeaderCentralPane', () => ({__esModule: true, default: ({children}: PropsWithChildren) => children}));
 jest.mock('@components/HeaderWithBackButton', () => ({__esModule: true, default: () => null}));
-jest.mock('@components/Tables/DomainAdminsTable', () => ({__esModule: true, default: () => null}));
+jest.mock('@components/Tables/DomainAdminsTable', () => {
+    const {Pressable, Text, View} = jest.requireActual<{Pressable: React.ComponentType<PressableProps>; Text: React.ComponentType<TextProps>; View: React.ComponentType<PropsWithChildren>}>(
+        'react-native',
+    );
+    return {
+        __esModule: true,
+        default: ({requests}: {requests: Array<{keyForList: string; approve: () => void; deny: () => void}>}) => (
+            <View>
+                {requests.map((request) => (
+                    <View key={request.keyForList}>
+                        <Pressable
+                            accessibilityRole="button"
+                            onPress={request.approve}
+                        >
+                            <Text>Approve</Text>
+                        </Pressable>
+                        <Pressable
+                            accessibilityRole="button"
+                            onPress={request.deny}
+                        >
+                            <Text>Deny</Text>
+                        </Pressable>
+                    </View>
+                ))}
+            </View>
+        ),
+    };
+});
 jest.mock('@components/SelectionList/ListItem/SingleSelectWithAvatarListItem', () => ({__esModule: true, default: () => null}));
 jest.mock('@components/SelectionList/SelectionListWithSections', () => ({__esModule: true, default: ({footerContent}: {footerContent: React.ReactNode}) => footerContent}));
 jest.mock('@components/FormAlertWithSubmitButton', () => {
@@ -111,6 +143,8 @@ describe('Domain admin invitations for locked accounts', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {
             email: '+@example.com',
             [ADMIN_PERMISSION_KEY]: ADMIN_ACCOUNT_ID,
+            // eslint-disable-next-line @typescript-eslint/naming-convention -- The server sends this Onyx key in snake_case.
+            domain_adminRequesters: {[REQUESTER_ACCOUNT_ID]: 'read'},
         });
         await waitForBatchedUpdatesWithAct();
     });
@@ -161,5 +195,29 @@ describe('Domain admin invitations for locked accounts', () => {
         expect(addAdminToDomain).toHaveBeenCalledTimes(1);
         expect(addAdminToDomain).toHaveBeenCalledWith(DOMAIN_ACCOUNT_ID, INVITEE_ACCOUNT_ID, INVITEE_LOGIN, 'example.com', false);
         expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+    });
+    it.each([
+        ['Approve', approveDomainAdminshipRequest],
+        ['Deny', declineDomainAdminshipRequest],
+    ] as const)('checks the current admin lock state before pressing %s on an adminship request', async (buttonText, requestAction) => {
+        // Given a locked domain admin with a pending adminship request
+        jest.mocked(useLockedAccountState).mockReturnValue({isAccountLocked: true});
+        const screen = render(<DomainAdminsPage {...adminsPageProps} />);
+        await screen.findByText(buttonText);
+
+        // When they answer the request
+        fireEvent.press(screen.getByText(buttonText));
+
+        // Then the lock explanation is shown and no request is sent, because the server would reject it
+        expect(mockShowLockedAccountModal).toHaveBeenCalledTimes(1);
+        expect(requestAction).not.toHaveBeenCalled();
+
+        // When the account becomes unlocked and they answer again
+        jest.mocked(useLockedAccountState).mockReturnValue({isAccountLocked: false});
+        screen.rerender(<DomainAdminsPage {...adminsPageProps} />);
+        fireEvent.press(screen.getByText(buttonText));
+
+        // Then the request is sent as before
+        expect(requestAction).toHaveBeenCalledTimes(1);
     });
 });
