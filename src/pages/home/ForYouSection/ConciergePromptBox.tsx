@@ -282,8 +282,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                 <ComposerSurface
                     ref={containerRef}
                     testID="ConciergePromptBox"
-                    isFocused={isFocused}
-                    isExceedingMaxLength={isExceedingMaxLength}
+                    style={[isFocused && !isFloatingButtonGlassAvailable && styles.chatItemComposeBoxFocusedColor, isExceedingMaxLength && styles.borderColorDanger]}
                     // Claim taps here so that the ScrollView does not and we don't lose focus on disabled Send button tap
                     onStartShouldSetResponder={() => true}
                 >

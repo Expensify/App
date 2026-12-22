@@ -11,25 +11,16 @@ import FloatingButtonGlass, {isFloatingButtonGlassAvailable} from './FloatingBut
 
 type ComposerSurfaceProps = ViewProps & {
     ref?: Ref<ComponentRef<typeof View>>;
-    isFocused?: boolean;
-    isExceedingMaxLength?: boolean;
 };
 
-function ComposerSurface({isFocused = false, isExceedingMaxLength = false, style, children, ...viewProps}: ComposerSurfaceProps) {
+function ComposerSurface({style, children, ...viewProps}: ComposerSurfaceProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
 
     return (
         <View
             {...viewProps}
-            style={[
-                isFocused ? styles.chatItemComposeBoxFocusedColor : styles.chatItemComposeBoxColor,
-                styles.flexRow,
-                styles.chatItemComposeBox,
-                isFloatingButtonGlassAvailable && styles.chatItemComposeBoxGlass,
-                style,
-                isExceedingMaxLength && styles.borderColorDanger,
-            ]}
+            style={[styles.chatItemComposeBoxColor, styles.flexRow, styles.chatItemComposeBox, isFloatingButtonGlassAvailable && styles.chatItemComposeBoxGlass, style]}
         >
             <FloatingButtonGlass
                 tintColor={theme.componentBG}

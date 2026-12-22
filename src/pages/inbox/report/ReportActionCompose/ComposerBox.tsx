@@ -1,4 +1,5 @@
 import ComposerSurface from '@components/ComposerSurface';
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -18,13 +19,12 @@ function ComposerBox({children}: PropsWithChildren) {
     const {isExceedingMaxLength, isBlockedFromConcierge} = useComposerSendState();
     const {containerRef} = useComposerMeta();
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
+    const shouldUseFocusedColor = isFocused && !isBlockedFromConcierge && !isFloatingButtonGlassAvailable;
 
     return (
         <ComposerSurface
             ref={containerRef}
-            isFocused={!isBlockedFromConcierge && isFocused}
-            isExceedingMaxLength={isExceedingMaxLength}
-            style={isComposerFullSize && styles.chatItemFullComposeBox}
+            style={[shouldUseFocusedColor && styles.chatItemComposeBoxFocusedColor, isComposerFullSize && styles.chatItemFullComposeBox, isExceedingMaxLength && styles.borderColorDanger]}
         >
             {children}
         </ComposerSurface>
