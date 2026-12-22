@@ -10,6 +10,8 @@ import createWidestTextMeasurer from '@libs/measureTextWidth/widestTextMeasurer'
 import {textVariants} from '@styles/typography';
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
+
 import type {TNode} from '@native-html/render';
 
 import type {CellHorizontalAlignment} from './TableColumnAlignmentContext';
@@ -67,7 +69,9 @@ function getTableColumnWidths(tableNode: TNode, columnAlignments: CellHorizontal
 
         return {
             contentWidth,
-            minWidth: isRightAligned ? contentWidth : Math.min(contentWidth, variables.htmlTableColumnMinWidth),
+            // Only long free text, like a merchant name, gives up room. Dates, amounts and other short values stay
+            // whole, since truncating them would hide the value itself.
+            minWidth: isRightAligned || contentWidth <= CONST.TABLES.DYNAMIC_COLUMNS.MIN_FREE_TEXT_COLUMN_WIDTH ? contentWidth : variables.htmlTableColumnMinWidth,
             maxWidth: Number.POSITIVE_INFINITY,
         };
     });
