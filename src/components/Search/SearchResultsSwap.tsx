@@ -43,6 +43,12 @@ type SearchResultsSwapProps = {
     /** Whether the results of `hash` report through `useMarkSearchResultsReady` once they lay out. Otherwise the previous results are dropped at once. */
     shouldWaitForResults?: boolean;
 
+    /** Whether something outside of the swap covers the results until they lay out, so they must not fade in underneath it. */
+    isCovered?: boolean;
+
+    /** Runs when the results of a hash have laid out. Must keep one identity, only the first one is used. */
+    onResultsReady?: (hash: number) => void;
+
     /** The results area, keyed on `hash`. */
     children: ReactNode;
 };
@@ -186,7 +192,7 @@ function renderLayer(layer: Layer, markReady: (hash: number) => void, style: Sty
     );
 }
 
-function SearchResultsSwap({hash, shouldWaitForResults = false, children}: SearchResultsSwapProps) {
+function SearchResultsSwap({hash, shouldWaitForResults = false, isCovered = false, onResultsReady, children}: SearchResultsSwapProps) {
     const styles = useThemeStyles();
     const queryContext = useSearchQueryContext();
     const queryActions = useSearchQueryActions();
@@ -205,11 +211,14 @@ function SearchResultsSwap({hash, shouldWaitForResults = false, children}: Searc
     }
 
     // Search reads it in the dependencies of its layout callbacks, so it keeps one identity.
-    const [markReady] = useState(() => (laidOutHash: number) => dispatch({type: 'laidOut', hash: laidOutHash}));
+    const [markReady] = useState(() => (laidOutHash: number) => {
+        dispatch({type: 'laidOut', hash: laidOutHash});
+        onResultsReady?.(laidOutHash);
+    });
 
     // Both layers sit in one keyed array, so the held results keep their instance when the new layer mounts next to them.
     // The held results are frozen, so they take no input: a tap on them would act on state they no longer show.
-    const currentLayer = renderLayer(layer, markReady, held ? [StyleSheet.absoluteFill, styles.opacity0] : StyleSheet.absoluteFill, !!held, !held);
+    const currentLayer = renderLayer(layer, markReady, held ? [StyleSheet.absoluteFill, styles.opacity0] : StyleSheet.absoluteFill, !!held || isCovered, !held);
     return held ? [renderLayer(held, markReady, StyleSheet.absoluteFill, false, false), currentLayer] : [currentLayer];
 }
 

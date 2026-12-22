@@ -3,7 +3,7 @@ import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import type CONST from '@src/CONST';
 
 import type {FocusTrapProps} from 'focus-trap-react';
-import type {ComponentRef, ForwardedRef} from 'react';
+import type {ComponentRef, ForwardedRef, ReactNode} from 'react';
 import type {View, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
@@ -72,6 +72,9 @@ type BaseModalProps = Partial<ReanimatedModalProps> &
 
         /** Should we use a custom backdrop for the modal? (This prevents focus issues on desktop) */
         shouldUseCustomBackdrop?: boolean;
+
+        /** Content drawn over the backdrop and under the modal's own content, in window coordinates */
+        backdropContent?: ReactNode;
 
         modalId?: number;
 

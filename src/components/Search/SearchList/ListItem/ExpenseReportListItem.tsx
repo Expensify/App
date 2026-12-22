@@ -10,6 +10,7 @@ import {
 } from '@components/ReportSubmitToPopoverAnchor';
 import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
+import SearchRowContextMenu from '@components/Search/SearchRowContextMenu';
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
 import Text from '@components/Text';
 
@@ -418,71 +419,73 @@ function ExpenseReportListItemInner({
 
     // Keep nested controls reachable: a group on web, and accessible={false} on iOS (which otherwise collapses children).
     return (
-        <ListItemComposed
-            item={itemWithoutErrors}
-            isSelected={isSelected}
-            accessible={canSelectMultiple && shouldBreakAccessibilityGrouping() ? false : undefined}
-            accessibilityRole={canSelectMultiple ? CONST.ROLE.GROUP : undefined}
-            accessibilityLabel={rowAccessibilityLabel}
-            shouldUseOptionRole={false}
-            shouldAllowTextSelection
-            pressableStyle={listItemPressableStyle}
-            isFocused={isFocused}
-            shouldShowTooltip={showTooltip}
-            canSelectMultiple={canSelectMultiple}
-            onSelectRow={onSelectRow}
-            onFocus={onFocus}
-            onLongPressRow={onLongPressRow}
-            shouldSyncFocus={shouldSyncFocus}
-            hoverStyle={isSelected && styles.activeComponentBG}
-            pressableWrapperStyle={[
-                pageGutterMargin,
-                StyleUtils.getSearchRowBackgroundStyle(isSelected),
-                !isLargeScreenWidth && styles.br0,
-                isPendingDelete && styles.cursorDisabled,
-                isLargeScreenWidth && isLastItem && [styles.tableBottomRadius, styles.overflowHidden],
-                !isLargeScreenWidth && isFirstItem && styles.tableTopRadius,
-                !isLargeScreenWidth && isLastItem && styles.tableBottomRadius,
-                !isLargeScreenWidth && !isLastItem && StyleUtils.getSelectedBorderBottomStyle(isSelected),
-            ]}
-            isDisabled={isPendingDelete}
-            shouldDisableHoverStyle={isPendingDelete}
-        >
-            <View style={[styles.flex1, styles.userSelectNone, isLargeScreenWidth && styles.alignSelfStretch]}>
-                {!isLargeScreenWidth && (
-                    <UserInfoAndActionButtonRow
-                        item={liveReportItem}
-                        shouldShowUserInfo={!!reportItem?.from}
-                        stateNum={reportItem.stateNum}
-                        statusNum={reportItem.statusNum}
-                        isSelected={isSelected}
-                        shouldAllowStatusTextSelection
-                    />
-                )}
-                <AvatarTooltipsProvider isEnabled={showTooltip}>
-                    <View style={isLargeScreenWidth && [styles.flexGrow1, !!getDescription && styles.tableRowContentHeightAboveMessage]}>
-                        <ExpenseReportListItemRow
+        <SearchRowContextMenu item={liveReportItem}>
+            <ListItemComposed
+                item={itemWithoutErrors}
+                isSelected={isSelected}
+                accessible={canSelectMultiple && shouldBreakAccessibilityGrouping() ? false : undefined}
+                accessibilityRole={canSelectMultiple ? CONST.ROLE.GROUP : undefined}
+                accessibilityLabel={rowAccessibilityLabel}
+                shouldUseOptionRole={false}
+                shouldAllowTextSelection
+                pressableStyle={listItemPressableStyle}
+                isFocused={isFocused}
+                shouldShowTooltip={showTooltip}
+                canSelectMultiple={canSelectMultiple}
+                onSelectRow={onSelectRow}
+                onFocus={onFocus}
+                onLongPressRow={onLongPressRow}
+                shouldSyncFocus={shouldSyncFocus}
+                hoverStyle={isSelected && styles.activeComponentBG}
+                pressableWrapperStyle={[
+                    pageGutterMargin,
+                    StyleUtils.getSearchRowBackgroundStyle(isSelected),
+                    !isLargeScreenWidth && styles.br0,
+                    isPendingDelete && styles.cursorDisabled,
+                    isLargeScreenWidth && isLastItem && [styles.tableBottomRadius, styles.overflowHidden],
+                    !isLargeScreenWidth && isFirstItem && styles.tableTopRadius,
+                    !isLargeScreenWidth && isLastItem && styles.tableBottomRadius,
+                    !isLargeScreenWidth && !isLastItem && StyleUtils.getSelectedBorderBottomStyle(isSelected),
+                ]}
+                isDisabled={isPendingDelete}
+                shouldDisableHoverStyle={isPendingDelete}
+            >
+                <View style={[styles.flex1, styles.userSelectNone, isLargeScreenWidth && styles.alignSelfStretch]}>
+                    {!isLargeScreenWidth && (
+                        <UserInfoAndActionButtonRow
                             item={liveReportItem}
-                            columns={columns}
-                            reportActions={reportActions}
-                            // Queued actions cannot complete offline, so hide their spinner but keep the Onyx flag for Search row retention.
-                            // Preserve the existing loading fallback when no action loading state is available.
-                            isActionLoading={isActionLoading == null ? isLoading : !isOffline && isActionLoading}
-                            canSelectMultiple={canSelectMultiple}
-                            onCheckboxPress={handleSelectionButtonPress}
-                            onButtonPress={handleOnButtonPress}
-                            chatReport={chatReport}
-                            isSelectAllChecked={isSelected}
-                            isIndeterminate={isIndeterminate}
-                            isDisabledCheckbox={isDisabledCheckbox}
-                            shouldDisableActionPointerEvents={shouldDisableSearchSubmitPress}
-                            shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
+                            shouldShowUserInfo={!!reportItem?.from}
+                            stateNum={reportItem.stateNum}
+                            statusNum={reportItem.statusNum}
+                            isSelected={isSelected}
+                            shouldAllowStatusTextSelection
                         />
-                    </View>
-                </AvatarTooltipsProvider>
-                {getDescription}
-            </View>
-        </ListItemComposed>
+                    )}
+                    <AvatarTooltipsProvider isEnabled={showTooltip}>
+                        <View style={isLargeScreenWidth && [styles.flexGrow1, !!getDescription && styles.tableRowContentHeightAboveMessage]}>
+                            <ExpenseReportListItemRow
+                                item={liveReportItem}
+                                columns={columns}
+                                reportActions={reportActions}
+                                // Queued actions cannot complete offline, so hide their spinner but keep the Onyx flag for Search row retention.
+                                // Preserve the existing loading fallback when no action loading state is available.
+                                isActionLoading={isActionLoading == null ? isLoading : !isOffline && isActionLoading}
+                                canSelectMultiple={canSelectMultiple}
+                                onCheckboxPress={handleSelectionButtonPress}
+                                onButtonPress={handleOnButtonPress}
+                                chatReport={chatReport}
+                                isSelectAllChecked={isSelected}
+                                isIndeterminate={isIndeterminate}
+                                isDisabledCheckbox={isDisabledCheckbox}
+                                shouldDisableActionPointerEvents={shouldDisableSearchSubmitPress}
+                                shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
+                            />
+                        </View>
+                    </AvatarTooltipsProvider>
+                    {getDescription}
+                </View>
+            </ListItemComposed>
+        </SearchRowContextMenu>
     );
 }
 

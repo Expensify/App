@@ -161,8 +161,12 @@ function FilterPopup({baseFilterKey, isDefault, searchAdvancedFiltersForm, close
     );
 }
 
-function useSearchFiltersBar(queryJSON: SearchQueryJSON): UseSearchFiltersBarResult {
-    const [searchAdvancedFiltersForm = getEmptyObject<Partial<SearchAdvancedFiltersForm>>()] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
+/**
+ * @param filtersForm - Filters of `queryJSON`, for a search the page is not on. The stored form only has the filters of the page's search.
+ */
+function useSearchFiltersBar(queryJSON: SearchQueryJSON, filtersForm?: Partial<SearchAdvancedFiltersForm>): UseSearchFiltersBarResult {
+    const [storedFiltersForm = getEmptyObject<Partial<SearchAdvancedFiltersForm>>()] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
+    const searchAdvancedFiltersForm = filtersForm ?? storedFiltersForm;
     const [areCategoriesLoaded] = useOnyx(ONYXKEYS.IS_SEARCH_FILTERS_CATEGORY_DATA_LOADED);
     const [isLoadingCategories] = useOnyx(ONYXKEYS.RAM_ONLY_IS_LOADING_SEARCH_FILTERS_CATEGORY_DATA);
     const {translate, localeCompare, dateFnsLocale} = useLocalize();
@@ -230,7 +234,7 @@ function useSearchFiltersBar(queryJSON: SearchQueryJSON): UseSearchFiltersBarRes
         }),
     );
 
-    const {canReset, resetFilters} = useSearchFiltersReset();
+    const {canReset, resetFilters} = useSearchFiltersReset(filtersForm);
     const isCategoryFilterLoading = shouldShowInitialCategoryFilterLoading(queryJSON, areCategoriesLoaded, isLoadingCategories, isOffline);
 
     return {

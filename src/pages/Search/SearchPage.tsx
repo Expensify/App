@@ -39,6 +39,7 @@ import React, {useEffect, useState} from 'react';
 import Animated from 'react-native-reanimated';
 
 import SearchPageNarrow from './SearchPageNarrow';
+import SearchTypeMenuTabsProvider from './SearchPageNarrow/SearchTabSwipeArea/SearchTypeMenuTabsContext';
 import SearchPageWide from './SearchPageWide';
 
 type SearchPageProps = PlatformStackScreenProps<SearchFullscreenNavigatorParamList, typeof SCREENS.SEARCH.ROOT>;
@@ -209,18 +210,20 @@ function SearchPage({route}: SearchPageProps) {
             <PaymentContextProvider>
                 <Animated.View style={[styles.flex1]}>
                     {shouldUseNarrowLayout ? (
-                        <SearchPageNarrow
-                            queryJSON={currentSearchQueryJSON}
-                            searchResults={searchResults}
-                            contentQueryJSON={contentQueryJSON}
-                            contentSearchResults={contentSearchResults}
-                            isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
-                            onSortPressedCallback={onSortPressedCallback}
-                            searchOverlayContent={searchOverlayContent}
-                            onSearchContentReady={onContentReady}
-                            hasFilterBars={hasFilterBars}
-                            isOverlayActive={isOverlayActive}
-                        />
+                        <SearchTypeMenuTabsProvider>
+                            <SearchPageNarrow
+                                queryJSON={currentSearchQueryJSON}
+                                searchResults={searchResults}
+                                contentQueryJSON={contentQueryJSON}
+                                contentSearchResults={contentSearchResults}
+                                isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
+                                onSortPressedCallback={onSortPressedCallback}
+                                searchOverlayContent={searchOverlayContent}
+                                onSearchContentReady={onContentReady}
+                                hasFilterBars={hasFilterBars}
+                                isOverlayActive={isOverlayActive}
+                            />
+                        </SearchTypeMenuTabsProvider>
                     ) : (
                         <SearchPageWide
                             queryJSON={currentSearchQueryJSON}

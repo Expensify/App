@@ -2570,6 +2570,55 @@ const staticStyles = (theme: ThemeColors) =>
             position: 'relative',
         },
 
+        // The action behind an Inbox row, uncovered as the row is swiped from one of its edges.
+        lhnEdgeSwipePanel: {
+            position: 'absolute',
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            flexDirection: 'row',
+            alignItems: 'center',
+        },
+
+        // As wide as the swipe that runs the action, so the icon and its label are in full view by the time the action is armed.
+        lhnEdgeSwipeAction: {
+            width: CONST.LHN_EDGE_SWIPE.TRIGGER_DISTANCE,
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 4,
+        },
+
+        lhnEdgeSwipeRow: {
+            backgroundColor: theme.sidebar,
+        },
+
+        lhnEdgeSwipePinPanel: {
+            justifyContent: 'flex-start',
+            backgroundColor: theme.success,
+        },
+
+        lhnEdgeSwipeReadPanel: {
+            justifyContent: 'flex-end',
+            backgroundColor: theme.link,
+        },
+
+        // The quick actions of an Inbox row sit small in the row's top right corner while the mouse is on the row.
+        lhnRowHoverActions: {
+            position: 'absolute',
+            top: 2,
+            right: 12,
+            zIndex: 8,
+            transform: [{scale: variables.lhnRowHoverActionsScale}],
+            transformOrigin: 'top right',
+            ...cursor.cursorDefault,
+        },
+
+        // Keeps the messages of a chat preview in line when a grouped one has no avatar.
+        chatPeekAvatarColumn: {
+            width: variables.avatarSizeSmall,
+        },
+
         chatItemMessageHeader: {
             alignItems: 'center',
             display: 'flex',
@@ -5374,6 +5423,15 @@ const staticStyles = (theme: ThemeColors) =>
             scrollMarginInline: variables.tabSelectorScrollMarginInline,
         },
 
+        tabSelectorSwipePill: {
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            height: variables.tabSelectorButtonHeight,
+            borderRadius: variables.buttonBorderRadius,
+            backgroundColor: theme.border,
+        },
+
         // Rows are spaced by each card's top margin so the zero-height fillers add no space. The negative margin cancels the first row's.
         connectionsGrid: {
             flexDirection: 'row',
@@ -7450,6 +7508,39 @@ const dynamicStyles = (theme: ThemeColors) =>
                 height: CONST.OFFLINE_INDICATOR_HEIGHT + tabBarCoveredHeight,
                 paddingBottom: tabBarCoveredHeight,
                 backgroundColor: theme.appBG,
+                ...pointerEventsNone,
+            }) satisfies ViewStyle,
+
+        // The chat preview sits on the context menu sheet and grows with its messages, up to the top inset.
+        contextMenuChatPeek: (maxHeight: number, bottom: number) =>
+            ({
+                position: 'absolute',
+                maxHeight,
+                right: variables.contextMenuPreviewGap,
+                bottom,
+                left: variables.contextMenuPreviewGap,
+                borderRadius: variables.componentBorderRadiusLarge,
+                backgroundColor: theme.appBG,
+                overflow: 'hidden',
+            }) satisfies ViewStyle,
+
+        // The copy of the pressed message sits where the message is, on the background a message has under the mouse, so it reads as the one picked.
+        // It is cut when the message is taller than the space above the sheet.
+        contextMenuMessageHighlight: (frame: {x: number; y: number; width: number}, height: number, isOnSheet: boolean) =>
+            ({
+                position: 'absolute',
+                top: frame.y,
+                left: frame.x,
+                width: frame.width,
+                // A message resting on the sheet runs on behind the sheet's rounded corners, so no dimmed chat shows between the two.
+                height: isOnSheet ? height + variables.componentBorderRadiusLarge : height,
+                borderTopLeftRadius: variables.componentBorderRadiusNormal,
+                borderTopRightRadius: variables.componentBorderRadiusNormal,
+                borderBottomLeftRadius: isOnSheet ? 0 : variables.componentBorderRadiusNormal,
+                borderBottomRightRadius: isOnSheet ? 0 : variables.componentBorderRadiusNormal,
+                backgroundColor: theme.hoverComponentBG,
+                boxShadow: theme.shadow,
+                overflow: 'hidden',
                 ...pointerEventsNone,
             }) satisfies ViewStyle,
 

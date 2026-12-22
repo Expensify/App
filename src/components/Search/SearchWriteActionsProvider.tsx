@@ -35,7 +35,7 @@ import React, {useEffect, useLayoutEffect, useRef} from 'react';
 
 import type {SearchListItem, TransactionGroupListItemType, TransactionListItemType} from './SearchList/ListItem/types';
 import type {SharedGroupKeysLookup} from './selectionBuilders';
-import type {OtherGroupCheck, SearchData, SearchRowSelectionActionsValue, SelectedTransactionInfo, SelectedTransactions} from './types';
+import type {OtherGroupCheck, SearchData, SearchRowSelectionActionsValue, SearchSelectionActionsValue, SelectedTransactionInfo, SelectedTransactions} from './types';
 
 import useOpenGroupsRegistry from './hooks/useOpenGroupsRegistry';
 import {useSearchSelectionActions, useSearchSelectionContext, useSelectionClearGeneration} from './SearchContext';
@@ -975,20 +975,29 @@ function SearchWriteActionsProvider({
 
     const seedGroup = (groupKey: string) => rangeApi.seedRangeFromSelection((childKey) => groupKeyByChildKeyRef.current.get(childKey) === groupKey);
 
-    const toggle: SearchRowSelectionActionsValue['toggle'] = (item, itemTransactions, shiftKey) => {
+    // `commit` is where the new selection goes: the real selection for a press, or a throwaway one when only the row's selection is asked for.
+    const toggleRow = (
+        item: SearchListItem,
+        itemTransactions: TransactionListItemType[] | undefined,
+        shiftKey: boolean | undefined,
+        commit: SearchSelectionActionsValue['applySelection'],
+        shouldTrackShiftRange: boolean,
+    ) => {
         if (isReportActionListItemType(item) || isTaskListItemType(item) || isTripListItemType(item)) {
             return;
         }
 
         // The hook rejects headers as range targets, so shift+click on one falls through to the group toggle.
-        if (rangeApi.applyShiftClick(item, shiftKey)) {
+        if (shouldTrackShiftRange && rangeApi.applyShiftClick(item, shiftKey)) {
             return;
         }
 
         // One children source for the seed and the selection, so a group can't seed a different block than it selects.
         const groupTransactions = isTransactionGroupListItemType(item) ? (itemTransactions ?? item.transactions ?? []) : [];
 
-        if (isShiftRangeHeaderItem(item)) {
+        if (!shouldTrackShiftRange) {
+            // Nothing is being selected, so a later shift+click must not start from this row.
+        } else if (isShiftRangeHeaderItem(item)) {
             // What the press below writes: an unloaded group unless it is being deleted, a loaded one only for the rows it can still select.
             const willSelectRows =
                 groupTransactions.length === 0
@@ -1011,7 +1020,7 @@ function SearchWriteActionsProvider({
                 return;
             }
             const lookups = readGroupLookups();
-            applySelection((selectedTransactions, {areAllMatchingItemsSelected}) => {
+            commit((selectedTransactions, {areAllMatchingItemsSelected}) => {
                 // A group checked while collapsed whose rows then loaded only in part keeps its entry, which checks its rows, so a click on one of them only
                 // takes it out of, or puts it back in, the groups' entries. Writing the rows out would drop the group's rows that haven't loaded.
                 const listingGroupKey = item.selectionGroupKey;
@@ -1155,7 +1164,7 @@ function SearchWriteActionsProvider({
         }
 
         const lookups = readGroupLookups();
-        applySelection(
+        commit(
             (selectedTransactions, {excludedTransactions, areAllMatchingItemsSelected}) => {
                 if (groupTransactions.length === 0 && item.keyForList) {
                     const reportKey = item.keyForList;
@@ -1259,6 +1268,22 @@ function SearchWriteActionsProvider({
         );
     };
 
+    const toggle: SearchRowSelectionActionsValue['toggle'] = (item, itemTransactions, shiftKey) => toggleRow(item, itemTransactions, shiftKey, applySelection, true);
+
+    const getRowSelection: SearchRowSelectionActionsValue['getRowSelection'] = (item, itemTransactions) => {
+        let rowSelection: SelectedTransactions = {};
+        toggleRow(
+            item,
+            itemTransactions,
+            false,
+            (updater) => {
+                rowSelection = updater({}, {excludedTransactions: {}, areAllMatchingItemsSelected: false});
+            },
+            false,
+        );
+        return rowSelection;
+    };
+
     const toggleAll: SearchRowSelectionActionsValue['toggleAll'] = () => {
         // Read once, so the session and the selection cannot act on two different answers.
         const isClearing = Object.keys(getSelectedTransactions()).length > 0;
@@ -1347,12 +1372,15 @@ function SearchWriteActionsProvider({
     // Read at the gesture so the context value never changes and rows don't re-render with it.
     const toggleRef = useRef(toggle);
     const toggleAllRef = useRef(toggleAll);
+    const getRowSelectionRef = useRef(getRowSelection);
     useLayoutEffect(() => {
         toggleRef.current = toggle;
         toggleAllRef.current = toggleAll;
+        getRowSelectionRef.current = getRowSelection;
     });
     const rowSelectionActionsValue: SearchRowSelectionActionsValue = {
         toggle: (item, itemTransactions, shiftKey) => toggleRef.current(item, itemTransactions, shiftKey),
+        getRowSelection: (item, itemTransactions) => getRowSelectionRef.current(item, itemTransactions),
         toggleAll: () => toggleAllRef.current(),
     };
 

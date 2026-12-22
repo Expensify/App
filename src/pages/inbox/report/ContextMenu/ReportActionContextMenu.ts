@@ -3,6 +3,7 @@ import type {ComposerType} from '@libs/ReportActionComposeFocusManager';
 
 import type CONST from '@src/CONST';
 import type {Report, ReportAction} from '@src/types/onyx';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef, RefObject} from 'react';
 // eslint-disable-next-line no-restricted-imports
@@ -20,7 +21,7 @@ type OnCancel = () => void;
 
 type ContextMenuType = ValueOf<typeof CONST.CONTEXT_MENU_TYPES>;
 
-type ContextMenuAnchor = ComponentRef<typeof View> | ComponentRef<typeof RNText> | ComponentRef<typeof TextInput> | Element | null | undefined;
+type ContextMenuAnchor = ComponentRef<typeof View> | ComponentRef<typeof RNText> | ComponentRef<typeof TextInput> | WebElement<Element> | null | undefined;
 
 type ShowContextMenuParams = {
     type: ContextMenuType;

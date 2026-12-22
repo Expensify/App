@@ -1294,6 +1294,7 @@ const SENTRY_LABEL = {
     },
     LHN: {
         OPTION_ROW: 'LHN-OptionRow',
+        CHAT_PEEK: 'LHN-ChatPeek',
         INBOX_TAB: {
             ALL: 'LHN-InboxTab-All',
             UNREAD: 'LHN-InboxTab-Unread',

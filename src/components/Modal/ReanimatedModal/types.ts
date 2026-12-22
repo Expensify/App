@@ -93,6 +93,9 @@ type ReanimatedModalProps = ViewProps &
         backdropTransitionOutTiming?: number;
 
         customBackdrop?: ReactNode;
+
+        /** Content drawn over the backdrop and under the modal's own content, in window coordinates */
+        backdropContent?: ReactNode;
         hideModalContentWhileAnimating?: boolean;
         isVisible?: boolean;
 
