@@ -118,6 +118,7 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     return (
         <EditableCell
             canEdit={canEdit}
+            accessibilityLabel={translate(isDescription ? 'common.description' : 'common.merchant')}
             isEditing={isEditing}
             onStartEditing={openEditor}
             editContentContainerStyle={isDescription && styles.mv2}

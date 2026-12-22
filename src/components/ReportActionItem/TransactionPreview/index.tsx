@@ -3,6 +3,7 @@ import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeed
 import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useTransactionViolations from '@hooks/useTransactionViolations';
@@ -14,7 +15,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {getOriginalMessage, isMoneyRequestAction as isMoneyRequestActionReportActionsUtils} from '@libs/ReportActionsUtils';
 import {getTransactionDetails} from '@libs/ReportUtils';
 import {getReviewNavigationRoute, getTransactionPreviewParticipantIDs} from '@libs/TransactionPreviewUtils';
-import {getExpenseTypeTranslationKey, getOriginalTransactionWithSplitInfo, getTransactionAccessibilityName, getTransactionType} from '@libs/TransactionUtils';
+import {getExpenseTypeTranslationKey, getOriginalTransactionWithSplitInfo, getTransactionAccessibilityName, getTransactionType, isScanning} from '@libs/TransactionUtils';
 import {removeSettledAndApprovedTransactions} from '@libs/TransactionUtils/duplicates';
 
 import type {PlatformStackRouteProp} from '@navigation/PlatformStackNavigation/types';
@@ -69,6 +70,8 @@ function TransactionPreview(props: TransactionPreviewProps) {
     const sessionAccountID = session?.accountID;
     const areThereDuplicates = allDuplicateIDs.length > 0 && duplicates.length > 0 && allDuplicateIDs.length === duplicates.length;
 
+    // The label repeats the merchant and amount the card shows, so in a masked chat the card is named from its (masked) content instead
+    const isLabelMasked = useIsFSLabelMasked();
     const transactionDetails = getTransactionDetails(transaction);
     const {amount: requestAmount, currency: requestCurrency} = transactionDetails ?? {};
 
@@ -102,10 +105,18 @@ function TransactionPreview(props: TransactionPreviewProps) {
     const isReviewDuplicateTransactionPage = route.name === SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_REVIEW;
 
     if (onPreviewPressed) {
+        const isDeleted = action?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || transaction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
         const typeLabel = isBillSplit ? translate('iou.split') : translate(getExpenseTypeTranslationKey(getTransactionType(transaction)));
-        const accessibilityLabel = [transaction ? getTransactionAccessibilityName(transaction, translate) : '', convertToDisplayString(requestAmount, requestCurrency), typeLabel]
+        let accessibilityLabel = [transaction ? getTransactionAccessibilityName(transaction, translate) : '', convertToDisplayString(requestAmount, requestCurrency), typeLabel]
             .filter(Boolean)
             .join(', ');
+        // While scanning, the card shows only the scanning status in place of the merchant, amount and type
+        if (isScanning(transaction) && !isDeleted) {
+            accessibilityLabel = translate('iou.receiptStatusTitle');
+        }
+        if (isLabelMasked) {
+            accessibilityLabel = '';
+        }
 
         return (
             <PressableWithoutFeedback

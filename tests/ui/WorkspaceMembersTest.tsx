@@ -1498,7 +1498,7 @@ describe('WorkspaceMembers', () => {
             const payerRow = await screen.findByLabelText(new RegExp(`^Admin User, ${adminEmail}`));
 
             // Then only a payer with an alternative selectable role gets an inline edit control.
-            const editControls = within(payerRow).UNSAFE_queryAllByProps({accessibilityLabel: TestHelper.translateLocal('common.edit')});
+            const editControls = within(payerRow).UNSAFE_queryAllByProps({accessibilityLabel: `${TestHelper.translateLocal('common.edit')}, ${TestHelper.translateLocal('common.role')}`});
             expect(editControls.length > 0).toBe(canEditRole);
 
             unmount();
@@ -1543,7 +1543,7 @@ describe('WorkspaceMembers', () => {
 
             // Then the role cell is editable, matching the member details pane, which does not wait for the account to resolve
             await waitFor(() => {
-                expect(within(invitedRow).UNSAFE_getAllByProps({accessibilityLabel: TestHelper.translateLocal('common.edit')}).length).toBeGreaterThan(0);
+                expect(within(invitedRow).UNSAFE_getAllByProps({accessibilityLabel: `${TestHelper.translateLocal('common.edit')}, ${TestHelper.translateLocal('common.role')}`}).length).toBeGreaterThan(0);
             });
 
             unmount();

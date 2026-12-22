@@ -6,6 +6,7 @@ import DatePickerModal from '@components/DatePicker/DatePickerModal';
 import {EditableCell, usePopoverEditState} from '@components/EditableCell';
 import type {EditableProps} from '@components/EditableCell';
 
+import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import DateUtils from '@libs/DateUtils';
@@ -21,6 +22,7 @@ import DateCell from './DateCell';
 type EditableDateCellProps = DateCellProps & EditableProps<string>;
 
 function EditableDateCell({date, showTooltip, isLargeScreenWidth, suffixText, shouldUseLocalTimeZone, canEdit, onSave}: EditableDateCellProps) {
+    const {translate} = useLocalize();
     const {isInNarrowPaneModal} = useResponsiveLayout();
     const {isEditing, anchorRef, isPopoverVisible, popoverPosition, anchorAlignment, shouldOpenAbove, startEditing, cancelEditing, handleSave} = usePopoverEditState({
         canEdit,
@@ -32,6 +34,7 @@ function EditableDateCell({date, showTooltip, isLargeScreenWidth, suffixText, sh
     return (
         <EditableCell
             canEdit={canEdit}
+            accessibilityLabel={translate('common.date')}
             isEditing={isEditing}
             onStartEditing={startEditing}
             anchorRef={anchorRef}

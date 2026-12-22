@@ -139,6 +139,7 @@ function TotalCell({shouldShowTooltip, transactionItem, canEdit, onSave, report,
     return (
         <EditableCell
             canEdit={canEdit}
+            accessibilityLabel={translate('common.total')}
             isEditing={isEditing}
             onStartEditing={handleStartEditing}
             editIconPosition="left"

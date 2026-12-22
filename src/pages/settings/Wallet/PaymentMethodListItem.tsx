@@ -291,7 +291,7 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
             <ThreeDotsMenu
                 sentryLabel={CONST.SENTRY_LABEL.PAYMENT_METHOD_LIST_ITEM.THREE_DOTS_MENU}
                 shouldSelfPosition
-                accessibilityLabel={item.title ? `${translate('common.more')}, ${item.title}` : undefined}
+                accessibilityLabel={item.title ? [translate('common.more'), item.title, item.description].filter(Boolean).join(', ') : undefined}
                 onIconPress={item.onThreeDotsMenuPress ?? item.onPress}
                 menuItems={threeDotsMenuItems}
                 anchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}

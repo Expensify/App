@@ -5,6 +5,7 @@ import TagPickerModal from '@components/TagPicker/TagPickerModal';
 import TextWithTooltip from '@components/TextWithTooltip';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -27,6 +28,7 @@ type TagCellProps = TransactionDataCellProps &
     };
 
 function TagCell({canEdit, onSave, shouldUseNarrowLayout, shouldShowTooltip, transactionItem, policyID, policy: policyProp}: TagCellProps) {
+    const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Tag']);
     const styles = useThemeStyles();
 
@@ -66,6 +68,7 @@ function TagCell({canEdit, onSave, shouldUseNarrowLayout, shouldShowTooltip, tra
     return (
         <EditableCell
             canEdit={canEdit}
+            accessibilityLabel={translate('common.tag')}
             isEditing={isEditing}
             onStartEditing={startEditing}
             anchorRef={anchorRef}
