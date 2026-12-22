@@ -151,4 +151,22 @@ describe('getTableColumnWidths', () => {
         expect(columnWidths.at(0)).toBeLessThan(LONG_MERCHANT_WIDTH);
         expect(columnWidths.at(2)).toBeGreaterThanOrEqual(LARGE_AMOUNT_WIDTH + variables.htmlTableCellSpacing);
     });
+
+    it('keeps a date whole when a long merchant name is squeezed', () => {
+        // Given a date a little wider than the narrowest a long merchant name may be squeezed to
+        const dateWidth = variables.htmlTableColumnMinWidth;
+        for (const date of ['2026-11-19', '2026-11-11', '2026-11-10', '2026-11-09']) {
+            mockMeasuredWidths.set(date, dateWidth);
+        }
+        mockMeasuredWidths.set(LONG_MERCHANT, LONG_MERCHANT_WIDTH);
+        const expenseTable = table(EXPENSE_HEADERS, [...EXPENSE_ROWS, [LONG_MERCHANT, '2026-11-09', '$14']]);
+
+        // When it is laid out in a narrow message, so the merchant column has to give up room
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, expenseAlignments(3), NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the merchant column takes the squeeze and the date column keeps its full width, so no date is truncated
+        expect(contentWidth).toBe(NARROW_VIEWPORT_WIDTH);
+        expect(columnWidths.at(0)).toBeLessThan(LONG_MERCHANT_WIDTH);
+        expect(columnWidths.at(1)).toBeGreaterThanOrEqual(dateWidth + variables.htmlTableCellSpacing);
+    });
 });
