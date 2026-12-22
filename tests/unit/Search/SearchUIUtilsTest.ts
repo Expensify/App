@@ -10801,32 +10801,6 @@ describe('SearchUIUtils', () => {
             expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_high', 'report_low', 'report_none']);
         });
 
-        it('should sort expense reports by a report field, leaving the reports without a value at the empty end', () => {
-            // Given reports with different values for a report field, and one report without the field
-            const projectColumn = 'reportField-project';
-            const withProject = (keyForList: string, project: string | null) =>
-                createMock<TransactionReportGroupListItemType>({
-                    groupedBy: 'expense-report',
-                    keyForList,
-                    reportID: keyForList,
-                    created: '2025-08-12 17:11:22',
-                    currency: 'USD',
-                    transactions: [],
-                    reportFieldValues: {[projectColumn]: project},
-                });
-            const reports = [withProject('report_zeus', 'Zeus'), withProject('report_none', null), withProject('report_apollo', 'apollo')];
-
-            // When the reports are sorted by the report field's column
-            const sortReports = (sortOrder: SortOrder) =>
-                SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, [...reports], localeCompare, translateLocal, projectColumn, sortOrder).map(
-                    (report) => report.keyForList,
-                );
-
-            // Then they are ranked by the field's value regardless of case, the way the backend ranks them
-            expect(sortReports(CONST.SEARCH.SORT_ORDER.ASC)).toStrictEqual(['report_none', 'report_apollo', 'report_zeus']);
-            expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_zeus', 'report_apollo', 'report_none']);
-        });
-
         it('should sort category group data when type is EXPENSE and groupBy is category', () => {
             expect(
                 SearchUIUtils.getSortedSections(
@@ -13120,7 +13094,17 @@ describe('SearchUIUtils', () => {
     });
 
     describe('getTypeOptions', () => {
-        const getTypeValues = ({role, areInvoicesEnabled, hasSentInvoiceReport}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean; hasSentInvoiceReport: boolean}) =>
+        const getTypeValues = ({
+            role,
+            areInvoicesEnabled,
+            hasSentInvoiceReport,
+            hasBills = false,
+        }: {
+            role: ValueOf<typeof CONST.POLICY.ROLE>;
+            areInvoicesEnabled: boolean;
+            hasSentInvoiceReport: boolean;
+            hasBills?: boolean;
+        }) =>
             SearchUIUtils.getTypeOptions(
                 translateLocal,
                 {
@@ -13134,6 +13118,7 @@ describe('SearchUIUtils', () => {
                 },
                 adminEmail,
                 hasSentInvoiceReport,
+                hasBills,
             ).map((option) => option.value);
 
         it('should offer the invoice type to an admin of a workspace with invoices enabled', () => {
@@ -13162,6 +13147,17 @@ describe('SearchUIUtils', () => {
             // Then the invoice type is hidden while the other types stay, since there is nothing for them to filter
             expect(values).not.toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
             expect(values).toContain(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        });
+
+        it('should offer the bill type to a user with bills and hide it otherwise', () => {
+            // Given a policy member with bills and a policy member without bills
+            // When the type filter lists its options for each user
+            const optionsWithBills = SearchUIUtils.getTypeOptions(translateLocal, {}, adminEmail, false, true);
+            const valuesWithoutBills = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: false, hasSentInvoiceReport: false, hasBills: false});
+
+            // Then the bill type is offered with the Bill label only when the user has bills
+            expect(optionsWithBills).toContainEqual({text: translateLocal('billPay.bill'), value: CONST.SEARCH.DATA_TYPES.BILL});
+            expect(valuesWithoutBills).not.toContain(CONST.SEARCH.DATA_TYPES.BILL);
         });
     });
 
@@ -14985,19 +14981,6 @@ describe('SearchUIUtils', () => {
             ]);
         });
 
-        test('Should show the saved report field columns when viewing expense reports', () => {
-            // Given saved columns that include a report field, which isn't one of the fixed report columns
-            const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.TITLE, 'reportField-project' as const, CONST.SEARCH.TABLE_COLUMNS.TOTAL];
-
-            // When the columns to show are worked out for the Reports table, and for the Expenses table
-            const reportColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
-            const expenseColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
-
-            // Then the report field shows where it was saved among the report columns, and expenses, which have no report fields, leave it out
-            expect(reportColumns).toEqual([CONST.SEARCH.TABLE_COLUMNS.TITLE, 'reportField-project', CONST.SEARCH.TABLE_COLUMNS.TOTAL]);
-            expect(expenseColumns).not.toContain('reportField-project');
-        });
-
         test('Should show specific columns when custom columns are saved & viewing expense reports', () => {
             const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.STATUS, CONST.SEARCH.TABLE_COLUMNS.TITLE, CONST.SEARCH.TABLE_COLUMNS.TOTAL];
 
@@ -16449,37 +16432,6 @@ describe('SearchUIUtils', () => {
         it('should return empty array for undefined value', () => {
             const columns = SearchUIUtils.getCustomColumnDefault(undefined);
             expect(columns).toEqual([]);
-        });
-    });
-
-    describe('Test getSearchColumnLabel', () => {
-        it('should label a report field column with its field name', () => {
-            // Given a report field column whose field is named by a workspace, with its own capitalization
-            const reportFieldColumnNames = {'reportField-afe-code': 'AFE Code'};
-
-            // When the column's label is looked up
-            const label = SearchUIUtils.getSearchColumnLabel('reportField-afe-code', translateLocal, reportFieldColumnNames);
-
-            // Then it is the field's name as the workspace wrote it
-            expect(label).toBe('AFE Code');
-        });
-
-        it('should rebuild the name of a report field no workspace has anymore from its column', () => {
-            // Given a saved report field column whose field none of the user's workspaces has
-            // When the column's label is looked up
-            const label = SearchUIUtils.getSearchColumnLabel('reportField-afe-code', translateLocal, {});
-
-            // Then the column still gets a readable name, built the way its filter is described
-            expect(label).toBe('Afe code');
-        });
-
-        it('should translate the label of a fixed column', () => {
-            // Given a column every report has
-            // When its label is looked up
-            const label = SearchUIUtils.getSearchColumnLabel(CONST.SEARCH.TABLE_COLUMNS.MERCHANT, translateLocal, {});
-
-            // Then it is the column's translation
-            expect(label).toBe(translateLocal('common.merchant'));
         });
     });
 

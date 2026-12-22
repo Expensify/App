@@ -6581,6 +6581,7 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         travelBillingIcon: {
+            height: variables.componentSizeNormal,
             backgroundColor: colors.productLight700,
             borderRadius: variables.componentBorderRadiusNormal,
         },
@@ -7556,10 +7557,11 @@ const dynamicStyles = (theme: ThemeColors) =>
             } satisfies TextStyle;
         },
 
-        /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. */
-        moreMenuArea: (bottom: number, left: number, right: number) =>
+        /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. The card keeps clear of the status bar. */
+        moreMenuArea: (topInset: number, bottom: number, left: number, right: number) =>
             ({
                 ...StyleSheet.absoluteFill,
+                paddingTop: topInset + variables.moreMenuCardGap,
                 bottom,
                 left,
                 right,

@@ -177,6 +177,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Löschen',
         archived: 'archiviert',
         contacts: 'Kontakte',
+        external: 'Extern',
         recents: 'Zuletzt verwendet',
         close: 'Schließen',
         comment: 'Kommentar',
@@ -1687,6 +1688,11 @@ const translations: TranslationDeepObject<typeof en> = {
         processingReceipt: 'Beleg wird verarbeitet...',
         receiptCaptured: 'Beleg erfasst',
         autoCaptureHoldStill: 'Stillhalten, Beleg wird aufgenommen',
+        autoCapturePointAtReceipt: 'Richte die Kamera auf einen Beleg',
+        autoCaptureMoveCloser: 'Näher heran',
+        autoCaptureMoveBack: 'Weiter weg, damit der ganze Beleg zu sehen ist',
+        autoCaptureMoveAway: 'Kamera wegbewegen, um erneut zu scannen',
+        autoCaptureHoldSteady: 'Ruhig halten',
         shutter: 'Foto aufnehmen',
         gallery: 'Galerie',
         deleteReceipt: 'Beleg löschen',
@@ -2366,7 +2372,7 @@ const translations: TranslationDeepObject<typeof en> = {
             amountTooLargeError: 'Der Gesamtbetrag ist zu hoch. Verringere die Stunden oder reduziere den Satz.',
         },
         correctRateError: 'Beheben Sie den Kursfehler und versuchen Sie es erneut.',
-        AskToExplain: `. <a href="${CONST.CONCIERGE_EXPLAIN_LINK_PATH}">Erklären<sparkles-icon/></a>`,
+        AskToExplain: '. <explain-link>Erklären<sparkles-icon/></explain-link>',
         conciergeAutoMatchedVendor: ({vendorName}: {vendorName: string}) => `Concierge hat diese Ausgabe <strong>${vendorName}</strong> zugeordnet`,
         duplicateNonDefaultWorkspacePerDiemError:
             'Sie können Per-Diem-Ausgaben nicht über mehrere Workspaces hinweg duplizieren, da sich die Sätze zwischen den Workspaces unterscheiden können.',
@@ -4211,6 +4217,7 @@ ${amount} für ${merchant} – ${date}`,
             deleteMultiplePrompt: 'Möchtest du diese Regeln wirklich löschen?',
         },
         subtitle: 'Diese Regeln gelten für deine Ausgaben.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `um diese Änderung automatisch auf Ihre zukünftigen Ausgaben bei ${merchant} anzuwenden.`,
     },
     preferencesPage: {
         appSection: {
@@ -11192,6 +11199,36 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             noAccountsFoundDescription: 'Bitte fügen Sie Bank- oder Kreditkartenkonten in COUNT hinzu und synchronisieren Sie die Verbindung erneut.',
             cardFeedsWithBankFeed:
                 'Aktivieren Sie die Firmenkartenfeeds, die in COUNT bereits einen Bankfeed haben. Ihre Ausgaben werden als Ausgabenbelege exportiert, alle anderen als Transaktionen.',
+            autoSyncDescription: 'COUNT und Expensify jeden Tag automatisch synchronisieren. Berichte werden in Echtzeit synchronisiert.',
+            accountingMethods: {
+                label: 'Exportmethode',
+                description: 'Wählen Sie, wann Spesen exportiert werden.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Abgrenzung',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Bargeld',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Auslagen aus eigener Tasche werden nach endgültiger Genehmigung exportiert',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Auslagen aus eigener Tasche werden beim Bezahlen exportiert',
+                },
+            },
+            syncReimbursedReports: 'Erstattete Berichte synchronisieren',
+            syncReimbursedReportsDescription: 'Wenn ein Bericht per ACH bezahlt oder als bezahlt markiert wird, wird in diesem Konto eine Rechnungszahlung erstellt.',
+            billPaymentAccount: {label: 'Rechnungskonto', description: 'Wählen Sie aus, von wo Rechnungen bezahlt werden sollen, und wir erstellen die Zahlung in COUNT.'},
+            billPaymentAccountHasFeed: {
+                label: 'Hat einen Bankfeed in COUNT',
+                description: 'Aktivieren Sie dies, wenn das Rechnungskonto in COUNT bereits einen Bankfeed hat. Zahlungen kommen dann über den Feed herein, sodass wir sie nicht erstellen.',
+            },
+            syncExpensifyCardSettlements: 'Expensify-Kartenabrechnungen synchronisieren',
+            settlementAccount: {label: 'Expensify Karte Ausgleichskonto', description: 'Wählen Sie Ihr Ausgleichskonto und wir erstellen die Zahlung in COUNT.'},
+            syncTravelBillingSettlements: 'Konsolidierte Reiserechnungsabrechnungen synchronisieren',
+            travelBillingSettlementAccount: {
+                label: 'Konsolidiertes Abrechnungskonto für Reisekosten',
+                description: 'Wählen Sie Ihr Ausgleichskonto und wir erstellen die Zahlung in COUNT.',
+            },
+            travelBillingPayableAccount: {label: 'Konto für konsolidierte Reisekostenverbindlichkeiten'},
+            noBankAccountsFoundDescription: 'Bitte fügen Sie Bankkonten in COUNT hinzu und synchronisieren Sie die Verbindung erneut',
+            noPayableAccountsFoundDescription: 'Bitte fügen Sie Kreditkarten- oder kurzfristige Verbindlichkeitskonten in COUNT hinzu und synchronisieren Sie die Verbindung erneut.',
         },
     },
     getAssistancePage: {
@@ -11951,6 +11988,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             }
             return `die Workspace-Zeitzone auf „${newValue}“ aktualisiert (zuvor „${oldValue}“)`;
         },
+        addVendor: (vendorName: string) => `Lieferant*in „${vendorName}“ hinzugefügt`,
     },
     roomMembersPage: {
         memberNotFound: 'Mitglied nicht gefunden.',
@@ -14309,6 +14347,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
             preferredWorkspaceDescription: (enabled: boolean) => `Alle neuen Berichte und Ausgaben werden im ${enabled ? 'ausgewählten bevorzugten' : 'diesem'} Arbeitsbereich erstellt.`,
             preferredWorkspaceSelectDescription: 'Alle neuen Ausgaben und Berichte werden in diesem Arbeitsbereich erstellt.',
             noWorkspacesMessage: 'Es gibt keine Arbeitsbereiche in dieser Domain. Ein Arbeitsbereich ist erforderlich, um diese Einschränkung zu aktivieren.',
+            verifyDomainForPreferredWorkspaceMessage: 'Bestätigen Sie Ihre Domain, um einen bevorzugten Arbeitsbereich festzulegen.',
             restrictDefaultLoginSelection: 'Standard-Login-Auswahl einschränken',
             restrictDefaultLoginSelectionDescription:
                 'Verhindert, dass Mitglieder ihre Login-E-Mail-Adresse außerhalb der Unternehmensdomäne ändern, um Richtlinienbeschränkungen zu umgehen.',
