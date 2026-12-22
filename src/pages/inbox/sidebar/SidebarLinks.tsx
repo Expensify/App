@@ -32,6 +32,9 @@ type SidebarLinksProps = {
     /** Safe area insets required for mobile devices margins */
     insets: EdgeInsets;
 
+    /** The Inbox tab the reports belong to */
+    tab: ValueOf<typeof CONST.INBOX_TAB>;
+
     /** The ordered IDs of the reports to show in the LHN */
     reportIDs: string[];
 
@@ -48,7 +51,7 @@ type SidebarLinksProps = {
     listHeaderComponent?: React.ReactNode;
 };
 
-function SidebarLinks({insets, reportIDs, hasReportData, priorityMode = CONST.PRIORITY_MODE.DEFAULT, listHeaderComponent}: SidebarLinksProps) {
+function SidebarLinks({insets, tab, reportIDs, hasReportData, priorityMode = CONST.PRIORITY_MODE.DEFAULT, listHeaderComponent}: SidebarLinksProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
@@ -116,7 +119,7 @@ function SidebarLinks({insets, reportIDs, hasReportData, priorityMode = CONST.PR
                         {listHeaderComponent}
                         <View style={[styles.pRelative, styles.flex1]}>
                             <View style={emptyLHNStyle}>
-                                <LHNEmptyState />
+                                <LHNEmptyState tab={tab} />
                             </View>
                             {shouldShowSkeletonBelowHeader && loadingSkeleton}
                         </View>

@@ -3551,21 +3551,24 @@ const CONST = {
         UNREAD: 'unread',
     },
     LHN_EDGE_SWIPE: {
-        ACTIVATION_DISTANCE: 15,
+        // Only a thumb's width, so a swipe that starts further in changes the tab.
+        EDGE_WIDTH: 44,
+        ACTIVATION_DISTANCE: 10,
         VERTICAL_TOLERANCE: 12,
         TRIGGER_DISTANCE: 104,
         MAX_DISTANCE: 150,
         SETTLE_DURATION: 200,
     },
     TAB_SWIPE: {
-        ACTIVATION_DISTANCE: 15,
+        ACTIVATION_DISTANCE: 10,
         VERTICAL_TOLERANCE: 12,
-        EDGE_ZONE_RATIO: 0.2,
         MIN_DISTANCE_RATIO: 0.3,
-        MIN_VELOCITY: 500,
+        MIN_VELOCITY: 300,
         EDGE_RESISTANCE: 0.2,
         SETTLE_DURATION: 250,
-        MAX_CONTENT_WAIT: 700,
+        MAX_TAB_OPEN_WAIT: 700,
+        // Only a fallback for results that never report they are ready. Receipt thumbnails blink when the preview is removed before that.
+        MAX_RESULTS_WAIT: 3000,
     },
     THEME: {
         DEFAULT: 'system',

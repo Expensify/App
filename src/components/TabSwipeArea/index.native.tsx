@@ -17,6 +17,7 @@ import {scheduleOnRN} from 'react-native-worklets';
 import type {TabSwipeAreaProps, TabSwipeDirection} from './types';
 
 import TabPane from './TabPane';
+import TabSwipeGestureContext from './TabSwipeGestureContext';
 
 type Pane<TTab> = {
     /** Place of the pane in the row. It is also its key, so a tab press reuses the pane and a swipe moves on to the next one. */
@@ -56,6 +57,8 @@ function TabSwipeArea<TTab extends string | undefined>({activeTab, previousTab, 
 
     // Holds back a new swipe until the pane the last one landed on is the current one.
     const isLandingOnUI = useSharedValue(false);
+    // A swipe that started too early, and takes over as soon as the landing is done.
+    const isHeldBack = useSharedValue(false);
     const dragStartPosition = useSharedValue(0);
     const dragStartTranslation = useSharedValue(0);
     const peekedDirection = useSharedValue<TabSwipeDirection | 0>(0);
@@ -113,7 +116,7 @@ function TabSwipeArea<TTab extends string | undefined>({activeTab, previousTab, 
         }
         const timeoutID = setTimeout(
             () => setPanes((previous) => ({current: {slot: previous.current.slot, tab: previous.lastActiveTab}, peeked: [], lastActiveTab: previous.lastActiveTab})),
-            CONST.TAB_SWIPE.MAX_CONTENT_WAIT,
+            CONST.TAB_SWIPE.MAX_TAB_OPEN_WAIT,
         );
         return () => clearTimeout(timeoutID);
     }, [isWaitingForTab]);
@@ -147,11 +150,24 @@ function TabSwipeArea<TTab extends string | undefined>({activeTab, previousTab, 
         latestProps.current.openTab(tab);
     };
 
-    const edgeZoneWidth = windowWidth * CONST.TAB_SWIPE.EDGE_ZONE_RATIO;
-    // The swipe only starts in the middle of the screen. The left edge belongs to the iOS back swipe,
-    // and both edges stay free for a swipe on a single row.
-    const hitSlop = useDerivedValue(() => ({left: -edgeZoneWidth, right: -edgeZoneWidth, top: -(topInset?.get() ?? 0)}));
+    const hitSlop = useDerivedValue(() => ({top: -(topInset?.get() ?? 0)}));
     const settleConfig = {duration: CONST.TAB_SWIPE.SETTLE_DURATION, easing: Easing.out(Easing.cubic)};
+
+    const startDrag = (translationX: number) => {
+        'worklet';
+
+        // Stops a slide back that is still running, so the finger picks the content up where it is.
+        cancelAnimation(position);
+        isDragging.set(true);
+        dragStartPosition.set(position.get());
+        dragStartTranslation.set(translationX);
+        const direction = translationX < 0 ? 1 : -1;
+        peekedDirection.set(direction);
+        scheduleOnRN(peekTab, direction);
+        if (onSwipeStart) {
+            scheduleOnRN(onSwipeStart);
+        }
+    };
 
     const swipeGesture = usePanGesture({
         enabled: isEnabled,
@@ -162,22 +178,17 @@ function TabSwipeArea<TTab extends string | undefined>({activeTab, previousTab, 
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- see above
         hitSlop: hitSlop as unknown as PanGestureConfig['hitSlop'],
         onActivate: (event) => {
-            if (isLandingOnUI.get()) {
+            isHeldBack.set(isLandingOnUI.get());
+            if (isHeldBack.get()) {
                 return;
             }
-            // Stops a slide back that is still running, so the finger picks the content up where it is.
-            cancelAnimation(position);
-            isDragging.set(true);
-            dragStartPosition.set(position.get());
-            dragStartTranslation.set(event.translationX);
-            const direction = event.translationX < 0 ? 1 : -1;
-            peekedDirection.set(direction);
-            scheduleOnRN(peekTab, direction);
-            if (onSwipeStart) {
-                scheduleOnRN(onSwipeStart);
-            }
+            startDrag(event.translationX);
         },
         onUpdate: (event) => {
+            if (isHeldBack.get() && !isLandingOnUI.get()) {
+                isHeldBack.set(false);
+                startDrag(event.translationX);
+            }
             if (!isDragging.get()) {
                 return;
             }
@@ -194,6 +205,7 @@ function TabSwipeArea<TTab extends string | undefined>({activeTab, previousTab, 
             }
         },
         onDeactivate: (event) => {
+            isHeldBack.set(false);
             if (!isDragging.get()) {
                 return;
             }
@@ -231,25 +243,31 @@ function TabSwipeArea<TTab extends string | undefined>({activeTab, previousTab, 
         },
     });
 
+    // The gesture is a new object after some renders, but a row only needs its tag, which never changes. Keeping the first one
+    // saves every row a render.
+    const [gestureForContent] = useState(swipeGesture);
+
     return (
-        <GestureDetector gesture={swipeGesture}>
-            <View
-                style={styles.flex1}
-                collapsable={false}
-            >
-                {[current, ...peeked].map((pane) => (
-                    <TabPane
-                        key={pane.slot}
-                        slot={pane.slot}
-                        position={position}
-                        isCurrent={pane === current}
-                        isTouchable={pane === current && !isLanding}
-                    >
-                        {renderTab(pane.tab, pane === current && !isWaitingForTab)}
-                    </TabPane>
-                ))}
-            </View>
-        </GestureDetector>
+        <TabSwipeGestureContext value={gestureForContent}>
+            <GestureDetector gesture={swipeGesture}>
+                <View
+                    style={styles.flex1}
+                    collapsable={false}
+                >
+                    {[current, ...peeked].map((pane) => (
+                        <TabPane
+                            key={pane.slot}
+                            slot={pane.slot}
+                            position={position}
+                            isCurrent={pane === current}
+                            isTouchable={pane === current && !isLanding}
+                        >
+                            {renderTab(pane.tab, pane === current && !isWaitingForTab)}
+                        </TabPane>
+                    ))}
+                </View>
+            </GestureDetector>
+        </TabSwipeGestureContext>
     );
 }
 

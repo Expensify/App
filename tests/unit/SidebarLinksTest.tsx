@@ -4,6 +4,7 @@ import Navigation from '@libs/Navigation/Navigation';
 
 import SidebarLinks from '@pages/inbox/sidebar/SidebarLinks';
 
+import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
 
@@ -54,6 +55,7 @@ function renderSidebarLinks() {
     render(
         <SidebarLinks
             insets={{top: 0, left: 0, right: 0, bottom: 0}}
+            tab={CONST.INBOX_TAB.ALL}
             reportIDs={[REPORT_ID]}
             hasReportData
         />,

@@ -19,7 +19,7 @@ type InboxTab = ValueOf<typeof CONST.INBOX_TAB>;
 
 type InboxTabSwipeAreaProps = Pick<TabSwipeAreaProps<InboxTab>, 'swipeProgress'> & {
     /** Renders the list of a tab from the IDs of its reports */
-    renderList: (reportIDs: string[]) => ReactNode;
+    renderList: (reportIDs: string[], tab: InboxTab) => ReactNode;
 };
 
 type InboxTabListProps = Pick<InboxTabSwipeAreaProps, 'renderList'> & {
@@ -38,7 +38,7 @@ function InboxTabList({tab, isActive, renderList}: InboxTabListProps) {
     // Every tab shares the Inbox route's saved offset, so a list that peeks in would open at the active list's offset and overwrite it.
     return (
         <ScrollOffsetContext value={isActive ? scrollOffset : DEFAULT_SCROLL_OFFSET_CONTEXT}>
-            {renderList(isActive || !peekedReportIDs ? filteredReportIDs : peekedReportIDs)}
+            {renderList(isActive || !peekedReportIDs ? filteredReportIDs : peekedReportIDs, tab)}
         </ScrollOffsetContext>
     );
 }

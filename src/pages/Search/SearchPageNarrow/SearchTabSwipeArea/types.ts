@@ -19,9 +19,6 @@ type SearchTabSwipeAreaProps = Pick<TabSwipeAreaProps<SearchKey | undefined>, 's
     /** Hash of the search whose results the page shows */
     resultsHash: number;
 
-    /** Whether the page shows a loading skeleton, which never reports that it has laid out */
-    isShowingSkeleton: boolean;
-
     onSwipeStart: () => void;
 
     /** How far the header is scrolled away. The filter bar of the results a swipe pulls in floats below the header. */
@@ -31,4 +28,4 @@ type SearchTabSwipeAreaProps = Pick<TabSwipeAreaProps<SearchKey | undefined>, 's
     renderResults: (params: SearchResultsRenderParams) => ReactNode;
 };
 
-export type {SearchTabSwipeAreaProps};
+export default SearchTabSwipeAreaProps;

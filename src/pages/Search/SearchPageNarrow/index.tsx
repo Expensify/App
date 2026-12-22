@@ -429,7 +429,6 @@ function SearchPageNarrow({
                                 topBarOffset={topBarOffset}
                                 isEnabled={isHeaderInteractive && isInteractive && !isMobileSelectionModeEnabled}
                                 resultsHash={contentQueryJSON.hash}
-                                isShowingSkeleton={shouldShowLoadingSkeleton}
                                 // The tab row may be scrolled away, and the user has to see which tab the swipe opens.
                                 onSwipeStart={() => topBarOffset.set(withTiming(StyleUtils.searchHeaderDefaultOffset, {duration: ANIMATION_DURATION_IN_MS}))}
                                 renderResults={({isCovered, onResultsReady}) => (

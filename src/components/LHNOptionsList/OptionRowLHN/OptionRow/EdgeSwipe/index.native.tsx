@@ -1,6 +1,7 @@
 // Lets a swipe that starts at the left or right edge of an Inbox row act on its chat: from the left edge it pins or unpins,
-// from the right edge it marks the chat as read or unread. The middle of the row is left to the swipe between the Inbox tabs.
+// from the right edge it marks the chat as read or unread. Every other swipe on the row is left to the swipe between the Inbox tabs.
 import Icon from '@components/Icon';
+import TabSwipeGestureContext from '@components/TabSwipeArea/TabSwipeGestureContext';
 import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -9,7 +10,6 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
-import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {markCommentAsUnread, readNewestAction, togglePinnedState} from '@libs/actions/Report';
 import HapticFeedback from '@libs/HapticFeedback';
@@ -19,7 +19,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {ReportAction} from '@src/types/onyx';
 
-import React from 'react';
+import React, {useContext} from 'react';
 import {View} from 'react-native';
 import {GestureDetector, useCompetingGestures, usePanGesture} from 'react-native-gesture-handler';
 import Animated, {clamp, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
@@ -31,7 +31,7 @@ function EdgeSwipe({reportID, isPinned, isUnread, children}: EdgeSwipeProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
-    const {windowWidth} = useWindowDimensions();
+    const tabSwipeGesture = useContext(TabSwipeGestureContext);
     const {isOffline} = useNetwork();
     const {accountID} = useCurrentUserPersonalDetails();
     const icons = useMemoizedLazyExpensifyIcons(['Pin', 'ChatBubbleUnread', 'Mail']);
@@ -39,9 +39,6 @@ function EdgeSwipe({reportID, isPinned, isUnread, children}: EdgeSwipeProps) {
     // Positive while the row is pulled right from its left edge, negative while it is pulled left from its right edge.
     const translateX = useSharedValue(0);
     const isArmed = useSharedValue(false);
-
-    // The same share of the screen the swipe between tabs leaves free at each side.
-    const edgeWidth = windowWidth * CONST.TAB_SWIPE.EDGE_ZONE_RATIO;
 
     const togglePin = () => togglePinnedState(reportID, isPinned);
 
@@ -58,7 +55,8 @@ function EdgeSwipe({reportID, isPinned, isUnread, children}: EdgeSwipeProps) {
     const vibrate = () => HapticFeedback.press();
 
     const leftEdgeSwipe = usePanGesture({
-        hitSlop: {left: 0, width: edgeWidth},
+        block: tabSwipeGesture,
+        hitSlop: {left: 0, width: CONST.LHN_EDGE_SWIPE.EDGE_WIDTH},
         activeOffsetX: CONST.LHN_EDGE_SWIPE.ACTIVATION_DISTANCE,
         failOffsetX: -CONST.LHN_EDGE_SWIPE.ACTIVATION_DISTANCE,
         failOffsetY: [-CONST.LHN_EDGE_SWIPE.VERTICAL_TOLERANCE, CONST.LHN_EDGE_SWIPE.VERTICAL_TOLERANCE],
@@ -85,7 +83,8 @@ function EdgeSwipe({reportID, isPinned, isUnread, children}: EdgeSwipeProps) {
     });
 
     const rightEdgeSwipe = usePanGesture({
-        hitSlop: {right: 0, width: edgeWidth},
+        block: tabSwipeGesture,
+        hitSlop: {right: 0, width: CONST.LHN_EDGE_SWIPE.EDGE_WIDTH},
         activeOffsetX: -CONST.LHN_EDGE_SWIPE.ACTIVATION_DISTANCE,
         failOffsetX: CONST.LHN_EDGE_SWIPE.ACTIVATION_DISTANCE,
         failOffsetY: [-CONST.LHN_EDGE_SWIPE.VERTICAL_TOLERANCE, CONST.LHN_EDGE_SWIPE.VERTICAL_TOLERANCE],

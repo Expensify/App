@@ -9,20 +9,20 @@ import type {ReactNode} from 'react';
 import React, {useEffect, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 
-import type {SearchTabSwipeAreaProps} from './types';
+import type SearchTabSwipeAreaProps from './types';
 
-type SearchTabPaneProps = Pick<SearchTabSwipeAreaProps, 'resultsHash' | 'isShowingSkeleton' | 'renderResults'> & {
+type SearchTabPaneProps = Pick<SearchTabSwipeAreaProps, 'resultsHash' | 'renderResults'> & {
     /** Whether the page is on the search of this tab */
     isActive: boolean;
     peek: ReactNode;
 };
 
-function SearchTabPane({isActive, resultsHash, isShowingSkeleton, renderResults, peek}: SearchTabPaneProps) {
+function SearchTabPane({isActive, resultsHash, renderResults, peek}: SearchTabPaneProps) {
     const styles = useThemeStyles();
     const [isPeekShown, setIsPeekShown] = useState(!isActive);
     const [readyHash, setReadyHash] = useState<number>();
 
-    if (isPeekShown && isActive && (isShowingSkeleton || readyHash === resultsHash)) {
+    if (isPeekShown && isActive && readyHash === resultsHash) {
         setIsPeekShown(false);
     }
 
@@ -31,7 +31,7 @@ function SearchTabPane({isActive, resultsHash, isShowingSkeleton, renderResults,
         if (!isCoveringResults) {
             return;
         }
-        const timeoutID = setTimeout(() => setIsPeekShown(false), CONST.TAB_SWIPE.MAX_CONTENT_WAIT);
+        const timeoutID = setTimeout(() => setIsPeekShown(false), CONST.TAB_SWIPE.MAX_RESULTS_WAIT);
         return () => clearTimeout(timeoutID);
     }, [isCoveringResults]);
 

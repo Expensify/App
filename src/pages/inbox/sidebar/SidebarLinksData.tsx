@@ -46,13 +46,14 @@ function SidebarLinksData({insets, listHeaderComponent, swipeProgress}: SidebarL
         >
             <InboxTabSwipeArea
                 swipeProgress={swipeProgress}
-                renderList={(reportIDs) => (
+                renderList={(reportIDs, tab) => (
                     <SidebarLinks
                         // Forwarded props:
                         insets={insets}
                         listHeaderComponent={listHeaderComponent}
                         priorityMode={priorityMode ?? CONST.PRIORITY_MODE.DEFAULT}
                         // Data props:
+                        tab={tab}
                         reportIDs={reportIDs}
                         hasReportData={orderedReportIDs.length > 0}
                     />

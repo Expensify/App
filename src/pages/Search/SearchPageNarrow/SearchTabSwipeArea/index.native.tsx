@@ -6,13 +6,13 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 
 import React from 'react';
 
-import type {SearchTabSwipeAreaProps} from './types';
+import type SearchTabSwipeAreaProps from './types';
 
 import SearchTabPane from './SearchTabPane';
 import SearchTabPeek from './SearchTabPeek';
 import {useSearchTabKeys, useSearchTypeMenuTabsActions} from './SearchTypeMenuTabsContext';
 
-function SearchTabSwipeArea({isEnabled, resultsHash, isShowingSkeleton, onSwipeStart, swipeProgress, topInset, topBarOffset, renderResults}: SearchTabSwipeAreaProps) {
+function SearchTabSwipeArea({isEnabled, resultsHash, onSwipeStart, swipeProgress, topInset, topBarOffset, renderResults}: SearchTabSwipeAreaProps) {
     const {currentSearchKey} = useSearchQueryContext();
     const tabKeys = useSearchTabKeys();
     const {getTabs} = useSearchTypeMenuTabsActions();
@@ -38,7 +38,6 @@ function SearchTabSwipeArea({isEnabled, resultsHash, isShowingSkeleton, onSwipeS
                 <SearchTabPane
                     isActive={isActive}
                     resultsHash={resultsHash}
-                    isShowingSkeleton={isShowingSkeleton}
                     renderResults={renderResults}
                     peek={
                         !!tab && (
