@@ -1,4 +1,4 @@
-import parseCSVDate, {createCSVCalendarDateValidator, hasInvalidCSVCalendarDate} from '@libs/CSVDateUtils';
+import parseCSVDate, {createCSVCalendarDateValidator, hasInvalidCSVCalendarDate, memoizeCSVDate} from '@libs/CSVDateUtils';
 
 describe('CSVDateUtils', () => {
     it('keeps repeated dates scoped to the column and still rejects a later impossible date', () => {
@@ -13,6 +13,21 @@ describe('CSVDateUtils', () => {
         expect(results).toEqual([false, false, false, true]);
         expect(isInvalidPostedDate('00/00/0000')).toBe(true);
         expect(isInvalidOriginalDate('02/30/2026')).toBe(true);
+    });
+
+    it('parses each distinct date once per pass, including unrecognized values', () => {
+        // Given both columns use the same normalization rules.
+        const parseDate = jest.fn(parseCSVDate);
+        const parseOnce = memoizeCSVDate(parseDate);
+
+        // When both columns contain repeated dates and unrecognized values.
+        const results = ['2026-10-01', 'unknown', '2026-10-01', 'unknown'].map(parseOnce);
+
+        // Then cached null results stay distinct from missing entries and a new import starts fresh.
+        expect(results).toEqual(['2026-10-01', null, '2026-10-01', null]);
+        expect(parseDate).toHaveBeenCalledTimes(2);
+        memoizeCSVDate(parseDate)('2026-10-01');
+        expect(parseDate).toHaveBeenCalledTimes(3);
     });
 
     it.each([
