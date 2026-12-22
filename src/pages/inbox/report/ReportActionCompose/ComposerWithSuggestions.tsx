@@ -40,6 +40,7 @@ import {isValidReportIDFromPath, shouldAutoFocusOnKeyPress} from '@libs/ReportUt
 import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 import willBlurTextInputOnTapOutsideFunc from '@libs/willBlurTextInputOnTapOutside';
 
+import {syncComposerTags} from '@pages/inbox/report/composerTags';
 import {useReportActionActiveEditActions} from '@pages/inbox/report/ReportActionEditMessageContext';
 import useDebouncedSaveDraft from '@pages/inbox/report/useDebouncedSaveDraft';
 import useDebouncedSaveReportActionDraft from '@pages/inbox/report/useDebouncedSaveReportActionDraft';
@@ -114,7 +115,7 @@ type ComposerWithSuggestionsProps = Partial<ChildrenProps> &
         onValueChange: (value: string) => void;
 
         /** Callback when the composer got cleared on the UI thread */
-        onClear?: (text: string) => void;
+        onClear?: (text: string) => void | Promise<void>;
 
         isComposerFullSize: boolean;
         setIsFullComposerAvailable: (isFullComposerAvailable: boolean) => void;
@@ -126,7 +127,7 @@ type ComposerWithSuggestionsProps = Partial<ChildrenProps> &
         disabled?: boolean;
 
         /** Function to handle sending a message */
-        onEnterKeyPress: () => void;
+        onEnterKeyPress: () => Promise<void>;
 
         measureParentContainer: (callback: MeasureInWindowOnSuccessCallback) => void;
 
@@ -394,6 +395,7 @@ function ComposerWithSuggestions({
     const setComposerRef = (el: ComposerRef) => {
         if (isFocused) {
             ReportActionComposeFocusManager.composerRef.current = el;
+            syncComposerTags();
         }
         composerRef.current = el;
         if (typeof animatedRef === 'function') {
@@ -735,6 +737,7 @@ function ComposerWithSuggestions({
         } else {
             ReportActionComposeFocusManager.sidePanelComposerRef.current = composerRef.current;
         }
+        syncComposerTags();
     };
 
     // handleSidePanelFocus only releases the claim when another composer receives focus, so a Side Panel that closes while holding it
@@ -744,6 +747,7 @@ function ComposerWithSuggestions({
             return;
         }
         return () => {
+            // eslint-disable-next-line react-hooks/exhaustive-deps -- false positive: oxlint reports `.current` on any ref accessed through an object, like this module-level one
             ReportActionComposeFocusManager.sidePanelComposerRef.current = null;
         };
     }, [isInSidePanel]);
@@ -818,6 +822,7 @@ function ComposerWithSuggestions({
             addKeyDownPressListener(focusComposerOnKeyPress);
             // The report isn't unmounted and can be focused again after going back from another report so we should update the composerRef again
             ReportActionComposeFocusManager.composerRef.current = composerRef.current;
+            syncComposerTags();
             setUpComposeFocusManager();
         });
         addKeyDownPressListener(focusComposerOnKeyPress);

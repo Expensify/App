@@ -7,8 +7,10 @@ import Pusher from '@libs/Pusher';
 import type {ConciergeDraftEvent, ConciergeDraftEventsEvent} from '@libs/Pusher/types';
 import {getReportActionHtml} from '@libs/ReportActionMessageUtils';
 
+import {AgentZeroStatusProvider} from '@pages/inbox/AgentZeroStatusContext';
 import {ConciergeDraftProvider, useConciergeDraft, useConciergeDraftActions} from '@pages/inbox/ConciergeDraftContext';
 import {applyConciergeDraftEvent, getCachedDraft, setCachedDraft} from '@pages/inbox/conciergeDraftState';
+import useReportActionsListData from '@pages/inbox/report/ReportActionsList/useReportActionsListData';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -20,6 +22,10 @@ import {useEffect} from 'react';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
+
+jest.mock('@pages/inbox/report/ReportActionsListContext', () => ({
+    useReportActionsListState: () => ({}),
+}));
 
 jest.mock('@libs/Pusher', () => ({
     TYPE: {
@@ -35,6 +41,8 @@ jest.mock('@libs/Pusher', () => ({
 }));
 
 jest.mock('@libs/actions/Report', () => ({
+    subscribeToReportReasoningEvents: jest.fn(),
+    unsubscribeFromReportReasoningChannel: jest.fn(),
     getReportChannelName: (reportID: string) => `private-report-${reportID}`,
 }));
 
@@ -145,6 +153,14 @@ function useReconciledPendingResponse() {
     return {...state, savedAction};
 }
 
+function wrapper({children}: PropsWithChildren) {
+    return (
+        <AgentZeroStatusProvider reportID={REPORT_ID}>
+            <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>
+        </AgentZeroStatusProvider>
+    );
+}
+
 describe('ConciergeDraftContext', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -174,12 +190,95 @@ describe('ConciergeDraftContext', () => {
         await waitForBatchedUpdates();
 
         // When the nested reply mounts
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         renderHook(() => useConciergeDraft(), {wrapper});
         await waitForBatchedUpdates();
 
         // Then it listens for Concierge drafts, so the answer streams in there too
         expect(getMockPusherSubscribe()).toHaveBeenCalled();
+    });
+
+    it('streams a reply under a tracked expense without remounting the feed when processing starts or stops', async () => {
+        // Given a reply thread under an expense in the user's self DM
+        const userAccountID = 1234;
+        const participant = {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS};
+        await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, '999');
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}800`, {reportID: '800', chatType: CONST.REPORT.CHAT_TYPE.SELF_DM});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}700`, {reportID: '700', parentReportID: '800'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+            reportID: REPORT_ID,
+            parentReportID: '700',
+            participants: {[userAccountID]: participant, [CONST.ACCOUNT_ID.CONCIERGE]: participant},
+        });
+        await waitForBatchedUpdates();
+        const mounted = jest.fn();
+        const {result, unmount} = renderHook(
+            () => {
+                useEffect(() => {
+                    mounted();
+                }, []);
+                const [actions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`);
+                return useReportActionsListData({sortedVisibleReportActions: Object.values(actions ?? {}), linkedReportActionID: undefined, unreadMarkerReportActionID: null});
+            },
+            {wrapper},
+        );
+        expect(getMockPusherSubscribe()).not.toHaveBeenCalled();
+
+        // When the server starts processing a reply in the open thread
+        const indicatorKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_ID}` as const;
+        const indicator = {agentZeroProcessingRequestIndicator: {[CONST.ACCOUNT_ID.CONCIERGE]: 'Thinking...'}};
+        await act(async () => {
+            await Onyx.merge(indicatorKey, indicator);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the existing feed starts listening for drafts
+        expect(getMockPusherSubscribe()).toHaveBeenCalledWith(`private-report-${REPORT_ID}`, Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, expect.any(Function));
+        expect(mounted).toHaveBeenCalledTimes(1);
+
+        // When the whole answer arrives in one batch
+        const start = createDraftEvent({status: 'started', bodyHTML: '<comment>H</comment>'});
+        act(() => {
+            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, {
+                events: [start, createDraftEvent({sequence: 80, bodyHTML: LONG_FINAL_RENDERED_HTML}), createDraftEvent({sequence: 116, status: 'completed'})],
+            });
+        });
+
+        // Then only the first part is visible at first
+        expect(getFirstMessageText(result.current.listData.at(0) ?? null)).not.toBe(LONG_FINAL_RENDERED_TEXT);
+
+        // When the indicator clears before the saved reply arrives
+        await act(async () => {
+            await Onyx.merge(indicatorKey, {agentZeroProcessingRequestIndicator: null});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the draft finishes revealing without disappearing
+        await waitFor(() => expect(getFirstMessageText(result.current.listData.at(0) ?? null)).toBe(LONG_FINAL_RENDERED_TEXT));
+
+        // When Onyx delivers the saved reply
+        const savedAction = createReportAction(LONG_FINAL_RENDERED_HTML);
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[REPORT_ACTION_ID]: savedAction});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the saved reply replaces the draft
+        await waitFor(() => expect(result.current.draftReportActionID).toBeUndefined());
+        expect(result.current.listData).toEqual([savedAction]);
+
+        // When another turn starts and an old batch arrives
+        getMockPusherSubscribe().mockClear();
+        await act(async () => {
+            await Onyx.merge(indicatorKey, indicator);
+            await waitForBatchedUpdates();
+        });
+        act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, {events: [start]}));
+
+        // Then a late batch cannot replace the saved reply
+        expect(result.current.listData).toEqual([savedAction]);
+        expect(result.current.draftReportActionID).toBeUndefined();
+        expect(mounted).toHaveBeenCalledTimes(1);
+        unmount();
     });
 
     it('resumes the cached reveal after remount and applies the cached final HTML', async () => {
@@ -194,7 +293,6 @@ describe('ConciergeDraftContext', () => {
             pusherTargetSequence: 2,
         });
 
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         // When the provider remounts
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
@@ -208,7 +306,6 @@ describe('ConciergeDraftContext', () => {
     });
 
     it('trickles finalRenderedHTML-only Pusher events before completing the draft', async () => {
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
         await waitFor(() => {
@@ -248,7 +345,6 @@ describe('ConciergeDraftContext', () => {
         // Given a long reply that is revealing while the tab is visible
         let now = 1000;
         jest.spyOn(Date, 'now').mockImplementation(() => now);
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
         await waitFor(() => {
@@ -278,7 +374,6 @@ describe('ConciergeDraftContext', () => {
 
     it('reveals the server HTML of a streamed draft update and completes it with the saved reply', async () => {
         // Given a draft update that carries the HTML the server made for it next to its Markdown
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => ({state: useConciergeDraft(), actions: useConciergeDraftActions()}), {wrapper});
 
         await waitFor(() => {
@@ -321,7 +416,6 @@ describe('ConciergeDraftContext', () => {
     });
 
     it('reveals short finalRenderedHTML-only Pusher events immediately', async () => {
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
         await waitFor(() => {
@@ -346,7 +440,6 @@ describe('ConciergeDraftContext', () => {
 
     it('does not show a draft from events without HTML', async () => {
         // Given a mounted draft provider
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
         await waitFor(() => {
@@ -367,7 +460,6 @@ describe('ConciergeDraftContext', () => {
     });
 
     it('ignores stale draft chunks that arrive after a content-free completion', async () => {
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
         await waitFor(() => {
@@ -402,7 +494,6 @@ describe('ConciergeDraftContext', () => {
     ] as const)('ignores a late draft start after a %s event', async (status, eventType) => {
         // Given a chat that is listening for drafts and has not seen this reply start.
         const streamSessionID = `interrupted-${status}`;
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const initialHook = renderHook(() => useConciergeDraft(), {wrapper});
         await waitFor(() => expect(Pusher.subscribe).toHaveBeenCalledTimes(6));
 
@@ -425,7 +516,6 @@ describe('ConciergeDraftContext', () => {
     it('clears the draft in both views of the same report', async () => {
         // Given a report with a draft visible in two mounted views.
         const streamSessionID = 'interrupted-in-two-views';
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const firstView = renderHook(() => useConciergeDraft(), {wrapper});
         const secondView = renderHook(() => useConciergeDraft(), {wrapper});
         await waitFor(() => expect(Pusher.subscribe).toHaveBeenCalledTimes(12));
@@ -455,7 +545,6 @@ describe('ConciergeDraftContext', () => {
 
     it('ignores delayed lower-sequence chunks after an active draft receives a content-free completion', async () => {
         // Given a draft that is revealing a streamed update
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
         await waitFor(() => {
@@ -497,7 +586,6 @@ describe('ConciergeDraftContext', () => {
 
     it('ignores delayed lower-sequence chunks after a batched content-free completion', async () => {
         // Given a batch with a streamed update and a content-free completion
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
         await waitFor(() => {
@@ -537,7 +625,6 @@ describe('ConciergeDraftContext', () => {
         const bodyHTML = '<comment>Draft &lt;client team&gt;</comment>';
         const finalText = `${CANONICAL_FINAL_TEXT} <client team>`;
         const finalRenderedHTML = `<comment>${CANONICAL_FINAL_TEXT} &lt;client team&gt;</comment>`;
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(
             () => ({
                 actions: useConciergeDraftActions(),
@@ -594,7 +681,6 @@ describe('ConciergeDraftContext', () => {
 
     it('completes a pending draft from a matching persisted action with identical HTML', async () => {
         // Given a fully revealed draft whose terminal completion event never arrived
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(
             () => ({
                 actions: useConciergeDraftActions(),
@@ -633,7 +719,6 @@ describe('ConciergeDraftContext', () => {
 
     it('applies ordered batched Pusher draft events', async () => {
         // Given a mounted draft provider
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
         await waitFor(() => {
@@ -661,7 +746,6 @@ describe('ConciergeDraftContext', () => {
     });
 
     it('reveals short finalRenderedHTML-only batched Pusher draft events immediately', async () => {
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
         await waitFor(() => {
@@ -688,7 +772,6 @@ describe('ConciergeDraftContext', () => {
     it.each([SHORT_FINAL_RENDERED_HTML, LONG_FINAL_RENDERED_HTML])('preserves canonical HTML when a reply finishes: %s', async (bodyHTML) => {
         // Given HTML whose self-closing tags and entities change during reveal tokenization.
         const html = `${bodyHTML}<br/><p>Jack &amp; Jill&#39;s expenses</p>`;
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
         await waitFor(() => expect(Pusher.subscribe).toHaveBeenCalledTimes(6));
         jest.useFakeTimers();
@@ -711,7 +794,6 @@ describe('ConciergeDraftContext', () => {
         // Given a reply with followups that contain a long hidden pregenerated answer.
         const followups = FOLLOWUP_LIST_HTML.replace('Open your workspace settings.', LONG_FINAL_RENDERED_TEXT.repeat(10));
         const html = `${LONG_FINAL_RENDERED_HTML}${followups}`;
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
         await waitFor(() => expect(Pusher.subscribe).toHaveBeenCalledTimes(6));
         jest.useFakeTimers();
@@ -747,7 +829,6 @@ describe('ConciergeDraftContext', () => {
                 REPORT_ID,
             ),
         );
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => ({state: useConciergeDraft(), actions: useConciergeDraftActions()}), {wrapper});
         await waitFor(() => expect(Pusher.subscribe).toHaveBeenCalledTimes(6));
         jest.useFakeTimers();
@@ -792,7 +873,6 @@ describe('ConciergeDraftContext', () => {
 
     it('appends followups to an already revealed body without restarting it', async () => {
         // Given a fully visible body waiting for the saved message and its followups.
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => ({state: useConciergeDraft(), actions: useConciergeDraftActions()}), {wrapper});
         await waitFor(() => expect(Pusher.subscribe).toHaveBeenCalledTimes(6));
         jest.useFakeTimers();
@@ -829,7 +909,6 @@ describe('ConciergeDraftContext', () => {
         // The API's HTML sanitizer adds these attributes to links before Auth saves the answer.
         const savedBody = sanitizeLink ? html.replace('href="https://help.expensify.com/"', 'href="https://help.expensify.com/" target="_blank" rel="noreferrer noopener"') : html;
         const savedHTML = `${savedBody}${FOLLOWUP_LIST_HTML}`;
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(useReconciledPendingResponse, {wrapper});
         await waitFor(() => expect(Pusher.subscribe).toHaveBeenCalledTimes(6));
         jest.useFakeTimers();

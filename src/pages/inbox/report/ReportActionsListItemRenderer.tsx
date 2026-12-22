@@ -16,6 +16,7 @@ import React from 'react';
 
 import ReportActionItem from './ReportActionItem';
 import ReportActionItemParentAction from './ReportActionItemParentAction';
+import ThreadParentActionRow from './ThreadParentActionRow';
 
 type ReportActionsListItemRendererProps = {
     reportAction: ReportAction;
@@ -132,24 +133,7 @@ function ReportActionsListItemRenderer({
     // so passing it to every other row would re-render them all.
     const parentReportActionForRow = isCreatedAction ? parentReportAction : undefined;
 
-    if (shouldDisplayParentAction && isChatThread(report)) {
-        return (
-            <ReportActionItemParentAction
-                shouldHideThreadDividerLine={shouldDisplayParentAction && shouldHideThreadDividerLine}
-                shouldDisplayReplyDivider={shouldDisplayReplyDivider}
-                parentReportAction={parentReportAction}
-                reportID={report.reportID}
-                report={report}
-                action={action}
-                transactionThreadReport={transactionThreadReport}
-                isFirstVisibleReportAction={isFirstVisibleReportAction}
-                shouldUseThreadDividerLine={shouldUseThreadDividerLine}
-                reportsParentHierarchy={reportsParentHierarchy}
-            />
-        );
-    }
-
-    return (
+    const reportActionItem = (
         <ConciergeDraftStreamingContext.Provider value={shouldDisableContextMenuForConciergeDraft}>
             <ReportActionItem
                 shouldHideThreadDividerLine={shouldHideThreadDividerLine}
@@ -174,6 +158,33 @@ function ReportActionsListItemRenderer({
             />
         </ConciergeDraftStreamingContext.Provider>
     );
+
+    if (shouldDisplayParentAction && isChatThread(report)) {
+        return (
+            <ThreadParentActionRow.Root
+                parentReportAction={parentReportAction}
+                parentReportID={report.parentReportID}
+            >
+                <ThreadParentActionRow.ParentAction>
+                    <ReportActionItemParentAction
+                        shouldHideThreadDividerLine={shouldDisplayParentAction && shouldHideThreadDividerLine}
+                        shouldDisplayReplyDivider={shouldDisplayReplyDivider}
+                        parentReportAction={parentReportAction}
+                        reportID={report.reportID}
+                        report={report}
+                        action={action}
+                        transactionThreadReport={transactionThreadReport}
+                        isFirstVisibleReportAction={isFirstVisibleReportAction}
+                        shouldUseThreadDividerLine={shouldUseThreadDividerLine}
+                        reportsParentHierarchy={reportsParentHierarchy}
+                    />
+                </ThreadParentActionRow.ParentAction>
+                <ThreadParentActionRow.Expense>{reportActionItem}</ThreadParentActionRow.Expense>
+            </ThreadParentActionRow.Root>
+        );
+    }
+
+    return reportActionItem;
 }
 
 export default ReportActionsListItemRenderer;

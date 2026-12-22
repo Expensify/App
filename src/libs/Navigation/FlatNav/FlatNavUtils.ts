@@ -15,8 +15,11 @@ import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import ROUTES from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
 import type {SaveSearch} from '@src/types/onyx';
+import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -52,6 +55,18 @@ const ACCOUNTING_SUBTAB_DEFINITIONS: readonly AccountingSubtabDefinition[] = [
             CONST.SEARCH.SEARCH_KEYS.STATEMENTS,
             CONST.SEARCH.SEARCH_KEYS.RECONCILIATION,
         ],
+    },
+    {
+        id: FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS,
+        translationPath: 'search.tabs.exceptions',
+        iconName: 'Exclamation',
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT],
+    },
+    {
+        id: FLAT_NAV.ACCOUNTING_SUBTAB.AUDIT,
+        translationPath: 'search.tabs.audit',
+        iconName: 'MagnifyingGlass',
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY],
     },
 ];
 
@@ -98,6 +113,7 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         translationPath: SAVED_SEARCHES_TRANSLATION_PATH,
         iconName: 'Bookmark',
         searchKeys: [],
+        emptyState: {route: ROUTES.SEARCH_SAVED, screenName: SCREENS.SEARCH.SAVED_EMPTY},
     },
     {
         id: FLAT_NAV.SECTION.ACCOUNTING,
@@ -211,16 +227,22 @@ function buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts}: 
         const rowMenuItem = definition.rowSearchKey ? menuItemsByKey.get(definition.rowSearchKey) : undefined;
         const rowItem = definition.rowSearchKey && rowMenuItem ? buildCannedSearchItem(definition.rowSearchKey, rowMenuItem, definition.id) : undefined;
 
-        if (items.length === 0 && !rowItem) {
+        if (items.length === 0 && !rowItem && !definition.emptyState) {
             continue;
         }
-        sections.push({
+        const section: FlatNavSection = {
             id: definition.id,
             translationPath: definition.translationPath,
             iconName: definition.iconName,
             items,
             rowItem,
-        });
+        };
+        // Offline, Saved can list only saved searches pending delete. None of them can be opened, so the row opens the
+        // empty state, the same page deleting the last saved search lands on.
+        if (definition.emptyState && !getFlatNavSectionItemToOpen(section)) {
+            section.emptyStateRoute = definition.emptyState.route;
+        }
+        sections.push(section);
     }
     return todoCounts ? sections.map((section) => applyFlatNavTodoCounts(section, todoCounts)) : sections;
 }
@@ -240,9 +262,30 @@ function getActiveFlatNavItem(sections: FlatNavSection[], searchKey: SearchKey |
     return {sectionID: section.id, itemKey: isOpenedFromSection ? searchKey : undefined};
 }
 
-/** The search a section opens when its row is pressed: the row's own search, otherwise the first item that can be opened. */
-function getFlatNavSectionDefaultItem(section: FlatNavSection): FlatNavItem | undefined {
-    return section.rowItem ?? section.items.find((item) => item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled);
+/** Whether a row can open the item: a saved search pending delete cannot be opened. */
+function canOpenFlatNavItem(item: FlatNavItem): boolean {
+    return item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled;
+}
+
+/**
+ * The item a section opens when its row is pressed: the one the user last had open in it, otherwise the row's own
+ * search, otherwise the first item that can be opened. A remembered item that is gone or pending delete is skipped.
+ * The row of the section already on screen opens its own search, which no subnav item lists, so it stays reachable.
+ */
+function getFlatNavSectionItemToOpen(section: FlatNavSection, lastItemKey?: SearchKey, isSectionOnScreen = false): FlatNavItem | undefined {
+    if (isSectionOnScreen && section.rowItem) {
+        return section.rowItem;
+    }
+    const lastItem = lastItemKey ? [section.rowItem, ...section.items].find((item) => item?.key === lastItemKey) : undefined;
+    if (lastItem && canOpenFlatNavItem(lastItem)) {
+        return lastItem;
+    }
+    return section.rowItem ?? section.items.find(canOpenFlatNavItem);
+}
+
+/** Whether a saved search can be opened: one waiting to be deleted is shown greyed out, but leads nowhere. */
+function isSavedSearchOpenable(savedSearch: SaveSearchItem | undefined): boolean {
+    return !!savedSearch && savedSearch.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 }
 
 /**
@@ -261,7 +304,7 @@ function buildFlatNavSavedSearchItems({savedSearches, localeCompare, titlesByQue
                 query: item.query,
                 iconName: iconNamesByQuery?.get(item.query) ?? SAVED_SEARCH_FALLBACK_ICON_NAME,
                 pendingAction: item.pendingAction,
-                isDisabled: item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                isDisabled: !isSavedSearchOpenable(item),
             };
         })
         .sort((a, b) => localeCompare(a.title, b.title));
@@ -285,13 +328,30 @@ function applyFlatNavTodoCounts(section: FlatNavSection, todoCounts: TodoCounts)
     };
 }
 
+/** Whether a press on the section row opens a search or the section's empty state. */
+function canOpenFlatNavSection(section: FlatNavSection): boolean {
+    return !!getFlatNavSectionItemToOpen(section) || !!section.emptyStateRoute;
+}
+
+/** The section whose empty state the screen is, if any. */
+function getFlatNavSectionIDForEmptyStateScreen(screenName: string | undefined): FlatNavSectionID | undefined {
+    if (!screenName) {
+        return undefined;
+    }
+    return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.emptyState?.screenName === screenName)?.id;
+}
+
 /**
  * Lists the items only when they add something to what the row opens: one item is enough when the row opens a search of
  * its own, otherwise a single item would only repeat the row. The Saved section always lists its items, because each
  * saved search row has a menu to rename, share or delete it. With subtabs, Accounting lists them even when there is only
- * one, because a subtab names a page rather than repeating the row.
+ * one, because a subtab names a page rather than repeating the row. A section with no items lists nothing, its row opens
+ * its empty state.
  */
 function shouldShowFlatNavSectionSubnav(section: FlatNavSection, isAccountingSubtabsEnabled = false): boolean {
+    if (section.items.length === 0) {
+        return false;
+    }
     const minItemCount = section.rowItem ? 1 : 2;
     return section.id === FLAT_NAV.SECTION.SAVED || (isAccountingSubtabsEnabled && section.id === FLAT_NAV.SECTION.ACCOUNTING) || section.items.length >= minItemCount;
 }
@@ -398,18 +458,21 @@ export {
     buildAccountingSubtabs,
     buildFlatNavSavedSearchItems,
     buildFlatNavSections,
+    canOpenFlatNavSection,
     doesRouteOpenPreloadedSearch,
     FLAT_NAV_SECTION_DEFINITIONS,
     getAccountingSubtabDefinition,
     getActiveAccountingSubtab,
     getActiveFlatNavItem,
     getFlatNavSectionBadgeText,
-    getFlatNavSectionDefaultItem,
+    getFlatNavSectionIDForEmptyStateScreen,
+    getFlatNavSectionItemToOpen,
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavItems,
     getFlatNavSubnavMarkerTop,
     hasFlatNavSectionTodoSearch,
+    isSavedSearchOpenable,
     shouldShowFlatNavSectionSubnav,
 };
 export type {BuildFlatNavSectionsParams};

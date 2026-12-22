@@ -6,7 +6,12 @@ import {useSearchSelectionActions} from '@components/Search/SearchContext';
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {isBillReport} from '@libs/BillUtils';
 import getHoldMenuAmounts from '@libs/HoldMenuUtils';
-import {getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
+import {
+    getSelectedReportTransactionCountUpTo,
+    getTotalAmountForIOUReportPreviewButton,
+    isEveryReportTransactionSelected,
+    SUBMIT_POLICY_BLOCKING_SELECTION_COUNT,
+} from '@libs/MoneyRequestReportUtils';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {KYCFlowEvent, TriggerKYCFlow} from '@libs/PaymentUtils';
 import {isSubmitPolicy} from '@libs/PolicyUtils';
@@ -35,6 +40,7 @@ import useLifecycleActions from './useLifecycleActions';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
+import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 import {usePersonalDetail} from './usePersonalDetails';
 import usePolicyApprovalRules from './usePolicyApprovalRules';
 import useReportIsArchived from './useReportIsArchived';
@@ -72,7 +78,7 @@ function useSelectionModeReportActions({
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [moveExpenseReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {
         selector: createMoveExpenseReportNVPSelector(outstandingReportsByPolicyID, report?.reportID),
     });
@@ -219,10 +225,9 @@ function useSelectionModeReportActions({
 
     const allExpensesSelected = isEveryReportTransactionSelected(transactions, selectedTransactionIDs);
 
-    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
-    const selectedTransactions = transactions.filter((transaction) => selectedTransactionIDSet.has(transaction.transactionID));
-    const hasSelectedTransactionsOnSubmitPolicy = isSubmitPolicy(policy) && selectedTransactions.length > 0;
-    const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = hasSelectedTransactionsOnSubmitPolicy && selectedTransactions.length > 1;
+    const selectedCountOnSubmitPolicy = isSubmitPolicy(policy) ? getSelectedReportTransactionCountUpTo(transactions, selectedTransactionIDs, SUBMIT_POLICY_BLOCKING_SELECTION_COUNT) : 0;
+    const hasSelectedTransactionsOnSubmitPolicy = selectedCountOnSubmitPolicy > 0;
+    const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = selectedCountOnSubmitPolicy >= SUBMIT_POLICY_BLOCKING_SELECTION_COUNT;
     const effectiveShouldBlockSubmit = shouldBlockSubmit || isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy;
 
     // Shared payment hook

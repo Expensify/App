@@ -438,7 +438,7 @@ function resumeCachedPusherDraftPace(runtime: PusherDraftPacingRuntime) {
     }
 }
 
-function usePusherDraftPacing(reportID: string) {
+function usePusherDraftPacing(reportID: string, isActive: boolean) {
     // Lazy-init from the module-level cache so a remount (ReportScreen
     // unmount/remount on chat-switch) restores the in-progress draft on the
     // first paint instead of flashing the synthetic bubble away.
@@ -453,7 +453,10 @@ function usePusherDraftPacing(reportID: string) {
     const finalRenderedHTMLRevealTokensRef = useRef<RevealStages>(EMPTY_REVEAL_STAGES);
     const finalRenderedHTMLRevealStartedAtRef = useRef(0);
     const finalRenderedHTMLRevealLastStageRef = useRef(0);
-    const [personalDetailsList] = useAllPersonalDetails();
+    // The processing indicator can clear before the saved reply arrives. Keep pacing until the list reconciles the draft.
+    const shouldSubscribe = isActive || !!draft;
+    // Omitting the selector avoids deep comparisons of the full list. Inactive chats ignore personal details updates.
+    const [personalDetailsList] = useAllPersonalDetails(shouldSubscribe ? undefined : () => undefined);
     const personalDetailsListRef = useRef(personalDetailsList);
     useEffect(() => {
         personalDetailsListRef.current = personalDetailsList;
@@ -555,6 +558,10 @@ function usePusherDraftPacing(reportID: string) {
     };
 
     useEffect(() => {
+        if (!shouldSubscribe) {
+            return;
+        }
+
         const runtime = {
             personalDetailsListRef,
             completedReportActionIDsRef,
@@ -615,7 +622,7 @@ function usePusherDraftPacing(reportID: string) {
                 subscription.unsubscribe();
             }
         };
-    }, [reportID]);
+    }, [reportID, shouldSubscribe]);
 
     return {clearDraft, dispatchLocalDraftEvent, draft, revealDraftFromReportAction};
 }
