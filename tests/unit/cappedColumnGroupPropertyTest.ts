@@ -534,10 +534,7 @@ function simulate(seed: number, violations: Violations) {
         const columnKey = random.pick(layout.resizableColumnKeys);
         const operation = random.pick(['window', 'drag', 'drag', 'keys', 'click', 'doubleClick', 'pin', 'hide']);
 
-        if (operation === 'window' || !columnKey) {
-            tableWidth = random.int(MIN_TABLE_WIDTH, MAX_TABLE_WIDTH);
-            context = `step ${step}, window to ${tableWidth}px`;
-        } else if (operation === 'pin') {
+        if (operation === 'pin') {
             changePins(layout, step);
         } else if (operation === 'hide') {
             // Shows a hidden column again, or hides one while at least two would stay, pinned and held ones included.
@@ -548,6 +545,10 @@ function simulate(seed: number, violations: Violations) {
                 hiddenKeys.add(toggledKey);
             }
             context = `step ${step}, ${toggledKey} ${hiddenKeys.has(toggledKey) ? 'hidden' : 'shown'} at ${tableWidth}px`;
+        } else if (operation === 'window' || !columnKey) {
+            // A step that resizes a column becomes a window resize while no resizable column is shown.
+            tableWidth = random.int(MIN_TABLE_WIDTH, MAX_TABLE_WIDTH);
+            context = `step ${step}, window to ${tableWidth}px`;
         } else if (operation === 'drag') {
             drag(layout, step, columnKey);
         } else if (operation === 'keys') {
