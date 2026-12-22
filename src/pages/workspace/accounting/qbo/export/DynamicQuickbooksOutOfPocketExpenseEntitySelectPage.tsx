@@ -1,6 +1,5 @@
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
-import type {SelectorType} from '@components/SelectionScreen';
 import Text from '@components/Text';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
@@ -133,7 +132,7 @@ function DynamicQuickbooksOutOfPocketExpenseEntitySelectPage({policy}: WithPolic
             displayName="QuickbooksOutOfPocketExpenseEntitySelectPage"
             data={filteredData}
             onBackButtonPress={goBack}
-            onSelectRow={(selection: SelectorType) => selectExportEntity(selection as MenuItem)}
+            onSelectRow={selectExportEntity}
             shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             title="workspace.accounting.exportAs"

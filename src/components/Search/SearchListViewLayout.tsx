@@ -8,6 +8,7 @@ import useVerticalScrollbarWidth from '@hooks/useVerticalScrollbarWidth';
 
 import getSearchColumnContentToMeasure from '@libs/getSearchColumnContentToMeasure';
 import {canMeasureText} from '@libs/measureTextWidth';
+import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import {getSearchColumnResizingID} from '@libs/SearchKeyUtils';
 import {isSearchTableRowSlot, SEARCH_TABLE_ROW_SLOT_WIDTHS} from '@libs/SearchUIUtils';
 
@@ -78,6 +79,9 @@ type SearchListViewLayoutProps = {
     /** Every policy's tag lists, so the tag GL code column can be sized from the codes it renders. */
     policyTags?: OnyxCollection<PolicyTagLists>;
 
+    /** Each report field column's workspace field name, so its heading is measured at the name it shows. */
+    reportFieldColumnNames?: ReportFieldColumnNames;
+
     /** The list and any header/modal blocks, composed by the view (e.g. SelectionTopBar, BaseSearchList, long-press menu). */
     children: React.ReactNode;
 
@@ -107,6 +111,7 @@ function SearchListViewLayoutContent({
     nonPersonalAndWorkspaceCards,
     policyCategories,
     policyTags,
+    reportFieldColumnNames,
     columnResizingID,
     storedTableColumnWidths,
     children,
@@ -133,6 +138,7 @@ function SearchListViewLayoutContent({
         columnSizeOptions,
         columnResizingID,
         storedTableColumnWidths,
+        reportFieldColumnNames,
         pinnedGroupTrailingInset,
     });
     const {columnWidths, resizableLayout, tableWidth} = tableSizing;

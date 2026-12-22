@@ -1,3 +1,5 @@
+import {isRecord} from '@libs/ObjectUtils';
+
 import getBasePrompt from '@prompts/translation/base';
 import getContextPrompt from '@prompts/translation/context';
 
@@ -15,8 +17,8 @@ const requireLocalePrompt = createRequire(__dirname);
  */
 async function getLocaleSpecificPrompt(targetLang: TranslationTargetLocale): Promise<string> {
     try {
-        const localePrompt = requireLocalePrompt(`@prompts/translation/${targetLang}`) as {default?: string};
-        return localePrompt.default ?? '';
+        const localePrompt: unknown = requireLocalePrompt(`@prompts/translation/${targetLang}`);
+        return isRecord(localePrompt) && typeof localePrompt.default === 'string' ? localePrompt.default : '';
     } catch {
         return '';
     }
