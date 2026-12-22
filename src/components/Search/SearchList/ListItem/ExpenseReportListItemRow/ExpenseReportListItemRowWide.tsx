@@ -177,6 +177,7 @@ function ExpenseReportListItemRowWide({
             <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED)]}>
                 <DateCell
                     date={item.exportFailed ?? ''}
+                    suffixText={item.exportFailedReason}
                     showTooltip
                     isLargeScreenWidth
                     shouldUseLocalTimeZone

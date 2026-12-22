@@ -1697,9 +1697,12 @@ function getReportTableColumnLayout(styles: ThemeStyles, columnName: string, opt
             columnWidth = {...getWidthStyle(isPaidColumnWide ? variables.w102 : variables.w62)};
             break;
         case CONST.SEARCH.TABLE_COLUMNS.FIRST_APPROVED:
-        case CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED:
-            // These columns use a fixed width that fits the long header and a date from a past year. Therefore the width does not change for the year.
+            // The column uses a fixed width that fits the long header and a date from a past year. Therefore the width does not change for the year.
             columnWidth = {...getWidthStyle(variables.w102)};
+            break;
+        case CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED:
+            // The column shows the reason for the failure after the date. Therefore it uses the free space of the row.
+            columnWidth = {...getWidthStyle(variables.w130), ...styles.flex1};
             break;
         case CONST.SEARCH.TABLE_COLUMNS.POSTED:
             columnWidth = {...getWidthStyle(isPostedColumnWide ? variables.w102 : variables.w62)};
