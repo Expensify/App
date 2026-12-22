@@ -98,6 +98,23 @@ describe('useBillTaskCounts', () => {
         expect(result.current).toEqual({billsToApprove: 1, billsToPay: 1});
     });
 
+    it('does not count a bill the receiver cannot approve when the policy prevents self approval', async () => {
+        // Given a policy with preventSelfApproval enabled, one bill owned by the approver, and one bill owned by another user
+        mockBillPayBeta(true);
+        const selfOwnedBill: Report = {...billToApprove, reportID: '103', ownerAccountID: accountID, managerID: accountID};
+        const otherOwnedBill: Report = {...billToApprove, reportID: '104', ownerAccountID: accountID + 1, managerID: accountID};
+        await setReports([selfOwnedBill, otherOwnedBill]);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {preventSelfApproval: true});
+        await waitForBatchedUpdatesWithAct();
+
+        // When Home reads the bill task counts
+        const {result} = renderHook(() => useBillTaskCounts());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the bill owned by another user counts, matching Search which hides Approve on self owned bills
+        expect(result.current).toEqual({billsToApprove: 1, billsToPay: 0});
+    });
+
     it('returns no counts without the newDotBillPay beta', async () => {
         // Given bills that wait for the user, but no newDotBillPay beta
         mockBillPayBeta(false);

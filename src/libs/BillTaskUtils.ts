@@ -7,7 +7,7 @@ import type {OnyxStateView} from 'react-native-onyx';
 import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 
 import {isBillReport} from './BillUtils';
-import {canApproveBill, canPayBill, isProcessingReport} from './ReportUtils';
+import {canApproveBill, canPayBill, isApproverAllowedToApprove, isProcessingReport} from './ReportUtils';
 
 type BillTaskCounts = {
     /** Number of bills that wait for the user to approve them */
@@ -25,8 +25,9 @@ function getNoBillTaskCounts(): BillTaskCounts {
 }
 
 /**
- * Returns how many bills the user can approve and pay. It follows the same rules as the bill report header, through
- * canApproveBill and canPayBill. The transactions are only read when a bill waits on the user, because approving needs them.
+ * Returns how many bills the user can approve and pay. It matches Search and the bill report header through
+ * canApproveBill, isApproverAllowedToApprove, and canPayBill. The transactions are only read when a bill waits on
+ * the user and the policy allows the user to approve it, because approving needs them.
  */
 function getBillTaskCounts(state: OnyxStateView): BillTaskCounts {
     const session = state[ONYXKEYS.SESSION];
@@ -43,7 +44,7 @@ function getBillTaskCounts(state: OnyxStateView): BillTaskCounts {
         }
         const policy = state[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
 
-        if (report.managerID === accountID && isProcessingReport(report)) {
+        if (report.managerID === accountID && isProcessingReport(report) && isApproverAllowedToApprove(policy, report.ownerAccountID === accountID)) {
             if (!didReadTransactions) {
                 transactionsByReportID = getReportTransactionsAndViolationsIndex(state[ONYXKEYS.COLLECTION.TRANSACTION], undefined);
                 didReadTransactions = true;
