@@ -20,12 +20,14 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {InsightsDetailsParamList} from '@libs/Navigation/types';
+import {startInsightsDashboardContentLoadSpan} from '@libs/telemetry/insightsDashboardSpans';
 import tokenizedSearch from '@libs/tokenizedSearch';
 
-import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
+import {getChartSpec} from '@pages/Insights/dashboardSpecs';
 import {getExclusionsSearchKey} from '@pages/Insights/insightsExclusions';
 import useAccessibleDashboards from '@pages/Insights/useAccessibleDashboards';
 import useInsightsExclusions from '@pages/Insights/useInsightsExclusions';
+import useInsightsViolationStage from '@pages/Insights/useInsightsViolationStage';
 
 import CONST from '@src/CONST';
 import type SCREENS from '@src/SCREENS';
@@ -67,6 +69,7 @@ function InsightsExcludeList({dashboardID, chart}: InsightsExcludeListProps) {
     const applyExclusions = () => {
         const hasChanges = selectedItemKeys.length !== savedItemKeys.length || selectedItemKeys.some((key) => !savedItemKeys.includes(key));
         if (hasChanges) {
+            startInsightsDashboardContentLoadSpan();
             saveInsightsExclusions(getExclusionsSearchKey(chart.graphKey), selectedItemKeys);
         }
         Navigation.goBack();
@@ -108,10 +111,11 @@ function InsightsExcludeList({dashboardID, chart}: InsightsExcludeListProps) {
 function InsightsExcludePage({route}: InsightsExcludePageProps) {
     const {translate} = useLocalize();
     const [accessibleDashboards] = useAccessibleDashboards();
+    // The panel lists the stage the chart shows, since its rankings and counts differ between stages
+    const violationStage = useInsightsViolationStage(route.params.graphKey);
     const dashboardID = Object.values(CONST.INSIGHTS.DASHBOARD).find((id) => id === route.params.dashboardID);
-    const chart = dashboardID
-        ? INSIGHTS_DASHBOARD_SPECS[dashboardID].supportingCharts.find((spec): spec is InsightsExcludeChart => spec.graphKey === route.params.graphKey && !!spec.rankedItems)
-        : undefined;
+    const chartSpec = dashboardID ? getChartSpec(dashboardID, route.params.graphKey, violationStage) : undefined;
+    const chart = chartSpec?.rankedItems ? {...chartSpec, rankedItems: chartSpec.rankedItems} : undefined;
     // The dashboards are unknown until the workspaces load, so the panel isn't hidden before then
     const isAccessible = !!dashboardID && (!accessibleDashboards || accessibleDashboards.includes(dashboardID));
 

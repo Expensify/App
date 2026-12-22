@@ -1,10 +1,9 @@
-/** Recent history section of the Details panel, with the item's spend in the summarized period and the ones before it. */
+/** Recent history section of the Details panel, with the item's spend or violations in the summarized period and the ones before it. */
 import VictoryTheme from '@components/Charts/VictoryTheme';
 import ChartOfflineState from '@components/Search/ChartOfflineState';
 import type {SearchQueryString} from '@components/Search/types';
 import Text from '@components/Text';
 
-import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -28,6 +27,7 @@ import getInsightsAverageComparison, {INSIGHTS_AVERAGE_COMPARISON} from './getIn
 import getInsightsDetailsPeriodName from './getInsightsDetailsPeriodName';
 import InsightsDetailsSectionHeader from './InsightsDetailsSectionHeader';
 import {INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
+import InsightsDetailsViewAllLink from './InsightsDetailsViewAllLink';
 import InsightsRecentHistorySkeleton from './InsightsRecentHistorySkeleton';
 
 const AVERAGE_FOR_KEYS = {
@@ -45,7 +45,9 @@ type InsightsRecentHistoryProps = {
     summary: InsightsDetailsSummary | undefined;
 
     state: InsightsDetailsSectionState;
-    currency: string;
+
+    /** Formats a period's total, like an amount on Spend and a violation count on Compliance */
+    formatTotal: (total: number) => string;
 
     /** The color the ranking graph draws the item in */
     color: string;
@@ -60,10 +62,9 @@ type InsightsRecentHistoryProps = {
     currentYear: number;
 };
 
-function InsightsRecentHistory({query, history, summary, state, currency, color, itemTitle, viewAllQuery, currentYear}: InsightsRecentHistoryProps) {
+function InsightsRecentHistory({query, history, summary, state, formatTotal, color, itemTitle, viewAllQuery, currentYear}: InsightsRecentHistoryProps) {
     const styles = useThemeStyles();
     const {translate, dateFnsLocale} = useLocalize();
-    const {convertToDisplayString} = useCurrencyListActions();
     const {periodGroupBy, isPeriodInProgress} = query;
 
     if (state === INSIGHTS_DETAILS_SECTION_STATE.READY && !history?.length) {
@@ -72,49 +73,57 @@ function InsightsRecentHistory({query, history, summary, state, currency, color,
 
     const comparison = summary ? getInsightsAverageComparison(summary) : undefined;
     const averageGroupBy = periodGroupBy === CONST.SEARCH.GROUP_BY.YEAR ? undefined : periodGroupBy;
-    const shouldShowAverage = !!averageGroupBy && comparison?.type === INSIGHTS_AVERAGE_COMPARISON.CHANGE;
+    const shouldShowAverage =
+        !!averageGroupBy && !!comparison && comparison.type !== INSIGHTS_AVERAGE_COMPARISON.NOT_ENOUGH_HISTORY && comparison.type !== INSIGHTS_AVERAGE_COMPARISON.ZERO_AVERAGE;
     const {rows, averageWidthPercent} = buildRecentHistoryRows(history ?? [], shouldShowAverage ? (summary?.average ?? undefined) : undefined, isPeriodInProgress);
     const shouldShowAverageKey = !!averageGroupBy && averageWidthPercent !== undefined && !!summary;
 
     return (
         <View style={[styles.highlightBG, styles.borderRadiusComponentLarge, styles.overflowHidden]}>
-            <InsightsDetailsSectionHeader
-                title={translate('insightsPage.recentHistory.title')}
-                viewAll={viewAllQuery ? {query: viewAllQuery, sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.DETAILS_RECENT_HISTORY_VIEW_ALL} : undefined}
-            />
+            <InsightsDetailsSectionHeader title={translate('insightsPage.recentHistory.title')}>
+                {!!viewAllQuery && (
+                    <InsightsDetailsViewAllLink
+                        query={viewAllQuery}
+                        accessibilityLabel={`${translate('insightsPage.viewAll')}, ${translate('insightsPage.recentHistory.title')}`}
+                        sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_RECENT_HISTORY_VIEW_ALL}
+                    />
+                )}
+            </InsightsDetailsSectionHeader>
             {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsRecentHistorySkeleton />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.READY && (
                 <>
-                    {rows.map((row, index) => {
-                        const amount = convertToDisplayString(row.total, currency);
-                        return (
-                            <View
-                                key={row.start}
-                                style={[styles.p4, styles.gap1, (index < rows.length - 1 || shouldShowAverageKey) && styles.borderBottom]}
-                            >
-                                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap4]}>
-                                    <Text style={styles.flex1}>
-                                        {getInsightsDetailsPeriodName(periodGroupBy, row.start, getYear(parseISO(row.start)) !== currentYear, dateFnsLocale, translate)}
-                                    </Text>
-                                    <View style={styles.flex2}>
-                                        <InsightsMeterBar
-                                            widthPercent={row.widthPercent}
-                                            color={color}
-                                            isHatched={row.isInProgress}
-                                            averageWidthPercent={averageWidthPercent}
-                                        />
-                                    </View>
-                                </View>
-                                <Text
-                                    variant="label"
-                                    style={styles.textSupporting}
+                    <View style={[styles.ph4, styles.pt2, shouldShowAverageKey ? styles.pb2 : styles.pb4, styles.gap5]}>
+                        {rows.map((row) => {
+                            const amount = formatTotal(row.total);
+                            return (
+                                <View
+                                    key={row.start}
+                                    style={styles.gap1}
                                 >
-                                    {row.isInProgress ? translate('search.periodSoFar', {period: amount}) : amount}
-                                </Text>
-                            </View>
-                        );
-                    })}
+                                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap4]}>
+                                        <Text style={styles.flex1}>
+                                            {getInsightsDetailsPeriodName(periodGroupBy, row.start, getYear(parseISO(row.start)) !== currentYear, dateFnsLocale, translate)}
+                                        </Text>
+                                        <View style={styles.flex2}>
+                                            <InsightsMeterBar
+                                                widthPercent={row.widthPercent}
+                                                color={color}
+                                                isHatched={row.isInProgress}
+                                                averageWidthPercent={averageWidthPercent}
+                                            />
+                                        </View>
+                                    </View>
+                                    <Text
+                                        variant="label"
+                                        style={styles.textSupporting}
+                                    >
+                                        {row.isInProgress ? translate('search.periodSoFar', {period: amount}) : amount}
+                                    </Text>
+                                </View>
+                            );
+                        })}
+                    </View>
                     {shouldShowAverageKey && (
                         <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2, styles.p4]}>
                             <InsightsAverageMarker

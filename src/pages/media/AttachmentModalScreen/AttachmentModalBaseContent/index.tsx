@@ -11,6 +11,7 @@ import FSClassView from '@components/FSClassView';
 import Header from '@components/Header';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
+import useIsAttachmentDownloading from '@hooks/useIsAttachmentDownloading';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -67,6 +68,7 @@ function AttachmentModalBaseContent({
     shouldDisableSendButton = false,
     submitRef,
     onDownloadAttachment,
+    downloadingSources,
     shouldAllowDownloadOutsideReportContext = false,
     onClose,
     onConfirm,
@@ -78,6 +80,7 @@ function AttachmentModalBaseContent({
     footerActionButtons,
     customAttachmentContent,
     attachmentViewContainerStyles,
+    attachmentOverlay,
     pdfRotation,
 }: AttachmentModalBaseContentProps) {
     const styles = useThemeStyles();
@@ -91,6 +94,8 @@ function AttachmentModalBaseContent({
     const [source, setSource] = useState<AvatarSource>(() => sourceProp);
     const isLocalSource = typeof source === 'string' && /^file:|^blob:/.test(source);
     const sourceForAttachmentView = source || sourceProp;
+    // A chat attachment can also be downloaded from the chat or the video player menu, and the header shows those downloads too
+    const isDownloadingElsewhere = useIsAttachmentDownloading(typeof source === 'string' ? source : undefined);
     useEffect(() => {
         setSource(() => sourceProp);
     }, [sourceProp]);
@@ -271,7 +276,12 @@ function AttachmentModalBaseContent({
                     title={headerTitle ?? translate('common.attachment')}
                     subtitleLink={currentAttachmentLink ?? ''}
                 />
-                {shouldShowDownloadButton && <Header.DownloadButton onPress={() => onDownloadAttachment?.({file: fileToDisplay, source})} />}
+                {shouldShowDownloadButton && (
+                    <Header.DownloadButton
+                        isLoading={!!downloadingSources?.includes(source) || isDownloadingElsewhere}
+                        onPress={() => onDownloadAttachment?.({file: fileToDisplay, source})}
+                    />
+                )}
                 {!!threeDotsMenuItems.length && (
                     <Header.ThreeDotsMenu
                         items={threeDotsMenuItems}
@@ -310,6 +320,7 @@ function AttachmentModalBaseContent({
                     />
                 )}
                 {shouldDisplayContent && (customAttachmentContent ?? Content)}
+                {shouldDisplayContent && attachmentOverlay}
             </FSClassView>
             {!!footerActionButtons && (
                 <LayoutAnimationConfig skipEntering>

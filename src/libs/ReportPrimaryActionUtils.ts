@@ -20,6 +20,7 @@ import {
     isArchivedOrPendingDeletePolicy,
     isGroupPolicy,
     isPaidGroupPolicy,
+    canMemberWrite,
     isPolicyAdmin as isPolicyAdminPolicyUtils,
     isPolicyApprover,
     isPreferredExporter,
@@ -30,6 +31,7 @@ import {getAllReportActions, getOneTransactionThreadReportID, getOriginalMessage
 import {
     canApproveExpenseReport,
     canHoldUnholdReportAction,
+    canPayBill,
     getMoneyRequestSpendBreakdown,
     getParentReport,
     hasExportError as hasExportErrorUtil,
@@ -182,9 +184,8 @@ function isPrimaryPayAction({
     isSecondaryAction,
     canNonPayerAdminPay,
 }: IsPrimaryPayActionParams) {
-    // Bills can't be paid in NewDot yet.
     if (isBillReport(report)) {
-        return false;
+        return canPayBill(report, policy, currentUserLogin);
     }
 
     const isExpenseReport = isExpenseReportUtils(report);
@@ -264,14 +265,14 @@ function isExportAction(report: Report, currentUserLogin: string, policy?: Polic
         return false;
     }
 
-    const isAdmin = policy?.role === CONST.POLICY.ROLE.ADMIN;
+    const canWriteAccounting = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
 
     const isReportExporter = isPreferredExporter(policy, currentUserLogin);
 
     // The to-dos pass shouldAllowAdmin false because the backend's export to-do is for the exporter alone, while the
-    // report page offers the action to any admin.
+    // report page offers the action to any accounting admin.
     const shouldAllowAdmin = options?.shouldAllowAdmin ?? true;
-    if (!isReportExporter && !(shouldAllowAdmin && isAdmin)) {
+    if (!isReportExporter && !(shouldAllowAdmin && canWriteAccounting)) {
         return false;
     }
 
@@ -364,10 +365,12 @@ function isReviewDuplicatesAction(
     const isProcessingReport = isProcessingReportUtils(report);
     const isReportOpen = isOpenReportUtils(report);
 
-    const isSubmitterOrApprover = isReportSubmitter || isReportApprover;
+    const isAdmin = isPolicyAdminPolicyUtils(policy);
+
+    const canResolveDuplicates = isReportSubmitter || isReportApprover || isAdmin;
     const isReportActive = isReportOpen || isProcessingReport;
 
-    if (isSubmitterOrApprover && isReportActive) {
+    if (canResolveDuplicates && isReportActive) {
         return true;
     }
 
@@ -467,7 +470,7 @@ function getAllExpensesToHoldIfApplicable(
         const transaction = transactionID ? reportTransactionsByID.get(transactionID) : undefined;
         const holdReportAction = getReportAction(action?.childReportID, `${transaction?.comment?.hold ?? ''}`);
         // Only canUnholdRequest is read here, and whether an expense can be unheld never depends on the report manager's login, so none is passed.
-        return canHoldUnholdReportAction(report, action, holdReportAction, transaction, policy, currentUserAccountID, rules, reportOwnerLogin, undefined).canUnholdRequest;
+        return canHoldUnholdReportAction(report, action, holdReportAction, transaction, policy, currentUserAccountID, rules, reportOwnerLogin, undefined, reportActions).canUnholdRequest;
     });
 }
 
@@ -498,6 +501,13 @@ function getReportPrimaryAction(params: GetReportPrimaryActionParams): ValueOf<t
 
     if (!report) {
         return '';
+    }
+
+    // Only BillPaymentButton pays a bill, and the More menu has no Pay on bills, so Pay comes first on a bill the user can
+    // pay. Auth pays a bill in full, held expenses included, so a hold doesn't stop the payment. Remove hold, Mark as cash
+    // and Mark as resolved stay available on the expense itself.
+    if (isBillReport(report) && canPayBill(report, policy, currentUserLogin)) {
+        return CONST.REPORT.PRIMARY_ACTIONS.PAY;
     }
 
     const allExpensesHeld = hasOnlyHeldExpenses(reportTransactions);

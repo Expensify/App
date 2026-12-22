@@ -1,8 +1,12 @@
 import AddressSearch from '@components/AddressSearch';
 import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import DatePicker from '@components/DatePicker';
+import FormFields from '@components/Form/FormFields';
+import FormHeader from '@components/Form/FormHeader';
 import FormProvider from '@components/Form/FormProvider';
 import type {FormProviderProps} from '@components/Form/FormProvider';
+import FormPushRow from '@components/Form/FormPushRow';
+import FormSection from '@components/Form/FormSection';
 import InputWrapper from '@components/Form/InputWrapper';
 import Picker from '@components/Picker';
 import StateSelector from '@components/StateSelector';
@@ -13,15 +17,17 @@ import useLocalize from '@hooks/useLocalize';
 
 import {isRequiredFulfilled} from '@libs/ValidationUtils';
 
+import HelpLinks from '@pages/ReimbursementAccount/USD/Requestor/PersonalInfo/HelpLinks';
+
 import {clearErrors, setDraftValues, setErrors, setIsLoading} from '@userActions/FormActions';
 
 import CONST from '@src/CONST';
 import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
 import styles from '@src/styles';
+import formSpacingStyles from '@src/styles/formSpacingStyles';
 import {defaultTheme} from '@src/styles/theme';
 import type {Form} from '@src/types/form';
 
-import type {ComponentType} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {Meta, StoryFn} from 'storybook-react-rsbuild';
 
@@ -53,19 +59,21 @@ type FormProviderOnyxProps = {
 
 type StorybookFormErrors = Partial<Record<keyof StorybookFormValues, string>>;
 
+// The story uses a test form ID that the app's form registry does not list on purpose: a real form key would overwrite that form's saved draft in the deployed Storybook.
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
 const STORYBOOK_FORM_ID = 'TestForm' as keyof OnyxFormValuesMapping;
 
 const story: Meta<typeof FormProvider> = {
     title: 'Components/Form',
     component: FormProvider,
     subcomponents: {
-        InputWrapper: InputWrapper as ComponentType<unknown>,
-        TextInput: TextInput as ComponentType<unknown>,
-        AddressSearch: AddressSearch as ComponentType<unknown>,
-        CheckboxWithLabel: CheckboxWithLabel as ComponentType<unknown>,
-        Picker: Picker as ComponentType<unknown>,
-        StateSelector: StateSelector as ComponentType<unknown>,
-        DatePicker: DatePicker as ComponentType<unknown>,
+        InputWrapper,
+        TextInput,
+        AddressSearch,
+        CheckboxWithLabel,
+        Picker,
+        StateSelector,
+        DatePicker,
     },
 };
 
@@ -76,8 +84,8 @@ function Template(props: FormProviderProps & FormProviderOnyxProps) {
     setIsLoading(props.formID, !!props.formState?.isLoading);
     setDraftValues(props.formID, props.draftValues);
 
-    if (props.formState?.error) {
-        setErrors(props.formID, {error: props.formState.error as string});
+    if (typeof props.formState?.error === 'string' && props.formState.error) {
+        setErrors(props.formID, {error: props.formState.error});
     } else {
         clearErrors(props.formID);
     }
@@ -188,8 +196,8 @@ function WithNativeEventHandler(props: FormProviderProps & FormProviderOnyxProps
     setIsLoading(props.formID, !!props.formState?.isLoading);
     setDraftValues(props.formID, props.draftValues);
 
-    if (props.formState?.error) {
-        setErrors(props.formID, {error: props.formState.error as string});
+    if (typeof props.formState?.error === 'string' && props.formState.error) {
+        setErrors(props.formID, {error: props.formState.error});
     } else {
         clearErrors(props.formID);
     }
@@ -206,6 +214,86 @@ function WithNativeEventHandler(props: FormProviderProps & FormProviderOnyxProps
                 shouldSaveDraft
             />
             <Text>{`Entered routing number: ${log}`}</Text>
+        </FormProvider>
+    );
+}
+
+type SharedSpacingProps = FormProviderProps &
+    FormProviderOnyxProps & {
+        /** Shows the account number field, to check that a field rendered under a condition keeps the same gaps */
+        shouldShowAccountNumber: boolean;
+    };
+
+/**
+ * A form built only with the shared form spacing components, so every gap comes from `formSpacing`. Use it to check the
+ * spacing rules from contributingGuides/FORMS.md on screens that are hard to reach in the app.
+ */
+function SharedSpacingTemplate({shouldShowAccountNumber, ...props}: SharedSpacingProps) {
+    // Form consumes data from Onyx, so we initialize Onyx with the necessary data here
+    setIsLoading(props.formID, !!props.formState?.isLoading);
+    setDraftValues(props.formID, props.draftValues);
+    clearErrors(props.formID);
+
+    return (
+        <FormProvider
+            {...props}
+            submitButtonStyles={formSpacingStyles.submitButton}
+        >
+            <FormHeader>
+                <FormHeader.Title>Add your bank account</FormHeader.Title>
+                <FormHeader.Description>We use these details to send you money.</FormHeader.Description>
+            </FormHeader>
+            <FormSection>
+                <FormSection.Title>Account</FormSection.Title>
+                <FormFields>
+                    <InputWrapper
+                        InputComponent={TextInput}
+                        role={CONST.ROLE.PRESENTATION}
+                        label="Routing number"
+                        accessibilityLabel="Routing number"
+                        inputID="routingNumber"
+                        hint="9 digits, printed on your checks"
+                        shouldSaveDraft
+                    />
+                    {shouldShowAccountNumber && (
+                        <InputWrapper
+                            InputComponent={TextInput}
+                            role={CONST.ROLE.PRESENTATION}
+                            label="Account number"
+                            accessibilityLabel="Account number"
+                            inputID="accountNumber"
+                        />
+                    )}
+                    <InputWrapper
+                        InputComponent={DatePicker}
+                        inputID="dob"
+                        label="Date of birth"
+                        wrapperStyle={defaultStyles.mv0}
+                    />
+                </FormFields>
+            </FormSection>
+            <FormSection>
+                <FormSection.Divider />
+                <FormSection.Title>Home address</FormSection.Title>
+                <FormFields>
+                    {/* AddressSearch renders several sibling views, so it needs one wrapper or FormFields would put its gap between them */}
+                    <View>
+                        <InputWrapper
+                            InputComponent={AddressSearch}
+                            label="Street"
+                            inputID="street"
+                        />
+                    </View>
+                    <FormPushRow>
+                        <InputWrapper
+                            InputComponent={StateSelector}
+                            inputID="state"
+                            shouldSaveDraft
+                        />
+                    </FormPushRow>
+                    <HelpLinks />
+                </FormFields>
+            </FormSection>
         </FormProvider>
     );
 }
@@ -289,5 +377,34 @@ InputError.args = {
 
 WithNativeEventHandler.args = {...defaultArgs, draftValues: {routingNumber: '', accountNumber: ''}};
 
+const SharedSpacing: StoryFn<SharedSpacingProps> = SharedSpacingTemplate.bind({});
+const SharedSpacingWithErrors: StoryFn<SharedSpacingProps> = SharedSpacingTemplate.bind({});
+
+const sharedSpacingArgs = {
+    ...defaultArgs,
+    shouldShowAccountNumber: true,
+    validate: (values: StorybookFormValues) => {
+        const errors: StorybookFormErrors = {};
+        if (!isRequiredFulfilled(values.routingNumber)) {
+            errors.routingNumber = 'Please enter a routing number';
+        }
+        if (!isRequiredFulfilled(values.dob)) {
+            errors.dob = 'Please enter your date of birth';
+        }
+        if (!isRequiredFulfilled(values.street)) {
+            errors.street = 'Please enter an address';
+        }
+        if (!isRequiredFulfilled(values.state)) {
+            errors.state = 'Please select a state';
+        }
+        return errors;
+    },
+    draftValues: {routingNumber: '00001', accountNumber: '1111222233331111', street: '123 Happy St, HappyLand HP 12345', dob: '1990-01-01', state: 'AL'},
+};
+
+SharedSpacing.args = sharedSpacingArgs;
+// Submitting this one shows every field's error, which is when the gaps under the fields are tallest
+SharedSpacingWithErrors.args = {...sharedSpacingArgs, draftValues: {routingNumber: '', accountNumber: '', street: '', dob: '', state: ''}};
+
 export default story;
-export {Default, Loading, ServerError, InputError, WithNativeEventHandler};
+export {Default, Loading, ServerError, InputError, WithNativeEventHandler, SharedSpacing, SharedSpacingWithErrors};

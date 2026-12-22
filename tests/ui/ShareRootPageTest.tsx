@@ -185,7 +185,7 @@ describe('ShareRootPage', () => {
         await renderShareRootPage();
 
         // Then the user is told the file is too large before picking where to share it
-        expect(Alert.alert).toHaveBeenCalledWith(translateLocal('attachmentPicker.attachmentTooLarge'), translateLocal('attachmentPicker.sizeExceeded'), expect.any(Array));
+        expect(alertSpy).toHaveBeenCalledWith(translateLocal('attachmentPicker.attachmentTooLarge'), translateLocal('attachmentPicker.sizeExceeded'), expect.any(Array));
     });
 
     it('shows that a shared image is corrupted when it cannot be read as an image', async () => {
@@ -197,7 +197,7 @@ describe('ShareRootPage', () => {
         await renderShareRootPage();
 
         // Then the user is told the attachment is corrupted before picking where to share it
-        expect(Alert.alert).toHaveBeenCalledWith(
+        expect(alertSpy).toHaveBeenCalledWith(
             translateLocal('attachmentPicker.attachmentError'),
             translateLocal('attachmentPicker.errorWhileSelectingCorruptedAttachment'),
             expect.any(Array),

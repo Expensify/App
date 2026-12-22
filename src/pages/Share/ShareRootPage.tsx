@@ -34,6 +34,7 @@ import ShareTab from './ShareTab';
 import SubmitTab from './SubmitTab';
 
 function showErrorAlert(title: string, message: string) {
+    Log.info('[ShareRootPage] Showing an error alert and navigating home', false, {title, message});
     Alert.alert(title, message, [
         {
             onPress: () => {
@@ -117,7 +118,8 @@ function ShareRootPage() {
         const fileObject: FileObject = {name: tempFile.id, uri: tempFile.content, type: tempFile.mimeType};
         try {
             await validateImageForCorruption(fileObject);
-        } catch {
+        } catch (error: unknown) {
+            Log.warn('[ShareRootPage] The shared image failed the corruption check', {error: getErrorMessage(error), mimeType: tempFile.mimeType});
             if (isOutdatedRead()) {
                 return;
             }
@@ -135,6 +137,11 @@ function ShareRootPage() {
         ShareActionHandler.processFiles()
             .then((sharedFiles) => {
                 const tempFile = sharedFiles.at(0);
+                // Only MIME types are logged, never file names: copied files keep the names the user gave them.
+                Log.info('[ShareRootPage] Processed the shared files', false, {
+                    count: sharedFiles.length,
+                    mimeTypes: sharedFiles.map((sharedFile) => sharedFile.mimeType),
+                });
                 if (errorTitle || isOutdatedRead()) {
                     return;
                 }

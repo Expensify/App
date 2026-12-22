@@ -1,4 +1,6 @@
-/** Native tables keep their outer horizontal ScrollView, so their column header never sticks over the rows. */
-function usePinnedScrollVariables() {}
+import type UsePinnedScrollVariables from './types';
+
+/** Native keeps its outer horizontal ScrollView, so nothing sticks. */
+const usePinnedScrollVariables: UsePinnedScrollVariables = () => {};
 
 export default usePinnedScrollVariables;
