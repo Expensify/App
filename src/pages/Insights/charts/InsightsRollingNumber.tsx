@@ -28,8 +28,15 @@ const DIGITS = Array.from({length: DIGIT_COUNT}, (_, digit) => digit);
 /** Digits from 0 to 9 and 0 again, so a digit rolling between 9 and 0 has both on the strip */
 const DIGIT_STRIP = [...DIGITS, 0].join('\n');
 
-/** Digit widths per text variant, so a number mounted again doesn't shift while they are measured */
-const measuredDigitWidths = new Map<TextVariant, number[]>();
+type DigitMetrics = {
+    digitWidths: number[];
+
+    /** Distance between the strip's digits, which Android lays out a little apart from the variant's line height */
+    stripLineHeight: number;
+};
+
+/** Digit metrics per text variant, so a number mounted again doesn't shift while they are measured */
+const measuredDigitMetrics = new Map<TextVariant, DigitMetrics>();
 
 /** How far a number slides when it fades to a new shape, as a share of its line height */
 const SLIDE_SHARE = 0.5;
@@ -46,6 +53,7 @@ type InsightsDigitStripProps = {
     resizeDelay: number;
 
     digitWidths: number[];
+    stripLineHeight: number;
     lineHeight: number;
     variant: TextVariant;
     color?: string;
@@ -53,7 +61,7 @@ type InsightsDigitStripProps = {
     onRollEnd: (digit: number) => void;
 };
 
-function InsightsDigitStrip({fromDigit, digit, isIncrease, delay, resizeDelay, digitWidths, lineHeight, variant, color, onRollEnd}: InsightsDigitStripProps) {
+function InsightsDigitStrip({fromDigit, digit, isIncrease, delay, resizeDelay, digitWidths, stripLineHeight, lineHeight, variant, color, onRollEnd}: InsightsDigitStripProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const position = useSharedValue(fromDigit);
@@ -85,7 +93,7 @@ function InsightsDigitStrip({fromDigit, digit, isIncrease, delay, resizeDelay, d
     }, [digit, isIncrease, delay, resizeDelay, position, width, digitWidths]);
 
     const cellStyle = useAnimatedStyle(() => ({width: width.get()}));
-    const stripStyle = useAnimatedStyle(() => ({transform: [{translateY: -getShownDigit(position.get()) * lineHeight}]}));
+    const stripStyle = useAnimatedStyle(() => ({transform: [{translateY: -getShownDigit(position.get()) * stripLineHeight}]}));
 
     return (
         <Animated.View style={[StyleUtils.getRollingDigitClip(lineHeight), cellStyle]}>
@@ -105,7 +113,7 @@ function InsightsDigitStrip({fromDigit, digit, isIncrease, delay, resizeDelay, d
 type InsightsRollingDigitProps = Omit<InsightsDigitStripProps, 'fromDigit' | 'onRollEnd'>;
 
 /** Digit of a rolling number, which only mounts its strip of digits while it rolls */
-function InsightsRollingDigit({digit, isIncrease, delay, resizeDelay, digitWidths, lineHeight, variant, color}: InsightsRollingDigitProps) {
+function InsightsRollingDigit({digit, isIncrease, delay, resizeDelay, digitWidths, stripLineHeight, lineHeight, variant, color}: InsightsRollingDigitProps) {
     const [roll, setRoll] = useState<{digit: number; fromDigit?: number}>({digit});
     if (digit !== roll.digit) {
         setRoll({digit, fromDigit: roll.fromDigit ?? roll.digit});
@@ -135,6 +143,7 @@ function InsightsRollingDigit({digit, isIncrease, delay, resizeDelay, digitWidth
             delay={delay}
             resizeDelay={resizeDelay}
             digitWidths={digitWidths}
+            stripLineHeight={stripLineHeight}
             lineHeight={lineHeight}
             variant={variant}
             color={color}
@@ -220,8 +229,9 @@ type InsightsRollingNumberProps = {
 
 function InsightsRollingNumber({text, value, variant, color, delay = 0}: InsightsRollingNumberProps) {
     const styles = useThemeStyles();
-    const [digitWidths, setDigitWidths] = useState(() => measuredDigitWidths.get(variant));
+    const [digitMetrics, setDigitMetrics] = useState(() => measuredDigitMetrics.get(variant));
     const measuredWidthsRef = useRef<number[]>([]);
+    const measuredStripHeightRef = useRef<number>(undefined);
     const [shown, setShown] = useState<ShownNumber>({text, value, previousText: text, isIncrease: true, shapeChangeCount: 0});
     if (text !== shown.text) {
         setShown(getNextShownNumber(shown, text, value));
@@ -239,17 +249,28 @@ function InsightsRollingNumber({text, value, variant, color, delay = 0}: Insight
         width.set(shouldEase ? withDelay(delay, withTiming(layerWidth, ROLL_TIMING)) : layerWidth);
     };
 
+    const storeMeasuredMetrics = () => {
+        const stripHeight = measuredStripHeightRef.current;
+        if (stripHeight === undefined || Object.keys(measuredWidthsRef.current).length !== DIGIT_COUNT) {
+            return;
+        }
+        const metrics = {digitWidths: [...measuredWidthsRef.current], stripLineHeight: stripHeight / (DIGIT_COUNT + 1)};
+        measuredDigitMetrics.set(variant, metrics);
+        setDigitMetrics(metrics);
+    };
+
     const storeDigitWidth = (digit: number, event: LayoutChangeEvent) => {
         measuredWidthsRef.current[digit] = event.nativeEvent.layout.width;
-        if (Object.keys(measuredWidthsRef.current).length === DIGIT_COUNT) {
-            const widths = [...measuredWidthsRef.current];
-            measuredDigitWidths.set(variant, widths);
-            setDigitWidths(widths);
-        }
+        storeMeasuredMetrics();
+    };
+
+    const storeStripHeight = (event: LayoutChangeEvent) => {
+        measuredStripHeightRef.current = event.nativeEvent.layout.height;
+        storeMeasuredMetrics();
     };
 
     const renderNumber = (numberText: string, orders: number[]) => {
-        if (!digitWidths) {
+        if (!digitMetrics) {
             return (
                 <Text
                     variant={variant}
@@ -269,7 +290,8 @@ function InsightsRollingNumber({text, value, variant, color, delay = 0}: Insight
                             isIncrease={isIncrease}
                             delay={delay + (orders.at(run.index) ?? 0) * DIGIT_STAGGER}
                             resizeDelay={delay}
-                            digitWidths={digitWidths}
+                            digitWidths={digitMetrics.digitWidths}
+                            stripLineHeight={digitMetrics.stripLineHeight}
                             lineHeight={lineHeight}
                             variant={variant}
                             color={color}
@@ -328,7 +350,7 @@ function InsightsRollingNumber({text, value, variant, color, delay = 0}: Insight
             >
                 {renderNumber(text, rollOrders)}
             </InsightsFadingLayer>
-            {!digitWidths && (
+            {!digitMetrics && (
                 <View
                     style={[styles.pAbsolute, styles.flexRow, styles.opacity0]}
                     aria-hidden
@@ -342,6 +364,12 @@ function InsightsRollingNumber({text, value, variant, color, delay = 0}: Insight
                             {digit}
                         </Text>
                     ))}
+                    <Text
+                        variant={variant}
+                        onLayout={storeStripHeight}
+                    >
+                        {DIGIT_STRIP}
+                    </Text>
                 </View>
             )}
         </Animated.View>
