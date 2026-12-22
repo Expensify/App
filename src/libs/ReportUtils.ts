@@ -53,7 +53,7 @@ import type {
     TransactionViolation,
     TransactionViolations,
     ViolationName,
-    VisibleReportActionsDerivedValue,
+    VisibleReportActions,
     ReportTransactionsAndViolations,
 } from '@src/types/onyx';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
@@ -11768,7 +11768,7 @@ function shouldHideReport(
     currentReportId: string | undefined,
     isReportArchived: boolean | undefined,
     currentUserAccountID: number,
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: VisibleReportActions,
 ): boolean {
     const currentReport = getReportOrDraftReport({reportID: currentReportId});
     const parentReport = getParentReport(!isEmptyObject(currentReport) ? currentReport : undefined);
@@ -13154,7 +13154,7 @@ function navigateToLinkedReportAction(
     isInNarrowPaneModal: boolean,
     canUserPerformWrite: boolean | undefined,
     currentUserAccountID: number,
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: VisibleReportActions,
 ) {
     if (isInNarrowPaneModal) {
         const rootState = navigationRef.current?.getRootState();

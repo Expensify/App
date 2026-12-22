@@ -74,11 +74,6 @@ type ReportAttributesDerivedValue = {
 type ApprovalRulesByPolicyIDDerivedValue = Record<string, NonNullable<OnyxCollection<Rule>>>;
 
 /**
- * The derived value for visible report actions.
- */
-type VisibleReportActionsDerivedValue = Record<string, Record<string, boolean>>;
-
-/**
  * The errors of a card.
  */
 type CardErrors = {
@@ -210,7 +205,6 @@ export type {
     ReportAttributesDerivedValue,
     ReportNamesDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
-    VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,

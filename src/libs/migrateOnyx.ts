@@ -10,6 +10,7 @@ import RemoveReportAttributesDerivedValue from './migrations/RemoveReportAttribu
 import RemoveReportTransactionsAndViolationsDerivedValue from './migrations/RemoveReportTransactionsAndViolationsDerivedValue';
 import RemoveSearchRowFieldsFromTransactions from './migrations/RemoveSearchRowFieldsFromTransactions';
 import RemoveSpendDataSignatureDerivedValue from './migrations/RemoveSpendDataSignatureDerivedValue';
+import RemoveVisibleReportActionsDerivedValue from './migrations/RemoveVisibleReportActionsDerivedValue';
 import RenameLegacySageIntacctExportDate from './migrations/RenameLegacySageIntacctExportDate';
 import ReplaceShouldUseStagingServerWithActiveServer from './migrations/ReplaceShouldUseStagingServerWithActiveServer';
 import SeedSearchSnapshotAccess from './migrations/SeedSearchSnapshotAccess';
@@ -37,6 +38,7 @@ export default function () {
             RemoveNonArrayFrequentlyUsedEmojis,
             RemoveReportTransactionsAndViolationsDerivedValue,
             RemoveReportAttributesDerivedValue,
+            RemoveVisibleReportActionsDerivedValue,
             RemoveNonPersonalAndWorkspaceCardList,
             RemovePersonalAndWorkspaceCardListDerivedValue,
             RemoveSpendDataSignatureDerivedValue,
