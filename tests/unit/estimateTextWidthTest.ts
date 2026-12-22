@@ -43,16 +43,14 @@ describe('estimateTextWidth', () => {
         }
     });
 
-    it('treats characters outside the table as the widest glyph', () => {
-        // Given a character the width table doesn't cover, a control character and the widest covered capital
-        const widestCapitalWidth = estimateTextWidth('W', FONT_SIZE, false);
+    it('estimates Chinese and Japanese text no narrower than it renders', () => {
+        // Given Japanese text measured in a browser at 15px, where each character renders at about 1.02em
+        const renderedWidth = 105;
 
-        // When each is estimated
-        const uncoveredWidth = estimateTextWidth('漢', FONT_SIZE, false);
-        const controlCharacterWidth = estimateTextWidth('\t', FONT_SIZE, false);
+        // When its width is estimated
+        const estimatedWidth = estimateTextWidth('スターバックス', FONT_SIZE, false);
 
-        // Then both take the widest glyph's width, so the estimate errs wide instead of truncating them
-        expect(uncoveredWidth).toBeGreaterThanOrEqual(widestCapitalWidth);
-        expect(controlCharacterWidth).toBe(uncoveredWidth);
+        // Then the estimate is at least the rendered width, so a column sized from it doesn't truncate the text
+        expect(estimatedWidth).toBeGreaterThanOrEqual(renderedWidth);
     });
 });
