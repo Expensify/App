@@ -96,11 +96,12 @@ function SearchAdvancedFiltersButton({queryJSON}: SearchAdvancedFiltersButtonPro
               </Button>
           );
 
-    const filtersPopup = ({closeOverlay}: PopoverComponentProps) => (
+    const filtersPopup = ({closeOverlay, maxHeight}: PopoverComponentProps) => (
         <SearchAdvancedFiltersPopup
             queryJSON={queryJSON}
             closeOverlay={closeOverlay}
             filterSearchInputRef={filterSearchInputRef}
+            maxHeight={maxHeight}
         />
     );
 

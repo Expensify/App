@@ -34,6 +34,9 @@ type PopoverComponentProps = {
     isExpanded: boolean;
     closeOverlay: () => void;
     setPopoverWidth?: (width: number | undefined) => void;
+
+    /** Tallest the popover may be. Undefined on small screens, where the content is a bottom sheet */
+    maxHeight?: number;
 };
 
 type ButtonComponentProps = {
@@ -150,10 +153,17 @@ function FilterPopupButton({
         });
     };
 
+    // A popover that opens below its trigger can use all the space down to the bottom of the window. One that opens above it has no such space, so it keeps the fixed cap.
+    const opensBelowTrigger = popoverAnchorAlignment.vertical === CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP;
+    const wideLayoutMaxHeight = opensBelowTrigger
+        ? Math.max(windowHeight - popoverTriggerPosition.vertical - CONST.FILTER_POPOVER_BOTTOM_CLEARANCE, CONST.POPOVER_DROPDOWN_MIN_USABLE_HEIGHT)
+        : CONST.POPOVER_DROPDOWN_MAX_HEIGHT;
+    const maxHeight = isSmallScreenWidth ? undefined : wideLayoutMaxHeight;
+
     const actualPopoverWidth = customPopoverWidth ?? popoverWidth ?? CONST.POPOVER_DROPDOWN_WIDTH;
     const containerStyles = isSmallScreenWidth ? styles.w100 : {width: actualPopoverWidth};
 
-    const popoverContent = PopoverComponent({closeOverlay: toggleOverlay, isExpanded: isOverlayVisible, setPopoverWidth: setCustomPopoverWidth});
+    const popoverContent = PopoverComponent({closeOverlay: toggleOverlay, isExpanded: isOverlayVisible, setPopoverWidth: setCustomPopoverWidth, maxHeight});
 
     return (
         <View
@@ -192,7 +202,16 @@ function FilterPopupButton({
                     shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={false}
                     enableEdgeToEdgeBottomSafeAreaPadding
                 >
-                    <Animated.View style={[containerStyles, styles.flexShrink1, shouldPadForKeyboard ? keyboardRoomStyle : bottomSafeAreaPaddingStyle]}>{popoverContent}</Animated.View>
+                    <Animated.View
+                        style={[
+                            containerStyles,
+                            styles.flexShrink1,
+                            maxHeight !== undefined && StyleUtils.getMaximumHeight(maxHeight),
+                            shouldPadForKeyboard ? keyboardRoomStyle : bottomSafeAreaPaddingStyle,
+                        ]}
+                    >
+                        {popoverContent}
+                    </Animated.View>
                 </PopoverWithMeasuredContent>
             )}
         </View>

@@ -88,6 +88,9 @@ type SelectionListPopover = {
     isSearchable?: boolean;
     isNegatable?: boolean;
     extraHeight?: number;
+
+    /** Tallest the whole popover may be, list and controls together. Defaults to `CONST.POPOVER_DROPDOWN_MAX_HEIGHT` */
+    maxHeight?: number;
 };
 
 // Shared chrome of every RHP card in the stacked report flow, where the frame is invisible and each card draws its own inset bordered modal. Only the width differs.
@@ -7835,6 +7838,7 @@ const dynamicStyles = (theme: ThemeColors) =>
             isSearchable,
             isNegatable,
             extraHeight = 0,
+            maxHeight = CONST.POPOVER_DROPDOWN_MAX_HEIGHT,
         }: SelectionListPopover) => {
             const MODAL_VERTICAL_PADDING = variables.popoverVerticalPadding;
             const BUTTON_HEIGHT = hasButton ? 48 : 0;
@@ -7852,7 +7856,7 @@ const dynamicStyles = (theme: ThemeColors) =>
             // Native platforms don't support maxHeight in the way thats expected, so lets manually set the height to either
             // the listHeight, the max height of the popover, or 90% of the window height, such that we never overflow the screen
             // and never expand over the max height
-            const height = Math.min(ESTIMATED_LIST_HEIGHT, CONST.POPOVER_DROPDOWN_MAX_HEIGHT - ESTIMATED_NON_LIST_HEIGHT, windowHeight * heightRatio - ESTIMATED_NON_LIST_HEIGHT);
+            const height = Math.min(ESTIMATED_LIST_HEIGHT, maxHeight - ESTIMATED_NON_LIST_HEIGHT, windowHeight * heightRatio - ESTIMATED_NON_LIST_HEIGHT);
             return {height};
         },
 

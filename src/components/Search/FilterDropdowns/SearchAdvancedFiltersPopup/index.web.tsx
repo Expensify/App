@@ -57,6 +57,9 @@ type SearchAdvancedFiltersPopupProps = {
 
     /** Ref to the filter search input, so the popover can focus it once it has opened */
     filterSearchInputRef?: Ref<BaseTextInputRef>;
+
+    /** Height of the popover. Defaults to `CONST.ADVANCED_FILTERS_POPOVER_HEIGHT`, capped at the window height */
+    maxHeight?: number;
 };
 
 /** Which filter contents are mounted and what each was given. */
@@ -137,7 +140,7 @@ function MountedFilterContent({filterKey, values, ready, onChange}: MountedFilte
     );
 }
 
-function SearchAdvancedFiltersPopup({queryJSON, closeOverlay, filterSearchInputRef}: SearchAdvancedFiltersPopupProps) {
+function SearchAdvancedFiltersPopup({queryJSON, closeOverlay, filterSearchInputRef, maxHeight}: SearchAdvancedFiltersPopupProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const theme = useTheme();
@@ -311,7 +314,7 @@ function SearchAdvancedFiltersPopup({queryJSON, closeOverlay, filterSearchInputR
 
     return (
         <SafeTriangle submenuRef={filterContentRef}>
-            <View style={[styles.flexRow, StyleUtils.getHeight(Math.min(windowHeight, CONST.ADVANCED_FILTERS_POPOVER_HEIGHT))]}>
+            <View style={[styles.flexRow, StyleUtils.getHeight(maxHeight ?? Math.min(windowHeight, CONST.ADVANCED_FILTERS_POPOVER_HEIGHT))]}>
                 <View
                     ref={filterListContainerRef}
                     style={[styles.typeFiltersPopupContainer, StyleUtils.getWidthStyle(CONST.ADVANCED_FILTERS_POPOVER_WIDTH - CONST.ADVANCED_FILTERS_CONTENT_WIDTH)]}

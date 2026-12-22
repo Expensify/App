@@ -207,14 +207,17 @@ function ReportFieldInlineInput({reportField, fieldKey, value, isDisabled, error
                 // The option list is `flex1`, so the popover needs a definite height. This is the same helper every
                 // other SelectionList-in-a-popover uses, and it caps at the same window ratio and
                 // `POPOVER_DROPDOWN_MAX_HEIGHT` that `getPopoverMaxHeight` does.
-                style={styles.getSelectionListPopoverHeight({
-                    itemCount: enabledOptions.length,
-                    windowHeight,
-                    isInLandscapeMode,
-                    isSearchable: shouldShowSearchInput,
-                    // Selecting an option submits straight away, so there is no apply button to leave room for.
-                    hasButton: false,
-                })}
+                style={[
+                    styles.flexShrink1,
+                    styles.getSelectionListPopoverHeight({
+                        itemCount: enabledOptions.length,
+                        windowHeight,
+                        isInLandscapeMode,
+                        isSearchable: shouldShowSearchInput,
+                        // Selecting an option submits straight away, so there is no apply button to leave room for.
+                        hasButton: false,
+                    }),
+                ]}
             >
                 <EditReportFieldDropdown
                     fieldKey={fieldKey}
