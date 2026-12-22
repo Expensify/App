@@ -1,5 +1,6 @@
 import Text from '@components/Text';
 
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {CustomRendererProps, TBlock} from '@native-html/render';
@@ -12,6 +13,7 @@ import type {CellHorizontalAlignment} from './TableColumnAlignmentContext';
 
 import {getElementChildren} from './TableChildrenRenderer';
 import TableColumnAlignmentContext from './TableColumnAlignmentContext';
+import TableColumnWidthsContext from './TableColumnWidthsContext';
 
 /** Reads an explicit `text-align` from the cell's inline style, if the HTML happens to carry one. */
 function getExplicitCellAlignment(styleAttribute: string | undefined): CellHorizontalAlignment | undefined {
