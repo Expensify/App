@@ -3,6 +3,7 @@ import RenderHTML from '@components/RenderHTML';
 import MoneyRequestView from '@components/ReportActionItem/MoneyRequestView';
 import SupportTicketView from '@components/ReportActionItem/SupportTicketView';
 import TaskView from '@components/ReportActionItem/TaskView';
+import {useReportPendingOpacity} from '@components/ReportPendingOpacityContext';
 import {ShowContextMenuActionsContext, ShowContextMenuStateContext, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
 import SpacerView from '@components/SpacerView';
 import Text from '@components/Text';
@@ -15,9 +16,9 @@ import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {shouldApplyPendingOpacity, shouldReportApplyPendingOpacity} from '@libs/OfflineFeedbackUtils';
 import {isMessageDeleted, isReversedTransaction as isReversedTransactionReportActionsUtils, isTransactionThread} from '@libs/ReportActionsUtils';
 import {isCanceledTaskReport, isExpenseOrBillReport, isInvoiceReport, isIOUReport, isSupportTicket, isTaskReport} from '@libs/ReportUtils';
+import shouldApplyPendingOpacity from '@libs/shouldApplyPendingOpacity';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -47,6 +48,7 @@ type ReportActionItemContentCreatedProps = {
 function ReportActionItemContentCreated({parentReportAction, transactionID, draftMessage, shouldHideThreadDividerLine, hasActionsAfterCreated}: ReportActionItemContentCreatedProps) {
     const styles = useThemeStyles();
     const {isOffline} = useNetwork();
+    const hasReportPendingOpacity = useReportPendingOpacity();
     const {translate} = useLocalize();
     const contextMenuStateValue = useShowContextMenuState();
     const contextMenuActionsValue = useShowContextMenuActions();
@@ -122,12 +124,11 @@ function ReportActionItemContentCreated({parentReportAction, transactionID, draf
         }
 
         const expensePendingAction = action?.pendingAction;
-        const hasReportPendingAction = shouldReportApplyPendingOpacity(report, isOffline);
 
         return (
             <OfflineWithFeedback
                 pendingAction={expensePendingAction}
-                shouldDisableOpacity={hasReportPendingAction}
+                shouldDisableOpacity={hasReportPendingOpacity}
             >
                 <ShowContextMenuStateContext.Provider value={disabledStateValue}>
                     <ShowContextMenuActionsContext.Provider value={contextMenuActionsValue}>
@@ -137,7 +138,7 @@ function ReportActionItemContentCreated({parentReportAction, transactionID, draf
                                 transactionThreadReport={report}
                                 parentReportID={report?.parentReportID}
                                 expensePolicy={policy}
-                                hasParentPendingAction={hasReportPendingAction || shouldApplyPendingOpacity(isOffline, expensePendingAction, false)}
+                                hasParentPendingAction={hasReportPendingOpacity || shouldApplyPendingOpacity(isOffline, expensePendingAction, false)}
                             />
                             {expenseThreadDivider}
                         </View>

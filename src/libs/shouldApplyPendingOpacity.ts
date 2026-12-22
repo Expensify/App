@@ -1,10 +1,6 @@
 /** Keep opacity ownership consistent between pending feedback and its descendants. */
 import CONST from '@src/CONST';
-import type {Report} from '@src/types/onyx';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
-import {isEmptyValueObject} from '@src/types/utils/EmptyObject';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 function shouldApplyPendingOpacity(isOffline: boolean, pendingAction: PendingAction | null | undefined, hasErrors: boolean): boolean {
     const isOfflinePendingAction = isOffline && !!pendingAction;
@@ -13,11 +9,4 @@ function shouldApplyPendingOpacity(isOffline: boolean, pendingAction: PendingAct
     return (isOfflinePendingAction && !isUpdateOrDeleteError) || isAddError;
 }
 
-function shouldReportApplyPendingOpacity(report: OnyxEntry<Report>, isOffline: boolean): boolean {
-    // Match the action and error precedence of the ReportScreen feedback ancestor.
-    const pendingAction = report?.pendingFields?.createReport ?? report?.pendingFields?.reportName;
-    const errors = report?.errorFields?.createReport ?? report?.errors;
-    return shouldApplyPendingOpacity(isOffline, pendingAction, !isEmptyValueObject(errors ?? {}));
-}
-
-export {shouldApplyPendingOpacity, shouldReportApplyPendingOpacity};
+export default shouldApplyPendingOpacity;

@@ -3,6 +3,7 @@ import {act, render, screen} from '@testing-library/react-native';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import MoneyRequestView from '@components/ReportActionItem/MoneyRequestView';
+import {ReportPendingOpacityProvider} from '@components/ReportPendingOpacityContext';
 import type {ShowContextMenuActionsContextType, ShowContextMenuStateContextType} from '@components/ShowContextMenuContext';
 import {ShowContextMenuActionsContext, ShowContextMenuStateContext} from '@components/ShowContextMenuContext';
 
@@ -76,6 +77,8 @@ const renderWithProps = (props: Partial<React.ComponentProps<typeof MoneyReportC
         threadDivider: null,
         ...props,
     };
+    const pendingAction = merged.report?.pendingFields?.createReport ?? merged.report?.pendingFields?.reportName;
+    const errors = merged.report?.errorFields?.createReport ?? merged.report?.errors;
 
     return render(
         <OnyxListItemProvider>
@@ -83,10 +86,16 @@ const renderWithProps = (props: Partial<React.ComponentProps<typeof MoneyReportC
                 <ShowContextMenuActionsContext.Provider value={noopActions}>
                     {withReportFeedback ? (
                         <OfflineWithFeedback
-                            pendingAction={merged.report?.pendingFields?.createReport ?? merged.report?.pendingFields?.reportName}
-                            errors={merged.report?.errorFields?.createReport ?? merged.report?.errors}
+                            pendingAction={pendingAction}
+                            errors={errors}
                         >
-                            <MoneyReportContentCreated {...merged} />
+                            {/* These offline cases mirror the ReportScreen body ancestor. */}
+                            <ReportPendingOpacityProvider
+                                pendingAction={pendingAction}
+                                errors={errors}
+                            >
+                                <MoneyReportContentCreated {...merged} />
+                            </ReportPendingOpacityProvider>
                         </OfflineWithFeedback>
                     ) : (
                         <MoneyReportContentCreated {...merged} />

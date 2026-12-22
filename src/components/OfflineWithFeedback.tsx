@@ -2,7 +2,7 @@ import useNetwork from '@hooks/useNetwork';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import mapChildrenFlat from '@libs/mapChildrenFlat';
-import {shouldApplyPendingOpacity} from '@libs/OfflineFeedbackUtils';
+import shouldApplyPendingOpacity from '@libs/shouldApplyPendingOpacity';
 import shouldRenderOffscreen from '@libs/shouldRenderOffscreen';
 
 import type {AllStyles} from '@styles/utils/types';

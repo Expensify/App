@@ -1,6 +1,7 @@
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import MoneyReportView from '@components/ReportActionItem/MoneyReportView';
 import MoneyRequestView from '@components/ReportActionItem/MoneyRequestView';
+import {useReportPendingOpacity} from '@components/ReportPendingOpacityContext';
 import {ShowContextMenuActionsContext, ShowContextMenuStateContext, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
 
 import useNetwork from '@hooks/useNetwork';
@@ -8,7 +9,7 @@ import useReportTransactions from '@hooks/useReportTransactions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isSingleTransactionReport} from '@libs/MoneyRequestReportUtils';
-import {shouldApplyPendingOpacity, shouldReportApplyPendingOpacity} from '@libs/OfflineFeedbackUtils';
+import shouldApplyPendingOpacity from '@libs/shouldApplyPendingOpacity';
 import {getCurrency} from '@libs/TransactionUtils';
 
 import type * as OnyxTypes from '@src/types/onyx';
@@ -58,12 +59,12 @@ function MoneyReportContentCreated({report, policy, transaction, transactionThre
 
     const hasThread = !!transactionThreadReport?.reportID;
     const expensePendingAction = action?.pendingAction;
-    const hasReportPendingAction = shouldReportApplyPendingOpacity(report, isOffline);
+    const hasReportPendingOpacity = useReportPendingOpacity();
 
     return (
         <OfflineWithFeedback
             pendingAction={expensePendingAction}
-            shouldDisableOpacity={hasReportPendingAction}
+            shouldDisableOpacity={hasReportPendingOpacity}
         >
             {hasThread ? (
                 <View style={[styles.pRelative, styles.moneyRequestView]}>
@@ -84,7 +85,7 @@ function MoneyReportContentCreated({report, policy, transaction, transactionThre
                                     transactionThreadReport={transactionThreadReport}
                                     parentReportID={transactionThreadReport?.parentReportID}
                                     expensePolicy={policy}
-                                    hasParentPendingAction={hasReportPendingAction || shouldApplyPendingOpacity(isOffline, expensePendingAction, false)}
+                                    hasParentPendingAction={hasReportPendingOpacity || shouldApplyPendingOpacity(isOffline, expensePendingAction, false)}
                                 />
                                 {threadDivider}
                             </View>

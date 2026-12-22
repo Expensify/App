@@ -4,8 +4,12 @@ import {act, render, screen} from '@testing-library/react-native';
 import MoneyRequestReportActionsList from '@components/MoneyRequestReportView/MoneyRequestReportActionsList';
 import MoneyRequestReportView from '@components/MoneyRequestReportView/MoneyRequestReportView';
 import OneTransactionThreadCommentRedirectHandler from '@components/MoneyRequestReportView/OneTransactionThreadCommentRedirectHandler';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import MoneyRequestReceiptView from '@components/ReportActionItem/MoneyRequestReceiptView';
 import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 import ReportHeaderSkeletonView from '@components/ReportHeaderSkeletonView';
+import {useReportPendingOpacity} from '@components/ReportPendingOpacityContext';
+import Text from '@components/Text';
 
 import {useIsAppLoadPending, useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useNetwork from '@hooks/useNetwork';
@@ -97,6 +101,11 @@ function MockCommentRedirectHandlerWithUnmount() {
     return null;
 }
 
+function ReportOpacityProbe() {
+    const hasReportPendingOpacity = useReportPendingOpacity();
+    return <Text testID="report-pending-opacity">{String(hasReportPendingOpacity)}</Text>;
+}
+
 const defaultPaginatedReportActionsResult: ReturnType<typeof usePaginatedReportActions> = {
     reportActions: [],
     linkedAction: undefined,
@@ -161,6 +170,7 @@ describe('MoneyRequestReportView', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockOneTransactionThreadCommentRedirectHandler.mockImplementation(() => null);
+        mockReportActionsListBody.mockImplementation(() => null);
 
         mockUseNetwork.mockReturnValue({isOffline: false});
         mockUseIsAppLoadPending.mockReturnValue(false);
@@ -199,6 +209,53 @@ describe('MoneyRequestReportView', () => {
     afterEach(async () => {
         await waitForBatchedUpdatesWithAct();
         await Onyx.clear();
+    });
+
+    it('shares Search report opacity from the effective errors and updates when transaction errors clear', () => {
+        // Given a report rename and retried expense whose stored errors hide report errors in Search
+        const report: OnyxTypes.Report = {...mockReport, pendingFields: {reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errors: {submit: 'Submit failed'}};
+        const transaction: OnyxTypes.Transaction = {
+            transactionID: 'expense',
+            reportID: REPORT_ID,
+            amount: 5000,
+            currency: CONST.CURRENCY.USD,
+            created: '2026-12-01',
+            merchant: 'Merchant',
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+            errors: {edit: 'Edit failed'},
+        };
+        mockUseNetwork.mockReturnValue({isOffline: true});
+        mockUseOnyx.mockImplementation((key) => [key === `${ONYXKEYS.COLLECTION.REPORT}thread-1` ? {reportID: 'thread-1'} : undefined, {status: 'loaded'}]);
+        mockUseReportTransactionsCollection.mockReturnValue({[`${ONYXKEYS.COLLECTION.TRANSACTION}expense`]: transaction});
+        jest.spyOn(MoneyRequestReportUtils, 'getAllNonDeletedTransactions').mockReturnValue([transaction]);
+        mockReportActionsListBody.mockImplementation(() => <ReportOpacityProbe />);
+        const renderView = () => (
+            <MoneyRequestReportView
+                report={report}
+                reportIDFromRoute={REPORT_ID}
+                reportLoadingState={mockReportLoadingState}
+                shouldDisplayReportFooter={false}
+                backToRoute={undefined}
+            />
+        );
+
+        // When the Search body supplies its actual feedback state to mounted descendants
+        const view = render(renderView());
+        const bodyFeedback = () => view.UNSAFE_getAllByType(OfflineWithFeedback).find((feedback) => !!feedback.props.onClose);
+        expect(bodyFeedback()?.props.errors).toBeUndefined();
+        expect(screen.getByTestId('report-pending-opacity')).toHaveTextContent('true');
+        expect(jest.mocked(MoneyRequestReceiptView).mock.calls.at(-1)?.[0].hasParentPendingAction).toBe(true);
+
+        // When only the transaction errors clear, Search shows the report error and its wrapper stops dimming
+        const updatedTransaction = {...transaction, errors: undefined};
+        mockUseReportTransactionsCollection.mockReturnValue({[`${ONYXKEYS.COLLECTION.TRANSACTION}expense`]: updatedTransaction});
+        jest.spyOn(MoneyRequestReportUtils, 'getAllNonDeletedTransactions').mockReturnValue([updatedTransaction]);
+        view.rerender(renderView());
+
+        // Then the same report object and action yield new ownership, including for the wide receipt
+        expect(bodyFeedback()?.props.errors).toEqual(report.errors);
+        expect(screen.getByTestId('report-pending-opacity')).toHaveTextContent('false');
+        expect(jest.mocked(MoneyRequestReceiptView).mock.calls.at(-1)?.[0].hasParentPendingAction).toBe(false);
     });
 
     it('passes report pending state to transaction readiness', () => {

@@ -46,7 +46,6 @@ import {getMicroSecondOnyxErrorObject, getMicroSecondOnyxErrorWithTranslationKey
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
-import {shouldApplyPendingOpacity} from '@libs/OfflineFeedbackUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {isGroupPolicyByType} from '@libs/PolicyUtils';
 import ReceiptStorage from '@libs/ReceiptStorage';
@@ -64,6 +63,7 @@ import {
     isInvoiceReport,
     isTrackExpenseReportNew,
 } from '@libs/ReportUtils';
+import shouldApplyPendingOpacity from '@libs/shouldApplyPendingOpacity';
 import trackExpenseCreationError from '@libs/telemetry/trackExpenseCreationError';
 import {
     canOverlayReceiptPDF,
