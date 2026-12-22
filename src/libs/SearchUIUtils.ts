@@ -239,7 +239,7 @@ import {
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
-import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
+import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, EXPENSE_REPORT_TODO_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
     buildSearchQueryString,
@@ -604,6 +604,10 @@ function getSectionBadgeText(sectionTranslationPath: TranslationPaths, reportCou
         return formatBadgeText(
             (reportCounts[CONST.SEARCH.SEARCH_KEYS.SUBMIT] ?? 0) + (reportCounts[CONST.SEARCH.SEARCH_KEYS.APPROVE] ?? 0) + (reportCounts[CONST.SEARCH.SEARCH_KEYS.PAY] ?? 0),
         );
+    }
+
+    if (sectionTranslationPath === 'billPay.bills' && (CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE in reportCounts || CONST.SEARCH.SEARCH_KEYS.BILLS_PAY in reportCounts)) {
+        return formatBadgeText((reportCounts[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE] ?? 0) + (reportCounts[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY] ?? 0));
     }
 
     if (sectionTranslationPath === 'search.tabs.accounting' && CONST.SEARCH.SEARCH_KEYS.EXPORT in reportCounts) {
@@ -5806,9 +5810,13 @@ function getGroupTotalsByBreakdown(group: Partial<SearchGroupBase>): Partial<Rec
     };
 }
 
+/**
+ * Whether a search reads live Onyx to-do data instead of its server snapshot.
+ * Only expense report to-do searches use live data; bill searches keep reading their server snapshot so standalone received invoices remain listed.
+ */
 function isTodoSearch(recentSearchHash: number, suggestedSearches: Partial<Record<string, SearchTypeMenuItem>>) {
     const matchedSearchKey = Object.values(suggestedSearches).find((search) => search?.recentSearchHash === recentSearchHash)?.key;
-    return !!matchedSearchKey && TODO_SEARCH_KEYS.has(matchedSearchKey);
+    return !!matchedSearchKey && EXPENSE_REPORT_TODO_SEARCH_KEYS.has(matchedSearchKey);
 }
 
 const SPEND_INSIGHT_KEYS = [
@@ -5964,12 +5972,24 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
 
         // Needs approval shows only when the user is in an approval workflow or has a bill awaiting their approval
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]) {
-            billMenuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]);
+            billMenuItems.push({
+                ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE],
+                emptyState: {
+                    title: 'search.searchResults.emptyBillsApproveResults.title',
+                    subtitle: 'search.searchResults.emptyBillsApproveResults.subtitle',
+                },
+            });
         }
 
         // Ready to pay uses bill payer eligibility, which includes policy admins and payments admins when payments are turned on
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]) {
-            billMenuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
+            billMenuItems.push({
+                ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY],
+                emptyState: {
+                    title: 'search.searchResults.emptyBillsPayResults.title',
+                    subtitle: 'search.searchResults.emptyPayResults.subtitle',
+                },
+            });
         }
         typeMenuSections.push({
             translationPath: 'billPay.bills',

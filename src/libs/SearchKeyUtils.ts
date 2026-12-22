@@ -8,7 +8,14 @@ type SearchKey = ValueOf<typeof CONST.SEARCH.SEARCH_KEYS> | `${typeof CONST.SEAR
 
 type ReportKey = `${typeof ONYXKEYS.COLLECTION.REPORT}${string}`;
 
-const TODO_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.SEARCH_KEYS.EXPORT]);
+const EXPENSE_REPORT_TODO_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([
+    CONST.SEARCH.SEARCH_KEYS.SUBMIT,
+    CONST.SEARCH.SEARCH_KEYS.APPROVE,
+    CONST.SEARCH.SEARCH_KEYS.PAY,
+    CONST.SEARCH.SEARCH_KEYS.EXPORT,
+]);
+
+const TODO_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([...EXPENSE_REPORT_TODO_SEARCH_KEYS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
 
 /** Searches that exist only for the flatNav beta. My Expenses replaces the seeded saved search of the same name. */
 const FLAT_NAV_ONLY_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.INVOICES]);
@@ -64,6 +71,7 @@ function isReportEntry(key: string): key is ReportKey {
 
 export {
     ACCOUNTING_WORKFLOWS_SEARCH_KEYS,
+    EXPENSE_REPORT_TODO_SEARCH_KEYS,
     FLAT_NAV_ONLY_SEARCH_KEYS,
     getSearchColumnResizingID,
     getSearchKeyForDataType,

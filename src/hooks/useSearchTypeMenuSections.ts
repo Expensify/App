@@ -79,10 +79,11 @@ const currentUserLoginAndAccountIDSelector = (session: OnyxEntry<Session>) => ({
  * `shouldStayIdleWhileUnfocused` also stops approval and bill report writes from re-rendering an unfocused consumer, so the
  * "Needs approval" and Bills items may be missing until the screen is focused.
  *
- * `shouldWatchApprovalsWhileUnfocused` keeps "Needs approval" correct for an unfocused consumer that depends on it. The
- * draft transaction IDs still follow `isScreenFocused` alone.
+ * `shouldWatchApprovalsWhileUnfocused` keeps "Needs approval" correct for an unfocused consumer that depends on it.
+ * `shouldWatchBillsWhileUnfocused` keeps the Bills section row visible while Search is unfocused. The draft transaction
+ * IDs still follow `isScreenFocused` alone.
  */
-const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false, shouldWatchApprovalsWhileUnfocused = false) => {
+const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false, shouldWatchApprovalsWhileUnfocused = false, shouldWatchBillsWhileUnfocused = false) => {
     const defaultExpensifyCard = useNonPersonalAndWorkspaceCardList(defaultExpensifyCardSelector);
 
     const {defaultCardFeed, cardFeedsByPolicy, activeExpensifyCardFeedID} = useCardFeedsForDisplay();
@@ -107,7 +108,7 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
     const shouldWatchForApprovals = isScreenFocused || (shouldWatchApprovalsWhileUnfocused && !isApproveSuggestedByPolicies(allPolicies, currentUserLoginAndAccountID?.email));
     const hasReportAwaitingApproval = useHasReportAwaitingApproval(shouldWatchForApprovals, shouldStayIdleWhileUnfocused);
     const {shouldShowRejectedSuggestion, shouldShowHeldSuggestion} = useRejectedAndHeldSearchVisibility(isScreenFocused);
-    const {hasBills, hasBillAwaitingApproval} = useBillSearchVisibility(isScreenFocused, shouldStayIdleWhileUnfocused);
+    const {hasBills, hasBillAwaitingApproval} = useBillSearchVisibility(isScreenFocused || shouldWatchBillsWhileUnfocused, shouldStayIdleWhileUnfocused);
     const [pendingReportCreation, setPendingReportCreation] = useState<{policyID: string; policyName?: string; onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void} | null>(
         null,
     );
@@ -159,8 +160,13 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
     return typeMenuSections;
 };
 
-const useSearchTypeMenuSectionsForNavigation = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false, shouldWatchApprovalsWhileUnfocused = false) => {
-    const typeMenuSections = useSearchTypeMenuSections(isScreenFocused, shouldStayIdleWhileUnfocused, shouldWatchApprovalsWhileUnfocused);
+const useSearchTypeMenuSectionsForNavigation = (
+    isScreenFocused = true,
+    shouldStayIdleWhileUnfocused = false,
+    shouldWatchApprovalsWhileUnfocused = false,
+    shouldWatchBillsWhileUnfocused = false,
+) => {
+    const typeMenuSections = useSearchTypeMenuSections(isScreenFocused, shouldStayIdleWhileUnfocused, shouldWatchApprovalsWhileUnfocused, shouldWatchBillsWhileUnfocused);
     const {isBetaEnabled} = usePermissions();
 
     let sections = typeMenuSections;

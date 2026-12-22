@@ -210,6 +210,36 @@ describe('useNativeFlatNavSearchSection', () => {
         // the Saved section is always listed
         expect(result.current(searchKey)).toBe(expectedSection);
     });
+
+    it('resolves Bills search keys to the Bills section only when the user has the newDotBillPay beta and a bill', async () => {
+        // Given a user without the newDotBillPay beta and with no bill reports
+        const {result, rerender} = renderHook(() => useNativeFlatNavSearchSection({isSearchFocused: true}));
+        await waitForBatchedUpdates();
+
+        // When Bills search keys are resolved
+        // Then they return undefined so More is not highlighted while Bills is hidden
+        expect(result.current(CONST.SEARCH.SEARCH_KEYS.BILLS)).toBeUndefined();
+        expect(result.current(CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE)).toBeUndefined();
+        expect(result.current(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY)).toBeUndefined();
+
+        // When the newDotBillPay beta is enabled and a bill report exists
+        jest.mocked(usePermissions).mockReturnValue(
+            createMock<ReturnType<typeof usePermissions>>({
+                isBetaEnabled: (beta) => beta === CONST.BETAS.FLAT_NAV || beta === CONST.BETAS.NEW_DOT_BILL_PAY,
+            }),
+        );
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}bill1`, {
+            reportID: 'bill1',
+            type: CONST.REPORT.TYPE.BILL,
+        });
+        rerender({});
+        await waitForBatchedUpdates();
+
+        // Then all three Bills search keys resolve to the Bills section
+        expect(result.current(CONST.SEARCH.SEARCH_KEYS.BILLS)).toBe(FLAT_NAV.SECTION.BILLS);
+        expect(result.current(CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE)).toBe(FLAT_NAV.SECTION.BILLS);
+        expect(result.current(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY)).toBe(FLAT_NAV.SECTION.BILLS);
+    });
 });
 
 describe('Search tab route with the Saved empty state', () => {

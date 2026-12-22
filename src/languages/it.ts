@@ -12052,6 +12052,13 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 title: 'Nessuna spesa da pagare',
                 subtitle: 'Congratulazioni! Hai tagliato il traguardo.',
             },
+            emptyBillsApproveResults: {
+                title: 'Nessuna fattura da approvare',
+                subtitle: 'Zero fatture. Massimo relax. Ben fatto!',
+            },
+            emptyBillsPayResults: {
+                title: 'Nessuna fattura da pagare',
+            },
             emptyExportResults: {
                 title: 'Nessuna spesa da esportare',
                 subtitle: 'È il momento di rilassarsi, bel lavoro.',

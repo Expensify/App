@@ -1,5 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
+
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import useFlatNavSectionRows from '@libs/Navigation/FlatNav/useFlatNavSectionRows';
 import type {SearchKey} from '@libs/SearchKeyUtils';
@@ -178,5 +180,47 @@ describe('useFlatNavSectionRows', () => {
 
         // Then the rows did not re-render, because the draft IDs only serve a button of the focused Search page
         expect(getRenderCount()).toBe(renderCountAfterMount);
+    });
+
+    it('should show Bills off Search when the user has the newDotBillPay beta and a bill, and hide it without the beta', async () => {
+        // Given a user with the newDotBillPay beta, a bill report, and a paid policy with approvals and payments enabled
+        await seed({approver: CURRENT_USER_EMAIL, rememberedReportsSearchKey: SEARCH_KEYS.REPORTS});
+        const billReport: Report = {
+            ...createRandomReport(20),
+            reportID: 'bill1',
+            policyID: POLICY_ID,
+            type: CONST.REPORT.TYPE.BILL,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            ownerAccountID: SUBMITTER_ACCOUNT_ID,
+            managerID: CURRENT_USER_ACCOUNT_ID,
+        };
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.NEW_DOT_BILL_PAY]);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+            type: CONST.POLICY.TYPE.CORPORATE,
+            role: CONST.POLICY.ROLE.ADMIN,
+            reimburser: CURRENT_USER_EMAIL,
+            reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, billReport);
+        await waitForBatchedUpdates();
+
+        // When the rows mount off Search
+        const hook = renderHook(() => useFlatNavSectionRows(false), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the Bills section appears with Bills as its row item and Needs approval and Ready to pay in its subnav
+        const billsSection = hook.result.current.find((section) => section.id === FLAT_NAV.SECTION.BILLS);
+        expect(billsSection?.rowItem?.key).toBe(SEARCH_KEYS.BILLS);
+        expect(billsSection?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.BILLS_APPROVE, SEARCH_KEYS.BILLS_PAY]);
+
+        // When the newDotBillPay beta is removed
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, []);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the Bills section is hidden
+        expect(hook.result.current.some((section) => section.id === FLAT_NAV.SECTION.BILLS)).toBe(false);
     });
 });

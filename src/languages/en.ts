@@ -12548,6 +12548,13 @@ const translations = {
                 title: 'No expenses to pay',
                 subtitle: 'Congrats! You crossed the finish line.',
             },
+            emptyBillsApproveResults: {
+                title: 'No bills to approve',
+                subtitle: 'Zero bills. Maximum chill. Well done!',
+            },
+            emptyBillsPayResults: {
+                title: 'No bills to pay',
+            },
             emptyExportResults: {
                 title: 'No expenses to export',
                 subtitle: 'Time to take it easy, nice work.',

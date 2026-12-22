@@ -11545,6 +11545,13 @@ ${reportName}`,
                 title: '暂无可支付的报销',
                 subtitle: '恭喜！你已冲过终点线。',
             },
+            emptyBillsApproveResults: {
+                title: '没有账单可审批',
+                subtitle: '零账单，最大轻松。干得好！',
+            },
+            emptyBillsPayResults: {
+                title: '暂无可支付的账单',
+            },
             emptyExportResults: {
                 title: '没有可导出的报销费用',
                 subtitle: '该放松一下了，干得不错。',

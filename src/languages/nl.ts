@@ -12018,6 +12018,13 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 title: 'Geen uitgaven om te betalen',
                 subtitle: 'Gefeliciteerd! Je hebt de finish gehaald.',
             },
+            emptyBillsApproveResults: {
+                title: 'Geen facturen om goed te keuren',
+                subtitle: 'Nul facturen. Maximale chill. Goed gedaan!',
+            },
+            emptyBillsPayResults: {
+                title: 'Geen facturen om te betalen',
+            },
             emptyExportResults: {
                 title: 'Geen uitgaven om te exporteren',
                 subtitle: 'Tijd om rustig aan te doen, goed gedaan.',

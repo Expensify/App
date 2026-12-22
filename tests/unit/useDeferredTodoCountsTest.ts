@@ -39,13 +39,15 @@ function createParams(allReports: CreateTodosReportsAndTransactionsParams['allRe
     };
 }
 
-function mockTodos(reportsToSubmit: number, reportsToApprove: number) {
+function mockTodos(reportsToSubmit: number, reportsToApprove: number, billsToApprove = 0, billsToPay = 0) {
     const reports = (count: number) => Array.from({length: count}, (_, index): Report => ({reportID: `${index}`}));
     jest.mocked(getTodosReportsAndTransactions).mockReturnValue({
         reportsToSubmit: reports(reportsToSubmit),
         reportsToApprove: reports(reportsToApprove),
         reportsToPay: [],
         reportsToExport: [],
+        billsToApprove: reports(billsToApprove),
+        billsToPay: reports(billsToPay),
         transactionsByReportID: {},
     });
 }
@@ -102,6 +104,8 @@ describe('useDeferredTodoCounts', () => {
             [SEARCH_KEYS.APPROVE]: 1,
             [SEARCH_KEYS.PAY]: 0,
             [SEARCH_KEYS.EXPORT]: 0,
+            [SEARCH_KEYS.BILLS_APPROVE]: 0,
+            [SEARCH_KEYS.BILLS_PAY]: 0,
         });
     });
 

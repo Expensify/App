@@ -29,7 +29,8 @@ const isNeedsApprovalRememberedSelector = (lastSearchKeyBySection: OnyxEntry<Fla
 function useFlatNavSectionRows(isSearchFocused: boolean): FlatNavSection[] {
     const {localeCompare} = useLocalize();
     const [isNeedsApprovalRemembered = false] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {selector: isNeedsApprovalRememberedSelector});
-    const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isSearchFocused, true, isNeedsApprovalRemembered);
+    // Keep the Bills row visible while Search is unfocused, matching Spend > Bills visibility rules.
+    const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isSearchFocused, true, isNeedsApprovalRemembered, true);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
     // Sorting by name avoids resolving titles, so for never renamed searches the Saved row may not open the first one the subnav lists.

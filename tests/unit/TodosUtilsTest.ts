@@ -200,6 +200,90 @@ describe('TodosUtils', () => {
             expect(result).toEqual(['nonempty', 'zero_net']);
             expect(getTodoReportsForSearchKey(CONST.SEARCH.SEARCH_KEYS.SUBMIT, params).reports.map((report) => report.reportID)).toContain('empty');
         });
+
+        it('filters bill report IDs for BILLS_APPROVE and BILLS_PAY while excluding expense reports and ineligible bills', () => {
+            // Given eligible bills, ineligible bills, and expense reports on a corporate policy with approvals and payments enabled
+            const policy = createMockPolicy(POLICY_ID, {
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.ADMIN,
+                approver: CURRENT_USER_EMAIL,
+                reimburser: CURRENT_USER_EMAIL,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+            });
+            const billApproveA = createMockReport('bill_approve_a', {
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                total: -1200,
+            });
+            const billApproveB = createMockReport('bill_approve_b', {
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                total: -1800,
+            });
+            const billOtherManager = createMockReport('bill_other_manager', {
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                total: -900,
+            });
+            const billPayA = createMockReport('bill_pay_a', {
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                total: -2000,
+            });
+            const expenseApprove = createMockReport('expense_approve', {
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                total: -1500,
+            });
+            const expensePay = createMockReport('expense_pay', {
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                total: -1500,
+            });
+            const params = {
+                ...baseParams,
+                allReports: toReportsCollection([billApproveA, billApproveB, billOtherManager, billPayA, expenseApprove, expensePay]),
+                allTransactions: toTransactionsCollection([
+                    createMockTransaction('tx_approve_a', 'bill_approve_a'),
+                    createMockTransaction('tx_approve_b', 'bill_approve_b'),
+                    createMockTransaction('tx_other', 'bill_other_manager'),
+                    createMockTransaction('tx_expense_approve', 'expense_approve'),
+                    createMockTransaction('tx_expense_pay', 'expense_pay'),
+                ]),
+                allPolicies: toPoliciesCollection([policy]),
+            };
+
+            // When bill report IDs are filtered for BILLS_APPROVE and BILLS_PAY
+            const approveResult = filterReportIDsNeedingTodoAction(
+                CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE,
+                ['bill_approve_b', 'expense_approve', 'bill_other_manager', 'bill_pay_a', 'bill_approve_a'],
+                params,
+            );
+            const payResult = filterReportIDsNeedingTodoAction(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, ['expense_pay', 'bill_approve_a', 'bill_pay_a', 'missing'], params);
+
+            // Then only eligible bill report IDs remain in their original order
+            expect(approveResult).toEqual(['bill_approve_b', 'bill_approve_a']);
+            expect(payResult).toEqual(['bill_pay_a']);
+        });
     });
 
     describe('createTodosReportsAndTransactions', () => {
@@ -791,6 +875,77 @@ describe('TodosUtils', () => {
             });
 
             expect(result.reports).toEqual([]);
+        });
+
+        it('returns only eligible bills for BILLS_APPROVE and BILLS_PAY and excludes expense reports', () => {
+            // Given a mix of eligible bills, an ineligible bill, and eligible expense reports
+            const policy = createMockPolicy(POLICY_ID, {
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.ADMIN,
+                approver: CURRENT_USER_EMAIL,
+                reimburser: CURRENT_USER_EMAIL,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+            });
+            const billToApprove = createMockReport('bill_to_approve', {
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                total: -1200,
+            });
+            const billToPay = createMockReport('bill_to_pay', {
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                total: -2000,
+            });
+            const billForOtherApprover = createMockReport('bill_for_other', {
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                total: -800,
+            });
+            const expenseToApprove = createMockReport('expense_to_approve', {
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                total: -1500,
+            });
+            const expenseToPay = createMockReport('expense_to_pay', {
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                total: -1500,
+            });
+            const params = {
+                ...baseParams,
+                allReports: toReportsCollection([billToApprove, billToPay, billForOtherApprover, expenseToApprove, expenseToPay]),
+                allTransactions: toTransactionsCollection([
+                    createMockTransaction('tx_bill_approve', 'bill_to_approve'),
+                    createMockTransaction('tx_bill_other', 'bill_for_other'),
+                    createMockTransaction('tx_expense_approve', 'expense_to_approve'),
+                    createMockTransaction('tx_expense_pay', 'expense_to_pay'),
+                ]),
+                allPolicies: toPoliciesCollection([policy]),
+            };
+
+            // When single-bucket classification runs for BILLS_APPROVE and BILLS_PAY
+            const approveResult = getTodoReportsForSearchKey(CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, params);
+            const payResult = getTodoReportsForSearchKey(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, params);
+
+            // Then each bucket returns only its eligible bill reports
+            expect(approveResult.reports.map((report) => report.reportID)).toEqual(['bill_to_approve']);
+            expect(payResult.reports.map((report) => report.reportID)).toEqual(['bill_to_pay']);
         });
     });
 });
