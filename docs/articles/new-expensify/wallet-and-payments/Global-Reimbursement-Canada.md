@@ -171,7 +171,7 @@ Before the account becomes active, Expensify sends small test deposits to your b
 
 When you see the transactions:
 
-1. Message **Concierge** in the app to confirm the deposit amounts.
+1. Select **Account > Help > Talk to a human** to confirm the received deposit amounts.
 2. After confirmation, your bank account will be verified.
 3. Once verified, you can begin sending Global Reimbursements in CAD.
 

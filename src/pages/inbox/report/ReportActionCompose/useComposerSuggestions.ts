@@ -3,9 +3,9 @@ import type {ComposerRef, TextSelection} from '@components/Composer/types';
 
 import useIsScrollLikelyLayoutTriggered from '@hooks/useIsScrollLikelyLayoutTriggered';
 
+import {getComposerTag} from '@pages/inbox/report/composerTags';
+
 import type {TextInputScrollEvent} from '@src/types/utils/ReactNativeCompat';
-// eslint-disable-next-line no-restricted-imports
-import findNodeHandle from '@src/utils/findNodeHandle';
 
 import type {RefObject} from 'react';
 import type {MeasureInWindowOnSuccessCallback} from 'react-native';
@@ -48,8 +48,7 @@ function useComposerSuggestions({composerRef, selection, measureParentContainer,
 
     useEffect(() => {
         // We use the tag to store the native ID of the text input. Later, we use it in onSelectionChange to pick up the proper text input data.
-        const input = composerRef.current;
-        tag.set(findNodeHandle(input && 'measure' in input ? input : null) ?? -1);
+        tag.set(getComposerTag(composerRef.current) ?? -1);
     }, [tag, composerRef]);
 
     useFocusedInputHandler(

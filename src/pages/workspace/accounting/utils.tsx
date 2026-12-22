@@ -23,6 +23,7 @@ import {isAuthenticationError} from '@libs/actions/connections';
 import {getCardsCustomExportPendingAction, areCardsCustomExportInErrorFields} from '@libs/CardFeedUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {canUseTaxNetSuite} from '@libs/NetSuiteUtils';
+import {hasKey} from '@libs/ObjectUtils';
 import {getConnectedIntegration, getCurrentConnectionName} from '@libs/PolicyUtils';
 import {getRilletSettlementStreamFeedbackKey, getRilletSettlementStreamKey} from '@libs/RilletUtils';
 
@@ -892,9 +893,18 @@ function getAccountingIntegrationData(
                     CONST.ODOO_CONFIG.DEFAULT_VENDOR_ID,
                     CONST.ODOO_CONFIG.CREDIT_CARD_ACCOUNT_ID,
                 ],
-                // The Advanced page is added in a later release.
-                onAdvancedPagePress: () => null,
-                subscribedAdvancedSettings: [],
+                onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ODOO_ADVANCED.getRoute(policyID)),
+                subscribedAdvancedSettings: [
+                    CONST.ODOO_CONFIG.AUTO_SYNC,
+                    CONST.ODOO_CONFIG.ACCOUNTING_METHOD,
+                    CONST.ODOO_CONFIG.SYNC_REIMBURSED_REPORTS,
+                    CONST.ODOO_CONFIG.BILL_PAYMENT_JOURNAL_ID,
+                    CONST.ODOO_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
+                    CONST.ODOO_CONFIG.SETTLEMENTS_JOURNAL_ID,
+                    CONST.ODOO_CONFIG.SYNC_TRAVEL_INVOICING_SETTLEMENTS,
+                    CONST.ODOO_CONFIG.TRAVEL_INVOICING_SETTLEMENTS_JOURNAL_ID,
+                    CONST.ODOO_CONFIG.TRAVEL_INVOICING_PAYABLE_ACCOUNT_ID,
+                ],
                 pendingFields: policy?.connections?.odoo?.config?.pendingFields,
                 errorFields: policy?.connections?.odoo?.config?.errorFields,
             };
@@ -913,9 +923,18 @@ function getAccountingIntegrationData(
                     CONST.COUNT_CONFIG.ENABLE_NEW_CATEGORIES,
                     ...(policy?.connections?.count?.data?.tagGroups?.map((tagGroup) => `${CONST.COUNT_CONFIG.FIELD_MAPPING_PREFIX}${tagGroup.id}`) ?? []),
                 ],
-                // The Export and Advanced pages are added in later releases.
-                onExportPagePress: () => null,
-                subscribedExportSettings: [],
+                onExportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_COUNT_EXPORT.getRoute(policyID)),
+                subscribedExportSettings: [
+                    CONST.COUNT_CONFIG.EXPORTER,
+                    CONST.COUNT_CONFIG.EXPORT_DATE,
+                    CONST.COUNT_CONFIG.DEFAULT_VENDORID,
+                    CONST.COUNT_CONFIG.CREDIT_CARD_ACCOUNT_ID,
+                    // A feed's bank feed toggle only has a pending or error state after it changes, so those keys cover every toggle that needs one
+                    ...Object.keys({...policy?.connections?.count?.config?.pendingFields, ...policy?.connections?.count?.config?.errorFields}).filter((settingName) =>
+                        settingName.startsWith(CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX),
+                    ),
+                ],
+                // The Advanced page is added in a later release.
                 onAdvancedPagePress: () => null,
                 subscribedAdvancedSettings: [],
                 pendingFields: policy?.connections?.count?.config?.pendingFields,
@@ -938,12 +957,12 @@ function getSynchronizationErrorMessage(
         return (
             <Text style={[styles?.formError]}>
                 <Text style={[styles?.formError]}>{translate('workspace.common.authenticationError', connectionDisplayName)} </Text>
-                {connectionName in CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS && (
+                {hasKey(CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS, connectionName) && (
                     <>
                         <TextLink
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.AUTHENTICATION_ERROR_LEARN_MORE_LINK}
                             style={[styles?.link, styles?.fontSizeLabel]}
-                            href={CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS[connectionName as keyof typeof CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS]}
+                            href={CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS[connectionName]}
                         >
                             {translate('workspace.common.learnMore')}
                         </TextLink>
