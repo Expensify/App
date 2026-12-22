@@ -10949,6 +10949,33 @@ ${reportName}`,
             noAccountsFoundDescription: 'COUNT で銀行口座またはクレジットカード口座を追加して、もう一度同期してください',
             cardFeedsWithBankFeed:
                 'COUNT にすでに銀行フィードがある法人カードのカードフィードをオンにしてください。その経費は経費の領収書としてエクスポートされ、それ以外は取引としてエクスポートされます。',
+            autoSyncDescription: 'COUNT と Expensify を毎日自動で同期します。レポートはリアルタイムで同期されます。',
+            accountingMethods: {
+                label: 'エクスポート方法',
+                description: '経費をエクスポートするタイミングを選択します。',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '発生主義',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '現金',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '最終承認されると、立替経費がエクスポートされます',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '立替経費は支払い時にエクスポートされます',
+                },
+            },
+            syncReimbursedReports: '精算済みレポートを同期',
+            syncReimbursedReportsDescription: 'レポートがACHで支払われるか支払済みとしてマークされると、この口座に支払い伝票が作成されます。',
+            billPaymentAccount: {label: '請求書支払い口座', description: '請求書の支払元を選択すると、COUNT 内に支払いを作成します。'},
+            billPaymentAccountHasFeed: {
+                label: 'COUNT に銀行フィードあり',
+                description: '請求書支払い口座がすでに COUNT で銀行フィードに接続されている場合は、これをオンにします。支払いはフィード経由で取り込まれるため、こちらでは作成しません。',
+            },
+            syncExpensifyCardSettlements: 'Expensify カードの決済を同期',
+            settlementAccount: {label: 'Expensify カードの決済口座', description: '決済用の口座を選択すると、COUNT に支払いが作成されます。'},
+            syncTravelBillingSettlements: '統合トラベル請求の精算を同期',
+            travelBillingSettlementAccount: {label: '統合トラベル請求の精算口座', description: '決済用の口座を選択すると、COUNT に支払いが作成されます。'},
+            travelBillingPayableAccount: {label: '統合トラベル請求買掛金勘定'},
+            noBankAccountsFoundDescription: 'COUNT に銀行口座を追加して、もう一度同期してください',
+            noPayableAccountsFoundDescription: 'COUNT にクレジットカードまたは流動負債の勘定科目を追加して、もう一度同期してください',
         },
     },
     getAssistancePage: {
