@@ -3,7 +3,9 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import MoneyRequestReportTransactionItem from '@components/MoneyRequestReportView/MoneyRequestReportTransactionItem';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import {ReportPendingOpacityProvider} from '@components/ReportPendingOpacityContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import type * as CopyableTextRowPress from '@hooks/useCopyableTextRowPress';
@@ -16,8 +18,11 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type Transaction from '@src/types/onyx/Transaction';
 
+import type {ViewStyle} from 'react-native';
+
 import {PortalProvider} from '@gorhom/portal';
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../utils/collections/transaction';
@@ -108,35 +113,49 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    async function renderTransactionItem(transaction: Transaction, handleOnPress = jest.fn(), handleLongPress = jest.fn()) {
+    async function renderTransactionItem(transaction: Transaction | Transaction[], handleOnPress = jest.fn(), handleLongPress = jest.fn(), hasReportFeedback = false) {
+        const transactions = Array.isArray(transaction) ? transaction : [transaction];
+        const renderedReport: Report = hasReportFeedback ? {...report, pendingFields: {reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}} : report;
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, renderedReport);
+            for (const item of transactions) {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${item.transactionID}`, item);
+            }
         });
         await waitForBatchedUpdatesWithAct();
 
+        const rows = transactions.map((item) => (
+            <MoneyRequestReportTransactionItem
+                key={item.transactionID}
+                transactionID={item.transactionID}
+                reportOwnerLogin={undefined}
+                policyID={renderedReport.policyID}
+                report={renderedReport}
+                policy={undefined}
+                isSelectionModeEnabled={false}
+                toggleTransaction={jest.fn()}
+                handleOnPress={handleOnPress}
+                handleLongPress={handleLongPress}
+                isSelected={false}
+                dateColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                postedColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                amountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                taxAmountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                columns={[CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT]}
+                shouldBeHighlighted={false}
+            />
+        ));
         render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
                 <ScreenWrapper testID="test">
                     <PortalProvider>
-                        <MoneyRequestReportTransactionItem
-                            transactionID={transaction.transactionID}
-                            reportOwnerLogin={undefined}
-                            policyID={report.policyID}
-                            report={report}
-                            policy={undefined}
-                            isSelectionModeEnabled={false}
-                            toggleTransaction={jest.fn()}
-                            handleOnPress={handleOnPress}
-                            handleLongPress={handleLongPress}
-                            isSelected={false}
-                            dateColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                            postedColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                            amountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                            taxAmountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                            columns={[CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT]}
-                            shouldBeHighlighted={false}
-                        />
+                        {hasReportFeedback ? (
+                            <OfflineWithFeedback pendingAction={renderedReport.pendingFields?.reportName}>
+                                <ReportPendingOpacityProvider pendingAction={renderedReport.pendingFields?.reportName}>{rows}</ReportPendingOpacityProvider>
+                            </OfflineWithFeedback>
+                        ) : (
+                            rows
+                        )}
                     </PortalProvider>
                 </ScreenWrapper>
             </ComposeProviders>,
@@ -145,6 +164,35 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
 
         return {handleLongPress, handleOnPress};
     }
+
+    it.each([false, true])('dims a moved row only once with report feedback=%s', async (hasReportFeedback) => {
+        // Given two same-currency expenses, one moved offline into a report that may also be renamed offline
+        const movedTransaction = buildTransaction({modifiedMerchant: '', pendingAction: null, pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}});
+        const existingTransaction = buildTransaction({transactionID: 'existing', merchant: 'Existing Merchant', modifiedMerchant: '', pendingAction: null, pendingFields: {}});
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        });
+
+        // When both rows render under the actual report feedback or without a report ancestor
+        await renderTransactionItem([movedTransaction, existingTransaction], undefined, undefined, hasReportFeedback);
+
+        // Then the moved row always has one opacity layer, matching the other row when the report is pending
+        const countOpacityLayers = (label: string) => {
+            let ancestor = screen.getByLabelText(label).parent;
+            let layers = 0;
+            while (ancestor) {
+                // React Test Renderer leaves native View styles untyped.
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+                if (ancestor.type === View && StyleSheet.flatten<ViewStyle>(ancestor.props.style)?.opacity === 0.5) {
+                    layers += 1;
+                }
+                ancestor = ancestor.parent;
+            }
+            return layers;
+        };
+        expect(countOpacityLayers(movedTransaction.merchant)).toBe(1);
+        expect(countOpacityLayers(existingTransaction.merchant)).toBe(hasReportFeedback ? 1 : 0);
+    });
 
     it('should show the translated copy instead of the English message the server sent', async () => {
         // Given: An expense the server refused to reject because it had already moved

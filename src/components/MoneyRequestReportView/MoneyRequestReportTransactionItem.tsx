@@ -2,6 +2,7 @@ import {useEditingCellState} from '@components/EditableCell';
 import ErrorMessageRow from '@components/ErrorMessageRow';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {PressableWithFeedback} from '@components/Pressable';
+import {useReportPendingOpacity} from '@components/ReportPendingOpacityContext';
 import type {SearchColumnType, TableColumnSize} from '@components/Search/types';
 import TransactionItemRow from '@components/TransactionItemRow';
 import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAccessibilityProps';
@@ -150,6 +151,7 @@ function MoneyRequestReportTransactionItemBody({
 }: MoneyRequestReportTransactionItemBodyProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const hasReportPendingOpacity = useReportPendingOpacity();
     const StyleUtils = useStyleUtils();
     const {isEditingCell, wasRecentlyEditingCell} = useEditingCellState();
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
@@ -301,6 +303,7 @@ function MoneyRequestReportTransactionItemBody({
     return (
         <OfflineWithFeedback
             pendingAction={pendingAction}
+            shouldDisableOpacity={hasReportPendingOpacity}
             errors={transactionErrors}
             shouldShowErrorMessages={false}
             style={!shouldUseNarrowLayout && isLastItem && [styles.tableBottomRadius, styles.overflowHidden]}
