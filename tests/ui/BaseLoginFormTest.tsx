@@ -118,7 +118,7 @@ describe('BaseLoginForm', () => {
         // Then its shared input is exempt from email suppression and retains username autofill
         const {props} = screen.getByTestId('username');
         expect(screen.UNSAFE_getByType(TextInput).props.shouldIgnorePasswordManager).toBe(false);
-        expect(props.autoCompleteType).toBe('username');
+        expect(props.autoComplete).toBe('username');
         expect(props.textContentType).toBe('username');
         expect(props.name).toBe('username');
     });

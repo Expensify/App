@@ -42,7 +42,8 @@ import Parser from './Parser';
 import {getLoginByAccountID, getPersonalDetailsByID, getPersonalDetailsForAccountIDs, getPersonalDetailsListByIDs, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {getCleanedTagName, hasDynamicExternalWorkflow, isPolicyAdmin} from './PolicyUtils';
 import {
-    getActionableCard3DSTransactionApprovalMessage,
+    getActionableCardTransactionApprovalMessage,
+    isActionableCardTransactionApprovalAction,
     getActionableCardFraudAlertResolutionMessage,
     getActionableMentionWhisperMessage,
     getAgentPromptUpdatedMessage,
@@ -51,6 +52,7 @@ import {
     getAddedCardFeedMessage,
     getAddedConnectionMessage,
     getAddedOfficeLocationMessage,
+    getAddedVendorMessage,
     getApprovalLimitUpdateMessage,
     getAssignedCompanyCardMessage,
     getAutoCategorizeNewExpensesMessage,
@@ -417,6 +419,7 @@ function shouldShowLastActorDisplayName(
 
 function getLatestVisibleMoneyRequestAction(
     reportID: string,
+    currentUserAccountID: number,
     canUserPerformWrite: boolean | undefined,
     sortedReportActions: ReportAction[] = [],
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
@@ -425,7 +428,7 @@ function getLatestVisibleMoneyRequestAction(
         (reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
             isMoneyRequestAction(reportAction) &&
             reportAction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
-            isReportActionVisible(reportAction, reportID, canUserPerformWrite, visibleReportActionsData),
+            isReportActionVisible(reportAction, reportID, canUserPerformWrite, visibleReportActionsData, currentUserAccountID),
     );
 }
 
@@ -721,7 +724,9 @@ function getLastMessageTextForReport({
         const iouReportActions = iouReportID ? sortedActions?.[iouReportID] : undefined;
         const canPerformWrite = canUserPerformWriteAction(report, isReportArchived);
         const lastIOUMoneyReportAction =
-            iouReportID && iouReportActions ? getLatestVisibleMoneyRequestAction(iouReportID, canPerformWrite, iouReportActions, visibleReportActionsForIOUReport) : undefined;
+            iouReportID && iouReportActions
+                ? getLatestVisibleMoneyRequestAction(iouReportID, currentUserAccountID, canPerformWrite, iouReportActions, visibleReportActionsForIOUReport)
+                : undefined;
 
         const derivedReportName = iouReportID ? reportAttributesDerived?.[iouReportID]?.reportName : undefined;
         // The invoice card can show the stored title before the derived name is ready.
@@ -995,6 +1000,9 @@ function getLastMessageTextForReport({
     if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION)) {
         lastMessageTextFromReport = getAddedOfficeLocationMessage(translate, lastReportAction);
     }
+    if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_VENDOR)) {
+        lastMessageTextFromReport = getAddedVendorMessage(translate, lastReportAction);
+    }
     if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION)) {
         lastMessageTextFromReport = getUpdatedOfficeLocationMessage(translate, lastReportAction);
     }
@@ -1110,7 +1118,13 @@ function getLastMessageTextForReport({
         if (scanningTransactions.length > 0) {
             lastMessageTextFromReport = translate('iou.receiptScanning', {count: scanningTransactions.length});
         } else if (report?.transactionCount && report?.transactionCount > 0 && report?.currency) {
-            const latestVisibleMoneyRequestAction = getLatestVisibleMoneyRequestAction(reportID, canUserPerformWrite, sortedActions?.[reportID], visibleReportActionsDataParam);
+            const latestVisibleMoneyRequestAction = getLatestVisibleMoneyRequestAction(
+                reportID,
+                currentUserAccountID,
+                canUserPerformWrite,
+                sortedActions?.[reportID],
+                visibleReportActionsDataParam,
+            );
             if (isExpenseOrBillReport(report) && latestVisibleMoneyRequestAction) {
                 lastMessageTextFromReport = getExpenseReportPreviewText(report, latestVisibleMoneyRequestAction, translate, transactions, convertToDisplayString, accountIDToName);
             } else if (!isExpenseOrBillReport(report)) {
@@ -1483,8 +1497,9 @@ function getReportAlternateText({
     let lastMessageText = Str.removeSMSDomain(lastMessageTextFromReport);
 
     // Specifically for concierge chats and expense reports, which don't meet any of the conditions in the if statement below
-    if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL)) {
-        lastMessageText = getActionableCard3DSTransactionApprovalMessage(translate, lastAction, convertToDisplayString, convertToDisplayStringWithoutCurrency) ?? lastMessageText;
+    if (isActionableCardTransactionApprovalAction(lastAction)) {
+        const approvalMessage = getActionableCardTransactionApprovalMessage(translate, lastAction, convertToDisplayString, convertToDisplayStringWithoutCurrency);
+        lastMessageText = approvalMessage ? Str.htmlDecode(approvalMessage) : lastMessageText;
     } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT) && !!getDelegateSubmitMessage(translate, lastAction, currentUserLogin)) {
         lastMessageText = Parser.htmlToText(getDelegateSubmitMessage(translate, lastAction, currentUserLogin), {accountIDToName});
     }

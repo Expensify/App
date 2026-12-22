@@ -42,10 +42,16 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     ONYXKEYS.AVATAR_CROP_DRAFT,
     ONYXKEYS.AVATAR_CROP_RESULT,
     ONYXKEYS.AGENT_NEW_AVATAR_DRAFT,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- a copy of every transaction that the migration deletes, dropped like the derived values it was one of
+    ONYXKEYS.LEGACY_REPORT_TRANSACTIONS_AND_VIOLATIONS,
     ...Object.values(ONYXKEYS.DERIVED),
-    // Report attributes the app no longer stores, kept only until the migration deletes them
+    // Report attributes and the merged card list the app no longer stores, kept only until the migrations delete them
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
     ONYXKEYS.LEGACY_REPORT_ATTRIBUTES,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
+    ONYXKEYS.LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- same leftover as above, for the old spend data signature
+    ONYXKEYS.LEGACY_SPEND_DATA_SIGNATURE,
 ]);
 
 // Insights explanations cached by older app versions can contain private spending details.
@@ -358,6 +364,7 @@ const safeOnyxKeys = new Set<string>([
     ONYXKEYS.NVP_HAS_SEEN_TRACK_TRAINING,
     ONYXKEYS.NVP_HOME_SELECTED_INSIGHT,
     ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY,
+    ONYXKEYS.NVP_INSIGHTS_COMPLIANCE_BIGGEST_CHANGES_GROUP_BY,
     ONYXKEYS.NVP_LAST_ANDROID_LOGIN,
     ONYXKEYS.NVP_LAST_DISMISSED_MARKETING_WINDOW,
     ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE,
@@ -540,6 +547,8 @@ const onyxKeysToMaskFragileData = new Set<string>([
     ONYXKEYS.DEFAULT_P2P_MILEAGE_RATE,
     ONYXKEYS.DEVICE_ID,
     ONYXKEYS.DUPLICATE_WORKSPACE,
+    // Holds the merchants and descriptions the user typed
+    ONYXKEYS.EXPENSE_TABLE_EDIT,
     ONYXKEYS.FREQUENTLY_USED_EMOJIS,
     ONYXKEYS.FUND_LIST,
     ONYXKEYS.GENERATED_RULE,

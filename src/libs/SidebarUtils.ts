@@ -8,7 +8,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     BankAccountList,
     Card,
-    PersonalDetails,
     PersonalDetailsList,
     PolicyTagLists,
     ReportActions,
@@ -929,7 +928,7 @@ function getOptionData({
     const visibleParticipantAccountIDs = excludeParticipantsForDisplay(participantAccountIDs, report.participants ?? {}, reportMetadata, {shouldExcludeHidden: true});
 
     const participantPersonalDetailList = Object.values(getPersonalDetailsForAccountIDs(participantAccountIDs, personalDetails));
-    const personalDetail = participantPersonalDetailList.at(0) ?? ({} as PersonalDetails);
+    const personalDetail = participantPersonalDetailList.at(0);
 
     result.isThread = isChatThread(report);
     result.isChatRoom = isChatRoom(report);
