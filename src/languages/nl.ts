@@ -47,6 +47,8 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'We konden deze factuur niet betalen. Probeer het opnieuw.',
         createBill: 'Te betalen factuur maken',
         vendorEmail: 'E-mailadres leverancier',
+        attachPDF: 'PDF bijvoegen',
+        replacePDF: 'PDF vervangen',
         createFailed: 'We konden deze factuur niet maken. Probeer het opnieuw.',
     },
     common: {

@@ -47,6 +47,8 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: '无法支付此账单。请重试。',
         createBill: '创建账单',
         vendorEmail: '供应商邮箱',
+        attachPDF: '附加 PDF',
+        replacePDF: '替换 PDF',
         createFailed: '无法创建此账单。请重试。',
     },
     common: {

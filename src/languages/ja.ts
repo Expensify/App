@@ -47,6 +47,8 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'この請求書を支払えませんでした。もう一度お試しください。',
         createBill: '支払請求書を作成',
         vendorEmail: '取引先のメールアドレス',
+        attachPDF: 'PDFを添付',
+        replacePDF: 'PDFを置き換える',
         createFailed: 'この請求書を作成できませんでした。もう一度お試しください。',
     },
     common: {

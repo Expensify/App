@@ -1,43 +1,69 @@
 /** Lets an admin record a vendor's invoice as a bill for the technical contact of their email domain, as Classic does. */
 import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
+import AttachmentPicker from '@components/AttachmentPicker';
 import AccountAvatar from '@components/Avatar/connected/AccountAvatar';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import DatePicker from '@components/DatePicker';
+import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
+import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
+import Tooltip from '@components/Tooltip';
+import UploadedFileChip from '@components/UploadFile/components/UploadedFileChip';
 
 import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
+import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {createBill} from '@libs/actions/BillPay';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
+import {getFileValidationErrorText} from '@libs/fileDownload/FileUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import validateAttachmentFile from '@libs/validateAttachmentFile';
 import {isValidDate, isValidEmailWithTLD} from '@libs/ValidationUtils';
 
 import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepCurrencyModal';
 
+import variables from '@styles/variables';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/CreateBillForm';
+import type {FileObject} from '@src/types/utils/Attachment';
+
+import type {ValueOf} from 'type-fest';
 
 import {emailSelector} from '@selectors/Session';
 import {format} from 'date-fns';
 import {Str} from 'expensify-common';
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+
+const ALLOWED_BILL_ATTACHMENT_EXTENSIONS: Array<ValueOf<typeof CONST.API_ATTACHMENT_VALIDATIONS.ALLOWED_RECEIPT_EXTENSIONS>> = ['pdf'];
+
+function revokeBlobURI(uri: string | undefined) {
+    if (!uri?.startsWith('blob:')) {
+        return;
+    }
+    URL.revokeObjectURL(uri);
+}
 
 function CreateBillPage() {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const theme = useTheme();
+    const icons = useMemoizedLazyExpensifyIcons(['ReceiptPlus']);
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const receiverEmail = useBillReceiverEmail();
     const receiverAccountID = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.accountID);
@@ -47,6 +73,59 @@ function CreateBillPage() {
     const [currency, setCurrency] = useState<string>(CONST.CURRENCY.USD);
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
     const [defaultDate] = useState(() => format(new Date(), CONST.DATE.FNS_FORMAT_STRING));
+    const [attachment, setAttachment] = useState<FileObject | undefined>(undefined);
+    const [attachmentError, setAttachmentError] = useState('');
+    const attachmentRef = useRef<FileObject | undefined>(undefined);
+    const selectionRequestIDRef = useRef(0);
+
+    useEffect(() => {
+        return () => {
+            selectionRequestIDRef.current += 1;
+            revokeBlobURI(attachmentRef.current?.uri);
+        };
+    }, []);
+
+    const attachPDF = async (files: FileObject[]) => {
+        const pickedFile = files.at(0);
+        if (!pickedFile) {
+            return;
+        }
+
+        const requestID = ++selectionRequestIDRef.current;
+
+        if (!Str.isPDF(pickedFile.name ?? '')) {
+            revokeBlobURI(pickedFile.uri);
+            setAttachmentError(getFileValidationErrorText(translate, {error: CONST.FILE_VALIDATION_ERRORS.WRONG_FILE_TYPE}, {isValidatingReceipt: true}).reason);
+            return;
+        }
+
+        // Pass true for isValidatingReceipts so bill PDFs enforce the receipt size limits.
+        const result = await validateAttachmentFile(pickedFile, undefined, true);
+        if (requestID !== selectionRequestIDRef.current) {
+            // On web, validateAttachmentFile revokes pickedFile.uri and creates result.file.uri only when valid.
+            revokeBlobURI(result.isValid ? result.file.uri : pickedFile.uri);
+            return;
+        }
+
+        if (!result.isValid) {
+            revokeBlobURI(pickedFile.uri);
+            setAttachmentError(getFileValidationErrorText(translate, {error: result.error}, {isValidatingReceipt: true}).reason);
+            return;
+        }
+
+        revokeBlobURI(attachmentRef.current?.uri);
+        attachmentRef.current = result.file;
+        setAttachment(result.file);
+        setAttachmentError('');
+    };
+
+    const removeAttachment = () => {
+        selectionRequestIDRef.current += 1;
+        revokeBlobURI(attachmentRef.current?.uri);
+        attachmentRef.current = undefined;
+        setAttachment(undefined);
+        setAttachmentError('');
+    };
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.CREATE_BILL_FORM>) => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.CREATE_BILL_FORM> = {};
@@ -85,9 +164,12 @@ function CreateBillPage() {
             currency,
             date: values.date,
             receiverAccountID,
+            file: attachment,
         });
         Navigation.dismissModalWithReport({reportID});
     };
+
+    const attachButtonLabel = translate(attachment ? 'billPay.replacePDF' : 'billPay.attachPDF');
 
     return (
         <ScreenWrapper
@@ -125,16 +207,68 @@ function CreateBillPage() {
                             </MenuItem.Row>
                         </MenuItem.Root>
                     </View>
+                    <View style={styles.sectionDividerLine} />
                     <View style={[styles.gap4, styles.pv5]}>
-                        <InputWrapper
-                            InputComponent={AmountFormInline}
-                            inputID={INPUT_IDS.AMOUNT}
-                            label={translate('iou.amount')}
-                            currency={currency}
-                            shouldShowCurrencyButton
-                            currencyButtonAccessibilityLabel={`${translate('common.currency')}, ${currency}`}
-                            onCurrencyButtonPress={() => setIsCurrencyPickerVisible(true)}
-                        />
+                        <View>
+                            <View style={[styles.flexRow, styles.gap2]}>
+                                <View style={styles.flex1}>
+                                    <InputWrapper
+                                        InputComponent={AmountFormInline}
+                                        inputID={INPUT_IDS.AMOUNT}
+                                        label={translate('iou.amount')}
+                                        currency={currency}
+                                        shouldShowCurrencyButton
+                                        currencyButtonAccessibilityLabel={`${translate('common.currency')}, ${currency}`}
+                                        onCurrencyButtonPress={() => setIsCurrencyPickerVisible(true)}
+                                    />
+                                </View>
+                                <AttachmentPicker
+                                    acceptedFileTypes={ALLOWED_BILL_ATTACHMENT_EXTENSIONS}
+                                    shouldSkipAttachmentTypeModal
+                                    fileLimit={1}
+                                >
+                                    {({openPicker}) => (
+                                        <Tooltip text={attachButtonLabel}>
+                                            <PressableWithFeedback
+                                                accessibilityLabel={attachButtonLabel}
+                                                role={CONST.ROLE.BUTTON}
+                                                style={styles.moneyRequestAddReceiptButton}
+                                                hoverStyle={styles.buttonHoveredBG}
+                                                onPress={() =>
+                                                    openPicker({
+                                                        onPicked: (files) => {
+                                                            attachPDF(files);
+                                                        },
+                                                    })
+                                                }
+                                                sentryLabel={CONST.SENTRY_LABEL.CREATE_BILL.ATTACH_PDF_BUTTON}
+                                            >
+                                                <Icon
+                                                    src={icons.ReceiptPlus}
+                                                    fill={theme.icon}
+                                                    width={variables.iconSizeNormal}
+                                                    height={variables.iconSizeNormal}
+                                                />
+                                            </PressableWithFeedback>
+                                        </Tooltip>
+                                    )}
+                                </AttachmentPicker>
+                            </View>
+                            {!!attachment && (
+                                <UploadedFileChip
+                                    file={attachment}
+                                    onRemove={removeAttachment}
+                                    shouldExtendRemoveTouchArea
+                                />
+                            )}
+                            {!!attachmentError && (
+                                <DotIndicatorMessage
+                                    style={[styles.formError, styles.mt3]}
+                                    type="error"
+                                    messages={{attachmentError}}
+                                />
+                            )}
+                        </View>
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.VENDOR_EMAIL}

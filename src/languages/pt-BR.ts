@@ -47,6 +47,8 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Não foi possível pagar esta conta. Tente novamente.',
         createBill: 'Criar conta a pagar',
         vendorEmail: 'E-mail do fornecedor',
+        attachPDF: 'Anexar PDF',
+        replacePDF: 'Substituir PDF',
         createFailed: 'Não foi possível criar esta conta. Tente novamente.',
     },
     common: {
