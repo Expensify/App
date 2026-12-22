@@ -2,7 +2,6 @@ import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDefaultWorkspaceTravelGuard from '@hooks/useDefaultWorkspaceTravelGuard';
 import useEnvironment from '@hooks/useEnvironment';
-import useIsTravelOptedOut from '@hooks/useIsTravelOptedOut';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -26,6 +25,7 @@ import colors from '@styles/theme/colors';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import {isTravelOptedOutSelector} from '@src/selectors/Account';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ReactElement} from 'react';
@@ -75,7 +75,7 @@ function BookTravelButton({
     const [travelSettings] = useOnyx(ONYXKEYS.NVP_TRAVEL_SETTINGS);
     const primaryContactMethod = usePrimaryContactMethod();
     const {isBetaEnabled} = usePermissions();
-    const isTravelOptedOut = useIsTravelOptedOut();
+    const [isTravelOptedOut] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isTravelOptedOutSelector});
     const {showConfirmModal} = useConfirmModal();
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
