@@ -3157,13 +3157,9 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         htmlTableCell: {
-            // A definite flexBasis with flexShrink: 0 gives every column a fixed width so a wide table keeps its size
-            // and can be scrolled horizontally, and columns stay aligned across rows; flexGrow: 1 still lets columns
-            // expand to fill the message width when the table is narrower than it.
-            flexGrow: 1,
+            // The table renderer sizes every column to an exact width shared by all rows, so a cell must never grow or
+            // shrink away from it, or the columns would drift out of line between rows.
             flexShrink: 0,
-            flexBasis: variables.htmlTableColumnMaxWidth,
-            minWidth: variables.htmlTableColumnMinWidth,
             paddingEnd: variables.htmlTableCellSpacing,
         },
 
