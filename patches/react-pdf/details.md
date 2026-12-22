@@ -14,4 +14,4 @@
 
 - Upstream PR/issue: https://github.com/wojtekmaj/react-pdf/issues/2030 (closed as stale, still present in 11.1.0)
 - E/App issue: https://github.com/Expensify/App/issues/110876
-- PR introducing patch: 🛑 TODO
+- PR introducing patch: https://github.com/Expensify/App/pull/110884
