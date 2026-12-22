@@ -52,6 +52,7 @@ const translations: TranslationDeepObject<typeof en> = {
         approveBills: ({count}) => ({one: '1 factuur goedkeuren', other: `${count} facturen goedkeuren`}),
     },
     common: {
+        discard: 'Weggooien',
         durationDays: ({count}: {count: number}) => ({
             one: `1 dag`,
             other: `${count} dagen`,
@@ -4190,6 +4191,7 @@ ${amount} voor ${merchant} - ${date}`,
             deleteMultiplePrompt: 'Weet je zeker dat je deze regels wilt verwijderen?',
         },
         subtitle: 'Deze regels zijn van toepassing op je uitgaven.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `om deze wijziging automatisch toe te passen op je toekomstige ${merchant}-uitgaven.`,
     },
     preferencesPage: {
         appSection: {
@@ -11095,6 +11097,33 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             noAccountsFoundDescription: 'Voeg bank- of creditcardrekeningen toe in COUNT en synchroniseer de verbinding opnieuw',
             cardFeedsWithBankFeed:
                 'Schakel de kaartfeeds van bedrijfskaarten in die al een bankfeed in COUNT hebben. Hun uitgaven worden geëxporteerd als onkostenbonnen en de rest als transacties.',
+            autoSyncDescription: 'Synchroniseer COUNT en Expensify elke dag automatisch. Rapporten worden in realtime gesynchroniseerd.',
+            accountingMethods: {
+                label: 'Exportmethode',
+                description: 'Kies wanneer je onkosten wilt exporteren.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Toerekening',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Contant',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Uit eigen zak betaalde uitgaven worden geëxporteerd zodra ze definitief zijn goedgekeurd',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Uit eigen zak betaalde uitgaven worden geëxporteerd zodra ze zijn betaald',
+                },
+            },
+            syncReimbursedReports: 'Terugbetaalde rapporten synchroniseren',
+            syncReimbursedReportsDescription: 'Wanneer een rapport via ACH wordt betaald of als betaald wordt gemarkeerd, wordt in deze rekening een rekeningbetaling gegenereerd.',
+            billPaymentAccount: {label: 'Rekening voor factuurbetalingen', description: 'Kies vanwaar je rekeningen wilt betalen en wij maken de betaling aan in COUNT.'},
+            billPaymentAccountHasFeed: {
+                label: 'Heeft een bankfeed in COUNT',
+                description: 'Schakel dit in als de rekening voor factuurbetalingen al een bankfeed in COUNT heeft. Betalingen komen dan binnen via de feed, dus wij maken ze niet aan.',
+            },
+            syncExpensifyCardSettlements: 'Expensify Kaart-afrekeningen synchroniseren',
+            settlementAccount: {label: 'Afwikkelingsrekening voor Expensify Kaart', description: 'Kies je afwikkelingsrekening en wij maken de betaling aan in COUNT.'},
+            syncTravelBillingSettlements: 'Geconsolideerde Travel Billing-afrekeningen synchroniseren',
+            travelBillingSettlementAccount: {label: 'Verzamelafrekeningrekening voor zakelijke reizen', description: 'Kies je afwikkelingsrekening en wij maken de betaling aan in COUNT.'},
+            travelBillingPayableAccount: {label: 'Te betalen rekening voor geconsolideerde reiskosten'},
+            noBankAccountsFoundDescription: 'Voeg bankrekeningen toe in COUNT en synchroniseer de verbinding daarna opnieuw',
+            noPayableAccountsFoundDescription: 'Voeg creditcardrekeningen of kortlopende schuldenrekeningen toe in COUNT en synchroniseer de koppeling daarna opnieuw',
         },
     },
     getAssistancePage: {
@@ -13878,6 +13907,12 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         markAllAsRead: '<tooltip>Klik met de rechtermuisknop om <strong>alles als gelezen te markeren</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Houd ingedrukt om <strong>alles als gelezen te markeren</strong>.</tooltip>',
         connectionsMoved: 'Al je connecties op één plek',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 uitgave bijgewerkt`,
+            other: `${count} uitgaven bijgewerkt`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Wijzigingen negeren?',

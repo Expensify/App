@@ -32,6 +32,7 @@ import type {
 import type {ListItem} from '@components/SelectionList/types';
 
 import type interceptAnonymousUser from '@libs/interceptAnonymousUser';
+import {translate} from '@libs/Localize';
 
 import Navigation from '@navigation/Navigation';
 
@@ -48,7 +49,7 @@ import DateUtils from '@src/libs/DateUtils';
 import getTransactionFromTransactionListItem, {SEARCH_TRANSACTION_ROW_ONLY_FIELD_NAMES} from '@src/libs/getTransactionFromTransactionListItem';
 import {isSubmitterAndApprover} from '@src/libs/PolicyUtils';
 import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
-import {findSelfDMReportID} from '@src/libs/ReportUtils';
+import {findSelfDMReportID, getReportStatusTranslation} from '@src/libs/ReportUtils';
 import {getCustomColumns} from '@src/libs/SearchColumnsUtils';
 import {FLAT_NAV_ONLY_SEARCH_KEYS, savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@src/libs/SearchKeyUtils';
 import {buildSearchQueryJSON, getDateRangeForPreset, getQueryHashes, getUserFriendlyValue} from '@src/libs/SearchQueryUtils';
@@ -9919,6 +9920,75 @@ describe('SearchUIUtils', () => {
     });
 
     describe('Test getSortedSections', () => {
+        describe.each([CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.EXPENSE])('Status sorting for %s', (type) => {
+            beforeAll(async () => {
+                await IntlStore.load(CONST.LOCALES.ES);
+                await IntlStore.load(CONST.LOCALES.EN);
+            });
+
+            it.each([CONST.LOCALES.EN, CONST.LOCALES.ES])('sorts lifecycle statuses in both directions independently of %s labels', (language) => {
+                // Given shuffled lifecycle statuses with Paid states deliberately out of numeric state order
+                const translateStatus: LocalizedTranslate = (path, ...params) => translate(language, path, ...params);
+                const statuses = [
+                    {keyForList: 'paid-billing', stateNum: CONST.REPORT.STATE_NUM.BILLING, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
+                    {keyForList: 'done', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED},
+                    {keyForList: 'draft', stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN},
+                    {keyForList: 'paid-auto', stateNum: CONST.REPORT.STATE_NUM.AUTOREIMBURSED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
+                    {keyForList: 'approved', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+                    {keyForList: 'outstanding', stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED},
+                    {keyForList: 'paid-approved', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
+                ];
+                const reportRows = statuses.map((status) =>
+                    createMock<TransactionReportGroupListItemType>({
+                        ...status,
+                        reportID: status.keyForList,
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        groupedBy: 'expense-report',
+                        transactions: [],
+                        formattedStatus: getReportStatusTranslation({...status, translate: translateStatus}),
+                    }),
+                );
+                const transactionRows = reportRows.map((report) =>
+                    createMock<TransactionListItemType>({
+                        keyForList: report.keyForList,
+                        transactionID: report.reportID,
+                        reportID: report.reportID,
+                        report: createMock<OnyxTypes.Report>({reportID: report.reportID, stateNum: report.stateNum, statusNum: report.statusNum, type: CONST.REPORT.TYPE.EXPENSE}),
+                    }),
+                );
+                if (type === CONST.SEARCH.DATA_TYPES.EXPENSE) {
+                    transactionRows.splice(3, 0, createMock<TransactionListItemType>({keyForList: 'unreported', transactionID: 'unreported', reportID: CONST.REPORT.UNREPORTED_REPORT_ID}));
+                    // The trashed expense goes first so the test shows it moving past every other status
+                    transactionRows.unshift(createMock<TransactionListItemType>({keyForList: 'deleted', transactionID: 'deleted', reportID: CONST.REPORT.TRASH_REPORT_ID}));
+                }
+
+                // When Status is sorted in each direction using the selected language
+                const sortRows = (sortOrder: SortOrder) =>
+                    SearchUIUtils.getSortedSections(
+                        type,
+                        type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? [...reportRows] : [...transactionRows],
+                        localeCompare,
+                        translateStatus,
+                        CONST.SEARCH.TABLE_COLUMNS.STATUS,
+                        sortOrder,
+                    ).map((row) => row.keyForList);
+                const ascending = sortRows(CONST.SEARCH.SORT_ORDER.ASC);
+                const descending = sortRows(CONST.SEARCH.SORT_ORDER.DESC);
+
+                // Then lifecycle order matches the backend, with Unreported first and Deleted last for Expenses, and equal Paid ranks preserving input order
+                const expectedAscending = ['draft', 'outstanding', 'approved', 'paid-billing', 'paid-auto', 'paid-approved', 'done'];
+                const expectedDescending = ['done', 'paid-billing', 'paid-auto', 'paid-approved', 'approved', 'outstanding', 'draft'];
+                if (type === CONST.SEARCH.DATA_TYPES.EXPENSE) {
+                    expectedAscending.unshift('unreported');
+                    expectedAscending.push('deleted');
+                    expectedDescending.unshift('deleted');
+                    expectedDescending.push('unreported');
+                }
+                expect(ascending).toEqual(expectedAscending);
+                expect(descending).toEqual(expectedDescending);
+            });
+        });
+
         it('should return getSortedReportActionData result when type is CHAT', () => {
             const sortedActions = getSortedSectionsByType(
                 SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.CHAT, reportActionListItems, localeCompare, translateLocal),
@@ -13050,7 +13120,17 @@ describe('SearchUIUtils', () => {
     });
 
     describe('getTypeOptions', () => {
-        const getTypeValues = ({role, areInvoicesEnabled, hasSentInvoiceReport}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean; hasSentInvoiceReport: boolean}) =>
+        const getTypeValues = ({
+            role,
+            areInvoicesEnabled,
+            hasSentInvoiceReport,
+            hasBills = false,
+        }: {
+            role: ValueOf<typeof CONST.POLICY.ROLE>;
+            areInvoicesEnabled: boolean;
+            hasSentInvoiceReport: boolean;
+            hasBills?: boolean;
+        }) =>
             SearchUIUtils.getTypeOptions(
                 translateLocal,
                 {
@@ -13064,6 +13144,7 @@ describe('SearchUIUtils', () => {
                 },
                 adminEmail,
                 hasSentInvoiceReport,
+                hasBills,
             ).map((option) => option.value);
 
         it('should offer the invoice type to an admin of a workspace with invoices enabled', () => {
@@ -13092,6 +13173,17 @@ describe('SearchUIUtils', () => {
             // Then the invoice type is hidden while the other types stay, since there is nothing for them to filter
             expect(values).not.toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
             expect(values).toContain(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        });
+
+        it('should offer the bill type to a user with bills and hide it otherwise', () => {
+            // Given a policy member with bills and a policy member without bills
+            // When the type filter lists its options for each user
+            const optionsWithBills = SearchUIUtils.getTypeOptions(translateLocal, {}, adminEmail, false, true);
+            const valuesWithoutBills = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: false, hasSentInvoiceReport: false, hasBills: false});
+
+            // Then the bill type is offered with the Bill label only when the user has bills
+            expect(optionsWithBills).toContainEqual({text: translateLocal('billPay.bill'), value: CONST.SEARCH.DATA_TYPES.BILL});
+            expect(valuesWithoutBills).not.toContain(CONST.SEARCH.DATA_TYPES.BILL);
         });
     });
 

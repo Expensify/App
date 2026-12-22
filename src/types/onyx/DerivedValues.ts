@@ -4,7 +4,6 @@ import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import type {Card, ReportAction} from '.';
-import type {CardList} from './Card';
 import type {CardFeedWithDomainID} from './CardFeeds';
 import type {Errors} from './OnyxCommon';
 import type Rule from './Rule';
@@ -188,11 +187,6 @@ type SortedReportActionsDerivedValue = {
 };
 
 /**
- * The derived value for merged personal and workspace card feeds.
- */
-type PersonalAndWorkspaceCardListDerivedValue = CardList;
-
-/**
  * Counters that move when spend data changes, used by the Home cards to know a refetch is owed.
  */
 type SpendDataSignatureDerivedValue = {
@@ -218,7 +212,6 @@ export type {
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     CardFeedErrorsObject,

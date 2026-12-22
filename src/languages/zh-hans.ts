@@ -52,6 +52,7 @@ const translations: TranslationDeepObject<typeof en> = {
         approveBills: ({count}) => ({one: '批准 1 笔账单', other: `批准 ${count} 笔账单`}),
     },
     common: {
+        discard: '丢弃',
         durationDays: ({count}: {count: number}) => ({
             one: `1 天`,
             other: `${count} 天`,
@@ -4033,6 +4034,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             deleteMultiplePrompt: '确定要删除这些规则吗？',
         },
         subtitle: '这些规则将适用于你的报销费用。',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `以便将此更改自动应用到你今后与 ${merchant} 相关的报销中。`,
     },
     preferencesPage: {
         appSection: {
@@ -10657,6 +10659,33 @@ ${reportName}`,
             noAccountsFound: '未找到账户',
             noAccountsFoundDescription: '请在 COUNT 中添加银行账户或信用卡账户，然后再次同步连接',
             cardFeedsWithBankFeed: '开启已在 COUNT 中有银行数据导入的公司卡数据导入。这些卡的费用将作为费用收据导出，其余的将作为交易导出。',
+            autoSyncDescription: '每天自动同步 COUNT 和 Expensify。报告实时同步。',
+            accountingMethods: {
+                label: '导出方式',
+                description: '选择何时导出报销。',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '权责发生制',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '现金',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '自付报销将在最终审批通过后导出',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '自付报销将在标记为已支付时导出',
+                },
+            },
+            syncReimbursedReports: '同步已报销报表',
+            syncReimbursedReportsDescription: '当报告通过 ACH 支付或被标记为已支付时，将在此账户中生成一笔账单付款。',
+            billPaymentAccount: {label: '账单支付账户', description: '选择用于支付账单的账户，我们会在 COUNT 中创建这笔付款。'},
+            billPaymentAccountHasFeed: {
+                label: '在 COUNT 中有银行数据导入',
+                description: '如果账单支付账户在 COUNT 中已有银行数据导入，请开启此项。付款将通过数据导入进入，因此我们不会创建付款。',
+            },
+            syncExpensifyCardSettlements: '同步 Expensify 卡结算',
+            settlementAccount: {label: 'Expensify 卡结算账户', description: '选择你的结算账户，我们会在 COUNT 中创建这笔付款。'},
+            syncTravelBillingSettlements: '同步合并差旅结算',
+            travelBillingSettlementAccount: {label: '合并差旅账单结算账户', description: '选择你的结算账户，我们会在 COUNT 中创建这笔付款。'},
+            travelBillingPayableAccount: {label: '合并差旅账单应付账户'},
+            noBankAccountsFoundDescription: '请在 COUNT 中添加银行账户，然后再次同步连接',
+            noPayableAccountsFoundDescription: '请在 COUNT 中添加信用卡或流动负债账户，然后再次同步连接',
         },
     },
     getAssistancePage: {
@@ -13346,6 +13375,12 @@ ${reportName}`,
         markAllAsRead: '<tooltip>右键点击即可<strong>将所有内容标记为已读</strong>。</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>长按即可<strong>将所有内容标记为已读</strong>。</tooltip>',
         connectionsMoved: '所有连接尽在一处',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `已更新 ${count} 笔报销`,
+            other: `已更新 ${count} 笔报销`,
+        }),
     },
     discardChangesConfirmation: {
         title: '放弃更改？',
