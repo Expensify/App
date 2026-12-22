@@ -8,7 +8,6 @@ import isRoleHandlingOwnEnter from '@components/SelectionList/utils/isRoleHandli
 
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
 import useHover from '@hooks/useHover';
-import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useIsFSMasked from '@hooks/useIsFSMasked';
 import {useMouseActions, useMouseState} from '@hooks/useMouseContext';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -79,7 +78,6 @@ function ListItemPressable<TItem extends ListItem>({
     // FullStory records attributes even on masked elements, and the item's key and text can be the masked value, like a state code and name.
     // Without a label, screen readers name the row from its text.
     const isMasked = useIsFSMasked();
-    const isLabelMasked = useIsFSLabelMasked();
     const maskedRowID = useId();
     const rowKey = isMasked ? maskedRowID : item.keyForList;
 
@@ -120,7 +118,7 @@ function ListItemPressable<TItem extends ListItem>({
     const {role, tabIndex, accessibilityState, accessibleAndAccessibilityLabel, ariaCurrent} = getListItemAccessibilityProps({
         role: accessibilityRole,
         accessible,
-        accessibilityLabel: accessibilityLabel ?? (isLabelMasked ? '' : undefined),
+        accessibilityLabel: accessibilityLabel ?? (isMasked ? '' : undefined),
         tabIndex: item.tabIndex,
         item,
         isFocused,

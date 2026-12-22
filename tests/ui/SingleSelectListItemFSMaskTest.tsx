@@ -9,10 +9,6 @@ import React from 'react';
 
 type RenderedTree = ReturnType<typeof screen.toJSON>;
 
-// The tests check the web, where FullStory records accessibility labels; Jest resolves the native file otherwise
-let mockCanRecordAccessibilityLabels = true;
-jest.mock('@libs/Fullstory/canRecordAccessibilityLabels', () => () => mockCanRecordAccessibilityLabels);
-
 const NAME = 'New York';
 const CODE = 'NY';
 const item = {text: NAME, keyForList: CODE, isSelected: true};
@@ -42,10 +38,6 @@ function renderRow(fsClass: typeof CONST.FULLSTORY.CLASS.MASK | typeof CONST.FUL
 }
 
 describe('SingleSelectListItem FullStory masking', () => {
-    afterEach(() => {
-        mockCanRecordAccessibilityLabels = true;
-    });
-
     it('keeps the value of a masked row out of its attributes', () => {
         // Given the selected row of a masked picker, like the saved state of a home address
         const onSelectRow = jest.fn();
@@ -71,18 +63,5 @@ describe('SingleSelectListItem FullStory masking', () => {
         // Then nothing changes, because its value isn't sensitive
         expect(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${CODE}`).props.accessibilityLabel).toBe(NAME);
         expect(screen.getByTestId(`${CONST.SELECTION_BUTTON_TEST_ID}${NAME}`).props.accessibilityLabel).toBe(NAME);
-    });
-
-    it('keeps the label but not the IDs of a masked row on native', () => {
-        // Given native, where FullStory records test IDs but not accessibility labels
-        mockCanRecordAccessibilityLabels = false;
-
-        // When a masked row renders
-        renderRow(CONST.FULLSTORY.CLASS.MASK);
-
-        // Then screen readers keep the label, and the test ID doesn't hold the code
-        const row = screen.getByTestId(new RegExp(`^${CONST.BASE_LIST_ITEM_TEST_ID}`));
-        expect(row.props.accessibilityLabel).toBe(NAME);
-        expect(row.props.testID).not.toContain(CODE);
     });
 });

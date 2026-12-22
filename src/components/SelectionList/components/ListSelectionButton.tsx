@@ -1,7 +1,6 @@
 import SelectionButton from '@components/SelectionButton';
 import type {ListItem} from '@components/SelectionList/ListItem/types';
 
-import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useIsFSMasked from '@hooks/useIsFSMasked';
 
 import CONST from '@src/CONST';
@@ -54,7 +53,6 @@ function ListSelectionButton<TItem extends ListItem>({
 
     // FullStory records attributes even on masked elements, so they can't hold the item's text
     const isMasked = useIsFSMasked();
-    const isLabelMasked = useIsFSLabelMasked();
     const maskedButtonID = useId();
 
     const isCheckedProp = item.isSelected ?? false;
@@ -72,7 +70,7 @@ function ListSelectionButton<TItem extends ListItem>({
         <SelectionButton
             shouldSelectOnPressEnter
             role={role}
-            accessibilityLabel={isLabelMasked ? '' : label}
+            accessibilityLabel={isMasked ? '' : label}
             isChecked={isChecked}
             onPress={() => {
                 // A radio only ever selects (paint checked, never flip off); a checkbox toggles.
