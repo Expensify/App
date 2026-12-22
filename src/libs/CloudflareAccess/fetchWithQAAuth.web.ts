@@ -45,7 +45,7 @@ async function fetchWithQAAuth(url: string, options: QAAuthRequestOptions = {}):
         throw new Error(CF_REAUTH_REQUIRED);
     }
 
-    // The renewed pair isn't saved when storage changed during the renewal, so the retry takes it from the result
+    // A renewed pair may not be in storage, so the retry takes it from the result
     const retryAccessToken = refreshResult.status === 'refreshed' ? refreshResult.session.accessToken : getQAAccessToken(url);
     const retryResponse = await sendRequest(url, options, retryAccessToken);
     if (retryResponse.status === CONST.HTTP_STATUS.UNAUTHORIZED && retryAccessToken) {

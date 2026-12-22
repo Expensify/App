@@ -28,7 +28,7 @@ function resetSessionState() {
 }
 
 if (isQAAuthConfigured()) {
-    // Every tab runs this on sign-out, so a session one of them renewed after the signing-out tab removed it is removed too
+    // Every tab runs this on sign-out, so an exchange or renewal still in flight in it doesn't save its result
     registerSessionCleanupCallback(clearCloudflareSession);
 }
 

@@ -83,15 +83,14 @@ describe('fetchWithQAAuth', () => {
     });
 
     it('on a 401: refreshes once with the used token and retries once with the renewed token from the refresh', async () => {
-        // Given the QA origin rejects the current token with a 401, and the refresh renews the pair but storage still
-        // holds the old one
+        // Given the QA origin 401s, and the refresh renews the pair while storage still holds the old one
+        jest.mocked(refreshCloudflareSession).mockResolvedValue({status: 'refreshed', session: SESSION_B});
         const {fetchMock, captured} = mockFetchSequence(response(401), response(200));
 
         // When the request is made, it recovers and resolves with the retried response
         await expect(fetchWithQAAuth(QA_URL, {method: 'post'})).resolves.toMatchObject({status: 200});
 
-        // Then exactly one refresh (keyed on the token that just failed) and one retry happen, and the retry carries
-        // the renewed token from the refresh result. Reading storage back would send the token that just failed
+        // Then one refresh with the failed token, and the retry carries the token from the refresh result
         expect(refreshCloudflareSession).toHaveBeenCalledTimes(1);
         expect(refreshCloudflareSession).toHaveBeenCalledWith(SESSION_A.accessToken);
         expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -109,6 +108,28 @@ describe('fetchWithQAAuth', () => {
 
         // Then the retry carries the other tab's token, because a skipped refresh hands back no pair of its own
         expect(captured.at(1)?.init.headers).toEqual({Authorization: `Bearer ${SESSION_B.accessToken}`});
+    });
+
+    it('on a 401 after another tab already renewed: rejects with the re-auth marker when the newer token 401s too', async () => {
+        // Given the refresh skips for another tab's newer session, and the QA origin rejects that one as well
+        jest.mocked(readCloudflareSession).mockReturnValueOnce(SESSION_A).mockReturnValue(SESSION_B);
+        jest.mocked(refreshCloudflareSession).mockResolvedValue({status: 'skipped-newer-token'});
+        const {fetchMock} = mockFetchSequence(response(401), response(401));
+
+        // When the request is made, Then it rejects instead of refreshing again
+        await expect(fetchWithQAAuth(QA_URL, {method: 'post'})).rejects.toThrow(CF_REAUTH_REQUIRED);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('on a 401 after another tab signed out: returns the retry response as-is when storage has no token left', async () => {
+        // Given the refresh skips and storage is empty by the time of the retry
+        jest.mocked(readCloudflareSession).mockReturnValueOnce(SESSION_A).mockReturnValue(null);
+        jest.mocked(refreshCloudflareSession).mockResolvedValue({status: 'skipped-newer-token'});
+        const {captured} = mockFetchSequence(response(401), response(401));
+
+        // When the request is made, Then the retry goes out without a bearer and its 401 is left to the caller
+        await expect(fetchWithQAAuth(QA_URL, {method: 'post'})).resolves.toMatchObject({status: 401});
+        expect(captured.at(1)?.init.headers).toBeUndefined();
     });
 
     it('rejects with the re-auth marker and does not retry when the refresh outcome is terminal', async () => {
@@ -137,8 +158,7 @@ describe('fetchWithQAAuth', () => {
     });
 
     it('on a second 401: rejects with the re-auth marker and leaves the shared session alone', async () => {
-        // Given the retry with the freshly rotated token still gets a 401. Refreshing again clearly won't help
-        jest.mocked(readCloudflareSession).mockReturnValueOnce(SESSION_A).mockReturnValue(SESSION_B);
+        // Given the retry with the renewed token from the refresh still gets a 401. Refreshing again clearly won't help
         const {fetchMock} = mockFetchSequence(response(401), response(401));
 
         // When the request is made, it rejects with the re-auth marker instead of looping refresh attempts

@@ -200,8 +200,7 @@ describe('refreshCloudflareSession', () => {
         makeSavesFail();
 
         // When the refresh runs
-        // Then it hands back the pair, so the request that asked for it still goes out once, and alerts, because
-        // the next renewal will need a new sign-in
+        // Then it hands back the pair for the waiting request, and alerts because the next renewal needs a new sign-in
         await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toEqual({status: 'refreshed', session: SESSION_B});
         expect(mockLogAlert).toHaveBeenCalledWith(expect.stringContaining('Failed to save the Cloudflare session'), {message: 'QuotaExceededError'});
     });
@@ -294,13 +293,11 @@ describe('refreshCloudflareSession', () => {
         jest.mocked(oAuthClient.refreshTokens).mockReturnValue(refreshDeferred.promise);
         const refresh = SessionActions.refreshCloudflareSession(SESSION_A.accessToken);
 
-        // When another tab signs out and removes the session, and this tab's renewal finishes before it hears of
-        // the sign-out
+        // When another tab signs out, and this tab's renewal finishes before it hears of the sign-out
         seedSession(null);
         refreshDeferred.resolve(SESSION_B);
 
-        // Then the pair isn't saved, so the session doesn't come back after the sign-out, and the request that
-        // asked for the renewal still gets it
+        // Then the pair isn't saved, so the session doesn't come back, but the waiting request still gets it
         await expect(refresh).resolves.toEqual({status: 'refreshed', session: SESSION_B});
         expect(sessionStorage.readCloudflareSession()).toBeNull();
     });
