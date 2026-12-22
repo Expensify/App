@@ -21,7 +21,7 @@ Follow these steps to create a new workspace based on an existing one:
 
 1. In the navigation tabs (on the left on web, and at the bottom on mobile), go to **Workspaces**.
 2. Select the workspace you want to duplicate:
-   - On web: Select its checkbox, then select **Duplicate** from the selection bar, using **More (⋮)** if needed.
+   - On web: Select its checkbox, then select **Duplicate** from the selection bar. If it isn't shown, select **More (⋮)** first.
    - On mobile: Long-press the workspace, select **Select**, then select **1 selected** and **Duplicate**.
 3. Enter a name for your new workspace.  
 4. Choose which data and settings to carry over. You can select from:

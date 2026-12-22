@@ -27,7 +27,7 @@ Some settings require the destination workspaces to be on the Control plan. If a
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces**.
 2. Select the workspace you want to copy settings from:
-   - On web: Select its checkbox, then select **Copy settings** from the selection bar, using **More (⋮)** if needed.
+   - On web: Select its checkbox, then select **Copy settings** from the selection bar. If it isn't shown, select **More (⋮)** first.
    - On mobile: Long-press the workspace, select **Select**, then select **1 selected** and **Copy settings**.
 3. On the **Select workspaces** page, choose the workspaces you want to copy settings to, then select **Next**.
 4. On the **Select settings** page, choose the settings to copy to the selected workspaces, then select **Next**. Available settings depend on what is enabled on the source workspace. 

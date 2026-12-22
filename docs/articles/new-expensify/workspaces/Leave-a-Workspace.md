@@ -26,11 +26,11 @@ Any workspace member, workspace admin, or auditor can leave a workspace they don
    - On web: Select its checkbox.
    - On mobile: Long-press the workspace, then select **Select**.
 3. Open the leave action:
-   - On web: Select **Leave** from the selection bar, using **More (⋮)** if needed.
+   - On web: Select **Leave** from the selection bar. If it isn't shown, select **More (⋮)** first.
    - On mobile: Select **1 selected**, then select **Leave**.
 4. Select **Leave** again to confirm.
 
-To leave multiple workspaces at once, select their checkboxes before selecting **Leave**. On mobile, open the menu showing the number of selected workspaces to find **Leave**.
+To leave multiple workspaces at once, select their checkboxes before selecting **Leave**. On mobile, select the menu showing the number of selected workspaces, then select **Leave**.
 
 ---
 
