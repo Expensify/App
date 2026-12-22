@@ -52,6 +52,7 @@ const translations: TranslationDeepObject<typeof en> = {
         createFailed: 'Nie udało się utworzyć tego rachunku. Spróbuj ponownie.',
     },
     common: {
+        discard: 'Odrzuć',
         durationDays: ({count}: {count: number}) => ({
             one: `1 dzień`,
             other: `${count} dni`,
@@ -1599,6 +1600,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Utwórz',
             lessThanHours: (formattedHours: string) => `<${formattedHours} godz.`,
         },
+        noViolationData: 'Brak danych o naruszeniach w tym okresie.',
+        noSubmittersWithHistory: 'Brak zgłaszających z 3 miesiącami aktywności.',
+        noApproversWithHistory: 'Brak zatwierdzających z 3 miesiącami aktywności.',
+        violationTypes: 'Rodzaje naruszeń',
         copyChartImage: 'Kopiuj jako obraz',
         copyChartImageError: 'Nie udało się skopiować obrazu. Spróbuj ponownie.',
         chartImageCopied: 'Skopiowano obraz',
@@ -4274,6 +4279,7 @@ ${amount} dla ${merchant} - ${date}`,
             deleteMultiplePrompt: 'Czy na pewno chcesz usunąć te reguły?',
         },
         subtitle: 'Te zasady będą miały zastosowanie do Twoich wydatków.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `aby automatycznie zastosować tę zmianę do przyszłych wydatków u ${merchant}.`,
     },
     preferencesPage: {
         appSection: {
@@ -6134,6 +6140,9 @@ ${amount} dla ${merchant} - ${date}`,
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {
@@ -14004,6 +14013,14 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         markAllAsRead: '<tooltip>Kliknij prawym przyciskiem myszy, aby <strong>oznaczyć wszystko jako przeczytane</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Przytrzymaj, aby <strong>oznaczyć wszystko jako przeczytane</strong>.</tooltip>',
         connectionsMoved: 'Wszystkie twoje połączenia w jednym miejscu',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `Zaktualizowano 1 wydatek`,
+            few: `Zaktualizowano ${count} wydatki`,
+            many: `Zaktualizowano ${count} wydatków`,
+            other: `Zaktualizowano ${count} wydatku`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Odrzucić zmiany?',

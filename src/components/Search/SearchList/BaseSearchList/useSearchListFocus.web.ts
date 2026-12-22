@@ -7,6 +7,7 @@ import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/typ
 
 import useActiveElementRole from '@hooks/useActiveElementRole';
 import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
+import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useOnyx from '@hooks/useOnyx';
 import useStableIndexedHandler from '@hooks/useStableIndexedHandler';
@@ -40,6 +41,7 @@ function useSearchListFocus({data, onSelectRow, ref, scrollToIndex, flattenedIte
     const isFocused = useIsFocused();
     const activeElementRole = useActiveElementRole();
     const {focusedCellId, isEditingCell} = useEditingCellState();
+    const {isActive: isTableEditActive} = useExpenseTableEditMode();
 
     const [isModalVisible] = useOnyx(ONYXKEYS.MODAL, {selector: isModalActiveSelector});
 
@@ -55,7 +57,8 @@ function useSearchListFocus({data, onSelectRow, ref, scrollToIndex, flattenedIte
     const [focusedIndex, setFocusedIndex] = useArrowKeyFocusManager({
         initialFocusedIndex: -1,
         maxIndex: flattenedItemsLength - 1,
-        isActive: isFocused && !isModalVisible,
+        // In table edit mode the arrows and Enter belong to the editors, and rows never open.
+        isActive: isFocused && !isModalVisible && !isTableEditActive,
         onFocusedIndexChange: (index: number) => {
             scrollToIndex?.(index);
         },
@@ -132,7 +135,7 @@ function useSearchListFocus({data, onSelectRow, ref, scrollToIndex, flattenedIte
         captureOnInputs: false,
         shouldBubble: false,
         shouldPreventDefault: false,
-        isActive: isFocused && focusedIndex >= 0 && !isModalVisible && activeElementRole !== CONST.ROLE.CHECKBOX && activeElementRole !== CONST.ROLE.SLIDER,
+        isActive: isFocused && focusedIndex >= 0 && !isModalVisible && activeElementRole !== CONST.ROLE.CHECKBOX && activeElementRole !== CONST.ROLE.SLIDER && !isTableEditActive,
         // Propagation is controlled manually in selectFocusedOption based on editing state
         shouldStopPropagation: false,
     });

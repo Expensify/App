@@ -52,6 +52,7 @@ const translations: TranslationDeepObject<typeof en> = {
         createFailed: 'Diese Rechnung konnte nicht erstellt werden. Bitte versuche es erneut.',
     },
     common: {
+        discard: 'Verwerfen',
         durationDays: ({count}: {count: number}) => ({
             one: `1 Tag`,
             other: `${count} Tage`,
@@ -1522,6 +1523,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Erstellen',
             lessThanHours: (formattedHours: string) => `<${formattedHours} Stunden`,
         },
+        noViolationData: 'Keine Verstoßdaten für diesen Zeitraum.',
+        noSubmittersWithHistory: 'Keine Einreichenden mit 3 Monaten Aktivität.',
+        noApproversWithHistory: 'Keine Genehmiger mit 3 Monaten Aktivität.',
+        violationTypes: 'Verstoßarten',
         copyChartImage: 'Als Bild kopieren',
         copyChartImageError: 'Bild konnte nicht kopiert werden. Bitte versuchen Sie es erneut.',
         chartImageCopied: 'Bild kopiert',
@@ -4208,6 +4213,7 @@ ${amount} für ${merchant} – ${date}`,
             deleteMultiplePrompt: 'Möchtest du diese Regeln wirklich löschen?',
         },
         subtitle: 'Diese Regeln gelten für deine Ausgaben.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `um diese Änderung automatisch auf Ihre zukünftigen Ausgaben bei ${merchant} anzuwenden.`,
     },
     preferencesPage: {
         appSection: {
@@ -6085,6 +6091,9 @@ ${amount} für ${merchant} – ${date}`,
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {
@@ -13976,6 +13985,12 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         markAllAsRead: '<tooltip>Rechtsklick, um <strong>alles als gelesen zu markieren</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Lange drücken, um <strong>alles als gelesen zu markieren</strong>.</tooltip>',
         connectionsMoved: 'Alle Ihre Verbindungen an einem Ort',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 Ausgabe aktualisiert`,
+            other: `${count} Ausgaben aktualisiert`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Änderungen verwerfen?',

@@ -92,6 +92,7 @@ const translations = {
             `@${billingOwnerEmail}, could you renew our Expensify subscription early? We'd get up to 2 months free. Claim it here: [subscription page](${subscriptionURL})`,
     },
     common: {
+        discard: 'Discard',
         durationDays: ({count}: {count: number}) => ({
             one: '1 day',
             other: `${count} days`,
@@ -1543,6 +1544,10 @@ const translations = {
         },
         biggestChanges: 'Biggest changes',
         noSpenderData: 'No spender data for this period.',
+        noViolationData: 'No violation data for this period.',
+        noSubmittersWithHistory: 'No submitters with 3 months of activity.',
+        noApproversWithHistory: 'No approvers with 3 months of activity.',
+        violationTypes: 'Violation types',
         compliance: 'Compliance',
         violationsOverTime: 'Violations over time',
         topViolations: 'Top violations',
@@ -4369,6 +4374,7 @@ const translations = {
             report: (value: string) => `add to a report named "${value}"`,
         },
         newRule: 'New rule',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `to automatically apply this change to your future ${merchant} expenses.`,
         addRule: {
             title: 'Add rule',
             expenseContains: 'If expense contains:',
@@ -6355,6 +6361,9 @@ const translations = {
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {
@@ -14425,6 +14434,12 @@ const translations = {
         markAllAsRead: '<tooltip>Right-click to <strong>mark all as read</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Long-press to <strong>mark all as read</strong>.</tooltip>',
         connectionsMoved: 'All your connections in one place',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 expense updated`,
+            other: `${count} expenses updated`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Discard changes?',
