@@ -127,22 +127,21 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         });
     };
 
-    const reportFraud = () => {
+    const reportFraud = async () => {
         addBreadcrumb('Unrecognized tapped', {transactionID});
         const cardIDToUnfreeze = getCardIDToUnfreeze();
         setIsReportingFraud(true);
-        reportFraudulentTransaction({transactionID, card: cardToFreeze}).then(({reason, httpStatusCode, isCardTerminated}) => {
-            addBreadcrumb('Fraud report completed', {transactionID, reason, httpStatusCode, isCardTerminated});
-            if (reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.FLOW_OUTCOMES.FRAUD_REPORTED) {
-                showReportedFraudOutcome(cardIDToUnfreeze, isCardTerminated);
-                return;
-            }
-            if (reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.CLIENT_ERRORS.ALREADY_REVIEWED) {
-                setOutcome({type: 'alreadyReviewed'});
-                return;
-            }
-            setOutcome({type: 'serverFailure'});
-        });
+        const {reason, httpStatusCode, isCardTerminated} = await reportFraudulentTransaction({transactionID, card: cardToFreeze});
+        addBreadcrumb('Fraud report completed', {transactionID, reason, httpStatusCode, isCardTerminated});
+        if (reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.FLOW_OUTCOMES.FRAUD_REPORTED) {
+            showReportedFraudOutcome(cardIDToUnfreeze, isCardTerminated);
+            return;
+        }
+        if (reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.CLIENT_ERRORS.ALREADY_REVIEWED) {
+            setOutcome({type: 'alreadyReviewed'});
+            return;
+        }
+        setOutcome({type: 'serverFailure'});
     };
 
     if (outcome?.type === 'frozen') {
@@ -216,7 +215,9 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
                         />
                         <MultifactorAuthenticationAuthorizeTransactionActions.DenyButton
                             text={translate('multifactorAuthentication.fraudReview.unrecognizedButton')}
-                            onPress={reportFraud}
+                            onPress={() => {
+                                reportFraud();
+                            }}
                             sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.REVIEW_TRANSACTION_NOT_RECOGNIZED}
                         />
                     </MultifactorAuthenticationAuthorizeTransactionActions>
