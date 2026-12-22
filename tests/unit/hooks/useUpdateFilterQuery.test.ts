@@ -327,6 +327,41 @@ describe('useUpdateFilterQuery', () => {
             expect(values.has).toBeUndefined();
         });
 
+        it('drops the excluded violation types with the violation grouping', () => {
+            // Given a search grouped by violation, opened from Insights Top violations with one violation type excluded
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            const currentValues: Partial<SearchAdvancedFiltersForm> = {
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                groupBy: CONST.SEARCH.GROUP_BY.VIOLATION,
+                has: VIOLATION_HAS,
+                excludedViolations: [CONST.VIOLATIONS.DUPLICATED_TRANSACTION],
+            };
+
+            // When the Has pill is cleared, which drops the grouping
+            const values = result.current.getUpdatedFilterFormValues(currentValues, {has: undefined});
+
+            // Then the exclusion goes too, since it only leaves rows out of the violation grouping
+            expect(values.groupBy).toBeUndefined();
+            expect(values.excludedViolations).toBeUndefined();
+        });
+
+        it('keeps the excluded violation types when another filter changes on the violation grouping', () => {
+            // Given a search grouped by violation with one violation type excluded
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            const currentValues: Partial<SearchAdvancedFiltersForm> = {
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                groupBy: CONST.SEARCH.GROUP_BY.VIOLATION,
+                has: VIOLATION_HAS,
+                excludedViolations: [CONST.VIOLATIONS.DUPLICATED_TRANSACTION],
+            };
+
+            // When an unrelated filter is set from the filters bar
+            const values = result.current.getUpdatedFilterFormValues(currentValues, {merchant: 'Taxi'});
+
+            // Then the exclusion stays, because the grouping it applies to stays
+            expect(values.excludedViolations).toEqual([CONST.VIOLATIONS.DUPLICATED_TRANSACTION]);
+        });
+
         it('drops the violation grouping instead of re-adding expense-only has values when the type changes', () => {
             // Given an expense search grouped by violation, with the violation has values the grouping added
             const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));

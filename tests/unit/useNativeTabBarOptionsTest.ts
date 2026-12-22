@@ -2,7 +2,7 @@ import {renderHook} from '@testing-library/react-native';
 
 import useTheme from '@hooks/useTheme';
 
-import getTabBarIcon from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
+import getTabBarIcon, {measureTabIcon} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
 import useAndroidNativeTabBarOptions from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions/index.android';
 import useIOSNativeTabBarOptions from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions/index.ios';
 import type NativeTabBarOptionsParams from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions/types';
@@ -14,9 +14,16 @@ import variables from '@styles/variables';
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
 
-import {Platform} from 'react-native';
+import {PixelRatio, Platform} from 'react-native';
+
+/** Narrowest iPhone running the liquid glass bar. */
+const NARROW_PHONE_WIDTH = 375;
+
+jest.mock('@hooks/useWindowDimensions', () => () => ({windowWidth: NARROW_PHONE_WIDTH, windowHeight: 812}));
 
 const mockGetTabBarIcon = jest.mocked(getTabBarIcon);
+const mockMeasureTabIcon = jest.mocked(measureTabIcon);
+const defaultMeasureTabIcon = mockMeasureTabIcon.getMockImplementation();
 
 const PARAMS: NativeTabBarOptionsParams = {
     shouldShowNativeTabBar: true,
@@ -179,6 +186,7 @@ describe('iOS useNativeTabBarOptions labels', () => {
 
     afterEach(() => {
         jest.restoreAllMocks();
+        mockMeasureTabIcon.mockImplementation(defaultMeasureTabIcon);
     });
 
     it('draws the labels into the icons on iOS 26', () => {
@@ -240,6 +248,41 @@ describe('iOS useNativeTabBarOptions labels', () => {
         // Then the chevron goes over the glyph's corner, since the column has no label to center the glyph over and a
         // chevron beside it would make the More icon more than twice as wide as the others
         expect(layout?.accessoryPlacement).toBe('corner');
+    });
+
+    it('leaves the More label whole when the chevron keeps its icon wider than the shared limit', () => {
+        // Given the flat nav bar on a narrow iPhone, where the room kept for the chevron makes the More icon 52pt wide
+        // whatever its 26pt label, and Expenses and Reports are the only icons a shorter label can narrow
+        jest.spyOn(Platform, 'Version', 'get').mockReturnValue('26.0');
+        const iconSizes: Record<string, {iconWidth: number; minWidth: number; labelWidth: number}> = {
+            Home: {iconWidth: 30, minWidth: 22, labelWidth: 30},
+            Inbox: {iconWidth: 30, minWidth: 22, labelWidth: 30},
+            Expenses: {iconWidth: 50, minWidth: 22, labelWidth: 50},
+            Reports: {iconWidth: 48, minWidth: 22, labelWidth: 48},
+            More: {iconWidth: 52, minWidth: 52, labelWidth: 26},
+        };
+        mockMeasureTabIcon.mockImplementation((_layout, {label}) => iconSizes[label.text]);
+
+        // When every item's options are built
+        const {result} = renderHook(() => useIOSNativeTabBarOptions(FLAT_NAV_PARAMS));
+        const routeNames = [SCREENS.HOME, NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, SCREENS.NATIVE_TAB_ITEM.EXPENSES, SCREENS.NATIVE_TAB_ITEM.REPORTS, SCREENS.NATIVE_TAB_ITEM.MORE] as const;
+        const labelMaxWidths = Object.fromEntries(
+            routeNames.map((routeName) => {
+                result.current.getTabOptions(routeName);
+                return [FLAT_NAV_PARAMS.tabLabels[routeName], mockGetTabBarIcon.mock.calls.at(-1)?.[1]?.(false).label?.maxWidth];
+            }),
+        );
+
+        // Then More keeps its label, since cutting it would not narrow the icon, and Expenses and Reports share what the
+        // 52pt More icon and the Home and Inbox icons, each counted as UIKit's narrowest item, leave of the bar
+        const overlap = variables.iosNativeTabBarMaxItemOverlap;
+        const iconsWidth = NARROW_PHONE_WIDTH - 2 * variables.iosNativeTabBarEdgeInset - 2 * variables.iosNativeTabBarPadding + 4 * overlap - 10 * overlap;
+        const sharedWidth = (iconsWidth - 52 - 2 * variables.iosNativeTabBarMinIconWidth) / 2 - 1 / PixelRatio.get();
+        expect(labelMaxWidths.More).toBeUndefined();
+        expect(labelMaxWidths.Home).toBeUndefined();
+        expect(labelMaxWidths.Inbox).toBeUndefined();
+        expect(labelMaxWidths.Expenses).toBeCloseTo(sharedWidth);
+        expect(labelMaxWidths.Reports).toBeCloseTo(sharedWidth);
     });
 });
 

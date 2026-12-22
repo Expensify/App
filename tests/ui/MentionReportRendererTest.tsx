@@ -1,11 +1,13 @@
 // cspell:ignore reportid
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import MentionReportRenderer from '@components/HTMLEngineProvider/HTMLRenderers/MentionReportRenderer';
 import MentionReportContext from '@components/HTMLEngineProvider/HTMLRenderers/MentionReportRenderer/MentionReportContext';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import type * as ShowContextMenuContext from '@components/ShowContextMenuContext';
+import {ShowContextMenuActionsContext, ShowContextMenuStateContext, showContextMenuForReport} from '@components/ShowContextMenuContext';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -28,6 +30,14 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 }));
 
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => () => false);
+
+jest.mock('@components/ShowContextMenuContext', () => {
+    const actual = jest.requireActual<typeof ShowContextMenuContext>('@components/ShowContextMenuContext');
+    return {
+        ...actual,
+        showContextMenuForReport: jest.fn(),
+    };
+});
 
 type RendererProps = ComponentProps<typeof MentionReportRenderer>;
 
@@ -239,5 +249,87 @@ describe('MentionReportRenderer', () => {
         // Then the mention links to the room found by name, so the full collection scan keeps working for old messages
         expect(screen.getByText('#legacy-room')).toBeOnTheScreen();
         expect(screen.getByLabelText(`/${ROUTES.REPORT_WITH_ID.getRoute('200')}`)).toBeOnTheScreen();
+    });
+
+    it('opens the context menu on long press', async () => {
+        // Given a mention of an existing room in a chat whose context menu is enabled
+        jest.clearAllMocks();
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}100`, getRoom('100', '#room-100'));
+        });
+
+        const chatReport = getRoom('500', '#current-chat');
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <ShowContextMenuStateContext.Provider
+                    value={{
+                        anchor: null,
+                        report: chatReport,
+                        action: undefined,
+                        isDisabled: false,
+                        shouldDisplayContextMenu: true,
+                    }}
+                >
+                    <ShowContextMenuActionsContext.Provider
+                        value={{
+                            onShowContextMenu: (fn: () => void) => fn(),
+                            checkIfContextMenuActive: jest.fn(),
+                        }}
+                    >
+                        <MentionReportContext.Provider value={{currentReportID: '500', policyID: POLICY_ID}}>
+                            <Mention
+                                reportID="100"
+                                data="#room-100"
+                            />
+                        </MentionReportContext.Provider>
+                    </ShowContextMenuActionsContext.Provider>
+                </ShowContextMenuStateContext.Provider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user long-presses the mention
+        fireEvent(screen.getByText('#room-100'), 'onLongPress', {});
+
+        // Then the context menu opens
+        expect(showContextMenuForReport).toHaveBeenCalledTimes(1);
+        // And it is called with the chat's report ID, not the mentioned room's
+        expect(showContextMenuForReport).toHaveBeenCalledWith(expect.anything(), null, '500', undefined, expect.any(Function), undefined, undefined);
+    });
+
+    it('omits onLongPress when context menu is disabled so an unmatched mention is not pressable', async () => {
+        // Given an unmatched mention in a context where the context menu is disabled
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <ShowContextMenuStateContext.Provider
+                    value={{
+                        anchor: null,
+                        report: undefined,
+                        action: undefined,
+                        isDisabled: true,
+                        shouldDisplayContextMenu: false,
+                    }}
+                >
+                    <ShowContextMenuActionsContext.Provider
+                        value={{
+                            onShowContextMenu: (fn: () => void) => fn(),
+                            checkIfContextMenuActive: jest.fn(),
+                        }}
+                    >
+                        <MentionReportContext.Provider value={{currentReportID: '500', policyID: POLICY_ID}}>
+                            <Mention data="#unknown-room" />
+                        </MentionReportContext.Provider>
+                    </ShowContextMenuActionsContext.Provider>
+                </ShowContextMenuStateContext.Provider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When inspecting the rendered mention text element
+        const mentionText = screen.getByText('#unknown-room');
+
+        // Then neither onPress nor onLongPress is attached, so it does not swallow taps on a parent row
+        expect(mentionText.props.onPress).toBeUndefined();
+        expect(mentionText.props.onLongPress).toBeUndefined();
     });
 });

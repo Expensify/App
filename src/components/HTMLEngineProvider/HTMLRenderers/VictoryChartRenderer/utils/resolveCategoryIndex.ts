@@ -1,3 +1,5 @@
+import type {ProcessNodeResult} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/types';
+
 const TRUNCATION_SUFFIXES = ['…', '...'];
 
 /**
@@ -13,14 +15,14 @@ function stripTruncationSuffix(category: string): string {
     return category;
 }
 
-function resolveCategoryIndex(categories: string[] | undefined, dataLabel: string): number {
+function resolveCategoryIndex(categories: ProcessNodeResult['categories'], dataCategory: string): number {
     return (
         categories?.findIndex((category) => {
-            if (category === dataLabel) {
+            if (category === dataCategory) {
                 return true;
             }
             const prefix = stripTruncationSuffix(category);
-            return prefix !== category && dataLabel.startsWith(prefix);
+            return prefix !== category && dataCategory.startsWith(prefix);
         }) ?? -1
     );
 }
