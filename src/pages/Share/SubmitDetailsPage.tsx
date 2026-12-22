@@ -1,5 +1,5 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import LocationPermissionModal from '@components/LocationPermissionModal';
 import {enableConfirmationFocusTracking, notifyConfirmationScreenFocused} from '@components/MoneyRequestConfirmationList/focusManager';
 import ScanConfirmationList from '@components/MoneyRequestConfirmationList/variants/ScanConfirmationList';
@@ -649,7 +649,7 @@ function SubmitDetailsPage({
                     senderPolicyID={senderPolicyID}
                     isOffline={isOffline}
                 />
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('iou.confirmDetails')}
                     onBackButtonPress={() => {
                         cleanupPreMount();
