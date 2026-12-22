@@ -53,4 +53,21 @@ function getRejectToStartAccountID(report: OnyxInputOrEntry<Report>): number | u
     return isBillReport(report) ? report?.billSenderAccountID : report?.ownerAccountID;
 }
 
-export {getBillReceiverEmail, getRejectToStartAccountID, isBillReport, shouldHideBillReport};
+/**
+ * Returns the account ID checked by preventSelfApproval for a report.
+ * A bill checks the vendor who sent the linked invoice rather than the bill receiver.
+ */
+function getSelfApprovalAccountID(report: OnyxInputOrEntry<Report>): number | undefined {
+    if (isBillReport(report)) {
+        return report?.billSenderAccountID && report.billSenderAccountID !== CONST.DEFAULT_NUMBER_ID ? report.billSenderAccountID : undefined;
+    }
+    return report?.ownerAccountID;
+}
+
+/** Returns whether the account ID is the submitter checked by preventSelfApproval for the report. */
+function isSelfApprovalAccount(report: OnyxInputOrEntry<Report>, accountID: number | undefined): boolean {
+    const selfApprovalAccountID = getSelfApprovalAccountID(report);
+    return selfApprovalAccountID !== undefined && accountID === selfApprovalAccountID;
+}
+
+export {getBillReceiverEmail, getRejectToStartAccountID, getSelfApprovalAccountID, isBillReport, isSelfApprovalAccount, shouldHideBillReport};

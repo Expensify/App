@@ -7,7 +7,7 @@ import type {ValueOf} from 'type-fest';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 
-import {isBillReport} from './BillUtils';
+import {isBillReport, isSelfApprovalAccount} from './BillUtils';
 import {
     arePaymentsEnabled,
     canAdminPayReport,
@@ -19,7 +19,6 @@ import {
     hasIntegrationAutoSync,
     isArchivedOrPendingDeletePolicy,
     isPreferredExporter,
-    isSubmitterApproveBlockedOnSubmitWorkspace,
 } from './PolicyUtils';
 import {hasPendingDEWApprove} from './ReportActionsUtils';
 import {
@@ -27,6 +26,7 @@ import {
     getParentReport,
     hasExportError as hasExportErrorUtil,
     hasOnlyNonReimbursableTransactions,
+    isApproverAllowedToApprove,
     isCardOnlyReport,
     hasSettledZeroReimbursableSpend,
     isClosedReport,
@@ -106,7 +106,7 @@ function canApprove(report: Report, currentUserAccountID: number, reportMetadata
         return false;
     }
 
-    if (isSubmitterApproveBlockedOnSubmitWorkspace(policy, report.ownerAccountID, currentUserAccountID)) {
+    if (!isApproverAllowedToApprove(policy, isSelfApprovalAccount(report, currentUserAccountID))) {
         return false;
     }
 
@@ -131,13 +131,6 @@ function canApprove(report: Report, currentUserAccountID: number, reportMetadata
 
     const isDEWPolicy = hasDynamicExternalWorkflow(policy);
     if (hasPendingDEWApprove(reportMetadata, isDEWPolicy)) {
-        return false;
-    }
-
-    const isPreventSelfApprovalEnabled = policy?.preventSelfApproval;
-    const isReportSubmitter = isCurrentUserSubmitter(report);
-
-    if (isPreventSelfApprovalEnabled && isReportSubmitter) {
         return false;
     }
 

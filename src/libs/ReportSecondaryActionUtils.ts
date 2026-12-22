@@ -21,7 +21,7 @@ import type {ValueOf} from 'type-fest';
 
 import type {CanDeleteMoneyRequestReportParams} from './ReportUtils';
 
-import {isBillReport} from './BillUtils';
+import {isBillReport, isSelfApprovalAccount} from './BillUtils';
 import {areTransactionsEligibleForMerge} from './MergeTransactionUtils';
 import {canUseSingleExpenseTableView} from './MoneyRequestReportUtils';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
@@ -46,7 +46,6 @@ import {
     isPreferredExporter,
     isSubmitAndClose,
     isSubmitPolicy,
-    isSubmitterApproveBlockedOnSubmitWorkspace,
     isWorkflowApprover,
 } from './PolicyUtils';
 import {
@@ -79,6 +78,7 @@ import {
     hasReportBeenRetracted as hasReportBeenRetractedUtils,
     isActionCreator,
     isAllowedToApproveExpenseReport,
+    isApproverAllowedToApprove,
     isArchivedReport,
     isAwaitingFirstLevelApproval,
     isBillPayer,
@@ -362,7 +362,7 @@ function isApproveAction(
         return false;
     }
 
-    if (isSubmitterApproveBlockedOnSubmitWorkspace(policy, report.ownerAccountID, currentUserAccountID)) {
+    if (!isApproverAllowedToApprove(policy, isSelfApprovalAccount(report, currentUserAccountID))) {
         return false;
     }
 
@@ -384,13 +384,6 @@ function isApproveAction(
     }
     const isProcessingReport = isProcessingReportUtils(report);
     if (!isProcessingReport) {
-        return false;
-    }
-
-    const isPreventSelfApprovalEnabled = policy?.preventSelfApproval;
-    const isReportSubmitter = isCurrentUserSubmitter(report);
-
-    if (isPreventSelfApprovalEnabled && isReportSubmitter) {
         return false;
     }
 

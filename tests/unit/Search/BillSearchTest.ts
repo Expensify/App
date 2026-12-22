@@ -193,4 +193,27 @@ describe('Bill Search', () => {
         expect(searches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY].searchQuery).toContain(`payer:${accountID}`);
         expect(new Set([bills?.hash, approval?.hash, payment?.hash]).size).toBe(3);
     });
+
+    it('offers Approve to the bill receiver and hides it from the vendor when preventSelfApproval is enabled', async () => {
+        // Given a policy with preventSelfApproval enabled and a submitted bill received and approved by the current user
+        const preventSelfApprovalPolicy: Policy = {...policy, preventSelfApproval: true};
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, preventSelfApprovalPolicy);
+        await waitForBatchedUpdates();
+
+        const receiverData = buildBillSearchData([bill]);
+        receiverData[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`] = preventSelfApprovalPolicy;
+
+        // And a submitted bill where the current user is the vendor who sent the invoice
+        const selfSentBill: Report = {...bill, billSenderAccountID: accountID};
+        const vendorData = buildBillSearchData([selfSentBill]);
+        vendorData[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`] = preventSelfApprovalPolicy;
+
+        // When a type:bill search builds its rows for each bill
+        const receiverRows = getBillRows(receiverData);
+        const vendorRows = getBillRows(vendorData);
+
+        // Then the bill receiver sees Approve, and the vendor sees View instead of Approve
+        expect(receiverRows).toEqual([expect.objectContaining({reportID: bill.reportID, action: CONST.SEARCH.ACTION_TYPES.APPROVE})]);
+        expect(vendorRows).toEqual([expect.objectContaining({reportID: selfSentBill.reportID, action: CONST.SEARCH.ACTION_TYPES.VIEW})]);
+    });
 });
