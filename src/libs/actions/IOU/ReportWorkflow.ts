@@ -15,6 +15,7 @@ import type {
 } from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import getSelfSubmitExplainerOnyxUpdates from '@libs/getSelfSubmitExplainerOnyxUpdates';
 import Navigation from '@libs/Navigation/Navigation';
 import {getIsOffline} from '@libs/NetworkState';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
@@ -697,18 +698,34 @@ function reopenReport(
     });
 }
 
-function retractReport(
-    expenseReport: OnyxEntry<OnyxTypes.Report>,
-    chatReport: OnyxEntry<OnyxTypes.Report>,
-    policy: OnyxEntry<OnyxTypes.Policy>,
-    currentUserAccountIDParam: number,
-    currentUserEmailParam: string,
-    hasViolations: boolean,
-    isASAPSubmitBetaEnabled: boolean,
-    delegateAccountID: number | undefined,
-    isTrackIntentUser: boolean | undefined,
-    rules: OnyxCollection<OnyxTypes.Rule>,
-) {
+type RetractReportFunctionParams = {
+    expenseReport: OnyxEntry<OnyxTypes.Report>;
+    chatReport: OnyxEntry<OnyxTypes.Report>;
+    policy: OnyxEntry<OnyxTypes.Policy>;
+    currentUserAccountID: number;
+    currentUserEmail: string;
+    hasViolations: boolean;
+    isASAPSubmitBetaEnabled: boolean;
+    delegateAccountID: number | undefined;
+    isTrackIntentUser: boolean | undefined;
+    rules: OnyxCollection<OnyxTypes.Rule>;
+    /** Whether the submit-to picker opens for the report once the server has confirmed the retraction */
+    shouldOpenSubmitToPicker?: boolean;
+};
+
+function retractReport({
+    expenseReport,
+    chatReport,
+    policy,
+    currentUserAccountID,
+    currentUserEmail,
+    hasViolations,
+    isASAPSubmitBetaEnabled,
+    delegateAccountID,
+    isTrackIntentUser,
+    rules,
+    shouldOpenSubmitToPicker = false,
+}: RetractReportFunctionParams) {
     if (!expenseReport) {
         return;
     }
@@ -723,8 +740,8 @@ function retractReport(
         predictedNextStatus: CONST.REPORT.STATUS_NUM.OPEN,
         policy,
         rules,
-        currentUserAccountIDParam,
-        currentUserEmailParam,
+        currentUserAccountIDParam: currentUserAccountID,
+        currentUserEmailParam: currentUserEmail,
         hasViolations,
         isASAPSubmitBetaEnabled,
         // Retracted reports require manual submission, just like reopened reports.
@@ -773,7 +790,7 @@ function retractReport(
         });
     }
 
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT>> = [
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`,
@@ -842,6 +859,14 @@ function retractReport(
                     childStatusNum: expenseReport.statusNum,
                 },
             },
+        });
+    }
+
+    if (shouldOpenSubmitToPicker) {
+        successData.push({
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID,
+            value: expenseReport.reportID,
         });
     }
 
@@ -1211,8 +1236,14 @@ function submitReport({
     }
 
     const successData: Array<
-        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT_METADATA | typeof ONYXKEYS.COLLECTION.TRANSACTION>
-    > = [];
+        OnyxUpdate<
+            | typeof ONYXKEYS.COLLECTION.REPORT
+            | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
+            | typeof ONYXKEYS.COLLECTION.REPORT_METADATA
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION
+            | typeof ONYXKEYS.SELF_SUBMIT_EXPLAINER_PENDING_REPORTS
+        >
+    > = getSelfSubmitExplainerOnyxUpdates({report: expenseReport, policy, managerAccountID: apiManagerAccountID, isSubmitViaPDF: shouldExportToPDF});
     if (!isDEWPolicy) {
         successData.push({
             onyxMethod: Onyx.METHOD.MERGE,

@@ -84,6 +84,12 @@ const ONYXKEYS = {
     /** The reports a Home to-do row's `Begin` button pages through. RAM-only so each browser tab keeps its own review, and restored from session storage after a refresh. */
     RAM_ONLY_HOME_TODO_REVIEW: 'homeTodoReview',
 
+    /** Reports the current user submitted to themselves on a Submit workspace, by report ID, until the explainer has opened for one of them. Kept on disk, since an offline submit can succeed after a restart. */
+    SELF_SUBMIT_EXPLAINER_PENDING_REPORTS: 'selfSubmitExplainerPendingReports',
+
+    /** The report whose submit-to picker opens once the server has confirmed its retraction. RAM-only, so a reload never opens the picker unprompted. */
+    RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID: 'submitToEmployerReportID',
+
     /** Ordered reportIDs from the latest SearchForReports response, used to display server search results in the tier order Auth returned. */
     RAM_ONLY_SEARCH_RESULT_REPORT_IDS: 'searchResultReportIDs',
 
@@ -2170,6 +2176,8 @@ type OnyxValuesMapping = {
     [ONYXKEYS.WISE_ONBOARDING_UNSAVED_PAGES]: OnyxTypes.WiseOnboardingUnsavedPages;
     [ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS]: Record<string, OnyxTypes.WiseUnsavedPaymentInstrument>;
     [ONYXKEYS.RAM_ONLY_WISE_INTRO_READ_BANK_ACCOUNT_ID]: number;
+    [ONYXKEYS.SELF_SUBMIT_EXPLAINER_PENDING_REPORTS]: Record<string, boolean>;
+    [ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID]: string;
     [ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS]: string[] | null;
     [ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW]: OnyxTypes.HomeTodoReview | null;
     [ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES]: {writeID: number; oldestWriteID: number; transactionIDs: Record<string, number>; reportIDs: Record<string, number>};

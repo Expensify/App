@@ -1885,6 +1885,16 @@ const translations = {
         createTimeExpense: 'Create time expense',
     },
     iou: {
+        selfSubmitExplainer: {
+            title: 'Who should approve this report?',
+            description: "On the Submit plan, you can't approve your own reports. Submit it to your employer for approval, or choose another option.",
+            submitToEmployer: 'Submit to my employer',
+            submitToEmployerDescription: 'Send it to their email',
+            trackExpenses: 'Track expenses for myself',
+            trackExpensesDescription: 'Upgrade to Collect',
+            sharePDF: 'Share outside of Expensify',
+            sharePDFDescription: 'Download a PDF',
+        },
         homeAddressRequired: {
             title: 'Home address is required',
             prompt: ({workspaceName}: {workspaceName: string}) =>

@@ -226,18 +226,18 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                                 // Stop the "Submitted" animation in lockstep with the retract so the header goes straight
                                 // back to the Submit button instead of finishing the animation on a report that is open again.
                                 stopAnimation();
-                                retractReport(
-                                    moneyRequestReport,
+                                retractReport({
+                                    expenseReport: moneyRequestReport,
                                     chatReport,
                                     policy,
-                                    accountID,
-                                    email ?? '',
+                                    currentUserAccountID: accountID,
+                                    currentUserEmail: email ?? '',
                                     hasViolations,
                                     isASAPSubmitBetaEnabled,
                                     delegateAccountID,
                                     isTrackIntentUser,
                                     rules,
-                                );
+                                });
                                 markHomeTodoReviewActionUndone(submittedReportID);
                             });
                         }

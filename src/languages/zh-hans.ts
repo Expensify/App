@@ -1671,6 +1671,16 @@ const translations: TranslationDeepObject<typeof en> = {
         createTimeExpense: '创建工时报销',
     },
     iou: {
+        selfSubmitExplainer: {
+            title: '谁应该审批此报表？',
+            description: '在 Submit 方案中，您无法审批自己的报表。请将其提交给您的雇主审批，或选择其他选项。',
+            submitToEmployer: '提交给我的雇主',
+            submitToEmployerDescription: '发送到对方的邮箱',
+            trackExpenses: '为自己跟踪支出',
+            trackExpensesDescription: '升级到 Collect',
+            sharePDF: '在 Expensify 之外分享',
+            sharePDFDescription: '下载 PDF',
+        },
         homeAddressRequired: {
             title: '需要填写家庭地址',
             prompt: ({workspaceName}: {workspaceName: string}) =>

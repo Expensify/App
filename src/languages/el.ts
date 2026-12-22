@@ -1774,6 +1774,16 @@ const translations: TranslationDeepObject<typeof en> = {
         createTimeExpense: 'Δημιουργία χρονοχρέωσης',
     },
     iou: {
+        selfSubmitExplainer: {
+            title: 'Ποιος πρέπει να εγκρίνει αυτήν την αναφορά;',
+            description: 'Στο πρόγραμμα Submit, δεν μπορείτε να εγκρίνετε τις δικές σας αναφορές. Υποβάλετέ την στον εργοδότη σας για έγκριση ή επιλέξτε κάτι άλλο.',
+            submitToEmployer: 'Υποβολή στον εργοδότη μου',
+            submitToEmployerDescription: 'Στείλτε την στο email του',
+            trackExpenses: 'Παρακολούθηση των δικών μου εξόδων',
+            trackExpensesDescription: 'Αναβάθμιση σε Collect',
+            sharePDF: 'Κοινοποίηση εκτός Expensify',
+            sharePDFDescription: 'Λήψη PDF',
+        },
         homeAddressRequired: {
             title: 'Απαιτείται η διεύθυνση κατοικίας σας',
             prompt: ({workspaceName}: {workspaceName: string}) =>

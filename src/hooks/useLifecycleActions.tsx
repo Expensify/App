@@ -575,7 +575,18 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     }
                 }
 
-                retractReport(moneyRequestReport, chatReport, policy, accountID, email ?? '', hasViolations, isASAPSubmitBetaEnabled, delegateAccountID, isTrackIntentUser, rules);
+                retractReport({
+                    expenseReport: moneyRequestReport,
+                    chatReport,
+                    policy,
+                    currentUserAccountID: accountID,
+                    currentUserEmail: email ?? '',
+                    hasViolations,
+                    isASAPSubmitBetaEnabled,
+                    delegateAccountID,
+                    isTrackIntentUser,
+                    rules,
+                });
             },
         },
         [CONST.REPORT.SECONDARY_ACTIONS.REOPEN]: {

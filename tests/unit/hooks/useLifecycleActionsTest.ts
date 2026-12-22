@@ -137,7 +137,7 @@ describe('useLifecycleActions', () => {
         {
             action: CONST.REPORT.SECONDARY_ACTIONS.RETRACT,
             reportAction: retractReport,
-            getRecordedDelegateAccountID: () => jest.mocked(retractReport).mock.lastCall?.[7],
+            getRecordedDelegateAccountID: () => jest.mocked(retractReport).mock.lastCall?.at(0)?.delegateAccountID,
         },
     ] as const)("passes the copilot's accountID to $action", async ({action, reportAction, getRecordedDelegateAccountID}) => {
         // Given a report and a copilot whose personal details give the accountID the action records

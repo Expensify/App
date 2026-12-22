@@ -1738,6 +1738,16 @@ const translations: TranslationDeepObject<typeof en> = {
         createTimeExpense: 'Zeitaufwand erstellen',
     },
     iou: {
+        selfSubmitExplainer: {
+            title: 'Wer soll diesen Bericht genehmigen?',
+            description: 'Im Submit-Tarif kannst du deine eigenen Berichte nicht genehmigen. Reiche ihn zur Genehmigung bei deinem Arbeitgeber ein oder wähle eine andere Option.',
+            submitToEmployer: 'Bei meinem Arbeitgeber einreichen',
+            submitToEmployerDescription: 'An seine E-Mail-Adresse senden',
+            trackExpenses: 'Ausgaben für mich selbst verfolgen',
+            trackExpensesDescription: 'Upgrade auf Collect',
+            sharePDF: 'Außerhalb von Expensify teilen',
+            sharePDFDescription: 'PDF herunterladen',
+        },
         homeAddressRequired: {
             title: 'Privatadresse ist erforderlich',
             prompt: ({workspaceName}: {workspaceName: string}) =>

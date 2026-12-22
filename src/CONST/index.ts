@@ -11206,6 +11206,12 @@ const CONST = {
     INBOX_TAB_STALE_UNREAD_MONTHS: 3,
     CHANGE_POLICY_TRAINING_MODAL: 'changePolicyModal',
     MERGE_REPORTS_SUGGESTION_TRAINING_MODAL: 'mergeReportsSuggestionModal',
+    SELF_SUBMIT_EXPLAINER_TRAINING_MODAL: 'selfSubmitExplainerModal',
+    SELF_SUBMIT_EXPLAINER_OPTION: {
+        SUBMIT_TO_EMPLOYER: 'submitToEmployer',
+        TRACK_EXPENSES: 'trackExpenses',
+        SHARE_PDF: 'sharePDF',
+    },
     AGENTS_RULES_BANNER: 'agentsRulesBanner',
     NEW_WORKSPACE_ROLES_BANNER: 'newWorkspaceRolesBanner',
     WISE_GLOBAL_REIMBURSEMENTS_WALLET_BANNER: 'wiseGlobalReimbursementsWalletBanner',

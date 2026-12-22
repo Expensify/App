@@ -1825,6 +1825,16 @@ const translations: TranslationDeepObject<typeof en> = {
         createTimeExpense: 'Utwórz wydatek czasowy',
     },
     iou: {
+        selfSubmitExplainer: {
+            title: 'Kto powinien zatwierdzić ten raport?',
+            description: 'W planie Submit nie możesz zatwierdzać własnych raportów. Prześlij go do zatwierdzenia swojemu pracodawcy lub wybierz inną opcję.',
+            submitToEmployer: 'Prześlij mojemu pracodawcy',
+            submitToEmployerDescription: 'Wyślij na jego adres e-mail',
+            trackExpenses: 'Śledź wydatki dla siebie',
+            trackExpensesDescription: 'Ulepsz do Collect',
+            sharePDF: 'Udostępnij poza Expensify',
+            sharePDFDescription: 'Pobierz PDF',
+        },
         homeAddressRequired: {
             title: 'Adres zamieszkania jest wymagany',
             prompt: ({workspaceName}: {workspaceName: string}) =>

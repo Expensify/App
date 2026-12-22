@@ -1740,6 +1740,16 @@ const translations: TranslationDeepObject<typeof en> = {
         createTimeExpense: 'Créer une dépense de temps',
     },
     iou: {
+        selfSubmitExplainer: {
+            title: 'Qui doit approuver ce rapport ?',
+            description: 'Avec le forfait Submit, vous ne pouvez pas approuver vos propres rapports. Soumettez-le à votre employeur pour approbation ou choisissez une autre option.',
+            submitToEmployer: 'Soumettre à mon employeur',
+            submitToEmployerDescription: 'Envoyez-le à son adresse e-mail',
+            trackExpenses: 'Suivre mes propres dépenses',
+            trackExpensesDescription: 'Passer à Collect',
+            sharePDF: 'Partager en dehors d’Expensify',
+            sharePDFDescription: 'Télécharger un PDF',
+        },
         homeAddressRequired: {
             title: 'L’adresse du domicile est obligatoire',
             prompt: ({workspaceName}: {workspaceName: string}) =>
