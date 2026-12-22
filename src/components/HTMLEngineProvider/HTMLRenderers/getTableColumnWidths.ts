@@ -97,4 +97,3 @@ function getTableColumnWidths(tableNode: TNode, columnAlignments: CellHorizontal
 
 export default getTableColumnWidths;
 export {ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO};
-export type {TableColumnWidths};
