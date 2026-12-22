@@ -40,6 +40,8 @@ type SidebarOrderedReportsStateContextValue = {
     filteredReportIDs: string[];
     /** All ordered LHN report IDs, unfiltered by the active Inbox tab. Used for total counts (e.g. focus-mode switch) and brick road. */
     orderedReportIDs: string[];
+    /** An empty list is provisional while startup defers computing it. */
+    isReportListPending: boolean;
     currentReportID: string | undefined;
     chatTabBrickRoad: BrickRoad;
     activeTab: ValueOf<typeof CONST.INBOX_TAB>;
@@ -73,6 +75,7 @@ const EMPTY_REPORTS_TO_DISPLAY: ReportsToDisplayInLHN = {};
 const SidebarOrderedReportsStateContext = createContext<SidebarOrderedReportsStateContextValue>({
     filteredReportIDs: [],
     orderedReportIDs: [],
+    isReportListPending: false,
     currentReportID: '',
     chatTabBrickRoad: undefined,
     activeTab: CONST.INBOX_TAB.ALL,
@@ -560,6 +563,7 @@ function SidebarOrderedReportsContextProvider({
     );
 
     const stateValue: SidebarOrderedReportsStateContextValue = useMemo(() => {
+        const isReportListPending = isReportAttributesComputeDeferred === true;
         // We need to make sure the current report is in the list of reports, but we do not want
         // to have to re-generate the list every time the currentReportID changes. To do that
         // we first generate the list as if there was no current report, then we check if
@@ -585,6 +589,7 @@ function SidebarOrderedReportsContextProvider({
             return {
                 filteredReportIDs: arraysEqual(updatedFilteredIDs, filteredReportIDs) ? filteredReportIDs : updatedFilteredIDs,
                 orderedReportIDs: updatedReportIDs,
+                isReportListPending,
                 currentReportID: derivedCurrentReportID,
                 chatTabBrickRoad: getChatTabBrickRoad(updatedReportIDs, lhnReportAttributes),
                 activeTab,
@@ -596,6 +601,7 @@ function SidebarOrderedReportsContextProvider({
         return {
             filteredReportIDs,
             orderedReportIDs,
+            isReportListPending,
             currentReportID: derivedCurrentReportID,
             chatTabBrickRoad: getChatTabBrickRoad(orderedReportIDs, lhnReportAttributes),
             activeTab,
@@ -613,6 +619,7 @@ function SidebarOrderedReportsContextProvider({
         inboxTabCounts,
         hasStaleUnreadReport,
         reportsToDisplayInLHN,
+        isReportAttributesComputeDeferred,
     ]);
 
     const actionsValue: SidebarOrderedReportsActionsContextValue = useMemo(

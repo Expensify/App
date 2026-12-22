@@ -16,8 +16,6 @@ import type {AssignCardData, AssignCardStep} from '@src/types/onyx/AssignCard';
 
 import {useRef} from 'react';
 
-import type {CombinedCardFeed} from './useCardFeeds';
-
 import useCardFeedErrors from './useCardFeedErrors';
 import useCardFeeds from './useCardFeeds';
 import {useCurrencyListState} from './useCurrencyList';
@@ -42,7 +40,7 @@ function useAssignCard({feedName, policyID, onOfflineAssign}: UseAssignCardProps
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const [cardFeeds] = useCardFeeds(policyID);
     const companyFeeds = getCompanyFeeds(cardFeeds);
-    const currentFeedData = feedName ? companyFeeds?.[feedName] : ({} as CombinedCardFeed);
+    const currentFeedData = feedName ? companyFeeds?.[feedName] : undefined;
 
     const {isOffline} = useNetwork();
 
@@ -54,7 +52,7 @@ function useAssignCard({feedName, policyID, onOfflineAssign}: UseAssignCardProps
     const isSelectedFeedConnectionBroken = !!feedErrors?.shouldPromptBrokenConnection || !!feedErrors?.hasFeedErrors;
 
     const isAllowedToIssueCompanyCard = useIsAllowedToIssueCompanyCard({policyID});
-    const isAssigningCardDisabled = !currentFeedData || !!currentFeedData?.pending || isSelectedFeedConnectionBroken || !isAllowedToIssueCompanyCard;
+    const isAssigningCardDisabled = (!!feedName && !currentFeedData) || !!currentFeedData?.pending || isSelectedFeedConnectionBroken || !isAllowedToIssueCompanyCard;
     const getInitialAssignCardStep = useInitialAssignCardStep({policyID, selectedFeed: feedName});
 
     /**
