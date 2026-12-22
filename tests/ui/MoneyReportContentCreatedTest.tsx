@@ -120,9 +120,11 @@ describe('MoneyReportContentCreated', () => {
     });
 
     it.each([
-        {hasReport: false, hasAction: false},
-        {hasReport: true, hasAction: true},
-    ])('does not double dim a moved expense with report=$hasReport and action=$hasAction', async ({hasReport, hasAction}) => {
+        {hasReport: false, hasAction: false, hasTransactionAction: false},
+        {hasReport: false, hasAction: true, hasTransactionAction: false},
+        {hasReport: false, hasAction: true, hasTransactionAction: true},
+        {hasReport: true, hasAction: true, hasTransactionAction: false},
+    ])('dims only expense-wide work with report=$hasReport, action=$hasAction, transaction=$hasTransactionAction', async ({hasReport, hasAction, hasTransactionAction}) => {
         // Given report feedback surrounding the combined view, as ReportScreen renders it
         const report = buildExpenseReport({
             pendingFields: hasReport ? {reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : {},
@@ -132,17 +134,18 @@ describe('MoneyReportContentCreated', () => {
             created: '2026-11-24',
             merchant: 'Merchant',
             pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            pendingAction: hasTransactionAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null,
         };
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
         });
 
-        // When the expense is shown under report feedback and its own move feedback
+        // When moving into an empty report promotes its CREATED action to UPDATE, with no report-level work
         const action = hasAction ? {...LHNTestUtils.getFakeReportAction(), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : undefined;
         const view = renderWithProps({report, transaction, action, transactionThreadReport: buildExpenseReport({reportID: 'thread_1'})}, true);
         await waitForBatchedUpdatesWithAct();
 
-        // Then exactly one native ancestor dims pending content, and descendants defer their own opacity
+        // Then only real report/expense-wide work dims the detail, and descendants defer opacity exactly once
         let ancestor = screen.getByTestId('money-request-view').parent;
         let dimmedAncestors = 0;
         while (ancestor) {
@@ -153,7 +156,7 @@ describe('MoneyReportContentCreated', () => {
             }
             ancestor = ancestor.parent;
         }
-        const hasPendingFeedback = hasReport || hasAction;
+        const hasPendingFeedback = hasReport || hasTransactionAction;
         expect(dimmedAncestors).toBe(hasPendingFeedback ? 1 : 0);
         expect(view.UNSAFE_getByType(MoneyRequestView).props.hasParentPendingAction).toBe(hasPendingFeedback);
     });

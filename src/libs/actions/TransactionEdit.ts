@@ -13,6 +13,21 @@ import {generateTransactionID} from './Transaction';
 
 let connection: Connection | undefined;
 
+/** Restore editor-owned data without rolling back a move that settled or changed while editing. */
+function getRestoredTransaction(backupTransaction: OnyxEntry<Transaction>, currentTransaction: OnyxEntry<Transaction>, isDraft: boolean): OnyxEntry<Transaction> {
+    if (isDraft || !backupTransaction || !currentTransaction) {
+        return backupTransaction;
+    }
+
+    const pendingFields = {...backupTransaction.pendingFields};
+    delete pendingFields.reportID;
+    if (currentTransaction.pendingFields?.reportID) {
+        pendingFields.reportID = currentTransaction.pendingFields.reportID;
+    }
+
+    return {...backupTransaction, reportID: currentTransaction.reportID, pendingFields};
+}
+
 /**
  * Makes a backup copy of a transaction object that can be restored when the user cancels editing a transaction.
  */
@@ -47,7 +62,17 @@ function createBackupTransaction(transaction: OnyxEntry<Transaction>, isDraft: b
             if (transactionBackup?.transactionID) {
                 // If the transactionBackup exists it means we haven't properly restored original value on unmount
                 // such as on page refresh, so we will just restore the transaction from the transactionBackup here.
-                Onyx.set(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transactionBackup);
+                // Recovery runs on mount, so read current move state here rather than using the caller's snapshot.
+                const currentConn = Onyx.connectWithoutView({
+                    key: `${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
+                    callback: (currentTransaction) => {
+                        currentConn.unsubscribe();
+                        Onyx.set(
+                            `${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
+                            getRestoredTransaction(transactionBackup, currentTransaction, isDraft) ?? null,
+                        );
+                    },
+                });
                 return;
             }
             // Use set so that it will always fully overwrite any backup transaction that could have existed before
@@ -78,9 +103,18 @@ function restoreOriginalTransactionFromBackup(transactionID: string | undefined,
         callback: (backupTransaction) => {
             connection?.unsubscribe();
 
-            // Use set to completely overwrite the original transaction
-            Onyx.set(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, backupTransaction ?? null);
-            removeBackupTransaction(transactionID);
+            // Cancellation runs on unmount; the live move may have settled since the backup was made.
+            connection = Onyx.connectWithoutView({
+                key: `${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
+                callback: (currentTransaction) => {
+                    connection?.unsubscribe();
+                    Onyx.set(
+                        `${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
+                        getRestoredTransaction(backupTransaction, currentTransaction, isDraft) ?? null,
+                    );
+                    removeBackupTransaction(transactionID);
+                },
+            });
         },
     });
 }
@@ -216,7 +250,10 @@ function restoreOriginalTransactionFromBackupWithImageCleanup(transactionID: str
                         currentConn.unsubscribe();
                         revokeOdometerImageUri(currentTransaction?.comment?.odometerStartImage, backupTransaction?.comment?.odometerStartImage);
                         revokeOdometerImageUri(currentTransaction?.comment?.odometerEndImage, backupTransaction?.comment?.odometerEndImage);
-                        Onyx.set(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, backupTransaction ?? null)
+                        Onyx.set(
+                            `${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
+                            getRestoredTransaction(backupTransaction, currentTransaction, isDraft) ?? null,
+                        )
                             .then(() => removeBackupTransaction(transactionID))
                             .then(() => resolve())
                             .catch((error) => reject(error));

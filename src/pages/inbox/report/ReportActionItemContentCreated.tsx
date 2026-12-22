@@ -123,7 +123,9 @@ function ReportActionItemContentCreated({parentReportAction, transactionID, draf
             );
         }
 
-        const expensePendingAction = action?.pendingAction;
+        // A thread created during a report move is not a newly created expense.
+        const isReportMoveOnly = !!transaction?.pendingFields?.reportID && !transaction.pendingAction;
+        const expensePendingAction = isReportMoveOnly ? undefined : action?.pendingAction;
 
         return (
             <OfflineWithFeedback

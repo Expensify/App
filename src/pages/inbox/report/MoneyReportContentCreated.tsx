@@ -58,7 +58,9 @@ function MoneyReportContentCreated({report, policy, transaction, transactionThre
     const isPendingSingleExpenseThread = isSingleTransactionReport(report, reportTransactions) && !transactionThreadReport?.reportID;
 
     const hasThread = !!transactionThreadReport?.reportID;
-    const expensePendingAction = action?.pendingAction;
+    // Moving an existing expense can mark the destination's CREATED action pending without changing the whole expense.
+    const isReportMoveOnly = !!transaction?.pendingFields?.reportID && !transaction.pendingAction;
+    const expensePendingAction = hasThread && isReportMoveOnly ? undefined : action?.pendingAction;
     const hasReportPendingOpacity = useReportPendingOpacity();
 
     return (
