@@ -1163,6 +1163,15 @@ function initBulkEditDraftTransaction(selectedTransactionIDs: string[], bulkEdit
     });
 }
 
+/** Starts a bulk edit of every expense matching a Select all search. The loaded expenses only pick the workspace whose lists the page shows. */
+function initBulkEditDraftTransactionForAllMatchingExpenses(loadedTransactionIDs: string[]) {
+    Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`, {
+        transactionID: CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID,
+        selectedTransactionIDs: loadedTransactionIDs,
+        areAllMatchingItemsSelected: true,
+    });
+}
+
 /**
  * Clears the draft transaction used for bulk editing
  */
@@ -1177,4 +1186,11 @@ function updateBulkEditDraftTransaction(transactionChanges: NullishDeep<OnyxType
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`, transactionChanges);
 }
 
-export {updateMultipleMoneyRequests, updateMultipleDraftMoneyRequests, initBulkEditDraftTransaction, clearBulkEditDraftTransaction, updateBulkEditDraftTransaction};
+export {
+    updateMultipleMoneyRequests,
+    updateMultipleDraftMoneyRequests,
+    initBulkEditDraftTransaction,
+    initBulkEditDraftTransactionForAllMatchingExpenses,
+    clearBulkEditDraftTransaction,
+    updateBulkEditDraftTransaction,
+};
