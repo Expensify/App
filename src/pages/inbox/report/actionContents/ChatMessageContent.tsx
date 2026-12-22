@@ -18,7 +18,6 @@ import {
     isConciergeDescriptionOptions,
 } from '@libs/ReportActionsUtils';
 
-import {useReportActionItemState} from '@pages/inbox/report/ReportActionIndexContext';
 import ReportActionItemMessage from '@pages/inbox/report/ReportActionItemMessage';
 import ReportActionItemMessageEdit from '@pages/inbox/report/ReportActionItemMessageEdit';
 import useShouldEditInComposer from '@pages/inbox/report/useShouldEditInComposer';
@@ -28,6 +27,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import {hasPendingFollowupListSkeletonSelector} from '@selectors/AgentZeroChat';
+import {useRecyclingState} from '@shopify/flash-list';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -85,7 +85,7 @@ function ChatMessageContent({
 
     // Buttons that show up after the message, like followups on a streamed reply, grow in.
     // The list reuses rows for other actions, so this resets when the row shows a different action.
-    const [hasActionableButtonsOnMount] = useReportActionItemState(mayHaveActionableButtons);
+    const [hasActionableButtonsOnMount] = useRecyclingState(mayHaveActionableButtons, [action.reportActionID]);
 
     return (
         <MentionReportContext.Provider value={mentionReportContextValue}>
