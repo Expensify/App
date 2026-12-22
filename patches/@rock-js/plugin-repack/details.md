@@ -13,4 +13,4 @@
 
 - Upstream PR/issue: https://github.com/callstackincubator/rock/pull/747
 - E/App issue: https://github.com/Expensify/App/issues/110881
-- PR Introducing Patch: Pending draft PR.
+- PR Introducing Patch: https://github.com/Expensify/App/pull/110883
