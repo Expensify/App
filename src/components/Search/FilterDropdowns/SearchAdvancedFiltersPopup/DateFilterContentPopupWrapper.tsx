@@ -27,7 +27,7 @@ function DateFilterContentPopupWrapper({baseFilterKey, value, hasFeed, onChange}
                 hasFeed={hasFeed}
                 selectedDateModifier={selectedDateModifier}
                 RangePicker={RangeDateInputs}
-                style={[styles.flexShrink1]}
+                style={[styles.flex1]}
                 sentryLabel={applySentryLabel}
                 onDateModifierSelected={setSelectedDateModifier}
                 onChange={onChange}
