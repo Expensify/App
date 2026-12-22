@@ -3602,7 +3602,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             expect(await getActiveSplits()).toHaveLength(3);
             expect(await getReportRowCounts()).toEqual({rowCount: 3, pendingDeleteRowCount: 0});
             expect(await getTransactionCount()).toBe(3);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport?.reportID}`, {expensify_text_title: titleField});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport?.reportID}`, {[`expensify_${titleField.fieldID}`]: titleField});
             await Onyx.merge(expenseReportKey, {reportName: 'Total: $120.00'});
             if (holdSurvivor) {
                 const heldTransaction = (await getActiveSplits()).at(0);
