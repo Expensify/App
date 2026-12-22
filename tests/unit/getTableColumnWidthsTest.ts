@@ -254,6 +254,19 @@ describe('getTableColumnWidths', () => {
         expect(columnWidths.at(3)).toBeGreaterThanOrEqual(30 + variables.htmlTableCellSpacing);
     });
 
+    it('never squeezes a column narrower than its header label', () => {
+        // Given a header label wider than the narrowest a long merchant name may be squeezed to
+        const longHeader = 'Merchant or vendor name';
+        mockMeasuredWidths.set(longHeader, 100).set(LONG_MERCHANT, LONG_MERCHANT_WIDTH).set(LARGE_AMOUNT, LARGE_AMOUNT_WIDTH);
+        const expenseTable = table([longHeader, 'Date', 'Amount'], [[LONG_MERCHANT, '2026-11-19', LARGE_AMOUNT]]);
+
+        // When it is laid out in a narrow message, so the merchant column has to give up room
+        const {columnWidths} = getTableColumnWidths(expenseTable, NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH, FONT_SIZES);
+
+        // Then the merchant column keeps its whole header label
+        expect(columnWidths.at(0)).toBeGreaterThanOrEqual(100 + variables.htmlTableCellSpacing);
+    });
+
     it('keeps a bold amount whole, sizing its column for the wider bold face', () => {
         // Given a bold total that renders a few px wider than the same amount in the regular face, and a long merchant
         // name that makes the table squeeze its columns down to their minimums
