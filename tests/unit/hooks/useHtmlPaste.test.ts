@@ -8,7 +8,7 @@ import type {TextInput} from 'react-native';
 import createMock from '../../utils/createMock';
 
 jest.mock('@src/hooks/useHtmlPaste', (): typeof useHtmlPaste => {
-    return jest.requireActual('@hooks/useHtmlPaste/index.ts');
+    return jest.requireActual('@hooks/useHtmlPaste/index.web.ts');
 });
 
 const originalRangeGeometryDescriptor = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect');
