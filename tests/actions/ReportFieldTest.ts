@@ -502,6 +502,54 @@ describe('actions/ReportField', () => {
             await waitForBatchedUpdates();
         });
 
+        it('resolves a removed selected option by its external ID when labels repeat', async () => {
+            // Given a report with two options sharing the label C but different external IDs, with the newer one selected
+            mockFetch.pause();
+            const policy = createRandomPolicy(0);
+            const field: PolicyReportField = {
+                name: 'List field',
+                fieldID: 'list',
+                type: CONST.REPORT_FIELD_TYPES.LIST,
+                defaultValue: 'A',
+                values: ['A', 'B'],
+                disabledOptions: [false, false],
+                orderWeight: 1,
+                deletable: false,
+                keys: ['key-a', 'key-b'],
+                externalIDs: ['id-a', 'id-b'],
+                isTax: false,
+            };
+            const fieldKey = ReportUtils.getReportFieldKey(field.fieldID);
+            policy.fieldList = {[fieldKey]: field};
+            const snapshot: PolicyReportField = {
+                ...field,
+                values: ['A', 'C', 'C'],
+                keys: ['key-a', 'key-c-old', 'key-c-current'],
+                externalIDs: ['id-a', 'id-c-old', 'id-c-current'],
+                disabledOptions: [false, false, false],
+                value: 'C',
+                externalID: 'id-c-current',
+            };
+            const report: Report = {reportID: '1', policyID: policy.id, type: CONST.REPORT.TYPE.EXPENSE, fieldList: {[fieldKey]: snapshot}};
+            const reports = {[`${ONYXKEYS.COLLECTION.REPORT}1`]: report};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, reports);
+
+            // When deleting the policy field before the server has responded
+            ReportField.deleteReportFields({policy, reports, reportFieldsToUpdate: [fieldKey]});
+            await waitForBatchedUpdates();
+
+            // Then the prepended entry keeps the selected option's own key and external ID, not the first matching label's
+            const reportField = (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}1`))?.fieldList?.[fieldKey];
+            expect(reportField?.values).toEqual(['C', 'A', 'B']);
+            expect(reportField?.keys).toEqual(['key-c-current', 'key-a', 'key-b']);
+            expect(reportField?.externalIDs).toEqual(['id-c-current', 'id-a', 'id-b']);
+            expect(reportField?.disabledOptions).toEqual([true, false, false]);
+
+            mockFetch.resume();
+            await waitForBatchedUpdates();
+        });
+
         it.each([[], undefined])('restores list snapshots when deletion fails with previous disabled options %j', async (disabledOptions) => {
             // Given a report whose original option arrays differ from its workspace
             mockFetch.pause();
@@ -538,7 +586,10 @@ describe('actions/ReportField', () => {
             mockFetch.fail();
             ReportField.deleteReportFields({policy, reports: {[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: report}, reportFieldsToUpdate: [fieldKey]});
             await waitForBatchedUpdates();
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`))?.fieldList?.[fieldKey]?.disabledOptions).toEqual([true, true]);
+            // The removed-but-selected option is prepended as disabled, so the optimistic field holds all three options
+            const optimisticField = (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`))?.fieldList?.[fieldKey];
+            expect(optimisticField?.values).toEqual(['old', 'A', 'B']);
+            expect(optimisticField?.disabledOptions).toEqual([true, true, true]);
             mockFetch.resume();
             await waitForBatchedUpdates();
 

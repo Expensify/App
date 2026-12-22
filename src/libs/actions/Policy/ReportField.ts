@@ -412,14 +412,18 @@ function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorksp
                 const isSelectedValueDropped = !!selectedValue && !policyValues.includes(selectedValue);
                 let optimisticField: Partial<PolicyReportField>;
                 if (isSelectedValueDropped) {
-                    const selectedIndex = (reportField.values ?? []).indexOf(selectedValue);
+                    const reportExternalIDs = reportField.externalIDs ?? [];
+                    // Duplicate labels can carry different external IDs, so resolve the chosen option by its saved external ID and fall back to the label.
+                    const selectedExternalID = reportField.externalID;
+                    const selectedByExternalID = selectedExternalID != null ? reportExternalIDs.indexOf(selectedExternalID) : -1;
+                    const selectedIndex = selectedByExternalID !== -1 ? selectedByExternalID : (reportField.values ?? []).indexOf(selectedValue);
                     const selectedKey = reportField.keys?.[selectedIndex] ?? selectedValue;
-                    const selectedExternalID = reportField.externalIDs?.[selectedIndex];
+                    const selectedOptionExternalID = reportExternalIDs[selectedIndex];
                     optimisticField = {
                         values: [selectedValue, ...policyValues],
                         keys: (field.keys ?? []).length ? [selectedKey, ...(field.keys ?? [])] : [],
                         disabledOptions: [true, ...Array.from({length: policyValues.length}, (_, index) => field.disabledOptions?.[index] ?? false)],
-                        externalIDs: (field.externalIDs ?? []).length && selectedExternalID !== undefined ? [selectedExternalID, ...(field.externalIDs ?? [])] : [],
+                        externalIDs: (field.externalIDs ?? []).length && selectedOptionExternalID !== undefined ? [selectedOptionExternalID, ...(field.externalIDs ?? [])] : [],
                     };
                 } else {
                     optimisticField = {values: field.values, keys: field.keys ?? [], disabledOptions: field.disabledOptions ?? [], externalIDs: field.externalIDs ?? []};
