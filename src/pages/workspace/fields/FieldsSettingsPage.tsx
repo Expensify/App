@@ -83,8 +83,12 @@ function FieldsSettingsPage({
     const listValues = Object.values(policy?.fieldList?.[reportFieldKey]?.values ?? {})?.sort(localeCompare);
 
     const deleteReportFieldAndHideModal = async () => {
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Workspace settings never render inside a Search scope; deletion updates live report snapshots.
-        const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
+        // Only an expense list field's deletion updates the report snapshots, so skip the read for text and invoice fields.
+        const reports =
+            isListFieldType && expectedTarget === CONST.REPORT_FIELD_TARGETS.EXPENSE
+                ? // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Workspace settings never render inside a Search scope; deletion updates live report snapshots.
+                  await Onyx.get(ONYXKEYS.COLLECTION.REPORT)
+                : undefined;
         deleteReportFields({policy, reports, reportFieldsToUpdate: [reportFieldKey], reviewWorkspaceSettingsTaskData: getReviewWorkspaceSettingsTaskCompletion()});
         Navigation.goBack();
     };
