@@ -185,4 +185,20 @@ describe('getTableColumnWidths', () => {
         expect(contentWidth).toBeGreaterThan(NARROW_VIEWPORT_WIDTH);
         expect(contentWidth).toBe(sumOf(columnWidths) + ROW_PADDING_WIDTH);
     });
+
+    it('estimates widths from character counts where text cannot be measured, so native tables also fit', () => {
+        // Given a platform that can't measure text (native)
+        mockCanMeasure = false;
+        const expenseTable = table(EXPENSE_HEADERS, EXPENSE_ROWS);
+
+        // When the short expense table is laid out in a message far narrower than three 240px columns. Jest renders at
+        // the largest font scale, so the message is a bit wider than a phone's to hold that larger text.
+        const nativeViewportWidth = 400;
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, expenseAlignments(3), nativeViewportWidth, CHEVRON_WIDTH);
+
+        // Then it still fits without scrolling, and the date column is at least as wide as its estimated text, so the
+        // dates aren't truncated
+        expect(contentWidth).toBe(nativeViewportWidth);
+        expect(columnWidths.at(1)).toBeGreaterThanOrEqual(Math.ceil('2026-11-19'.length * textVariants.text.fontSize * ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO));
+    });
 });
