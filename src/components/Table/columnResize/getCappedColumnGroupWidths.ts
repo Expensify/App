@@ -40,7 +40,8 @@ function getFlooredColumns(widths: number[], floorWidths: number[], scale: numbe
 /** Finds one factor that narrows `widths` to `targetWidth` together, with each column stopping at its floor. */
 function getNarrowingScale(widths: number[], floorWidths: number[], targetWidth: number): number {
     // A column that would drop below its floor stays at the floor, so the others narrow more to make up for it.
-    // That can push more columns down to their floor, but never lift one back up, so this ends within one pass per column.
+    // That can push more columns down to their floor, so another pass runs only while more columns reach it.
+    // Rounding can count a column exactly on its floor in one pass and not in the next. That must not start another pass.
     let scale = 1;
     let flooredCount: number;
     let flooredColumns = new Set<number>();
@@ -57,7 +58,7 @@ function getNarrowingScale(widths: number[], floorWidths: number[], targetWidth:
         }
         scale = scaledWidth > 0 ? Math.max((targetWidth - flooredWidth) / scaledWidth, 0) : 0;
         flooredColumns = getFlooredColumns(widths, floorWidths, scale);
-    } while (flooredColumns.size !== flooredCount);
+    } while (flooredColumns.size > flooredCount);
     return scale;
 }
 
@@ -153,7 +154,8 @@ type GetCappedColumnGroupWidthsParams = CappedGroup & {
  * Narrows the group's resizable columns to their cap, each no further than its floor.
  * Without a held column they narrow together. With one, the columns after it narrow first, then the ones before it, and
  * the held column last. They pass through the widths saved with the held column, so the table paints those again at the
- * width it was saved at, and no column narrows while the table widens.
+ * width it was saved at, and the group never narrows while the table widens. One column can get 1px narrower, because
+ * widths are whole px.
  * Returns the widths to paint. A column that is left out keeps its width.
  */
 function getCappedColumnGroupWidths({

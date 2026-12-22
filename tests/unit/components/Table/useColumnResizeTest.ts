@@ -1009,6 +1009,25 @@ describe('useColumnResize', () => {
         expect(inputElement.getAttribute('aria-valuetext')).toBe(`${200 + CONST.RESIZE_HANDLE.KEYBOARD_STEP} pixels`);
     });
 
+    it('stops the announced width where the layout stops the column, before the width an arrow asks for', () => {
+        // Given a 200px column that its layout lets grow only 4px more, like a pinned column whose group is at its cap
+        const widestWidth = 204;
+        const {readWidth, inputElement, getInputProps} = renderColumnResize({
+            getResizedColumnWidths: (columnKey, width) => getResizedColumnWidths(columnKey, Math.min(width, widestWidth)),
+        });
+
+        // When the right arrow is pressed twice and still held
+        act(() => {
+            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, 'ArrowRight').event);
+            getInputProps().onKeyDown?.(createKeyboardEvent(inputElement, 'ArrowRight').event);
+        });
+
+        // Then the column stops at 204px and so does the width a screen reader announces, instead of counting on
+        expect(readWidth(NAME_COLUMN_KEY)).toBe(`${widestWidth}px`);
+        expect(inputElement.value).toBe(String(widestWidth));
+        expect(inputElement.getAttribute('aria-valuetext')).toBe(`${widestWidth} pixels`);
+    });
+
     it('keeps the edge line after dragging an edge that has keyboard focus', () => {
         // Given an edge focused from the keyboard, so its line shows
         const {handleElement, getHandleProps, inputElement, getInputProps} = renderColumnResize();

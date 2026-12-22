@@ -370,7 +370,7 @@ function simulate(seed: number, violations: Violations) {
         let size = startWidth;
         let paintedWidths = layout.resolvedColumnWidths;
         for (const keyStep of keySteps) {
-            const steppedSize = getDraggedSize(size, keyStep, {min: minWidth});
+            const steppedSize = getDraggedSize(size, keyStep, {min: minWidth, max: layout.getResizedColumnWidths(columnKey, Number.MAX_SAFE_INTEGER)[columnKey]});
 
             // A size already past the bound would otherwise jump to it, against the arrow pressed.
             if (Math.sign(steppedSize - size) !== Math.sign(keyStep)) {
@@ -465,7 +465,8 @@ function simulate(seed: number, violations: Violations) {
                 continue;
             }
 
-            const narrowedKeys = getPinnedKeys().filter((key) => (widths[key] ?? 0) < (narrowerTableWidths[key] ?? 0));
+            // Whole px widths that fill the cap exactly can take 1px from one column while the others gain more.
+            const narrowedKeys = getPinnedKeys().filter((key) => (widths[key] ?? 0) < (narrowerTableWidths[key] ?? 0) - 1);
             if (narrowedKeys.length > 0) {
                 const narrowedWidths = narrowedKeys.map((key) => `${key} ${narrowerTableWidths[key]} -> ${widths[key]}`).join(', ');
                 report('widensWithTable', `${narrowedWidths} from ${CHECKED_TABLE_WIDTHS.at(index - 1)}px to ${CHECKED_TABLE_WIDTHS.at(index)}px`);
@@ -606,10 +607,11 @@ describe('getPersistedColumnLayout with a capped column group, put through rando
         expectNoViolations('narrowsHeldColumnLast');
     });
 
-    it('never narrows a pinned column as the table widens', () => {
+    it('never narrows a pinned column by more than 1px of rounding as the table widens', () => {
         // Given the layout after every step
         // When it is painted at table widths from narrowest to widest
-        // Then no pinned column gets narrower, so widening the window only gives them their width back
+        // Then no pinned column gets more than 1px narrower, which is all that rounding to whole px can take from it, so
+        // widening the window only gives the pinned columns their width back
         expectNoViolations('widensWithTable');
     });
 

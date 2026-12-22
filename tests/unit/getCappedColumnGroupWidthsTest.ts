@@ -158,6 +158,23 @@ describe('getCappedColumnGroupWidths', () => {
         // Then the 2px that rounding every column down would lose go to two of them, so the group takes exactly its 290px cap
         expect(cappedWidths).toEqual({a: 97, b: 97, c: 96});
     });
+
+    it("returns when the cap isn't a whole number of px and narrows a column to exactly its floor", () => {
+        // Given a 90px and a 160px column that may take two thirds of a 200px table, which narrows the first one to exactly its 48px floor
+        const columnWidths = {a: 90, b: 160, c: 200, d: 100};
+
+        // When the group is capped
+        const cappedWidths = getCappedColumnGroupWidths({
+            columns,
+            columnWidths,
+            cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: (200 * 2) / 3},
+            availableColumnsWidth: 200,
+        });
+
+        // Then the call returns whole px widths inside the cap. Before, rounding counted the first column as at its floor in one
+        // pass and above it in the next, so the passes never ended
+        expect(cappedWidths).toEqual({a: MIN_WIDTH, b: 85});
+    });
 });
 
 describe('getCappedGroupLayout', () => {
