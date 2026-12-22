@@ -14,6 +14,7 @@ import {
     getFlatNavSectionIDForEmptyStateScreen,
     getFlatNavSectionItemToOpen,
     getFlatNavSectionIDForSearchKey,
+    getFlatNavSectionTranslationPathForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavMarkerTop,
     hasFlatNavSectionTodoSearch,
@@ -200,6 +201,25 @@ describe('FlatNavUtils', () => {
             // Then neither has one, because Insights is handled outside flat nav and undefined is not a search key
             expect(getFlatNavSectionIDForSearchKey(SEARCH_KEYS.TOP_SPENDERS)).toBeUndefined();
             expect(getFlatNavSectionIDForSearchKey(undefined)).toBeUndefined();
+        });
+    });
+
+    describe('getFlatNavSectionTranslationPathForSearchKey', () => {
+        it('names the section a search key belongs to', () => {
+            // Given searches from the Expenses, Reports and Saved sections
+            // When their section names are resolved
+            // Then each is named after its section, so the page title matches the section the user is in
+            expect(getFlatNavSectionTranslationPathForSearchKey(SEARCH_KEYS.MY_EXPENSES)).toBe('search.tabs.expenses');
+            expect(getFlatNavSectionTranslationPathForSearchKey(SEARCH_KEYS.APPROVE)).toBe('common.reports');
+            expect(getFlatNavSectionTranslationPathForSearchKey(savedSearchIDToSearchKey('123'))).toBe(SAVED_SEARCHES_TRANSLATION_PATH);
+        });
+
+        it('returns undefined for a search outside every section', () => {
+            // Given a search no section lists, and no search at all
+            // When their section names are resolved
+            // Then none is found, so the caller falls back to "Spend"
+            expect(getFlatNavSectionTranslationPathForSearchKey(SEARCH_KEYS.TOP_SPENDERS)).toBeUndefined();
+            expect(getFlatNavSectionTranslationPathForSearchKey(undefined)).toBeUndefined();
         });
     });
 

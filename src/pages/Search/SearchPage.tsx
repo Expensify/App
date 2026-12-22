@@ -9,7 +9,6 @@ import useEndSubmitNavigationSpans from '@hooks/useEndSubmitNavigationSpans';
 import useHasFilterBars from '@hooks/useHasFilterBars';
 import useHasTabBeenShown from '@hooks/useHasTabBeenShown';
 import useIsInPreloadedTab from '@hooks/useIsInPreloadedTab';
-import useLocalize from '@hooks/useLocalize';
 import useMarkPreloadedTabContentReady from '@hooks/useMarkPreloadedTabContentReady';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import {PaymentContextProvider} from '@hooks/usePaymentContext';
@@ -25,6 +24,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {searchInServer} from '@libs/actions/Report';
 import {clearFooterConversion, search} from '@libs/actions/Search';
+import useSearchPageTitle from '@libs/Navigation/FlatNav/useSearchPageTitle';
 import {isStaleWideTabPreMountRouteKey} from '@libs/Navigation/helpers/wideTabPreMountRouteKey';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SearchFullscreenNavigatorParamList} from '@libs/Navigation/types';
@@ -45,8 +45,7 @@ import SearchPageWide from './SearchPageWide';
 type SearchPageProps = PlatformStackScreenProps<SearchFullscreenNavigatorParamList, typeof SCREENS.SEARCH.ROOT>;
 
 function SearchPage({route}: SearchPageProps) {
-    const {translate} = useLocalize();
-    useDocumentTitle(translate('common.spend'));
+    useDocumentTitle(useSearchPageTitle());
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const styles = useThemeStyles();
     const {lastSearchType, currentSearchResults, shouldUseLiveData} = useSearchResultsContext();

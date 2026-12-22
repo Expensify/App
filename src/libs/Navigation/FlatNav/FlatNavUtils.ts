@@ -158,6 +158,12 @@ function getFlatNavSectionIDForSearchKey(searchKey: SearchKey | undefined): Flat
     return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.rowSearchKey === searchKey || definition.searchKeys.some((key) => key === searchKey))?.id;
 }
 
+/** Names the section a search key belongs to, so a page can be titled after it. */
+function getFlatNavSectionTranslationPathForSearchKey(searchKey: SearchKey | undefined): TranslationPaths | undefined {
+    const sectionID = getFlatNavSectionIDForSearchKey(searchKey);
+    return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.id === sectionID)?.translationPath;
+}
+
 /**
  * Sums the to-dos of the searches the section lists. The bar rows stop watching approvals off Search, which leaves Needs
  * approval out of their Reports section while the user still has reports to approve, so they pass
@@ -468,6 +474,7 @@ export {
     getFlatNavSectionIDForEmptyStateScreen,
     getFlatNavSectionItemToOpen,
     getFlatNavSectionIDForSearchKey,
+    getFlatNavSectionTranslationPathForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavItems,
     getFlatNavSubnavMarkerTop,
