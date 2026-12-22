@@ -72,7 +72,7 @@ function useBulkUnapproveAction({
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {showConfirmModal} = useConfirmModal();
     const {accountID, email, login: currentUserLogin} = useCurrentUserPersonalDetails();
-    const {delegateEmail} = usePaymentContext();
+    const {delegateAccountID} = usePaymentContext();
     const {isBetaEnabled} = usePermissions();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
@@ -163,7 +163,7 @@ function useBulkUnapproveAction({
                 currentUserEmailParam: email ?? '',
                 hasViolations,
                 isASAPSubmitBetaEnabled,
-                delegateEmail,
+                delegateAccountID,
                 isTrackIntentUser,
                 getCurrencyDecimals,
                 rules,

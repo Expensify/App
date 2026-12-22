@@ -86,7 +86,7 @@ function guidedSetupAndTourStatusSelector(onboarding: OnyxValue<typeof ONYXKEYS.
 
 /**
  * Same as guidedSetupAndTourStatusSelector, plus the stored hasCompletedGuidedSetupFlow as-is (`undefined` when the NVP
- * has no flag). Pass the stored flag to openReport, so its own fallback still applies when the flag is missing instead of
+ * has no flag). Pass the stored flag to openReport, which treats a missing flag as onboarding still pending, rather than
  * the `true` that hasCompletedGuidedSetupFlowSelector answers for a missing flag, which would skip the guided setup.
  */
 function guidedSetupAndTourStatusWithStoredFlagSelector(onboarding: OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>): {

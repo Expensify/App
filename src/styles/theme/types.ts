@@ -20,6 +20,7 @@ type ThemeColors = {
     border: Color;
     borderLighter: Color;
     borderFocus: Color;
+    borderSelected: Color;
     icon: Color;
     iconMenu: Color;
     iconHovered: Color;
@@ -115,6 +116,7 @@ type ThemeColors = {
     badgeOfferBG: Color;
     badgeOfferText: Color;
     bordersBold: Color;
+    checkboxBorder: Color;
     buttonIcon: Color;
     mentionText: Color;
     mentionBG: Color;

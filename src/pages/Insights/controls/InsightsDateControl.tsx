@@ -15,9 +15,7 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
-import type {InsightsControlProps} from './insightsControls';
-
-import INSIGHTS_CONTROL_ANCHOR_ALIGNMENT from './insightsControls';
+import type {InsightsControlPopoverProps, InsightsControlProps} from './insightsControls';
 
 const INSIGHTS_ALLOWED_CUSTOM_DATE_MODIFIERS: readonly CustomDateModifier[] = [CONST.SEARCH.DATE_MODIFIERS.ON];
 const INSIGHTS_DATE_PRESETS = getDatePresets(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, false);
@@ -42,7 +40,7 @@ function InsightsDatePopup({value, onChange, closeOverlay, setPopoverWidth, onBa
     );
 }
 
-function InsightsDateControl({value, onChange}: InsightsControlProps<InsightsFilters['date']>) {
+function InsightsDateControl({value, onChange, popoverAnchorAlignment}: InsightsControlProps<InsightsFilters['date']> & InsightsControlPopoverProps) {
     const {translate, dateFnsLocale} = useLocalize();
 
     const datePopover = ({closeOverlay, setPopoverWidth}: PopoverComponentProps) => (
@@ -59,7 +57,7 @@ function InsightsDateControl({value, onChange}: InsightsControlProps<InsightsFil
             label={translate('common.date')}
             value={getDateDisplayValue(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, buildDateFormValues(value), translate, dateFnsLocale)}
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_DATE}
-            popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
+            popoverAnchorAlignment={popoverAnchorAlignment}
             PopoverComponent={datePopover}
         />
     );

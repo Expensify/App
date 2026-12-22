@@ -3,20 +3,21 @@ import {act, render, screen} from '@testing-library/react-native';
 import type {ConfirmModalProps} from '@components/ConfirmModal';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import {deleteReportComment} from '@libs/actions/Report';
+import {deleteAppReport, deleteReportComment} from '@libs/actions/Report';
 
 import PopoverReportActionContextMenu from '@pages/inbox/report/ContextMenu/PopoverReportActionContextMenu';
 import type {ReportActionContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAction} from '@src/types/onyx';
+import type {BankAccountList, ReportAction} from '@src/types/onyx';
 
 import type {View} from 'react-native';
 
 import React, {createRef} from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const mockConfirmModalProps: ConfirmModalProps[] = [];
@@ -37,7 +38,7 @@ jest.mock('@components/ConfirmModal', () => {
 });
 jest.mock('@libs/actions/Report', () => {
     const actual = jest.requireActual<Record<string, unknown>>('@libs/actions/Report');
-    return {...actual, deleteReportComment: jest.fn()};
+    return {...actual, deleteReportComment: jest.fn(), deleteAppReport: jest.fn()};
 });
 
 const REPORT_ID = '1';
@@ -47,6 +48,15 @@ const reportAction = {
     created: '2026-11-03 10:00:00.000',
     message: [{type: 'COMMENT', html: 'Hello', text: 'Hello'}],
 } as ReportAction;
+const reportPreviewAction = {
+    reportActionID: '101',
+    actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+    created: '2026-11-03 10:01:00.000',
+    childReportID: '2',
+} as ReportAction;
+const VISIBLE_REPORT_ACTIONS = {[REPORT_ID]: {[reportAction.reportActionID]: true}};
+const BANK_ACCOUNT_ID = 5;
+const BANK_ACCOUNT_LIST = createMock<BankAccountList>({[BANK_ACCOUNT_ID]: {methodID: BANK_ACCOUNT_ID}});
 
 function getLatestConfirmModalProps(): ConfirmModalProps {
     const props = mockConfirmModalProps.at(-1);
@@ -77,6 +87,7 @@ describe('PopoverReportActionContextMenu delete confirmation', () => {
     beforeEach(async () => {
         mockConfirmModalProps.length = 0;
         jest.mocked(deleteReportComment).mockClear();
+        jest.mocked(deleteAppReport).mockClear();
         await Onyx.clear();
     });
 
@@ -97,14 +108,17 @@ describe('PopoverReportActionContextMenu delete confirmation', () => {
     });
 
     it('should delete the comment after the confirmation hides and then unmount the confirmation', async () => {
-        // Given a delete confirmation shown for a comment, with an onConfirm callback from the caller
+        // Given a delete confirmation shown for a comment, with an onConfirm callback from the caller and stored visible report actions
+        await Onyx.set(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, VISIBLE_REPORT_ACTIONS);
         const contextMenu = renderContextMenu();
         const onConfirm = jest.fn();
         act(() => contextMenu.showDeleteModal(REPORT_ID, reportAction, true, onConfirm));
         await waitForBatchedUpdatesWithAct();
 
         // When the user confirms
-        act(() => getLatestConfirmModalProps().onConfirm?.());
+        await act(async () => {
+            await getLatestConfirmModalProps().onConfirm?.();
+        });
         await waitForBatchedUpdatesWithAct();
 
         // Then the caller is told right away, but the comment is deleted only once the modal finished hiding,
@@ -117,10 +131,32 @@ describe('PopoverReportActionContextMenu delete confirmation', () => {
         act(() => getLatestConfirmModalProps().onModalHide?.());
         await waitForBatchedUpdatesWithAct();
 
-        // Then the comment is deleted once and the confirmation unmounts, dropping its Onyx reads
+        // Then the comment is deleted once with the stored visible report actions, and the confirmation unmounts
         expect(deleteReportComment).toHaveBeenCalledTimes(1);
-        expect(jest.mocked(deleteReportComment).mock.calls.at(0)?.at(0)).toEqual(expect.objectContaining({reportAction}));
+        expect(jest.mocked(deleteReportComment).mock.calls.at(0)?.at(0)).toEqual(expect.objectContaining({reportAction, visibleReportActionsData: VISIBLE_REPORT_ACTIONS}));
         expect(screen.queryByTestId('DeleteReportActionConfirmModal')).toBeNull();
+    });
+
+    it('should delete the comment with the visible report actions read at the Delete press', async () => {
+        // Given a delete confirmation shown for a comment, with stored visible report actions
+        await Onyx.set(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, VISIBLE_REPORT_ACTIONS);
+        const contextMenu = renderContextMenu();
+        act(() => contextMenu.showDeleteModal(REPORT_ID, reportAction));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses Delete and the stored visible report actions change before the confirmation hides
+        await act(async () => {
+            await getLatestConfirmModalProps().onConfirm?.();
+        });
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {[REPORT_ID]: {[reportAction.reportActionID]: false}});
+        });
+        act(() => getLatestConfirmModalProps().onModalHide?.());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the comment is deleted with the value read at the Delete press, not the value stored when the confirmation hid
+        expect(deleteReportComment).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(deleteReportComment).mock.calls.at(0)?.at(0)).toEqual(expect.objectContaining({visibleReportActionsData: VISIBLE_REPORT_ACTIONS}));
     });
 
     it('should not delete anything when the user cancels', async () => {
@@ -140,5 +176,23 @@ describe('PopoverReportActionContextMenu delete confirmation', () => {
         expect(onCancel).toHaveBeenCalledTimes(1);
         expect(deleteReportComment).not.toHaveBeenCalled();
         expect(screen.queryByTestId('DeleteReportActionConfirmModal')).toBeNull();
+    });
+
+    it('should delete the report preview with the stored bank account list', async () => {
+        // Given a delete confirmation shown for a report preview, while the user has a stored bank account list
+        await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, BANK_ACCOUNT_LIST);
+        const contextMenu = renderContextMenu();
+        act(() => contextMenu.showDeleteModal(REPORT_ID, reportPreviewAction));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user confirms
+        await act(async () => {
+            await getLatestConfirmModalProps().onConfirm?.();
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the report is deleted once with the stored bank account list
+        expect(deleteAppReport).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(deleteAppReport).mock.calls.at(0)?.at(0)).toEqual(expect.objectContaining({bankAccountList: BANK_ACCOUNT_LIST}));
     });
 });

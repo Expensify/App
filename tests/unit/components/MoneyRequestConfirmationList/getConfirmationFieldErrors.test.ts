@@ -30,6 +30,7 @@ const baseParams: GetConfirmationFieldErrorsParams = {
     isMerchantRequired: true,
     isDistanceRequest: false,
     isTimeRequest: false,
+    isPerDiemRequest: false,
     currentUserAccountID: 1,
     policy: undefined,
     policyCategories: undefined,
@@ -145,6 +146,20 @@ describe('getConfirmationFieldErrors', () => {
 
         // Then no field is flagged, since an error then would belong to no receipt
         expect(fieldErrors).toBe(NO_FIELD_ERRORS);
+    });
+
+    it('flags the destination of a per diem expense until one is picked', () => {
+        // Given a per diem expense whose form opened before a destination was picked
+        const transaction = createManualTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM, comment: {customUnit: {customUnitID: 'unit1'}}});
+        const perDiemParams = {...baseParams, isPerDiemRequest: true, isMerchantRequired: false};
+
+        // When its field errors are computed before and after the destination is picked
+        const errorsWithoutDestination = getConfirmationFieldErrors(transaction, perDiemParams);
+        const errorsWithDestination = getConfirmationFieldErrors({...transaction, comment: {customUnit: {customUnitID: 'unit1', customUnitRateID: 'destination1'}}}, perDiemParams);
+
+        // Then only the destination row is flagged, so the footer has no second copy of the error, and picking one clears it
+        expect(errorsWithoutDestination).toEqual({destination: 'common.error.fieldRequired'});
+        expect(errorsWithDestination).toBe(NO_FIELD_ERRORS);
     });
 
     it('flags both the amount and a blank required merchant on a manual workspace expense', () => {
