@@ -76,7 +76,6 @@ import {
     getParsedComment,
     getReportOrDraftReport,
     hasHeldExpenses,
-    hasOnlyHeldExpenses,
     hasViolations as hasViolationsReportUtils,
     isArchivedReport,
     isExpenseReport,
@@ -96,7 +95,8 @@ import {
 } from '@libs/SearchQueryUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {cancelSpan, endSpan, startSpan} from '@libs/telemetry/activeSpans';
-import {hasOnlyPendingCardTransactions} from '@libs/TransactionUtils';
+import {getSubmitBlockReason} from '@libs/TransactionUtils';
+import type {SubmitBlockReason} from '@libs/TransactionUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
@@ -110,6 +110,7 @@ import type {
     ExportTemplate,
     InsightsExclusionsSearchKey,
     InsightsSearchKey,
+    InsightsViolationStageSearchKey,
     IntroSelected,
     LastPaymentMethod,
     LastPaymentMethodType,
@@ -119,6 +120,7 @@ import type {
     ReportAction,
     ReportActions,
     ReportNameValuePairs,
+    ReportTransactionsAndViolationsByReportID,
     Rule,
     SaveSearch,
     SearchResults,
@@ -127,7 +129,6 @@ import type {
     Transaction,
     TransactionViolations,
 } from '@src/types/onyx';
-import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import type SearchFooterConversion from '@src/types/onyx/SearchFooterConversion';
@@ -137,6 +138,7 @@ import type Nullable from '@src/types/utils/Nullable';
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import {SafeString} from 'expensify-common';
 import isEmpty from 'lodash/isEmpty';
 import Onyx from 'react-native-onyx';
@@ -242,13 +244,13 @@ function getPolicyFromSearchSnapshot(policyID: string | undefined, searchData: S
 }
 
 type ResolvedSearchPayPayment = {
-    paymentType: PaymentMethodType;
+    paymentType: ValueOf<typeof CONST.IOU.PAYMENT_TYPE>;
     paymentPolicyID?: string;
     payPolicy?: OnyxEntry<Policy>;
     methodID?: number;
 };
 
-function isStandardIOUPaymentType(rawPaymentMethod: string): rawPaymentMethod is PaymentMethodType {
+function isStandardIOUPaymentType(rawPaymentMethod: string): rawPaymentMethod is ValueOf<typeof CONST.IOU.PAYMENT_TYPE> {
     for (const paymentType of Object.values(CONST.IOU.PAYMENT_TYPE)) {
         if (paymentType === rawPaymentMethod) {
             return true;
@@ -305,8 +307,9 @@ type HandleActionButtonPressParams = {
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
     amountOwed: OnyxEntry<number>;
     onUndelete?: () => void | Promise<void>;
-    onPendingCardTransactionsBlock?: () => void;
-    onAllHeldExpensesBlock?: () => void;
+    onSubmitBlock?: (submitBlockReason: SubmitBlockReason) => void;
+    /** The report's transactions with live Onyx entries over the Search snapshot ones, so the SUBMIT block check sees current holds. Defaults to the item's transactions. */
+    mergedReportTransactions?: Transaction[];
     /** Confirms any unacknowledged report violations before proceeding with the SUBMIT action. */
     confirmSubmitReportViolations: (onProceed: ConfirmSubmitReportViolationsOnProceed) => void | Promise<void>;
     /** Requires approval callers to confirm report violations before proceeding. */
@@ -323,7 +326,6 @@ type HandleActionButtonPressParams = {
     chatReportPolicy?: OnyxEntry<Policy>;
     searchData?: SearchResultDataType;
     chatReportActions: OnyxEntry<ReportActions>;
-    delegateEmail?: string;
     delegateAccountID: number | undefined;
     isTrackIntentUser: boolean | undefined;
     allViolations: OnyxCollection<TransactionViolations>;
@@ -356,10 +358,10 @@ function handleActionButtonPress({
     onAccountLocked,
     personalPolicyID,
     ownerBillingGracePeriodEnd,
-    onPendingCardTransactionsBlock,
     amountOwed,
     onUndelete,
-    onAllHeldExpensesBlock,
+    onSubmitBlock,
+    mergedReportTransactions,
     confirmSubmitReportViolations,
     confirmApproveReportViolations,
     currentUserAccountID,
@@ -374,7 +376,6 @@ function handleActionButtonPress({
     chatReportPolicy,
     searchData,
     chatReportActions,
-    delegateEmail,
     delegateAccountID,
     isTrackIntentUser,
     allViolations,
@@ -465,7 +466,6 @@ function handleActionButtonPress({
                     userBillingGracePeriodEnds,
                     ownerBillingGracePeriodEnd,
                     amountOwed,
-                    delegateEmail,
                     delegateAccountID,
                     isTrackIntentUser,
                     ownerLogin: submitterLogin,
@@ -483,12 +483,12 @@ function handleActionButtonPress({
                 Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(snapshotReport.policyID));
                 return;
             }
-            if (hasOnlyPendingCardTransactions(allReportTransactions)) {
-                onPendingCardTransactionsBlock?.();
-                return;
-            }
-            if (hasOnlyHeldExpenses(allReportTransactions)) {
-                onAllHeldExpensesBlock?.();
+            const submitBlockReason = getSubmitBlockReason(
+                mergedReportTransactions ?? allReportTransactions,
+                isCardStatementReportSelector(searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${snapshotReport.reportID}`]),
+            );
+            if (submitBlockReason) {
+                onSubmitBlock?.(submitBlockReason);
                 return;
             }
             const policyForSubmit = policy ?? snapshotPolicy;
@@ -509,7 +509,7 @@ function handleActionButtonPress({
                                 managerEmail,
                                 managerAccountID,
                                 currentUserAccountID,
-                                delegateEmail,
+                                delegateAccountID,
                                 shouldResolveAcknowledgedViolations,
                             });
                         },
@@ -528,7 +528,7 @@ function handleActionButtonPress({
                     personalDetailsByLogins,
                     currentSearchKey,
                     currentUserAccountID,
-                    delegateEmail,
+                    delegateAccountID,
                     shouldResolveAcknowledgedViolations,
                 });
             });
@@ -653,11 +653,16 @@ function getSearchActionOnyxData(hash: number, reportID: string, currentSearchKe
 }
 
 function getSearchPayOnyxData(hash: number, reportID: string, currentSearchKey?: SearchKey): AdditionalPayOnyxData {
-    return getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.PAY]);
+    return getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
 }
 
 function getSearchApproveOnyxData(hash: number, reportID: string, currentSearchKey?: SearchKey): AdditionalPayOnyxData {
-    return getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH, CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]);
+    return getSearchActionOnyxData(hash, reportID, currentSearchKey, [
+        CONST.SEARCH.SEARCH_KEYS.APPROVE,
+        CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE,
+        CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH,
+        CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD,
+    ]);
 }
 
 // An unapproved report goes back to submitted, so it no longer belongs in the lists of reports waiting to be paid or exported.
@@ -852,7 +857,6 @@ type GetApproveActionCallbackParams = {
     userBillingGracePeriodEnds: OnyxCollection<BillingGraceEndPeriod>;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
     amountOwed: OnyxEntry<number>;
-    delegateEmail?: string;
     delegateAccountID: number | undefined;
     isTrackIntentUser: boolean | undefined;
     ownerLogin: string | undefined;
@@ -877,7 +881,6 @@ function getApproveActionCallback({
     userBillingGracePeriodEnds,
     ownerBillingGracePeriodEnd,
     amountOwed,
-    delegateEmail,
     delegateAccountID,
     isTrackIntentUser,
     ownerLogin,
@@ -908,7 +911,6 @@ function getApproveActionCallback({
         amountOwed,
         ownerBillingGracePeriodEnd,
         ownerLogin,
-        delegateEmail,
         delegateAccountID,
         full: true,
         additionalOnyxData: getSearchApproveOnyxData(hash, item.reportID, currentSearchKey),
@@ -1139,7 +1141,7 @@ function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, 
 }
 
 /** Stores the query a Spend tab or Insights dashboard reopens with, for changes that make no request that would save it. */
-function saveSearchFilters(searchKey: SearchKey | InsightsSearchKey | InsightsExclusionsSearchKey, query: SearchQueryString) {
+function saveSearchFilters(searchKey: SearchKey | InsightsSearchKey | InsightsExclusionsSearchKey | InsightsViolationStageSearchKey, query: SearchQueryString) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.SEARCH_FILTERS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2076,11 +2078,11 @@ type SubmitMoneyRequestOnSearchParams = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<Rule>;
     personalDetailsByLogins: PersonalDetailsByLogin;
+    delegateAccountID: number | undefined;
     currentSearchKey?: SearchKey;
     managerEmail?: string;
     managerAccountID?: number;
     currentUserAccountID?: number;
-    delegateEmail?: string;
     shouldResolveAcknowledgedViolations?: boolean;
 };
 
@@ -2096,7 +2098,7 @@ function submitMoneyRequestOnSearch({
     managerEmail,
     managerAccountID,
     currentUserAccountID,
-    delegateEmail,
+    delegateAccountID,
     shouldResolveAcknowledgedViolations,
 }: SubmitMoneyRequestOnSearchParams) {
     const firstReport = reportList.at(0);
@@ -2115,7 +2117,7 @@ function submitMoneyRequestOnSearch({
         firstReport.reportID,
         adminAccountID,
         firstPolicy?.approvalMode,
-        delegateEmail,
+        delegateAccountID,
         getCurrencyDecimals,
     );
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
@@ -2448,7 +2450,7 @@ function rejectMoneyRequestsOnSearch({
     isASAPSubmitBetaEnabled: boolean;
     delegateAccountID: number | undefined;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
-    allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue | undefined;
+    allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined;
     rules: OnyxCollection<Rule>;
 }) {
     const transactionIDs = Object.keys(selectedTransactions);
@@ -2640,10 +2642,14 @@ function exportSearchItemsToCSV(
         isGroupExport,
         isGroupsOnly,
         searchViolationNameList,
+        exportMode,
+        entryIDs,
+        feedCountry,
+        policyID,
     }: ExportSearchItemsToCSVParams,
     onDownloadFailed: () => void,
     translate: LocalizedTranslate,
-    allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue | undefined,
+    allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined,
 ) {
     const reportIDSet = new Set<string>();
     const transactionIDSet = new Set(transactionIDList);
@@ -2680,6 +2686,10 @@ function exportSearchItemsToCSV(
         isGroupExport,
         isGroupsOnly,
         ...(searchViolationNameList?.length ? {searchViolationNameList} : {}),
+        // In settlement mode the backend uses these explicit IDs and scope, so forward them instead of the query scope.
+        ...(exportMode === CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS
+            ? {exportMode, entryIDs: entryIDs ?? [], ...(feedCountry ? {feedCountry} : {}), ...(policyID ? {policyID} : {})}
+            : {}),
     });
 
     const formData = new FormData();
@@ -3408,6 +3418,7 @@ export {
     getPolicyFromSearchSnapshot,
     getReportFromSearchSnapshot,
     getReportActionsFromSearchSnapshot,
+    isStandardIOUPaymentType,
     resolveSearchPayPaymentMethod,
     markPageRequestedSearch,
     isFirstPageSearchInFlight,
