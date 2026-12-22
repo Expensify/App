@@ -416,6 +416,28 @@ describe('useSearchBulkActions - bulk submit with blocked reports', () => {
         expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: `${CONST.DOT_SEPARATOR} Report A & travel`}));
     });
 
+    it('blocks a mixed pending statement, including unselected pending expenses', async () => {
+        // Given a statement with a pending corporate expense outside the selected rows and a submittable report
+        mockSelectedReports = [makeSelectedReport(REPORT_A_ID), makeSelectedReport(REPORT_B_ID)];
+        mockCurrentSearchResults = {
+            search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
+            // eslint-disable-next-line @typescript-eslint/naming-convention -- The backend names this name value pair
+            data: {...mockCurrentSearchResults?.data, [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_A_ID}`]: {expensify_statementCardID: 1234}},
+        };
+        await mergeTransaction('txPendingCard', REPORT_A_ID, {managedCard: true, status: CONST.TRANSACTION.STATUS.PENDING});
+        delete mockSelectedTransactions.txPendingCard;
+        await mergeTransaction('txPostedCard', REPORT_A_ID, {managedCard: true, status: CONST.TRANSACTION.STATUS.POSTED});
+        await mergeTransaction('txNormal', REPORT_B_ID);
+
+        // When submitting the selection
+        await triggerBulkSubmit();
+
+        // Then the whole statement is checked and skipped, while the other report submits
+        await waitFor(() => expect(mockSubmitMoneyRequestOnSearch).toHaveBeenCalledTimes(1));
+        expect(mockSubmitMoneyRequestOnSearch).toHaveBeenCalledWith(expect.objectContaining({reportList: [expect.objectContaining({reportID: REPORT_B_ID})]}));
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: `${CONST.DOT_SEPARATOR} Report A & travel`}));
+    });
+
     it('lists every skipped report when the selection mixes held-only and pending-only reports', async () => {
         mockSelectedReports = [makeSelectedReport(REPORT_A_ID), makeSelectedReport(REPORT_B_ID), makeSelectedReport(REPORT_C_ID)];
         await mergeTransaction('txHeld', REPORT_A_ID, {comment: {hold: 'holdReportAction1'}});

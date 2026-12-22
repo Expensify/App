@@ -40,7 +40,8 @@ import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
 import {isInvoiceReport, isOpenExpenseReport, isProcessingReport, isReportPendingDelete, shouldShowMarkAsDone} from '@libs/ReportUtils';
 import {hasVisibleViolations, isTransactionReportGroupListItemType} from '@libs/SearchUIUtils';
 import shouldBreakAccessibilityGrouping from '@libs/shouldBreakAccessibilityGrouping';
-import {getAttendees, isViolationDismissed, shouldShowViolation, showSubmitBlockModal} from '@libs/TransactionUtils';
+import {getAttendees, isViolationDismissed, shouldShowViolation} from '@libs/TransactionUtils';
+import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -301,7 +302,7 @@ function ExpenseReportListItemInner({
             confirmApproveReportViolations,
             ownerBillingGracePeriodEnd,
             openReportSubmitToPopover,
-            onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            onSubmitBlock: (submitBlockReason, reportTransactions) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy, reportTransactions),
             mergedReportTransactions,
             currentUserAccountID,
             currentUserLogin,

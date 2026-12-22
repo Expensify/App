@@ -17,6 +17,7 @@ import {
 } from '@libs/TransactionUtils';
 import {removeSettledAndApprovedTransactions} from '@libs/TransactionUtils/duplicates';
 import hasDistanceRouteErrors from '@libs/TransactionUtils/hasDistanceRouteErrors';
+import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -47,6 +48,8 @@ import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 import {formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+jest.mock('@components/PendingCardSubmitBlockPrompt', () => () => null);
 
 function generateTransaction(values: Partial<Transaction> = {}): Transaction {
     const reportID = '1';
@@ -2057,6 +2060,44 @@ describe('TransactionUtils', () => {
 
     describe('getSubmitBlockReason', () => {
         const holdComment = {hold: '1234'};
+
+        it.each([undefined, CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT])('blocks pending corporate liability %s only on statements', (liabilityType) => {
+            // Given a statement mixing pending corporate expenses with a posted expense
+            const pending = generateTransaction({managedCard: true, status: CONST.TRANSACTION.STATUS.PENDING, comment: {liabilityType}});
+            const posted = generateTransaction({status: CONST.TRANSACTION.STATUS.POSTED});
+
+            // When checking a statement and an ordinary report
+            // Then only the statement is blocked, and all-pending still takes precedence
+            expect(TransactionUtils.getSubmitBlockReason([pending, posted], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CORPORATE_CARD_ON_STATEMENT);
+            expect(TransactionUtils.getSubmitBlockReason([pending, posted], false)).toBeUndefined();
+            expect(TransactionUtils.getSubmitBlockReason([pending], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD);
+        });
+
+        it('allows personal liability and posted corporate expenses', () => {
+            // Given pending personal-liability expenses alongside a posted corporate expense
+            const pending = generateTransaction({managedCard: true, status: CONST.TRANSACTION.STATUS.PENDING, comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.ALLOW}});
+            const posted = generateTransaction({managedCard: true, status: CONST.TRANSACTION.STATUS.POSTED});
+
+            // When checking the statement
+            // Then no locked pending corporate expense would move
+            expect(TransactionUtils.getSubmitBlockReason([pending, posted], true)).toBeUndefined();
+        });
+
+        it('does not block a stale pending authorization whose posted counterpart is present', () => {
+            // Given an offline client that has both the pending authorization and its settled transaction
+            const pending = generateTransaction({transactionID: 'auth1', managedCard: true, bank: CONST.EXPENSIFY_CARD.BANK, status: CONST.TRANSACTION.STATUS.PENDING});
+            const posted = generateTransaction({
+                transactionID: 'clear1',
+                parentTransactionID: 'auth1',
+                managedCard: true,
+                bank: CONST.EXPENSIFY_CARD.BANK,
+                status: CONST.TRANSACTION.STATUS.POSTED,
+            });
+
+            // When checking the statement
+            // Then a superseded pending row does not prevent submission
+            expect(TransactionUtils.getSubmitBlockReason([pending, posted], true)).toBeUndefined();
+        });
 
         it('returns the pending card reason when every expense is a pending card transaction', () => {
             // Given a report with only a pending card transaction
@@ -7370,7 +7411,7 @@ describe('showSubmitBlockModal', () => {
         const showConfirmModal = jest.fn();
 
         // When showing the block modal for a Submit button
-        TransactionUtils.showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD, showConfirmModal, mockTranslate);
+        showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD, showConfirmModal, mockTranslate);
 
         // Then the modal uses the Submit copy for held expenses
         expect(showConfirmModal).toHaveBeenCalledWith({
@@ -7386,7 +7427,7 @@ describe('showSubmitBlockModal', () => {
         const showConfirmModal = jest.fn();
 
         // When showing the block modal for a Mark as done button
-        TransactionUtils.showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT, showConfirmModal, mockTranslate, true);
+        showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT, showConfirmModal, mockTranslate, true);
 
         // Then the modal matches the button's Mark as done copy
         expect(showConfirmModal).toHaveBeenCalledWith({

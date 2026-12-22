@@ -2081,6 +2081,11 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Você não pode marcar este relatório como concluído porque todas as transações estão pendentes. Elas podem levar alguns dias para serem lançadas.',
             allExpensesOnHoldDescription: 'Você não pode enviar este relatório porque todas as despesas estão em espera. Remova a espera para enviar.',
             allExpensesOnHoldMarkAsDoneDescription: 'Você não pode marcar este relatório como concluído porque todas as despesas estão em espera. Remova a espera para continuar.',
+            pendingStatementCardExpensesDescription: 'Aguarde a contabilização das transações pendentes do cartão e envie o relatório novamente.',
+            pendingStatementCardExpensesAskAdminDescription:
+                'Peça a um administrador do espaço de trabalho para corrigir a conexão do cartão, para que as transações pendentes possam ser atualizadas antes de reenviar o relatório.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Corrija a conexão do cartão em <a href="${companyCardsRoute}">Cartões corporativos</a>, para que as transações pendentes possam ser atualizadas antes de reenviar o relatório.`,
             heldCorporateCardExpensesDescription:
                 'Você não pode enviar este relatório porque as despesas de cartão corporativo em espera não podem ser retiradas deste extrato do cartão. Remova a espera para enviar.',
             heldCorporateCardExpensesMarkAsDoneDescription:

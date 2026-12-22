@@ -2835,10 +2835,19 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     }
                 }
 
+                const snapshotTransactionsByReportID = getTransactionsByReportID(searchResults?.data ?? {});
                 const blockedReportIDs = new Set<string>();
                 for (const [reportID, reportTransactions] of transactionsByReportID) {
                     const isCardStatementReport = isCardStatementReportSelector(searchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]);
-                    if (getSubmitBlockReason(reportTransactions, isCardStatementReport)) {
+                    // Submitting selected expenses submits their reports, including expenses outside the Search results.
+                    const completeReportTransactions = getReportApprovalWarningData(
+                        reportID,
+                        snapshotTransactionsByReportID.get(reportID) ?? reportTransactions,
+                        Object.values(allReportsTransactionsAndViolations?.[reportID]?.transactions ?? {}),
+                        undefined,
+                        undefined,
+                    ).transactions;
+                    if (getSubmitBlockReason(completeReportTransactions, isCardStatementReport)) {
                         blockedReportIDs.add(reportID);
                     }
                 }
@@ -3770,6 +3779,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         amountOwed,
         allTransactions,
         transactions,
+        allReportsTransactionsAndViolations,
         isBetaEnabled,
         defaultExpensePolicy,
         expensifyCardStatementSelection,

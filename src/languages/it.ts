@@ -2082,6 +2082,11 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Non puoi segnare questo report come completato perché tutte le transazioni sono in sospeso. Potrebbero volerci alcuni giorni prima che vengano registrate.',
             allExpensesOnHoldDescription: 'Non puoi inviare questo report perché tutte le spese sono in sospeso. Rimuovi il blocco per inviarlo.',
             allExpensesOnHoldMarkAsDoneDescription: 'Non puoi segnare questo report come completato perché tutte le spese sono in sospeso. Rimuovi il blocco per continuare.',
+            pendingStatementCardExpensesDescription: 'Attendi che le transazioni in sospeso della carta vengano contabilizzate, poi invia di nuovo il report.',
+            pendingStatementCardExpensesAskAdminDescription:
+                'Chiedi a un amministratore dello spazio di lavoro di ripristinare la connessione della carta, in modo che le transazioni in sospeso possano aggiornarsi prima di inviare di nuovo il report.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Ripristina la connessione della carta in <a href="${companyCardsRoute}">Carte aziendali</a>, in modo che le transazioni in sospeso possano aggiornarsi prima di inviare di nuovo il report.`,
             heldCorporateCardExpensesDescription:
                 'Non puoi inviare questo report perché le sue spese con carte aziendali in sospeso non possono essere spostate fuori da questo estratto conto della carta. Rimuovi il blocco per inviarlo.',
             heldCorporateCardExpensesMarkAsDoneDescription:
