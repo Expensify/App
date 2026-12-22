@@ -17,10 +17,6 @@
 - E/App issue: None. Reported during review of the PR below.
 - PR Introducing Patch: https://github.com/Expensify/App/pull/99407
 
-Removed on the bump to `@callstack/repack@5.5.1`:
-
-- `002+resume-stdin-for-ctrl-c` — upstream now resumes stdin after enabling raw mode. See https://github.com/callstack/repack/issues/1515 and https://github.com/Expensify/App/issues/105422.
-
 Removed on the bump to `@callstack/repack@5.4.1`:
 
 - `002+lazy-platform-compilation` — upstream released the feature (`dist/commands/rspack/Compiler.js` now parks each child compiler until `getAsset` requests that platform). Was https://github.com/callstack/repack/pull/1430.
