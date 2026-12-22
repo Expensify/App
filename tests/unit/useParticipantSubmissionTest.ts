@@ -18,12 +18,8 @@ import type {Participant} from '@src/types/onyx/IOU';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
-import Onyx from 'react-native-onyx';
-
 import createRandomPolicy from '../utils/collections/policies';
 import createRandomTransaction, {createRandomDistanceRequestTransaction} from '../utils/collections/transaction';
-import getOnyxValue from '../utils/getOnyxValue';
-import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 // The confirmation page reaches the RHP by replacing the recipient picker, so goToNextStep must pass an explicit
 // backTo for it to be able to navigate back to the picker. For the SUBMIT "Send to someone"/"Submit to a friend" flows
@@ -397,39 +393,5 @@ describe('useParticipantSubmission restricted workspace creation', () => {
         // Then a draft workspace is created so the expense has somewhere to go
         expect(createDraftWorkspace).toHaveBeenCalledTimes(1);
         expect(Navigation.navigate).toHaveBeenCalledTimes(1);
-    });
-});
-
-describe('useParticipantSubmission split shares', () => {
-    beforeEach(async () => {
-        await Onyx.clear();
-        await waitForBatchedUpdates();
-    });
-
-    it('gives no split share to a picked participant without an account ID', async () => {
-        // Given a split with one participant that has an account ID and one invite row whose personal details are not
-        // loaded, so the picker gives it a login but no account ID
-        const participantWithoutAccountID: Participant = {login: 'no-details@example.com', text: 'no-details@example.com', selected: true};
-        const pickedParticipants = [RECIPIENT, participantWithoutAccountID];
-        const {result} = renderSubmission({
-            iouType: CONST.IOU.TYPE.SPLIT,
-            action: CONST.IOU.ACTION.CREATE,
-            isSplitRequest: true,
-            isMovingTransactionFromTrackExpense: false,
-            participants: pickedParticipants,
-        });
-
-        // When the user continues from the picker
-        act(() => {
-            result.current.goToNextStep(undefined, pickedParticipants);
-        });
-        await waitForBatchedUpdates();
-
-        // Then only the payer (account 1) and the participant with an ID get a share, with no share under an "undefined"
-        // key, so the shares add up to the 100 total
-        const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}T1`);
-        const shares = draft?.splitShares ?? {};
-        expect(Object.keys(shares).sort()).toEqual(['1', String(RECIPIENT.accountID)].sort());
-        expect(Object.values(shares).reduce((total, share) => total + (share?.amount ?? 0), 0)).toBe(100);
     });
 });

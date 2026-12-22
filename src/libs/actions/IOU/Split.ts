@@ -12,7 +12,7 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import {calculateAmount as calculateIOUAmount, getSplitParticipantAccountIDs, updateIOUOwnerAndTotal} from '@libs/IOUUtils';
+import {calculateAmount as calculateIOUAmount, updateIOUOwnerAndTotal} from '@libs/IOUUtils';
 import * as Localize from '@libs/Localize';
 import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import * as NumberUtils from '@libs/NumberUtils';
@@ -1343,24 +1343,6 @@ function completeSplitBill({
 }
 
 /**
- * Sorts the share keys into the account IDs that hold a share and the keys that are not account IDs. A draft saved
- * before participants without an account ID were left out can hold a share under a key such as "undefined".
- */
-function getSplitShareKeys(splitShares: SplitShares | undefined): {accountIDs: number[]; invalidKeys: string[]} {
-    const accountIDs: number[] = [];
-    const invalidKeys: string[] = [];
-    for (const key of Object.keys(splitShares ?? {})) {
-        const accountID = Number(key);
-        if (Number.isNaN(accountID)) {
-            invalidKeys.push(key);
-        } else {
-            accountIDs.push(accountID);
-        }
-    }
-    return {accountIDs, invalidKeys};
-}
-
-/**
  * Sets the `splitShares` map that holds individual shares of a split bill
  */
 function setSplitShares(
@@ -1385,7 +1367,7 @@ function setSplitShares(
         return;
     }
 
-    const {accountIDs: oldAccountIDs, invalidKeys: oldInvalidKeys} = getSplitShareKeys(transaction.splitShares);
+    const oldAccountIDs = Object.keys(transaction.splitShares ?? {}).map((key) => Number(key));
 
     // Create an array containing unique IDs of the current transaction participants and the new ones
     // The current userAccountID might not be included in newAccountIDs if this is called from the participants step using Global Create
@@ -1412,10 +1394,7 @@ function setSplitShares(
         return acc;
     }, {});
 
-    // Clear the keys that are not account IDs too, or their amount still counts in the split total
-    const invalidShareKeys = Object.fromEntries(oldInvalidKeys.map((key) => [key, null]));
-
-    Onyx.merge(`${collectionKey}${transaction.transactionID}`, {splitShares: {...invalidShareKeys, ...splitShares}});
+    Onyx.merge(`${collectionKey}${transaction.transactionID}`, {splitShares});
 }
 
 /**
@@ -1435,14 +1414,15 @@ function updateSplitSharesForNewTotal(
     }
 
     if (iouType === CONST.IOU.TYPE.SPLIT) {
-        const shareAccountIDs = getSplitShareKeys(transaction.splitShares).accountIDs;
+        const shareAccountIDs = Object.keys(transaction.splitShares ?? {}).map(Number);
 
         // Zero shares fail the split check, so a scan whose amount is still empty gets no shares until it has one
         if (!amount && shareAccountIDs.length === 0) {
             return;
         }
 
-        const participantAccountIDs = shareAccountIDs.length > 0 ? shareAccountIDs : getSplitParticipantAccountIDs(transaction.participants);
+        const participantAccountIDs =
+            shareAccountIDs.length > 0 ? shareAccountIDs : (transaction.participants ?? []).map((participant) => participant.accountID).filter((id): id is number => id !== undefined);
         if (participantAccountIDs.length > 0) {
             setSplitShares(transaction, amount, currency, participantAccountIDs, currentUserAccountID, getCurrencyDecimals);
         }
@@ -1465,7 +1445,7 @@ function resetSplitShares(
     if (!transaction) {
         return;
     }
-    const {accountIDs} = getSplitShareKeys(transaction.splitShares);
+    const accountIDs = Object.keys(transaction.splitShares ?? {}).map((key) => Number(key));
     if (accountIDs.length === 0) {
         return;
     }

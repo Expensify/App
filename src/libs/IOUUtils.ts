@@ -604,14 +604,6 @@ function resolveReportForMoneyRequest({
 }
 
 /**
- * Gets the account IDs of the split participants. A participant without an account ID gets no share, so it is left
- * out rather than stored under an "undefined" key.
- */
-function getSplitParticipantAccountIDs(participants: Participant[] | undefined): number[] {
-    return (participants ?? []).map((participant) => participant.accountID).filter((accountID): accountID is number => accountID !== undefined);
-}
-
-/**
  * Check whether a money-request participant represents a P2P chat (i.e. another user, not a
  * policy-expense chat and not a self DM).
  */
@@ -742,7 +734,6 @@ export {
     getInitialPerDiemTargetReport,
     getIsWorkspacesOnlyForTransaction,
     getReusableP2PReportID,
-    getSplitParticipantAccountIDs,
     isParticipantP2P,
     isP2PRecipient,
     canEnterNegativeAmount,

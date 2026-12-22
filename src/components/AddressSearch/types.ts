@@ -1,5 +1,6 @@
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
+import type {Country} from '@src/CONST';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
 import type {ComponentRef, ForwardedRef, RefObject} from 'react';
@@ -72,8 +73,8 @@ type AddressSearchProps = ForwardedFSClassProps & {
     /** Customize the TextInput container */
     containerStyles?: StyleProp<ViewStyle>;
 
-    /** Should address search results be limited to specific country. A country code in either case, since the search lowercases it */
-    limitSearchesToCountry?: string;
+    /** Should address search results be limited to specific country */
+    limitSearchesToCountry?: Country | '';
 
     /** Shows a current location button in suggestion list */
     canUseCurrentLocation?: boolean;
