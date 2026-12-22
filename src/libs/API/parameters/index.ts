@@ -169,6 +169,15 @@ export type {default as UpdateOdooExporterParams} from './UpdateOdooExporterPara
 export type {default as UpdateOdooExportDateParams} from './UpdateOdooExportDateParams';
 export type {default as UpdateOdooDefaultVendorParams} from './UpdateOdooDefaultVendorParams';
 export type {default as UpdateOdooCreditCardAccountParams} from './UpdateOdooCreditCardAccountParams';
+export type {default as UpdateOdooAutoSyncParams} from './UpdateOdooAutoSyncParams';
+export type {default as UpdateOdooAccountingMethodParams} from './UpdateOdooAccountingMethodParams';
+export type {default as UpdateOdooSyncReimbursedReportsParams} from './UpdateOdooSyncReimbursedReportsParams';
+export type {default as UpdateOdooBillPaymentJournalParams} from './UpdateOdooBillPaymentJournalParams';
+export type {default as UpdateOdooSyncExpensifyCardSettlementsParams} from './UpdateOdooSyncExpensifyCardSettlementsParams';
+export type {default as UpdateOdooSettlementsJournalParams} from './UpdateOdooSettlementsJournalParams';
+export type {default as UpdateOdooSyncTravelInvoicingSettlementsParams} from './UpdateOdooSyncTravelInvoicingSettlementsParams';
+export type {default as UpdateOdooTravelInvoicingSettlementsJournalParams} from './UpdateOdooTravelInvoicingSettlementsJournalParams';
+export type {default as UpdateOdooTravelInvoicingPayableAccountParams} from './UpdateOdooTravelInvoicingPayableAccountParams';
 export type {default as SyncPolicyToCountParams} from './SyncPolicyToCountParams';
 export type {default as UpdateCountEnableNewCategoriesParams} from './UpdateCountEnableNewCategoriesParams';
 export type {default as UpdateCountFieldMappingParams} from './UpdateCountFieldMappingParams';
@@ -409,6 +418,7 @@ export type {default as UpdateWorkspaceDescriptionParams} from './UpdateWorkspac
 export type {default as UpdateWorkspaceClientIDParams} from './UpdateWorkspaceClientIDParams';
 export type {default as UpdateWorkspaceMembersRoleParams} from './UpdateWorkspaceMembersRoleParams';
 export type {default as SetWorkspaceCategoriesEnabledParams} from './SetWorkspaceCategoriesEnabledParams';
+export type {default as CreatePolicyVendorParams} from './CreatePolicyVendorParams';
 export type {default as SetPolicyVendorsEnabledParams} from './SetPolicyVendorsEnabledParams';
 export type {default as CreateWorkspaceCategoriesParams} from './CreateWorkspaceCategoriesParams';
 export type {default as RenameWorkspaceCategoriesParams} from './RenameWorkspaceCategoriesParams';
