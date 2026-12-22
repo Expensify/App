@@ -7,7 +7,6 @@ import {isPaidGroupPolicy} from '@libs/PolicyUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
-import type {CardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -16,6 +15,7 @@ import {expensifyCardFeedsForDisplaySelector} from '@selectors/Card';
 import useExpensifyCardFeedsForFeedSelector from './useExpensifyCardFeedsForFeedSelector';
 import useFeedKeysWithAssignedCards from './useFeedKeysWithAssignedCards';
 import useLocalize from './useLocalize';
+import useNonPersonalAndWorkspaceCardList from './useNonPersonalAndWorkspaceCardList';
 import useOnyx from './useOnyx';
 
 const eligiblePoliciesSelector = (policies: OnyxCollection<Policy>): string[] => {
@@ -54,7 +54,7 @@ function getDefaultCardFeed(
     // Commercial feeds don't have preferred policies, so we need to include these in the list
     const commercialFeeds = Object.values(cardFeedsByPolicy)
         .flat()
-        .filter((feed) => !isCustomFeed(feed.name as CardFeedWithNumber));
+        .filter((feed) => !isCustomFeed(feed.name));
 
     return commercialFeeds.sort((a, b) => localeCompare(a.name, b.name)).at(0);
 }
@@ -108,7 +108,7 @@ const useCardFeedsForDisplay = () => {
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const feedKeysWithCards = useFeedKeysWithAssignedCards();
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
-    const [expensifyCardFeeds] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: expensifyCardFeedsForDisplaySelector});
+    const expensifyCardFeeds = useNonPersonalAndWorkspaceCardList(expensifyCardFeedsForDisplaySelector);
     const eligiblePoliciesIDsArray = eligiblePoliciesSelector(allPolicies);
 
     const cardFeedsByPolicy = getCardFeedsForDisplayPerPolicy(allFeeds, translate, feedKeysWithCards, allPolicies);

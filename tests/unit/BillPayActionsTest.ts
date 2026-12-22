@@ -1,4 +1,5 @@
 import {clearBillPaymentError, createBill, payBill} from '@libs/actions/BillPay';
+import {getSearchPayOnyxData} from '@libs/actions/Search';
 import {write} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
@@ -277,6 +278,42 @@ describe('Bill Pay actions', () => {
                 amount: 175,
             }),
             expect.anything(),
+        );
+    });
+
+    it('includes Search snapshot updates when paying a bill from Ready to pay', () => {
+        // Given an approved bill paid from the Ready to pay search
+        const bill: Report = {
+            reportID: '456',
+            type: CONST.REPORT.TYPE.BILL,
+            currency: CONST.CURRENCY.USD,
+            total: -175,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        };
+        const additionalOnyxData = getSearchPayOnyxData(987, bill.reportID, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY);
+
+        // When the payer marks the bill as paid from that search
+        payBill({
+            report: bill,
+            paymentMethodType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+            getCurrencyDecimals,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            rules: undefined,
+            additionalOnyxData,
+        });
+
+        // Then the write includes the search's optimistic, success, and failure updates
+        const onyxData = getRequiredWriteCall(jest.mocked(write).mock.calls, 0)[2];
+        expect(onyxData?.optimisticData).toEqual(expect.arrayContaining(additionalOnyxData.optimisticData ?? []));
+        expect(onyxData?.successData).toEqual(expect.arrayContaining(additionalOnyxData.successData ?? []));
+        expect(onyxData?.failureData).toEqual(expect.arrayContaining(additionalOnyxData.failureData ?? []));
+        expect(onyxData?.successData).toContainEqual(
+            expect.objectContaining({
+                key: `${ONYXKEYS.COLLECTION.SNAPSHOT}987`,
+                value: {data: {[`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`]: null}},
+            }),
         );
     });
 

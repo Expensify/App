@@ -1,4 +1,3 @@
-import Checkbox from '@components/Checkbox';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import Icon from '@components/Icon';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
@@ -12,7 +11,7 @@ import {
 } from '@components/ReportSubmitToPopoverAnchor';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
-import type {ListItem} from '@components/SelectionList/types';
+import TableCheckbox from '@components/Table/TableCheckbox';
 
 import useConfirmApproveReportViolations from '@hooks/useConfirmApproveReportViolations';
 import useConfirmModal from '@hooks/useConfirmModal';
@@ -35,7 +34,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import {shouldShowMarkAsDone} from '@libs/ReportUtils';
-import {showHeldExpensesBlockModal, showPendingCardTransactionsBlockModal} from '@libs/TransactionUtils';
+import {showSubmitBlockModal} from '@libs/TransactionUtils';
 
 import {handleActionButtonPress} from '@userActions/Search';
 
@@ -62,10 +61,10 @@ import ActionCell from './ActionCell';
 import TotalCell from './TotalCell';
 import UserInfoAndActionButtonRow from './UserInfoAndActionButtonRow';
 
-type ReportListItemHeaderProps<TItem extends ListItem> = SearchListActionProps & {
+type ReportListItemHeaderProps = SearchListActionProps & {
     report: TransactionReportGroupListItemType;
-    onSelectRow: (item: TItem, event?: ModifiedMouseEvent) => void;
-    onCheckboxPress?: (item: TItem) => void;
+    onSelectRow: (item: TransactionReportGroupListItemType, event?: ModifiedMouseEvent) => void;
+    onCheckboxPress?: (item: TransactionReportGroupListItemType) => void;
 
     /** Whether this section items disabled for selection */
     isDisabled?: boolean | null;
@@ -89,9 +88,9 @@ type ReportListItemHeaderProps<TItem extends ListItem> = SearchListActionProps &
     isHovered?: boolean;
 };
 
-type FirstRowReportHeaderProps<TItem extends ListItem> = {
+type FirstRowReportHeaderProps = {
     report: TransactionReportGroupListItemType;
-    onCheckboxPress?: (item: TItem) => void;
+    onCheckboxPress?: (item: TransactionReportGroupListItemType) => void;
 
     /** Whether this section items disabled for selection */
     isDisabled?: boolean | null;
@@ -126,7 +125,7 @@ type FirstRowReportHeaderProps<TItem extends ListItem> = {
     shouldShowMarkAsDoneCopy?: boolean;
 };
 
-function HeaderFirstRow<TItem extends ListItem>({
+function HeaderFirstRow({
     report: reportItem,
     onCheckboxPress,
     isDisabled,
@@ -140,7 +139,7 @@ function HeaderFirstRow<TItem extends ListItem>({
     shouldDisableActionPointerEvents = false,
     chatReport,
     shouldShowMarkAsDoneCopy,
-}: FirstRowReportHeaderProps<TItem>) {
+}: FirstRowReportHeaderProps) {
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow', 'UpArrow']);
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -161,15 +160,14 @@ function HeaderFirstRow<TItem extends ListItem>({
     const currency = reportItem.currency ?? CONST.CURRENCY.USD;
 
     return (
-        <View style={[styles.pt0, styles.flexRow, styles.alignItemsCenter, styles.justifyContentStart, styles.pl3]}>
-            <View style={[styles.flexRow, styles.alignItemsCenter, styles.mnh40, styles.flex1, styles.gap3]}>
+        <View style={[styles.pt0, styles.flexRow, styles.alignItemsCenter, styles.justifyContentStart, styles.pl3, isLargeScreenWidth && styles.flex1]}>
+            <View style={[styles.flexRow, styles.alignItemsCenter, styles.mnh40, styles.flex1, styles.gap3, isLargeScreenWidth && styles.alignSelfStretch]}>
                 {!!canSelectMultiple && (
-                    <Checkbox
+                    <TableCheckbox
                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.EXPENSE_REPORT_CHECKBOX}
-                        onPress={() => onCheckboxPress?.(reportItem as unknown as TItem)}
+                        onPress={() => onCheckboxPress?.(reportItem)}
                         isChecked={isSelectAllChecked}
                         isIndeterminate={isIndeterminate}
-                        containerStyle={styles.m0}
                         disabled={!!isDisabled || reportItem.isDisabledCheckbox}
                         accessibilityLabel={reportItem.text ?? ''}
                         shouldStopMouseDownPropagation
@@ -239,7 +237,7 @@ function HeaderFirstRow<TItem extends ListItem>({
     );
 }
 
-function ReportListItemHeader<TItem extends ListItem>(props: ReportListItemHeaderProps<TItem>) {
+function ReportListItemHeader(props: ReportListItemHeaderProps) {
     return (
         <ReportSubmitToPopoverAnchor
             reportID={props.report.reportID}
@@ -250,7 +248,7 @@ function ReportListItemHeader<TItem extends ListItem>(props: ReportListItemHeade
     );
 }
 
-function ReportListItemHeaderInner<TItem extends ListItem>({
+function ReportListItemHeaderInner({
     report: reportItem,
     onSelectRow,
     onCheckboxPress,
@@ -266,7 +264,7 @@ function ReportListItemHeaderInner<TItem extends ListItem>({
     personalPolicyID,
     userBillingGracePeriodEnds,
     ownerBillingGracePeriodEnd,
-}: ReportListItemHeaderProps<TItem>) {
+}: ReportListItemHeaderProps) {
     const StyleUtils = useStyleUtils();
     const styles = useThemeStyles();
     const theme = useTheme();
@@ -275,7 +273,12 @@ function ReportListItemHeaderInner<TItem extends ListItem>({
     const {isLargeScreenWidth} = useResponsiveLayout();
     const thereIsFromAndTo = !!reportItem?.from && !!reportItem?.to;
     const showUserInfo = (reportItem.type === CONST.REPORT.TYPE.IOU && thereIsFromAndTo) || (reportItem.type === CONST.REPORT.TYPE.EXPENSE && !!reportItem?.from);
+    // When the snapshot has no entry for this report, the fallback {} is missing reportID, so it is not a valid Report.
+    // handleActionButtonPress needs a full Report, and typing this honestly first needs the Search.ts action helpers retyped.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const snapshotReport = (snapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportItem.reportID}`] ?? {}) as Report;
+    // The {} fallback for a policy the snapshot lacks has no id or name either, yet handleActionButtonPress needs a full Policy.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const snapshotPolicy = (snapshot?.data?.[`${ONYXKEYS.COLLECTION.POLICY}${reportItem.policyID}`] ?? {}) as Policy;
     const chatReportID = snapshotReport?.chatReportID ?? reportItem.parentReportID;
     const snapshotChatReport = chatReportID ? snapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] : undefined;
@@ -305,23 +308,22 @@ function ReportListItemHeaderInner<TItem extends ListItem>({
 
     const snapshotTransactions = currentSearchTransactionsByReportID.get(reportItem.reportID) ?? reportItem.transactions ?? [];
     const {
-        transactions: approvalTransactions,
+        transactions: mergedReportTransactions,
         violations: approvalViolations,
         liveViolations: allViolations,
     } = useReportApprovalWarningData(reportItem.reportID, snapshotTransactions, currentSearchViolations);
     const confirmApproveReportViolations = useConfirmApproveReportViolations({
         report: parentReport ?? snapshotReport,
         policy: parentPolicy ?? snapshotPolicy,
-        transactions: approvalTransactions,
+        transactions: mergedReportTransactions,
         violationsCollection: approvalViolations,
     });
     // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
     const [autoReportedRejectedExpenseViolations] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {selector: autoReportedRejectedExpenseViolationsSelector});
 
-    const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateEmail, delegateAccountID} =
-        useReportPaymentContext({
-            chatReportPolicyID: chatReport?.policyID,
-        });
+    const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateAccountID} = useReportPaymentContext({
+        chatReportPolicyID: chatReport?.policyID,
+    });
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const {isAccountLocked} = useLockedAccountState();
@@ -348,7 +350,7 @@ function ReportListItemHeaderInner<TItem extends ListItem>({
             getCurrencyDecimals,
             hash: currentSearchHash,
             item: reportItem,
-            goToItem: () => onSelectRow(reportItem as unknown as TItem, event),
+            goToItem: () => onSelectRow(reportItem, event),
             policyID: snapshotReport?.policyID || reportItem.policyID,
             snapshotReport,
             snapshotPolicy,
@@ -366,8 +368,8 @@ function ReportListItemHeaderInner<TItem extends ListItem>({
             confirmSubmitReportViolations,
             confirmApproveReportViolations,
             openReportSubmitToPopover,
-            onPendingCardTransactionsBlock: () => showPendingCardTransactionsBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy),
-            onAllHeldExpensesBlock: () => showHeldExpensesBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            mergedReportTransactions,
             currentUserAccountID,
             currentUserLogin,
             activePolicy,
@@ -375,7 +377,6 @@ function ReportListItemHeaderInner<TItem extends ListItem>({
             chatReportPolicy,
             searchData: snapshot?.data,
             chatReportActions,
-            delegateEmail,
             delegateAccountID,
             isTrackIntentUser,
             allViolations: {...autoReportedRejectedExpenseViolations, ...allViolations},
@@ -411,7 +412,8 @@ function ReportListItemHeaderInner<TItem extends ListItem>({
             />
         </View>
     ) : (
-        <View>
+        // Fills the table row's height, so the checkbox's click area can too
+        <View style={styles.flex1}>
             <HeaderFirstRow
                 report={reportItem}
                 onCheckboxPress={onCheckboxPress}
@@ -432,3 +434,4 @@ function ReportListItemHeaderInner<TItem extends ListItem>({
 }
 
 export default ReportListItemHeader;
+export type {ReportListItemHeaderProps};

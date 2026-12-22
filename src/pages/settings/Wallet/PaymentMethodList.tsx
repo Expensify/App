@@ -40,6 +40,7 @@ import {
     doesCardConnectionNeedReauthentication,
     isCardFrozen,
     isCardInactive,
+    isCardPendingActivate,
     isCardPendingDigitalWalletApproval,
     isExpensifyCard,
     isExpensifyCardPending,
@@ -50,6 +51,7 @@ import {
     lastFourNumbersFromCardName,
     maskCardNumber,
 } from '@libs/CardUtils';
+import {getLatestError} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {formatPaymentMethods, getBankAccountData, matchesCurrency} from '@libs/PaymentUtils';
@@ -70,9 +72,10 @@ import type {BankAccountList, CardList, Policy} from '@src/types/onyx';
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 import {getEmptyObject, isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ReactElement} from 'react';
-import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -263,8 +266,8 @@ function PaymentMethodList({
 
     const mapBankStatusToRowStatus = (
         status: BankAccountConnectionStatus,
-        onActionPress: (e: GestureResponderEvent | KeyboardEvent | undefined) => void | Promise<void>,
-        onUnlockPress?: (e: GestureResponderEvent | KeyboardEvent | undefined) => void | Promise<void>,
+        onActionPress: (e: PressEvent | undefined) => void | Promise<void>,
+        onUnlockPress?: (e: PressEvent | undefined) => void | Promise<void>,
         isPendingDelete = false,
         onPlaidPress?: () => void,
     ): PaymentMethodItem['connectionStatus'] => ({
@@ -440,7 +443,7 @@ function PaymentMethodList({
                     // Company cards use the onPress callback (for 3-dot menu behavior)
                     const cardOnPress = isUserPersonalCard
                         ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.PERSONAL_CARD_DETAILS.getRoute(String(card.cardID))))
-                        : (e: GestureResponderEvent | KeyboardEvent | undefined) => {
+                        : (e: PressEvent | undefined) => {
                               onPress({
                                   event: e,
                                   cardData: card,
@@ -472,7 +475,7 @@ function PaymentMethodList({
                         disabled: isDisabled,
                         shouldShowRightIcon,
                         shouldShowThreeDotsMenu: !isUserPersonalCard,
-                        errors: isUserPersonalCard ? undefined : card.errors,
+                        errors: isUserPersonalCard ? undefined : getLatestError(card.errors),
                         shouldShowErrorMessages: !isUserPersonalCard && shouldShowCardErrorMessages,
                         canDismissError: false,
                         pendingAction: card.pendingAction,
@@ -501,7 +504,7 @@ function PaymentMethodList({
                     if (domainGroupIndex >= 0 && assignedCardsGroupedItem) {
                         assignedCardsGroupedItem.errors = {
                             ...assignedCardsGrouped.at(domainGroupIndex)?.errors,
-                            ...card.errors,
+                            ...getLatestError(card.errors),
                         };
                         if (
                             card.fraud === CONST.EXPENSIFY_CARD.FRAUD_TYPES.DOMAIN ||
@@ -536,8 +539,15 @@ function PaymentMethodList({
                     title: cardTitle,
                     description: itemDescription,
                     connectionStatus: cardConnectionStatus,
-                    onPress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(card.cardID)))),
-                    onThreeDotsMenuPress: (e: GestureResponderEvent | KeyboardEvent | undefined) => {
+                    onPress: () => {
+                        const cardDetailsRoute = createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(card.cardID)));
+
+                        // A card waiting for activation opens on the last four digits step, the same as from Home
+                        Navigation.navigate(
+                            isCardPendingActivate(card) ? createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_ACTIVATE.getRoute(String(card.cardID)), cardDetailsRoute) : cardDetailsRoute,
+                        );
+                    },
+                    onThreeDotsMenuPress: (e: PressEvent | undefined) => {
                         onPress({
                             event: e,
                             cardData: card,
@@ -555,7 +565,7 @@ function PaymentMethodList({
                     shouldShowRightIcon: true,
                     interactive: !isDisabled,
                     disabled: isDisabled,
-                    errors: card.errors,
+                    errors: getLatestError(card.errors),
                     shouldShowErrorMessages: shouldShowCardErrorMessages,
                     canDismissError: true,
                     pendingAction: card.pendingAction,
@@ -654,14 +664,14 @@ function PaymentMethodList({
             const bankAccountCurrency = ('bankCurrency' in paymentMethod ? paymentMethod.bankCurrency : undefined) || paymentMethod.accountData?.additionalData?.currency;
             const bankConnectionStatus =
                 shouldShowConnectionStatus && !isMissingPersonalInfo ? getBankAccountConnectionStatus(paymentMethod.accountData, bankAccountCurrency, canBankAccountLinkPlaid) : undefined;
-            const paymentMethodPress = (e: GestureResponderEvent | KeyboardEvent | undefined) =>
+            const paymentMethodPress = (e: PressEvent | undefined) =>
                 onPress({
                     event: e,
                     ...paymentMethodData,
                 });
             const paymentMethodThreeDotsPress =
                 onThreeDotsMenuPress &&
-                ((e: GestureResponderEvent | KeyboardEvent | undefined) =>
+                ((e: PressEvent | undefined) =>
                     onThreeDotsMenuPress({
                         event: e,
                         ...paymentMethodData,
