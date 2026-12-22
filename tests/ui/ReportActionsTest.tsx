@@ -1,6 +1,7 @@
 import {act, render, renderHook, screen} from '@testing-library/react-native';
 
 import MoneyRequestReportActionsList from '@components/MoneyRequestReportView/MoneyRequestReportActionsList';
+import OneTransactionThreadCommentRedirectHandler from '@components/MoneyRequestReportView/OneTransactionThreadCommentRedirectHandler';
 
 import {useIsAppLoadPending, useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useNetwork from '@hooks/useNetwork';
@@ -22,11 +23,11 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type * as ReactNavigation from '@react-navigation/native';
-import type {OnyxKey, OnyxValue} from 'react-native-onyx';
+import type {OnyxKey, OnyxMultiSetInput, OnyxValue} from 'react-native-onyx';
 
 import {useRoute} from '@react-navigation/native';
 import {getStableReportSelector} from '@selectors/Report';
-import React from 'react';
+import React, {useEffect} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -54,6 +55,8 @@ jest.mock('@hooks/useReportTransactionsCollection', () => jest.fn());
 jest.mock('@components/MoneyRequestReportView/MoneyRequestReportActionsList', () => jest.fn(() => null));
 jest.mock('@pages/inbox/report/ReportActionsList', () => jest.fn(() => null));
 jest.mock('@pages/inbox/report/UserTypingEventListener', () => jest.fn(() => null));
+// Stubbed, since it reads the route and navigates; only the props it gets are checked
+jest.mock('@components/MoneyRequestReportView/OneTransactionThreadCommentRedirectHandler', () => jest.fn(() => null));
 jest.mock('@libs/telemetry/markOpenReportEnd', () => jest.fn());
 jest.mock('@libs/actions/IOU/PendingNewTransactions', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/PendingNewTransactions'),
@@ -68,6 +71,13 @@ const mockUseReportTransactionsCollection = jest.mocked(useReportTransactionsCol
 const mockMoneyRequestList = jest.mocked(MoneyRequestReportActionsList);
 const mockReportActionsListBody = jest.mocked(ReportActionsListBody);
 const mockUserTypingEventListener = jest.mocked(UserTypingEventListener);
+const mockOneTransactionThreadCommentRedirectHandler = jest.mocked(OneTransactionThreadCommentRedirectHandler);
+const mockOnCommentRedirectHandlerUnmount = jest.fn();
+
+function MockCommentRedirectHandlerWithUnmount() {
+    useEffect(() => mockOnCommentRedirectHandlerUnmount, []);
+    return null;
+}
 const mockMarkOpenReportEnd = jest.mocked(markOpenReportEnd);
 
 const defaultPaginatedReportActionsResult: ReturnType<typeof usePaginatedReportActions> = {
@@ -162,12 +172,12 @@ function restoreReportDataHooks() {
 }
 
 async function seedReportTransactions(reportID: string, transactions: OnyxTypes.Transaction[]) {
-    // Derived values are not registered in this suite, so seed the real key the transaction hook
-    // subscribes to without bringing the application's full derived-value initialization into these tests.
     await act(async () => {
-        await Onyx.merge(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {
-            [reportID]: {transactions: Object.fromEntries(transactions.map((transaction) => [transaction.transactionID, transaction])), violations: {}},
-        });
+        const transactionsByKey: OnyxMultiSetInput = {};
+        for (const transaction of transactions) {
+            transactionsByKey[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`] = {...transaction, reportID};
+        }
+        await Onyx.multiSet(transactionsByKey);
         await waitForBatchedUpdates();
     });
 }
@@ -190,6 +200,7 @@ describe('ReportActions', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        mockOneTransactionThreadCommentRedirectHandler.mockImplementation(() => null);
         mockUseRoute.mockReturnValue({key: 'report-route', name: 'Report', params: {reportID: REPORT_ID}});
         mockUseNetwork.mockReturnValue({isOffline: false});
         mockUsePaginatedReportActions.mockReturnValue(defaultPaginatedReportActionsResult);
@@ -260,6 +271,25 @@ describe('ReportActions', () => {
         expect(mockReportActionsListBody).not.toHaveBeenCalled();
         expect(mockUserTypingEventListener).not.toHaveBeenCalled();
         expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
+    });
+
+    it('keeps the comment redirect handler mounted while an added expense turns the report into a table', () => {
+        // Given an expense report with one expense, which shows the comments of the expense's thread
+        mockOneTransactionThreadCommentRedirectHandler.mockImplementation(MockCommentRedirectHandlerWithUnmount);
+        setupTransactions(createTransactions(1));
+        setupUseOnyx({report: {...mockReport, type: CONST.REPORT.TYPE.EXPENSE}});
+        const {rerender} = render(<ReportActions />);
+        expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable: false, hasOneExpense: true, hasPendingAddedExpense: false});
+
+        // When a second expense is added on the same route
+        setupTransactions(createTransactions(2));
+        setupUseOnyx({report: {...mockReport, type: CONST.REPORT.TYPE.EXPENSE}});
+        rerender(<ReportActions />);
+
+        // Then the handler gets the table without remounting, so it still knows the comment was shown inline
+        expect(mockMoneyRequestList).toHaveBeenCalled();
+        expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable: true, hasOneExpense: false, hasPendingAddedExpense: false});
+        expect(mockOnCommentRedirectHandlerUnmount).not.toHaveBeenCalled();
     });
 
     it.each(moneyReportTypes)('waits for missing %s transactions while online', (type) => {
@@ -727,7 +757,9 @@ describe('ReportActions', () => {
         expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
         expect(screen.queryByTestId('money-report-table')).toBeNull();
         expect(mockUsePaginatedReportActions.mock.results.at(-1)?.value).toEqual(expect.objectContaining({reportActions: [destinationAction]}));
-        expect(mockUseReportTransactionsCollection.mock.results.at(-1)?.value).toEqual({[destinationTransactions[0].transactionID]: destinationTransactions[0]});
+        expect(mockUseReportTransactionsCollection.mock.results.at(-1)?.value).toEqual({
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}${destinationTransactions[0].transactionID}`]: destinationTransactions[0],
+        });
 
         // When late report, action and transaction updates arrive for the source after navigation.
         await act(async () => {
@@ -743,7 +775,9 @@ describe('ReportActions', () => {
         expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
         expect(screen.queryByTestId('money-report-table')).toBeNull();
         expect(mockUsePaginatedReportActions.mock.results.at(-1)?.value).toEqual(expect.objectContaining({reportActions: [destinationAction]}));
-        expect(mockUseReportTransactionsCollection.mock.results.at(-1)?.value).toEqual({[destinationTransactions[0].transactionID]: destinationTransactions[0]});
+        expect(mockUseReportTransactionsCollection.mock.results.at(-1)?.value).toEqual({
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}${destinationTransactions[0].transactionID}`]: destinationTransactions[0],
+        });
         unmount();
     });
 });
