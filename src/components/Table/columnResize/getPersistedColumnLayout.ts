@@ -1,6 +1,7 @@
 /** Lays resizable columns out from the saved layout when there is one, and from the fresh widths otherwise. */
 import type {StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
 
+import type {CappedColumnGroup} from './getCappedColumnGroupWidths';
 import type {ResizableColumnLayout, RowChromeWidths} from './getResizableColumnLayout';
 import type {ResizableColumn} from './resolveDraggedColumnWidths';
 
@@ -26,9 +27,19 @@ type GetPersistedColumnLayoutParams = {
     tableWidth: number;
 
     rowChromeWidths: RowChromeWidths;
+
+    /** Omitted when no columns are capped. */
+    cappedColumnGroup?: CappedColumnGroup;
 };
 
-function getPersistedColumnLayout({columns, freshColumnWidths, storedTableColumnWidths, tableWidth, rowChromeWidths}: GetPersistedColumnLayoutParams): PersistedColumnLayout {
+function getPersistedColumnLayout({
+    columns,
+    freshColumnWidths,
+    storedTableColumnWidths,
+    tableWidth,
+    rowChromeWidths,
+    cappedColumnGroup,
+}: GetPersistedColumnLayoutParams): PersistedColumnLayout {
     const availableColumnsWidth = getAvailableColumnsWidth(tableWidth, rowChromeWidths);
 
     // After the first drag, only room changes move the columns, so new content never shifts them.
@@ -36,7 +47,7 @@ function getPersistedColumnLayout({columns, freshColumnWidths, storedTableColumn
     const resizedColumnKeys = storedTableColumnWidths?.resizedColumnKeys ?? [];
 
     return {
-        ...getResizableColumnLayout({columns, resolvedColumnWidths, resizedColumnKeys, tableWidth, rowChromeWidths, freshColumnWidths}),
+        ...getResizableColumnLayout({columns, resolvedColumnWidths, resizedColumnKeys, tableWidth, rowChromeWidths, freshColumnWidths, cappedColumnGroup}),
         getStoredTableColumnWidths: (columnWidths, columnKey, isResized) => {
             const nextResizedColumnKeys = isResized ? [...new Set([...resizedColumnKeys, columnKey])] : resizedColumnKeys.filter((resizedColumnKey) => resizedColumnKey !== columnKey);
 
