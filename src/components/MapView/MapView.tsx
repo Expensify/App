@@ -20,7 +20,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {MapState} from '@rnmapbox/maps';
 
-import {useFocusEffect} from '@react-navigation/native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import Mapbox, {MarkerView} from '@rnmapbox/maps';
 import {getForegroundPermissionsAsync} from 'expo-location';
 import {useCallback, useEffect, useRef, useState} from 'react';
@@ -63,6 +63,7 @@ function MapView({
     const [userLocation] = useOnyx(ONYXKEYS.USER_LOCATION);
     const {isOffline} = useNetwork();
     const {translate, preferredLocale} = useLocalize();
+    const navigation = useNavigation();
     const styles = useThemeStyles();
     const theme = useTheme();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Crosshair', 'Expand', 'MapCurrentLocation']);
@@ -142,13 +143,18 @@ function MapView({
             return;
         }
 
+        // A hidden map does not need to move, because the focus effect below frames it when it is shown again.
+        if (!navigation.isFocused()) {
+            return;
+        }
+
         cameraRef.current.setCamera({
             zoomLevel: CONST.MAPBOX.DEFAULT_ZOOM,
             animationDuration: CONST.MAPBOX.ANIMATION_DURATION_LONG,
             animationMode: CONST.MAPBOX.CAMERA_ANIMATION_MODE,
             centerCoordinate: [currentPositionLongitude, currentPositionLatitude],
         });
-    }, [currentPositionLongitude, currentPositionLatitude, shouldPanMapToCurrentPosition]);
+    }, [currentPositionLongitude, currentPositionLatitude, navigation, shouldPanMapToCurrentPosition]);
 
     const allDirectionCoordinates = utils.getCoordinatesFromAllDirections(directionCoordinates, alternateDirection);
 

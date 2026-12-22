@@ -17,6 +17,9 @@ const mockSetCamera = jest.fn();
 const mockUseOnyx = jest.fn();
 // Records the handlers the component gives the map, so a test can act as the user on the map
 const mockMapHandlers = jest.fn<void, [{onTouchStart?: () => void}]>();
+// Lets a test hide the map's tab
+let mockIsFocused = true;
+const mockNavigation = {isFocused: () => mockIsFocused};
 
 jest.mock('@rnmapbox/maps', () => {
     const ReactActual = jest.requireActual<typeof React>('react');
@@ -65,6 +68,7 @@ jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigation>('@react-navigation/native'),
     // The focus framing and the device location read are not what these tests cover, the stored location is set directly instead
     useFocusEffect: jest.fn(),
+    useNavigation: () => mockNavigation,
 }));
 
 let mockUserLocation: UserLocation | undefined;
@@ -101,6 +105,7 @@ function renderMap(props: MapViewProps) {
 describe('MapView (native)', () => {
     beforeEach(() => {
         mockUserLocation = undefined;
+        mockIsFocused = true;
         mockMapHandlers.mockClear();
         mockSetCamera.mockClear();
         mockUseOnyx.mockImplementation((key: string) => [key === ONYXKEYS.USER_LOCATION ? mockUserLocation : undefined]);
@@ -129,6 +134,19 @@ describe('MapView (native)', () => {
         // Then the camera moves to it, because it is a new position
         expect(mockSetCamera).toHaveBeenCalledTimes(1);
         expect(mockSetCamera).toHaveBeenLastCalledWith(expect.objectContaining({centerCoordinate: [DEVICE_LOCATION.longitude, DEVICE_LOCATION.latitude]}));
+    });
+
+    it('does not move the camera when the current position arrives while the map is hidden', () => {
+        // Given an empty map whose tab the user has left before the device location arrived
+        const {rerender} = renderMap(buildProps());
+        mockIsFocused = false;
+
+        // When the device location is stored
+        mockUserLocation = DEVICE_LOCATION;
+        rerender(<MapView {...buildProps()} />);
+
+        // Then the camera does not move, because nobody can see it and the map is framed when it is shown again
+        expect(mockSetCamera).not.toHaveBeenCalled();
     });
 
     it('does not move the camera to a new position after the user touched the map', () => {

@@ -26,7 +26,7 @@ import type {MapMouseEvent, MapProps, MapRef, ViewState, ViewStateChangeEvent} f
 // This is why we have separate components for web and native to handle the specific implementations.
 // For the web version, we use the Mapbox Web library called react-map-gl, while for the native mobile version,
 // we utilize a different Mapbox library @rnmapbox/maps tailored for mobile development.
-import {useFocusEffect} from '@react-navigation/native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import Map, {Marker} from 'react-map-gl/mapbox';
 import {View} from 'react-native';
@@ -66,6 +66,7 @@ function MapViewImpl({
     const {isOffline} = useNetwork();
     const {translate, preferredLocale} = useLocalize();
 
+    const navigation = useNavigation();
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -77,6 +78,7 @@ function MapViewImpl({
     const currentPositionLongitude = currentPosition?.longitude;
     const currentPositionLatitude = currentPosition?.latitude;
     const prevPannedPositionRef = useRef<{longitude: number; latitude: number} | null>(null);
+    const isPanHeldRef = useRef(false);
     const [userInteractedWithMap, setUserInteractedWithMap] = useState(false);
     const [isWaypointsNextCenterTarget, setIsWaypointsNextCenterTarget] = useState(false);
     const [isHoveringDirection, setIsHoveringDirection] = useState(false);
@@ -137,6 +139,12 @@ function MapViewImpl({
             return;
         }
 
+        // A hidden map (e.g. the user switched to another Distance tab before their location arrived) holds the pan until it is shown again.
+        if (!navigation.isFocused()) {
+            isPanHeldRef.current = true;
+            return;
+        }
+
         // Avoid animating the navigation to the same location. The first pan only places the map, so it has nothing to animate from.
         const prevPosition = prevPannedPositionRef.current;
         const shouldAnimatePan = !!prevPosition && (prevPosition.longitude !== currentPositionLongitude || prevPosition.latitude !== currentPositionLatitude);
@@ -148,7 +156,29 @@ function MapViewImpl({
             animate: shouldAnimatePan,
             speed: CONST.MAPBOX.FLY_TO_SPEED,
         });
-    }, [currentPositionLongitude, currentPositionLatitude, mapRef, shouldPanMapToCurrentPosition]);
+    }, [currentPositionLongitude, currentPositionLatitude, mapRef, navigation, shouldPanMapToCurrentPosition]);
+
+    // Makes the pan held while the map was hidden, without an animation so that it does not slow down showing the map.
+    useFocusEffect(
+        useCallback(() => {
+            if (!isPanHeldRef.current) {
+                return;
+            }
+            isPanHeldRef.current = false;
+
+            if (currentPositionLongitude === undefined || currentPositionLatitude === undefined || !mapRef || !shouldPanMapToCurrentPosition) {
+                return;
+            }
+
+            prevPannedPositionRef.current = {longitude: currentPositionLongitude, latitude: currentPositionLatitude};
+            mapRef.flyTo({
+                center: [currentPositionLongitude, currentPositionLatitude],
+                zoom: CONST.MAPBOX.DEFAULT_ZOOM,
+                animate: false,
+                speed: CONST.MAPBOX.FLY_TO_SPEED,
+            });
+        }, [currentPositionLongitude, currentPositionLatitude, mapRef, shouldPanMapToCurrentPosition]),
+    );
 
     const resetBoundaries = () => {
         if (!waypoints || waypoints.length === 0) {

@@ -20,6 +20,10 @@ const mockFitBounds = jest.fn();
 const mockUseOnyx = jest.fn();
 // Records the handlers the component gives the map, so a test can act as the user on the map
 const mockMapHandlers = jest.fn<void, [MapHandlers]>();
+// Lets a test hide the map's tab and show it again
+let mockIsFocused = true;
+const mockNavigation = {isFocused: () => mockIsFocused};
+const mockFocusEffects = new Set<() => void>();
 
 // The camera calls the component makes are what these tests count, so the map only exposes those
 const mockMapRef = {
@@ -78,8 +82,20 @@ jest.mock('@userActions/UserLocation', () => ({clearUserLocation: jest.fn(), set
 jest.mock('@libs/getCurrentPosition', () => jest.fn());
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigation>('@react-navigation/native'),
-    // Reading the device location is not what these tests cover, the stored location is set directly instead
-    useFocusEffect: jest.fn(),
+    useNavigation: () => mockNavigation,
+    // Runs the effect like the real hook does: on mount and on changes while focused, and again on every focus
+    useFocusEffect: (effect: () => void) => {
+        const {useEffect} = jest.requireActual<typeof React>('react');
+        useEffect(() => {
+            if (mockIsFocused) {
+                effect();
+            }
+            mockFocusEffects.add(effect);
+            return () => {
+                mockFocusEffects.delete(effect);
+            };
+        }, [effect]);
+    },
 }));
 
 let mockUserLocation: UserLocation | undefined;
@@ -159,6 +175,21 @@ function dragMap() {
     act(() => mockMapHandlers.mock.lastCall?.[0].onDrag?.());
 }
 
+// Acts as the user switching to another tab, which keeps the map mounted but hidden
+function hideMap() {
+    mockIsFocused = false;
+}
+
+// Acts as the user coming back to the map's tab
+function showMap() {
+    mockIsFocused = true;
+    act(() => {
+        for (const effect of mockFocusEffects) {
+            effect();
+        }
+    });
+}
+
 // Renders a mounted map and forgets the camera calls made while mounting, so tests count only what happens next
 function renderMap(props: MapViewProps) {
     const result = render(<MapViewImpl {...props} />, {createNodeMock: () => ({})});
@@ -173,6 +204,8 @@ describe('MapViewImpl (web)', () => {
     beforeEach(() => {
         resizeObservers = [];
         mockUserLocation = undefined;
+        mockIsFocused = true;
+        mockFocusEffects.clear();
         mockMapHandlers.mockClear();
         mockFlyTo.mockClear();
         mockFitBounds.mockClear();
@@ -271,6 +304,77 @@ describe('MapViewImpl (web)', () => {
 
         // Then the map does not pan again, because the location did not change
         expect(mockFlyTo).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds the pan when the current position arrives while the map is hidden, and pans once it is shown again', () => {
+        // Given an empty map whose tab the user has left before the device location arrived
+        const {rerender} = renderMap(buildProps());
+        hideMap();
+
+        // When the device location is stored
+        mockUserLocation = DEVICE_LOCATION;
+        rerender(<MapViewImpl {...buildProps()} />);
+
+        // Then the map does not move, because nobody can see it
+        expect(mockFlyTo).not.toHaveBeenCalled();
+
+        // When the user comes back to the map
+        showMap();
+
+        // Then the map is placed on the device location without an animation
+        expect(mockFlyTo).toHaveBeenCalledTimes(1);
+        expect(mockFlyTo).toHaveBeenLastCalledWith(expect.objectContaining({center: [DEVICE_LOCATION.longitude, DEVICE_LOCATION.latitude], animate: false}));
+
+        // When the user leaves and comes back again with the same location
+        hideMap();
+        showMap();
+
+        // Then the map does not move again, because it is already there
+        expect(mockFlyTo).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not move the map when it is shown again and no new position arrived', () => {
+        // Given an empty map that has already panned to the current position
+        const {rerender} = renderMap(buildProps());
+
+        // When the user switches to another tab, which re-renders the map, and comes back
+        hideMap();
+        rerender(<MapViewImpl {...buildProps()} />);
+        showMap();
+
+        // Then the camera stays where it is
+        expect(mockFlyTo).not.toHaveBeenCalled();
+    });
+
+    it('drops the held pan when waypoints were added before the map is shown again', () => {
+        // Given an empty map that is hidden when the device location arrives
+        const {rerender} = renderMap(buildProps());
+        hideMap();
+        mockUserLocation = DEVICE_LOCATION;
+        rerender(<MapViewImpl {...buildProps()} />);
+
+        // When a waypoint is added and the map is shown again
+        rerender(<MapViewImpl {...buildProps({waypoints: buildWaypoints([START])})} />);
+        showMap();
+
+        // Then the camera only goes to the waypoint, because waypoints take priority over the current position
+        expect(mockFlyTo).toHaveBeenCalledTimes(1);
+        expect(mockFlyTo).toHaveBeenLastCalledWith(expect.objectContaining({center: START}));
+    });
+
+    it('does not pan to a held position after the user dragged the map', () => {
+        // Given a map that the user dragged away and then hid
+        const {rerender} = renderMap(buildProps());
+        dragMap();
+        hideMap();
+
+        // When the device location arrives and the map is shown again
+        mockUserLocation = DEVICE_LOCATION;
+        rerender(<MapViewImpl {...buildProps()} />);
+        showMap();
+
+        // Then the map stays where the user left it
+        expect(mockFlyTo).not.toHaveBeenCalled();
     });
 
     it('does not pan to a new position after the user dragged the map', () => {
