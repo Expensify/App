@@ -182,6 +182,7 @@ import {
     getReportPreviewReportActionMessage,
     getReportStatusColorStyle,
     getReportStatusTranslation,
+    getReportStatusSortRank,
     getReportSubtitlePrefix,
     getRouteFromLink,
     getTaskAssigneeChatOnyxData,
@@ -21560,6 +21561,37 @@ describe('ReportUtils', () => {
         });
     });
 
+    describe('getReportStatusSortRank', () => {
+        it('ranks a submitted and closed report with Done while leaving other unrecognized statuses blank', () => {
+            // Given a report left submitted and closed by a canceled or bounced payment, and a normal Done report
+            const submittedAndClosed = {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
+            const done = {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
+
+            // When their ranks are resolved, along with a combination no status maps to
+            const doneRank = getReportStatusSortRank(done);
+            const submittedAndClosedRank = getReportStatusSortRank(submittedAndClosed);
+            const unknownRank = getReportStatusSortRank({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
+
+            // Then the submitted and closed report ranks as Done, matching the backend sort, and the unmapped status sorts before Unreported
+            expect(submittedAndClosedRank).toBe(doneRank);
+            expect(unknownRank).toBeLessThan(getReportStatusSortRank({}));
+        });
+
+        it('preserves Deleted precedence over missing report status fields', () => {
+            // Given a deleted expense with no report and one whose old report was Paid
+            const paid = {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
+
+            // When their status ranks are resolved
+            const deletedWithoutReport = getReportStatusSortRank({isDeleted: true});
+            const deletedWithReport = getReportStatusSortRank({...paid, isDeleted: true});
+
+            // Then both Deleted rows share a rank distinct from Unreported and Paid
+            expect(deletedWithoutReport).toBe(deletedWithReport);
+            expect(deletedWithoutReport).not.toBe(getReportStatusSortRank({}));
+            expect(deletedWithReport).not.toBe(getReportStatusSortRank(paid));
+        });
+    });
+
     describe('getReportStatusColorStyle', () => {
         const closedBadge = {backgroundColor: '#c1', textColor: '#c2'};
         const theme = createMock<ThemeColors>({reportStatusBadge: {closed: closedBadge}});
@@ -21572,6 +21604,14 @@ describe('ReportUtils', () => {
             // Then both get the closed badge, so the Done label always has the same color
             expect(submittedAndClosed).toBe(closedBadge);
             expect(approvedAndClosed).toBe(closedBadge);
+        });
+
+        it('returns no badge style for a status combination with no label', () => {
+            // Given a state and status that no report status maps to
+            const unmappedStyle = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.REIMBURSED);
+
+            // Then there is no badge, matching the blank label
+            expect(unmappedStyle).toBeUndefined();
         });
     });
 
