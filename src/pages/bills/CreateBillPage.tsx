@@ -256,6 +256,7 @@ function CreateBillPage() {
                             </View>
                             {!!attachment && (
                                 <UploadedFileChip
+                                    key={attachment.uri ?? attachment.name}
                                     file={attachment}
                                     onRemove={removeAttachment}
                                     shouldExtendRemoveTouchArea
