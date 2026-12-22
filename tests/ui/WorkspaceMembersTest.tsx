@@ -1539,7 +1539,9 @@ describe('WorkspaceMembers', () => {
 
             // Then the role cell is editable, matching the member details pane, which does not wait for the account to resolve
             await waitFor(() => {
-                expect(within(invitedRow).UNSAFE_getAllByProps({accessibilityLabel: `${TestHelper.translateLocal('common.edit')}, ${TestHelper.translateLocal('common.role')}`}).length).toBeGreaterThan(0);
+                expect(
+                    within(invitedRow).UNSAFE_getAllByProps({accessibilityLabel: `${TestHelper.translateLocal('common.edit')}, ${TestHelper.translateLocal('common.role')}`}).length,
+                ).toBeGreaterThan(0);
             });
 
             unmount();
