@@ -20,6 +20,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/HomeAddressForm';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
+import type {ReactNode} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {useEffect, useState} from 'react';
@@ -40,9 +41,11 @@ type AddressPageProps = ForwardedFSClassProps & {
     shouldRequireZip?: boolean;
 
     defaultCountry?: Country;
+    /** Custom address inputs, rendered inside the form's address context and privacy mask. */
+    children?: ReactNode;
 } & BackToParams;
 
-function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo, defaultCountry, shouldRequireZip, forwardedFSClass}: AddressPageProps) {
+function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo, defaultCountry, shouldRequireZip, children, forwardedFSClass}: AddressPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
@@ -123,7 +126,9 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
                         zip={zipcode}
                         shouldRequireZip={shouldRequireZip}
                         forwardedFSClass={forwardedFSClass}
-                    />
+                    >
+                        {children}
+                    </AddressForm>
                 )}
             </DelegateNoAccessWrapper>
         </ScreenWrapper>

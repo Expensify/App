@@ -30,6 +30,7 @@ import type SCREENS from '@src/SCREENS';
 
 import React, {useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type SetDefaultWorkspacePageProps = PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.SET_DEFAULT_WORKSPACE>;
 
@@ -42,7 +43,6 @@ function SetDefaultWorkspacePage({route}: SetDefaultWorkspacePageProps) {
 
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const isAppLoadPending = useIsAppLoadPending();
-    const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
 
     const shouldShowLoadingIndicator = isAppLoadPending && !isOffline;
     const session = useSession();
@@ -51,11 +51,12 @@ function SetDefaultWorkspacePage({route}: SetDefaultWorkspacePageProps) {
 
     const shouldFooterBeInsideList = useShouldFooterBeInsideList();
 
-    const selectPolicy = (selectedPolicyID?: string) => {
+    const selectPolicy = async (selectedPolicyID?: string) => {
         if (!selectedPolicyID) {
             return;
         }
         const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedPolicyID}`];
+        const activePolicyID = await Onyx.get(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
 
         // eslint-disable-next-line rulesdir/no-default-id-values
         setNameValuePair(ONYXKEYS.NVP_ACTIVE_POLICY_ID, selectedPolicyID, activePolicyID ?? '');

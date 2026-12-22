@@ -63,6 +63,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {doesPersonalDetailExist, loginSelector} from '@selectors/PersonalDetails';
 import React, {useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {WithReportOrNotFoundProps} from './inbox/report/withReportOrNotFound';
 
@@ -87,15 +88,8 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
     const reportPreviewAction = useParentReportAction(report);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    // The destination is only known on selection. Keep its categories and tags ready for confirmation.
-    const [policyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
-    const [policyTagLists] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
-    const [isChangePolicyTrainingModalDismissed = false] = useOnyx(ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING, {selector: changePolicyTrainingModalDismissedSelector});
     const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
-
-    // Supportal agents and copilots should not see the change-policy educational modal on behalf of another account
-    const shouldSkipChangePolicyTrainingModal = isChangePolicyTrainingModalDismissed || shouldSuppressPromotionalUI;
     const isAppLoadPending = useIsAppLoadPending();
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const isReportLastVisibleArchived = useReportIsArchived(report?.parentReportID);
@@ -112,9 +106,6 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, session?.accountID ?? CONST.DEFAULT_NUMBER_ID, session?.email ?? '');
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [userBillingGracePeriods] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const navigateBackFromChangeWorkspacePath = useDynamicBackPath(DYNAMIC_ROUTES.REPORT_CHANGE_WORKSPACE.path);
@@ -126,8 +117,6 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         isManualDistanceRequest: hasManualDistanceRequest,
         isOdometerDistanceRequest: hasOdometerDistanceRequest,
     });
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const {currentSearchQueryJSON, currentSearchKey} = useSearchQueryContext();
     const {currentSearchResults} = useSearchResultsContext();
     const shouldCalculateTotals = useSearchShouldCalculateTotals(currentSearchKey, true);
@@ -152,7 +141,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         });
     };
 
-    const selectPolicy = (policyID?: string) => {
+    const selectPolicy = async (policyID?: string) => {
         const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`];
         if (!policyID || !policy) {
             return;
@@ -160,33 +149,26 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         if (blockDistanceRequestIfNeeded(policyID)) {
             return;
         }
+        const [ownerBillingGracePeriodEnd, userBillingGracePeriods, amountOwed, introSelected, rules, policyCategories, policyTagLists, dismissedProductTraining] = await Onyx.multiGet([
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+            ONYXKEYS.COLLECTION.POLICY_TAGS,
+            ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING,
+        ]);
+        const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
+        const isChangePolicyTrainingModalDismissed = changePolicyTrainingModalDismissedSelector(dismissedProductTraining);
+        // Supportal agents and copilots should not see the change-policy educational modal on behalf of another account
+        const shouldSkipChangePolicyTrainingModal = isChangePolicyTrainingModalDismissed || shouldSuppressPromotionalUI;
         if (shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriods, amountOwed, currentUserPersonalDetails.accountID)) {
             Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
             return;
         }
         Navigation.goBack(navigateBackFromChangeWorkspacePath);
         const filteredReportActions = getAllPolicyExpenseChatReportActions(allReports, allReportActions);
-        if (isIOUReport(reportID)) {
-            const invite = moveIOUReportToPolicyAndInviteSubmitter(
-                report,
-                policy,
-                filteredReportActions,
-                reportPreviewAction,
-                session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
-                submitterLogin,
-                hasSubmitterPersonalDetail,
-                getCurrencyDecimals,
-                rules,
-                reportTransactions,
-            );
-            if (!invite?.policyExpenseChatReportID) {
-                moveIOUReportToPolicy(report, policy, reportPreviewAction, getCurrencyDecimals, rules, false, reportTransactions);
-            }
-            refreshSearch();
-            return;
-            // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
-        }
-
         const expenseData = {
             sourcePolicy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`],
             policies,
@@ -195,8 +177,31 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
             transactionViolations,
             reportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`],
             getCurrencySymbol,
+            getCurrencyDecimals,
             isVendorMatchingBetaEnabled,
         };
+        if (isIOUReport(reportID)) {
+            const currentUserAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
+            const invite = moveIOUReportToPolicyAndInviteSubmitter(
+                report,
+                policy,
+                filteredReportActions,
+                reportPreviewAction,
+                currentUserAccountID,
+                submitterLogin,
+                hasSubmitterPersonalDetail,
+                rules,
+                expenseData,
+                reportTransactions,
+            );
+            if (!invite?.policyExpenseChatReportID) {
+                moveIOUReportToPolicy(report, policy, reportPreviewAction, currentUserAccountID, submitterLogin, rules, expenseData, false, reportTransactions);
+            }
+            refreshSearch();
+            return;
+            // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
+        }
+
         if (isExpenseReport(report) && isPolicyAdmin(policy) && report.ownerAccountID && !isPolicyMember(policy, submitterLogin)) {
             const employeeList = policy?.employeeList;
             changeReportPolicyAndInviteSubmitter({

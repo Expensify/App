@@ -294,6 +294,39 @@ describe('DynamicReportDetailsPage', () => {
             expect(deleteTask).toHaveBeenCalledTimes(1);
         });
 
+        it('should pass the stored Concierge chat and delegate account ID to deleteTask when an admin confirms the delete', async () => {
+            // Given a Concierge chat and a delegate session, because deleteTask posts the cancel action as the delegate and
+            // falls back to the Concierge chat when the task was the last report the user opened
+            const conciergeReportID = '77';
+            const delegateEmail = 'delegate@test.com';
+            const delegateAccountID = 555;
+            const deleteTask = jest.spyOn(TaskDeletion, 'deleteTask').mockImplementation(() => {});
+            jest.mocked(TransitionTracker.runAfterTransitions).mockImplementation(({callback}) => {
+                callback();
+                return {cancel: jest.fn()};
+            });
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, conciergeReportID);
+                await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: delegateEmail}});
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[delegateAccountID]: {accountID: delegateAccountID, login: delegateEmail}});
+            });
+            await renderTaskDetailsAs(CONST.POLICY.ROLE.ADMIN);
+
+            // When the admin deletes the task and confirms the modal
+            fireEvent.press(screen.getByLabelText('Delete'), {type: 'press'});
+            await act(async () => {
+                resolveShowConfirmModal();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the delete runs once, and the stored Concierge chat and the delegate's account ID still reach deleteTask
+            expect(deleteTask).toHaveBeenCalledTimes(1);
+            // conciergeReportID
+            expect(deleteTask.mock.lastCall?.[6]).toBe(conciergeReportID);
+            // delegateAccountID
+            expect(deleteTask.mock.lastCall?.[7]).toBe(delegateAccountID);
+        });
+
         it.each([
             {ownerAccountID: taskOwnerAccountID, chatType: undefined, onboarding: undefined},
             {ownerAccountID: taskOwnerAccountID, chatType: CONST.REPORT.CHAT_TYPE.POLICY_ADMINS, onboarding: {chatReportID: '99'}},
