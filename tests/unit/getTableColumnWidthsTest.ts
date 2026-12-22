@@ -230,6 +230,19 @@ describe('getTableColumnWidths', () => {
         expect(columnWidths.at(1)).toBeGreaterThanOrEqual(estimateTextWidth('2026-11-19', textVariants.text.fontSize, false) + variables.htmlTableCellSpacing);
     });
 
+    it('estimates a bold amount in the bold face on native', () => {
+        // Given a platform that can't measure text (native), a bold total, and a long merchant name that makes the
+        // table squeeze its columns down to their minimums
+        mockCanMeasure = false;
+        const expenseTable = table(EXPENSE_HEADERS, [...EXPENSE_ROWS, [LONG_MERCHANT, '2026-11-09', node('strong', [text(LARGE_AMOUNT)])]]);
+
+        // When it is laid out in a narrow message
+        const {columnWidths} = getTableColumnWidths(expenseTable, expenseAlignments(3), NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the amount column fits the total's bold width, which is wider than its regular one, so it isn't truncated
+        expect(columnWidths.at(2)).toBeGreaterThanOrEqual(estimateTextWidth(LARGE_AMOUNT, textVariants.text.fontSize, true) + variables.htmlTableCellSpacing);
+    });
+
     it('gives a merchant name of wide capitals the room it renders in on native', () => {
         // Given a platform that can't measure text (native), and a merchant name of wide capitals that an estimate
         // from the average character width would size too narrow
