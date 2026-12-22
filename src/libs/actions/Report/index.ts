@@ -210,7 +210,6 @@ import {
     isManualDistanceRequest,
     isOdometerDistanceRequest,
     recalculateUnreportedTransactionDetails,
-    shouldClearConvertedAmount,
 } from '@libs/TransactionUtils';
 import {appendParam, getSearchParamFromPath} from '@libs/Url';
 import {buildSecureDownloadURL} from '@libs/UrlUtils';
@@ -8926,14 +8925,6 @@ function convertIOUReportToExpenseReport(
         policies: undefined,
     });
 
-    const repricedTransactionIDs: string[] = [];
-    for (const [index, transaction] of negatedTransactions.entries()) {
-        const updatedTransaction = updatedTransactions.at(index);
-        if (updatedTransaction && hasPolicyMoveChangedPrice(transaction, updatedTransaction)) {
-            repricedTransactionIDs.push(transaction.transactionID);
-        }
-    }
-
     // Search can load only some of a report's expenses, while its cached total counts all of them.
     const isEveryTransactionLoaded = iouReport.transactionCount !== undefined && reportTransactions.length >= iouReport.transactionCount;
     // The report moves to the workspace currency with the repriced expenses totaled in it. Converting the other expenses needs exchange
@@ -8997,19 +8988,11 @@ function convertIOUReportToExpenseReport(
     });
     // The repriced values apply on top of the negated amounts.
     optimisticData.push(...distanceRateOptimisticData);
-    // A cached conversion is for the old price or the old report currency, so the Total column would show it until the expense is converted again.
-    // The failure data below restores the original transactions, conversions included.
-    const transactionIDsWithStaleConversion = isReportCurrencyChanged ? negatedTransactions.map((transaction) => transaction.transactionID) : repricedTransactionIDs;
-    for (const transactionID of transactionIDsWithStaleConversion) {
-        optimisticData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
-            value: {convertedAmount: null},
-        });
-    }
-    successData.push(...distanceRateSuccessData);
-    // The rollback restores the original IOU transactions last, because the repricing rollback holds negated amounts.
-    failureData.push(...distanceRateFailureData);
+    const staleConversionData = getStaleConversionOnyxData(negatedTransactions, updatedTransactions, isReportCurrencyChanged);
+    optimisticData.push(...staleConversionData.optimisticData);
+    successData.push(...distanceRateSuccessData, ...staleConversionData.successData);
+    // The rollback restores the original IOU transactions last, because the repricing and conversion rollbacks hold negated amounts.
+    failureData.push(...distanceRateFailureData, ...staleConversionData.failureData);
     failureData.push({
         onyxMethod: Onyx.METHOD.MERGE_COLLECTION,
         key: `${ONYXKEYS.COLLECTION.TRANSACTION}`,
@@ -9339,6 +9322,32 @@ function getPolicyChangeReportTotalsOnyxValues(originalReport: Report, currency:
         successValue: {pendingFields: {total: null}},
         failureValue: getReportTotalsRollbackValue(originalReport),
     };
+}
+
+/**
+ * Clears the cached conversions a policy change makes stale, so the Total column doesn't show them until the expenses are converted again.
+ * A conversion is in the report currency, so every expense's goes stale when that changes. Otherwise only repriced expenses' do.
+ * The original and updated transactions must be in the same order.
+ */
+function getStaleConversionOnyxData(originalTransactions: Transaction[], updatedTransactions: Transaction[], isReportCurrencyChanged: boolean) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [];
+    for (const [index, transaction] of updatedTransactions.entries()) {
+        const originalTransaction = originalTransactions[index];
+        if (!isReportCurrencyChanged && !hasPolicyMoveChangedPrice(originalTransaction, transaction)) {
+            continue;
+        }
+        const key = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
+        optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, convertedAmount: null}});
+        successData.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {pendingAction: null}});
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {pendingAction: originalTransaction.pendingAction ?? null, convertedAmount: originalTransaction.convertedAmount ?? null},
+        });
+    }
+    return {optimisticData, successData, failureData};
 }
 
 /**
@@ -10004,45 +10013,16 @@ function buildOptimisticChangePolicyData({
     });
 
     // 6. Invalidate stale conversions after workspace currency changes or expense repricing.
-    // A changed amount or expense currency invalidates convertedAmount even when the expense uses the destination currency.
-    // Unchanged expenses keep conversions that are still valid for the destination.
     const sourceCurrency = report.currency;
     const destinationCurrency = policy.outputCurrency;
-
-    for (const [index, transaction] of updatedReportTransactions.entries()) {
-        const originalTransaction = activeReportTransactions[index];
-        const hasChangedPrice = hasPolicyMoveChangedPrice(originalTransaction, transaction);
-        if (!shouldClearConvertedAmount(transaction, sourceCurrency, destinationCurrency) && !hasChangedPrice) {
-            continue;
-        }
-
-        optimisticData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-            value: {
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                convertedAmount: null,
-            },
-        });
-        successData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-            value: {
-                pendingAction: null,
-            },
-        });
-        failureData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-            value: {
-                pendingAction: originalTransaction.pendingAction ?? null,
-                convertedAmount: originalTransaction.convertedAmount ?? null,
-            },
-        });
-    }
+    const isReportCurrencyChanged = !!sourceCurrency && !!destinationCurrency && sourceCurrency !== destinationCurrency;
+    const staleConversionData = getStaleConversionOnyxData(activeReportTransactions, updatedReportTransactions, isReportCurrencyChanged);
+    optimisticData.push(...staleConversionData.optimisticData);
+    successData.push(...staleConversionData.successData);
+    failureData.push(...staleConversionData.failureData);
 
     // 7. Repricing can change totals even when the report's output currency stays the same.
-    if (destinationCurrency && ((sourceCurrency && sourceCurrency !== destinationCurrency) || hasRepricedTransaction)) {
+    if (destinationCurrency && (isReportCurrencyChanged || hasRepricedTransaction)) {
         const newTotals = getPolicyChangeReportTotals({
             report,
             originalTransactions: activeReportTransactions,
