@@ -13574,6 +13574,8 @@ ${reportName}`,
             title: '管理员',
             findAdmin: '查找管理员',
             primaryContact: '主要联系人',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `主要联系人是 ${domainName} 的主要联系点，并将接收发送到此域名的账单支付地址 ${billPayAddress} 的账单`,
             addPrimaryContact: '添加主要联系人',
             setPrimaryContactError: '无法设置主要联系人。请稍后重试。',
             consolidatedDomainBilling: '合并域名账单',

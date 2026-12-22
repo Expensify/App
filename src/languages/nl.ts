@@ -14108,6 +14108,8 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
             title: 'Beheerders',
             findAdmin: 'Beheerder zoeken',
             primaryContact: 'Primair contactpersoon',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `De primaire contactpersoon is het belangrijkste aanspreekpunt voor ${domainName} en ontvangt facturen die naar het factuurbetalingsadres van dit domein ${billPayAddress} worden gestuurd`,
             addPrimaryContact: 'Primair contactpersoon toevoegen',
             setPrimaryContactError: 'Kan hoofdcontact niet instellen. Probeer het later opnieuw.',
             consolidatedDomainBilling: 'Geconsolideerde domeinfacturering',

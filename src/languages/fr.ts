@@ -14249,6 +14249,8 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
             title: 'Administrateurs',
             findAdmin: 'Trouver un administrateur',
             primaryContact: 'Contact principal',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `Le contact principal est le point de contact principal pour ${domainName} et recevra les factures envoyées à l’adresse de paiement des factures de ce domaine ${billPayAddress}`,
             addPrimaryContact: 'Ajouter un contact principal',
             setPrimaryContactError: 'Impossible de définir le contact principal. Veuillez réessayer plus tard.',
             consolidatedDomainBilling: 'Facturation de domaine consolidée',

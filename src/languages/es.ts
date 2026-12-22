@@ -14466,6 +14466,8 @@ ${reportName}`,
             title: 'Administradores',
             findAdmin: 'Encontrar administrador',
             primaryContact: 'Contacto principal',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `El contacto principal es el punto de contacto principal para ${domainName} y recibirá las facturas enviadas a la dirección de pago de facturas de este dominio ${billPayAddress}`,
             addPrimaryContact: 'Añadir contacto principal',
             setPrimaryContactError: 'No se pudo establecer el contacto principal. Por favor, inténtalo de nuevo más tarde.',
             consolidatedDomainBilling: 'Facturación consolidada del dominio',

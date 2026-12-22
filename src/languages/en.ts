@@ -14794,6 +14794,8 @@ const translations = {
             title: 'Admins',
             findAdmin: 'Find admin',
             primaryContact: 'Primary contact',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `The primary contact is the main point of contact for ${domainName} and will receive bills sent to this domain's bill pay address ${billPayAddress}`,
             addPrimaryContact: 'Add primary contact',
             setPrimaryContactError: 'Unable to set primary contact. Please try again later.',
             consolidatedDomainBilling: 'Consolidated domain billing',

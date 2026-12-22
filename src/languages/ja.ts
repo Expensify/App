@@ -13930,6 +13930,8 @@ ${reportName}`,
             title: '管理者',
             findAdmin: '管理者を検索',
             primaryContact: '主要連絡先',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `主要連絡先は ${domainName} の主な窓口であり、このドメインの請求書支払い用アドレス ${billPayAddress} に送信された請求書を受け取ります`,
             addPrimaryContact: '主な連絡先を追加',
             setPrimaryContactError: '主要連絡先を設定できませんでした。後でもう一度お試しください。',
             consolidatedDomainBilling: 'ドメイン一括請求',
