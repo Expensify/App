@@ -109,12 +109,17 @@ function getChangedDisplayOptionsCount(currentQueryJSON: SearchQueryJSON | undef
     return Object.values(countedOptions).filter(Boolean).length;
 }
 
-function isSearchQuerySavable(currentQueryJSON: SearchQueryJSON | undefined, defaultQueryJSON: SearchQueryJSON | undefined, search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode'>) {
+function isSearchQuerySavable(
+    currentQueryJSON: SearchQueryJSON | undefined,
+    defaultQueryJSON: SearchQueryJSON | undefined,
+    search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode'>,
+    shouldReturnTripRooms = false,
+) {
     if (!currentQueryJSON) {
         return false;
     }
 
-    if (getSearchQueryError(currentQueryJSON, search)) {
+    if (getSearchQueryError(currentQueryJSON, search, shouldReturnTripRooms)) {
         return false;
     }
 

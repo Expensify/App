@@ -84,6 +84,7 @@ function useConfirmationListDataWithPolicy({
     onUnsavedAmountInputChange,
     onSubmitWillStart,
     isDiscardModalVisible,
+    onActiveFieldChange,
 }: UseConfirmationListDataParams): ConfirmationListData {
     // Every distance branch below goes inert for the variants that pass no distance state.
     const {
@@ -225,6 +226,7 @@ function useConfirmationListDataWithPolicy({
         shouldHideToSection,
         shouldShowReadOnlySplits,
         isDiscardModalVisible,
+        onActiveFieldChange,
         selectedParticipantsProp,
         payeePersonalDetailsProp,
         formError,
@@ -369,6 +371,7 @@ function useConfirmationListDataWithPolicy({
                 setEmptyTaxAmountTransactionID,
                 onIOUTypeChange,
                 onUnsavedAmountInputChange,
+                onActiveFieldChange,
             },
         },
 

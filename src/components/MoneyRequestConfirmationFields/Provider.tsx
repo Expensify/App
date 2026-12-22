@@ -8,6 +8,8 @@ import type {ReactNode} from 'react';
 
 import React from 'react';
 
+import type {OnActiveFieldChange} from './context';
+
 import ConfirmationFieldsContext from './context';
 
 type ProviderProps = {
@@ -92,6 +94,9 @@ type ProviderProps = {
     /** Reports whether the inline amount field holds input the draft can't show as the user's: a sign with no digits, or a currency the user picked */
     onUnsavedAmountInputChange?: (hasUnsavedInput: boolean) => void;
 
+    /** Reports the field the user moved to, so cancelling the discard prompt can put the cursor back in it */
+    onActiveFieldChange?: OnActiveFieldChange;
+
     /** Block components rendered inside the Provider */
     children: ReactNode;
 };
@@ -124,6 +129,7 @@ function Provider({
     setEmptyTaxAmountTransactionID,
     onIOUTypeChange,
     onUnsavedAmountInputChange,
+    onActiveFieldChange,
     children,
 }: ProviderProps) {
     const value = {
@@ -154,6 +160,7 @@ function Provider({
         setEmptyTaxAmountTransactionID,
         onIOUTypeChange,
         onUnsavedAmountInputChange,
+        onActiveFieldChange,
     };
     return <ConfirmationFieldsContext.Provider value={value}>{children}</ConfirmationFieldsContext.Provider>;
 }

@@ -14,13 +14,13 @@ import getDeviceOrientationAwareImageSize from '@libs/cropOrRotateImage/getDevic
 import {containsOnlyEmojisInDraft} from '@libs/EmojiUtils';
 import {getExtensionFromMimeType, splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 import getLandscapeTextInputRefProxy from '@libs/getLandscapeTextInputRefProxy';
+import {getLastComputedReportAttributes} from '@libs/ReportAttributesCache';
 import {buildReportIDToNameMapFromReportNames, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
 import {recordTyping} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import getFileSize from '@pages/Share/getFileSize';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {MarkdownStyle} from '@expensify/react-native-live-markdown';
@@ -30,7 +30,6 @@ import type {NativeSyntheticEvent, TextInput, TextInputChangeEvent} from 'react-
 import React, {useEffect, useRef} from 'react';
 import {StyleSheet} from 'react-native';
 import ImageSize from 'react-native-image-size';
-import Onyx from 'react-native-onyx';
 
 type TextInputPasteEvent = NativeSyntheticEvent<{
     items: Array<{
@@ -177,9 +176,8 @@ function Composer({
                 if (reportIDs.length === 0) {
                     return transformPastedHTML(html, plainText);
                 }
-                // Room names come from the derived report attributes. COLLECTION.REPORT is a Search snapshot key, and the inline editor can render under Search.
-                const reportAttributes = await Onyx.get(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES);
-                return transformPastedHTML(html, plainText, buildReportIDToNameMapFromReportNames(reportAttributes?.reports, reportIDs));
+                // Room names come from the report attributes. COLLECTION.REPORT is a Search snapshot key, and the inline editor can render under Search.
+                return transformPastedHTML(html, plainText, buildReportIDToNameMapFromReportNames(getLastComputedReportAttributes().reports, reportIDs));
             }}
             onClear={onClear}
             disableFullscreenUI

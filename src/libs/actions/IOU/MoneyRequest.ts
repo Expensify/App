@@ -73,7 +73,7 @@ import type {Comment, Receipt, SplitShares} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
-import type {NullishDeep, OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxMultiSetInput} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {format} from 'date-fns';
@@ -308,6 +308,7 @@ function createTransaction({
                 getCurrencyDecimals,
                 rules,
                 personalDetailsByLogins,
+                currentUserPersonalDetails,
             });
             if (requestMoneyPlan) {
                 commitRequestMoney(requestMoneyPlan);
@@ -547,11 +548,10 @@ function createDraftTransaction(transaction: Transaction) {
 }
 
 function clearMoneyRequest(transactionID: string, draftTransactionIDs: string[] | undefined, skipConfirmation = false) {
-    const onyxData: Record<string, null | boolean> = {
-        ...getRemoveDraftTransactionsByIDsData(draftTransactionIDs),
-        [`${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${transactionID}`]: skipConfirmation,
-    };
-    Onyx.multiSet(onyxData as Parameters<typeof Onyx.multiSet>[0]);
+    const onyxData: OnyxMultiSetInput = {...getRemoveDraftTransactionsByIDsData(draftTransactionIDs)};
+    const skipConfirmationKey: `${typeof ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${string}` = `${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${transactionID}`;
+    onyxData[skipConfirmationKey] = skipConfirmation;
+    Onyx.multiSet(onyxData);
 }
 
 function startMoneyRequest(
@@ -1272,20 +1272,6 @@ function setMoneyRequestAttendees(transactionID: string, attendees: Attendee[], 
     Onyx.merge(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {comment: {attendees}});
 }
 
-function setMoneyRequestVendor(transactionID: string, vendorID: string, vendorName: string) {
-    Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
-        comment: {
-            vendor: vendorID
-                ? {
-                      externalID: vendorID,
-                      name: vendorName,
-                      wasManuallySet: true,
-                  }
-                : null,
-        },
-    });
-}
-
 function setMoneyRequestAccountant(transactionID: string, accountant: Accountant, isDraft: boolean) {
     Onyx.merge(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {accountant});
 }
@@ -1469,7 +1455,6 @@ export {
     setMoneyRequestDescription,
     setMoneyRequestMerchant,
     setMoneyRequestAttendees,
-    setMoneyRequestVendor,
     setMoneyRequestAccountant,
     setMoneyRequestPendingFields,
     setMoneyRequestTag,

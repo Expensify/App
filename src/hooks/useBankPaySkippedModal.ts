@@ -5,7 +5,7 @@
 import {getLastFourDigits} from '@libs/BankAccountUtils';
 import formatReportNamesAsBulletList from '@libs/formatReportNamesAsBulletList';
 import {getAccessiblePolicyBankAccount} from '@libs/PolicyPaymentUtils';
-import {getABAWithdrawalAccount} from '@libs/PolicyUtils';
+import {getAccessibleABAWithdrawalAccount} from '@libs/PolicyUtils';
 
 import type {BankAccountList, Policy} from '@src/types/onyx';
 
@@ -41,8 +41,8 @@ function useBankPaySkippedModal({bankAccountList}: UseBankPaySkippedModalParams)
     const {showConfirmModal} = useConfirmModal();
 
     const showBankPaySkippedModal = ({bankAccountID, policy, isSingleReport = false, isABAPayment = false, skippedReportNames}: ShowBankPaySkippedModalParams) => {
-        const payingBankAccountID = isABAPayment ? getABAWithdrawalAccount(policy)?.bankAccountID : bankAccountID;
-        const bankAccount = payingBankAccountID ? bankAccountList?.[payingBankAccountID] : getAccessiblePolicyBankAccount(policy, bankAccountList);
+        const workspaceBankAccount = isABAPayment ? getAccessibleABAWithdrawalAccount(policy, bankAccountList) : getAccessiblePolicyBankAccount(policy, bankAccountList);
+        const bankAccount = bankAccountID && !isABAPayment ? bankAccountList?.[bankAccountID] : workspaceBankAccount;
         const title = translate('walletPage.wiseGlobalReimbursementsBulkPayModal.title', getLastFourDigits(bankAccount?.accountData?.accountNumber ?? ''));
         const confirmText = translate('common.buttonConfirm');
 
