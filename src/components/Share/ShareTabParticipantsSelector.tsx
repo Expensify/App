@@ -22,6 +22,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
 import type {Report, Transaction} from '@src/types/onyx';
+import type {Participant} from '@src/types/onyx/IOU';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -43,6 +44,10 @@ function ShareTabParticipantsSelectorComponent({detailsPageRouteObject}: ShareTa
     const [selectedReportID, setSelectedReportID] = useState<string | number | undefined>();
     const [selectedParticipantAccountID, setSelectedParticipantAccountID] = useState<number | undefined>();
     const [selectedPolicyID, setSelectedPolicyID] = useState<string | undefined>();
+    // A brand-new recipient has no report to back their row in the picker's default list, so the row only exists while
+    // the search term still matches them. Re-seeding them here keeps them visible and selected once the search clears,
+    // matching how the regular Create Expense picker keeps a report-less selection (see DynamicIOURequestStepParticipants).
+    const [selectedUnknownParticipant, setSelectedUnknownParticipant] = useState<Participant | undefined>();
 
     const isSubmitFlow = detailsPageRouteObject === ROUTES.SHARE_SUBMIT_DETAILS;
 
@@ -154,6 +159,7 @@ function ShareTabParticipantsSelectorComponent({detailsPageRouteObject}: ShareTa
             iouType={CONST.IOU.TYPE.SUBMIT}
             initiallySelectedReportID={selectedReportID !== undefined ? selectedReportID.toString() : undefined}
             initiallySelectedParticipantAccountID={selectedParticipantAccountID}
+            participants={selectedUnknownParticipant ? [selectedUnknownParticipant] : CONST.EMPTY_ARRAY}
             shouldExcludeP2P={(draftTransactionAmount ?? 0) < 0}
             // Share shows file errors in a bottom sheet from the global modal stack. On iOS the contacts prompt opening
             // over that sheet replaced it mid-presentation and froze the screen, so this flow doesn't show the prompt.
@@ -210,6 +216,7 @@ function ShareTabParticipantsSelectorComponent({detailsPageRouteObject}: ShareTa
                     setSelectedReportID(optimisticReportID);
                     setSelectedParticipantAccountID(participant.accountID);
                     setSelectedPolicyID(participant.policyID);
+                    setSelectedUnknownParticipant(participant);
                     saveReportDraft(optimisticReportID, optimisticReport).then(() => {
                         Navigation.navigate(detailsPageRouteObject.getRoute(optimisticReportID));
                     });
@@ -218,6 +225,7 @@ function ShareTabParticipantsSelectorComponent({detailsPageRouteObject}: ShareTa
                     setSelectedReportID(reportID);
                     setSelectedParticipantAccountID(participant.accountID);
                     setSelectedPolicyID(participant.policyID);
+                    setSelectedUnknownParticipant(undefined);
                     Navigation.navigate(detailsPageRouteObject.getRoute(reportID.toString()));
                 }
             }}
