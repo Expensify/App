@@ -1,7 +1,8 @@
-/** PKCE helpers shared by Cloudflare Access on web and SAML on native. */
+/**
+ * PKCE (RFC 7636) helpers for the Cloudflare Access OAuth flow. Written once against the WebCrypto
+ * surface and fed by a per-platform provider, so the two platforms share one implementation.
+ */
 import Base64URL from '@src/utils/Base64URL';
-
-import type WebCryptoProvider from './getWebCrypto/types';
 
 import getWebCrypto from './getWebCrypto';
 
@@ -23,28 +24,27 @@ const STATE_BYTE_LENGTH = 16;
  * misleading "code_challenge_method must be S256" error, so such pairs are regenerated */
 const CHALLENGE_STARTS_ALPHANUMERIC = /^[a-zA-Z0-9]/;
 
-async function computeCodeChallenge(codeVerifier: string, crypto: WebCryptoProvider): Promise<string> {
-    // The base64url verifier is ASCII, so this also works on native without TextEncoder.
-    const digest = await crypto.sha256(Uint8Array.from(codeVerifier, (character) => character.charCodeAt(0)));
+async function computeCodeChallenge(codeVerifier: string): Promise<string> {
+    const digest = await getWebCrypto.sha256(new TextEncoder().encode(codeVerifier));
     return Base64URL.encode(new Uint8Array(digest));
 }
 
 /** Generates a fresh verifier/challenge pair, regenerating until the challenge starts alphanumeric */
-async function generatePKCEPair(crypto: WebCryptoProvider = getWebCrypto): Promise<PKCEPair> {
-    const codeVerifier = Base64URL.encode(crypto.getRandomValues(new Uint8Array(CODE_VERIFIER_BYTE_LENGTH)));
-    const codeChallenge = await computeCodeChallenge(codeVerifier, crypto);
+async function generatePKCEPair(): Promise<PKCEPair> {
+    const codeVerifier = Base64URL.encode(getWebCrypto.getRandomValues(new Uint8Array(CODE_VERIFIER_BYTE_LENGTH)));
+    const codeChallenge = await computeCodeChallenge(codeVerifier);
 
     // Regenerate as a pair. The verifier and challenge must stay together
     if (!CHALLENGE_STARTS_ALPHANUMERIC.test(codeChallenge)) {
-        return generatePKCEPair(crypto);
+        return generatePKCEPair();
     }
 
     return {codeVerifier, codeChallenge};
 }
 
 /** Random state parameter to bind the authorize round-trip against CSRF */
-function generateState(crypto: WebCryptoProvider = getWebCrypto): string {
-    return Base64URL.encode(crypto.getRandomValues(new Uint8Array(STATE_BYTE_LENGTH)));
+function generateState(): string {
+    return Base64URL.encode(getWebCrypto.getRandomValues(new Uint8Array(STATE_BYTE_LENGTH)));
 }
 
 export {generatePKCEPair, generateState};
