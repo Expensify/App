@@ -2,32 +2,25 @@
  * Holds the `PortalHost` for the hover menus of a chat list. Render it inside the list's scroll content, after the rows:
  * the menu then scrolls with the rows, the wheel over the menu scrolls the list, and the menu paints above the rows.
  */
-import {
-    MiniReportActionContextMenuHostActionsContext,
-    MiniReportActionContextMenuHostStateContext,
-} from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenuHost/MiniReportActionContextMenuHostContext';
+import {MiniReportActionContextMenuHostActionsContext} from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenuHost/MiniReportActionContextMenuHostContext';
 
-import type {ComponentRef} from 'react';
-
-import {PortalHost} from '@gorhom/portal';
+import {PortalProvider} from '@gorhom/portal';
 import React, {useContext} from 'react';
-import {View} from 'react-native';
+
+import MiniReportActionContextMenuPortalHost from './MiniReportActionContextMenuPortalHost.web';
 
 function MiniReportActionContextMenuHostTarget() {
-    const host = useContext(MiniReportActionContextMenuHostStateContext);
-    const setHostElement = useContext(MiniReportActionContextMenuHostActionsContext);
-    if (!host) {
+    const setHost = useContext(MiniReportActionContextMenuHostActionsContext);
+    if (!setHost) {
         return null;
     }
 
-    const attachHostElement = (node: ComponentRef<typeof View> | null) => {
-        setHostElement(node instanceof HTMLElement ? node : null);
-    };
-
+    // Each menu update changes the provider's state, and React then searches everything under the provider for components that read
+    // it. A provider of its own around the host alone keeps that search away from the rows and the rest of the app.
     return (
-        <View ref={attachHostElement}>
-            <PortalHost name={host.hostName} />
-        </View>
+        <PortalProvider shouldAddRootHost={false}>
+            <MiniReportActionContextMenuPortalHost onHostChange={setHost} />
+        </PortalProvider>
     );
 }
 

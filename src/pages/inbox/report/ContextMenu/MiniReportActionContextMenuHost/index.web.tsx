@@ -4,17 +4,18 @@
  */
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
-import React, {useId, useState} from 'react';
+import React, {useState} from 'react';
+
+import type {MiniReportActionContextMenuHostState} from './MiniReportActionContextMenuHostContext';
 
 import {MiniReportActionContextMenuHostActionsContext, MiniReportActionContextMenuHostStateContext} from './MiniReportActionContextMenuHostContext';
 
 function MiniReportActionContextMenuHost({children}: ChildrenProps) {
-    const hostName = useId();
-    const [hostElement, setHostElement] = useState<HTMLElement | null>(null);
+    const [host, setHost] = useState<MiniReportActionContextMenuHostState | null>(null);
 
     return (
-        <MiniReportActionContextMenuHostStateContext.Provider value={{hostName, hostElement}}>
-            <MiniReportActionContextMenuHostActionsContext.Provider value={setHostElement}>{children}</MiniReportActionContextMenuHostActionsContext.Provider>
+        <MiniReportActionContextMenuHostStateContext.Provider value={host}>
+            <MiniReportActionContextMenuHostActionsContext.Provider value={setHost}>{children}</MiniReportActionContextMenuHostActionsContext.Provider>
         </MiniReportActionContextMenuHostStateContext.Provider>
     );
 }

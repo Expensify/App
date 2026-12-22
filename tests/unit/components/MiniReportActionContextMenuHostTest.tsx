@@ -6,8 +6,8 @@ import {MiniReportActionContextMenuHostStateContext} from '@pages/inbox/report/C
 import type {ReactNode} from 'react';
 import type ReactNative from 'react-native';
 
-import {PortalHost, PortalProvider} from '@gorhom/portal';
-import React from 'react';
+import {PortalHost, PortalProvider, usePortal} from '@gorhom/portal';
+import React, {useMemo} from 'react';
 import {View} from 'react-native';
 
 jest.mock('@pages/inbox/report/ContextMenu/BaseReportActionContextMenu', () => {
@@ -34,7 +34,7 @@ const MiniReportActionContextMenu = jest.requireActual<typeof MiniReportActionCo
 
 const HOST_NAME = 'chat-list-host';
 const anchor = {current: document.createElement('div')};
-const hostState = {hostName: HOST_NAME, hostElement: document.createElement('div')};
+const hostElement = document.createElement('div');
 
 type ChatListProps = {
     hasHost: boolean;
@@ -43,7 +43,17 @@ type ChatListProps = {
 };
 
 /** A chat row with its menu, plus the list's host when the list has one */
-function ChatList({hasHost, isMenuShown = true, onHoverChange}: ChatListProps) {
+function ChatList(props: ChatListProps) {
+    return (
+        <PortalProvider shouldAddRootHost={false}>
+            <ChatListContent {...props} />
+        </PortalProvider>
+    );
+}
+
+function ChatListContent({hasHost, isMenuShown = true, onHoverChange}: ChatListProps) {
+    const {addPortal, removePortal} = usePortal(HOST_NAME);
+    const hostState = useMemo(() => ({hostElement, portal: {addPortal, removePortal}}), [addPortal, removePortal]);
     const row = (
         <View testID="row">
             {isMenuShown && (
@@ -60,12 +70,12 @@ function ChatList({hasHost, isMenuShown = true, onHoverChange}: ChatListProps) {
     );
 
     return (
-        <PortalProvider>
+        <>
             {hasHost ? <MiniReportActionContextMenuHostStateContext.Provider value={hostState}>{row}</MiniReportActionContextMenuHostStateContext.Provider> : row}
             <View testID="host">
                 <PortalHost name={HOST_NAME} />
             </View>
-        </PortalProvider>
+        </>
     );
 }
 
