@@ -317,7 +317,7 @@ describe('IOU setter functions', () => {
             await waitForBatchedUpdates();
 
             // When the shares are set for the participants that have account IDs
-            setSplitShares(transaction, 10000, 'USD', [USER_ACCOUNT_ID, PARTICIPANT_ACCOUNT_ID], USER_ACCOUNT_ID, getCurrencyDecimalsLocal);
+            setSplitShares(transaction, 10000, CONST.CURRENCY.USD, [USER_ACCOUNT_ID, PARTICIPANT_ACCOUNT_ID], USER_ACCOUNT_ID, getCurrencyDecimalsLocal);
             await waitForBatchedUpdates();
 
             // Then the old key is gone, so the shares add up to the amount again
@@ -366,7 +366,7 @@ describe('IOU setter functions', () => {
             const transaction = createRandomTransaction(1);
             transaction.transactionID = TRANSACTION_ID;
             transaction.amount = 6000;
-            transaction.currency = 'USD';
+            transaction.currency = CONST.CURRENCY.USD;
             transaction.splitShares = Object.fromEntries([
                 [String(USER_ACCOUNT_ID), {amount: 3000, isModified: false}],
                 [String(PARTICIPANT_ACCOUNT_ID), {amount: 3000, isModified: false}],
@@ -376,7 +376,7 @@ describe('IOU setter functions', () => {
             await waitForBatchedUpdates();
 
             // When the shares are reset for a new amount
-            resetSplitShares(transaction, 8000, 'USD', USER_ACCOUNT_ID, getCurrencyDecimalsLocal);
+            resetSplitShares(transaction, 8000, CONST.CURRENCY.USD, USER_ACCOUNT_ID, getCurrencyDecimalsLocal);
             await waitForBatchedUpdates();
 
             // Then only the two real participants keep a share, and together they cover the new amount
@@ -417,7 +417,7 @@ describe('IOU setter functions', () => {
             const transaction = createRandomTransaction(1);
             transaction.transactionID = TRANSACTION_ID;
             transaction.amount = 6000;
-            transaction.currency = 'USD';
+            transaction.currency = CONST.CURRENCY.USD;
             transaction.splitShares = Object.fromEntries([
                 [String(USER_ACCOUNT_ID), {amount: 3000, isModified: false}],
                 [String(PARTICIPANT_ACCOUNT_ID), {amount: 3000, isModified: false}],
@@ -427,7 +427,7 @@ describe('IOU setter functions', () => {
             await waitForBatchedUpdates();
 
             // When the split total changes
-            updateSplitSharesForNewTotal(transaction, CONST.IOU.TYPE.SPLIT, 8000, 'USD', USER_ACCOUNT_ID, getCurrencyDecimalsLocal);
+            updateSplitSharesForNewTotal(transaction, CONST.IOU.TYPE.SPLIT, 8000, CONST.CURRENCY.USD, USER_ACCOUNT_ID, getCurrencyDecimalsLocal);
             await waitForBatchedUpdates();
 
             // Then only the two real participants keep a share, and together they cover the new total
