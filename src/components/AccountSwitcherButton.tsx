@@ -12,7 +12,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {clearDelegatorErrors, connect, disconnect} from '@libs/actions/Delegate';
-import {close} from '@libs/actions/Modal';
 import {getLatestError} from '@libs/ErrorUtils';
 import {getGpsPoints, stopGpsTrip} from '@libs/GPSDraftDetailsUtils';
 import showConfirmModalAfterMoreMenuDismiss from '@libs/showConfirmModalAfterMoreMenuDismiss';
@@ -25,16 +24,18 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {isTrackingSelector} from '@src/selectors/GPSDraftDetails';
-import type {PersonalDetails} from '@src/types/onyx';
+import type {GpsDraftDetails, PersonalDetails} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef} from 'react';
+import type {OnyxEntry} from 'react-native-onyx';
 
-import {canSwitchAccountsSelector} from '@selectors/Account';
+import {canSwitchAccountsSelector, delegatesSelector} from '@selectors/Account';
 import {Str} from 'expensify-common';
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {PopoverMenuItem} from './PopoverMenu';
 
@@ -71,19 +72,13 @@ function AccountSwitcherButton({isScreenFocused}: AccountSwitcherButtonProps) {
     const {localeCompare, translate, formatPhoneNumber} = useLocalize();
     const {isOffline} = useNetwork();
     const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
-    const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
-    const [stashedCredentials = CONST.EMPTY_OBJECT] = useOnyx(ONYXKEYS.STASHED_CREDENTIALS);
-    const [isTrackingGPS = false] = useOnyx(ONYXKEYS.GPS_DRAFT_DETAILS, {selector: isTrackingSelector});
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [stashedSession] = useOnyx(ONYXKEYS.STASHED_SESSION);
-    const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
-    const [gpsDraftDetails] = useOnyx(ONYXKEYS.GPS_DRAFT_DETAILS);
+    const [delegatedAccess] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegatesSelector});
+    const [canSwitchAccounts = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: canSwitchAccountsSelector});
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const [hasLoadedApp] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
 
-    const delegate = account?.delegatedAccess?.delegate;
-    const delegators = account?.delegatedAccess?.delegators ?? [];
+    const delegate = delegatedAccess?.delegate;
+    const delegators = delegatedAccess?.delegators ?? [];
     const personalDetailsByLogin = usePersonalDetailsByLogins([delegate, ...delegators.map((delegator) => delegator.email)]);
 
     const buttonRef = useRef<ComponentRef<typeof View>>(null);
@@ -96,7 +91,6 @@ function AccountSwitcherButton({isScreenFocused}: AccountSwitcherButtonProps) {
     const navigationBarWidth = useNavigationBarWidth();
 
     const isActingAsDelegate = !!delegate;
-    const canSwitchAccounts = canSwitchAccountsSelector(account);
 
     // Switching accounts resets ONYXKEYS.ACCOUNT until OpenApp reloads it, which would otherwise make the button
     // disappear briefly for the length of the reload.
@@ -135,7 +129,7 @@ function AccountSwitcherButton({isScreenFocused}: AccountSwitcherButtonProps) {
         switchPromise.finally(() => setIsSwitchRequestPending(false));
     };
 
-    const showGpsInProgressModal = async (switchAccount: () => ReturnType<typeof connect | typeof disconnect>) => {
+    const showGpsInProgressModal = async (gpsDraftDetails: OnyxEntry<GpsDraftDetails>, switchAccount: () => ReturnType<typeof connect | typeof disconnect>) => {
         const result = await showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
             title: translate('gps.switchAccountWarningTripInProgress.title'),
             prompt: translate('gps.switchAccountWarningTripInProgress.prompt'),
@@ -195,22 +189,32 @@ function AccountSwitcherButton({isScreenFocused}: AccountSwitcherButtonProps) {
         delegators
             .filter(({email}) => email !== currentUserPersonalDetails.login)
             .map(({email, role}) => {
-                const errorFields = account?.delegatedAccess?.errorFields ?? {};
+                const errorFields = delegatedAccess?.errorFields ?? {};
                 const error = getLatestError(errorFields?.connect?.[email]);
                 const personalDetails = personalDetailsByLogin[email];
                 return createBaseMenuItem(personalDetails, error, {
                     badgeText: translate('delegate.role', role),
                     sentryLabel: CONST.SENTRY_LABEL.ACCOUNT_SWITCHER.ACCOUNT_MENU.SWITCH_TO_DELEGATOR,
-                    onSelected: () => {
+                    shouldPassMenuHidden: true,
+                    onSelected: async (menuHidden?: Promise<void>) => {
                         if (isOffline) {
-                            close(showOfflineModal);
+                            await menuHidden;
+                            showOfflineModal();
                             return;
                         }
+                        const [credentials, session, activePolicyID, gpsDraftDetails] = await Onyx.multiGet([
+                            ONYXKEYS.CREDENTIALS,
+                            ONYXKEYS.SESSION,
+                            ONYXKEYS.NVP_ACTIVE_POLICY_ID,
+                            ONYXKEYS.GPS_DRAFT_DETAILS,
+                        ]);
+                        const isTrackingGPS = isTrackingSelector(gpsDraftDetails);
                         if (isTrackingGPS) {
-                            close(() => showGpsInProgressModal(() => connect({email, delegatedAccess: account?.delegatedAccess, credentials, session, activePolicyID})));
+                            await menuHidden;
+                            await showGpsInProgressModal(gpsDraftDetails, () => connect({email, delegatedAccess, credentials, session, activePolicyID}));
                             return;
                         }
-                        startSwitch(() => connect({email, delegatedAccess: account?.delegatedAccess, credentials, session, activePolicyID}));
+                        startSwitch(() => connect({email, delegatedAccess, credentials, session, activePolicyID}));
                     },
                 });
             }),
@@ -228,19 +232,28 @@ function AccountSwitcherButton({isScreenFocused}: AccountSwitcherButtonProps) {
                 return [currentUserMenuItem].map(stripRawLogin);
             }
 
-            const error = getLatestError(account?.delegatedAccess?.errorFields?.disconnect);
+            const error = getLatestError(delegatedAccess?.errorFields?.disconnect);
 
             return [
                 createBaseMenuItem(personalDetailsByLogin[delegate], error, {
                     sentryLabel: CONST.SENTRY_LABEL.ACCOUNT_SWITCHER.ACCOUNT_MENU.SWITCH_BACK,
-                    onSelected: () => {
+                    shouldPassMenuHidden: true,
+                    onSelected: async (menuHidden?: Promise<void>) => {
                         if (isOffline) {
-                            close(showOfflineModal);
+                            await menuHidden;
+                            showOfflineModal();
                             return;
                         }
 
+                        const [stashedCredentials = CONST.EMPTY_OBJECT, stashedSession, gpsDraftDetails] = await Onyx.multiGet([
+                            ONYXKEYS.STASHED_CREDENTIALS,
+                            ONYXKEYS.STASHED_SESSION,
+                            ONYXKEYS.GPS_DRAFT_DETAILS,
+                        ]);
+                        const isTrackingGPS = isTrackingSelector(gpsDraftDetails);
                         if (isTrackingGPS) {
-                            close(() => showGpsInProgressModal(() => disconnect({stashedCredentials, stashedSession})));
+                            await menuHidden;
+                            await showGpsInProgressModal(gpsDraftDetails, () => disconnect({stashedCredentials, stashedSession}));
                             return;
                         }
 
@@ -257,7 +270,7 @@ function AccountSwitcherButton({isScreenFocused}: AccountSwitcherButtonProps) {
     const hideDelegatorMenu = () => {
         setShouldShowDelegatorMenu(false);
         setSearchInput('');
-        clearDelegatorErrors({delegatedAccess: account?.delegatedAccess});
+        clearDelegatorErrors({delegatedAccess});
     };
 
     const onPressSwitcher = () => {
