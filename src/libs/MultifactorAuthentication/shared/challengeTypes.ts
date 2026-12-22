@@ -28,7 +28,7 @@ type RegistrationChallenge = {
         displayName: string;
     };
     pubKeyCredParams: Array<{
-        /** WebAuthn's `PublicKeyCredentialType`, which has this one value. The DOM type doesn't exist on native. */
+        /** Same as the DOM `PublicKeyCredentialType`, which native doesn't have. */
         type: 'public-key';
         alg: number;
     }>;
@@ -53,7 +53,7 @@ type AuthenticationChallenge = {
         id: string;
         transports?: string[];
     }>;
-    /** WebAuthn's `UserVerificationRequirement`. The DOM type doesn't exist on native. */
+    /** Same as the DOM `UserVerificationRequirement`, which native doesn't have. */
     userVerification: 'discouraged' | 'preferred' | 'required';
     timeout: number;
     expires?: string;
