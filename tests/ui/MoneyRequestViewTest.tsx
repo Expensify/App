@@ -1,11 +1,16 @@
-import {act, render, renderHook, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, renderHook, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import MoneyRequestView from '@components/ReportActionItem/MoneyRequestView';
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
 
 import useTheme from '@hooks/useTheme';
+
+import {updateMoneyRequestTaxRate} from '@libs/actions/IOU/UpdateMoneyRequest';
+import type * as UpdateMoneyRequest from '@libs/actions/IOU/UpdateMoneyRequest';
+import {setForceOffline} from '@libs/NetworkState';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
@@ -27,6 +32,13 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 // The component renders outside a NavigationContainer here, so the screen-bound hook cannot read focus.
 jest.mock('@hooks/useScreenBoundDynamicRoute', () => () => (suffix: string) => suffix);
+
+const mockShowConfirmModal = jest.fn();
+jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal}));
+jest.mock('@libs/actions/IOU/UpdateMoneyRequest', () => ({
+    ...jest.requireActual<typeof UpdateMoneyRequest>('@libs/actions/IOU/UpdateMoneyRequest'),
+    updateMoneyRequestTaxRate: jest.fn(),
+}));
 
 jest.mock('@expensify/react-native-hybrid-app', () => ({
     isHybridApp: jest.fn(() => false),
@@ -50,6 +62,8 @@ jest.mock('@react-navigation/native', () => ({
     })),
     useIsFocused: jest.fn(() => true),
     useFocusEffect: jest.fn(),
+    // Inline field inputs guard against leaving with an unsaved edit, which needs a navigator these tests don't render
+    usePreventRemove: jest.fn(),
     useRoute: jest.fn(() => ({key: '', name: '', params: {reportID: '1'}})),
 }));
 
@@ -87,8 +101,11 @@ jest.mock('@hooks/useCurrencyList', () => ({
 
 TestHelper.setupGlobalFetchMock();
 
-/** Matches the accessibility label a compound field row builds from its name, followed by its value when it has one */
-const fieldLabel = (name: string) => new RegExp(`^${escapeRegExp(name)}(,|$)`);
+/**
+ * Matches the accessibility label a compound field row builds from its name, followed by its value when it has one.
+ * A row with an error is announced as needing review instead, e.g. `common.category. common.yourReviewIsRequired`.
+ */
+const fieldLabel = (name: string) => new RegExp(`^${escapeRegExp(name)}(,|\\. |$)`);
 
 /** Matches the Amount row, whose name also carries the expense type, e.g. `iou.amount • iou.cash • Iou.reimbursable` */
 const amountLabel = /^iou\.amount/;
@@ -145,6 +162,8 @@ describe('MoneyRequestView edit fields', () => {
         await act(async () => {
             await Onyx.clear();
         });
+        mockShowConfirmModal.mockReset();
+        jest.mocked(updateMoneyRequestTaxRate).mockClear();
     });
 
     const setupTestData = async (isSettledReport = false) => {
@@ -437,6 +456,29 @@ describe('MoneyRequestView edit fields', () => {
         expect(screen.queryByLabelText('common.date')).toBeNull();
     });
 
+    it('locks the description of an expense when its report and policy are archived', async () => {
+        // Given an editable expense whose report and policy are both archived, which Auth rejects edits for
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {private_isArchived: '2026-04-22 10:00:00'});
+        });
+
+        // When the expense view renders
+        renderMoneyRequestView(threadReport, {archivedDate: '2026-04-22 10:00:00'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the description is a locked field, not an input
+        await waitFor(() => {
+            expect(screen.getByLabelText(fieldLabel('common.description'))).toBeOnTheScreen();
+        });
+        expect(screen.getByLabelText(fieldLabel('common.description')).props.value).toBeUndefined();
+    });
+
     it('shows the value of a locked field in the standard text color', async () => {
         // Given a settled expense, whose merchant is a locked field
         const threadReport = {
@@ -486,6 +528,99 @@ describe('MoneyRequestView edit fields', () => {
             expect(screen.getByLabelText(fieldLabel('common.category')).props.accessibilityState).toMatchObject({expanded: false});
         });
         expect(screen.getByLabelText(fieldLabel('Location')).props.accessibilityState).toMatchObject({expanded: false});
+    });
+
+    describe.each([
+        {reportStatus: 'approved', statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+        {reportStatus: 'paid', statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
+    ])('category visibility on $reportStatus expenses', ({statusNum}) => {
+        const setupCategoryExpense = async (policyOverrides: PartialDeep<Policy> = {}, category = '', hasEnabledCategories = true) => {
+            const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+            const categoryPolicy = {
+                role: CONST.POLICY.ROLE.USER,
+                owner: 'admin@test.com',
+                areCategoriesEnabled: true,
+                requiresCategory: false,
+                autoCategorizeNewExpenses: false,
+                ...policyOverrides,
+            };
+            await setupTestData();
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, categoryPolicy);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {
+                    managerID: 999,
+                    stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                    statusNum,
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {category});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, {
+                    Travel: {name: 'Travel', enabled: hasEnabledCategories},
+                });
+            });
+            return {threadReport, categoryPolicy};
+        };
+
+        it('hides an empty optional category for an employee who cannot edit', async () => {
+            // Given enabled category options on a finalized expense that the employee can no longer code.
+            const {threadReport, categoryPolicy} = await setupCategoryExpense();
+
+            // When the employee opens the expense, without forcing the entire view into readonly mode.
+            renderMoneyRequestView(threadReport, categoryPolicy);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then an empty selector is omitted rather than inviting an unavailable edit.
+            expect(screen.getByLabelText(amountLabel)).toBeOnTheScreen();
+            expect(screen.queryByLabelText(fieldLabel('common.category'))).not.toBeOnTheScreen();
+        });
+
+        it('keeps a saved category visible even when it is no longer enabled', async () => {
+            // Given a historical category that the employee cannot edit or select again.
+            const {threadReport, categoryPolicy} = await setupCategoryExpense({}, 'Travel', false);
+
+            // When the finalized expense is opened.
+            renderMoneyRequestView(threadReport, categoryPolicy);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then hiding empty selectors does not hide the saved category.
+            expectReadOnlyRow(fieldLabel('common.category'));
+            expect(screen.getByLabelText('common.category, Travel')).toBeOnTheScreen();
+        });
+
+        it.each([false, true])('keeps a missing-category error visible with enabled options: %p', async (hasEnabledCategories) => {
+            // Given a required but empty category with a server violation, independent of option availability.
+            const {threadReport, categoryPolicy} = await setupCategoryExpense({requiresCategory: true}, '', hasEnabledCategories);
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, [
+                    {name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true},
+                ]);
+            });
+
+            // When the employee opens the finalized expense without coding permission.
+            renderMoneyRequestView(threadReport, categoryPolicy);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the row still surfaces the error without granting editing access.
+            expectReadOnlyRow(fieldLabel('common.category'));
+            expect(screen.getByText('violations.missingCategory.')).toBeOnTheScreen();
+        });
+
+        it.each(['admin', 'manager'] as const)('keeps an empty category editable for the %s', async (viewer) => {
+            // Given a workspace admin or report manager who retains coding permission after finalization.
+            const {threadReport, categoryPolicy} = await setupCategoryExpense({role: viewer === 'admin' ? CONST.POLICY.ROLE.ADMIN : CONST.POLICY.ROLE.USER});
+            if (viewer === 'manager') {
+                await act(async () => {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {managerID: currentUserAccountID});
+                });
+            }
+
+            // When that viewer opens the expense.
+            renderMoneyRequestView(threadReport, categoryPolicy);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the empty selector remains available because this viewer can still act on it.
+            expect(screen.getByRole('button', {name: fieldLabel('common.category')})).toBeOnTheScreen();
+            expect(screen.getByLabelText(fieldLabel('common.category')).props.accessibilityState).toMatchObject({expanded: false});
+        });
     });
 
     it.each([false, true])('omits a tag list without tags while preserving an enabled sibling: %p', async (hasEnabledSibling) => {
@@ -754,6 +889,167 @@ describe('MoneyRequestView edit fields', () => {
         await waitFor(() => {
             expect(screen.getByLabelText(fieldLabel('common.tax'))).toBeOnTheScreen();
             expect(screen.getByLabelText(fieldLabel('iou.taxAmount'))).toBeOnTheScreen();
+        });
+    });
+
+    describe('distance tax removal', () => {
+        afterEach(async () => {
+            await act(async () => {
+                setForceOffline(false);
+            });
+        });
+
+        const setupDistanceTax = async ({taxEnabled = false, invalid = true, readonly = false, taxCode = 'TAX_10', taxValue = '10%'} = {}) => {
+            const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+            const distancePolicy = {
+                tax: {trackingEnabled: true},
+                taxRates: {
+                    defaultExternalID: 'default',
+                    foreignTaxDefault: 'default',
+                    taxes: {
+                        default: {name: 'Destination tax', value: '20%'},
+                        exempt: {name: 'Exempt tax', value: '0%'},
+                    },
+                },
+                customUnits: {
+                    distance: {
+                        customUnitID: 'distance',
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        attributes: {taxEnabled, unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                        rates: {rate: {customUnitRateID: 'rate', name: 'Mileage', rate: 50, currency: CONST.CURRENCY.USD, enabled: true}},
+                    },
+                },
+            };
+            await setupTestData();
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, distancePolicy);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                    comment: {customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID: 'rate', quantity: 100}},
+                    taxCode,
+                    taxValue,
+                    taxAmount: 500,
+                });
+                await Onyx.set(
+                    `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`,
+                    invalid ? [{name: CONST.VIOLATIONS.TAX_OUT_OF_POLICY, type: CONST.VIOLATION_TYPES.VIOLATION}] : [],
+                );
+            });
+            renderMoneyRequestView(threadReport, distancePolicy, readonly);
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        it.each([
+            ['common.tax', false],
+            ['iou.taxAmount', false],
+            ['common.tax', true],
+            ['iou.taxAmount', true],
+        ] as const)('removes invalid distance tax from %s when distance tax tracking is %p', async (field, taxEnabled) => {
+            // Given a moved distance expense whose retained tax is invalid in the destination workspace.
+            await setupDistanceTax({taxEnabled});
+            mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+
+            // When the user opens either tax row and confirms deletion instead of entering a manual tax editor.
+            fireEvent.press(screen.getByRole('button', {name: fieldLabel(field)}), {});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then both disabled tracking and an unavailable tax code allow all retained tax fields to be cleared.
+            expect(mockShowConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    title: taxEnabled ? 'violations.taxOutOfPolicy' : 'iou.taxDisabledAlert.title',
+                    confirmText: 'iou.taxDisabledAlert.confirmText',
+                }),
+            );
+            expect(updateMoneyRequestTaxRate).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestTaxRate).toHaveBeenCalledWith(expect.objectContaining({transactionID, taxCode: '', taxValue: '', taxAmount: 0}));
+        });
+
+        it.each(['common.tax', 'iou.taxAmount'])('keeps the rate empty after offline removal from %s despite a selectable default', async (field) => {
+            // Given invalid carried tax and a destination workspace with an enabled 20% default.
+            await setupDistanceTax({taxEnabled: true});
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {taxName: 'Previous tax'});
+            });
+            mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+            jest.mocked(updateMoneyRequestTaxRate).mockImplementationOnce(jest.requireActual<typeof UpdateMoneyRequest>('@libs/actions/IOU/UpdateMoneyRequest').updateMoneyRequestTaxRate);
+
+            // When removal applies the real optimistic transaction update while offline.
+            await act(async () => {
+                setForceOffline(true);
+            });
+            fireEvent.press(screen.getByRole('button', {name: fieldLabel(field)}), {});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the visible read-only row has no rate, rather than inheriting the destination default.
+            expectReadOnlyRow(/^common\.tax$/);
+            expect(screen.getByLabelText(/^iou\.taxAmount, USD0$/)).toBeOnTheScreen();
+            expect(screen.queryByText(/Destination tax|Previous tax|20%|10%/)).not.toBeOnTheScreen();
+
+            // When the server clears the fields with null, Onyx removes them instead of retaining empty strings.
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {taxCode: null, taxValue: null});
+            });
+
+            // Then a persisted cleared rate still does not display the policy default.
+            expectReadOnlyRow(/^common\.tax$/);
+            expect(screen.queryByText(/Destination tax|Previous tax|20%|10%/)).not.toBeOnTheScreen();
+        });
+
+        it.each([
+            ['default', '20%'],
+            ['exempt', '0%'],
+        ])('keeps the valid %s distance tax visible and read-only', async (taxCode, taxValue) => {
+            // Given a valid stored distance tax, including a legitimate zero-percent rate.
+            await setupDistanceTax({taxEnabled: true, invalid: false, taxCode, taxValue});
+
+            // When the expense details are displayed, the stored rate is not treated as a removal.
+            // Then its percentage remains visible without allowing manual edits.
+            expectReadOnlyRow(new RegExp(`^common\\.tax, .*${escapeRegExp(taxValue)}`));
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(updateMoneyRequestTaxRate).not.toHaveBeenCalled();
+        });
+
+        it.each(['common.tax', 'iou.taxAmount'])('leaves distance tax unchanged when removal from %s is cancelled', async (field) => {
+            // Given retained distance tax and a user who declines the deletion confirmation.
+            await setupDistanceTax();
+            mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
+
+            // When the confirmation is cancelled from either tax row.
+            fireEvent.press(screen.getByRole('button', {name: fieldLabel(field)}), {});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then cancellation never updates the expense.
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestTaxRate).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            {invalid: false, readonly: false},
+            {invalid: true, readonly: true},
+        ])('keeps distance tax read-only for %p', async ({invalid, readonly}) => {
+            // Given valid distance tax or an invalid expense that this viewer cannot edit.
+            await setupDistanceTax({taxEnabled: true, invalid, readonly});
+
+            // When the distance expense details are displayed.
+            // Then neither tax row offers editing or deletion, while the values remain visible for copying.
+            for (const field of ['common.tax', 'iou.taxAmount']) {
+                expectReadOnlyRow(fieldLabel(field));
+            }
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(updateMoneyRequestTaxRate).not.toHaveBeenCalled();
+        });
+
+        it('allows residual distance tax to be removed without a tax code', async () => {
+            // Given disabled distance tax tracking and an expense with only a retained tax value and amount.
+            await setupDistanceTax({taxCode: ''});
+            mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+
+            // When the user confirms removal from the otherwise hidden tax amount row.
+            fireEvent.press(screen.getByRole('button', {name: fieldLabel('iou.taxAmount')}), {});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the residual tax is still removable.
+            expect(updateMoneyRequestTaxRate).toHaveBeenCalledWith(expect.objectContaining({taxCode: '', taxValue: '', taxAmount: 0}));
         });
     });
 
@@ -1286,7 +1582,7 @@ describe('MoneyRequestView edit fields', () => {
         }
     });
 
-    it('hides the vendor row on Business Central without the vendorMatching beta because Business Central is still beta-gated', async () => {
+    it('shows the vendor row on Business Central without the vendorMatching beta', async () => {
         // Given a non-reimbursable expense whose vendor is one of the synced Business Central vendors
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
@@ -1326,9 +1622,9 @@ describe('MoneyRequestView edit fields', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then no vendor row is shown because Business Central still depends on the beta
+        // Then the matched Business Central vendor is visible without the beta
         await waitFor(() => {
-            expect(screen.queryByLabelText(fieldLabel('common.vendor'))).not.toBeOnTheScreen();
+            expect(screen.getByLabelText(fieldLabel('common.vendor'))).toHaveTextContent(/Contoso Supplies/);
         });
     });
 
@@ -1643,6 +1939,40 @@ describe('MoneyRequestView edit fields', () => {
             });
             expect(screen.queryByLabelText(fieldLabel(commuterDistanceDescription))).not.toBeOnTheScreen();
         });
+    });
+
+    it('shows the odometer readings under the Distance field of an odometer expense', async () => {
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+
+        // Given an odometer expense, whose readings are only in the merchant that the distance fields replace
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER,
+                merchant: '10.00 mi @ $0.67 / mi (odometer start: 148470, odometer end: 148480)',
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, quantity: 10, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                    odometerStart: 148470,
+                    odometerEnd: 148480,
+                },
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the expense is rendered
+        renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the readings show under the Distance field, which `translate` mocks as the key
+        await waitFor(() => {
+            expect(screen.getByLabelText(fieldLabel('common.distance'))).toBeOnTheScreen();
+        });
+        expect(screen.getByText('distance.odometer.startAndEndReadings')).toBeOnTheScreen();
     });
 
     describe('reservation nights hint under the Category field', () => {

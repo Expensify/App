@@ -1,5 +1,4 @@
 import type Clipboard from '@libs/Clipboard';
-import type * as ClipboardTextWebModule from '@libs/Clipboard/getClipboardText/index';
 import type {CanSetHtml} from '@libs/Clipboard/types';
 
 import type * as ContextMenuActionsModule from '@pages/inbox/report/ContextMenu/ContextMenuActions';
@@ -22,8 +21,7 @@ jest.mock('expo-web-browser', () => ({
 jest.mock('@components/Reactions/MiniQuickEmojiReactions', () => 'MiniQuickEmojiReactions');
 jest.mock('@components/Reactions/QuickEmojiReactions', () => 'QuickEmojiReactions');
 
-// Copy message HTML is asserted as the web plain-text flavor. Native Markdown is covered by getClipboardTextTest.
-jest.mock('@libs/Clipboard/getClipboardText', () => jest.requireActual<typeof ClipboardTextWebModule>('@libs/Clipboard/getClipboardText/index.ts'));
+// Copy message HTML is asserted as readable plain text. Both platforms now share that formatter.
 
 const mockCanSetHtml = jest.fn<ReturnType<Extract<CanSetHtml, () => boolean>>, Parameters<typeof Clipboard.canSetHtml>>();
 const mockSetString = jest.fn<ReturnType<typeof Clipboard.setString>, Parameters<typeof Clipboard.setString>>();
@@ -420,6 +418,32 @@ describe('ContextMenuActions copy message', () => {
 
         // Then the name is copied literally, because parsing it as HTML would drop the bracketed word
         expect(mockSetString).toHaveBeenCalledWith('renamed <Team> to Ops & Co');
+        expect(mockSetHtml).not.toHaveBeenCalled();
+    });
+
+    it('copies a fraud review message with a markup-looking merchant literally', () => {
+        // Given a fraud review Concierge message whose merchant contains characters that look like markup
+        const payload = createReportActionPayload(
+            createMock<CopyMessagePayload['reportAction']>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL,
+                // eslint-disable-next-line @typescript-eslint/no-deprecated -- the fixture needs the merchant that getOriginalMessage reads to build the message
+                originalMessage: {merchant: 'Store <Outlet> & Co'},
+            }),
+        );
+        const translateFraudMessage = <TPath extends TranslationPaths>(path: TPath, ...parameters: TranslationParameters<TPath>): string => {
+            if (String(path) !== 'report.actions.type.actionableCardFraudTransactionApproval') {
+                return path;
+            }
+            return `declined at ${String(parameters.at(1))}`;
+        };
+        payload.translate = translateFraudMessage;
+        mockCanSetHtml.mockReturnValue(true);
+
+        // When the message is copied
+        copyMessageAction.onPress(false, payload);
+
+        // Then the merchant is copied as shown in the chat, because parsing it as HTML would drop the bracketed word
+        expect(mockSetString).toHaveBeenCalledWith('declined at Store <Outlet> & Co');
         expect(mockSetHtml).not.toHaveBeenCalled();
     });
 

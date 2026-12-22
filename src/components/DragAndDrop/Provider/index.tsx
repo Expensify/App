@@ -4,6 +4,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {shouldAcceptDrop} from '@libs/DragAndDropUtils';
 
 import htmlDivElementRef from '@src/types/utils/htmlDivElementRef';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 import viewRef from '@src/types/utils/viewRef';
 
 import type {ComponentRef} from 'react';
@@ -19,7 +20,7 @@ import {DragAndDropActionsContext, DragAndDropStateContext} from './DragAndDropC
 
 function DragAndDropProvider({children, isDisabled = false, setIsDraggingOver = () => {}}: DragAndDropProviderProps) {
     const styles = useThemeStyles();
-    const dropZone = useRef<HTMLDivElement | ComponentRef<typeof View>>(null);
+    const dropZone = useRef<WebElement<HTMLDivElement> | ComponentRef<typeof View>>(null);
     const dropZoneID = useRef(Str.guid('drag-n-drop'));
 
     const onDropHandler = useRef<SetOnDropHandlerCallback>(() => {});
