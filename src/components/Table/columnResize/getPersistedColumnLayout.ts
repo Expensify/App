@@ -13,6 +13,12 @@ import getResizableColumnLayout, {getAvailableColumnsWidth} from './getResizable
 type PersistedColumnLayout = Omit<ResizableColumnLayout, 'uncappedColumnWidths'> & {
     /** Layout to save after `columnKey` is dragged or reset. `null` when no resized column is left. */
     getStoredTableColumnWidths: (columnWidths: Record<string, number>, columnKey: string, isResized: boolean) => StoredTableColumnWidths | null;
+
+    /**
+     * Layout to save before the capped group gains or loses a column, so no column moves to the width it had at the last save.
+     * `roomChange` is the room in px that change gives the columns. `null` when no layout is saved.
+     */
+    getShownTableColumnWidths: (roomChange?: number) => StoredTableColumnWidths | null;
 };
 
 type GetPersistedColumnLayoutParams = {
@@ -63,25 +69,56 @@ function getPersistedColumnLayout({
         cappedGroup,
     });
 
+    const getLayoutToStore = (columnWidths: Record<string, number>, nextResizedColumnKeys: string[], resizedColumn?: {columnKey: string; isResized: boolean}) => {
+        if (nextResizedColumnKeys.length === 0) {
+            return null;
+        }
+
+        const nextStoredTableColumnWidths = {availableColumnsWidth, columnWidths, resizedColumnKeys: nextResizedColumnKeys};
+        if (!cappedGroup) {
+            return nextStoredTableColumnWidths;
+        }
+
+        const resetWidth = resizedColumn && !resizedColumn.isResized ? layout.getTargetColumnWidth(resizedColumn.columnKey, CONST.TABLES.COLUMN_RESIZE.WIDTH_TARGET.RESET) : undefined;
+
+        return {
+            ...nextStoredTableColumnWidths,
+            ...getStoredCappedGroupWidths({
+                columns,
+                paintedColumnWidths: columnWidths,
+                uncappedColumnWidths,
+                cappedGroup,
+                availableColumnsWidth,
+                columnKey: resizedColumn?.columnKey,
+                isResized: !!resizedColumn?.isResized,
+                resetWidth,
+            }),
+        };
+    };
+
     return {
         ...layout,
         getStoredTableColumnWidths: (columnWidths, columnKey, isResized) => {
             const nextResizedColumnKeys = isResized ? [...new Set([...resizedColumnKeys, columnKey])] : resizedColumnKeys.filter((resizedColumnKey) => resizedColumnKey !== columnKey);
-            if (nextResizedColumnKeys.length === 0) {
-                return null;
+
+            return getLayoutToStore(columnWidths, nextResizedColumnKeys, {columnKey, isResized});
+        },
+        getShownTableColumnWidths: (roomChange = 0) => {
+            // The columns outside the group take up that room first, so a column that leaves the group next keeps its width.
+            if (roomChange !== 0) {
+                const layoutWithRoom = getPersistedColumnLayout({
+                    columns,
+                    freshColumnWidths,
+                    storedTableColumnWidths,
+                    tableWidth: tableWidth + roomChange,
+                    rowChromeWidths,
+                    cappedColumnGroup,
+                });
+                return layoutWithRoom.getShownTableColumnWidths();
             }
 
-            const nextStoredTableColumnWidths = {availableColumnsWidth, columnWidths, resizedColumnKeys: nextResizedColumnKeys};
-            if (!cappedGroup) {
-                return nextStoredTableColumnWidths;
-            }
-
-            const resetWidth = isResized ? undefined : layout.getTargetColumnWidth(columnKey, CONST.TABLES.COLUMN_RESIZE.WIDTH_TARGET.RESET);
-
-            return {
-                ...nextStoredTableColumnWidths,
-                ...getStoredCappedGroupWidths({columns, paintedColumnWidths: columnWidths, uncappedColumnWidths, cappedGroup, availableColumnsWidth, columnKey, isResized, resetWidth}),
-            };
+            // The leftover room the last column fills isn't saved, and no new column is marked resized. The table paints the same from this save.
+            return getLayoutToStore(uncappedColumnWidths, resizedColumnKeys);
         },
     };
 }
