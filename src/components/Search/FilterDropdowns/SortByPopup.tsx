@@ -1,3 +1,4 @@
+import useInsetPopoverMenuItemStyle from '@components/MenuItem/hooks/useInsetPopoverMenuItemStyle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ListFilterWrapper from '@components/Search/FilterComponents/ListFilterViewWrapper';
 import type {SingleSelectItem} from '@components/Search/FilterComponents/SingleSelect';
@@ -68,6 +69,7 @@ function SortByPopup({
     const {shouldUseLiveData} = useSearchResultsContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {currentDefaultSearchQueryJSON} = useSearchQueryContext();
+    const sortOrderRowStyle = useInsetPopoverMenuItemStyle();
 
     const [visibleColumns] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: columnsSelector});
     const [reportFieldColumnNames] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: reportFieldColumnNamesSelector});
@@ -146,6 +148,7 @@ function SortByPopup({
                     sentryLabel={CONST.SENTRY_LABEL.SEARCH.SORT_ORDER_FIELD}
                     name={translate('search.display.sortOrder')}
                     onPress={onSortOrderPress}
+                    style={sortOrderRowStyle}
                     value={sortOrder ? translate(`search.filters.sortOrder.${sortOrder}`) : undefined}
                 />
                 <View style={styles.dividerLine} />

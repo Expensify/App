@@ -2,6 +2,7 @@
 import CompactMenuContext from '@components/CompactMenuContext';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
+import useInsetPopoverMenuItemStyle from '@components/MenuItem/hooks/useInsetPopoverMenuItemStyle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import type {SingleSelectItem} from '@components/Search/FilterComponents/SingleSelect';
@@ -61,6 +62,8 @@ function InsightsChartMenu({graphKey, violationStage, onViolationStageChange, ac
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth -- matches the icon size Search's Display popup picks for the bottom-docked sheet
     const {isSmallScreenWidth} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['ThreeDots']);
+    // The stage row keeps its full field height, so it stays outside CompactMenuContext and only shares the inset hover shape of the action rows below it
+    const stageRowStyle = useInsetPopoverMenuItemStyle();
     // The popover keeps its content mounted between openings, so the stage list is closed again each time the menu opens
     const [isPickingStage, setIsPickingStage] = useState(false);
 
@@ -94,6 +97,7 @@ function InsightsChartMenu({graphKey, violationStage, onViolationStageChange, ac
                     name={stageLabel}
                     value={selectedStageItem?.text}
                     onPress={() => setIsPickingStage(true)}
+                    style={stageRowStyle}
                     sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIOLATION_STAGE}
                 />
                 {actions.length > 0 && <View style={[styles.sectionDividerLine, styles.mh4, styles.mv2]} />}

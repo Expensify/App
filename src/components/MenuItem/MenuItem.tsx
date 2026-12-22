@@ -404,7 +404,7 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Whether item should be focusable with keyboard */
         tabIndex?: 0 | -1;
 
-        /** Whether to ignore compact popover menu styling for this item */
+        /** Whether the item keeps its full-size layout (icon width, padding and height) in a compact popover menu. It still gets the menu's inset hover shape */
         shouldIgnoreCompactStyle?: boolean;
     };
 
@@ -561,7 +561,8 @@ function MenuItem({
     useRemoveNonInteractiveClickHandler(pressableRef, interactive);
     const deviceHasHoverSupport = hasHoverSupport();
     const isCompactMenu = useIsCompactMenu();
-    const isCompactPopoverItem = isCompactMenu && !isSmallScreenWidth && !shouldIgnoreCompactStyle;
+    const isPopoverMenuItem = isCompactMenu && !isSmallScreenWidth;
+    const isCompactPopoverItem = isPopoverMenuItem && !shouldIgnoreCompactStyle;
     const compactIconStyle = isCompactPopoverItem && iconType === CONST.ICON_TYPE_ICON && {width: variables.iconSizeNormal};
     const isCompact = viewMode === CONST.OPTION_MODE.COMPACT;
     const isDeleted = style && Array.isArray(style) ? style.includes(styles.offlineFeedbackDeleted) : false;
@@ -786,6 +787,7 @@ function MenuItem({
                                         !interactive && styles.cursorDefault,
                                         isCompact && styles.alignItemsCenter,
                                         isCompact && styles.optionRowCompact,
+                                        isPopoverMenuItem && styles.insetPopoverMenuItem,
                                         isCompactPopoverItem && (description ? styles.compactPopoverMenuItemBase : styles.compactPopoverMenuItem),
                                         !shouldRemoveBackground &&
                                             StyleUtils.getButtonBackgroundColorStyle(

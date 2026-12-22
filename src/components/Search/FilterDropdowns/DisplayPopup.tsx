@@ -1,6 +1,7 @@
 import Button from '@components/Button';
 import CompactMenuContext from '@components/CompactMenuContext';
 import MenuItem from '@components/MenuItem';
+import useInsetPopoverMenuItemStyle from '@components/MenuItem/hooks/useInsetPopoverMenuItemStyle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScrollView from '@components/ScrollView';
 import useUpdateFilterQuery from '@components/Search/hooks/useUpdateFilterQuery';
@@ -59,6 +60,8 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
     const styles = useThemeStyles();
     const {isLargeScreenWidth, isSmallScreenWidth} = useResponsiveLayout(); // eslint-disable-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Columns']);
+    // The field rows keep their full height, so they stay outside CompactMenuContext and only share the inset hover shape of the compact Edit columns row
+    const fieldRowStyle = useInsetPopoverMenuItemStyle();
     const {updateFilterQueryParams} = useUpdateFilterQuery(queryJSON);
     const {currentDefaultSearchQueryJSON} = useSearchQueryContext();
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON.type);
@@ -114,6 +117,7 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
             <ScrollView contentContainerStyle={[styles.pv4]}>
                 <MenuItemField
                     name={translate('search.display.sortBy')}
+                    style={fieldRowStyle}
                     onPress={() => {
                         setSelectedSortBy(queryJSON.sortBy);
                         setSelectedDisplayFilter(CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY);
@@ -124,6 +128,7 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
                 {(isExpenseType || isTripType) && (
                     <MenuItemField
                         name={translate('search.display.groupBy')}
+                        style={fieldRowStyle}
                         onPress={() => setSelectedDisplayFilter(CONST.SEARCH.SYNTAX_ROOT_KEYS.GROUP_BY)}
                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_GROUP_BY}
                         value={validGroupByValue ? translate(`search.filters.groupBy.${validGroupByValue}`) : undefined}
@@ -132,6 +137,7 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
                 {(!!groupBy || !!groupCurrencyValue) && !shouldReturnTripRooms && (
                     <MenuItemField
                         name={translate('common.groupCurrency')}
+                        style={fieldRowStyle}
                         onPress={() => setSelectedDisplayFilter(CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY)}
                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_GROUP_CURRENCY}
                         value={groupCurrencyValue}
@@ -140,6 +146,7 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
                 {isExpenseType && !!validGroupByValue && (
                     <MenuItemField
                         name={translate('search.view.label')}
+                        style={fieldRowStyle}
                         onPress={() => setSelectedDisplayFilter(CONST.SEARCH.SYNTAX_ROOT_KEYS.VIEW)}
                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_VIEW}
                         value={viewValue ? translate(`search.view.${viewValue}`) : undefined}
@@ -148,6 +155,7 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
                 {isExpenseType && (
                     <MenuItemField
                         name={translate('search.display.limitResults')}
+                        style={fieldRowStyle}
                         onPress={() => setSelectedDisplayFilter(CONST.SEARCH.SYNTAX_ROOT_KEYS.LIMIT)}
                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_LIMIT}
                         value={limitValue}

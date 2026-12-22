@@ -1,5 +1,6 @@
 /** The popup behind the Filters button: a list of the four filters, each opening its own popup in place, and Reset once any differs from its default. */
 import Button from '@components/Button';
+import useInsetPopoverMenuItemStyle from '@components/MenuItem/hooks/useInsetPopoverMenuItemStyle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScrollView from '@components/ScrollView';
 import type {PopoverComponentProps} from '@components/Search/FilterDropdowns/FilterPopupButton';
@@ -43,6 +44,7 @@ type InsightsFilterRow = (typeof INSIGHTS_FILTER_ROW)[keyof typeof INSIGHTS_FILT
 function InsightsFiltersPopup({filters, defaultFilters, onChange, isPolicyAvailable, setPopoverWidth}: InsightsFiltersPopupProps) {
     const {translate, dateFnsLocale} = useLocalize();
     const styles = useThemeStyles();
+    const insetRowStyle = useInsetPopoverMenuItemStyle();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const [openRow, setOpenRow] = useState<InsightsFilterRow>();
     const workspaceNames = useFilterWorkspaceValue(filters.policyIDs);
@@ -117,6 +119,7 @@ function InsightsFiltersPopup({filters, defaultFilters, onChange, isPolicyAvaila
                     keyboardShouldPersistTaps="handled"
                 >
                     <MenuItemField
+                        style={insetRowStyle}
                         name={translate('common.date')}
                         value={getDateDisplayValue(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, buildDateFormValues(filters.date), translate, dateFnsLocale)}
                         onPress={() => setOpenRow(INSIGHTS_FILTER_ROW.DATE)}
@@ -124,6 +127,7 @@ function InsightsFiltersPopup({filters, defaultFilters, onChange, isPolicyAvaila
                     />
                     {shouldShowWorkspaceControl && (
                         <MenuItemField
+                            style={insetRowStyle}
                             name={translate('workspace.common.workspace')}
                             value={workspaceNames || undefined}
                             onPress={() => setOpenRow(INSIGHTS_FILTER_ROW.WORKSPACE)}
@@ -131,12 +135,14 @@ function InsightsFiltersPopup({filters, defaultFilters, onChange, isPolicyAvaila
                         />
                     )}
                     <MenuItemField
+                        style={insetRowStyle}
                         name={translate('common.groupCurrency')}
                         value={filters.groupCurrency}
                         onPress={() => setOpenRow(INSIGHTS_FILTER_ROW.GROUP_CURRENCY)}
                         sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.FILTERS_POPUP_GROUP_CURRENCY}
                     />
                     <MenuItemField
+                        style={insetRowStyle}
                         name={translate('insightsPage.compare.label')}
                         value={filters.compare ? compareItem?.text : undefined}
                         onPress={() => setOpenRow(INSIGHTS_FILTER_ROW.COMPARE)}
