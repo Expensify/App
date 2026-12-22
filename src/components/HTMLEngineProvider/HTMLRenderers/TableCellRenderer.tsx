@@ -31,7 +31,9 @@ function getExplicitCellAlignment(styleAttribute: string | undefined): CellHoriz
 
 function TableCellRenderer({tnode}: CustomRendererProps<TBlock>) {
     const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
     const columnAlignments = useContext(TableColumnAlignmentContext);
+    const columnWidths = useContext(TableColumnWidthsContext);
     const isHeaderCell = tnode.tagName === 'th';
 
     // An explicit style wins; otherwise fall back to the column alignment derived by the table renderer.
@@ -40,6 +42,7 @@ function TableCellRenderer({tnode}: CustomRendererProps<TBlock>) {
     const columnAlignment = columnIndex >= 0 ? columnAlignments.at(columnIndex) : undefined;
     const alignment = getExplicitCellAlignment(tnode.attributes.style) ?? columnAlignment ?? 'left';
     const isRightAligned = alignment === 'right';
+    const columnWidth = columnIndex >= 0 ? columnWidths.at(columnIndex) : undefined;
 
     // Map the cell alignment to the shared named styles instead of building inline style objects.
     const cellAlignmentStyle = {
