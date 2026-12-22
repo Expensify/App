@@ -47,14 +47,16 @@ function TableRenderer({tnode}: CustomRendererProps<TBlock>) {
 
     return (
         <TableColumnAlignmentContext.Provider value={columnAlignments}>
-            <TableLinkColumnContext.Provider value={linkColumnIndex}>
-                <HTMLTableScroll
-                    viewportWidth={viewportWidth}
-                    contentWidth={contentWidth}
-                >
-                    <TableChildrenRenderer tnode={tnode} />
-                </HTMLTableScroll>
-            </TableLinkColumnContext.Provider>
+            <TableColumnWidthsContext.Provider value={columnWidths}>
+                <TableLinkColumnContext.Provider value={linkColumnIndex}>
+                    <HTMLTableScroll
+                        viewportWidth={viewportWidth}
+                        contentWidth={contentWidth}
+                    >
+                        <TableChildrenRenderer tnode={tnode} />
+                    </HTMLTableScroll>
+                </TableLinkColumnContext.Provider>
+            </TableColumnWidthsContext.Provider>
         </TableColumnAlignmentContext.Provider>
     );
 }
