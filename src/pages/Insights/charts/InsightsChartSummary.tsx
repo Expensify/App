@@ -94,15 +94,17 @@ function InsightsChartSummaryChange({text, value, isIncrease}: InsightsChartSumm
                 width={variables.iconSizeXXSmall}
                 height={variables.iconSizeXXSmall}
             />
-            <InsightsRollingSentence
-                getSentence={(change) => translate('insightsPage.headline.vsPreviousPeriod', change)}
-                text={text}
-                value={value}
-                variant="label"
-                color={StyleUtils.getSpendChangeTextColor(shownIsIncrease)}
-                delay={FOLLOW_UP_DELAY}
-                accessibilityLabel={translate('insightsPage.headline.vsPreviousPeriod', translate(isIncrease ? 'insightsPage.compare.increase' : 'insightsPage.compare.decrease', text))}
-            />
+            <View style={[styles.flexRow, styles.flexWrap, styles.flexShrink1]}>
+                <InsightsRollingSentence
+                    getSentence={(change) => translate('insightsPage.headline.vsPreviousPeriod', change)}
+                    text={text}
+                    value={value}
+                    variant="label"
+                    color={StyleUtils.getSpendChangeTextColor(shownIsIncrease)}
+                    delay={FOLLOW_UP_DELAY}
+                    accessibilityLabel={translate('insightsPage.headline.vsPreviousPeriod', translate(isIncrease ? 'insightsPage.compare.increase' : 'insightsPage.compare.decrease', text))}
+                />
+            </View>
         </View>
     );
 }
@@ -197,12 +199,14 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
     return (
         <View style={[cardPaddingHorizontal, styles.mb3, styles.gap1]}>
             <View style={shouldUseNarrowLayout ? [styles.flexColumn, styles.alignItemsStart, styles.gap1] : [styles.flexRow, styles.flexWrap, styles.alignItemsCenter, styles.gap2]}>
-                <InsightsRollingSentence
-                    getSentence={headline.getSentence}
-                    text={headline.text}
-                    value={headline.value}
-                    variant="h1"
-                />
+                <View style={[styles.flexRow, styles.flexWrap, styles.flexShrink1]}>
+                    <InsightsRollingSentence
+                        getSentence={headline.getSentence}
+                        text={headline.text}
+                        value={headline.value}
+                        variant="h1"
+                    />
+                </View>
                 {!!change && (
                     <InsightsChartSummaryChange
                         text={change.text}
@@ -218,6 +222,9 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
                             <Text
                                 variant="label"
                                 color={theme.textSupporting}
+                                aria-hidden
+                                importantForAccessibility="no-hide-descendants"
+                                accessibilityElementsHidden
                             >
                                 {` ${CONST.DOT_SEPARATOR} `}
                             </Text>

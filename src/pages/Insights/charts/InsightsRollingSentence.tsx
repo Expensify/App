@@ -1,4 +1,4 @@
-/** Translated sentence whose number rolls to its new values while the words around it stay still. */
+/** Translated sentence whose number rolls to its new values while the words around it stay still. Its words wrap like plain text inside a wrapping row. */
 import Text from '@components/Text';
 
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -6,9 +6,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import type {TextVariant} from '@styles/typography';
 
 import React from 'react';
-import {View} from 'react-native';
 
-import {splitAroundValue, VALUE_PLACEHOLDER} from './insightsRollingDigits';
+import {splitAroundValue, splitIntoWords, VALUE_PLACEHOLDER} from './insightsRollingDigits';
 import InsightsRollingNumber from './InsightsRollingNumber';
 
 type InsightsRollingSentenceProps = {
@@ -45,40 +44,33 @@ function InsightsRollingSentence({getSentence = (formattedNumber) => formattedNu
         );
     }
     const [before, after] = parts;
-
-    return (
-        <>
-            <Text style={[styles.screenReaderOnlyAnchor, styles.pAbsolute]}>{accessibilityLabel ?? `${before}${text}${after}`}</Text>
-            <View
-                style={[styles.flexRow, styles.flexWrap, styles.flexShrink1]}
+    const renderWords = (words: string, keyPrefix: string) =>
+        splitIntoWords(words).map((word) => (
+            <Text
+                key={`${keyPrefix}-${word.index}`}
+                variant={variant}
+                color={color}
                 aria-hidden
                 importantForAccessibility="no-hide-descendants"
                 accessibilityElementsHidden
             >
-                {!!before && (
-                    <Text
-                        variant={variant}
-                        color={color}
-                    >
-                        {before}
-                    </Text>
-                )}
-                <InsightsRollingNumber
-                    text={text}
-                    value={value}
-                    variant={variant}
-                    color={color}
-                    delay={delay}
-                />
-                {!!after && (
-                    <Text
-                        variant={variant}
-                        color={color}
-                    >
-                        {after}
-                    </Text>
-                )}
-            </View>
+                {word.text}
+            </Text>
+        ));
+
+    return (
+        <>
+            {/* Screen readers read the whole sentence from this text, since the animated pieces are hidden from them */}
+            <Text style={[styles.screenReaderOnlyAnchor, styles.pAbsolute]}>{accessibilityLabel ?? `${before}${text}${after}`}</Text>
+            {renderWords(before, 'before')}
+            <InsightsRollingNumber
+                text={text}
+                value={value}
+                variant={variant}
+                color={color}
+                delay={delay}
+            />
+            {renderWords(after, 'after')}
         </>
     );
 }

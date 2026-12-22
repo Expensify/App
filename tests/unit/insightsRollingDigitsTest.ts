@@ -8,6 +8,7 @@ import {
     getShownDigit,
     splitAroundValue,
     splitIntoRuns,
+    splitIntoWords,
     VALUE_PLACEHOLDER,
 } from '@pages/Insights/charts/insightsRollingDigits';
 
@@ -157,6 +158,19 @@ describe('insightsRollingDigits', () => {
             // When the first fade ends
             // Then the second change keeps going, so $100.00 still fades out
             expect(finishShapeChange(changedTwice, 1).shapeChange).toEqual({fadingText: '$100.00', isIncrease: false});
+        });
+    });
+
+    describe('splitIntoWords', () => {
+        it('keeps the spaces with the words, so the words read the same side by side', () => {
+            // Given the text after a number in a translated sentence
+            // When it is split into words
+            // Then joining the words gives the text back, with each word wrapping on its own
+            expect(splitIntoWords(' in future expenses.')).toEqual([
+                {index: 0, text: ' in '},
+                {index: 4, text: 'future '},
+                {index: 11, text: 'expenses.'},
+            ]);
         });
     });
 

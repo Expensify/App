@@ -114,6 +114,11 @@ function finishShapeChange(shown: ShownNumber, shapeChangeCount: number): ShownN
     return shown.shapeChangeCount === shapeChangeCount ? {...shown, shapeChange: undefined} : shown;
 }
 
+/** Splits text into words that keep the spaces after them, each with the index it starts at, so a row of them wraps between words like plain text */
+function splitIntoWords(text: string): Array<{index: number; text: string}> {
+    return [...text.matchAll(/\s*\S+\s*|\s+/g)].map((match) => ({index: match.index, text: match[0]}));
+}
+
 /** Splits a translated sentence into the text before and after its number, or returns undefined when it has no VALUE_PLACEHOLDER */
 function splitAroundValue(sentence: string): [string, string] | undefined {
     const index = sentence.indexOf(VALUE_PLACEHOLDER);
@@ -124,4 +129,4 @@ function splitAroundValue(sentence: string): [string, string] | undefined {
 }
 
 export type {ShownNumber};
-export {DIGIT_COUNT, VALUE_PLACEHOLDER, finishShapeChange, getDigitShape, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitAroundValue, splitIntoRuns};
+export {DIGIT_COUNT, VALUE_PLACEHOLDER, finishShapeChange, getDigitShape, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitAroundValue, splitIntoRuns, splitIntoWords};

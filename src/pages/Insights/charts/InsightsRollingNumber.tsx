@@ -295,7 +295,12 @@ function InsightsRollingNumber({text, value, variant, color, delay = 0}: Insight
     };
 
     return (
-        <Animated.View style={sizeStyle}>
+        <Animated.View
+            style={sizeStyle}
+            aria-hidden
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+        >
             {!!shapeChange && (
                 <InsightsFadingLayer
                     key={`fading-${shapeChangeCount}`}
