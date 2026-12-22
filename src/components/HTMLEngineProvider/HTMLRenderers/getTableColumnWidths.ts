@@ -20,6 +20,9 @@ import estimateTextWidth from './estimateTextWidth';
 import {getElementChildren} from './TableChildrenRenderer';
 import {getTextContent} from './TableRowLink';
 
+/** Tags the HTML engine renders in the bold face, which is wider than the regular one. */
+const BOLD_TAG_NAMES = new Set(['strong', 'b']);
+
 type TableColumnWidths = {
     /** Px width of each column, in column order. */
     columnWidths: number[];
@@ -27,6 +30,11 @@ type TableColumnWidths = {
     /** Width of the table's rows: the viewport width, or wider when the columns don't fit and the table scrolls. */
     contentWidth: number;
 };
+
+/** Whether any of the node's text renders bold. */
+function hasBoldText(node: TNode): boolean {
+    return getElementChildren(node).some((child) => BOLD_TAG_NAMES.has(child.tagName ?? '') || hasBoldText(child));
+}
 
 /**
  * Width the column's widest cell needs to render in full, including the cell's trailing spacing. Header cells are
