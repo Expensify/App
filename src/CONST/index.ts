@@ -1711,6 +1711,7 @@ const CONST = {
         SMS_CARD_ALERTS: 'smsCardAlerts',
         TABLE_EDIT_MODE: 'tableEditMode',
         TAG_VISIBILITY: 'tagVisibility',
+        VIOLATIONS_FIXER: 'violationsFixer',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
