@@ -52,9 +52,6 @@ jest.mock('react-native-permissions', () => ({
 
 const {triggerTransitionEnd} = jest.requireMock<NativeNavigationMock>('@react-navigation/native');
 
-// On a loaded CI runner, the search debounce plus rendering the results can take longer than waitFor's default 1 second.
-const SEARCH_RESULTS_TIMEOUT_MS = 10000;
-
 const wrapper = ({children}: {children: React.ReactNode}) => (
     <OnyxListItemProvider>
         <CurrentUserPersonalDetailsProvider>
@@ -67,6 +64,13 @@ const wrapper = ({children}: {children: React.ReactNode}) => (
     </OnyxListItemProvider>
 );
 
+// The page delays loading contacts and applying the search. Moving fake timers past those delays keeps the tests independent of how fast the CI runner is.
+async function advanceTimers(duration: number) {
+    await act(async () => {
+        await jest.advanceTimersByTimeAsync(duration);
+    });
+}
+
 describe('NewChatPage', () => {
     beforeAll(() => {
         Onyx.init({
@@ -76,6 +80,7 @@ describe('NewChatPage', () => {
     });
 
     afterEach(async () => {
+        jest.useRealTimers();
         jest.clearAllMocks();
         await act(async () => {
             await Onyx.clear();
@@ -136,6 +141,7 @@ describe('NewChatPage', () => {
     });
 
     it('should keep a selected non-existing user visible in the top section after the search is cleared', async () => {
+        jest.useFakeTimers();
         await act(async () => {
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, fakePersonalDetails);
         });
@@ -144,21 +150,18 @@ describe('NewChatPage', () => {
         act(() => {
             triggerTransitionEnd();
         });
+        await advanceTimers(CONST.ANIMATED_TRANSITION);
 
         const invitedEmail = 'nonexistinguser@example.com';
 
         // Search for a user that doesn't exist yet so the invite option is generated.
         const input = screen.getByTestId('selection-list-text-input');
         fireEvent.changeText(input, invitedEmail);
+        await advanceTimers(CONST.TIMING.USE_DEBOUNCED_STATE_DELAY);
 
-        // Wait for the invite row to appear — this confirms the debounce has fired and regular
-        // contacts are filtered out, so the only "Add to group" button is the invite row's.
-        await waitFor(
-            () => {
-                expect(screen.getAllByText(invitedEmail).length).toBeGreaterThan(0);
-            },
-            {timeout: SEARCH_RESULTS_TIMEOUT_MS},
-        );
+        // The invite row confirms the search was applied and regular contacts are filtered out,
+        // so the only "Add to group" button is the invite row's.
+        expect(screen.getAllByText(invitedEmail).length).toBeGreaterThan(0);
 
         // Select the invite option via its "Add to group" button.
         const addButton = screen.getAllByText(translateLocal('newChatPage.addToGroup')).at(0);
@@ -169,20 +172,11 @@ describe('NewChatPage', () => {
 
         // Clear the search. The regular contacts reappearing confirms the debounced search has settled and the invite row is gone.
         fireEvent.changeText(input, '');
-        await waitFor(
-            () => {
-                expect(screen.getAllByText(/^Email /).length).toBeGreaterThan(2);
-            },
-            {timeout: SEARCH_RESULTS_TIMEOUT_MS},
-        );
+        await advanceTimers(CONST.TIMING.USE_DEBOUNCED_STATE_DELAY);
+        expect(screen.getAllByText(/^Email /).length).toBeGreaterThan(2);
 
         // The selected non-existing user has no row in recents/contacts, so it must remain visible in the top section.
-        await waitFor(
-            () => {
-                expect(screen.getAllByText(invitedEmail).length).toBeGreaterThan(0);
-            },
-            {timeout: SEARCH_RESULTS_TIMEOUT_MS},
-        );
+        expect(screen.getAllByText(invitedEmail).length).toBeGreaterThan(0);
     });
 
     it('should not auto-scroll when selecting multiple users in sequence', async () => {
@@ -391,6 +385,8 @@ describe('NewChatPage', () => {
         const excludedGroupEmails = CONST.EXPENSIFY_EMAILS.filter((value) => value !== CONST.EMAIL.CONCIERGE && value !== CONST.EMAIL.NOTIFICATIONS).map((email) => [email]);
 
         it.each(excludedGroupEmails)('%s', async (email) => {
+            jest.useFakeTimers();
+
             // Given that a personal details list is initialized in Onyx
             await act(async () => {
                 await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
@@ -405,18 +401,15 @@ describe('NewChatPage', () => {
             act(() => {
                 triggerTransitionEnd();
             });
+            await advanceTimers(CONST.ANIMATED_TRANSITION);
 
             // And email is entered into the search input
             const input = screen.getByTestId('selection-list-text-input');
             fireEvent.changeText(input, email);
+            await advanceTimers(CONST.TIMING.USE_DEBOUNCED_STATE_DELAY);
 
-            // And waited for the user option to appear
-            await waitFor(
-                () => {
-                    expect(screen.getByLabelText(email)).toBeOnTheScreen();
-                },
-                {timeout: SEARCH_RESULTS_TIMEOUT_MS},
-            );
+            // And the user option has appeared
+            expect(screen.getByLabelText(email)).toBeOnTheScreen();
 
             // Then "Add to group" button should not appear
             const userOption = screen.getByLabelText(email);
