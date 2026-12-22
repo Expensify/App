@@ -7724,6 +7724,15 @@ describe('actions/Report', () => {
             await mockFetch?.resume();
         });
 
+        it('adds the price change to the cached total when only some of the expenses are loaded', async () => {
+            // Given a $25.00 report with a $5.00 distance expense and a $20.00 expense that isn't loaded
+            // When the report moves to a workspace that reprices the distance expense to $8.00
+            await changeWorkspace({reportOverrides: {total: -2500, unheldTotal: -2500, transactionCount: 2}});
+
+            // Then the total is $28.00, because the expense that isn't loaded still counts
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'USD', total: -2800, unheldTotal: -2800});
+        });
+
         if (!inviteSubmitter) {
             it.each([200, 400])('clears the total marker after two offline workspace moves finish with second response %s', async (secondResponse) => {
                 // Given a first queued move reprices the report and marks its total pending

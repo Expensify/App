@@ -8925,12 +8925,12 @@ function convertIOUReportToExpenseReport(
         policies: undefined,
     });
 
-    // Search can load only some of a report's expenses, while its cached total counts all of them.
-    const isEveryTransactionLoaded = iouReport.transactionCount !== undefined && reportTransactions.length >= iouReport.transactionCount;
     // The report moves to the workspace currency with the repriced expenses totaled in it. Converting the other expenses needs exchange
     // rates the app doesn't have, so the report keeps its currency and total until the server responds unless every expense is already in the workspace currency.
     const isEveryExpenseInWorkspaceCurrency =
-        isEveryTransactionLoaded && updatedTransactions.length > 0 && updatedTransactions.every((transaction) => getCurrency(transaction) === policy.outputCurrency);
+        isEveryReportTransactionLoaded(iouReport, negatedTransactions) &&
+        updatedTransactions.length > 0 &&
+        updatedTransactions.every((transaction) => getCurrency(transaction) === policy.outputCurrency);
     const reportCurrency = isEveryExpenseInWorkspaceCurrency ? policy.outputCurrency : iouReport.currency;
     const isReportCurrencyChanged = reportCurrency !== iouReport.currency;
     if (reportCurrency && (isReportCurrencyChanged || hasRepricedTransaction)) {
@@ -8940,7 +8940,6 @@ function convertIOUReportToExpenseReport(
             updatedTransactions,
             sourceCurrency: iouReport.currency,
             destinationCurrency: reportCurrency,
-            isEveryTransactionLoaded,
         });
         const {optimisticValue, successValue} = getPolicyChangeReportTotalsOnyxValues(iouReport, reportCurrency, newTotals);
         Object.assign(expenseReport, optimisticValue);
@@ -9209,6 +9208,11 @@ function hasPolicyMoveChangedPrice(originalTransaction: Transaction, updatedTran
 
 type ReportTotals = Pick<Report, 'total' | 'unheldTotal' | 'reimbursableTotal' | 'nonReimbursableTotal' | 'unheldReimbursableTotal' | 'unheldNonReimbursableTotal'>;
 
+/** Whether the transactions are all of the report's. Search can load only some of a report's expenses, while its cached totals count all of them. */
+function isEveryReportTransactionLoaded(report: Pick<Report, 'transactionCount'>, transactions: Transaction[]): boolean {
+    return report.transactionCount !== undefined && transactions.length >= report.transactionCount;
+}
+
 /** Adds a signed amount to each report total that counts the transaction. Totals that aren't cached stay unknown. */
 function addTransactionAmountToReportTotals(totals: ReportTotals, transaction: Transaction, amount: number): ReportTotals {
     const isUnheld = !isOnHold(transaction);
@@ -9234,17 +9238,15 @@ function getPolicyChangeReportTotals({
     updatedTransactions,
     sourceCurrency,
     destinationCurrency,
-    isEveryTransactionLoaded = true,
 }: {
-    report: ReportTotals;
+    report: ReportTotals & Pick<Report, 'transactionCount'>;
     originalTransactions: Transaction[];
     updatedTransactions: Transaction[];
     sourceCurrency: string | undefined;
     destinationCurrency: string;
-    /** Whether the transactions are all of the report's, so its totals can be rebuilt from them */
-    isEveryTransactionLoaded?: boolean;
 }): ReportTotals {
     const isReportCurrencyUnchanged = sourceCurrency === destinationCurrency;
+    const isEveryTransactionLoaded = isEveryReportTransactionLoaded(report, originalTransactions);
     const getReportCurrencyAmount = (transaction: Transaction, canUseConversion: boolean): number | undefined => {
         if (getCurrency(transaction) === destinationCurrency) {
             if (transaction.amount == null && !hasValidModifiedAmount(transaction)) {
