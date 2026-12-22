@@ -246,6 +246,8 @@ import Workflows from '@assets/images/simple-illustrations/simple-illustration__
 import TravelCVV from '@assets/images/travel-cvv.svg';
 import TurtleInShell from '@assets/images/turtle-in-shell.svg';
 
+import ObjectUtils from '@src/types/utils/ObjectUtils';
+
 // This file contains all the SVG imports for illustrations used in the app
 // Company Cards
 import type {SvgProps} from 'react-native-svg';
@@ -521,7 +523,7 @@ function getIllustration(illustrationName: IllustrationName): React.FC<SvgProps>
  * Get all available illustration names
  * @returns Array of available illustration names
  */
-const AVAILABLE_ILLUSTRATIONS = Object.keys(Illustrations);
+const AVAILABLE_ILLUSTRATIONS = ObjectUtils.typedKeys(Illustrations);
 
 /**
  * Type representing all available illustration names
