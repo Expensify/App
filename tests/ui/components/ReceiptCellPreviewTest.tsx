@@ -46,7 +46,18 @@ function mockViewWithTestID(testID: string) {
 jest.mock('@components/ActivityIndicator', () => mockViewWithTestID('preview-spinner'));
 jest.mock('@components/DistanceEReceipt', () => mockViewWithTestID('distance-ereceipt'));
 jest.mock('@components/EReceiptWithSizeCalculation', () => mockViewWithTestID('ereceipt'));
-jest.mock('@components/Image', () => mockViewWithTestID('preview-image'));
+// Like the real Image, it only re-renders when its source changes, so it keeps the handlers it was mounted with.
+jest.mock('@components/Image', () => {
+    const MockReact = jest.requireActual<typeof React>('react');
+    const {View} = jest.requireActual<typeof ReactNative>('react-native');
+    return {
+        __esModule: true,
+        default: MockReact.memo(
+            (props: Record<string, unknown>) => MockReact.createElement(View, {testID: 'preview-image', ...props}),
+            (previousProps, nextProps) => previousProps.source === nextProps.source,
+        ),
+    };
+});
 jest.mock('@components/ReceiptImage', () => mockViewWithTestID('row-image'));
 
 function buildTransaction(overrides: Partial<Transaction>): Transaction {
@@ -195,6 +206,21 @@ describe('ReceiptCell hover preview', () => {
         // Then the small image stays, and the spinner doesn't wait for an image that will never load
         expectPreviewImages(expectedImages);
         expect(screen.queryByTestId('preview-spinner')).not.toBeOnTheScreen();
+    });
+
+    it.each([
+        ['a receipt that has not been uploaded yet', LOCAL_RECEIPT_URI, 'receipt.jpg', LOCAL_RECEIPT_URI],
+        ['a PDF receipt', `${RECEIPT_URL}.pdf`, 'w_receipt.pdf', `${RECEIPT_URL}.jpg.1024.jpg`],
+    ])('removes the small image when the image of %s loads after failing', (_, source, filename, expectedImage) => {
+        // Given an open preview of a receipt with no other image to try, whose image has failed to load
+        hoverReceipt({receipt: buildReceipt(source, filename)});
+        fireLargeImageEvent('error');
+
+        // When its image loads after all, e.g. back online
+        fireLargeImageEvent('load', {nativeEvent: {width: 768, height: 1024}});
+
+        // Then only that image is left
+        expectPreviewImages([expectedImage]);
     });
 
     it('goes straight to the full photo when the receipt is hovered again after the thumbnail failed', () => {

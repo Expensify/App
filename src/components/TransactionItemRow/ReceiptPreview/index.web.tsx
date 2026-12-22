@@ -82,6 +82,7 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
         updateImageAspectRatio(width, height);
         setIsLoading(false);
         // An image that failed can load later, e.g. back online. It is no longer failed, but the full photo stays the one shown.
+        // The image keeps the handlers from when it mounted, so this reads the current failure instead of `failedSource`.
         setFailedSource((currentFailedSource) => {
             if (currentFailedSource !== imageSource) {
                 return currentFailedSource;
