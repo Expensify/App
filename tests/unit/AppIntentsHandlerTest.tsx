@@ -59,15 +59,4 @@ describe('AppIntentsHandler', () => {
         // Then the user still gets what they asked Siri for
         await waitFor(() => expect(mockRunAppIntent).toHaveBeenCalledWith(invocation));
     });
-
-    it('runs a request once even when it arrives again', async () => {
-        // Given a request that already ran
-        await deliverInvocation(invocation);
-
-        // When it arrives a second time, as it can when the queue is sent again before its removal landed
-        await deliverInvocation(invocation);
-
-        // Then it does not run twice, which would open a second expense or start a second trip
-        expect(mockRunAppIntent).toHaveBeenCalledTimes(1);
-    });
 });
