@@ -43,8 +43,7 @@ function TableRenderer({tnode}: CustomRendererProps<TBlock>) {
     const columnAlignments = getColumnAlignments(tnode);
     const linkColumnIndex = getLinkColumnIndex(tnode);
     const chevronWidth = linkColumnIndex === undefined ? 0 : variables.htmlTableChevronColumnWidth;
-    const columnsWidth = columnAlignments.length * variables.htmlTableColumnMaxWidth + 2 * variables.tableRowPaddingHorizontal + chevronWidth;
-    const contentWidth = Math.max(viewportWidth, columnsWidth);
+    const {columnWidths, contentWidth} = getTableColumnWidths(tnode, columnAlignments, viewportWidth, chevronWidth);
 
     return (
         <TableColumnAlignmentContext.Provider value={columnAlignments}>
