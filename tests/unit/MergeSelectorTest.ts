@@ -58,21 +58,21 @@ describe('Merge selectors', () => {
             makeMergePolicy(5, {accountID: ''}),
             makeMergePolicy(6, {isAuthenticationError: true}),
             makeMergePolicy(7, {syncStatus: CONST.MERGE.SYNC_STATUS.FAILED}),
+            makeMergePolicy(8, {role: CONST.POLICY.ROLE.INTEGRATION_ADMIN}),
         ]);
 
         // When the BambooHR connections that can be copied to workspace 1 are listed
         const reusablePolicies = reusableMergePoliciesSelector(policies, '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'bamboohr');
 
-        // Then only workspace 2 qualifies, since the rest are the current one, another provider, not admin, unlinked, broken or failed
-        expect(reusablePolicies).toEqual([
-            {
-                policyID: '2',
-                policyName: 'Workspace 2',
-                avatarURL: policies?.[`${ONYXKEYS.COLLECTION.POLICY}2`]?.avatarURL,
-                connections: {[CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: policies?.[`${ONYXKEYS.COLLECTION.POLICY}2`]?.connections?.[CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]},
-                successfulDate: '2026-11-30 10:00:00',
-            },
-        ]);
+        // Then workspaces 2 and 8 qualify, since the rest are the current one, another provider, a member without accounting access, unlinked, broken or failed
+        const expectedPolicy = (policyID: string) => ({
+            policyID,
+            policyName: `Workspace ${policyID}`,
+            avatarURL: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]?.avatarURL,
+            connections: {[CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]?.connections?.[CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]},
+            successfulDate: '2026-11-30 10:00:00',
+        });
+        expect(reusablePolicies).toEqual([expectedPolicy('2'), expectedPolicy('8')]);
     });
 
     it('keeps HR and recruiting connections apart', () => {

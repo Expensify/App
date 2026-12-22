@@ -126,14 +126,15 @@ function removePolicyConnection(policy: Policy, connectionName: PolicyConnection
         });
     }
 
-    // Web-E keeps a Merge connection when it can't delete the Linked Account, so a failed removal must bring it back and say so
+    // Web-E keeps a Merge connection when it can't delete the Linked Account, so a failed removal must bring it back and say so.
+    // A pending marker belongs to the copy that set it, whose own success or failure data settles it, so the restore leaves it out.
     const previousConnection = policy.connections?.[connectionName];
     if (isMergeConnectionName(connectionName) && previousConnection) {
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
-                connections: {[connectionName]: previousConnection},
+                connections: {[connectionName]: {...previousConnection, config: {...previousConnection.config, pendingFields: null}}},
                 errorFields: {[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
             },
         });

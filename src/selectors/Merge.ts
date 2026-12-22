@@ -3,7 +3,7 @@
  * Merge bills it once.
  */
 import type {MergeConnectionName} from '@libs/merge/MergeUtils';
-import {isArchivedOrPendingDeletePolicy} from '@libs/PolicyUtils';
+import {canRoleWriteAccounting, isArchivedOrPendingDeletePolicy} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import type Policy from '@src/types/onyx/Policy';
@@ -25,7 +25,7 @@ type ReusableMergePolicy = {
 };
 
 function isReusableMergeConnection(policy: OnyxEntry<Policy>, currentPolicyID: string, connectionName: MergeConnectionName): policy is Policy {
-    if (!policy || policy.id === currentPolicyID || policy.role !== CONST.POLICY.ROLE.ADMIN || isArchivedOrPendingDeletePolicy(policy)) {
+    if (!policy || policy.id === currentPolicyID || !canRoleWriteAccounting(policy.role) || isArchivedOrPendingDeletePolicy(policy)) {
         return false;
     }
 
