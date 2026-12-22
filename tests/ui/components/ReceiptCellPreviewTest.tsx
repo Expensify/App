@@ -137,8 +137,22 @@ describe('ReceiptCell hover preview', () => {
         // When the thumbnail fails to load
         fireLargeImageEvent('error');
 
-        // Then the preview loads the full photo over the small image
+        // Then the preview loads the full photo over the small image, and the spinner stays until it has loaded
         expectPreviewImages([`${RECEIPT_URL}.jpg.320.jpg`, `${RECEIPT_URL}.jpg`]);
+        expect(screen.getByTestId('preview-spinner')).toBeOnTheScreen();
+    });
+
+    it('shows only the full photo once it has loaded after the 1024px thumbnail failed', () => {
+        // Given an open preview whose thumbnail has failed to load, so it is loading the full photo
+        hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+        fireLargeImageEvent('error');
+
+        // When the full photo loads
+        fireLargeImageEvent('load', {nativeEvent: {width: 768, height: 1024}});
+
+        // Then only the full photo is left, so the small image can't show through a transparent receipt
+        expectPreviewImages([`${RECEIPT_URL}.jpg`]);
+        expect(screen.queryByTestId('preview-spinner')).not.toBeOnTheScreen();
     });
 
     it('keeps the small image when the full photo fails to load too', () => {

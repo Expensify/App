@@ -78,9 +78,18 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
         setIsLoading(false);
     };
 
+    // Once the 1024px thumbnail has failed, the full photo is shown instead, and it stays shown if it fails too.
+    const hasThumbnailFailed = failedSource === source || (!!fallbackSource && failedSource === fallbackSource);
+    const imageSource = hasThumbnailFailed && fallbackSource ? fallbackSource : source;
+    const willLoadFallback = imageSource === source && !!fallbackSource && fallbackSource !== source;
+
     const handleError = () => {
+        setFailedSource(imageSource);
+        // The full photo starts loading next, so the spinner and the small image stay until it has loaded.
+        if (willLoadFallback) {
+            return;
+        }
         setIsLoading(false);
-        setFailedSource(source);
     };
 
     useEffect(() => {
@@ -93,10 +102,8 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
 
     const shouldShowImage = source && !(isEReceipt || isDistanceEReceipt || isPerDiemEReceipt);
     const shouldShowDistanceEReceipt = isDistanceEReceipt && !isEReceipt && !isPerDiemEReceipt;
-    const hasSourceFailed = failedSource === source;
-    const imageSource = hasSourceFailed && fallbackSource ? fallbackSource : source;
     const sourceObject = typeof imageSource === 'string' ? {uri: imageSource} : imageSource;
-    const shouldShowPlaceholder = (isLoading || hasSourceFailed) && !!placeholderSource;
+    const shouldShowPlaceholder = (isLoading || failedSource === imageSource) && !!placeholderSource;
     const placeholderObject = typeof placeholderSource === 'string' ? {uri: placeholderSource} : placeholderSource;
 
     const anchoredPositionStyle = getAnchoredPreviewPosition(anchorPosition, windowWidth, windowHeight, previewHeight);
