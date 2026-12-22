@@ -119,4 +119,19 @@ describe('getTableColumnWidths', () => {
         expect(contentWidth).toBe(NARROW_VIEWPORT_WIDTH);
         expect(sumOf(columnWidths)).toBe(NARROW_VIEWPORT_WIDTH - ROW_PADDING_WIDTH - CHEVRON_WIDTH);
     });
+
+    it('keeps a table inside a wide message and shows a long merchant name in full while there is room for it', () => {
+        // Given a table with a merchant name wider than an equal share of a wide message
+        mockMeasuredWidths.set(LONG_MERCHANT, LONG_MERCHANT_WIDTH);
+        const expenseTable = table(EXPENSE_HEADERS, [...EXPENSE_ROWS, [LONG_MERCHANT, '2026-11-09', '$14']]);
+
+        // When it is laid out in the wide dedicated Concierge chat
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, expenseAlignments(3), WIDE_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the rows end exactly at the message's edge, so the chevrons aren't clipped, and the merchant column is
+        // wide enough for the whole name, since the message has room to spare
+        expect(contentWidth).toBe(WIDE_VIEWPORT_WIDTH);
+        expect(sumOf(columnWidths)).toBe(WIDE_VIEWPORT_WIDTH - ROW_PADDING_WIDTH - CHEVRON_WIDTH);
+        expect(columnWidths.at(0)).toBeGreaterThanOrEqual(LONG_MERCHANT_WIDTH + variables.htmlTableCellSpacing);
+    });
 });
