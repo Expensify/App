@@ -218,8 +218,9 @@ describe('actions/IOU/Receipt', () => {
         });
 
         it('should clear the scan error when the receipt is replaced', async () => {
-            // Given a moved expense whose receipt carries a skipped-scan message
-            const transaction = await setupTransactionWithSnapshot(transactionID, {receipt: {source: 'test1'}, errorFields: {scan: {123456: 'Receipt not scanned'}}});
+            // Given a moved expense whose receipt carries a skipped-scan message, keyed by the microsecond timestamp the backend uses
+            const scanErrorTimestamp = '1737000000000000';
+            const transaction = await setupTransactionWithSnapshot(transactionID, {receipt: {source: 'test1'}, errorFields: {scan: {[scanErrorTimestamp]: 'Receipt not scanned'}}});
 
             // When replaceReceipt is called with a new file that starts its own scan
             replaceReceipt({
@@ -1472,8 +1473,9 @@ describe('actions/IOU/Receipt', () => {
         it('should clear the scan error optimistically and restore it on failure', async () => {
             // eslint-disable-next-line rulesdir/no-multiple-api-calls
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
-            // Given a moved expense whose receipt carries a skipped-scan message
-            const scanError = {123456: 'Receipt not scanned'};
+            // Given a moved expense whose receipt carries a skipped-scan message, keyed by the microsecond timestamp the backend uses
+            const scanErrorTimestamp = '1737000000000000';
+            const scanError = {[scanErrorTimestamp]: 'Receipt not scanned'};
             const transactionWithScanError = {...transaction, errorFields: {scan: scanError}};
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transactionWithScanError);
             await waitForBatchedUpdates();
