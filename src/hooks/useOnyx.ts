@@ -2,6 +2,7 @@ import {SearchQueryContext, SearchShouldUseLiveDataContext} from '@components/Se
 import {useIsOnSearch} from '@components/Search/SearchScopeProvider';
 
 import {isRecord} from '@libs/ObjectUtils';
+import {getSnapshotPersonalDetailsList} from '@libs/PersonalDetailsCollection';
 import isSnapshotCompatibleKey from '@libs/SnapshotUtils';
 
 import CONST from '@src/CONST';
@@ -19,11 +20,17 @@ type UseOnyxWithoutSnapshots = typeof useOnyxWithoutSnapshots;
 // Reads key data from a snapshot that Onyx hands to a selector as an untyped value
 const readSnapshotKeyData = <TKey extends OnyxKey, TReturnValue>(snapshotData: unknown, key: TKey): TReturnValue => {
     const data: Record<string, unknown> = isRecord(snapshotData) && isRecord(snapshotData.data) ? snapshotData.data : {};
+    // Snapshots can carry personal details as the legacy `personalDetailsList` map, so collection reads fall back to it
+    const legacyPersonalDetails = key.startsWith(ONYXKEYS.COLLECTION.PERSONAL_DETAILS) ? getSnapshotPersonalDetailsList(data) : undefined;
     let keyData: unknown;
     if (key.endsWith('_')) {
         // Create object to store matching entries
         const result: Record<string, unknown> = {};
         const prefix = key;
+
+        for (const [accountID, value] of Object.entries(legacyPersonalDetails ?? {})) {
+            result[`${prefix}${accountID}`] = value;
+        }
 
         // Get all keys that start with the prefix
         for (const [dataKey, value] of Object.entries(data)) {
@@ -34,7 +41,7 @@ const readSnapshotKeyData = <TKey extends OnyxKey, TReturnValue>(snapshotData: u
         }
         keyData = Object.keys(result).length > 0 ? result : undefined;
     } else {
-        keyData = data[key];
+        keyData = data[key] ?? legacyPersonalDetails?.[key.slice(ONYXKEYS.COLLECTION.PERSONAL_DETAILS.length)];
     }
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the snapshot holds server data under Onyx key strings, so nothing at runtime proves the type the caller reads
     return keyData as TReturnValue;

@@ -643,6 +643,7 @@ export default await buildOxlintConfig({
                 'src/hooks/usePersonalDetails.ts',
                 'src/libs/PersonalDetailsStore.ts',
                 'src/libs/PersonalDetailsUtils.ts',
+                'src/libs/PersonalDetailsCollection.ts',
                 'src/components/OnyxListItemProvider.tsx',
                 'src/libs/ExportOnyxState/masking.ts',
                 'src/libs/migrations/MovePersonalDetailsListToCollection.ts',

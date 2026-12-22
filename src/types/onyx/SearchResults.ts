@@ -435,6 +435,7 @@ type SearchReport = Report & {
 /** SearchResultDataType */
 type SearchResultDataType = PrefixedRecord<typeof ONYXKEYS.COLLECTION.TRANSACTION, SearchTransaction> &
     Partial<Record<typeof ONYXKEYS.PERSONAL_DETAILS_LIST, Record<string, PersonalDetails> | undefined>> &
+    Partial<PrefixedRecord<typeof ONYXKEYS.COLLECTION.PERSONAL_DETAILS, PersonalDetails>> &
     PrefixedRecord<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS, Record<string, ReportAction>> &
     Partial<PrefixedRecord<typeof ONYXKEYS.COLLECTION.REPORT_METADATA, ReportMetadata>> &
     // Trip rooms returned by a trip search carry the trip's fields on top of the report

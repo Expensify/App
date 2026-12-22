@@ -4,6 +4,8 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
+import {isRecord} from './ObjectUtils';
+
 const PREFIX_LENGTH = ONYXKEYS.COLLECTION.PERSONAL_DETAILS.length;
 
 function getPersonalDetailsKey(accountID: number | string | undefined) {
@@ -30,4 +32,10 @@ function toPersonalDetailsList(collection: OnyxCollection<PersonalDetails>): Per
     return personalDetailsList;
 }
 
-export {getPersonalDetailsKey, toPersonalDetailsList};
+/** The legacy `personalDetailsList` map that Search snapshots can still carry in their `data` */
+function getSnapshotPersonalDetailsList(snapshotData: Record<string, unknown>): Record<string, unknown> | undefined {
+    const personalDetailsList = snapshotData[ONYXKEYS.PERSONAL_DETAILS_LIST];
+    return isRecord(personalDetailsList) ? personalDetailsList : undefined;
+}
+
+export {getPersonalDetailsKey, getSnapshotPersonalDetailsList, toPersonalDetailsList};
