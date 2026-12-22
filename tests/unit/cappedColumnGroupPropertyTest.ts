@@ -15,7 +15,7 @@ const NO_ROW_CHROME: RowChromeWidths = {selectionColumnWidth: 0, totalGapWidth: 
 const PINNED_GROUP_MAX_SHARE = 2 / 3;
 
 const MIN_WIDTH = CONST.TABLES.COLUMN_RESIZE.MIN_WIDTH;
-const SEEDS = Array.from({length: 40}, (_, index) => index + 1);
+const SEEDS = Array.from({length: 200}, (_, index) => index + 1);
 const STEPS_PER_SEED = 60;
 const MIN_TABLE_WIDTH = 450;
 const MAX_TABLE_WIDTH = 2200;
@@ -35,6 +35,9 @@ const ARROW_CHANCE = 0.5;
 const MAX_POINTER_MOVES = 5;
 const MAX_KEY_PRESSES = 6;
 
+// The fewest data columns a hide step leaves shown.
+const MIN_SHOWN_DATA_COLUMN_COUNT = 2;
+
 // How often an arrow key press goes the way the keyboard resize started in, and not back.
 const SAME_DIRECTION_CHANCE = 0.8;
 
@@ -47,6 +50,9 @@ const CHECKED_TABLE_WIDTHS = [450, 600, 800, 1000, 1300, 1600, 2000];
 
 // How far one pointer move travels at most, in px.
 const MAX_POINTER_TRAVEL = 250;
+
+// The shortest travel a drag paints: one px past the slop.
+const FIRST_PAINTED_TRAVEL = CONST.RESIZE_HANDLE.DRAG_SLOP + 1;
 
 // How far past its start width a column is dragged when checking that its edge only moves with the pointer.
 const EDGE_SWEEP_WIDTH = 600;
@@ -148,14 +154,17 @@ type Violations = {
 };
 
 /**
- * Puts one random table through random window widths, drags, arrow keys, clicks on an edge and pin changes, the way
- * `useColumnResize` paints and saves them, and records every broken invariant with the seed and step that broke it.
+ * Puts one random table through random window widths, drags, arrow keys, clicks on an edge, pin changes and hidden columns,
+ * the way `useColumnResize` paints and saves them, and records every broken invariant with the seed and step that broke it.
  */
 function simulate(seed: number, violations: Violations) {
     const random = createRandom(seed);
     const table = createTable(random);
-    const allKeys = table.columns.map((column) => column.key);
-    const growableColumnKey = table.columns.findLast((column) => !!column.label)?.key;
+    const dataColumnKeys = table.columns.slice(0, table.dataColumnCount).map((column) => column.key);
+    const hiddenKeys = new Set<string>();
+    const getColumns = () => table.columns.filter((column) => !hiddenKeys.has(column.key));
+    const getKeys = () => getColumns().map((column) => column.key);
+    const getGrowableColumnKey = () => getColumns().findLast((column) => !!column.label)?.key;
     let pinnedCount = random.int(0, table.dataColumnCount);
     let tableWidth = random.int(MIN_TABLE_WIDTH, MAX_TABLE_WIDTH);
     let stored: StoredTableColumnWidths | undefined;
@@ -165,16 +174,17 @@ function simulate(seed: number, violations: Violations) {
         violations[invariant].push(`seed ${seed}, ${pinnedCount} pinned, ${context}: ${detail}`);
     };
 
-    const getPinnedKeys = () => allKeys.slice(0, pinnedCount);
+    const getPinnedKeys = () => dataColumnKeys.slice(0, pinnedCount).filter((key) => !hiddenKeys.has(key));
 
     /** Whether a column after the pinned ones can use the room their cap frees. Without one, the last pinned column fills it. */
-    const hasHeadedColumnAfterPins = () => table.columns.slice(pinnedCount).some((column) => !!column.label);
+    const hasHeadedColumnAfterPins = () => table.columns.slice(pinnedCount).some((column) => !!column.label && !hiddenKeys.has(column.key));
 
     const getLayout = (width: number, storedTableColumnWidths = stored, maxGroupWidth = Math.floor(width * PINNED_GROUP_MAX_SHARE)) => {
         const columnKeys = getPinnedKeys();
         return getPersistedColumnLayout({
-            columns: table.columns,
-            freshColumnWidths: table.freshColumnWidths,
+            columns: getColumns(),
+            // Content sizing only knows the columns that are shown.
+            freshColumnWidths: Object.fromEntries(getKeys().map((key) => [key, table.freshColumnWidths[key] ?? 0])),
             storedTableColumnWidths,
             tableWidth: width,
             rowChromeWidths: NO_ROW_CHROME,
@@ -190,16 +200,17 @@ function simulate(seed: number, violations: Violations) {
         const uncappedWidths = getLayout(width, stored, Number.MAX_SAFE_INTEGER).resolvedColumnWidths;
         const uncappedGroupWidth = getWidthSum(getPinnedKeys(), uncappedWidths);
         const overCapWidth = uncappedGroupWidth - Math.floor(width * PINNED_GROUP_MAX_SHARE);
-        const neededWidth = hasHeadedColumnAfterPins() ? overCapWidth : Math.min(overCapWidth, getWidthSum(allKeys, uncappedWidths) - width);
+        const neededWidth = hasHeadedColumnAfterPins() ? overCapWidth : Math.min(overCapWidth, getWidthSum(getKeys(), uncappedWidths) - width);
         return {uncappedGroupWidth, neededWidth: Math.max(neededWidth, 0)};
     };
 
     /** The widths a person sees: the growable column's track also stretches over room the other columns leave in the row. */
     const getVisibleWidths = (widths: Record<string, number>) => {
+        const growableColumnKey = getGrowableColumnKey();
         if (!growableColumnKey) {
             return widths;
         }
-        const leftoverWidth = Math.max(tableWidth - getWidthSum(allKeys, widths), 0);
+        const leftoverWidth = Math.max(tableWidth - getWidthSum(getKeys(), widths), 0);
         return {...widths, [growableColumnKey]: (widths[growableColumnKey] ?? 0) + leftoverWidth};
     };
 
@@ -208,7 +219,7 @@ function simulate(seed: number, violations: Violations) {
         const frameWidths = {...paintedWidths, ...layout.getResizedColumnWidths(columnKey, width)};
         const startWidth = layout.resolvedColumnWidths[columnKey] ?? 0;
 
-        const earlierKeys = allKeys.slice(0, allKeys.indexOf(columnKey));
+        const earlierKeys = getKeys().slice(0, getKeys().indexOf(columnKey));
         const movedEarlierWidths = getChangedWidths(Object.fromEntries(earlierKeys.map((key) => [key, layout.resolvedColumnWidths[key] ?? 0])), frameWidths);
         if (movedEarlierWidths.length > 0) {
             report('keepsEarlierColumns', `${columnKey} at ${width}px moved ${movedEarlierWidths.join(', ')}`);
@@ -255,13 +266,16 @@ function simulate(seed: number, violations: Violations) {
                 problems.push(`narrowed width ${key} ${width}px next to ${nextStored.columnWidths[key]}px`);
             }
         }
+        if (narrowedColumnWidths && Object.keys(narrowedColumnWidths).length === 0) {
+            problems.push('narrowed widths saved with no column in them');
+        }
         if (slackWidth !== undefined && (!narrowedColumnWidths || slackWidth <= 0)) {
             problems.push(`slack ${slackWidth}px`);
         }
 
         // A client without the cap paints the saved widths as they are, so no pinned column is saved narrower than it shows.
         for (const key of resizablePinnedKeys) {
-            if (key !== growableColumnKey && (nextStored.columnWidths[key] ?? 0) < (screenWidths[key] ?? 0)) {
+            if (key !== getGrowableColumnKey() && (nextStored.columnWidths[key] ?? 0) < (screenWidths[key] ?? 0)) {
                 problems.push(`${key} saved at ${nextStored.columnWidths[key]}px while it shows ${screenWidths[key]}px`);
             }
         }
@@ -314,6 +328,12 @@ function simulate(seed: number, violations: Violations) {
         const width = paintedWidths[columnKey] ?? 0;
         if (width === layout.resolvedColumnWidths[columnKey]) {
             return;
+        }
+
+        // The table paints the column at its painted width once more before saving, which must move nothing.
+        const repaintedWidths = getChangedWidths(paintedWidths, {...paintedWidths, ...layout.getResizedColumnWidths(columnKey, width)});
+        if (repaintedWidths.length > 0) {
+            report('releasesWithoutJump', `the release repainted ${repaintedWidths.join(', ')}`);
         }
 
         settle(layout, paintedWidths, columnKey, width, true);
@@ -389,7 +409,7 @@ function simulate(seed: number, violations: Violations) {
         const pinnedKeys = getPinnedKeys();
         const resizablePinnedKeys = pinnedKeys.filter((key) => layout.resizableColumnKeys.includes(key));
 
-        const fractionalKeys = allKeys.filter((key) => !Number.isInteger(widths[key]));
+        const fractionalKeys = getKeys().filter((key) => !Number.isInteger(widths[key]));
         if (fractionalKeys.length > 0) {
             report('paintsWholePixels', `at ${width}px: ${fractionalKeys.map((key) => `${key} ${widths[key]}`).join(', ')}`);
         }
@@ -403,7 +423,7 @@ function simulate(seed: number, violations: Violations) {
         const isEveryPinnedColumnAtFloor = resizablePinnedKeys.every((key) => (widths[key] ?? 0) <= MIN_WIDTH);
 
         // Pinned columns that hold every headed column may fill the table, so their cap only counts once the row overflows.
-        const isCapApplied = hasHeadedColumnAfterPins() || getWidthSum(allKeys, widths) > width;
+        const isCapApplied = hasHeadedColumnAfterPins() || getWidthSum(getKeys(), widths) > width;
         if (isCapApplied && groupWidth > maxGroupWidth && !isEveryPinnedColumnAtFloor) {
             report('keepsGroupUnderCap', `at ${width}px the pinned columns take ${groupWidth}px, over their ${maxGroupWidth}px cap`);
         }
@@ -433,6 +453,16 @@ function simulate(seed: number, violations: Violations) {
             const jumpedWidths = getChangedWidths(startWidths, {...startWidths, ...layout.getResizedColumnWidths(columnKey, startWidths[columnKey] ?? 0)});
             if (jumpedWidths.length > 0) {
                 report('startsWithoutJump', `${columnKey}: ${jumpedWidths.join(', ')}`);
+            }
+
+            // The first frame the table paints is one px past the slop, so no column may move further than that.
+            for (const travel of [FIRST_PAINTED_TRAVEL, -FIRST_PAINTED_TRAVEL]) {
+                const width = getDraggedSize(startWidths[columnKey] ?? 0, travel, {min: layout.dragMinWidths[columnKey] ?? MIN_WIDTH});
+                const frameWidths = {...startWidths, ...layout.getResizedColumnWidths(columnKey, width)};
+                const farMovedKeys = getKeys().filter((key) => Math.abs((frameWidths[key] ?? 0) - (startWidths[key] ?? 0)) > FIRST_PAINTED_TRAVEL);
+                if (farMovedKeys.length > 0) {
+                    report('startsWithoutJump', `${columnKey} dragged ${travel}px moved ${farMovedKeys.map((key) => `${key} ${startWidths[key]} -> ${frameWidths[key]}`).join(', ')}`);
+                }
             }
         }
     };
@@ -505,13 +535,22 @@ function simulate(seed: number, violations: Violations) {
     for (let step = 0; step < STEPS_PER_SEED; step++) {
         const layout = getLayout(tableWidth);
         const columnKey = random.pick(layout.resizableColumnKeys);
-        const operation = random.pick(['window', 'drag', 'drag', 'keys', 'click', 'doubleClick', 'pin']);
+        const operation = random.pick(['window', 'drag', 'drag', 'keys', 'click', 'doubleClick', 'pin', 'hide']);
 
         if (operation === 'window' || !columnKey) {
             tableWidth = random.int(MIN_TABLE_WIDTH, MAX_TABLE_WIDTH);
             context = `step ${step}, window to ${tableWidth}px`;
         } else if (operation === 'pin') {
             changePins(layout, step);
+        } else if (operation === 'hide') {
+            // Shows a hidden column again, or hides one while at least two would stay, pinned and held ones included.
+            const toggledKey = random.pick(dataColumnKeys) ?? '';
+            if (hiddenKeys.has(toggledKey)) {
+                hiddenKeys.delete(toggledKey);
+            } else if (dataColumnKeys.length - hiddenKeys.size > MIN_SHOWN_DATA_COLUMN_COUNT) {
+                hiddenKeys.add(toggledKey);
+            }
+            context = `step ${step}, ${toggledKey} ${hiddenKeys.has(toggledKey) ? 'hidden' : 'shown'} at ${tableWidth}px`;
         } else if (operation === 'drag') {
             drag(layout, step, columnKey);
         } else if (operation === 'keys') {
@@ -530,7 +569,7 @@ function simulate(seed: number, violations: Violations) {
 
 describe('getPersistedColumnLayout with a capped column group, put through random resizes', () => {
     // Every test reads the same runs: random tables with up to every data column pinned, put through random window widths,
-    // drags, arrow keys, clicks on an edge and pin changes, painted and saved the way the table does.
+    // drags, arrow keys, clicks on an edge, pin changes and hidden columns, painted and saved the way the table does.
     const violations: Violations = {
         startsWithoutJump: [],
         releasesWithoutJump: [],
@@ -556,17 +595,19 @@ describe('getPersistedColumnLayout with a capped column group, put through rando
         expect({count: violations[invariant].length, examples: violations[invariant].slice(0, PRINTED_VIOLATION_COUNT)}).toEqual({count: 0, examples: []});
     }
 
-    it('moves nothing when a drag starts', () => {
+    it('moves nothing when a drag starts, and no column further than the pointer in the first frame', () => {
         // Given the layout after every step of the runs
-        // When each resizable edge is grabbed before the pointer moves
-        // Then every column keeps its width, because a drag starts from what is on screen
+        // When each resizable edge is grabbed before the pointer moves, and then moved one px past the drag slop
+        // Then every column keeps its width at the grab, because a drag starts from what is on screen, and no column moves
+        // further than the pointer travelled in the first frame the table paints
         expectNoViolations('startsWithoutJump');
     });
 
     it('moves nothing when a drag, arrow key or fit is saved', () => {
         // Given every resize in the runs that saved the column as resized
         // When the saved layout is painted at the same table width
-        // Then every column keeps the width the resize showed, so letting go of an edge never makes the table jump
+        // Then every column keeps the width the resize showed, so letting go of an edge never makes the table jump. Painting the
+        // column at its painted width once more before the save moves nothing either
         expectNoViolations('releasesWithoutJump');
     });
 
@@ -632,7 +673,7 @@ describe('getPersistedColumnLayout with a capped column group, put through rando
     it('saves only group state that matches the pins', () => {
         // Given every save in the runs
         // When its held column, narrowed widths and slack are compared with the pins at the time
-        // Then the held column is pinned, the narrowed widths belong to other resizable pinned columns and are narrower than
+        // Then the held column is pinned, the narrowed widths are never saved empty, belong to other resizable pinned columns and are narrower than
         // their saved widths, slack comes only with them, a reset lets go of the held column, and nothing pinned is saved
         // narrower than it shows, so a client without the cap paints a sensible table
         expectNoViolations('savesConsistentGroupState');

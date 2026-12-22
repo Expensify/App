@@ -253,9 +253,9 @@ function getCappedGroupLayout({columns, columnWidths, paintedColumnWidths, cappe
     const narrowedColumnWidths: Record<string, number> = {};
     for (const column of getGroupColumns(columns, cappedColumnGroup).filter(isColumnResizable)) {
         const uncappedWidth = columnWidths[column.key] ?? 0;
+        const paintedWidth = paintedColumnWidths[column.key] ?? uncappedWidth;
 
         // A column painted wider than it is saved holds the row's leftover, which isn't its own width.
-        const paintedWidth = Math.min(paintedColumnWidths[column.key] ?? uncappedWidth, uncappedWidth);
         if (column.key !== heldColumnKey && paintedWidth < uncappedWidth) {
             narrowedColumnWidths[column.key] = paintedWidth;
         }
@@ -266,7 +266,7 @@ function getCappedGroupLayout({columns, columnWidths, paintedColumnWidths, cappe
     }
 
     // A held column dragged narrower leaves the others where they were, so the group can end up narrower than its cap asks.
-    const slackWidth = Math.max(getGroupSlackWidth({columns, columnWidths, paintedColumnWidths, cappedColumnGroup, availableColumnsWidth, heldColumnKey}), 0);
+    const slackWidth = getGroupSlackWidth({columns, columnWidths, paintedColumnWidths, cappedColumnGroup, availableColumnsWidth, heldColumnKey});
 
     return {narrowedColumnWidths, ...(slackWidth > 0 ? {slackWidth} : {})};
 }
@@ -453,5 +453,5 @@ function resolveDraggedGroupColumnWidths({resizedColumnKeys, leftover, ...dragPa
 }
 
 export default getCappedColumnGroupWidths;
-export {getCappedGroupLayout, getDraggedGroupColumnWidths, getStoredCappedGroupWidths, resolveDraggedGroupColumnWidths};
+export {getDraggedGroupColumnWidths, getStoredCappedGroupWidths, resolveDraggedGroupColumnWidths};
 export type {CappedColumnGroup, CappedGroup};

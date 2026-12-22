@@ -161,13 +161,12 @@ describe('useSearchColumnWidths', () => {
         ).result.current;
 
         // Then both narrow by the same factor until the pinned group, with its padding, gap and trailing gap, covers two thirds of
-        // the table, so the columns after it still show
+        // the table in whole px, so the columns after it still show
         const merchantWidth = resizableLayout?.resolvedColumnWidths[MERCHANT] ?? 0;
         const descriptionWidth = resizableLayout?.resolvedColumnWidths[DESCRIPTION] ?? 0;
         const groupWidth = variables.searchTableRowPaddingHorizontal + merchantWidth + variables.searchTableColumnGap + descriptionWidth + PINNED_GROUP_TRAILING_INSET;
         const visibleTableWidth = TABLE_WIDTH - variables.searchTableRowMarginHorizontal;
-        expect(groupWidth).toBeGreaterThan((visibleTableWidth * 2) / 3 - 2);
-        expect(groupWidth).toBeLessThanOrEqual((visibleTableWidth * 2) / 3);
+        expect(groupWidth).toBe(Math.floor((visibleTableWidth * 2) / 3));
         expect(merchantWidth / descriptionWidth).toBeCloseTo(3, 1);
     });
 

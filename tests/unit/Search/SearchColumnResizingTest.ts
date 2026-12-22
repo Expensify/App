@@ -89,8 +89,8 @@ describe('getSearchTablePinnedColumnGroup', () => {
         // When the pinned group is worked out
         const group = getSearchTablePinnedColumnGroup(columns, [MERCHANT, DESCRIPTION], 900, 12);
 
-        // Then it holds the checkbox and both pinned columns, which may take the 600px share less the row padding before them,
-        // the two gaps between them and the gap after them
+        // Then it holds the checkbox and both pinned columns, which may take two thirds of the 880px right of the wrapper's margin,
+        // less the row padding before them, the two gaps between them and the gap after them
         expect(group).toEqual({
             columnKeys: [SELECTION, MERCHANT, DESCRIPTION],
             maxWidth: Math.floor(((900 - variables.searchTableRowMarginHorizontal) * 2) / 3) - variables.searchTableRowPaddingHorizontal - 2 * variables.searchTableColumnGap - 12,
@@ -106,6 +106,56 @@ describe('getSearchTablePinnedColumnGroup', () => {
 
         // Then the arrow stays out of it, since it never sticks
         expect(group?.columnKeys).toEqual([SELECTION, MERCHANT]);
+    });
+
+    it('holds every column when all of them are pinned and no arrow follows', () => {
+        // Given a table without an arrow whose two data columns are both pinned
+        const columns = [SELECTION, MERCHANT, DESCRIPTION];
+
+        // When the pinned group is worked out
+        const group = getSearchTablePinnedColumnGroup(columns, [MERCHANT, DESCRIPTION], 900, 12);
+
+        // Then the last column is in the group too, because no column is left to end it
+        expect(group?.columnKeys).toEqual(columns);
+    });
+
+    it('takes only the pinned columns that lead the row, the way the rows group them', () => {
+        // Given Merchant and Description pinned, with unpinned Date rendered between them
+        const columns = [SELECTION, MERCHANT, DATE, DESCRIPTION, ARROW];
+
+        // When the pinned group is worked out
+        const group = getSearchTablePinnedColumnGroup(columns, [MERCHANT, DESCRIPTION], 900, 12);
+
+        // Then it stops at Date, since a row only sticks the pinned columns before its first unpinned one
+        expect(group?.columnKeys).toEqual([SELECTION, MERCHANT]);
+    });
+
+    it('leaves out a pinned column the table does not show', () => {
+        // Given Description pinned but not shown, next to the shown and pinned Merchant
+        const columns = [SELECTION, MERCHANT, DATE, ARROW];
+
+        // When the pinned group is worked out
+        const group = getSearchTablePinnedColumnGroup(columns, [DESCRIPTION, MERCHANT], 900, 12);
+
+        // Then the group is the checkbox and Merchant, and no gap is counted for the hidden column
+        expect(group).toEqual({
+            columnKeys: [SELECTION, MERCHANT],
+            maxWidth: Math.floor(((900 - variables.searchTableRowMarginHorizontal) * 2) / 3) - variables.searchTableRowPaddingHorizontal - variables.searchTableColumnGap - 12,
+        });
+    });
+
+    it('caps the pinned columns of a row that renders no checkbox', () => {
+        // Given a row without the selection slot, like a report row while reports can't be selected
+        const columns = [MERCHANT, DESCRIPTION, DATE, ARROW];
+
+        // When the pinned group is worked out
+        const group = getSearchTablePinnedColumnGroup(columns, [MERCHANT, DESCRIPTION], 900, 12);
+
+        // Then the group is the two columns, with the one gap between them
+        expect(group).toEqual({
+            columnKeys: [MERCHANT, DESCRIPTION],
+            maxWidth: Math.floor(((900 - variables.searchTableRowMarginHorizontal) * 2) / 3) - variables.searchTableRowPaddingHorizontal - variables.searchTableColumnGap - 12,
+        });
     });
 
     it('caps nothing while no column is pinned', () => {
