@@ -72,16 +72,23 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
         setImageAspectRatio(height ? width / height : 'auto');
     };
 
+    // Once the 1024px thumbnail has failed, the preview loads the full photo and doesn't go back to the thumbnail, even if the full photo fails too.
+    const hasThumbnailFailed = failedSource === source || (!!fallbackSource && failedSource === fallbackSource);
+    const imageSource = hasThumbnailFailed && fallbackSource ? fallbackSource : source;
+    const willLoadFallback = imageSource === source && !!fallbackSource && fallbackSource !== source;
+
     const handleLoad = (e: ImageOnLoadEvent) => {
         const {width, height} = e.nativeEvent;
         updateImageAspectRatio(width, height);
         setIsLoading(false);
+        // An image that failed can load later, e.g. back online. It is no longer failed, but the full photo stays the one shown.
+        setFailedSource((currentFailedSource) => {
+            if (currentFailedSource !== imageSource) {
+                return currentFailedSource;
+            }
+            return imageSource === source ? undefined : source;
+        });
     };
-
-    // Once the 1024px thumbnail has failed, the full photo is shown instead, and it stays shown if it fails too.
-    const hasThumbnailFailed = failedSource === source || (!!fallbackSource && failedSource === fallbackSource);
-    const imageSource = hasThumbnailFailed && fallbackSource ? fallbackSource : source;
-    const willLoadFallback = imageSource === source && !!fallbackSource && fallbackSource !== source;
 
     const handleError = () => {
         setFailedSource(imageSource);
@@ -103,6 +110,7 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
     const shouldShowImage = source && !(isEReceipt || isDistanceEReceipt || isPerDiemEReceipt);
     const shouldShowDistanceEReceipt = isDistanceEReceipt && !isEReceipt && !isPerDiemEReceipt;
     const sourceObject = typeof imageSource === 'string' ? {uri: imageSource} : imageSource;
+    // The small image also stays when the shown image failed, so the user still sees the receipt.
     const shouldShowPlaceholder = (isLoading || failedSource === imageSource) && !!placeholderSource;
     const placeholderObject = typeof placeholderSource === 'string' ? {uri: placeholderSource} : placeholderSource;
 

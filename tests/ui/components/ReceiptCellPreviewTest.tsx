@@ -168,6 +168,56 @@ describe('ReceiptCell hover preview', () => {
         expect(screen.queryByTestId('preview-spinner')).not.toBeOnTheScreen();
     });
 
+    it('removes the small image when the full photo loads after failing, e.g. back online', () => {
+        // Given an open preview whose thumbnail and full photo have both failed to load
+        hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+        fireLargeImageEvent('error');
+        fireLargeImageEvent('error');
+
+        // When the full photo loads after all
+        fireLargeImageEvent('load', {nativeEvent: {width: 768, height: 1024}});
+
+        // Then only the full photo is left, and the preview doesn't go back to the missing thumbnail
+        expectPreviewImages([`${RECEIPT_URL}.jpg`]);
+        expect(screen.queryByTestId('preview-spinner')).not.toBeOnTheScreen();
+    });
+
+    it.each([
+        ['a receipt that has not been uploaded yet', LOCAL_RECEIPT_URI, 'receipt.jpg', [mockLocalThumbnailURI, LOCAL_RECEIPT_URI]],
+        ['a PDF receipt', `${RECEIPT_URL}.pdf`, 'w_receipt.pdf', [`${RECEIPT_URL}.jpg.320.jpg`, `${RECEIPT_URL}.jpg.1024.jpg`]],
+    ])('keeps the small image without a spinner when the image of %s fails to load', (_, source, filename, expectedImages) => {
+        // Given an open preview of a receipt that has no other image to try
+        hoverReceipt({receipt: buildReceipt(source, filename)});
+
+        // When its image fails to load
+        fireLargeImageEvent('error');
+
+        // Then the small image stays, and the spinner doesn't wait for an image that will never load
+        expectPreviewImages(expectedImages);
+        expect(screen.queryByTestId('preview-spinner')).not.toBeOnTheScreen();
+    });
+
+    it('goes straight to the full photo when the receipt is hovered again after the thumbnail failed', () => {
+        // Given a receipt whose thumbnail failed, so the preview showed the full photo
+        hoverReceipt({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'w_receipt.jpg')});
+        fireLargeImageEvent('error');
+        fireLargeImageEvent('load', {nativeEvent: {width: 768, height: 1024}});
+
+        // When the user moves the pointer away and points at the receipt again
+        fireEvent(screen.getByTestId('row-image'), 'mouseLeave');
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.SHOW_HOVER_PREVIEW_DELAY);
+        });
+        expectPreviewImages([]);
+        fireEvent(screen.getByTestId('row-image'), 'mouseEnter');
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.SHOW_HOVER_PREVIEW_DELAY);
+        });
+
+        // Then the preview loads the full photo again and doesn't ask for the missing thumbnail
+        expectPreviewImages([`${RECEIPT_URL}.jpg`]);
+    });
+
     it('still shows the server image of a PDF receipt', () => {
         // Given an expense with a PDF receipt
         // When the user points at the receipt
