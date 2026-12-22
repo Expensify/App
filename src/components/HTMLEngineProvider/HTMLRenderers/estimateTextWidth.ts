@@ -38,11 +38,20 @@ const EMOJI_WIDTH = 1.3;
  */
 const WIDE_GLYPH_WIDTH = 1.05;
 
+/**
+ * Characters that join or style the character before them and take no width of their own: the zero-width space,
+ * non-joiner and joiner, and the text and emoji variation selectors.
+ */
+const ZERO_WIDTH_CHARACTERS = new Set(['\u200B', '\u200C', '\u200D', '\uFE0E', '\uFE0F']);
+
 /** Matches emoji. */
 const EMOJI_PATTERN = /\p{Extended_Pictographic}/u;
 
 /** Width of a character outside the tables, in ems. */
 function getFallbackWidth(character: string): number {
+    if (ZERO_WIDTH_CHARACTERS.has(character)) {
+        return 0;
+    }
     return EMOJI_PATTERN.test(character) ? EMOJI_WIDTH : WIDE_GLYPH_WIDTH;
 }
 
