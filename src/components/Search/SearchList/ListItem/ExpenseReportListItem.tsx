@@ -183,11 +183,11 @@ function ExpenseReportListItemInner({
         enabled: !!searchData,
     });
 
-    const isDisabledCheckbox = reportItem.isDisabled ?? reportItem.isDisabledCheckbox;
-
     // Prefer live Onyx data over stale search snapshot for pending delete check.
     const reportForPendingDeleteCheck = parentReport ?? reportItem;
     const isPendingDelete = isReportPendingDelete(reportForPendingDeleteCheck);
+
+    const isDisabledCheckbox = isPendingDelete || (reportItem.isDisabled ?? reportItem.isDisabledCheckbox);
 
     // Prefer live Onyx policy data over snapshot to ensure fresh policy settings
     // like isAttendeeTrackingEnabled is not missing

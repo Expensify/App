@@ -86,6 +86,9 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
             return;
         }
 
+        // Once confirmed, the draft drives the selection because the form can change the workspace.
+        setMarkedPolicyID(undefined);
+
         // Per diem unit IDs are generated per workspace, so the unit alone tells the workspace apart. The participants can't,
         // since the self DM a draft from global create sits on has no policyID.
         const isSameWorkspace = transaction?.comment?.customUnit?.customUnitID === perDiemUnit.customUnitID;
