@@ -276,6 +276,27 @@ function getCoordinatesFromAllDirections(directionCoordinates: Coordinate[] | Co
     return [...(directionCoordinatesFlattened ?? []), ...(alternateDirectionCoordinatesFlattened ?? [])];
 }
 
+/**
+ * Identifies what the map camera has to frame, so that it only moves when that changes and not when a parent re-render passes equal coordinates in new arrays.
+ * Empty when there are no waypoints to frame. A lone waypoint is centered on its own, while several are framed together with their routes.
+ */
+function getBoundariesKey(
+    waypoints: WayPoint[] | undefined,
+    directionCoordinates: Coordinate[] | Coordinate[][] | undefined,
+    alternateDirection: AlternateDirection | undefined,
+    padding: number | undefined,
+): string {
+    const waypointCoordinates = waypoints?.map((waypoint) => waypoint.coordinate) ?? [];
+    const waypointsKey = waypointCoordinates.map((coordinate) => `${coordinate[0]},${coordinate[1]}`).join('|');
+    if (waypointCoordinates.length < 2) {
+        return waypointsKey;
+    }
+
+    const allDirectionCoordinates = getCoordinatesFromAllDirections(directionCoordinates, alternateDirection);
+    const {southWest, northEast} = getBounds(waypointCoordinates, allDirectionCoordinates);
+    return [waypointsKey, southWest.join(','), northEast.join(','), allDirectionCoordinates.length, padding ?? ''].join(';');
+}
+
 /** Applies the same padding to every side of the native camera viewport */
 function getCameraPadding(padding: number | undefined): CameraPadding | undefined {
     if (padding === undefined) {
@@ -301,6 +322,7 @@ function getCenterTargets(waypoints: WayPoint[] | undefined, directionCoordinate
 
 export default {
     getBounds,
+    getBoundariesKey,
     getCameraPadding,
     getCenterTargets,
     areSameCoordinate,

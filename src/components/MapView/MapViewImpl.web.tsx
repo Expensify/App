@@ -150,10 +150,6 @@ function MapViewImpl({
         });
     }, [currentPositionLongitude, currentPositionLatitude, mapRef, shouldPanMapToCurrentPosition]);
 
-    // Two or more waypoints are framed together with their routes, so these bounds drive both the framing and the key that triggers it.
-    const waypointMarkerCoordinates = waypoints?.map((waypoint) => waypoint.coordinate) ?? [];
-    const waypointsBounds = waypointMarkerCoordinates.length > 1 ? utils.getBounds(waypointMarkerCoordinates, allDirectionCoordinates) : undefined;
-
     const resetBoundaries = () => {
         if (!waypoints || waypoints.length === 0) {
             return;
@@ -183,24 +179,18 @@ function MapViewImpl({
             return;
         }
 
-        if (!waypointsBounds) {
-            return;
-        }
-
         const map = mapRef.getMap();
-        map.fitBounds([waypointsBounds.northEast, waypointsBounds.southWest], {padding: mapPadding, speed: CONST.MAPBOX.FLY_TO_SPEED});
+
+        const {northEast, southWest} = utils.getBounds(
+            waypoints.map((waypoint) => waypoint.coordinate),
+            allDirectionCoordinates,
+        );
+        map.fitBounds([northEast, southWest], {padding: mapPadding, speed: CONST.MAPBOX.FLY_TO_SPEED});
     };
 
-    // Key the camera framing effect on primitive coordinates and padding so unrelated parent re-renders
-    // (such as switching Distance tabs) do not re-trigger flyTo/fitBounds when waypoints have not changed.
-    let boundariesKey = '';
-    if (waypoints?.length === 1) {
-        const firstCoordinate = waypoints.at(0)?.coordinate;
-        boundariesKey = firstCoordinate ? `${firstCoordinate[0]},${firstCoordinate[1]}` : '';
-    } else if (waypointsBounds) {
-        const {northEast, southWest} = waypointsBounds;
-        boundariesKey = `${waypointMarkerCoordinates.map((coordinate) => `${coordinate[0]},${coordinate[1]}`).join('|')};${southWest[0]},${southWest[1]};${northEast[0]},${northEast[1]};${allDirectionCoordinates.length};${mapPadding ?? ''}`;
-    }
+    // Key the camera framing effect on a primitive so unrelated parent re-renders (such as switching Distance tabs)
+    // do not re-trigger flyTo/fitBounds when the waypoints and routes have not changed.
+    const boundariesKey = utils.getBoundariesKey(waypoints, directionCoordinatesProp, alternateDirection, mapPadding);
 
     // The ResizeObserver outlives renders, so it reads the latest reset logic through a ref.
     useEffect(() => {
