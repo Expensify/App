@@ -2,7 +2,7 @@ import {setTransactionReport} from '@libs/actions/Transaction';
 import {READ_COMMANDS} from '@libs/API/types';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import HttpUtils from '@libs/HttpUtils';
-import {isParticipantP2P} from '@libs/IOUUtils';
+import {getSplitParticipantAccountIDs, isParticipantP2P} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {isGroupPolicy} from '@libs/PolicyUtils';
@@ -18,7 +18,7 @@ import {
     setMoneyRequestParticipantsFromReport,
     setMoneyRequestTag,
 } from '@userActions/IOU/MoneyRequest';
-import {getSplitParticipantAccountIDs, setSplitShares} from '@userActions/IOU/Split';
+import {setSplitShares} from '@userActions/IOU/Split';
 import {createDraftWorkspace, generateDefaultWorkspaceName} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';

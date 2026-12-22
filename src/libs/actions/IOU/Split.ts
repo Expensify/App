@@ -12,7 +12,7 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import {calculateAmount as calculateIOUAmount, updateIOUOwnerAndTotal} from '@libs/IOUUtils';
+import {calculateAmount as calculateIOUAmount, getSplitParticipantAccountIDs, updateIOUOwnerAndTotal} from '@libs/IOUUtils';
 import * as Localize from '@libs/Localize';
 import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import * as NumberUtils from '@libs/NumberUtils';
@@ -1343,14 +1343,6 @@ function completeSplitBill({
 }
 
 /**
- * Gets the account IDs of the split participants. A participant without an account ID gets no share, so it is left
- * out rather than stored under an "undefined" key.
- */
-function getSplitParticipantAccountIDs(participants: Participant[] | undefined): number[] {
-    return (participants ?? []).map((participant) => participant.accountID).filter((accountID): accountID is number => accountID !== undefined);
-}
-
-/**
  * Sorts the share keys into the account IDs that hold a share and the keys that are not account IDs. A draft saved
  * before participants without an account ID were left out can hold a share under a key such as "undefined".
  */
@@ -2629,7 +2621,6 @@ export {
     splitBillAndOpenReport,
     startSplitBill,
     adjustRemainingSplitShares,
-    getSplitParticipantAccountIDs,
     setDraftSplitTransaction,
     setIndividualShare,
     setSplitShares,
