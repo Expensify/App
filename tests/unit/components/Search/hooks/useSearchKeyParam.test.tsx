@@ -2,7 +2,7 @@ import {renderHook} from '@testing-library/react-native';
 
 import useSearchKeyParam from '@components/Search/hooks/useSearchKeyParam';
 
-import {FLAT_NAV_ONLY_SEARCH_KEYS, savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
+import {EXPENSE_REPORT_TODO_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches, omitSuggestedSearches} from '@libs/SearchUIUtils';
 
@@ -374,7 +374,7 @@ describe('useSearchKeyParam', () => {
     describe('searchKey route param', () => {
         const savedSearches = {[SAVED_SEARCH_ID]: {query: `type:${CONST.SEARCH.DATA_TYPES.EXPENSE} merchant:Amazon`, name: 'My search'}};
 
-        it.each([...TODO_SEARCH_KEYS])('keeps %s and its Reset defaults when other default filters are cleared', (searchKey) => {
+        it.each([...EXPENSE_REPORT_TODO_SEARCH_KEYS])('keeps %s and its Reset defaults when other default filters are cleared', (searchKey) => {
             // Given an explicitly selected to-do tab with its original default query
             const defaultQuery = getSuggestedSearches()[searchKey].searchQuery;
             const {result, rerender} = renderSearchKeyParam(defaultQuery, {searchKey});
