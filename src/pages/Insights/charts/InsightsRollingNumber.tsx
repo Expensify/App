@@ -26,7 +26,7 @@ const DIGIT_STAGGER = 40;
 const DIGITS = Array.from({length: DIGIT_COUNT}, (_, digit) => digit);
 
 /** Digits from 0 to 9 and 0 again, so a digit rolling between 9 and 0 has both on the strip */
-const DIGIT_STRIP = [...DIGITS, 0].map((digit, position) => ({key: `strip-${position}`, digit}));
+const DIGIT_STRIP = [...DIGITS, 0].join('\n');
 
 /** Digit widths per text variant, so a number mounted again doesn't shift while they are measured */
 const measuredDigitWidths = new Map<TextVariant, number[]>();
@@ -92,16 +92,13 @@ function InsightsDigitStrip({fromDigit, digit, isIncrease, delay, resizeDelay, d
     return (
         <Animated.View style={[StyleUtils.getRollingDigitClip(lineHeight), cellStyle]}>
             <Animated.View style={[styles.pAbsolute, styles.t0, styles.l0, styles.r0, stripStyle]}>
-                {DIGIT_STRIP.map(({key, digit: stripDigit}) => (
-                    <Text
-                        key={key}
-                        variant={variant}
-                        color={color}
-                        textAlign="center"
-                    >
-                        {stripDigit}
-                    </Text>
-                ))}
+                <Text
+                    variant={variant}
+                    color={color}
+                    textAlign="center"
+                >
+                    {DIGIT_STRIP}
+                </Text>
             </Animated.View>
         </Animated.View>
     );
