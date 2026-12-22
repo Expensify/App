@@ -109,14 +109,12 @@ describe('ReportFieldBase', () => {
     it('renders no editor for an unsupported report field type and lets Back return to the filter list', async () => {
         // Given a policy with a supported text field and an unsupported formula field in Onyx
         await act(async () => {
-            await Onyx.multiSet({
-                [ONYXKEYS.SESSION]: {email: 'user@example.com', accountID: 1},
-                [`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`]: {
-                    ...createRandomPolicy(POLICY_ID),
-                    fieldList: {
-                        [TEXT_REPORT_FIELD.fieldID]: TEXT_REPORT_FIELD,
-                        [FORMULA_REPORT_FIELD.fieldID]: FORMULA_REPORT_FIELD,
-                    },
+            await Onyx.set(ONYXKEYS.SESSION, {email: 'user@example.com', accountID: 1});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                ...createRandomPolicy(POLICY_ID),
+                fieldList: {
+                    [TEXT_REPORT_FIELD.fieldID]: TEXT_REPORT_FIELD,
+                    [FORMULA_REPORT_FIELD.fieldID]: FORMULA_REPORT_FIELD,
                 },
             });
         });
