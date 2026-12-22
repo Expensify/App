@@ -1,11 +1,14 @@
 import SelectionButton from '@components/SelectionButton';
 import type {ListItem} from '@components/SelectionList/ListItem/types';
 
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
+import useIsFSMasked from '@hooks/useIsFSMasked';
+
 import CONST from '@src/CONST';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
-import React, {useState} from 'react';
+import React, {useId, useState} from 'react';
 
 type ListSelectionButtonProps<TItem extends ListItem> = {
     /** Whether the button renders as a checkbox (multi-select) or a radio button (single-select) */
@@ -49,6 +52,11 @@ function ListSelectionButton<TItem extends ListItem>({
 }: ListSelectionButtonProps<TItem>) {
     const label = accessibilityLabel ?? item.text ?? '';
 
+    // FullStory records attributes even on masked elements, so they can't hold the item's text
+    const isMasked = useIsFSMasked();
+    const isLabelMasked = useIsFSLabelMasked();
+    const maskedButtonID = useId();
+
     const isCheckedProp = item.isSelected ?? false;
     // Optimistic checkmark, only when opted in. Drop it once item.isSelected catches up, and reset on keyForList change
     // so a recycled FlashList row doesn't keep the previous row's checkmark. Off by default, so other lists are unchanged.
@@ -64,7 +72,7 @@ function ListSelectionButton<TItem extends ListItem>({
         <SelectionButton
             shouldSelectOnPressEnter
             role={role}
-            accessibilityLabel={label}
+            accessibilityLabel={isLabelMasked ? '' : label}
             isChecked={isChecked}
             onPress={() => {
                 // A radio only ever selects (paint checked, never flip off); a checkbox toggles.
@@ -78,7 +86,7 @@ function ListSelectionButton<TItem extends ListItem>({
             containerStyle={containerStyle}
             shouldStopMouseDownPropagation={shouldStopMouseDownPropagation}
             sentryLabel={CONST.SENTRY_LABEL.USER_LIST_ITEM.CHECKBOX}
-            testID={testID ?? `${CONST.SELECTION_BUTTON_TEST_ID}${label}`}
+            testID={testID ?? `${CONST.SELECTION_BUTTON_TEST_ID}${isMasked ? maskedButtonID : label}`}
             tabIndex={tabIndex}
             accessible={false}
         />
