@@ -16,7 +16,7 @@ import type {PersonalDetailsList, Report, ReportAction, ViolationName} from '@sr
 import type {ReportCollectionDataSet} from '@src/types/onyx/Report';
 
 import type * as reactNavigationNativeImport from '@react-navigation/native';
-import type {ComponentType} from 'react';
+import type {ComponentType, createElement} from 'react';
 import type {OnyxMultiSetInput} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -34,6 +34,11 @@ import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatch
 // Be sure to include the mocked permissions library, as some components that are rendered
 // during the test depend on its methods.
 jest.mock('@libs/Permissions');
+
+jest.mock('@components/OptionsListSkeletonView', () => {
+    const ReactModule = jest.requireActual<{createElement: typeof createElement}>('react');
+    return () => ReactModule.createElement('View', {testID: 'sidebar-skeleton'});
+});
 
 // Mock the useRootNavigationState hook to prevent navigation errors in tests
 jest.mock('@src/hooks/useRootNavigationState', () => {
@@ -180,6 +185,51 @@ describe('SidebarLinksData', () => {
             await Onyx.clear();
         });
         await waitForBatchedUpdatesWithAct();
+    });
+
+    it('does not show the empty Inbox before computing its cached chats', async () => {
+        // Given a returning user whose chats are cached but cannot be computed until the splash screen hides
+        const report = createReport(true);
+        await initializeState(
+            {[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: report},
+            {[ONYXKEYS.IS_LOADING_REPORT_DATA]: false, [ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED]: true},
+        );
+
+        // When the Inbox mounts before the splash screen releases the computation
+        await LHNTestUtils.getDefaultRenderedSidebarLinks();
+
+        // Then the skeleton gives feedback while the list is pending, without announcing an empty Inbox.
+        expect(screen.getByTestId('sidebar-skeleton')).toBeOnTheScreen();
+        expect(screen.queryByText('Woohoo! All caught up.')).not.toBeOnTheScreen();
+        expect(getOptionRows()).toHaveLength(0);
+
+        // When the computation is released, the cached chat appears without waiting for another server response.
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED, null);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the cached chat replaces the skeleton.
+        expect(getOptionRows()).toHaveLength(1);
+        expect(screen.queryByTestId('sidebar-skeleton')).not.toBeOnTheScreen();
+    });
+
+    it('shows the empty Inbox once startup computation finishes with no chats', async () => {
+        // Given a returning user with no cached chats and no report request in flight
+        await initializeState(undefined, {
+            [ONYXKEYS.IS_LOADING_REPORT_DATA]: false,
+            [ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED]: true,
+        });
+        await LHNTestUtils.getDefaultRenderedSidebarLinks();
+
+        // When the splash screen releases the computation
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED, null);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the empty Inbox is shown even though there were no chats to compute.
+        expect(screen.getByText('Woohoo! All caught up.')).toBeOnTheScreen();
     });
 
     describe('Report that should be included in the LHN', () => {
@@ -633,6 +683,7 @@ describe('SidebarLinksData', () => {
             // Given the SidebarLinks are rendered
             LHNTestUtils.getDefaultRenderedSidebarLinks();
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: chatReportR14932.reportID,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,

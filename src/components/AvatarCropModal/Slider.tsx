@@ -5,6 +5,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isMobileSafari} from '@libs/Browser';
 import ControlSelection from '@libs/ControlSelection';
+import isHTMLElement from '@libs/isHTMLElement';
 
 import type {PanGestureActiveEvent} from 'react-native-gesture-handler';
 import type {SharedValue} from 'react-native-reanimated';
@@ -62,7 +63,7 @@ function Slider({sliderValue, gestureCallbacks}: SliderProps) {
     // default behaviour of cursor - I-beam cursor on drag. See https://github.com/Expensify/App/issues/13688
     return (
         <View
-            ref={(el) => ControlSelection.blockElement(el as HTMLElement | null)}
+            ref={(el) => ControlSelection.blockElement(isHTMLElement(el) ? el : null)}
             style={styles.sliderBar}
         >
             <GestureDetector gesture={panGesture}>

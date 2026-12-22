@@ -42,6 +42,7 @@ type ApproverSelectionListPageProps = {
     shouldShowNotFoundViewLink?: boolean;
     listEmptyContentSubtitle?: string;
     footerContent?: React.ReactNode;
+    children?: React.ReactNode;
     subtitle?: React.ReactNode;
     shouldShowTextInput?: boolean;
     allApprovers: SelectionListApprover[];
@@ -71,6 +72,7 @@ function ApproverSelectionList({
     shouldShowNotFoundViewLink = true,
     listEmptyContentSubtitle,
     footerContent = null,
+    children,
     allApprovers,
     shouldShowListEmptyContent: shouldShowListEmptyContentProp = true,
     allowMultipleSelection = false,
@@ -180,7 +182,8 @@ function ApproverSelectionList({
                     initiallyFocusedItemKey={initiallyFocusedApproverKey}
                     shouldShowTextInput={shouldShowTextInput}
                     shouldShowLoadingPlaceholder={shouldShowLoadingPlaceholder}
-                    footerContent={footerContent}
+                    // Conditional JSX children can be false; treat that as absent so footerContent still renders.
+                    footerContent={(children === false ? undefined : children) ?? footerContent}
                     shouldFooterBeInsideList={shouldFooterBeInsideList}
                     addBottomSafeAreaPadding
                     shouldUpdateFocusedIndex={shouldUpdateFocusedIndex}

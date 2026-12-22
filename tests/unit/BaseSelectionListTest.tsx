@@ -3,7 +3,11 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import BaseSelectionList from '@components/SelectionList/BaseSelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
+import {ListItemOptionRoleContext} from '@components/SelectionList/ListItemContext';
 import type {ListItem} from '@components/SelectionList/types';
+import canLabelRowWithoutRole from '@components/SelectionList/utils/canLabelRowWithoutRole';
+
+import type useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
 
 import type Navigation from '@libs/Navigation/Navigation';
 import type * as NavigationFocusReturnModule from '@libs/NavigationFocusReturn';
@@ -74,6 +78,26 @@ jest.mock('@shopify/flash-list', () => {
     return {FlashList};
 });
 
+// Only web lists are listboxes, so the list's own role is checked with the web helper
+jest.mock('@components/SelectionList/utils/getListboxRole', () => jest.requireActual<Record<string, unknown>>('@components/SelectionList/utils/getListboxRole/index.web'));
+
+// Lets a test switch to web, where a row without a role gets no label
+jest.mock('@components/SelectionList/utils/canLabelRowWithoutRole', () => jest.fn(() => true));
+const mockCanLabelRowWithoutRole = jest.mocked(canLabelRowWithoutRole);
+
+// Records the indexes the arrow keys skip, while keeping the real arrow-key handling
+const mockArrowKeyDisabledIndexes = jest.fn<void, [readonly number[] | undefined]>();
+jest.mock('@hooks/useArrowKeyFocusManager', () => {
+    const actual = jest.requireActual<{default: typeof useArrowKeyFocusManager}>('@hooks/useArrowKeyFocusManager');
+    return {
+        __esModule: true,
+        default: (config: Parameters<typeof useArrowKeyFocusManager>[0]) => {
+            mockArrowKeyDisabledIndexes(config.disabledIndexes);
+            return actual.default(config);
+        },
+    };
+});
+
 type BaseSelectionListTestProps<TItem extends ListItem> = {
     data: TItem[];
     canSelectMultiple?: boolean;
@@ -134,6 +158,7 @@ describe('BaseSelectionList', () => {
         mockScrollToIndex.mockClear();
         mockScrollToOffset.mockClear();
         mockIsFocusRestoreInProgress.mockReturnValue(false);
+        mockCanLabelRowWithoutRole.mockReturnValue(true);
     });
 
     function SelectionListRenderer<TItem extends ListItem>(props: BaseSelectionListTestProps<TItem>) {
@@ -477,5 +502,110 @@ describe('BaseSelectionList', () => {
         fireEvent(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}7`), 'focus', {nativeEvent: {sourceCapabilities: {firesTouchEvents: false}}});
 
         expect(mockScrollToIndex).not.toHaveBeenCalled();
+    });
+
+    describe('row roles', () => {
+        function renderList(shouldUseOptionRole?: boolean) {
+            render(
+                <OnyxListItemProvider>
+                    <BaseSelectionList
+                        data={mockItems}
+                        ListItem={SingleSelectListItem}
+                        onSelectRow={onSelectRowMock}
+                        shouldUseOptionRole={shouldUseOptionRole}
+                    />
+                </OnyxListItemProvider>,
+            );
+        }
+
+        function getListboxes() {
+            return screen.UNSAFE_queryAllByProps({role: CONST.ROLE.LISTBOX}).filter((element) => typeof element.type === 'string');
+        }
+
+        function getRowRoles() {
+            return mockItems.map((item) => screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${item.keyForList}`).props.role as unknown);
+        }
+
+        it('makes the list a listbox of options by default', () => {
+            // Given a single-select list that does not set shouldUseOptionRole, like most lists
+            // When it renders
+            renderList();
+
+            // Then the list is a listbox and every row is one of its options
+            expect(getListboxes()).toHaveLength(1);
+            expect(getRowRoles()).toEqual(mockItems.map(() => CONST.ROLE.OPTION));
+        });
+
+        it('keeps the rows as buttons outside a listbox when they are not choices', () => {
+            // Given a list whose rows are not choices
+            // When it renders
+            renderList(false);
+
+            // Then the list is not a listbox and its rows stay buttons, including the selected one
+            expect(getListboxes()).toHaveLength(0);
+            expect(getRowRoles()).toEqual(mockItems.map(() => CONST.ROLE.BUTTON));
+        });
+
+        it("does not take the role of a list it's rendered inside", () => {
+            // Given a list of choices rendered inside a row of a list whose rows are not choices
+            // When it renders
+            render(
+                <OnyxListItemProvider>
+                    <ListItemOptionRoleContext.Provider value={false}>
+                        <BaseSelectionList
+                            data={mockItems}
+                            ListItem={SingleSelectListItem}
+                            onSelectRow={onSelectRowMock}
+                        />
+                    </ListItemOptionRoleContext.Provider>
+                </OnyxListItemProvider>,
+            );
+
+            // Then its rows are still options, because each list gives its own rows their role
+            expect(getListboxes()).toHaveLength(1);
+            expect(getRowRoles()).toEqual(mockItems.map(() => CONST.ROLE.OPTION));
+        });
+
+        it('gives a row that does nothing on press no role and no label on web', () => {
+            // Given web and a list whose rows are not choices, with a read-only row like a participant in a read-only split
+            mockCanLabelRowWithoutRole.mockReturnValue(false);
+            const readOnlyItem = {text: 'Read-only', keyForList: 'read-only', isInteractive: false};
+
+            // When it renders
+            render(
+                <OnyxListItemProvider>
+                    <BaseSelectionList
+                        data={[readOnlyItem]}
+                        ListItem={SingleSelectListItem}
+                        onSelectRow={onSelectRowMock}
+                        shouldUseOptionRole={false}
+                    />
+                </OnyxListItemProvider>,
+            );
+
+            // Then the row has no role and an empty label, so screen readers read its text instead
+            const row = screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${readOnlyItem.keyForList}`);
+            expect(row.props.role).toBeUndefined();
+            expect(row.props.accessibilityLabel).toBe('');
+        });
+
+        it('skips a row that does nothing on press with the arrow keys', () => {
+            // Given a list with a read-only row
+            const items = [...mockItems.slice(0, 2), {text: 'Read-only', keyForList: 'read-only', isInteractive: false}];
+
+            // When it renders
+            render(
+                <OnyxListItemProvider>
+                    <BaseSelectionList
+                        data={items}
+                        ListItem={SingleSelectListItem}
+                        onSelectRow={onSelectRowMock}
+                    />
+                </OnyxListItemProvider>,
+            );
+
+            // Then the arrow keys skip it, since focusing it would land on a row with no action
+            expect(mockArrowKeyDisabledIndexes).toHaveBeenLastCalledWith([2]);
+        });
     });
 });

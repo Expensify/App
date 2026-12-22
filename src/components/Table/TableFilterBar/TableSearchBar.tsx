@@ -4,6 +4,7 @@ import isTextInputFocused from '@components/TextInput/BaseTextInput/isTextInputF
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import usePrevious from '@hooks/usePrevious';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import {getShouldSuppressBackgroundInputFocus, subscribeToShouldSuppressBackgroundInputFocus} from '@libs/ModalFocusManager';
@@ -24,12 +25,12 @@ function TableSearchBar({label, forwardedFSClass}: TableSearchBarProps) {
     const inputRef = useRef<BaseTextInputRef>(null);
     const shouldSuppressPopoverFocus = useSyncExternalStore(subscribeToShouldSuppressBackgroundInputFocus, getShouldSuppressBackgroundInputFocus, getShouldSuppressBackgroundInputFocus);
     const wasSuppressingPopoverFocus = usePrevious(shouldSuppressPopoverFocus);
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
 
     const {
         activeSearchString,
         isEmptyResult,
         listRef,
-        shouldUseNarrowTableLayout,
         scrollInputIntoView,
         onSearchStringChange,
         tableMethods: {updateSearchString},
@@ -90,7 +91,7 @@ function TableSearchBar({label, forwardedFSClass}: TableSearchBarProps) {
             label={label}
             value={activeSearchString}
             onChangeText={handleSearchStringChange}
-            shouldUseNarrowSize={shouldUseNarrowTableLayout}
+            shouldUseNarrowSize={shouldUseNarrowLayout}
             editable={!shouldSuppressPopoverFocus}
             forwardedFSClass={forwardedFSClass}
             sentryLabel={CONST.SENTRY_LABEL.TABLE.SEARCH_INPUT}
