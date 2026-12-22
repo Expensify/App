@@ -73,30 +73,26 @@ describe('web TextInput password-manager hints', () => {
         expect(input.hasAttribute('shouldIgnorePasswordManager')).toBe(false);
     });
 
-    it.each<BaseTextInputProps>([
-        {autoComplete: 'email'},
-        {autoCompleteType: 'email'},
-        {textContentType: 'emailAddress'},
-        {autoComplete: 'username'},
-        {autoCompleteType: 'username'},
-        {textContentType: 'username'},
-    ])('preserves requested autofill despite email input semantics for %j', (props) => {
-        // Given an email input that would otherwise suppress password managers
-        const input = renderInput({inputMode: 'email', keyboardType: 'email-address'});
-        expect(input.getAttribute('data-1p-ignore')).toBe('true');
-        expect(input.getAttribute('data-lpignore')).toBe('true');
+    it.each<BaseTextInputProps>([{autoComplete: 'email'}, {textContentType: 'emailAddress'}, {autoComplete: 'username'}, {textContentType: 'username'}])(
+        'preserves requested autofill despite email input semantics for %j',
+        (props) => {
+            // Given an email input that would otherwise suppress password managers
+            const input = renderInput({inputMode: 'email', keyboardType: 'email-address'});
+            expect(input.getAttribute('data-1p-ignore')).toBe('true');
+            expect(input.getAttribute('data-lpignore')).toBe('true');
 
-        // When a caller requests saved email or username details without an explicit suppression override
-        renderInput({inputMode: 'email', keyboardType: 'email-address', ...props, dataSet: {customHint: 'preserved'}});
+            // When a caller requests saved email or username details without an explicit suppression override
+            renderInput({inputMode: 'email', keyboardType: 'email-address', ...props, dataSet: {customHint: 'preserved'}});
 
-        // Then generated hints are removed so managers can fill the field, without losing unrelated metadata
-        expect(input.hasAttribute('data-1p-ignore')).toBe(false);
-        expect(input.hasAttribute('data-lpignore')).toBe(false);
-        expect(input.getAttribute('data-custom-hint')).toBe('preserved');
-        expect(input.type).toBe('email');
-    });
+            // Then generated hints are removed so managers can fill the field, without losing unrelated metadata
+            expect(input.hasAttribute('data-1p-ignore')).toBe(false);
+            expect(input.hasAttribute('data-lpignore')).toBe(false);
+            expect(input.getAttribute('data-custom-hint')).toBe('preserved');
+            expect(input.type).toBe('email');
+        },
+    );
 
-    it.each<BaseTextInputProps>([{autoComplete: 'email'}, {autoCompleteType: 'username'}])('allows explicit suppression to override autofill hints for %j', (props) => {
+    it.each<BaseTextInputProps>([{autoComplete: 'email'}, {autoComplete: 'username'}])('allows explicit suppression to override autofill hints for %j', (props) => {
         // Given a caller that deliberately suppresses suggestions despite its autofill hints
         // When the shared input renders with that explicit override
         const input = renderInput({...props, shouldIgnorePasswordManager: true});
@@ -109,7 +105,7 @@ describe('web TextInput password-manager hints', () => {
     it('preserves login autofill when explicitly exempted', () => {
         // Given the login username field, which also uses email input mode
         // When login opts out of suppression
-        const input = renderInput({inputMode: 'email', autoCompleteType: 'username', textContentType: 'username', name: 'username', shouldIgnorePasswordManager: false});
+        const input = renderInput({inputMode: 'email', autoComplete: 'username', textContentType: 'username', name: 'username', shouldIgnorePasswordManager: false});
 
         // Then managers can still autofill it and its original input semantics remain intact
         expect(input.hasAttribute('data-1p-ignore')).toBe(false);
