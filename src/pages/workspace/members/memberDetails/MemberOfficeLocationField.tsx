@@ -47,7 +47,7 @@ function MemberOfficeLocationField({policy, memberLogin, accountID, canEdit}: Me
 
     const saveOfficeLocation = (officeID: string | undefined) => {
         // Picking the member's current office leaves them as they are, so a member following the primary office keeps following it
-        if (!officeID || officeID === currentOfficeLocation?.officeID) {
+        if (!canEdit || !officeID || officeID === currentOfficeLocation?.officeID) {
             return;
         }
         updateEmployeeOfficeLocation(policy, [accountID], officeID, personalDetails);

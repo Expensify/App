@@ -46,12 +46,6 @@ function MemberRoleField({policy, memberLogin, accountID}: MemberRoleFieldProps)
     const saveMemberRole = useSaveMemberRole(policy, memberLogin, accountID);
     const pendingRole = useRef<ValueOf<typeof CONST.POLICY.ROLE> | undefined>(undefined);
 
-    // Saving RuleBot's role opens a modal, and iOS freezes if one opens before the list has fully closed
-    const savePendingRole = () => {
-        const role = pendingRole.current;
-        pendingRole.current = undefined;
-        saveMemberRole(role);
-    };
     const policyID = policy?.id;
     const member = policy?.employeeList?.[memberLogin];
     const role = member?.role;
@@ -60,6 +54,16 @@ function MemberRoleField({policy, memberLogin, accountID}: MemberRoleFieldProps)
     const canEditRole = policy?.owner !== memberLogin && accountID !== currentUserAccountID && canMemberAssignRole(policy, currentUserLogin, role) && !isReimburserRoleLocked;
     const allowedRoles = getAllowedRolesForMember(policy, memberLogin);
     const roleItems = getAssignableWorkspaceMemberRoleItems(translate, role, policy, currentUserLogin, allowedRoles);
+
+    // Saving RuleBot's role opens a modal, and iOS freezes if one opens before the list has fully closed
+    const savePendingRole = () => {
+        const pickedRole = pendingRole.current;
+        pendingRole.current = undefined;
+        if (!canEditRole) {
+            return;
+        }
+        saveMemberRole(pickedRole);
+    };
     const workspaceWorkflowsPageURL = policyID ? `${environmentURL}/${ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID, CONST.TAB.WORKFLOWS.PAYMENTS)}` : '';
 
     // A Submit workspace has no roles to pick until it upgrades, and a field without room for its dropdown opens the role page

@@ -13,6 +13,7 @@ import {clearPolicyMemberTagVisibilityError} from '@userActions/Policy/Tag';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {PolicyEmployee, PolicyTagLists} from '@src/types/onyx';
+import KeyboardUtils from '@src/utils/keyboard';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -69,7 +70,9 @@ function MemberTagVisibilityField({policyID, memberLogin, accountID, member, tag
             <DropdownFieldRow
                 name={translate('workspace.people.tagVisibility', getCleanedTagName(tagList.name))}
                 value={value}
-                onPress={navigateToTagVisibility}
+                onPress={() => {
+                    KeyboardUtils.dismiss({afterTransition: navigateToTagVisibility});
+                }}
                 linkRoute={ROUTES.WORKSPACE_MEMBER_DETAILS_TAG_VISIBILITY.getRoute(policyID, accountID, tagList.orderWeight)}
                 isInteractive={canEdit}
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.TAG_VISIBILITY}

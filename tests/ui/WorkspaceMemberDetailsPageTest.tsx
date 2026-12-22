@@ -1822,6 +1822,38 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it('closes the keyboard before the tag visibility row navigates', async () => {
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        let navigateAfterKeyboardCloses: (() => void) | undefined;
+        const dismissSpy = jest.spyOn(KeyboardUtils, 'dismiss').mockImplementation((options) => {
+            navigateAfterKeyboardCloses = options?.afterTransition;
+            return Promise.resolve();
+        });
+
+        // Given a Control workspace with a tag list, while a custom field holds the keyboard
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.TAG_VISIBILITY]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {areTagsEnabled: true});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy.id}`, {
+                Department: {name: 'Department', orderWeight: 0, required: false, tags: {Sales: {name: 'Sales', enabled: true}}},
+            });
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin taps the Department visibility row
+        fireEvent.press(await screen.findByTestId('member-tag-visibility-menu-item-0'), {nativeEvent: {}, preventDefault: jest.fn()});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the keyboard is closed first, so the custom field saves, and the tag visibility page opens only once it has
+        expect(dismissSpy).toHaveBeenCalled();
+        expect(navigateSpy).not.toHaveBeenCalled();
+        act(() => navigateAfterKeyboardCloses?.());
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_MEMBER_DETAILS_TAG_VISIBILITY.getRoute(policy.id, invitedAccountID, 0));
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('closes the keyboard when a field opens its dropdown', async () => {
         const keyboardDismissSpy = jest.spyOn(Keyboard, 'dismiss');
 
@@ -1900,6 +1932,65 @@ describe('WorkspaceMemberDetailsPage', () => {
 
         // Then nothing is saved, the same as on the full Travel access page
         expect(setTravelAccessSpy).not.toHaveBeenCalled();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('does not save a work arrangement or office picked from a field the viewer cannot change', async () => {
+        const setWorkArrangementSpy = jest.spyOn(DistanceRateActions, 'setEmployeeWorkArrangement').mockImplementation(() => {});
+        const updateOfficeSpy = jest.spyOn(DistanceRateActions, 'updateEmployeeOfficeLocation').mockImplementation(() => {});
+
+        // Given an Auditor, who can see members but not change them, on their own profile in a home and office workspace with offices
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                role: CONST.POLICY.ROLE.AUDITOR,
+                employeeList: {[selfEmail]: {role: CONST.POLICY.ROLE.AUDITOR, hasOfficeWorkArrangement: true, officeID: 'OFFICE1'}},
+                commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE},
+                officeLocations: {
+                    OFFICE1: {name: 'Headquarters', address: {addressStreet: '88 Kearny St', city: 'San Francisco', state: 'CA', zipCode: '94108', country: 'US'}, isDefault: true},
+                    OFFICE2: {name: 'New Jersey Office', address: {addressStreet: '900 Asbury Ave', city: 'Ocean City', state: 'NJ', zipCode: '08226', country: 'US'}},
+                },
+            });
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(selfAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When a list still open from before the role changed hands over a pick
+        const workArrangementDropdown = openFieldDropdown('member-work-arrangement-menu-item');
+        act(() => workArrangementDropdown.onItemSelected?.({value: workArrangementDropdown.items.at(1)?.value, text: '', keyForList: ''}));
+        const officeDropdown = openFieldDropdown('member-office-location-menu-item');
+        act(() => officeDropdown.onItemSelected?.({value: 'OFFICE2', text: '', keyForList: ''}));
+
+        // Then nothing is saved, the same as on the full pages
+        expect(setWorkArrangementSpy).not.toHaveBeenCalled();
+        expect(updateOfficeSpy).not.toHaveBeenCalled();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('does not save a role picked for a member who became the owner before the dropdown closed', async () => {
+        const updateRoleSpy = jest.spyOn(MemberActions, 'updateWorkspaceMembersRole').mockImplementation(() => {});
+
+        // Given the admin picked Auditor for a member, and the dropdown is still closing
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+        const roleList = openRoleDropdown();
+        const auditorItem = roleList.data.find((item) => item.value === CONST.POLICY.ROLE.AUDITOR);
+        if (!auditorItem) {
+            throw new Error('Auditor is not offered');
+        }
+        act(() => roleList.onSelectRow(auditorItem));
+
+        // When the member becomes the workspace owner, whose role can't change, and the dropdown then finishes closing
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {owner: invitedEmail});
+        });
+        await waitForBatchedUpdatesWithAct();
+        act(() => openRoleDropdown().finishClosing());
+
+        // Then the role is not saved
+        expect(updateRoleSpy).not.toHaveBeenCalled();
         unmount();
         await waitForBatchedUpdatesWithAct();
     });

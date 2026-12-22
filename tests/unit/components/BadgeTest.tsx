@@ -9,6 +9,7 @@ import React from 'react';
 type CapturedPressableProps = {
     role?: string;
     accessibilityLabel?: string;
+    accessible?: boolean;
     style?: (state: {pressed: boolean; hovered: boolean}) => unknown[];
 };
 
@@ -84,6 +85,21 @@ describe('Badge accessibility', () => {
 
         expect(capturedPressableProps.current?.role).toBe(CONST.ROLE.BUTTON);
         expect(capturedPressableProps.current?.accessibilityLabel).toBe('Upgrade');
+    });
+
+    it('lets assistive tech and the keyboard reach a pressable badge', () => {
+        // Given a pressable badge, like "Add a name" on the member profile
+        render(
+            <Badge
+                text="Add a name"
+                pressable
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+            />,
+        );
+
+        // When it renders
+        // Then it is an accessible element, so VoiceOver announces it as a button and Tab reaches it on web
+        expect(capturedPressableProps.current?.accessible).not.toBe(false);
     });
 });
 

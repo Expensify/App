@@ -57,7 +57,7 @@ function MemberWorkArrangementField({policy, memberLogin, accountID, canEdit}: M
 
     const saveWorkArrangement = (value: string | undefined) => {
         const newIsOffice = value === OFFICE_BASED;
-        if (!value || newIsOffice === isOffice) {
+        if (!canEdit || !value || newIsOffice === isOffice) {
             return;
         }
         setEmployeeWorkArrangement(policy, [accountID], newIsOffice, personalDetails);
