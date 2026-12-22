@@ -41,6 +41,9 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `将此账单发送给 ${receiver}`,
         invoiceCreated: ({sender}) => `代表 ${sender} 创建了此发票`,
         invoiceSubmitted: ({receiver}) => `将此发票发送给 ${receiver}`,
+        bill: '账单',
+        bills: '账单',
+        markAsPaid: '标记为已支付',
         paymentFailed: '无法支付此账单。请重试。',
         createBill: '创建账单',
         vendorEmail: '供应商邮箱',
@@ -1466,6 +1469,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '创建',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 小时`,
         },
+        noViolationData: '本期内无违规数据。',
+        noSubmittersWithHistory: '没有活跃满 3 个月的提交人。',
+        noApproversWithHistory: '没有活跃满 3 个月的审批人。',
+        violationTypes: '违规类型',
         copyChartImage: '复制为图片',
         copyChartImageError: '无法复制图片。请重试。',
         chartImageCopied: '图像已复制',
@@ -5836,6 +5843,9 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: '活跃连接',
@@ -7276,7 +7286,6 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             assignCardFailedError: '卡片分配失败。',
             unassignCardFailedError: '卡取消分配失败。',
             cardAlreadyAssignedError: '此卡已分配给另一个工作区中的用户。',
-            linkFeedFailedError: '无法将此卡片交易源关联到您的工作区。请重试。',
             importTransactions: {
                 title: '从文件导入交易',
                 description: '请调整将于导入时应用到您的文件的设置。',
@@ -8534,6 +8543,14 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                             return '正在同步税率';
                         case 'odooSyncVendors':
                             return '正在同步供应商';
+                        case 'odooSyncJournals':
+                            return '正在同步日记账';
+                        case 'odooSyncPayments':
+                            return '正在同步供应商付款';
+                        case 'odooSyncCardSettlements':
+                            return '正在同步信用卡结算';
+                        case 'odooSyncTravelSettlements':
+                            return '正在同步差旅结算';
                         case 'odooSyncConnection':
                             return '正在初始化到 Odoo 的连接';
                         case 'countSyncTitle':
@@ -10355,6 +10372,29 @@ ${reportName}`,
             defaultCompanyCardVendor: {
                 label: '默认公司卡供应商',
             },
+            noJournalsFound: '未找到银行分录',
+            noJournalsFoundDescription: '请在 Odoo 中添加一条银行日记账，然后再次同步连接',
+            autoSyncDescription: '每天自动同步 Odoo 和 Expensify。报告实时同步。',
+            accountingMethods: {
+                label: '导出方式',
+                description: '选择何时导出报销。',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '应计',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '现金',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '自付报销费用将在最终批准后导出',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '报销垫付费用将在支付后导出',
+                },
+            },
+            syncReimbursedReports: '同步已报销报表',
+            syncReimbursedReportsDescription: '当报表通过 ACH 支付时，将在此日记账中登记一笔账单付款。',
+            billPaymentJournal: {label: '账单付款分录', description: '选择当 Expensify 支付报销单时，Odoo 用于登记账单付款的银行日记账。'},
+            syncExpensifyCardSettlements: '同步 Expensify 卡结算',
+            settlementJournal: {label: 'Expensify 卡结算分录', description: '选择您的结算日记账，我们会在 Odoo 中创建这笔付款。'},
+            syncTravelBillingSettlements: '同步合并差旅结算',
+            travelBillingSettlementJournal: {label: '合并差旅账单结算日记账', description: '选择您的结算日记账，我们会在 Odoo 中创建这笔付款。'},
+            travelBillingPayableAccount: {label: '合并差旅账单应付账户'},
         },
         zohoBooks: {
             organization: 'Zoho Books 组织',

@@ -49,6 +49,9 @@ const translations = {
         billSubmitted: ({receiver}: {receiver: string}) => `sent this bill to ${receiver}`,
         invoiceCreated: ({sender}: {sender: string}) => `created this invoice on behalf of ${sender}`,
         invoiceSubmitted: ({receiver}: {receiver: string}) => `sent this invoice to ${receiver}`,
+        bill: 'Bill',
+        bills: 'Bills',
+        markAsPaid: 'Mark as paid',
         paymentFailed: 'We couldn’t pay this bill. Please try again.',
         createBill: 'Create bill',
         vendorEmail: 'Vendor email',
@@ -1538,6 +1541,10 @@ const translations = {
         },
         biggestChanges: 'Biggest changes',
         noSpenderData: 'No spender data for this period.',
+        noViolationData: 'No violation data for this period.',
+        noSubmittersWithHistory: 'No submitters with 3 months of activity.',
+        noApproversWithHistory: 'No approvers with 3 months of activity.',
+        violationTypes: 'Violation types',
         compliance: 'Compliance',
         violationsOverTime: 'Violations over time',
         topViolations: 'Top violations',
@@ -6351,6 +6358,9 @@ const translations = {
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: 'Active connections',
@@ -7973,6 +7983,31 @@ const translations = {
             defaultCompanyCardVendor: {
                 label: 'Default company card vendor',
             },
+            noJournalsFound: 'No bank journals found',
+            noJournalsFoundDescription: 'Please add a bank journal in Odoo and sync the connection again',
+            autoSyncDescription: 'Sync Odoo and Expensify automatically, every day. Reports sync in realtime.',
+            accountingMethods: {
+                label: 'Export method',
+                description: 'Choose when to export expenses.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Accrual',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Cash',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Out-of-pocket expenses will export when final approved',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Out-of-pocket expenses will export when paid',
+                },
+            },
+            syncReimbursedReports: 'Sync reimbursed reports',
+            syncReimbursedReportsDescription: 'When a report is paid via ACH, a bill payment will be registered in this journal.',
+            billPaymentJournal: {label: 'Bill payment journal', description: 'Choose the bank journal Odoo registers bill payments in when Expensify pays a report.'},
+            syncExpensifyCardSettlements: 'Sync Expensify Card settlements',
+            settlementJournal: {label: 'Expensify Card settlement journal', description: "Choose your settlement journal and we'll create the payment in Odoo."},
+            syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
+            travelBillingSettlementJournal: {label: 'Consolidated Travel Billing settlement journal', description: "Choose your settlement journal and we'll create the payment in Odoo."},
+            travelBillingPayableAccount: {
+                label: 'Consolidated Travel Billing payable account',
+            },
         },
         count: {
             workspace: 'Workspace',
@@ -8461,7 +8496,6 @@ const translations = {
             assignCardFailedError: 'Card assignment failed.',
             unassignCardFailedError: 'Card unassignment failed.',
             cardAlreadyAssignedError: 'This card is already assigned to a user in another workspace.',
-            linkFeedFailedError: "We couldn't link this card feed to your workspace. Please try again.",
             importTransactions: {
                 title: 'Import transactions from file',
                 description: 'Please adjust the settings for your file that will be applied on import.',
@@ -9807,6 +9841,14 @@ const translations = {
                             return 'Syncing tax rates';
                         case 'odooSyncVendors':
                             return 'Syncing vendors';
+                        case 'odooSyncJournals':
+                            return 'Syncing journals';
+                        case 'odooSyncPayments':
+                            return 'Syncing vendor payments';
+                        case 'odooSyncCardSettlements':
+                            return 'Syncing card settlements';
+                        case 'odooSyncTravelSettlements':
+                            return 'Syncing travel settlements';
                         case 'odooSyncConnection':
                             return 'Initializing connection to Odoo';
                         case 'countSyncTitle':
