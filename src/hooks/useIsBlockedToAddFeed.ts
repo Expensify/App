@@ -20,7 +20,7 @@ import usePolicy from './usePolicy';
  */
 function useIsBlockedToAddFeed(policyID?: string) {
     const policy = usePolicy(policyID);
-    const [cardFeeds, , defaultFeed, , workspaceAccountID] = useCardFeeds(policyID);
+    const [cardFeeds, defaultFeed, , workspaceAccountID] = useCardFeeds(policyID);
     const companyFeeds = getCompanyFeeds(cardFeeds, true);
     const isCollect = isCollectPolicy(policy);
     const [prevCompanyFeedsLength, setPrevCompanyFeedsLength] = useState(0);

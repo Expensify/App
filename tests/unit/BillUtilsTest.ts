@@ -1,7 +1,26 @@
-import {isBillReport, shouldHideBillReport} from '@libs/BillUtils';
+import {getBillReceiverEmail, isBillReport, shouldHideBillReport} from '@libs/BillUtils';
 
 import CONST from '@src/CONST';
-import type {Report} from '@src/types/onyx';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {Domain, Policy, Report} from '@src/types/onyx';
+
+import type {OnyxCollection} from 'react-native-onyx';
+
+import createRandomPolicy from '../utils/collections/policies';
+import createMock from '../utils/createMock';
+
+const EMAIL = 'admin@receiver.com';
+const RECEIVER_EMAIL = 'receiver@receiver.com';
+const adminPolicy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE), role: CONST.POLICY.ROLE.ADMIN, pendingAction: undefined, archivedDate: undefined};
+const receiverDomain = createMock<Domain>({accountID: 99, email: '+@receiver.com', validated: true, technicalContactEmail: RECEIVER_EMAIL});
+
+function getPolicies(policy: Policy): OnyxCollection<Policy> {
+    return {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy};
+}
+
+function getDomains(domain: Domain): OnyxCollection<Domain> {
+    return {[`${ONYXKEYS.COLLECTION.DOMAIN}${domain.accountID}`]: domain};
+}
 
 describe('BillUtils', () => {
     describe('isBillReport', () => {
@@ -37,6 +56,44 @@ describe('BillUtils', () => {
             // When the report screen checks whether to hide the report
             // Then only bills are hidden, and only from users without the beta
             expect(shouldHideBillReport(reportType, isBillPayBetaEnabled)).toBe(expected);
+        });
+    });
+
+    describe('getBillReceiverEmail', () => {
+        it('returns the technical contact of the user email domain', () => {
+            // Given an admin of a Control policy whose private domain has a technical contact
+            // When the app looks up who receives the bills that the user creates
+            const receiverEmail = getBillReceiverEmail({email: EMAIL, isFromPublicDomain: false, policies: getPolicies(adminPolicy), domains: getDomains(receiverDomain)});
+
+            // Then it is the technical contact, because Classic sends bills to the technical contact of the user's domain
+            expect(receiverEmail).toBe(RECEIVER_EMAIL);
+        });
+
+        it.each([
+            {case: 'a member of the policy', policy: {...adminPolicy, role: CONST.POLICY.ROLE.USER}},
+            {case: 'an admin of a personal policy', policy: {...adminPolicy, type: CONST.POLICY.TYPE.PERSONAL}},
+            {case: 'an admin of a Submit policy', policy: {...adminPolicy, type: CONST.POLICY.TYPE.SUBMIT}},
+            {case: 'an admin of a policy that is being deleted', policy: {...adminPolicy, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+        ])('returns undefined for $case', ({policy}) => {
+            // Given a user who is not an admin of an active Collect or Control policy
+            // When the app looks up who receives the bills that the user creates
+            const receiverEmail = getBillReceiverEmail({email: EMAIL, isFromPublicDomain: false, policies: getPolicies(policy), domains: getDomains(receiverDomain)});
+
+            // Then there is none, because Classic lets only admins of those policies create bills
+            expect(receiverEmail).toBeUndefined();
+        });
+
+        it.each([
+            {case: 'the domain has no technical contact', domain: {...receiverDomain, technicalContactEmail: undefined}, isFromPublicDomain: false},
+            {case: 'the technical contact is on another domain', domain: {...receiverDomain, email: '+@other.com'}, isFromPublicDomain: false},
+            {case: 'the user email is on a public domain', domain: receiverDomain, isFromPublicDomain: true},
+        ])('returns undefined when $case', ({domain, isFromPublicDomain}) => {
+            // Given an admin whose own email domain has no technical contact to receive the bill
+            // When the app looks up who receives the bills that the user creates
+            const receiverEmail = getBillReceiverEmail({email: EMAIL, isFromPublicDomain, policies: getPolicies(adminPolicy), domains: getDomains(domain)});
+
+            // Then there is none, so the user can't create a bill
+            expect(receiverEmail).toBeUndefined();
         });
     });
 });

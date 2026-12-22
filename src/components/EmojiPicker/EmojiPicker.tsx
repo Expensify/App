@@ -4,13 +4,13 @@ import {Actions, useActionSheetAwareScrollViewActions} from '@components/ActionS
 import FocusTrapForModal from '@components/FocusTrap/FocusTrapForModal';
 import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
-import withViewportOffsetTop from '@components/withViewportOffsetTop';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import useKeyboardState from '@hooks/useKeyboardState';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import blurActiveElement from '@libs/Accessibility/blurActiveElement';
@@ -42,11 +42,10 @@ const DEFAULT_ANCHOR_ORIGIN = {
 const EMPTY_EMOJI_POPOVER_ANCHOR: EmojiPopoverAnchor = {current: null};
 
 type EmojiPickerProps = {
-    viewportOffsetTop: number;
     ref?: ForwardedRef<EmojiPickerRef>;
 };
 
-function EmojiPicker({viewportOffsetTop, ref}: EmojiPickerProps) {
+function EmojiPicker({ref}: EmojiPickerProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {transitionActionSheetState} = useActionSheetAwareScrollViewActions();
@@ -72,6 +71,7 @@ function EmojiPicker({viewportOffsetTop, ref}: EmojiPickerProps) {
     const emojiSearchInput = useRef<BaseTextInputRef | null>(null);
     const composerToRefocusOnClose = useRef<ComposerType | undefined>(undefined);
     const {windowHeight} = useWindowDimensions();
+    const viewportOffsetTop = useViewportOffsetTop();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
 
     /**
@@ -306,4 +306,4 @@ function EmojiPicker({viewportOffsetTop, ref}: EmojiPickerProps) {
     );
 }
 
-export default withViewportOffsetTop(EmojiPicker);
+export default EmojiPicker;

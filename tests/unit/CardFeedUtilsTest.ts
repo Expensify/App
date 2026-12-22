@@ -4,7 +4,6 @@ import {
     getCardFeedsForDisplayPerPolicy,
     getExpensifyCardFeedsForDisplay,
     getCombinedCardFeedsFromAllFeeds,
-    getFeedInfo,
     getPolicyIDsNamedByCardFeeds,
     getVisibleCompanyCardFeedsForSelector,
 } from '@libs/CardFeedUtils';
@@ -279,62 +278,6 @@ describe('Card Feed Utils', () => {
     });
 });
 
-describe('getFeedInfo', () => {
-    const cardFeedsByPolicy = getCardFeedsForDisplayPerPolicy(cardFeedsMock, translateLocal, undefined, undefined);
-
-    it('returns undefined when feedId is empty', () => {
-        expect(getFeedInfo('', cardFeedsByPolicy)).toBeUndefined();
-    });
-
-    it('returns undefined when cardFeedsByPolicy is undefined', () => {
-        expect(getFeedInfo('1234_vcf', undefined)).toBeUndefined();
-    });
-
-    it('returns undefined when cardFeedsByPolicy is empty', () => {
-        expect(getFeedInfo('1234_vcf', {})).toBeUndefined();
-    });
-
-    it('returns undefined when feedId does not match any feed', () => {
-        expect(getFeedInfo('9999_nonexistent', cardFeedsByPolicy)).toBeUndefined();
-    });
-
-    it('returns the feed when found in first policy', () => {
-        const result = getFeedInfo('1234_oauth.americanexpressfdx.com 1001', cardFeedsByPolicy);
-        expect(result).toEqual({
-            id: '1234_oauth.americanexpressfdx.com 1001',
-            fundID: '1234',
-            feed: 'oauth.americanexpressfdx.com 1001',
-            name: 'American Express',
-            linkedPolicyIDs: undefined,
-            country: '',
-        });
-    });
-
-    it('returns the feed when found in another policy', () => {
-        const result = getFeedInfo('1234_vcf', cardFeedsByPolicy);
-        expect(result).toEqual({
-            id: '1234_vcf',
-            fundID: '1234',
-            feed: 'vcf',
-            name: 'Custom feed name',
-            linkedPolicyIDs: undefined,
-            country: '',
-        });
-    });
-
-    it('returns the feed when id matches in policy with multiple feeds', () => {
-        const result = getFeedInfo('1234_stripe', cardFeedsByPolicy);
-        expect(result).toEqual({
-            id: '1234_stripe',
-            fundID: '1234',
-            feed: 'stripe',
-            name: 'Stripe',
-            linkedPolicyIDs: undefined,
-            country: '',
-        });
-    });
-});
-
 describe('getExpensifyCardFeedsForDisplay', () => {
     it('returns empty object when allCards is undefined', () => {
         expect(getExpensifyCardFeedsForDisplay(undefined, undefined)).toEqual({});
@@ -460,6 +403,24 @@ describe('getExpensifyCardFeedsForDisplay', () => {
 describe('getVisibleCompanyCardFeedsForSelector', () => {
     const fundID = 1234;
     const currentUserAccountID = 777;
+
+    it.each([undefined, ['OTHER']])('shows CSV feeds without loaded cards regardless of existing linkage: %s', (linkedPolicyIDs) => {
+        // Given a domain admin and CSV feeds whose cards have not been loaded
+        const cardFeeds = createCompanyCardFeeds({
+            ccupload: {linkedPolicyIDs},
+            ccupload1: {linkedPolicyIDs},
+            ccupload2: {pending: true},
+            ccupload3: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            [CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE]: {},
+        });
+        const domains: OnyxCollection<Domain> = {[`domain_${fundID}`]: createAdminDomain(fundID, currentUserAccountID)};
+
+        // When the selector builds linkable feeds with an empty card index
+        const result = getVisibleCompanyCardFeedsForSelector(cardFeeds, translateLocal, {}, {}, domains, currentUserAccountID);
+
+        // Then CSV feeds remain linkable without exposing pending, deleted or stale direct feeds
+        expect(result.map(({feed}) => feed)).toEqual(['ccupload', 'ccupload1']);
+    });
 
     function createCompanyCardFeeds(companyCards: NonNullable<NonNullable<CardFeeds['settings']>['companyCards']>): OnyxCollection<CardFeeds> {
         return {

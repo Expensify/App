@@ -6,7 +6,7 @@ import type {
     TransactionReportGroupListItemType,
     TripListItemType,
 } from '@components/Search/SearchList/ListItem/types';
-import type {SearchFooterTotal, SearchGroupBy, SearchSortBy, SortOrder} from '@components/Search/types';
+import type {ReportFieldTextKey, SearchFooterTotal, SearchGroupBy, SearchSortBy, SortOrder} from '@components/Search/types';
 
 import type CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -34,7 +34,7 @@ type ListItemDataType<C extends SearchDataTypes, G extends SearchGroupBy | undef
     ? ReportActionListItemType[]
     : C extends typeof CONST.SEARCH.DATA_TYPES.TASK
       ? TaskListItemType[]
-      : C extends typeof CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT
+      : C extends typeof CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT | typeof CONST.SEARCH.DATA_TYPES.BILL
         ? TransactionReportGroupListItemType[]
         : C extends typeof CONST.SEARCH.DATA_TYPES.TRIP
           ? TripListItemType[] | TransactionListItemType[]
@@ -427,6 +427,9 @@ type SearchTransaction = Transaction & {
 type SearchReport = Report & {
     /** Whether the expense report was ever rejected, only returned when the Rejected column is shown or sorted by */
     declined?: boolean;
+
+    /** The report's value for each report field column shown, falling back to the field's initial value. Null when the report doesn't have the field */
+    reportFieldValues?: Record<ReportFieldTextKey, string | null>;
 };
 
 /** SearchResultDataType */

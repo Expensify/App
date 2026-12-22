@@ -27,7 +27,7 @@ import {getPersonalDetailsByID, temporaryGetDisplayNameOrDefault} from './Person
 import {getPolicyReimburserAccountID, wasPaidWithPolicyBankAccount} from './PolicyPaymentUtils';
 import {getCleanedTagName} from './PolicyUtils';
 import {
-    getActionableCard3DSTransactionApprovalMessage,
+    getActionableCardTransactionApprovalMessage,
     getActionableCardFraudAlertResolutionMessage,
     getAddedCardFeedMessage,
     getAddedOfficeLocationMessage,
@@ -125,6 +125,7 @@ import {
     getWorkspaceTagUpdateMessage,
     getWorkspaceTaxUpdateMessage,
     getWorkspaceUpdateFieldMessage,
+    isActionableCardTransactionApprovalAction,
     isActionableJoinRequest,
     isActionOfType,
     isCardIssuedAction,
@@ -557,8 +558,9 @@ function computeReportNameBasedOnReportAction({
         return getActionableCardFraudAlertResolutionMessage(translate, parentReportAction);
     }
 
-    if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL)) {
-        return getActionableCard3DSTransactionApprovalMessage(translate, parentReportAction, convertToDisplayString, convertToDisplayStringWithoutCurrency);
+    if (isActionableCardTransactionApprovalAction(parentReportAction)) {
+        const approvalMessage = getActionableCardTransactionApprovalMessage(translate, parentReportAction, convertToDisplayString, convertToDisplayStringWithoutCurrency);
+        return approvalMessage ? Str.htmlDecode(approvalMessage) : approvalMessage;
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_ADDRESS)) {

@@ -255,6 +255,7 @@ function MoneyRequestReportTransactionList({
         shouldGroupTransactions,
         isOffline,
     });
+    const rememberCarouselBeforeRowPress = useMoneyRequestReportActiveTransactionIDs(visualOrderTransactionIDs, report?.reportID);
 
     const {isMobileSelectionModeEnabled, toggleTransaction, isTransactionSelected, groupSelectionState, toggleGroupSelection, selectableTransactionIDs, toggleAll} =
         useMoneyRequestReportTransactionSelection({
@@ -299,6 +300,10 @@ function MoneyRequestReportTransactionList({
      * Navigate to the transaction thread for a transaction, creating one optimistically if it doesn't yet exist.
      */
     const navigateToTransaction = (activeTransactionID: string) => {
+        // This must run before navigateToTransactionThread replaces the carousel, and it must get the same array as
+        // siblingTransactionIDs. When the user comes back to the report, the hook compares the active carousel's IDs
+        // with this array by reference, and it hands back the carousel it replaced only if they match.
+        rememberCarouselBeforeRowPress(visualOrderTransactionIDs);
         navigateToTransactionThread({
             transactionID: activeTransactionID,
             reportActions,
@@ -352,7 +357,6 @@ function MoneyRequestReportTransactionList({
     const isColumnResizingEnabled = !isEmptyTransactions && !shouldUseNarrowLayout && !isMediumScreenWidth && canMeasureText();
 
     useCopySelectionEvent();
-    useMoneyRequestReportActiveTransactionIDs(visualOrderTransactionIDs, report?.reportID);
 
     useEffect(() => {
         navigateToTransactionRef.current = navigateToTransaction;

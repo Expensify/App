@@ -15,6 +15,7 @@ import HttpsError from '@libs/Errors/HttpsError';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import enhanceParameters from '@libs/Network/enhanceParameters';
+import getJWTAuthorizationHeader from '@libs/Network/getJWTAuthorizationHeader';
 import {getIsOffline} from '@libs/NetworkState';
 import {buildOptimisticNextStep, buildOptimisticWaitingForPaymentNextStep} from '@libs/NextStepUtils';
 import {rand64} from '@libs/NumberUtils';
@@ -33,6 +34,7 @@ import {
     isIndividualInvoiceRoom,
     isInvoiceReport as isInvoiceReportReportUtils,
     isIOUReport,
+    isReportManuallyReimbursed,
     updateReportPreview,
 } from '@libs/ReportUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
@@ -733,10 +735,15 @@ function cancelPayment(
     const approvalMode = policy?.approvalMode ?? CONST.POLICY.APPROVAL_MODE.BASIC;
 
     const expenseReportActions = getAllReportActions(expenseReport.reportID);
+
     const isOptionalApprovalMode = approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL;
 
-    // Auth sets a bill on a policy with approvals turned off back to submitted, while other reports go back to approved.
-    let stateNum: ValueOf<typeof CONST.REPORT.STATE_NUM> = isOptionalApprovalMode && isBillReport(expenseReport) ? CONST.REPORT.STATE_NUM.SUBMITTED : CONST.REPORT.STATE_NUM.APPROVED;
+    // Auth treats only an Approved and Paid report as paid elsewhere. For any other report it cancels the ACH payment,
+    // which leaves the report Submitted and Closed on a policy with optional approval. A bill goes back to Submitted and
+    // Closed in both cases.
+    const isSettledElsewhere = !expenseReport.isWaitingOnBankAccount && isReportManuallyReimbursed(expenseReport);
+    let stateNum: ValueOf<typeof CONST.REPORT.STATE_NUM> =
+        isOptionalApprovalMode && (isBillReport(expenseReport) || !isSettledElsewhere) ? CONST.REPORT.STATE_NUM.SUBMITTED : CONST.REPORT.STATE_NUM.APPROVED;
     let statusNum: ValueOf<typeof CONST.REPORT.STATUS_NUM> = isOptionalApprovalMode ? CONST.REPORT.STATUS_NUM.CLOSED : CONST.REPORT.STATUS_NUM.APPROVED;
 
     // Submit workspaces can't approve or close reports, but a report approved or closed on another workspace keeps that
@@ -1248,7 +1255,13 @@ async function payViaABA(params: PayViaABAFunctionParams): Promise<PayViaABAResu
 
     // The file download doesn't go through the write queue, so we wait for queued writes to reach the server first
     await API.waitForWrites(WRITE_COMMANDS.PAY_VIA_ABA);
-    const response = await fetch(getCommandURL({command: WRITE_COMMANDS.PAY_VIA_ABA}), {method: CONST.NETWORK.METHOD.POST, body: formData, credentials: 'same-origin'});
+    const url = getCommandURL({command: WRITE_COMMANDS.PAY_VIA_ABA});
+    const response = await fetch(url, {
+        method: CONST.NETWORK.METHOD.POST,
+        body: formData,
+        credentials: 'same-origin',
+        headers: getJWTAuthorizationHeader(url, finalParameters.authToken),
+    });
     const {content, skippedReportIDs} = await parsePayViaABAResponse(response);
 
     // The backend only sends the file once it has paid the reports in it, so we mark them as paid now to stop the Pay

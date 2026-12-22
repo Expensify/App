@@ -87,7 +87,7 @@ type ValidateCodeFormProps = {
     submitButtonText?: string;
 
     /** Function is called when validate code modal is mounted and on validateCode resend */
-    sendValidateCode: () => void;
+    sendValidateCode: () => void | Promise<void>;
 
     isLoading?: boolean;
     shouldShowSkipButton?: boolean;

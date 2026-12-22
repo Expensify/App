@@ -8,7 +8,7 @@ import React, {createElement as mockCreateElement} from 'react';
 import {View, View as MockView} from 'react-native';
 
 // Jest resolves the native variant (a pass-through) for the plain module path, so the web implementation is loaded by its file path.
-const FreezeWrapper = jest.requireActual<{default: typeof FreezeWrapperType}>('@libs/Navigation/AppNavigator/FreezeWrapper/index.tsx').default;
+const FreezeWrapper = jest.requireActual<{default: typeof FreezeWrapperType}>('@libs/Navigation/AppNavigator/FreezeWrapper/index.web.tsx').default;
 
 // The latest 'state' listener the wrapper subscribed, so a test can deliver a navigation state change.
 let mockStateListener: ((event: {data: {state: Record<string, unknown>}}) => void) | undefined;

@@ -5,7 +5,7 @@ import type ExpensifyIcons from './chunks/expensify-icons.chunk';
 type ExpensifyIconsChunk = {
     getExpensifyIcon: (iconName: ExpensifyIconName) => IconAsset | undefined;
     AVAILABLE_EXPENSIFY_ICONS: ExpensifyIconName[];
-} & Record<string, IconAsset>;
+};
 
 type ExpensifyIconName = keyof typeof ExpensifyIcons;
 
@@ -30,9 +30,8 @@ function loadExpensifyIconsChunk(): Promise<ExpensifyIconsChunk> {
         './chunks/expensify-icons.chunk'
     )
         .then((chunk) => {
-            const typedChunk = chunk as unknown as ExpensifyIconsChunk;
-            expensifyIconsChunk = typedChunk;
-            return typedChunk;
+            expensifyIconsChunk = chunk;
+            return chunk;
         })
         .catch((error) => {
             chunkLoadingPromise = null; // Reset on error to allow retry

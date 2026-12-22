@@ -1,7 +1,6 @@
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useReimbursementAccountSubmitCallback from '@hooks/useReimbursementAccountSubmitCallback';
 
 import {getBankAccountIDAsNumber} from '@libs/ReimbursementAccountUtils';
@@ -15,6 +14,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import ConfirmAgreements from './subSteps/ConfirmAgreements';
 
@@ -30,16 +30,17 @@ const COMPLETE_VERIFICATION_KEYS = INPUT_IDS.COMPLETE_VERIFICATION;
 function CompleteVerification({onBackButtonPress, onSubmit}: CompleteVerificationProps) {
     const {translate} = useLocalize();
 
-    const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
-    const [reimbursementAccountDraft] = useOnyx(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT);
-    const [lastPaymentMethod] = useOnyx(ONYXKEYS.NVP_LAST_PAYMENT_METHOD);
-
-    const values = getSubStepValues(COMPLETE_VERIFICATION_KEYS, reimbursementAccountDraft, reimbursementAccount);
-    const policyID = reimbursementAccount?.achData?.policyID;
-    const bankAccountID = getBankAccountIDAsNumber(reimbursementAccount?.achData);
     const markSubmitting = useReimbursementAccountSubmitCallback(onSubmit);
 
-    const submit = () => {
+    const submit = async () => {
+        const [reimbursementAccount, reimbursementAccountDraft, lastPaymentMethod] = await Onyx.multiGet([
+            ONYXKEYS.REIMBURSEMENT_ACCOUNT,
+            ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT,
+            ONYXKEYS.NVP_LAST_PAYMENT_METHOD,
+        ]);
+        const values = getSubStepValues(COMPLETE_VERIFICATION_KEYS, reimbursementAccountDraft, reimbursementAccount);
+        const policyID = reimbursementAccount?.achData?.policyID;
+        const bankAccountID = getBankAccountIDAsNumber(reimbursementAccount?.achData);
         acceptACHContractForBankAccount(
             bankAccountID,
             {

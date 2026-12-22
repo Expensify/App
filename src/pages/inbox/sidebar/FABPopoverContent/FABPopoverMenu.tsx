@@ -17,6 +17,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {AnchorPosition} from '@src/styles';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ActivityProps, ComponentRef, RefObject} from 'react';
 
@@ -31,6 +32,7 @@ const FAB_ITEM_ORDER = [
     CONST.FAB_MENU_ITEM_IDS.EXPENSE,
     CONST.FAB_MENU_ITEM_IDS.CREATE_REPORT,
     CONST.FAB_MENU_ITEM_IDS.TRACK_DISTANCE,
+    CONST.FAB_MENU_ITEM_IDS.CREATE_BILL,
     CONST.FAB_MENU_ITEM_IDS.NEW_CHAT,
     CONST.FAB_MENU_ITEM_IDS.INVOICE,
     CONST.FAB_MENU_ITEM_IDS.TRAVEL,
@@ -45,7 +47,7 @@ type FABPopoverMenuProps = {
     onClose: () => void;
 
     /** The button that opened the menu, which gets focus back when it closes */
-    anchorRef: RefObject<ComponentRef<typeof View> | HTMLDivElement | null>;
+    anchorRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
 
     /** Replaces the default placement above a floating action button at the bottom of the sidebar */
     anchorPosition?: AnchorPosition;

@@ -129,12 +129,29 @@ function mergeBulkEditOnyxData(first: BulkEditWriteOnyxData, second: BulkEditWri
     };
 }
 
-type UpdateMultipleMoneyRequestsParams = {
+type UpdateMultipleMoneyRequestsChanges =
+    | {
+          /** The expenses to edit */
+          transactionIDs: string[];
+
+          /** The same changes for every expense, from the bulk-edit page */
+          changes: TransactionChanges;
+
+          /** Per-level tag edits from the bulk-edit draft, keyed by tag list index. */
+          bulkEditTagChanges?: Record<string, string>;
+          changesByTransactionID?: never;
+      }
+    | {
+          transactionIDs?: never;
+          changes?: never;
+          bulkEditTagChanges?: never;
+
+          /** Different changes for each expense, keyed by the expenses to edit, from table edit mode. An empty description is a real edit that clears it. */
+          changesByTransactionID: Record<string, TransactionChanges>;
+      };
+
+type UpdateMultipleMoneyRequestsParams = UpdateMultipleMoneyRequestsChanges & {
     translate: LocaleContextProps['translate'];
-    transactionIDs: string[];
-    changes: TransactionChanges;
-    /** Per-level tag edits from the bulk-edit draft, keyed by tag list index. */
-    bulkEditTagChanges?: Record<string, string>;
     policy: OnyxEntry<OnyxTypes.Policy>;
     reports: OnyxCollection<OnyxTypes.Report>;
     transactions: OnyxCollection<OnyxTypes.Transaction>;
@@ -180,11 +197,13 @@ function writeBulkEditMoneyRequestAttendees(
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_ATTENDEES, params, onyxData);
 }
 
+/** Returns the IDs of the expenses it sent an update for. It skips an expense it can't find or that has nothing to change. */
 function updateMultipleMoneyRequests({
     translate,
     transactionIDs,
-    changes,
+    changes: sharedChanges,
     bulkEditTagChanges,
+    changesByTransactionID,
     policy,
     reports,
     transactions,
@@ -204,7 +223,8 @@ function updateMultipleMoneyRequests({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
-}: UpdateMultipleMoneyRequestsParams) {
+}: UpdateMultipleMoneyRequestsParams): string[] {
+    const updatedTransactionIDs: string[] = [];
     // Per-report running state so iterations in the same report see earlier edits (totals, transactions, snapshot).
     const optimisticReportsByID: Record<string, OnyxTypes.Report> = {};
     const optimisticTransactionsByReportID: Record<string, Record<string, OnyxTypes.Transaction>> = {};
@@ -227,9 +247,13 @@ function updateMultipleMoneyRequests({
         return iouActionsByTransactionID.get(transactionID);
     };
 
-    for (const transactionID of transactionIDs) {
+    // The bulk edit page treats an empty description as "leave unchanged". Only table edit mode (changesByTransactionID) can clear one.
+    const isDescriptionEdit = (comment: string | undefined): comment is string => comment !== undefined && (!!changesByTransactionID || !!comment);
+
+    for (const transactionID of changesByTransactionID ? Object.keys(changesByTransactionID) : (transactionIDs ?? [])) {
         const transaction = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
-        if (!transaction) {
+        const changes = changesByTransactionID?.[transactionID] ?? sharedChanges;
+        if (!transaction || !changes) {
             continue;
         }
 
@@ -379,7 +403,7 @@ function updateMultipleMoneyRequests({
             }
             addChangedField('tag', reconstructedTag);
         }
-        if (changes.comment && canEditField(CONST.EDIT_REQUEST_FIELD.DESCRIPTION)) {
+        if (isDescriptionEdit(changes.comment) && canEditField(CONST.EDIT_REQUEST_FIELD.DESCRIPTION)) {
             addChangedField('comment', getParsedComment(changes.comment));
         }
         if (changes.taxCode && supportsExpenseFields && !isSplitChild && canEditField(CONST.EDIT_REQUEST_FIELD.TAX_RATE)) {
@@ -429,7 +453,7 @@ function updateMultipleMoneyRequests({
         if (transactionChanges.tag) {
             updates.tag = transactionChanges.tag;
         }
-        if (transactionChanges.comment) {
+        if (isDescriptionEdit(transactionChanges.comment)) {
             updates.comment = transactionChanges.comment;
         }
         if (transactionChanges.taxCode) {
@@ -467,6 +491,8 @@ function updateMultipleMoneyRequests({
         if (!hasGenericUpdates && !serializedAttendees) {
             continue;
         }
+
+        updatedTransactionIDs.push(transactionID);
 
         // Generate optimistic report action ID
         const modifiedExpenseReportActionID = NumberUtils.rand64();
@@ -1035,6 +1061,7 @@ function updateMultipleMoneyRequests({
             );
         }
     }
+    return updatedTransactionIDs;
 }
 
 type UpdateMultipleDraftMoneyRequestsParams = {

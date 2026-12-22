@@ -1,6 +1,7 @@
 import type {RenderInfo} from '@components/FlatList/RenderTaskQueue';
 
 import '@shopify/flash-list/jestSetup';
+import type * as NodeCrypto from 'node:crypto';
 import type {ReactNode} from 'react';
 import type React from 'react';
 import type * as RNAppLogs from 'react-native-app-logs';
@@ -197,6 +198,10 @@ jest.mock('../modules/background-task/src/NativeReactNativeBackgroundTask', () =
     onBackgroundTaskExecution: jest.fn(),
 }));
 
+jest.mock('../modules/bootsplash/src/NativeBootSplash', () => ({
+    hide: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock('../modules/hybrid-app/src/NativeReactNativeHybridApp', () => ({
     isHybridApp: jest.fn(),
     closeReactNativeApp: jest.fn(),
@@ -345,6 +350,12 @@ jest.mock('react-native-nitro-sqlite', () => ({
     open: jest.fn(),
 }));
 
+// Its native base64 dependency can't load in Jest, and Node's WebCrypto has the same API
+jest.mock('react-native-quick-crypto', () => {
+    const {webcrypto} = jest.requireActual<typeof NodeCrypto>('node:crypto');
+    return {getRandomValues: webcrypto.getRandomValues.bind(webcrypto), subtle: webcrypto.subtle};
+});
+
 jest.mock('react-native-nitro-fetch', () => ({
     __esModule: true,
     fetch: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args),
@@ -370,6 +381,7 @@ jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRa
     __esModule: true,
     default: jest.fn(() => undefined),
     getTabIcon: jest.fn(() => undefined),
+    measureTabIcon: jest.fn(() => ({iconWidth: 0, minWidth: 0, labelWidth: 0})),
 }));
 
 jest.mock('@sbaiahmed1/react-native-biometrics', () => ({

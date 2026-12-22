@@ -58,11 +58,12 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const isTopViolations = graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS;
 
     const {
-        groupBy: biggestChangesGroupBy,
+        option: biggestChangesGroupByOption,
         requestedGroupBy: requestedBiggestChangesGroupBy,
         options: biggestChangesGroupByOptions,
         setGroupBy: setBiggestChangesGroupBy,
-    } = useBiggestChangesGroupBy(filters.policyIDs);
+    } = useBiggestChangesGroupBy(dashboardID ?? CONST.INSIGHTS.DASHBOARD.SPEND, filters.policyIDs);
+    const biggestChangesGroupBy = biggestChangesGroupByOption.groupBy;
 
     // The panel's requests, which can only be built once the item resolves
     const {drillDownQuery, topExpensesQueryJSON, recentHistoryQueryJSON, detailsQuery, biggestChangesQuery, isComplianceScopeEmpty} = useInsightsDetailsQueries({
@@ -119,7 +120,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const formatHistoryTotal = (total: number) =>
         isCompliance ? translate('insightsPage.headline.violationCount', {count: total, formattedCount: numberFormat(total)}) : convertToDisplayString(total, filters.groupCurrency);
 
-    if (!chartSpec || !item || isComplianceScopeEmpty) {
+    if (!dashboardID || !chartSpec || !item || isComplianceScopeEmpty) {
         return (
             <ScreenWrapper testID="InsightsDetailsPage">
                 <FullPageNotFoundView shouldShow />
@@ -202,9 +203,10 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     )}
                                     {shouldShowBiggestChanges && (
                                         <InsightsBiggestChanges
+                                            dashboardID={dashboardID}
                                             changes={details?.biggestChanges?.[biggestChangesGroupBy]}
                                             summary={details?.summary}
-                                            groupBy={biggestChangesGroupBy}
+                                            groupByOption={biggestChangesGroupByOption}
                                             groupByOptions={biggestChangesGroupByOptions}
                                             onGroupByChange={setBiggestChangesGroupBy}
                                             state={sectionStates.biggestChanges}
@@ -212,6 +214,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                             asOfDate={asOf}
                                             period={detailsQuery.period}
                                             periodGroupBy={detailsQuery.periodGroupBy}
+                                            violationStage={violationStage}
                                         />
                                     )}
                                 </>

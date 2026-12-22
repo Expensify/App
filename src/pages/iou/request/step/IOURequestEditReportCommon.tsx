@@ -3,6 +3,7 @@ import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import SelectionList from '@components/SelectionList';
 import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
 import type {ListItem} from '@components/SelectionList/types';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
@@ -484,7 +485,7 @@ function IOURequestEditReportCommon({
                 onChangeText: setSearchValue,
                 // Auto-focus is opt-in (anchored pop-over only) and skipped on touch surfaces to avoid popping the keyboard.
                 disableAutoFocus: !(shouldAutoFocusSearchInput && canFocusInputOnScreenFocus()),
-                ref: inputCallbackRef as (ref: BaseTextInputRef | null) => void,
+                ref: (ref: BaseTextInputRef | null) => inputCallbackRef(isTextInputRef(ref) ? ref : null),
             }}
             shouldSingleExecuteRowSelect
             initiallyFocusedItemKey={selectedReportID}

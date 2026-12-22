@@ -30,8 +30,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type * as OnyxTypes from '@src/types/onyx';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {GestureResponderEvent} from 'react-native';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {findFocusedRoute, useIsFocused} from '@react-navigation/native';
@@ -407,7 +407,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     };
 
     const navigateToSibling = (
-        e: GestureResponderEvent | KeyboardEvent | undefined,
+        e: PressEvent | undefined,
         siblingTransactionID: string | undefined,
         siblingTransaction: OnyxTypes.Transaction | undefined,
         siblingParentReportAction: OnyxTypes.ReportAction | undefined,
@@ -451,10 +451,10 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
         );
     };
 
-    const onNext = (e: GestureResponderEvent | KeyboardEvent | undefined) =>
+    const onNext = (e: PressEvent | undefined) =>
         navigateToSibling(e, nextTransactionID, nextTransaction, nextParentReportAction, nextTransactionParentReport, nextThreadReport, hasNextParentReportActions);
 
-    const onPrevious = (e: GestureResponderEvent | KeyboardEvent | undefined) =>
+    const onPrevious = (e: PressEvent | undefined) =>
         navigateToSibling(e, prevTransactionID, prevTransaction, prevParentReportAction, prevTransactionParentReport, prevThreadReport, hasPrevParentReportActions);
 
     // Replays a staged press once its parent report's actions arrive, but only if the user is still where they pressed -

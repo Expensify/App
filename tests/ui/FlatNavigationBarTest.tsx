@@ -323,6 +323,7 @@ describe('FlatNavigationBar', () => {
 
         // When the Account row is pressed
         fireEvent.press(getRow('Account, My settings'));
+        await waitForBatchedUpdatesWithAct();
 
         // Then it does not navigate, because the user is already in settings
         expect(Navigation.navigate).not.toHaveBeenCalled();
@@ -421,6 +422,7 @@ describe('FlatNavigationBar', () => {
 
         // When the Account row is pressed
         fireEvent.press(getRow('Account, My settings'));
+        await waitForBatchedUpdatesWithAct();
 
         // Then it opens the Account tab, which no longer has a slot among the rows above
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS);
@@ -1062,6 +1064,7 @@ describe('FlatNavigationBar', () => {
 
         // When the Account row is pressed
         fireEvent.press(getRow('Account, My settings'));
+        await waitForBatchedUpdatesWithAct();
 
         // Then the press goes through interceptAnonymousUser, as the icon bar's avatar does, so Account is never opened
         expect(signOutAndRedirectToSignIn).toHaveBeenCalledTimes(1);

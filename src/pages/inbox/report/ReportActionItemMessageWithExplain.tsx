@@ -17,8 +17,8 @@ import {hasReasoning} from '@libs/ReportActionsUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction} from '@src/types/onyx';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {GestureResponderEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
@@ -72,7 +72,7 @@ function ReportActionItemMessageWithExplain({message, action, childReport, origi
         });
     };
 
-    const handleLinkPress = (event: GestureResponderEvent | KeyboardEvent, href: string) => {
+    const handleLinkPress = (event: PressEvent, href: string) => {
         // Handle the special "Explain" link
         if (href.endsWith(CONST.CONCIERGE_EXPLAIN_LINK_PATH)) {
             explainAction();

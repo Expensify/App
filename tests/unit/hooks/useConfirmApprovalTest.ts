@@ -66,8 +66,8 @@ describe('useConfirmApproval', () => {
         const {result} = renderHook(() => useConfirmApproval(REPORT_ID, startApprovedAnimation, false));
         await waitForBatchedUpdates();
 
-        act(() => {
-            result.current.onApprove(true);
+        await act(async () => {
+            await result.current.approveExpenseReport(true);
         });
 
         const onApproved = jest.mocked(approveMoneyRequest).mock.calls.at(0)?.at(0)?.onApproved;

@@ -10,7 +10,7 @@ on:
       - '**.tsx'
       - '**.mjs'
       - '**.cjs'
-      - 'knip.json'
+      - 'knip.config.ts'
       - 'package.json'
       - 'package-lock.json'
       - 'patches/**'

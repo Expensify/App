@@ -706,6 +706,15 @@ jobs:
         with:
           ref: ${{ needs.prep.outputs.DEPLOY_SHA }}
 
+      - id: node-version
+        run: echo "version=$(cat "$GITHUB_WORKSPACE/.nvmrc")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Node from cache
+        uses: actions/cache/restore@v5.0.1
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node-version.outputs.version }}
+          key: ${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node-version.outputs.version }}
+
       - name: Setup Node
         # v6.1.0
         uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
@@ -1015,7 +1024,7 @@ jobs:
             echo "Release ${{ needs.prep.outputs.TAG }} already exists, skipping creating it again."
           else
             echo "Release ${{ needs.prep.outputs.TAG }} does not exist, creating it now."
-            readonly CREATE_MAX_RETRIES=5
+            readonly CREATE_MAX_RETRIES=4
             for ((i = 0; i <= CREATE_MAX_RETRIES; i++)); do
               if gh release create "${{ needs.prep.outputs.TAG }}" ${{ env.DEPLOY_ENV == 'staging' && '--prerelease' || '' }} \
                 --repo "${{ github.repository }}" \
@@ -1033,8 +1042,9 @@ jobs:
                 break
               fi
               if [[ $i -lt $CREATE_MAX_RETRIES ]]; then
-                echo "Failed to create release. Retrying in 3 seconds... ($((CREATE_MAX_RETRIES - i)) attempts left)"
-                sleep 3
+                RETRY_DELAY_SECONDS=$((2 ** (i + 1)))
+                echo "Failed to create release. Retrying in ${RETRY_DELAY_SECONDS} seconds... ($((CREATE_MAX_RETRIES - i)) attempts left)"
+                sleep "$RETRY_DELAY_SECONDS"
               else
                 echo "Failed to create release after $((CREATE_MAX_RETRIES + 1)) attempts"
                 exit 1

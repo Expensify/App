@@ -7,6 +7,7 @@ import {
     appendTimeToFileName,
     canvasFallback,
     createFile,
+    getAttachmentDownloadID,
     getConvertedJpegFileName,
     getDownloadFileName,
     getExportFileName,
@@ -117,6 +118,34 @@ describe('FileUtils', () => {
 
             // Then the raw segment is returned, with illegal file name characters still replaced
             expect(fileName).toBe(expected);
+        });
+    });
+
+    describe('getAttachmentDownloadID', () => {
+        it.each([
+            ['a chat attachment', 'https://www.expensify.com/chat-attachments/123/w_abc.mp4', '123_w_abc.mp4'],
+            ['a chat attachment on staging with an auth token', 'https://www.expensify.com/staging/chat-attachments/123/w_abc.mp4?encryptedAuthToken=token', '123_w_abc.mp4'],
+            ['another attachment of the same message', 'https://www.expensify.com/chat-attachments/123/w_def.png', '123_w_def.png'],
+        ])('should identify %s by its message and file name', (_, url, expected) => {
+            // Given the URL of a chat attachment, where one message can hold several attachments
+            // When the ID that keys its download state is read from it
+            const downloadID = getAttachmentDownloadID(url);
+
+            // Then the ID names both the message and the file, without the query, so attachments of one message stay apart
+            expect(downloadID).toBe(expected);
+        });
+
+        it.each([
+            ['a receipt', 'https://www.expensify.com/receipts/w_abc.jpg'],
+            ['a local file', 'blob:https://dev.new.expensify.com:8082/1b2c'],
+            ['no URL', undefined],
+        ])('should return undefined for %s', (_, url) => {
+            // Given a file that is not a chat attachment, which has no shared download state
+            // When the ID that keys its download state is read from it
+            const downloadID = getAttachmentDownloadID(url);
+
+            // Then there is no ID, so its download is tracked only by the screen that started it
+            expect(downloadID).toBeUndefined();
         });
     });
 

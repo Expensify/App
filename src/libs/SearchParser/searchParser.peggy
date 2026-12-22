@@ -79,7 +79,7 @@
 
   // List fields where you cannot prefix it with "-" to negate it
   const nonNegatableKeys = new Set([
-    "type", "keyword", "groupCurrency", "groupBy", "columns", "leftPinnedColumns", "rightPinnedColumns", "limit", "view", "footerCount", "footerTotal", "footerCurrency", "compare", "tagLevel", "tagParent"
+    "type", "keyword", "groupCurrency", "groupBy", "columns", "leftPinnedColumns", "rightPinnedColumns", "limit", "view", "footerCount", "footerTotal", "footerCurrency", "compare", "tagLevel", "tagParent", "excludedViolations"
   ]);
 
   function isDefaultSortValue(sortBy) {
@@ -258,6 +258,10 @@ defaultFilter
       if (key === "groupBy" && !Object.hasOwn(GROUP_BY_DEFAULT_SORT, value)) {
         return null;
       }
+      // A sort needs one column, so a list such as `sortBy:total,date` keeps the default sort.
+      if (key === "sortBy" && Array.isArray(value)) {
+        return null;
+      }
       updateDefaultValues(key, value);
       return {...buildFilter(op, key, value), isDefault: true};
     }
@@ -393,7 +397,7 @@ filterKey
       return k;
     }
     
-defaultKey "default key" = @(type / sortBy / sortOrder / groupBy / columns / limit / view / compare / leftPinnedColumns / rightPinnedColumns / tagLevel / tagParent)
+defaultKey "default key" = @(type / sortBy / sortOrder / groupBy / columns / limit / view / compare / leftPinnedColumns / rightPinnedColumns / tagLevel / tagParent / excludedViolations)
 
 identifier
   = (","+)? parts:(values / quotedString / alphanumeric)|1.., ","+| empty:(","+)? {

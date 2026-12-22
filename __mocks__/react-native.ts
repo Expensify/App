@@ -21,13 +21,6 @@ jest.doMock('react-native', () => {
     };
 
     type ReactNativeMock = typeof ReactNative & {
-        NativeModules: typeof ReactNative.NativeModules & {
-            BootSplash: {
-                hide: typeof ReactNative.NativeModules.BootSplash.hide;
-                logoSizeRatio: number;
-                navigationBarHeight: number;
-            };
-        };
         Linking: typeof ReactNative.Linking & {
             setInitialURL: (newUrl: string) => void;
         };
@@ -38,14 +31,6 @@ jest.doMock('react-native', () => {
 
     const reactNativeMock = Object.setPrototypeOf(
         {
-            NativeModules: {
-                ...ReactNative.NativeModules,
-                BootSplash: {
-                    hide: jest.fn().mockResolvedValue(undefined),
-                    logoSizeRatio: 1,
-                    navigationBarHeight: 0,
-                },
-            },
             Linking: {
                 ...ReactNative.Linking,
                 getInitialURL,

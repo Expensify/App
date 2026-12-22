@@ -1,4 +1,3 @@
-import Checkbox from '@components/Checkbox';
 import Icon from '@components/Icon';
 import {ReportSubmitToPopoverMeasurableAnchor} from '@components/ReportSubmitToPopoverAnchor';
 import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContext';
@@ -13,12 +12,14 @@ import WorkspaceCell from '@components/Search/SearchList/ListItem/WorkspaceCell'
 import YesNoCell from '@components/Search/SearchList/ListItem/YesNoCell';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 import {useListItemContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
+import TableCheckbox from '@components/Table/TableCheckbox';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getBase62ReportID from '@libs/getBase62ReportID';
+import {isReportFieldColumn} from '@libs/SearchColumnsUtils';
 import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
 import {getShiftKeyFromEvent} from '@libs/shiftRangeSelection';
 
@@ -369,13 +370,12 @@ function ExpenseReportListItemRowWide({
 
     return (
         <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
-            <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
+            <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.alignSelfStretch, styles.gap3]}>
                 {!!canSelectMultiple && (
-                    <Checkbox
+                    <TableCheckbox
                         onPress={(event) => onCheckboxPress(getShiftKeyFromEvent(event))}
                         isChecked={isSelectAllChecked}
                         isIndeterminate={isIndeterminate}
-                        containerStyle={styles.m0}
                         disabled={isDisabledCheckbox}
                         accessibilityLabel={item.reportName ?? ''}
                         shouldStopMouseDownPropagation
@@ -384,6 +384,16 @@ function ExpenseReportListItemRowWide({
                     />
                 )}
                 {columns.map((column) => {
+                    if (isReportFieldColumn(column)) {
+                        return (
+                            <View
+                                key={column}
+                                style={[getSearchColumnStyles(column)]}
+                            >
+                                <TextCell text={item.reportFieldValues?.[column] ?? ''} />
+                            </View>
+                        );
+                    }
                     const CellComponent = columnComponents[column as keyof typeof columnComponents];
                     return <Fragment key={column}>{CellComponent}</Fragment>;
                 })}

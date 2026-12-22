@@ -67,13 +67,6 @@ jest.mock('@components/ScreenWrapper', () => {
     return MockScreenWrapper;
 });
 
-jest.mock('@components/HeaderWithBackButton', () => {
-    function MockHeaderWithBackButton() {
-        return null;
-    }
-    return MockHeaderWithBackButton;
-});
-
 jest.mock('@components/ScrollView', () => {
     function MockScrollView({children}: {children: React.ReactNode}) {
         return children;

@@ -92,6 +92,7 @@ jest.mock('@hooks/useFeatureTrainingModal', () => ({
 jest.mock('@hooks/useAlertModals', () => ({__esModule: true, default: () => ({showMoveReportUnavailableModal: mockShowMoveReportUnavailableModal})}));
 jest.mock('@hooks/useDecisionModal', () => ({__esModule: true, default: () => ({showDecisionModal: mockShowDecisionModal})}));
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({translate: (key: string) => key})}));
+jest.mock('@hooks/useThemeStyles', () => ({__esModule: true, default: () => ({pt0: {paddingTop: 0}})}));
 
 jest.mock('@components/OnyxListItemProvider', () => ({
     usePersonalDetails: () => ({[String(1)]: {accountID: 1, login: 'owner@example.com'}}),
@@ -425,7 +426,7 @@ describe('useMergeReportsSuggestion', () => {
         // Then display is persisted and one stable modal is shown
         expect(mockDismissProductTraining).toHaveBeenCalledWith(CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL);
         expect(mockDismissProductTraining.mock.invocationCallOrder.at(0)).toBeLessThan(mockShowFeatureTrainingModal.mock.invocationCallOrder.at(0) ?? 0);
-        expect(mockShowFeatureTrainingModal).toHaveBeenCalledWith(expect.objectContaining({id: CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL}));
+        expect(mockShowFeatureTrainingModal).toHaveBeenCalledWith(expect.objectContaining({id: CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL, modalInnerContainerStyle: {paddingTop: 0}}));
         expect(mockTrackFullstoryEvent).toHaveBeenCalledWith('Merge_reports_suggestion', {outcome: 'shown'});
     });
 

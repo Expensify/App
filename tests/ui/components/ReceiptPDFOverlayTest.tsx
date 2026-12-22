@@ -42,7 +42,7 @@ jest.mock('@userActions/CanvasSize', () => ({
 }));
 
 // jest-expo resolves the native variant first, and this test covers the web implementation
-const {default: ReceiptPDFOverlay} = jest.requireActual<{default: ComponentType<ReceiptPDFOverlayProps>}>('@components/ReportActionItem/ReceiptPDFOverlay/index.tsx');
+const {default: ReceiptPDFOverlay} = jest.requireActual<{default: ComponentType<ReceiptPDFOverlayProps>}>('@components/ReportActionItem/ReceiptPDFOverlay/index.web.tsx');
 
 const SOURCE_URL = 'https://example.com/receipt.pdf';
 const OVERSAMPLE_WIDTH = 500;

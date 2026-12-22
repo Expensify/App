@@ -20,6 +20,7 @@ import {getCardSettings, getConnectionBankAccountsForReconciliation, isExpensify
 import {getExpensifyCardFeedDescription} from '@libs/ExpensifyCardFeedSelectorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import {hasIntegrationAutoSync} from '@libs/PolicyUtils';
 
 import Navigation from '@navigation/Navigation';
 import type {SettingsNavigatorParamList} from '@navigation/types';
@@ -38,16 +39,12 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
-import type {TupleToUnion} from 'type-fest';
-
 import {isExpensifyCardContinuousReconciliationEnabledSelector} from '@selectors/Card';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 type CardReconciliationPageProps = WithPolicyConnectionsProps & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.CARD_RECONCILIATION>;
-
-type AccountingConnectionName = TupleToUnion<typeof CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES>;
 
 function CardReconciliationPage({policy, route}: CardReconciliationPageProps) {
     const styles = useThemeStyles();
@@ -84,8 +81,8 @@ function CardReconciliationPage({policy, route}: CardReconciliationPageProps) {
     const paymentBankAccountID = resolvedCardSettings?.paymentBankAccountID ?? CONST.DEFAULT_NUMBER_ID;
 
     const {connection} = route.params;
-    const connectionName = getConnectionNameFromRouteParam(connection) as AccountingConnectionName;
-    const autoSync = !!policy?.connections?.[connectionName]?.config?.autoSync?.enabled;
+    const connectionName = getConnectionNameFromRouteParam(connection);
+    const autoSync = !!hasIntegrationAutoSync(policy, connectionName);
     const shouldShow = isExpensifyCardFullySetUp(policy, cardSettings);
 
     const connectionBankAccounts = getConnectionBankAccountsForReconciliation(policy?.connections, connectionName);

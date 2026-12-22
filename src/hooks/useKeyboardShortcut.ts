@@ -4,8 +4,8 @@ import type {Shortcut as DocumentedShortcut} from '@libs/KeyboardShortcut';
 import {useScreenFreezeContext} from '@navigation/PlatformStackNavigation/createPlatformStackNavigatorComponent/ScreenFreezeWrapper/ScreenFreezeContext';
 
 import CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {GestureResponderEvent} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import {useEffect} from 'react';
@@ -21,18 +21,20 @@ type KeyboardShortcutConfig = {
     /* Should call event.preventDefault after callback? */
     shouldPreventDefault?: boolean;
     /* Do not capture key events targeting excluded nodes (i.e. do not prevent default and let the event bubble) */
-    excludedNodes?: string[];
+    excludedNodes?: readonly string[];
     /* Is keyboard shortcut is already active */
     isActive?: boolean;
     /* Should stop propagation? */
     shouldStopPropagation?: boolean;
+    /** Return false to leave the event to the remaining shortcut handlers. */
+    shouldHandleEvent?: (event: KeyboardEvent | undefined) => boolean;
 };
 
 /**
  * Register a keyboard shortcut handler.
  * Recommendation: To ensure stability, wrap the `callback` function with the useCallback hook before using it with this hook.
  */
-export default function useKeyboardShortcut(shortcut: Shortcut, callback: (e?: GestureResponderEvent | KeyboardEvent) => void, config: KeyboardShortcutConfig = {}) {
+export default function useKeyboardShortcut(shortcut: Shortcut, callback: (e?: PressEvent) => void, config: KeyboardShortcutConfig = {}) {
     const {
         captureOnInputs = true,
         shouldBubble = false,
@@ -46,9 +48,11 @@ export default function useKeyboardShortcut(shortcut: Shortcut, callback: (e?: G
 
         // This flag is used to prevent auto submit form when press enter key on selection modal.
         shouldStopPropagation = false,
+        shouldHandleEvent,
     } = config;
 
     const {registerFreezeDefer} = useScreenFreezeContext();
+    const modifiersKey = shortcut.modifiers?.join();
 
     useEffect(() => {
         if (!isActive) {
@@ -65,8 +69,8 @@ export default function useKeyboardShortcut(shortcut: Shortcut, callback: (e?: G
             shouldBubble,
             priority,
             shouldPreventDefault,
-            excludedNodes as string[],
-            shouldStopPropagation,
+            excludedNodes,
+            {shouldStopPropagation, shouldHandleEvent},
         );
 
         return () => {
@@ -74,5 +78,18 @@ export default function useKeyboardShortcut(shortcut: Shortcut, callback: (e?: G
             unregisterFreezeDefer();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isActive, callback, captureOnInputs, excludedNodes, priority, shortcut.descriptionKey, shortcut.modifiers?.join(), shortcut.shortcutKey, shouldBubble, shouldPreventDefault]);
+    }, [
+        isActive,
+        callback,
+        captureOnInputs,
+        excludedNodes,
+        priority,
+        shortcut.descriptionKey,
+        modifiersKey,
+        shortcut.shortcutKey,
+        shouldBubble,
+        shouldPreventDefault,
+        shouldStopPropagation,
+        shouldHandleEvent,
+    ]);
 }

@@ -38,6 +38,8 @@ Both visualizations require an eligible workspace with at least two members. **V
 
 **Top violations** ranks violation types by frequency. Each row shows the type’s share of violations, the number of affected expenses, and the amount associated with those expenses. An expense with multiple violation types can appear in more than one row.
 
+If Compliance covers one workspace you administer and **Rules** are enabled, select a **Top violations** row to see the workspace rule in **Summary**, when available. Select **Edit rule** to open the rule’s settings.
+
 ## How submission and approval data affect the visualizations
 
 **Violations over time** and **Top violations** can each show violations recorded at submission or at approval. On either visualization, select **More (⋮) > Violations by**, choose **Submitters** or **Approvers**, then select **Apply**. The active selection appears below the title and applies to that visualization only. AI insight cards can draw from both submission and approval data.

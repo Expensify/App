@@ -11,6 +11,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
 import {clearBillPaymentError, payBill} from '@libs/actions/BillPay';
+import type AdditionalPayOnyxData from '@libs/actions/IOU/types/AdditionalPayOnyxData';
 import Navigation from '@libs/Navigation/Navigation';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {formatPaymentMethods} from '@libs/PaymentUtils';
@@ -23,7 +24,9 @@ import ROUTES from '@src/ROUTES';
 import type {BankAccountList, Report} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
+import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -40,12 +43,21 @@ type BillPaymentButtonProps = {
     report: OnyxEntry<Report>;
 
     isDisabled?: boolean;
+
+    size?: ValueOf<typeof CONST.BUTTON_SIZE>;
+
+    style?: StyleProp<ViewStyle>;
+
+    /** Applied to both OfflineWithFeedback and ButtonWithDropdownMenu so the button fills its cell */
+    wrapperStyle?: StyleProp<ViewStyle>;
+
+    stayNormalOnDisable?: boolean;
+
+    /** Extra Onyx updates for the payment, built when the user pays, such as the updates of the Search row that pays the bill */
+    getAdditionalOnyxData?: () => AdditionalPayOnyxData;
 };
 
-/**
- * An ACH bill payment moves USD between US bank accounts from a verified business bank account. The Expensify Card
- * settlement account only settles card spend.
- */
+/** An ACH bill payment moves USD between US bank accounts from a verified business bank account. */
 function payableBankAccountsSelector(bankAccounts: OnyxEntry<BankAccountList>): BankAccountList {
     return Object.fromEntries(
         Object.entries(bankAccounts ?? {}).filter(([, bank]) => {
@@ -58,15 +70,13 @@ function payableBankAccountsSelector(bankAccounts: OnyxEntry<BankAccountList>): 
                 bank.accountData.riskChecked &&
                 bank.bankCurrency === CONST.CURRENCY.USD &&
                 bankCountry === CONST.COUNTRY.US &&
-                !bank.isExpensifyCardSettlementAccount &&
-                !bank.accountData.isExpensifyCardSettlementAccount &&
                 !!bank.methodID
             );
         }),
     );
 }
 
-function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps) {
+function BillPaymentButton({report, isDisabled = false, size, style, wrapperStyle, stayNormalOnDisable, getAdditionalOnyxData}: BillPaymentButtonProps) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
@@ -119,6 +129,7 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
                 delegateAccountID,
                 isTrackIntentUser: isTrackOnboardingChoice(introSelected?.choice),
                 rules,
+                additionalOnyxData: getAdditionalOnyxData?.(),
             });
 
         // Paying outside Expensify doesn't move money, so only bank payments need a validated account.
@@ -174,10 +185,14 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
         options.unshift(...businessBankAccountOptions);
     }
 
+    // Search rows use a small button, so the Pay label fits without the amount.
+    const shouldUseShortForm = size === CONST.BUTTON_SIZE.SMALL;
+
     return (
         <OfflineWithFeedback
             errors={report?.errorFields?.reimbursed}
             pendingAction={report?.pendingFields?.reimbursed}
+            style={wrapperStyle}
             onClose={() => {
                 if (!report?.reportID) {
                     return;
@@ -186,7 +201,12 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
             }}
         >
             <ButtonWithDropdownMenu
-                customText={translate('iou.settlePayment', convertToDisplayString(Math.abs(getReimbursableTotal(report)), report?.currency))}
+                customText={shouldUseShortForm ? translate('iou.pay') : translate('iou.settlePayment', convertToDisplayString(Math.abs(getReimbursableTotal(report)), report?.currency))}
+                shouldUseShortForm={shouldUseShortForm}
+                size={size}
+                style={style}
+                wrapperStyle={wrapperStyle}
+                stayNormalOnDisable={stayNormalOnDisable}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 isSplitButton={false}
                 shouldAlwaysShowDropdownMenu

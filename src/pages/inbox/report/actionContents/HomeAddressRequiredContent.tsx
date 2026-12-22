@@ -1,4 +1,5 @@
 import Button from '@components/Button';
+import AnchorPressOverrideContext from '@components/HTMLEngineProvider/HTMLRenderers/AnchorPressOverrideContext';
 import RenderHTML from '@components/RenderHTML';
 import ActionableItemButtons from '@components/ReportActionItem/ActionableItemButtons';
 
@@ -51,7 +52,9 @@ function HomeAddressRequiredContent({action, reportID}: HomeAddressRequiredConte
 
     return (
         <ReportActionItemBasicMessage>
-            <RenderHTML html={`<comment><muted-text>${getReportActionHtml(action) || getReportActionText(action)}</muted-text></comment>`} />
+            <AnchorPressOverrideContext.Provider value={openHomeAddressPage}>
+                <RenderHTML html={`<comment><muted-text>${getReportActionHtml(action) || getReportActionText(action)}</muted-text></comment>`} />
+            </AnchorPressOverrideContext.Provider>
             {!isResolved && (
                 <ActionableItemButtons layout="horizontal">
                     <Button

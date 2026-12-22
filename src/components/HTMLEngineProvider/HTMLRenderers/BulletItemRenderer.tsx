@@ -18,7 +18,10 @@ function BulletItemRenderer({tnode}: {tnode: TNode}) {
     const theme = useTheme();
 
     return (
-        <View style={[styles.flexRow, styles.w100]}>
+        <View
+            style={[styles.flexRow, styles.w100]}
+            dataSet={{[CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT]: true}}
+        >
             <Text style={{color: theme.text, fontSize: fontScale.text, lineHeight: lineHeightScale.text, paddingHorizontal: 8}}>{CONST.DOT_SEPARATOR}</Text>
             <View style={styles.flex1}>
                 <TNodeChildrenRenderer tnode={tnode} />

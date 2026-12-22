@@ -1,3 +1,5 @@
+import {isRecord} from '@libs/ObjectUtils';
+
 type LoadTestParameters = {
     multiplier?: number;
     expire?: string;
@@ -24,7 +26,15 @@ function setLoadTestParameters(headerString: string | null): void {
         return;
     }
     try {
-        loadTest = JSON.parse(headerString) as LoadTestParameters;
+        const parsed: unknown = JSON.parse(headerString);
+        if (!isRecord(parsed)) {
+            loadTest = {};
+            return;
+        }
+        loadTest = {
+            multiplier: typeof parsed.multiplier === 'number' ? parsed.multiplier : undefined,
+            expire: typeof parsed.expire === 'string' ? parsed.expire : undefined,
+        };
     } catch {
         loadTest = {};
     }

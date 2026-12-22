@@ -64,6 +64,7 @@ import {
     isCreatedDateType,
     isGroupedItemArray,
     isReportActionListItemType,
+    isReportSearchType,
     isSearchDataLoaded,
     isSearchPending,
     isSearchResultsEmpty as isSearchResultsEmptyUtil,
@@ -100,7 +101,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import {hasCompletedGuidedSetupFlowSelector, hasSeenTourSelector} from '@src/selectors/Onboarding';
-import {createMemberCustomFieldsSelector, fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@src/selectors/Policy';
+import {createMemberCustomFieldsSelector, fullPolicySnapshotLastModifiedByPolicyIDSelector, reportFieldColumnNamesSelector} from '@src/selectors/Policy';
 import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
 import type {PersonalDetailsList, SaveSearch} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
@@ -229,7 +230,7 @@ function Search({
     const isActionLoadingSet = useActionLoadingReportIDs();
     const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
 
-    const isExpenseReportType = type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    const isExpenseReportType = isReportSearchType(type);
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
     const {isBetaEnabled} = usePermissions();
     const shouldShowColumnMenu = isBetaEnabled(CONST.BETAS.PINNABLE_TABLE_COLUMNS);
@@ -291,6 +292,8 @@ function Search({
     const memberCustomFieldsSelector = useMemo(() => createMemberCustomFieldsSelector(searchResultPolicyIDs), [searchResultPolicyIDs]);
     const [memberCustomFields] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: memberCustomFieldsSelector});
     const previousMemberCustomFields = usePrevious(memberCustomFields);
+    // Read here, outside the table's snapshot scope, since the Search snapshot's workspaces have no field list
+    const [reportFieldColumnNames] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: reportFieldColumnNamesSelector});
     const {translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const delegateAccountID = useDelegateAccountID();
@@ -1665,9 +1668,9 @@ function Search({
     }
 
     // Transaction lists (expense, invoice, and trip without the TravelApproval beta) render through the flat or grouped view
-    // depending on groupBy; chat, expense-report, task and trip rooms each have their own dedicated view. Every view composes
+    // depending on groupBy; chat, expense-report, bill, task and trip rooms each have their own dedicated view. Every view composes
     // BaseSearchList directly, and the snapshot, lifecycle and selection providers stay here so the data layer runs once.
-    const isTransactionListView = type !== CONST.SEARCH.DATA_TYPES.CHAT && type !== CONST.SEARCH.DATA_TYPES.TASK && type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT && !shouldReturnTripRooms;
+    const isTransactionListView = type !== CONST.SEARCH.DATA_TYPES.CHAT && type !== CONST.SEARCH.DATA_TYPES.TASK && !isReportSearchType(type) && !shouldReturnTripRooms;
 
     let searchTablePaddingRightStyle;
     if (!isTask) {
@@ -1698,6 +1701,7 @@ function Search({
                 // Trip rows share the expense report layout (Total without flex), so the header aligns the same way
                 isExpenseReportView={isExpenseReportType || shouldReturnTripRooms}
                 isActionColumnWide={isActionColumnWide}
+                reportFieldColumnNames={reportFieldColumnNames}
             >
                 {shouldShowColumnMenu && canEditShownTable && (
                     <SortableColumnMenu
@@ -1773,7 +1777,12 @@ function Search({
     } else if (isChat) {
         searchListContent = <ChatSearchView {...commonViewProps} />;
     } else if (isExpenseReportType) {
-        searchListContent = <ExpenseReportSearchView {...commonViewProps} />;
+        searchListContent = (
+            <ExpenseReportSearchView
+                {...commonViewProps}
+                reportFieldColumnNames={reportFieldColumnNames}
+            />
+        );
     } else if (shouldReturnTripRooms) {
         searchListContent = <TripSearchView {...commonViewProps} />;
     } else {

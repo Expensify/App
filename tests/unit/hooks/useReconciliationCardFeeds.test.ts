@@ -3,11 +3,17 @@ import {renderHook} from '@testing-library/react-native';
 import useOnyx from '@hooks/useOnyx';
 import useReconciliationCardFeeds from '@hooks/useReconciliationCardFeeds';
 
+import {isReconciliationFeedFullySetUp} from '@libs/CardUtils';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Policy} from '@src/types/onyx';
+
+import createRandomPolicy from '../../utils/collections/policies';
 
 const US_PROGRAM = CONST.COUNTRY.US;
 const CURRENT_PROGRAM = CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT;
+const TRAVEL_PROGRAM = CONST.TRAVEL.PROGRAM_TRAVEL_US;
 
 const currentPolicyID = 'policy_current';
 const otherPolicyID = 'policy_other';
@@ -93,6 +99,23 @@ function candidateFundIDs(policyID: string | undefined = currentPolicyID) {
 function defaultFundID(policyID: string | undefined = currentPolicyID) {
     const {result} = renderHook(() => useReconciliationCardFeeds(policyID));
     return result.current.defaultFundID;
+}
+
+/** A domain whose cards belong to one workspace while its Travel Billing program is linked to another, each with a settlement account. */
+function domainSettingsWithCardsAndTravelBilling(cardsPolicyID: string, travelPolicyID: string) {
+    return {
+        [US_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [cardsPolicyID]},
+        [TRAVEL_PROGRAM]: {paymentBankAccountID: 34353, linkedPolicyIDs: [travelPolicyID]},
+        isEnabled: true,
+    };
+}
+
+const cardsEnabledPolicy: Policy = {...createRandomPolicy(1), id: currentPolicyID, areExpensifyCardsEnabled: true};
+
+/** Whether the accounting settings show the Card reconciliation row for the current workspace. */
+function isCardReconciliationRowShown() {
+    const {result} = renderHook(() => useReconciliationCardFeeds(currentPolicyID));
+    return isReconciliationFeedFullySetUp(cardsEnabledPolicy, result.current.candidates, result.current.defaultFundID);
 }
 
 describe('useReconciliationCardFeeds', () => {
@@ -235,6 +258,42 @@ describe('useReconciliationCardFeeds', () => {
             });
 
             expect(candidateFundIDs()).toEqual([domainFundID]);
+        });
+
+        it('is not a candidate when only its Travel Billing program is linked to this policy', () => {
+            // Given a domain whose cards are linked to another workspace and whose Travel Billing program is linked to this one
+            mockCollections({
+                cardSettings: {[cardSettingsKey(domainFundID)]: domainSettingsWithCardsAndTravelBilling(otherPolicyID, currentPolicyID)},
+                policies: adminPolicyWithAccount(currentPolicyID, workspaceAccountID),
+                domains: domainWithAdmin(domainFundID),
+            });
+
+            // When the reconciliation candidates are resolved for this workspace
+            const fundIDs = candidateFundIDs();
+
+            // Then the feed is not offered, because Travel Billing is not reconciled and gives this workspace no claim on the cards
+            expect(fundIDs).toEqual([]);
+        });
+
+        it('ignores a preferred policy set only on the Travel Billing program', () => {
+            // Given a domain whose cards are linked to this workspace while its Travel Billing program prefers another one
+            mockCollections({
+                cardSettings: {
+                    [cardSettingsKey(domainFundID)]: {
+                        [US_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [currentPolicyID]},
+                        [TRAVEL_PROGRAM]: {paymentBankAccountID: 34353, preferredPolicy: otherPolicyID},
+                        isEnabled: true,
+                    },
+                },
+                policies: adminPolicyWithAccount(currentPolicyID, workspaceAccountID),
+                domains: domainWithAdmin(domainFundID),
+            });
+
+            // When the reconciliation candidates are resolved for this workspace
+            const fundIDs = candidateFundIDs();
+
+            // Then the feed is still offered, because only the card programs decide which workspace the cards belong to
+            expect(fundIDs).toEqual([domainFundID]);
         });
     });
 
@@ -416,5 +475,51 @@ describe('useReconciliationCardFeeds', () => {
         });
 
         expect(candidateFundIDs().sort()).toEqual([domainFundID, workspaceAccountID].sort());
+    });
+
+    describe('the Card reconciliation row', () => {
+        it('is hidden when the domain cards belong to another workspace and only Travel Billing is linked to this one', () => {
+            // Given a domain whose cards are linked to another workspace and whose Travel Billing program is linked to this one
+            mockCollections({
+                cardSettings: {[cardSettingsKey(domainFundID)]: domainSettingsWithCardsAndTravelBilling(otherPolicyID, currentPolicyID)},
+                policies: adminPolicyWithAccount(currentPolicyID, workspaceAccountID),
+                domains: domainWithAdmin(domainFundID),
+            });
+
+            // When the accounting settings decide whether to show the row
+            const isShown = isCardReconciliationRowShown();
+
+            // Then the row is hidden, because the Card reconciliation page has no feed to open on and would show as not found
+            expect(isShown).toBe(false);
+        });
+
+        it("is shown when this workspace's own feed is fully set up", () => {
+            // Given this workspace's own card feed with a settlement account
+            mockCollections({
+                cardSettings: {[cardSettingsKey(workspaceAccountID)]: configuredCardSettings()},
+                policies: adminPolicyWithAccount(currentPolicyID, workspaceAccountID),
+            });
+
+            // When the accounting settings decide whether to show the row
+            const isShown = isCardReconciliationRowShown();
+
+            // Then the row is shown, because the page opens on this workspace's own feed
+            expect(isShown).toBe(true);
+        });
+
+        it('is shown when the domain cards are linked to this workspace', () => {
+            // Given a domain whose cards are linked to this workspace and whose Travel Billing program is linked to another one
+            mockCollections({
+                cardSettings: {[cardSettingsKey(domainFundID)]: domainSettingsWithCardsAndTravelBilling(currentPolicyID, otherPolicyID)},
+                policies: adminPolicyWithAccount(currentPolicyID, workspaceAccountID),
+                domains: domainWithAdmin(domainFundID),
+            });
+
+            // When the accounting settings decide whether to show the row
+            const isShown = isCardReconciliationRowShown();
+
+            // Then the row is shown, because the page opens on the linked domain feed
+            expect(isShown).toBe(true);
+        });
     });
 });

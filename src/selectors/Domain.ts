@@ -169,6 +169,7 @@ function selectSecurityGroupForAccount(accountID: number) {
 }
 
 const memberPendingActionSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.member ?? {};
+
 /**
  * Get the vacation delegate for a specific member in a domain.
  *
@@ -267,6 +268,46 @@ function pendingAdminRequesterAccountIDsSelector(domain: OnyxEntry<Domain>): num
 
 const adminshipRequesterPendingActionSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.adminshipRequester ?? {};
 
+const accountMergeRequestPendingActionSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequest ?? {};
+
+const accountMergeRequestDenySuccessSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequestDenySuccess ?? {};
+
+/**
+ * Narrows one domain's merge-requests-to-review entry to its reviewable request IDs, so a denial-error check re-renders only when a request appears or is resolved.
+ */
+const reviewableMergeRequestIDsSelector = (mergeRequestsToReview: OnyxEntry<DomainAccountMergeRequestsToReview>): string[] => Object.keys(mergeRequestsToReview ?? {});
+
+/**
+ * Narrows the merge-requests-to-review collection to each domain's reviewable request IDs, so an error check only re-renders when a request
+ * appears or is resolved rather than when any field on a reviewed request changes.
+ */
+const reviewableMergeRequestIDsByDomainSelector = (mergeRequestsToReviewByDomain: OnyxCollection<DomainAccountMergeRequestsToReview>): Record<string, string[]> => {
+    const result: Record<string, string[]> = {};
+    for (const [key, mergeRequestsToReview] of Object.entries(mergeRequestsToReviewByDomain ?? {})) {
+        const requestIDs = Object.keys(mergeRequestsToReview ?? {});
+        if (requestIDs.length === 0) {
+            continue;
+        }
+        result[key] = requestIDs;
+    }
+    return result;
+};
+
+/**
+ * Narrows the pending-actions collection to each domain's account-merge-request pending actions, so the "For you" row only re-renders when a
+ * denial's pending action changes rather than on any pending change (a member move, a 2FA toggle, a settings edit) on any domain.
+ */
+const accountMergeRequestPendingActionsByDomainSelector = (pendingActionsByDomain: OnyxCollection<DomainPendingActions>): Record<string, DomainPendingActions['accountMergeRequest']> => {
+    const result: Record<string, DomainPendingActions['accountMergeRequest']> = {};
+    for (const [key, pendingActions] of Object.entries(pendingActionsByDomain ?? {})) {
+        if (!pendingActions?.accountMergeRequest) {
+            continue;
+        }
+        result[key] = pendingActions.accountMergeRequest;
+    }
+    return result;
+};
+
 type PendingDomainAdminRequests = {
     /** Total pending domain adminship requests across every domain the current user administers */
     count: number;
@@ -325,8 +366,15 @@ type PendingAccountMergeApprovals = {
 
 const EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS: PendingAccountMergeApprovals = {count: 0, domainAccountIDs: []};
 
-/** Counts the merge requests the current user can review (approve or deny) from the collection the backend hydrates, and collects their distinct target domains. */
-function getPendingAccountMergeApprovals(reviewableMergeRequestsByDomain: OnyxCollection<DomainAccountMergeRequestsToReview>): PendingAccountMergeApprovals {
+/**
+ * Counts the merge requests the current user can review (approve or deny) from the collection the backend hydrates, and collects their
+ * distinct target domains. A denial in flight is excluded via its pending action, which lives on the pending-actions collection because
+ * the OpenDomainPage response replaces the review collection.
+ */
+function getPendingAccountMergeApprovals(
+    reviewableMergeRequestsByDomain: OnyxCollection<DomainAccountMergeRequestsToReview>,
+    pendingActionsByDomain?: Record<string, DomainPendingActions['accountMergeRequest']>,
+): PendingAccountMergeApprovals {
     if (!reviewableMergeRequestsByDomain) {
         return EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS;
     }
@@ -338,13 +386,19 @@ function getPendingAccountMergeApprovals(reviewableMergeRequestsByDomain: OnyxCo
             continue;
         }
 
-        const domainCount = Object.values(domainRequests).filter((request) => !!request).length;
+        const domainAccountID = key.replace(ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW, '');
+        const pendingActions = pendingActionsByDomain?.[`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`] ?? {};
+
+        // Skip a request whose denial is in flight (DELETE pending action), so Home drops its task as soon as the admin denies it.
+        const domainCount = Object.values(domainRequests).filter(
+            (request) => !!request?.requestID && pendingActions[request.requestID]?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+        ).length;
         if (domainCount === 0) {
             continue;
         }
 
         count += domainCount;
-        domainAccountIDs.add(Number(key.replace(ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW, '')));
+        domainAccountIDs.add(Number(domainAccountID));
     }
 
     return count > 0 ? {count, domainAccountIDs: [...domainAccountIDs]} : EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS;
@@ -404,6 +458,11 @@ export {
     hasPendingAdminshipRequestSelector,
     pendingAdminRequesterAccountIDsSelector,
     adminshipRequesterPendingActionSelector,
+    accountMergeRequestPendingActionSelector,
+    accountMergeRequestDenySuccessSelector,
+    reviewableMergeRequestIDsSelector,
+    reviewableMergeRequestIDsByDomainSelector,
+    accountMergeRequestPendingActionsByDomainSelector,
     getPendingDomainAdminRequests,
     getPendingAccountMergeApprovals,
     selectGroupByID,
