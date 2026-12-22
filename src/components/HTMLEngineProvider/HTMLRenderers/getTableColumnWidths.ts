@@ -155,8 +155,10 @@ function getMinWidth({contentWidth, headerWidth, hasOnlyValuesWithoutLetters}: C
  * Columns that fit share the row: equally when every column fits an equal share, otherwise each takes what its content
  * needs and the rest share what's left, so no value is truncated while the message still has room for it. When the
  * content needs more room than the row has, columns with text are squeezed down to a readable minimum and truncated,
- * while dates, amounts and other values without letters always stay whole. The table scrolls only once even those
- * minimums don't fit.
+ * while dates, amounts and other values without letters always stay whole. Once even those minimums don't fit, the
+ * table scrolls, and the text columns get a wider minimum since room is no longer scarce. That is the same sequence
+ * `useDynamicColumnWidths` applies to the app's other tables, kept separate because these columns are measured from
+ * HTML rather than from row data.
  */
 function getTableColumnWidths(tableNode: TNode, viewportWidth: number, chevronWidth: number, fontSizes: TableFontSizes): TableColumnWidths {
     const rows = getElementChildren(tableNode).flatMap((section) => getElementChildren(section));
@@ -191,6 +193,7 @@ function getTableColumnWidths(tableNode: TNode, viewportWidth: number, chevronWi
     }));
 
     const {widths} = calculateDynamicColumnWidths(constraints, availableWidth);
+    // No widths means every column fits an equal share, which the cells still need as px widths.
     const columnWidths = widths.length > 0 ? widths : distributeEqualWidths(constraints.length, availableWidth);
     const columnsWidth = columnWidths.reduce((total, width) => total + width, 0) + rowChromeWidth;
 
