@@ -664,6 +664,12 @@ const CONST = {
         REIMBURSABLE: 'reimbursable',
     },
 
+    /** The kind of rule an edit can be offered as */
+    MERCHANT_RULE_SUGGESTION_TARGET: {
+        WORKSPACE: 'workspace',
+        PERSONAL: 'personal',
+    },
+
     MASKED_PAN_PREFIX: 'XXXXXXXXXXXX',
 
     REQUEST_PREVIEW: {
@@ -1709,7 +1715,9 @@ const CONST = {
         US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
         UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
         SMS_CARD_ALERTS: 'smsCardAlerts',
+        TABLE_EDIT_MODE: 'tableEditMode',
         TAG_VISIBILITY: 'tagVisibility',
+        VIOLATIONS_FIXER: 'violationsFixer',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {

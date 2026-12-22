@@ -50,6 +50,7 @@ const translations: TranslationDeepObject<typeof en> = {
         createFailed: 'Non è stato possibile creare questa fattura. Riprova.',
     },
     common: {
+        discard: 'Scarta',
         durationDays: ({count}: {count: number}) => ({
             one: `1 giorno`,
             other: `${count} giorni`,
@@ -4181,6 +4182,7 @@ ${amount} per ${merchant} - ${date}`,
             deleteMultiplePrompt: 'Sei sicuro di voler eliminare queste regole?',
         },
         subtitle: 'Queste regole verranno applicate alle tue spese.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `per applicare automaticamente questa modifica alle tue future spese presso ${merchant}.`,
     },
     preferencesPage: {
         appSection: {
@@ -13913,6 +13915,12 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         markAllAsRead: '<tooltip>Fai clic destro per <strong>segnare tutto come letto</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Tieni premuto per <strong>segnare tutto come letto</strong>.</tooltip>',
         connectionsMoved: 'Tutte le tue connessioni in un unico posto',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 spesa aggiornata`,
+            other: `${count} spese aggiornate`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Scartare le modifiche?',

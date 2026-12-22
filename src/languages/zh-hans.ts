@@ -50,6 +50,7 @@ const translations: TranslationDeepObject<typeof en> = {
         createFailed: '无法创建此账单。请重试。',
     },
     common: {
+        discard: '丢弃',
         durationDays: ({count}: {count: number}) => ({
             one: `1 天`,
             other: `${count} 天`,
@@ -4031,6 +4032,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             deleteMultiplePrompt: '确定要删除这些规则吗？',
         },
         subtitle: '这些规则将适用于你的报销费用。',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `以便将此更改自动应用到你今后与 ${merchant} 相关的报销中。`,
     },
     preferencesPage: {
         appSection: {
@@ -13344,6 +13346,12 @@ ${reportName}`,
         markAllAsRead: '<tooltip>右键点击即可<strong>将所有内容标记为已读</strong>。</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>长按即可<strong>将所有内容标记为已读</strong>。</tooltip>',
         connectionsMoved: '所有连接尽在一处',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `已更新 ${count} 笔报销`,
+            other: `已更新 ${count} 笔报销`,
+        }),
     },
     discardChangesConfirmation: {
         title: '放弃更改？',
