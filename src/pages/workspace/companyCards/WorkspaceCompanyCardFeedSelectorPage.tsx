@@ -57,9 +57,6 @@ import {Str} from 'expensify-common';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
-/** A feed of this workspace. Only its key is read on Save, so `feed` keeps the feed name from Onyx as a plain string. */
-type WorkspaceCardFeedListItem = Omit<CardFeedListItem, 'feed'> & {feed: string};
-
 type WorkspaceCompanyCardFeedSelectorPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_SELECT_FEED>;
 
 function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedSelectorPageProps) {
@@ -97,7 +94,7 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
 
     // Feed keys and names are server strings, and commercial feed names such as vcfanzfav1 or cdfbmo are an open set, so no fixed feed name union covers them
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    const feeds: WorkspaceCardFeedListItem[] = (Object.entries(companyCardFeeds ?? {}) as Array<[CompanyCardFeedWithDomainID, CombinedCardFeed]>).map(([feedName, feedSettings]) => {
+    const feeds = (Object.entries(companyCardFeeds ?? {}) as Array<[CompanyCardFeedWithDomainID, CombinedCardFeed]>).map(([feedName, feedSettings]) => {
         const plaidUrl = getPlaidInstitutionIconUrl(feedSettings.feed);
         const domain = allDomains?.[`${ONYXKEYS.COLLECTION.DOMAIN}${feedSettings.domainID}`];
         const domainName = domain?.email ? Str.extractEmailDomain(domain.email) : undefined;
@@ -189,9 +186,9 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
     };
 
     // Other-workspace feeds are selected by the key they get in the main list once linked, so the checkmark follows the feed when it moves there on Save.
-    const getSelectionValue = (feed: WorkspaceCardFeedListItem | OtherWorkspaceCardFeedListItem) => feed.selectionValue ?? feed.value;
+    const getSelectionValue = (feed: Pick<CardFeedListItem<string>, 'selectionValue' | 'value'>) => feed.selectionValue ?? feed.value;
 
-    const selectFeed = (feed: WorkspaceCardFeedListItem | OtherWorkspaceCardFeedListItem) => {
+    const selectFeed = (feed: Pick<CardFeedListItem<string>, 'selectionValue' | 'value'>) => {
         setFeedWithError(undefined);
         setDraftFeed(getSelectionValue(feed));
     };
