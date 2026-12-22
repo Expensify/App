@@ -29,7 +29,7 @@ import {Str} from 'expensify-common';
 
 import type {ApprovalWorkflowRulesDiff} from './RuleUtils';
 
-import {isBankAccountPartiallySetup} from './BankAccountUtils';
+import {canUseMismatchedCurrencyBankAccount, isBankAccountPartiallySetup} from './BankAccountUtils';
 import {getConnectedHRProvider, getHRAdvancedModeFinalApprover, getHRFinalApprover, isAnyHRConnected, isHRAdvancedMode, isAnyHRReadOnlyWorkflowMode} from './merge/HRUtils';
 import {getConnectedATSProvider, isAnyRecruitingReadOnlyWorkflowMode} from './merge/RecruitingUtils';
 import {doesNetSuiteSetApprovers} from './NetSuiteUtils';
@@ -1369,6 +1369,7 @@ function getEligibleExistingBusinessBankAccounts(
     policyCurrency: string | undefined,
     shouldIncludePartiallySetup?: boolean,
     excludeBankAccountID?: number,
+    isMismatchedReimbursementCurrencyBetaEnabled = false,
 ) {
     if (!bankAccountList || policyCurrency === undefined) {
         return [];
@@ -1376,7 +1377,7 @@ function getEligibleExistingBusinessBankAccounts(
 
     return Object.values(bankAccountList).filter((account) => {
         return (
-            account.bankCurrency === policyCurrency &&
+            (account.bankCurrency === policyCurrency || canUseMismatchedCurrencyBankAccount(account, isMismatchedReimbursementCurrencyBetaEnabled)) &&
             (account.accountData?.state === CONST.BANK_ACCOUNT.STATE.OPEN || (shouldIncludePartiallySetup && isBankAccountPartiallySetup(account.accountData?.state))) &&
             account.accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
             account.methodID !== excludeBankAccountID
@@ -1650,21 +1651,29 @@ function getApprovalForkDescription({forkApprover, currency, translate, formatPh
 /**
  * Returns business bank accounts that are:
  * - It has the same currency as the policy (`bankCurrency === policy.outputCurrency`),
+ *   or it is an OPEN non-US Corpay account when the mismatched reimbursement currency beta is on,
  * - Its state is `OPEN`
  * - Its type is `BUSINESS`,
  * - It's linked to the policy's ACH account.
  *
  * @param bankAccountList - list of bank accounts
  * @param policy - given policy
+ * @param isMismatchedReimbursementCurrencyBetaEnabled - when true, the currency can differ from the policy currency for an OPEN non-US Corpay account
  */
-function getOpenConnectedToPolicyBusinessBankAccounts(bankAccountList: BankAccountList | undefined, policy: OnyxEntry<Policy> | undefined) {
+function getOpenConnectedToPolicyBusinessBankAccounts(
+    bankAccountList: BankAccountList | undefined,
+    policy: OnyxEntry<Policy> | undefined,
+    isMismatchedReimbursementCurrencyBetaEnabled = false,
+) {
     if (!bankAccountList || policy === undefined) {
         return [];
     }
 
+    // This filter does not check `isCompanyPaidFXEnabled` (unlike `getBusinessBankAccountOptions`).
+    // A follow-up PR turns on company-paid FX when the account is linked to the workspace.
     return Object.values(bankAccountList).filter((account) => {
         return (
-            account.bankCurrency === policy?.outputCurrency &&
+            (account.bankCurrency === policy?.outputCurrency || canUseMismatchedCurrencyBankAccount(account, isMismatchedReimbursementCurrencyBetaEnabled)) &&
             account.accountData?.state === CONST.BANK_ACCOUNT.STATE.OPEN &&
             account.accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
             account?.accountData?.bankAccountID === policy?.achAccount?.bankAccountID

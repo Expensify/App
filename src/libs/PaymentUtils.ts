@@ -19,20 +19,20 @@ import type Fund from '@src/types/onyx/Fund';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 import type {ACHAccount} from '@src/types/onyx/Policy';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {GestureResponderEvent} from 'react-native';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {Merge, ValueOf} from 'type-fest';
 
 import isEmpty from 'lodash/isEmpty';
 
 import {approveMoneyRequest} from './actions/IOU/ReportWorkflow';
-import {isBankAccountPartiallySetup} from './BankAccountUtils';
+import {canUseMismatchedCurrencyBankAccount, isBankAccountPartiallySetup} from './BankAccountUtils';
 import BankAccountModel from './models/BankAccount';
 import Navigation from './Navigation/Navigation';
 import {shouldRestrictUserBillableActions} from './SubscriptionUtils';
 
-type KYCFlowEvent = GestureResponderEvent | KeyboardEvent | undefined;
+type KYCFlowEvent = PressEvent | undefined;
 type TriggerKYCFlow = (params: ContinueActionParams) => void;
 type AccountType = ValueOf<typeof CONST.PAYMENT_METHODS> | undefined;
 
@@ -55,7 +55,6 @@ type SelectPaymentTypeParams = {
     userBillingGracePeriodEnds: OnyxCollection<BillingGraceEndPeriod>;
     amountOwed: OnyxEntry<number>;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
-    delegateEmail: string | undefined;
     delegateAccountID: number | undefined;
     isTrackIntentUser: boolean | undefined;
     ownerLogin: string | undefined;
@@ -196,7 +195,13 @@ function matchesCurrency(method: PaymentMethod, currency?: string): boolean {
  * Allows admins to pay with any business bank account they have access to, not only the workspace-linked one.
  * The workspace's default bank account is listed first when it is eligible. All other accounts keep their order.
  */
-function getBusinessBankAccountOptions(formattedPaymentMethods: PaymentMethod[], currency?: string, defaultBankAccountID?: number): BusinessBankAccountOption[] {
+function getBusinessBankAccountOptions(
+    formattedPaymentMethods: PaymentMethod[],
+    currency?: string,
+    defaultBankAccountID?: number,
+    isMismatchedReimbursementCurrencyBetaEnabled = false,
+    isCompanyPaidFXEnabled = false,
+): BusinessBankAccountOption[] {
     const options = formattedPaymentMethods
         .filter((method) => {
             if (!isAccountData(method?.accountData)) {
@@ -210,7 +215,7 @@ function getBusinessBankAccountOptions(formattedPaymentMethods: PaymentMethod[],
                 (accountData.state === CONST.BANK_ACCOUNT.STATE.OPEN || accountData.state === CONST.BANK_ACCOUNT.STATE.LOCKED) &&
                 method?.methodID != null &&
                 !isPartiallySetup &&
-                matchesCurrency(method, currency)
+                (matchesCurrency(method, currency) || (isCompanyPaidFXEnabled && canUseMismatchedCurrencyBankAccount(method, isMismatchedReimbursementCurrencyBetaEnabled)))
             );
         })
         .map((formattedPaymentMethod) => ({
@@ -261,7 +266,6 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
         userBillingGracePeriodEnds,
         amountOwed,
         ownerBillingGracePeriodEnd,
-        delegateEmail,
         delegateAccountID,
         isTrackIntentUser,
         ownerLogin,
@@ -303,7 +307,6 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
                 ownerBillingGracePeriodEnd,
                 ownerLogin,
                 full: true,
-                delegateEmail,
                 delegateAccountID,
                 isTrackIntentUser,
                 getCurrencyDecimals,

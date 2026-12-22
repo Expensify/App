@@ -1,15 +1,13 @@
-function clearSessionStorage() {}
+import type {ClearLastVisitedTabPaths, ClearSessionStorage, GetTabStateFromSessionStorage, SaveTabPathToSessionStorage} from './types';
 
-function clearLastVisitedTabPaths() {}
+const clearSessionStorage: ClearSessionStorage = () => {};
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function saveWorkspacesTabPathToSessionStorage(url: string) {}
+const clearLastVisitedTabPaths: ClearLastVisitedTabPaths = () => {};
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function saveSettingsTabPathToSessionStorage(url: string) {}
+const saveWorkspacesTabPathToSessionStorage: SaveTabPathToSessionStorage = () => {};
 
-function getWorkspacesTabStateFromSessionStorage() {
-    return undefined;
-}
+const saveSettingsTabPathToSessionStorage: SaveTabPathToSessionStorage = () => {};
+
+const getWorkspacesTabStateFromSessionStorage: GetTabStateFromSessionStorage = () => undefined;
 
 export {clearSessionStorage, clearLastVisitedTabPaths, saveSettingsTabPathToSessionStorage, saveWorkspacesTabPathToSessionStorage, getWorkspacesTabStateFromSessionStorage};

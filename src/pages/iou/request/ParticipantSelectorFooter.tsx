@@ -7,8 +7,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
-
-import type {GestureResponderEvent} from 'react-native';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import React from 'react';
 
@@ -32,7 +31,7 @@ type ParticipantSelectorFooterProps = {
     isDismissedReferralBanner: boolean;
 
     /** Confirm-selection handler from the parent */
-    onConfirmSelection: (keyEvent?: GestureResponderEvent | KeyboardEvent) => void;
+    onConfirmSelection: (keyEvent?: PressEvent) => void;
 
     /** Callback to advance the flow when creating a new workspace (categorize/share) */
     onNewWorkspace: () => void;
