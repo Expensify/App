@@ -23,6 +23,7 @@ import {isAuthenticationError} from '@libs/actions/connections';
 import {getCardsCustomExportPendingAction, areCardsCustomExportInErrorFields} from '@libs/CardFeedUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {canUseTaxNetSuite} from '@libs/NetSuiteUtils';
+import {hasKey} from '@libs/ObjectUtils';
 import {getConnectedIntegration, getCurrentConnectionName} from '@libs/PolicyUtils';
 import {getRilletSettlementStreamFeedbackKey, getRilletSettlementStreamKey} from '@libs/RilletUtils';
 
@@ -892,9 +893,18 @@ function getAccountingIntegrationData(
                     CONST.ODOO_CONFIG.DEFAULT_VENDOR_ID,
                     CONST.ODOO_CONFIG.CREDIT_CARD_ACCOUNT_ID,
                 ],
-                // The Advanced page is added in a later release.
-                onAdvancedPagePress: () => null,
-                subscribedAdvancedSettings: [],
+                onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ODOO_ADVANCED.getRoute(policyID)),
+                subscribedAdvancedSettings: [
+                    CONST.ODOO_CONFIG.AUTO_SYNC,
+                    CONST.ODOO_CONFIG.ACCOUNTING_METHOD,
+                    CONST.ODOO_CONFIG.SYNC_REIMBURSED_REPORTS,
+                    CONST.ODOO_CONFIG.BILL_PAYMENT_JOURNAL_ID,
+                    CONST.ODOO_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
+                    CONST.ODOO_CONFIG.SETTLEMENTS_JOURNAL_ID,
+                    CONST.ODOO_CONFIG.SYNC_TRAVEL_INVOICING_SETTLEMENTS,
+                    CONST.ODOO_CONFIG.TRAVEL_INVOICING_SETTLEMENTS_JOURNAL_ID,
+                    CONST.ODOO_CONFIG.TRAVEL_INVOICING_PAYABLE_ACCOUNT_ID,
+                ],
                 pendingFields: policy?.connections?.odoo?.config?.pendingFields,
                 errorFields: policy?.connections?.odoo?.config?.errorFields,
             };
@@ -957,12 +967,12 @@ function getSynchronizationErrorMessage(
         return (
             <Text style={[styles?.formError]}>
                 <Text style={[styles?.formError]}>{translate('workspace.common.authenticationError', connectionDisplayName)} </Text>
-                {connectionName in CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS && (
+                {hasKey(CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS, connectionName) && (
                     <>
                         <TextLink
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.AUTHENTICATION_ERROR_LEARN_MORE_LINK}
                             style={[styles?.link, styles?.fontSizeLabel]}
-                            href={CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS[connectionName as keyof typeof CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS]}
+                            href={CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS[connectionName]}
                         >
                             {translate('workspace.common.learnMore')}
                         </TextLink>

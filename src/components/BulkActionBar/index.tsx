@@ -223,7 +223,7 @@ function BulkActionBarContent<TValueType>({
                         onPress={() => setIsMoreMenuVisible((isVisible) => !isVisible)}
                         accessibilityLabel={translate('common.more')}
                         accessibilityState={{expanded: isMoreMenuVisible}}
-                        accessibilityHasPopup={CONST.ROLE.MENU}
+                        aria-haspopup={CONST.ROLE.MENU}
                         sentryLabel={CONST.SENTRY_LABEL.BULK_ACTION_BAR.MORE}
                     >
                         <Button.Text>{translate('common.more')}</Button.Text>

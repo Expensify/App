@@ -243,6 +243,8 @@ function getIntegrationAccountingMethod(policy: Policy | undefined, connectedInt
             return connections?.count?.config?.export?.accountingMethod ?? accrual;
         case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
             return connections?.businessCentral?.config?.export?.accountingMethod ?? accrual;
+        case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+            return connections?.odoo?.config?.export?.accountingMethod ?? accrual;
         default:
             return accrual;
     }
