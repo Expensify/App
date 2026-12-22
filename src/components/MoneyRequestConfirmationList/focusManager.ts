@@ -1,5 +1,5 @@
 /** Remembers which confirmation field had focus, so returning from the participant picker refocuses it. */
-import CONST from '@src/CONST';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 
 import type {RefObject} from 'react';
 
@@ -86,17 +86,22 @@ function useRestoreConfirmationFieldFocus(transactionID: string | undefined, fie
             return;
         }
 
-        const timeout = setTimeout(() => {
-            if (!inputRef.current || !hasPendingConfirmationFocusRestore(transactionID, field)) {
-                return;
-            }
-            inputRef.current.focus?.();
-            if (transactionID) {
-                pendingFieldByTransaction.delete(transactionID);
-            }
-        }, CONST.ANIMATED_TRANSITION);
+        // Wait for the real native transition to finish instead of guessing a fixed delay, so this doesn't fire the
+        // focus while the screen is still settling and immediately lose it again (most visible on iOS).
+        const transitionHandle = TransitionTracker.runAfterTransitions({
+            callback: () => {
+                if (!inputRef.current || !hasPendingConfirmationFocusRestore(transactionID, field)) {
+                    return;
+                }
+                inputRef.current.focus?.();
+                if (transactionID) {
+                    pendingFieldByTransaction.delete(transactionID);
+                }
+            },
+            waitForUpcomingTransition: 'navigation',
+        });
 
-        return () => clearTimeout(timeout);
+        return () => transitionHandle.cancel();
     }, [field, inputRef, revision, shouldRestoreFocus, transactionID]);
 
     return shouldRestoreFocus;
