@@ -17,6 +17,7 @@ import {View} from 'react-native';
 import Button from './Button';
 import FeatureTraining from './FeatureTraining';
 import Icon from './Icon';
+import useIsSpendTabHidden from './Navigation/FlatNavigationBar/useIsSpendTabHidden';
 import Text from './Text';
 
 type MergeReportsSuggestionModalContentProps = {
@@ -48,6 +49,8 @@ function MergeReportsSuggestionModalContent({onMove}: MergeReportsSuggestionModa
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
+    const isSpendTabHidden = useIsSpendTabHidden();
+    const findMergeReportsCopy = isSpendTabHidden ? translate('search.mergeReportsSuggestion.findMergeReportsFlatNav') : translate('search.mergeReportsSuggestion.findMergeReports');
     const illustrations = useMemoizedLazyIllustrations(['ReceiptWranglerSpaceCowgirl', 'FolderOpen', 'Broom']);
 
     return (
@@ -63,7 +66,7 @@ function MergeReportsSuggestionModalContent({onMove}: MergeReportsSuggestionModa
                 <FeatureTraining.BodyText style={styles.mb5}>
                     <FeatureTraining.Title>{translate('search.mergeReportsSuggestion.title')}</FeatureTraining.Title>
                     <FeatureTraining.Description>{translate('search.mergeReportsSuggestion.description')}</FeatureTraining.Description>
-                    <InstructionRow icon={illustrations.FolderOpen}>{translate('search.mergeReportsSuggestion.findMergeReports')}</InstructionRow>
+                    <InstructionRow icon={illustrations.FolderOpen}>{findMergeReportsCopy}</InstructionRow>
                     <InstructionRow icon={illustrations.Broom}>{translate('search.mergeReportsSuggestion.deletesEmptyReport')}</InstructionRow>
                 </FeatureTraining.BodyText>
                 <FeatureTraining.ButtonRow>
