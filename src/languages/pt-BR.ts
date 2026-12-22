@@ -12973,9 +12973,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             `Converse com seu executivo de contas em <a href="${href}">${adminReportName}</a> para obter ajuda`,
         default: `Envie uma mensagem para <concierge-link>${CONST.CONCIERGE_CHAT_NAME}</concierge-link> para obter ajuda com a configuração`,
     },
-    violationFixer: {
-        title: 'Revisar despesas',
-        expensesLeft: ({count}: {count: number}) => ({
+    todoStack: {
+        itemsLeft: ({count}: {count: number}) => ({
             one: 'Falta 1',
             other: `Faltam ${count}`,
         }),
@@ -12983,6 +12982,11 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         viewExpense: 'Ver despesa',
         showPreviousComments: 'Mostrar comentários anteriores',
         hidePreviousComments: 'Ocultar comentários anteriores',
+        allDoneTitle: 'Tudo pronto!',
+        allDoneDescription: 'Bom trabalho.',
+    },
+    violationFixer: {
+        title: 'Revisar despesas',
         adminOnlyHint: 'Somente um administrador pode corrigir isso. Ignore por enquanto.',
         openExpenseHint: 'Abra a despesa para corrigir isso ou ignore por enquanto',
         limitHint: 'Reduza o valor ou adicione um comentário para explicar',
@@ -12990,8 +12994,6 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         useScannedValue: ({value}: {value: string}) => `Usar ${value}`,
         keepThisOne: 'Manter esta',
         attachReceipt: 'Anexar recibo',
-        allDoneTitle: 'Tudo pronto!',
-        allDoneDescription: 'Bom trabalho.',
         allDoneSkippedDescription: ({count}: {count: number}) => ({
             one: 'Bom trabalho. 1 despesa ignorada continua nas suas tarefas.',
             other: `Bom trabalho. ${count} despesas ignoradas continuam nas suas tarefas.`,

@@ -12996,9 +12996,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             `Chatta con il tuo account executive in <a href="${href}">${adminReportName}</a> per avere aiuto`,
         default: `Invia un messaggio a <concierge-link>${CONST.CONCIERGE_CHAT_NAME}</concierge-link> per ricevere aiuto con la configurazione`,
     },
-    violationFixer: {
-        title: 'Rivedi spese',
-        expensesLeft: ({count}: {count: number}) => ({
+    todoStack: {
+        itemsLeft: ({count}: {count: number}) => ({
             one: '1 rimanente',
             other: `${count} rimanenti`,
         }),
@@ -13006,6 +13005,11 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         viewExpense: 'Visualizza spesa',
         showPreviousComments: 'Mostra commenti precedenti',
         hidePreviousComments: 'Nascondi commenti precedenti',
+        allDoneTitle: 'Tutto fatto!',
+        allDoneDescription: 'Ottimo lavoro.',
+    },
+    violationFixer: {
+        title: 'Rivedi spese',
         adminOnlyHint: 'Solo un amministratore può risolvere questo problema. Ignoralo per ora.',
         openExpenseHint: 'Apri la spesa per risolvere il problema, oppure ignorala per ora',
         limitHint: "Riduci l'importo o aggiungi un commento per spiegare",
@@ -13013,8 +13017,6 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         useScannedValue: ({value}: {value: string}) => `Usa ${value}`,
         keepThisOne: 'Mantieni questa',
         attachReceipt: 'Allega ricevuta',
-        allDoneTitle: 'Tutto fatto!',
-        allDoneDescription: 'Ottimo lavoro.',
         allDoneSkippedDescription: ({count}: {count: number}) => ({
             one: 'Ottimo lavoro. 1 spesa saltata resta tra le tue attività.',
             other: `Ottimo lavoro. ${count} spese saltate restano tra le tue attività.`,

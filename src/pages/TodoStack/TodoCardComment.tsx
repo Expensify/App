@@ -19,12 +19,12 @@ type ThreadComment = {
     text: string;
 };
 
-type ViolationFixerCommentProps = {
+type TodoCardCommentProps = {
     comment: ThreadComment;
 };
 
-/** One comment on a violation fixer card: its author's avatar and name, when it was posted, and its text. */
-function ViolationFixerComment({comment}: ViolationFixerCommentProps) {
+/** One comment on a to-do card: its author's avatar and name, when it was posted, and its text. */
+function TodoCardComment({comment}: TodoCardCommentProps) {
     const styles = useThemeStyles();
     const {translate, datetimeToCalendarTime, formatPhoneNumber} = useLocalize();
     const personalDetails = usePersonalDetails();
@@ -62,5 +62,5 @@ function ViolationFixerComment({comment}: ViolationFixerCommentProps) {
     );
 }
 
-export default ViolationFixerComment;
+export default TodoCardComment;
 export type {ThreadComment};

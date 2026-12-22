@@ -13257,9 +13257,8 @@ ${reportName}`,
             `Συνομιλήστε με τον account executive σας στο <a href="${href}">${adminReportName}</a> για βοήθεια`,
         default: `Στείλτε μήνυμα στο <concierge-link>${CONST.CONCIERGE_CHAT_NAME}</concierge-link> για βοήθεια με τη ρύθμιση`,
     },
-    violationFixer: {
-        title: 'Έλεγχος εξόδων',
-        expensesLeft: ({count}: {count: number}) => ({
+    todoStack: {
+        itemsLeft: ({count}: {count: number}) => ({
             one: 'Απομένει 1',
             other: `Απομένουν ${count}`,
         }),
@@ -13267,6 +13266,11 @@ ${reportName}`,
         viewExpense: 'Προβολή εξόδου',
         showPreviousComments: 'Εμφάνιση προηγούμενων σχολίων',
         hidePreviousComments: 'Απόκρυψη προηγούμενων σχολίων',
+        allDoneTitle: 'Όλα έτοιμα!',
+        allDoneDescription: 'Καλή δουλειά.',
+    },
+    violationFixer: {
+        title: 'Έλεγχος εξόδων',
         adminOnlyHint: 'Μόνο ένας διαχειριστής μπορεί να το διορθώσει. Παραβλέψτε το προς το παρόν.',
         openExpenseHint: 'Ανοίξτε το έξοδο για να το διορθώσετε ή παραβλέψτε το προς το παρόν',
         limitHint: 'Μειώστε το ποσό ή προσθέστε ένα σχόλιο για εξήγηση',
@@ -13274,8 +13278,6 @@ ${reportName}`,
         useScannedValue: ({value}: {value: string}) => `Χρήση ${value}`,
         keepThisOne: 'Διατήρηση αυτού',
         attachReceipt: 'Επισύναψη απόδειξης',
-        allDoneTitle: 'Όλα έτοιμα!',
-        allDoneDescription: 'Καλή δουλειά.',
         allDoneSkippedDescription: ({count}: {count: number}) => ({
             one: 'Καλή δουλειά. 1 έξοδο που παραλείφθηκε παραμένει στις εκκρεμότητές σας.',
             other: `Καλή δουλειά. ${count} έξοδα που παραλείφθηκαν παραμένουν στις εκκρεμότητές σας.`,

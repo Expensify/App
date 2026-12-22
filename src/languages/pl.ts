@@ -13086,9 +13086,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             `Porozmawiaj ze swoim opiekunem klienta w <a href="${href}">${adminReportName}</a>, żeby uzyskać pomoc`,
         default: `Napisz do <concierge-link>${CONST.CONCIERGE_CHAT_NAME}</concierge-link>, żeby uzyskać pomoc z konfiguracją`,
     },
-    violationFixer: {
-        title: 'Przejrzyj wydatki',
-        expensesLeft: ({count}: {count: number}) => ({
+    todoStack: {
+        itemsLeft: ({count}: {count: number}) => ({
             one: 'Został 1',
             few: `Zostały ${count}`,
             many: `Zostało ${count}`,
@@ -13098,6 +13097,11 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         viewExpense: 'Wyświetl wydatek',
         showPreviousComments: 'Pokaż wcześniejsze komentarze',
         hidePreviousComments: 'Ukryj wcześniejsze komentarze',
+        allDoneTitle: 'Wszystko gotowe!',
+        allDoneDescription: 'Dobra robota.',
+    },
+    violationFixer: {
+        title: 'Przejrzyj wydatki',
         adminOnlyHint: 'Tylko administrator może to naprawić. Na razie pomiń.',
         openExpenseHint: 'Otwórz wydatek, aby to naprawić, lub na razie pomiń',
         limitHint: 'Zmniejsz kwotę lub dodaj komentarz z wyjaśnieniem',
@@ -13105,8 +13109,6 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         useScannedValue: ({value}: {value: string}) => `Użyj ${value}`,
         keepThisOne: 'Zachowaj ten',
         attachReceipt: 'Załącz paragon',
-        allDoneTitle: 'Wszystko gotowe!',
-        allDoneDescription: 'Dobra robota.',
         allDoneSkippedDescription: ({count}: {count: number}) => ({
             one: 'Dobra robota. 1 pominięty wydatek zostaje na liście zadań.',
             few: `Dobra robota. ${count} pominięte wydatki zostają na liście zadań.`,

@@ -13093,9 +13093,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             `Discutez avec votre chargé de compte dans <a href="${href}">${adminReportName}</a> pour obtenir de l'aide`,
         default: `Envoyez un message à <concierge-link>${CONST.CONCIERGE_CHAT_NAME}</concierge-link> pour obtenir de l’aide pour la configuration`,
     },
-    violationFixer: {
-        title: 'Vérifier les dépenses',
-        expensesLeft: ({count}: {count: number}) => ({
+    todoStack: {
+        itemsLeft: ({count}: {count: number}) => ({
             one: '1 restante',
             other: `${count} restantes`,
         }),
@@ -13103,6 +13102,11 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         viewExpense: 'Voir la dépense',
         showPreviousComments: 'Afficher les commentaires précédents',
         hidePreviousComments: 'Masquer les commentaires précédents',
+        allDoneTitle: 'Tout est fait !',
+        allDoneDescription: 'Beau travail.',
+    },
+    violationFixer: {
+        title: 'Vérifier les dépenses',
         adminOnlyHint: 'Seul un administrateur peut corriger cela. Ignorez-le pour le moment.',
         openExpenseHint: 'Ouvrez la dépense pour corriger cela, ou ignorez-la pour le moment',
         limitHint: 'Réduisez le montant ou ajoutez un commentaire pour expliquer',
@@ -13110,8 +13114,6 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         useScannedValue: ({value}: {value: string}) => `Utiliser ${value}`,
         keepThisOne: 'Garder celle-ci',
         attachReceipt: 'Joindre un reçu',
-        allDoneTitle: 'Tout est fait !',
-        allDoneDescription: 'Beau travail.',
         allDoneSkippedDescription: ({count}: {count: number}) => ({
             one: 'Beau travail. 1 dépense ignorée reste dans vos tâches.',
             other: `Beau travail. ${count} dépenses ignorées restent dans vos tâches.`,

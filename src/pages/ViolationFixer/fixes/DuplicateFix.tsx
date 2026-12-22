@@ -5,7 +5,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 
-import navigateWithViolationFixerThread from '@pages/ViolationFixer/navigateWithViolationFixerThread';
+import navigateWithTransactionThread from '@pages/TodoStack/navigateWithTransactionThread';
 
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -31,7 +31,7 @@ function DuplicateFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
     const isKeepAllSelected = !!draft.shouldKeepAllDuplicates;
 
     const reviewDuplicates = () =>
-        navigateWithViolationFixerThread(data.ensureThread, (threadReportID) => createDynamicRoute(DYNAMIC_ROUTES.TRANSACTION_DUPLICATE_REVIEW.getRoute(threadReportID)));
+        navigateWithTransactionThread(data.ensureThread, (threadReportID) => createDynamicRoute(DYNAMIC_ROUTES.TRANSACTION_DUPLICATE_REVIEW.getRoute(threadReportID)));
 
     return (
         <View>

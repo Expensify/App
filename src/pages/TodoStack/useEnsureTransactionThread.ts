@@ -1,5 +1,5 @@
 /**
- * Returns a function that gives the ID of a violation fixer card's expense thread, as the duplicate review does: a thread
+ * Returns a function that gives the ID of a to-do card's expense thread, as the duplicate review does: a thread
  * that hasn't been fetched yet is set optimistically, and an expense without a thread gets one created optimistically.
  */
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
@@ -19,14 +19,14 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@selectors/Policy';
 
-type ViolationFixerThreadSource = {
+type TransactionThreadSource = {
     transaction: OnyxEntry<Transaction>;
     expenseReport: OnyxEntry<Report>;
     transactionThreadReport: OnyxEntry<Report>;
     transactionThreadReportID: string | undefined;
 };
 
-function useEnsureViolationFixerThread({transaction, expenseReport, transactionThreadReport, transactionThreadReportID}: ViolationFixerThreadSource) {
+function useEnsureTransactionThread({transaction, expenseReport, transactionThreadReport, transactionThreadReportID}: TransactionThreadSource) {
     const currentUserDetails = useCurrentUserPersonalDetails();
     const personalDetails = usePersonalDetails();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
@@ -66,4 +66,4 @@ function useEnsureViolationFixerThread({transaction, expenseReport, transactionT
     };
 }
 
-export default useEnsureViolationFixerThread;
+export default useEnsureTransactionThread;

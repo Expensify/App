@@ -1,0 +1,91 @@
+/**
+ * Reads what every to-do card about one expense shows: the expense, its report, thread and policy, and which of the
+ * expense's fields the user may change. Every read is a single member key, so writes to other reports don't re-render the card.
+ */
+import useOnyx from '@hooks/useOnyx';
+import useReportIsArchived from '@hooks/useReportIsArchived';
+
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
+import {canEditFieldOfMoneyRequest, canUserPerformWriteAction, isArchivedReport} from '@libs/ReportUtils';
+
+import type CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
+
+import useEnsureTransactionThread from './useEnsureTransactionThread';
+
+type TodoCardData = {
+    transaction: OnyxEntry<Transaction>;
+    expenseReport: OnyxEntry<Report>;
+    transactionThreadReport: OnyxEntry<Report>;
+
+    /** The expense report's action for the expense, which its thread hangs off */
+    iouAction: OnyxEntry<ReportAction>;
+
+    /** The thread's ID, which can be known before the thread report itself has loaded */
+    transactionThreadReportID: string | undefined;
+
+    policy: OnyxEntry<Policy>;
+
+    /** Whether the user may change the given field of the expense, by the same check the full expense makes */
+    canEditField: (fieldToEdit: ValueOf<typeof CONST.EDIT_REQUEST_FIELD>) => boolean;
+
+    /** Gives the expense's thread ID, creating the thread optimistically when the expense has none yet */
+    ensureThread: () => string | undefined;
+};
+
+function useTodoCardData(transactionID: string, reportID: string): TodoCardData {
+    const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+    const [expenseReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+    // All of the report's actions, since whether the report was forwarded decides which fields the user may still change.
+    const [expenseReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+    const iouAction = getIOUActionForTransactionID(Object.values(expenseReportActions ?? {}), transactionID);
+    // The thread is the child report of the expense's IOU action. The transaction only records it when it came from a search snapshot.
+    const transactionThreadReportID = iouAction?.childReportID ?? transaction?.transactionThreadReportID;
+    const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transactionThreadReportID)}`);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(expenseReport?.policyID)}`);
+
+    // Whether the expense report is archived, and the expense rules, decide which fields can still be changed.
+    const expenseReportNameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(reportID)}` as const;
+    const [expenseReportNameValuePairs] = useOnyx(expenseReportNameValuePairsKey);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const isChatReportArchived = useReportIsArchived(expenseReport?.chatReportID);
+
+    const ensureThread = useEnsureTransactionThread({transaction, expenseReport, transactionThreadReport, transactionThreadReportID});
+
+    // As on the full expense, every field needs write access to the expense. Its thread may not be loaded yet, and the
+    // expense report it belongs to has the same write access.
+    const canWrite = !!canUserPerformWriteAction(transactionThreadReport ?? expenseReport, isArchivedReport(expenseReportNameValuePairs));
+    // The same check the full expense and the batched edit make for each field, so a card only offers a change that gets saved.
+    const canEditField = (fieldToEdit: ValueOf<typeof CONST.EDIT_REQUEST_FIELD>) =>
+        canWrite &&
+        canEditFieldOfMoneyRequest({
+            reportAction: iouAction,
+            reportActions: expenseReportActions,
+            fieldToEdit,
+            isChatReportArchived,
+            transaction,
+            report: expenseReport,
+            policy,
+            reportNameValuePairs: {[expenseReportNameValuePairsKey]: expenseReportNameValuePairs},
+            rules,
+        });
+
+    return {
+        transaction,
+        expenseReport,
+        transactionThreadReport,
+        iouAction,
+        transactionThreadReportID,
+        policy,
+        canEditField,
+        ensureThread,
+    };
+}
+
+export default useTodoCardData;
+export type {TodoCardData};

@@ -3,41 +3,36 @@
  * saves. It stays mounted from card to card, so the card behind keeps its views when it moves to the top.
  */
 import Button from '@components/Button';
-import FixedFooter from '@components/FixedFooter';
-import Icon from '@components/Icon';
 import ScrollView from '@components/ScrollView';
-import Text from '@components/Text';
+import SwipeableCardStack from '@components/SwipeableCardStack';
+import type {SwipeableCardStackHandle} from '@components/SwipeableCardStack/types';
 
 import useKeyboardDrivenScroll from '@hooks/useKeyboardDrivenScroll';
 import type {KeyboardScrollable} from '@hooks/useKeyboardDrivenScroll/types';
-import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {EXTRA_SCROLL_PADDING} from '@libs/getScrollDeltaToReveal';
 import {endSpan} from '@libs/telemetry/activeSpans';
 
-import variables from '@styles/variables';
+import TodoStackFooter from '@pages/TodoStack/TodoStackFooter';
 
 import CONST from '@src/CONST';
 
 import type {ComponentRef} from 'react';
+import type {View} from 'react-native';
 
 import React, {useRef, useState} from 'react';
-import {View} from 'react-native';
 import {scrollTo, useAnimatedRef} from 'react-native-reanimated';
 
 import type {ViolationFixerDraft} from './useSaveViolationFixerDraft';
 import type {ViolationFixerCardProps} from './ViolationFixerCard';
-import type {ViolationFixerCardStackHandle} from './ViolationFixerCardStack';
 
 import {hasEditableFix, VIOLATION_FIX_TYPE} from './getViolationFixes';
 import useSaveAndAdvanceViolationFixerCard from './useSaveAndAdvanceViolationFixerCard';
 import useViolationFixerCardData from './useViolationFixerCardData';
 import ViolationFixerCard from './ViolationFixerCard';
-import ViolationFixerCardStack from './ViolationFixerCardStack';
 
 type ExpenseIDs = {
     transactionID: string;
@@ -84,15 +79,13 @@ function ViolationFixerQueueCard({transactionID, reportID, ...cardProps}: Violat
 
 function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex, expensesAfterCount, isLastCard, onSaved, onSkipped}: ViolationFixerStepProps) {
     const styles = useThemeStyles();
-    const theme = useTheme();
     const {translate} = useLocalize();
-    const icons = useMemoizedLazyExpensifyIcons(['Info']);
     const data = useViolationFixerCardData(transactionID, reportID);
     // The draft belongs to the card it was made on, so the next card starts from an empty one. Keying the step by the card
     // would reset it too, but would also mount the card behind again when it moves to the top.
     const [cardDraft, setCardDraft] = useState<CardDraft>({transactionID, draft: {}});
     const draft = cardDraft.transactionID === transactionID ? cardDraft.draft : {};
-    const cardStackRef = useRef<ViolationFixerCardStackHandle>(null);
+    const cardStackRef = useRef<SwipeableCardStackHandle>(null);
     const scrollViewRef = useAnimatedRef<KeyboardScrollable>();
     const scrollWithKeyboard = useKeyboardDrivenScroll(scrollViewRef);
     const isComposerFocusedRef = useRef(false);
@@ -165,7 +158,7 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex,
                 onLayout={scrollToComposer}
                 onContentSizeChange={scrollToComposer}
             >
-                <ViolationFixerCardStack
+                <SwipeableCardStack
                     ref={cardStackRef}
                     topCardIndex={currentIndex}
                     cardsBehindCount={expensesAfterCount}
@@ -174,7 +167,7 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex,
                     onSwipeLeft={ignoreAndAdvance}
                     onTopCardLeave={scrollToTop}
                     topCard={{
-                        transactionID,
+                        id: transactionID,
                         content: (
                             <ViolationFixerQueueCard
                                 transactionID={transactionID}
@@ -192,7 +185,7 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex,
                     }}
                     nextCard={
                         nextExpense && {
-                            transactionID: nextExpense.transactionID,
+                            id: nextExpense.transactionID,
                             content: (
                                 <ViolationFixerQueueCard
                                     transactionID={nextExpense.transactionID}
@@ -204,41 +197,26 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex,
                     }
                 />
             </ScrollView>
-            <FixedFooter style={styles.pt4}>
-                {shouldShowSkipHint && (
-                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentCenter, styles.gap2, styles.mb4]}>
-                        <Icon
-                            src={icons.Info}
-                            fill={theme.icon}
-                            width={variables.iconSizeSmall}
-                            height={variables.iconSizeSmall}
-                        />
-                        <Text style={[styles.textLabelSupporting, styles.textAlignCenter, styles.flexShrink1]}>
-                            {translate(isReadOnly ? 'violationFixer.adminOnlyHint' : 'violationFixer.openExpenseHint')}
-                        </Text>
-                    </View>
-                )}
-                <View style={[styles.flexRow, styles.gap2]}>
-                    <Button
-                        style={styles.flex1}
-                        size={CONST.BUTTON_SIZE.LARGE}
-                        onPress={() => cardStackRef.current?.swipe('left')}
-                        sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.IGNORE_BUTTON}
-                    >
-                        <Button.Text>{translate('violationFixer.ignoreForNow')}</Button.Text>
-                    </Button>
-                    <Button
-                        style={styles.flex1}
-                        size={CONST.BUTTON_SIZE.LARGE}
-                        variant={CONST.BUTTON_VARIANT.SUCCESS}
-                        onPress={() => cardStackRef.current?.swipe('right')}
-                        isDisabled={!canSave}
-                        sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.NEXT_BUTTON}
-                    >
-                        <Button.Text>{translate(isLastCard ? 'common.done' : 'common.next')}</Button.Text>
-                    </Button>
-                </View>
-            </FixedFooter>
+            <TodoStackFooter hint={shouldShowSkipHint ? translate(isReadOnly ? 'violationFixer.adminOnlyHint' : 'violationFixer.openExpenseHint') : undefined}>
+                <Button
+                    style={styles.flex1}
+                    size={CONST.BUTTON_SIZE.LARGE}
+                    onPress={() => cardStackRef.current?.swipe('left')}
+                    sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.IGNORE_BUTTON}
+                >
+                    <Button.Text>{translate('todoStack.ignoreForNow')}</Button.Text>
+                </Button>
+                <Button
+                    style={styles.flex1}
+                    size={CONST.BUTTON_SIZE.LARGE}
+                    variant={CONST.BUTTON_VARIANT.SUCCESS}
+                    onPress={() => cardStackRef.current?.swipe('right')}
+                    isDisabled={!canSave}
+                    sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.NEXT_BUTTON}
+                >
+                    <Button.Text>{translate(isLastCard ? 'common.done' : 'common.next')}</Button.Text>
+                </Button>
+            </TodoStackFooter>
         </>
     );
 }

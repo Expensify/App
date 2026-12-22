@@ -3,7 +3,7 @@ import Button from '@components/Button';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 
-import attachViolationFixerReceipt from '@pages/ViolationFixer/attachViolationFixerReceipt';
+import attachTodoCardReceipt from '@pages/TodoStack/attachTodoCardReceipt';
 
 import CONST from '@src/CONST';
 
@@ -27,7 +27,7 @@ function ReceiptFix({fix, data}: ViolationFixProps) {
         <ViolationMessageList messages={messages}>
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
-                onPress={() => attachViolationFixerReceipt(data)}
+                onPress={() => attachTodoCardReceipt(data)}
                 isDisabled={!data.transaction}
                 sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.ATTACH_RECEIPT}
             >

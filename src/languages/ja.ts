@@ -12799,9 +12799,8 @@ ${reportName}`,
             `ヘルプが必要な場合は、<a href="${href}">${adminReportName}</a> でアカウント担当者とチャットしてください`,
         default: `セットアップのサポートが必要な場合は、<concierge-link>${CONST.CONCIERGE_CHAT_NAME}</concierge-link> にメッセージを送信してください`,
     },
-    violationFixer: {
-        title: '経費を確認',
-        expensesLeft: ({count}: {count: number}) => ({
+    todoStack: {
+        itemsLeft: ({count}: {count: number}) => ({
             one: '残り1件',
             other: `残り${count}件`,
         }),
@@ -12809,6 +12808,11 @@ ${reportName}`,
         viewExpense: '経費を表示',
         showPreviousComments: '以前のコメントを表示',
         hidePreviousComments: '以前のコメントを非表示',
+        allDoneTitle: 'すべて完了しました！',
+        allDoneDescription: 'お疲れさまでした。',
+    },
+    violationFixer: {
+        title: '経費を確認',
         adminOnlyHint: 'これは管理者のみが修正できます。今は無視してください。',
         openExpenseHint: '経費を開いて修正するか、今は無視してください',
         limitHint: '金額を下げるか、コメントで理由を説明してください',
@@ -12816,8 +12820,6 @@ ${reportName}`,
         useScannedValue: ({value}: {value: string}) => `${value}を使用`,
         keepThisOne: 'これを残す',
         attachReceipt: '領収書を添付',
-        allDoneTitle: 'すべて完了しました！',
-        allDoneDescription: 'お疲れさまでした。',
         allDoneSkippedDescription: ({count}: {count: number}) => ({
             one: 'お疲れさまでした。スキップした1件の経費はTo-doに残ります。',
             other: `お疲れさまでした。スキップした${count}件の経費はTo-doに残ります。`,

@@ -4,24 +4,23 @@
  */
 import ActivityIndicator from '@components/ActivityIndicator';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
-import Header from '@components/Header';
 import ScreenWrapper from '@components/ScreenWrapper';
-import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
 import usePermissions from '@hooks/usePermissions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import Navigation from '@libs/Navigation/Navigation';
 import {cancelSpan} from '@libs/telemetry/activeSpans';
+
+import TodoStackDoneView from '@pages/TodoStack/TodoStackDoneView';
+import TodoStackHeader from '@pages/TodoStack/TodoStackHeader';
+import TodoStackLoadedThreadsContext from '@pages/TodoStack/TodoStackLoadedThreadsContext';
 
 import CONST from '@src/CONST';
 
 import React, {useEffect, useState} from 'react';
 
 import useViolationFixerQueue from './useViolationFixerQueue';
-import ViolationFixerDoneView from './ViolationFixerDoneView';
-import ViolationFixerLoadedThreadsContext from './ViolationFixerLoadedThreadsContext';
 import ViolationFixerStep from './ViolationFixerStep';
 
 function ViolationFixerPage() {
@@ -39,7 +38,12 @@ function ViolationFixerPage() {
 
     const renderContent = () => {
         if (isDone) {
-            return <ViolationFixerDoneView skippedCount={skippedCount} />;
+            return (
+                <TodoStackDoneView
+                    description={skippedCount > 0 ? translate('violationFixer.allDoneSkippedDescription', {count: skippedCount}) : translate('todoStack.allDoneDescription')}
+                    closeSentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.DONE_CLOSE_BUTTON}
+                />
+            );
         }
         if (!queue || !currentExpense) {
             return (
@@ -71,12 +75,11 @@ function ViolationFixerPage() {
         >
             {/* The route can be opened by URL, so it shows not found to anyone without the beta. */}
             <FullPageNotFoundView shouldShow={!isBetaEnabled(CONST.BETAS.VIOLATION_FIXER)}>
-                <Header>
-                    <Header.BackButton onPress={() => Navigation.goBack()} />
-                    <Header.Title title={translate('violationFixer.title')} />
-                    {!!queue && !isDone && <Text style={styles.textLabelSupporting}>{translate('violationFixer.expensesLeft', {count: queue.length - currentIndex})}</Text>}
-                </Header>
-                <ViolationFixerLoadedThreadsContext value={loadedThreadReportIDs}>{renderContent()}</ViolationFixerLoadedThreadsContext>
+                <TodoStackHeader
+                    title={translate('violationFixer.title')}
+                    remainingCount={!!queue && !isDone ? queue.length - currentIndex : undefined}
+                />
+                <TodoStackLoadedThreadsContext value={loadedThreadReportIDs}>{renderContent()}</TodoStackLoadedThreadsContext>
             </FullPageNotFoundView>
         </ScreenWrapper>
     );

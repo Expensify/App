@@ -12972,9 +12972,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             `Chat met je accountmanager in <a href="${href}">${adminReportName}</a> voor hulp`,
         default: `Stuur een bericht naar <concierge-link>${CONST.CONCIERGE_CHAT_NAME}</concierge-link> voor hulp bij de installatie`,
     },
-    violationFixer: {
-        title: 'Uitgaven controleren',
-        expensesLeft: ({count}: {count: number}) => ({
+    todoStack: {
+        itemsLeft: ({count}: {count: number}) => ({
             one: 'Nog 1',
             other: `Nog ${count}`,
         }),
@@ -12982,6 +12981,11 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         viewExpense: 'Uitgave bekijken',
         showPreviousComments: 'Eerdere opmerkingen weergeven',
         hidePreviousComments: 'Eerdere opmerkingen verbergen',
+        allDoneTitle: 'Helemaal klaar!',
+        allDoneDescription: 'Goed gedaan.',
+    },
+    violationFixer: {
+        title: 'Uitgaven controleren',
         adminOnlyHint: 'Alleen een beheerder kan dit oplossen. Negeer het voorlopig.',
         openExpenseHint: 'Open de uitgave om dit op te lossen, of negeer het voorlopig',
         limitHint: 'Verlaag het bedrag of voeg een opmerking toe ter uitleg',
@@ -12989,8 +12993,6 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         useScannedValue: ({value}: {value: string}) => `${value} gebruiken`,
         keepThisOne: 'Deze behouden',
         attachReceipt: 'Bon bijvoegen',
-        allDoneTitle: 'Helemaal klaar!',
-        allDoneDescription: 'Goed gedaan.',
         allDoneSkippedDescription: ({count}: {count: number}) => ({
             one: "Goed gedaan. 1 overgeslagen uitgave blijft in je to-do's.",
             other: `Goed gedaan. ${count} overgeslagen uitgaven blijven in je to-do's.`,

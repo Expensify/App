@@ -13489,9 +13489,8 @@ const translations = {
             `Chat with your account executive in <a href="${href}">${adminReportName}</a> for help`,
         default: `Message <concierge-link>${CONST.CONCIERGE_CHAT_NAME}</concierge-link> for help with setup`,
     },
-    violationFixer: {
-        title: 'Review expenses',
-        expensesLeft: ({count}: {count: number}) => ({
+    todoStack: {
+        itemsLeft: ({count}: {count: number}) => ({
             one: '1 left',
             other: `${count} left`,
         }),
@@ -13499,6 +13498,11 @@ const translations = {
         viewExpense: 'View expense',
         showPreviousComments: 'Show previous comments',
         hidePreviousComments: 'Hide previous comments',
+        allDoneTitle: 'All done!',
+        allDoneDescription: 'Nice work.',
+    },
+    violationFixer: {
+        title: 'Review expenses',
         adminOnlyHint: 'Only an admin can fix this. Ignore it for now.',
         openExpenseHint: 'Open the expense to fix this, or ignore for now',
         limitHint: 'Lower the amount or add a comment to explain',
@@ -13506,8 +13510,6 @@ const translations = {
         useScannedValue: ({value}: {value: string}) => `Use ${value}`,
         keepThisOne: 'Keep this one',
         attachReceipt: 'Attach receipt',
-        allDoneTitle: 'All done!',
-        allDoneDescription: 'Nice work.',
         allDoneSkippedDescription: ({count}: {count: number}) => ({
             one: 'Nice work. 1 skipped expense stays in your to-dos.',
             other: `Nice work. ${count} skipped expenses stay in your to-dos.`,

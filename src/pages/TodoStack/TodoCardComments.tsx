@@ -1,5 +1,5 @@
 /**
- * The comments at the bottom of a violation fixer card: the latest comments on the expense's thread, a toggle for the
+ * The comments at the bottom of a to-do card: the latest comments on the expense's thread, a toggle for the
  * older ones, and the app's chat composer, which posts to the thread right away.
  */
 import Icon from '@components/Icon';
@@ -29,20 +29,27 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportActions} from '@src/types/onyx';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {use, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
-import type {ViolationFixerCardData} from './useViolationFixerCardData';
-import type {ThreadComment} from './ViolationFixerComment';
+import type {ThreadComment} from './TodoCardComment';
+import type {TodoCardData} from './useTodoCardData';
 
-import ViolationFixerComment from './ViolationFixerComment';
-import ViolationFixerLoadedThreadsContext from './ViolationFixerLoadedThreadsContext';
+import TodoCardComment from './TodoCardComment';
+import TodoStackLoadedThreadsContext from './TodoStackLoadedThreadsContext';
 
 /** How many of the thread's latest comments show before the user asks for the older ones. Comments posted after the card opened show on top of these. */
 const LATEST_COMMENT_COUNT = 2;
+
+/**
+ * How long the static copy of the composer stays on top of the real one after the real one has laid out. On native the
+ * composer's icons are images, which are resized off the main thread and can show a few frames after the composer does.
+ */
+const STATIC_COMPOSER_HOLD_MS = 250;
 
 /** The thread's comments, oldest first, with only what a comment row shows */
 function selectThreadComments(reportActions: OnyxEntry<ReportActions>): ThreadComment[] {
@@ -71,16 +78,19 @@ function ComposerFocusObserver({onFocusChange}: ComposerFocusObserverProps) {
     return null;
 }
 
-type ViolationFixerCommentsProps = {
-    data: ViolationFixerCardData;
+type TodoCardCommentsProps = {
+    data: TodoCardData;
 
     /** Whether the card is the preview behind the top one, which only shows the comments */
     isPreview: boolean;
 
     onComposerFocusChange?: (isFocused: boolean) => void;
+
+    /** Label of the toggle for the older comments */
+    togglePreviousCommentsSentryLabel: SentryLabel;
 };
 
-function ViolationFixerComments({data, isPreview, onComposerFocusChange}: ViolationFixerCommentsProps) {
+function TodoCardComments({data, isPreview, onComposerFocusChange, togglePreviousCommentsSentryLabel}: TodoCardCommentsProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
@@ -93,8 +103,11 @@ function ViolationFixerComments({data, isPreview, onComposerFocusChange}: Violat
     const [isShowingAllComments, setIsShowingAllComments] = useState(false);
     // Comments posted after the card opened add to the visible ones instead of pushing an earlier one behind the toggle.
     const [openedAt] = useState(() => DateUtils.getDBTime());
-    const loadedThreadReportIDs = use(ViolationFixerLoadedThreadsContext);
+    const loadedThreadReportIDs = use(TodoStackLoadedThreadsContext);
     const hasCreatedThreadRef = useRef(false);
+    const shouldShowComposer = !isPreview && !!transactionThreadReportID;
+    const [isComposerDrawn, setIsComposerDrawn] = useState(false);
+    const composerDrawnTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     // The prompt comes from the thread's ID, so the static copy on the card behind and the real composer that replaces it
     // on top show the same one, even though the card is drawn again when it moves up.
     const aiPlaceholderKey = transactionThreadReportID ? getAIPlaceholderKeyForReport(transactionThreadReportID) : undefined;
@@ -119,17 +132,27 @@ function ViolationFixerComments({data, isPreview, onComposerFocusChange}: Violat
         openReport({reportID: transactionThreadReportID, hasReportActions: true, shouldMarkAsRead: false, shouldKeepManualUnreadMarker: true});
     }, [isPreview, transactionThreadReportID, loadedThreadReportIDs, openReport, ensureThread]);
 
+    useEffect(() => () => clearTimeout(composerDrawnTimeoutRef.current), []);
+
+    // The composer lays out again as its text grows, so only its first layout starts the wait.
+    const waitForComposerIcons = () => {
+        if (composerDrawnTimeoutRef.current) {
+            return;
+        }
+        composerDrawnTimeoutRef.current = setTimeout(() => setIsComposerDrawn(true), STATIC_COMPOSER_HOLD_MS);
+    };
+
     const earlierComments = comments.filter((comment) => comment.created < openedAt);
     const olderCommentCount = Math.max(earlierComments.length - LATEST_COMMENT_COUNT, 0);
     const visibleComments = isShowingAllComments ? comments : comments.slice(olderCommentCount);
-    const toggleLabel = translate(isShowingAllComments ? 'violationFixer.hidePreviousComments' : 'violationFixer.showPreviousComments');
+    const toggleLabel = translate(isShowingAllComments ? 'todoStack.hidePreviousComments' : 'todoStack.showPreviousComments');
 
     return (
         <View
             style={styles.mt2}
             pointerEvents={isPreview ? 'none' : 'auto'}
         >
-            {/* The divider shows only above comments; without any, the composer follows the fixes. The composer sits closer
+            {/* The divider shows only above comments; without any, the composer follows the card's body. The composer sits closer
                 to the card's sides than the comments. */}
             {visibleComments.length > 0 && (
                 <View style={[styles.borderTop, styles.mh4, styles.pt4]}>
@@ -140,7 +163,7 @@ function ViolationFixerComments({data, isPreview, onComposerFocusChange}: Violat
                             role={CONST.ROLE.BUTTON}
                             accessibilityLabel={toggleLabel}
                             accessibilityState={{expanded: isShowingAllComments}}
-                            sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.TOGGLE_PREVIOUS_COMMENTS}
+                            sentryLabel={togglePreviousCommentsSentryLabel}
                         >
                             <Text style={[styles.textLabelSupporting, styles.mr1]}>{toggleLabel}</Text>
                             <Icon
@@ -152,7 +175,7 @@ function ViolationFixerComments({data, isPreview, onComposerFocusChange}: Violat
                         </PressableWithFeedback>
                     )}
                     {visibleComments.map((comment) => (
-                        <ViolationFixerComment
+                        <TodoCardComment
                             key={comment.reportActionID}
                             comment={comment}
                         />
@@ -161,23 +184,30 @@ function ViolationFixerComments({data, isPreview, onComposerFocusChange}: Violat
             )}
             <View style={styles.mh3}>
                 {/* The card behind the top one, and a top card whose thread is still being created, show a static copy of the
-                    composer with the hint the real one will show, so nothing changes when the real composer mounts. A thread that
-                    doesn't exist yet has no hint to show until it's created. Only one real composer can be mounted, since each one
-                    registers for the app's composer focus and key presses. */}
-                {!isPreview && !!transactionThreadReportID ? (
-                    <ComposerProvider
-                        reportID={transactionThreadReportID}
-                        aiPlaceholderKey={aiPlaceholderKey}
-                    >
-                        {!!onComposerFocusChange && <ComposerFocusObserver onFocusChange={onComposerFocusChange} />}
-                        <ComposerInputArea />
-                    </ComposerProvider>
-                ) : (
-                    <ComposerPlaceholderBox placeholder={composerPlaceholder} />
+                    composer with the hint the real one will show. A thread that doesn't exist yet has no hint to show until it's
+                    created. Only one real composer can be mounted, since each one registers for the app's composer focus and key
+                    presses. */}
+                {shouldShowComposer && (
+                    <View onLayout={waitForComposerIcons}>
+                        <ComposerProvider
+                            reportID={transactionThreadReportID}
+                            aiPlaceholderKey={aiPlaceholderKey}
+                        >
+                            {!!onComposerFocusChange && <ComposerFocusObserver onFocusChange={onComposerFocusChange} />}
+                            <ComposerInputArea />
+                        </ComposerProvider>
+                    </View>
+                )}
+                {/* The static copy stays on top of the real composer until its icons have had time to show, so they don't flash off
+                    when the card moves up. It takes no touches, so the real composer works from the start. */}
+                {(!shouldShowComposer || !isComposerDrawn) && (
+                    <View style={shouldShowComposer && [styles.pAbsolute, styles.t0, styles.l0, styles.r0]}>
+                        <ComposerPlaceholderBox placeholder={composerPlaceholder} />
+                    </View>
                 )}
             </View>
         </View>
     );
 }
 
-export default ViolationFixerComments;
+export default TodoCardComments;

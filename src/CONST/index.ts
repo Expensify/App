@@ -8723,7 +8723,7 @@ const CONST = {
     },
 
     /** Gesture and animation values for the violation fixer's card stack */
-    VIOLATION_FIXER: {
+    SWIPEABLE_CARD_STACK: {
         /** How far a drag moves sideways before the card claims it, and how far it moves vertically before the page's scroll does */
         SWIPE_ACTIVATION_OFFSET: 10,
 
@@ -8746,7 +8746,9 @@ const CONST = {
 
         /** How far the top card has moved off, from 0 to 1, when the card behind it shows its content in full */
         NEXT_CARD_CONTENT_SHOWN_PROGRESS: 0.5,
+    },
 
+    VIOLATION_FIXER: {
         /** How long Next waits for the saved expense's violations to update before moving on regardless */
         RECHECK_DELAY_MS: 300,
     },
