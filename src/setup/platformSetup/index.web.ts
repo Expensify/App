@@ -60,9 +60,7 @@ const webUpdater = (): PlatformSpecificUpdater => ({
         // That way, it will auto-update silently when they minimize the page,
         // and we don't bug the user any more than necessary :)
         // We also check when they come back, because a new version can be deployed while they are away.
-        window.addEventListener('visibilitychange', () => {
-            webUpdate();
-        });
+        window.addEventListener('visibilitychange', webUpdate);
     },
     update: () => webUpdate(),
 });
