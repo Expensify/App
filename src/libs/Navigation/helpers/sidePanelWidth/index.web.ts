@@ -5,7 +5,7 @@
 import createLiveSizeVariable from '@libs/Navigation/helpers/createLiveSizeVariable';
 import type {LiveSizeVariable} from '@libs/Navigation/helpers/createLiveSizeVariable';
 
-import type {DimensionValue} from 'react-native';
+import type {GetSidePanelInsetStyleValue, SubscribeToLiveSidePanelWidth, WriteSidePanelDockProgress} from './types';
 
 const SIDE_PANEL_DOCK_PROGRESS_VARIABLE = '--side-panel-dock-progress';
 
@@ -33,24 +33,24 @@ const sidePanelWidthVariable: LiveSizeVariable = {
 };
 
 /** Calls `listener` with each width a drag paints, and with `undefined` once the live width is dropped. */
-function subscribeToLiveSidePanelWidth(listener: (width: number | undefined) => void): () => void {
+const subscribeToLiveSidePanelWidth: SubscribeToLiveSidePanelWidth = (listener) => {
     liveWidthListeners.add(listener);
     return () => {
         liveWidthListeners.delete(listener);
     };
-}
+};
 
 /** The live width mid-drag, the committed `width` otherwise. */
 const getSidePanelWidthStyleValue = sidePanelWidthVariable.getStyleValue;
 
 /** 0 while the panel is hidden or floats over the page, 1 once it is docked, and in between while it slides. */
-function writeSidePanelDockProgress(progress: number) {
+const writeSidePanelDockProgress: WriteSidePanelDockProgress = (progress) => {
     document.documentElement.style.setProperty(SIDE_PANEL_DOCK_PROGRESS_VARIABLE, `${progress}`);
-}
+};
 
 /** How far the page beside the panel is inset, read by CSS so neither the open animation nor a drag renders the page. */
-function getSidePanelInsetStyleValue(width: number): DimensionValue {
+const getSidePanelInsetStyleValue: GetSidePanelInsetStyleValue = (width) => {
     return `calc(var(${SIDE_PANEL_DOCK_PROGRESS_VARIABLE}, 0) * ${sidePanelWidthVariable.getReference(width)})`;
-}
+};
 
 export {getSidePanelInsetStyleValue, getSidePanelWidthStyleValue, sidePanelWidthVariable, subscribeToLiveSidePanelWidth, writeSidePanelDockProgress};

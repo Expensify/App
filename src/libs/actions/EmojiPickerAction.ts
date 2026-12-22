@@ -5,6 +5,7 @@ import type {CloseContextMenuCallback} from '@components/Reactions/QuickEmojiRea
 import type {ComposerType} from '@libs/ReportActionComposeFocusManager';
 
 import type CONST from '@src/CONST';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef, RefObject} from 'react';
 import type {TextInput, View} from 'react-native';
@@ -18,7 +19,7 @@ type AnchorOrigin = {
     shiftVertical?: number;
 };
 
-type EmojiPopoverAnchor = RefObject<ComponentRef<typeof View> | HTMLDivElement | ComponentRef<typeof TextInput> | null>;
+type EmojiPopoverAnchor = RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | ComponentRef<typeof TextInput> | null>;
 
 type EmojiPickerOnWillShow = (callback?: CloseContextMenuCallback) => void;
 
