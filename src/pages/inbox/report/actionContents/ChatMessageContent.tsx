@@ -18,6 +18,7 @@ import {
     isConciergeDescriptionOptions,
 } from '@libs/ReportActionsUtils';
 
+import {useReportActionItemState} from '@pages/inbox/report/ReportActionIndexContext';
 import ReportActionItemMessage from '@pages/inbox/report/ReportActionItemMessage';
 import ReportActionItemMessageEdit from '@pages/inbox/report/ReportActionItemMessageEdit';
 import useShouldEditInComposer from '@pages/inbox/report/useShouldEditInComposer';
@@ -27,7 +28,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import {hasPendingFollowupListSkeletonSelector} from '@selectors/AgentZeroChat';
-import React, {useState} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 import ChatActionableButtons from './ChatActionableButtons';
@@ -82,8 +83,9 @@ function ChatMessageContent({
         !!(messageHtml && parseFollowupsFromHtml(messageHtml)?.length) ||
         hasPendingFollowupListSkeleton;
 
-    // Buttons that show up after the message, like followups on a streamed reply, grow in
-    const [hasActionableButtonsOnMount] = useState(mayHaveActionableButtons);
+    // Buttons that show up after the message, like followups on a streamed reply, grow in.
+    // The list reuses rows for other actions, so this resets when the row shows a different action.
+    const [hasActionableButtonsOnMount] = useReportActionItemState(mayHaveActionableButtons);
 
     return (
         <MentionReportContext.Provider value={mentionReportContextValue}>
@@ -122,7 +124,10 @@ function ChatMessageContent({
                             </Button>
                         )}
                         {mayHaveActionableButtons && (
-                            <GrowDownView shouldAnimate={!hasActionableButtonsOnMount}>
+                            <GrowDownView
+                                key={action.reportActionID}
+                                shouldAnimate={!hasActionableButtonsOnMount}
+                            >
                                 <ChatActionableButtons
                                     action={action}
                                     originalReportID={originalReportID}

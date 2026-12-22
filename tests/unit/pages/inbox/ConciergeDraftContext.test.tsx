@@ -239,12 +239,12 @@ describe('ConciergeDraftContext', () => {
         const start = createDraftEvent({status: 'started', bodyHTML: '<comment>H</comment>'});
         act(() => {
             emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, {
-                events: [start, createDraftEvent({sequence: 80, bodyHTML: LONG_FINAL_RENDERED_HTML}), createDraftEvent({sequence: 116, status: 'completed'})],
+                events: [start, createDraftEvent({sequence: 80, bodyHTML: SHORT_FINAL_RENDERED_HTML}), createDraftEvent({sequence: 116, status: 'completed'})],
             });
         });
 
         // Then only the first part is visible at first
-        expect(getFirstMessageText(result.current.listData.at(0) ?? null)).not.toBe(LONG_FINAL_RENDERED_TEXT);
+        expect(getFirstMessageText(result.current.listData.at(0) ?? null)).not.toBe('OK');
 
         // When the indicator clears before the saved reply arrives
         await act(async () => {
@@ -253,10 +253,11 @@ describe('ConciergeDraftContext', () => {
         });
 
         // Then the draft finishes revealing without disappearing
-        await waitFor(() => expect(getFirstMessageText(result.current.listData.at(0) ?? null)).toBe(LONG_FINAL_RENDERED_TEXT));
+        await waitFor(() => expect(result.current.isDraftPendingCompletion).toBe(false));
+        expect(getFirstMessageText(result.current.listData.at(0) ?? null)).toBe('OK');
 
         // When Onyx delivers the saved reply
-        const savedAction = createReportAction(LONG_FINAL_RENDERED_HTML);
+        const savedAction = createReportAction(SHORT_FINAL_RENDERED_HTML);
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[REPORT_ACTION_ID]: savedAction});
             await waitForBatchedUpdates();
@@ -409,6 +410,42 @@ describe('ConciergeDraftContext', () => {
             // Then the draft completes without revealing the reply again
             expect(getFirstMessageText(result.current.state.draftReportAction)).toBe(LONG_FINAL_RENDERED_TEXT);
             expect(result.current.state.isDraftPendingCompletion).toBe(false);
+        } finally {
+            unmount();
+            jest.useRealTimers();
+        }
+    });
+
+    it('keeps revealing the next streamed update after one with entities finishes, and completes on a content-free completion', async () => {
+        // Given a streamed update with a character that the reveal stages serialize as an entity
+        const firstText = `It’s ${LONG_FINAL_RENDERED_TEXT}`;
+        const secondText = `${firstText} ${LONG_FINAL_RENDERED_TEXT}`;
+        const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
+        await waitFor(() => expect(Pusher.subscribe).toHaveBeenCalledTimes(6));
+        jest.useFakeTimers();
+
+        try {
+            act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent({sequence: 1, bodyHTML: `<comment>${firstText}</comment>`})));
+            act(() => jest.advanceTimersByTime(15_100));
+            expect(getFirstMessageText(result.current.draftReportAction)).toBe(firstText);
+
+            // When the next update arrives after the first one is fully visible
+            act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent({sequence: 2, bodyHTML: `<comment>${secondText}</comment>`})));
+            act(() => jest.advanceTimersByTime(80));
+
+            // Then it reveals from where the first update ended, instead of showing everything at once
+            expect(getFirstMessageText(result.current.draftReportAction)).not.toBe(secondText);
+            expect(getFirstMessageText(result.current.draftReportAction)).toContain(firstText);
+
+            // When the reveal finishes and the server then sends a content-free completion
+            act(() => jest.advanceTimersByTime(15_100));
+            expect(result.current.isDraftPendingCompletion).toBe(true);
+            act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_COMPLETED, createDraftEvent({sequence: 3, status: 'completed'})));
+
+            // Then the draft completes without waiting for the saved reply, and the completion is cached for a remount
+            expect(result.current.isDraftPendingCompletion).toBe(false);
+            expect(getFirstMessageText(result.current.draftReportAction)).toBe(secondText);
+            expect(getCachedDraft(REPORT_ID)?.pusherTerminalEvent?.sequence).toBe(3);
         } finally {
             unmount();
             jest.useRealTimers();

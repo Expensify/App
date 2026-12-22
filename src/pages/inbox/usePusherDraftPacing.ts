@@ -186,9 +186,16 @@ function getRevealStageForCurrentDraft(runtime: PusherDraftPacingRuntime, event:
         return 0;
     }
 
-    // When the HTML on screen came from another renderer, show the whole reply at once so it does not start over.
     const stage = findRevealStage(tokens, currentHTML);
-    return stage === -1 ? tokens.length - 1 : stage;
+    if (stage !== -1) {
+        return stage;
+    }
+
+    // A finished reveal shows the server's HTML, and serializing it into stages changes some characters into entities, like ’ into &rsquo;.
+    const serializedStage = findRevealStage(tokens, tokenizeForReveal(currentHTML).at(-1) ?? '');
+
+    // When the HTML on screen came from another renderer, show the whole reply at once so it does not start over.
+    return serializedStage === -1 ? tokens.length - 1 : serializedStage;
 }
 
 /** Returns the event to reveal, using the server's HTML of a draft update when it has one, so the draft matches the saved reply. */
@@ -200,9 +207,11 @@ function getDraftEventToReveal(event: ConciergeDraftEvent): ConciergeDraftEvent 
     return {...event, finalRenderedHTML: event.bodyHTML};
 }
 
-/** A draft update ends its reveal still updating, because the reply is complete only once the server says so. */
-function getFinalRenderedHTMLRevealEndStatus(event: ConciergeDraftEvent): ConciergeDraftEvent['status'] {
-    return event.bodyHTML ? CONCIERGE_DRAFT_STATUS.UPDATED : CONCIERGE_DRAFT_STATUS.COMPLETED;
+/** A draft update ends its reveal still updating until the server sends the completion that follows it. */
+function getFinalRenderedHTMLRevealEndStatus(runtime: PusherDraftPaceRefs, event: ConciergeDraftEvent): ConciergeDraftEvent['status'] {
+    const terminalEvent = runtime.terminalPusherDraftEventRef.current;
+    const isCompletedByServer = terminalEvent?.streamSessionID === event.streamSessionID && terminalEvent.sequence > event.sequence;
+    return !event.bodyHTML || isCompletedByServer ? CONCIERGE_DRAFT_STATUS.COMPLETED : CONCIERGE_DRAFT_STATUS.UPDATED;
 }
 
 function tickFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime) {
@@ -225,7 +234,7 @@ function tickFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime) {
     const shouldComplete = progress >= 1 || elapsed >= TRICKLE_HARD_CAP_MS;
 
     if (shouldComplete) {
-        publishVisibleEvent(runtime, event, getFinalRenderedHTMLRevealEndStatus(event), finalRenderedHTML);
+        publishVisibleEvent(runtime, event, getFinalRenderedHTMLRevealEndStatus(runtime, event), finalRenderedHTML);
         stopFinalRenderedHTMLReveal(runtime);
         return;
     }
@@ -266,7 +275,7 @@ function startFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime, event: 
         finalRenderedHTMLRevealTokensRef.current = EMPTY_REVEAL_STAGES;
         finalRenderedHTMLRevealStartedAtRef.current = 0;
         finalRenderedHTMLRevealLastStageRef.current = 0;
-        publishVisibleEvent(runtime, event, getFinalRenderedHTMLRevealEndStatus(event), finalRenderedHTML);
+        publishVisibleEvent(runtime, event, getFinalRenderedHTMLRevealEndStatus(runtime, event), finalRenderedHTML);
         return;
     }
 
@@ -307,6 +316,25 @@ function getNewestPusherDraftLifecycleEvent(runtime: PusherDraftPacingRuntime): 
 
 function isContentFreeTerminalEvent(event: ConciergeDraftEvent | null): boolean {
     return event?.status === CONCIERGE_DRAFT_STATUS.COMPLETED && !event.finalRenderedHTML;
+}
+
+/** Completes the visible draft when the server's completion arrives after its reveal finished. */
+function completeRevealedDraft(runtime: PusherDraftPacingRuntime) {
+    const {currentDraftRef, finalRenderedHTMLRevealIntervalRef, latestPusherDraftEventRef, terminalPusherDraftEventRef} = runtime;
+    const terminalEvent = terminalPusherDraftEventRef.current;
+    const currentDraft = currentDraftRef.current;
+    if (!terminalEvent || currentDraft?.streamSessionID !== terminalEvent.streamSessionID || currentDraft.status === CONCIERGE_DRAFT_STATUS.COMPLETED) {
+        return;
+    }
+
+    // A running reveal completes on its last step. Caching the completion now keeps it if the chat remounts first.
+    if (finalRenderedHTMLRevealIntervalRef.current) {
+        cacheDraftWithPusherPaceState(runtime, currentDraft);
+        return;
+    }
+
+    const latestEvent = latestPusherDraftEventRef.current;
+    publishVisibleEvent(runtime, latestEvent ?? terminalEvent, CONCIERGE_DRAFT_STATUS.COMPLETED, latestEvent?.finalRenderedHTML);
 }
 
 function isDraftInterruption(event: ConciergeDraftEvent): boolean {
@@ -387,6 +415,7 @@ function handlePusherDraftEvent(runtime: PusherDraftPacingRuntime, event: Concie
 
     if (event.status === CONCIERGE_DRAFT_STATUS.COMPLETED) {
         terminalPusherDraftEventRef.current = event;
+        completeRevealedDraft(runtime);
     }
 }
 
@@ -428,6 +457,8 @@ function handlePusherDraftEvents(runtime: PusherDraftPacingRuntime, eventData: C
 
     if (finalRenderedHTMLEvent) {
         startFinalRenderedHTMLReveal(runtime, finalRenderedHTMLEvent);
+    } else if (isContentFreeTerminalEvent(completedEvent)) {
+        completeRevealedDraft(runtime);
     }
 }
 
