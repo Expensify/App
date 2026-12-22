@@ -973,6 +973,7 @@ describe('DistanceRate', () => {
                 hasOfficeWorkArrangement: true,
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 pendingFields: {hasOfficeWorkArrangement: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                errors: {},
                 errorFields: {},
             });
             // Member2 already matches, so it is skipped without any optimistic footprint
@@ -1062,7 +1063,17 @@ describe('DistanceRate', () => {
                 {
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
-                    value: {employeeList: {[member1Email]: {hasOfficeWorkArrangement: true, pendingAction: null, pendingFields: {hasOfficeWorkArrangement: null}}}},
+                    value: {
+                        employeeList: {
+                            [member1Email]: {
+                                hasOfficeWorkArrangement: true,
+                                pendingAction: null,
+                                pendingFields: {hasOfficeWorkArrangement: null},
+                                errors: {[CONST.POLICY.MEMBER_FIELD_ERROR_KEY.WORK_ARRANGEMENT]: null},
+                                errorFields: {hasOfficeWorkArrangement: null},
+                            },
+                        },
+                    },
                 },
             ]);
         });
@@ -1304,6 +1315,7 @@ describe('DistanceRate', () => {
                 officeID: 'OFFICE2',
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 pendingFields: {officeID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                errors: {},
                 errorFields: {},
             });
             expect(onyxPolicy.employeeList?.[member2Email]).toEqual({email: member2Email, officeID: 'OFFICE2'});
@@ -1402,7 +1414,17 @@ describe('DistanceRate', () => {
                 {
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
-                    value: {employeeList: {[member1Email]: {officeID: 'OFFICE2', pendingAction: null, pendingFields: {officeID: null}}}},
+                    value: {
+                        employeeList: {
+                            [member1Email]: {
+                                officeID: 'OFFICE2',
+                                pendingAction: null,
+                                pendingFields: {officeID: null},
+                                errors: {[CONST.POLICY.MEMBER_FIELD_ERROR_KEY.OFFICE_LOCATION]: null},
+                                errorFields: {officeID: null},
+                            },
+                        },
+                    },
                 },
             ]);
         });
