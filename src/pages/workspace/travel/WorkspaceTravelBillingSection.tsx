@@ -5,6 +5,7 @@ import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
+import useIsSpendTabHidden from '@components/Navigation/FlatNavigationBar/useIsSpendTabHidden';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import Section from '@components/Section';
 import Text from '@components/Text';
@@ -82,6 +83,7 @@ function WorkspaceTravelBillingSection({policyID}: WorkspaceTravelBillingSection
     const styles = useThemeStyles();
     const {isLargeScreenWidth} = useResponsiveLayout();
     const {translate} = useLocalize();
+    const isSpendTabHidden = useIsSpendTabHidden();
     const {convertToDisplayString} = useCurrencyListActions();
     const travelBillingFundID = useTravelBillingFundID(policyID);
     const {allFeeds: accessibleTravelFeeds} = useExpensifyCardFeedsForFeedSelector(policyID, [CONST.TRAVEL.PROGRAM_TRAVEL_US]);
@@ -424,7 +426,11 @@ function WorkspaceTravelBillingSection({policyID}: WorkspaceTravelBillingSection
                         onPress={handleViewOnSpend}
                         style={shouldStackButtons ? styles.flex1 : undefined}
                     >
-                        <Button.Text>{translate('workspace.moreFeatures.travel.travelBilling.travelBillingSection.subsections.viewOnSpend')}</Button.Text>
+                        <Button.Text>
+                            {isSpendTabHidden
+                                ? translate('workspace.moreFeatures.travel.travelBilling.travelBillingSection.subsections.viewOnExpenses')
+                                : translate('workspace.moreFeatures.travel.travelBilling.travelBillingSection.subsections.viewOnSpend')}
+                        </Button.Text>
                     </Button>
                     {shouldShowPayButton && canWriteMoreFeatures && (
                         <ButtonDisabledWhenOffline

@@ -8810,6 +8810,7 @@ const translations = {
                             currentTravelSpendCta: 'Pay balance',
                             sendInvoiceNowCta: 'Send invoice now',
                             viewOnSpend: 'View on Spend',
+                            viewOnExpenses: 'View on Expenses',
                             currentTravelLimitLabel: 'Current travel limit',
                             settlementAccountLabel: 'Settlement account',
                             settlementFrequencyLabel: 'Settlement frequency',

@@ -4,6 +4,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import useIsSpendTabHidden from '@components/Navigation/FlatNavigationBar/useIsSpendTabHidden';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {deactivateTravelBilling, payTravelBillingSpend} from '@libs/actions/TravelBilling';
@@ -50,6 +51,7 @@ jest.mock('@react-navigation/native', () => {
 });
 
 jest.mock('@src/hooks/useResponsiveLayout');
+jest.mock('@components/Navigation/FlatNavigationBar/useIsSpendTabHidden', () => ({__esModule: true, default: jest.fn(() => false)}));
 
 jest.mock('@hooks/useWorkspaceAccountID', () => ({
     __esModule: true,
@@ -121,6 +123,7 @@ describe('WorkspaceTravelBillingSection', () => {
 
     afterEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(useIsSpendTabHidden).mockReturnValue(false);
         await act(async () => {
             await Onyx.clear();
             await waitForBatchedUpdatesWithAct();
@@ -222,6 +225,24 @@ describe('WorkspaceTravelBillingSection', () => {
             renderWorkspaceTravelBillingSection();
             await waitForBatchedUpdatesWithAct();
             expect(screen.getByText('Current travel spend')).toBeTruthy();
+        });
+
+        it('should name the travel spend link after Expenses when flat navigation hides the Spend tab', async () => {
+            // Given a configured travel billing feed and flat navigation, where the Spend tab no longer exists
+            jest.mocked(useIsSpendTabHidden).mockReturnValue(true);
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, mockPolicy);
+                await Onyx.merge(travelBillingKey, {TRAVEL_US: {paymentBankAccountID: 12345, remainingLimit: 50000, currentBalance: 25000}});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When the section renders
+            renderWorkspaceTravelBillingSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the link points to Expenses instead of the missing Spend tab
+            expect(screen.getByText('View on Expenses')).toBeTruthy();
+            expect(screen.queryByText('View on Spend')).toBeNull();
         });
 
         it('should display current travel limit label when configured', async () => {
