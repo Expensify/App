@@ -100,7 +100,8 @@ function WorkspacesListPage() {
     const [policyIDsToArchive, setPolicyIDsToArchive] = useState<string[]>();
     const [selectedPolicyIDs, setSelectedPolicyIDs] = useState<string[]>([]);
     const clearSelection = () => setSelectedPolicyIDs([]);
-    const {workspaceRows, selectedRows} = useWorkspaceRows(selectedPolicyIDs);
+    const [duplicateWorkspacePolicyID] = useOnyx(ONYXKEYS.DUPLICATE_WORKSPACE, {selector: (duplicateWorkspace) => duplicateWorkspace?.policyID});
+    const {workspaceRows, selectedRows} = useWorkspaceRows(selectedPolicyIDs, duplicateWorkspacePolicyID);
 
     useCleanupSelectedOptions(clearSelection);
 
@@ -350,6 +351,7 @@ function WorkspacesListPage() {
                         selectedKeys={selectedPolicyIDs}
                         onRowSelectionChange={setSelectedPolicyIDs}
                         bulkActionOptions={bulkActionOptions}
+                        duplicateWorkspacePolicyID={duplicateWorkspacePolicyID}
                     />
                 )}
                 {!!policyIDToDelete && (

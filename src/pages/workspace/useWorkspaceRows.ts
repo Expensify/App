@@ -23,18 +23,16 @@ import ROUTES from '@src/ROUTES';
 import {createDisplayDetailsByAccountIDsSelector} from '@src/selectors/PersonalDetails';
 import {createCopySettingsEligibleTargetsSelector, createReimburserPolicyIDsSelector, createWorkspaceListPoliciesSelector} from '@src/selectors/Policy';
 
-function useWorkspaceRows(selectedPolicyIDs: string[]) {
+function useWorkspaceRows(selectedPolicyIDs: string[], duplicateWorkspacePolicyID: string | undefined) {
     const {translate, formatPhoneNumber} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {isBetaEnabled} = usePermissions();
     const canUseArchivePolicies = isBetaEnabled(CONST.BETAS.ARCHIVE_POLICIES);
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
-    const [duplicateWorkspace] = useOnyx(ONYXKEYS.DUPLICATE_WORKSPACE);
 
-    // Light, flat projection of the policy collection. Deep, frequently mutated policy fields (isLoading*
-    // flags, employeeList, connections, etc.) are excluded, so background writes to them no longer commit
-    // this page. Per-row error indicators subscribe to those fields themselves in WorkspaceRowBrickRoadIndicator.
+    // Only light, flat policy fields, so background writes to isLoading* flags, employeeList, connections etc don't re-render the page.
+    // Per-row error indicators read those fields themselves in WorkspaceRowBrickRoadIndicator.
     const [workspaceListPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: createWorkspaceListPoliciesSelector(session?.email, canUseArchivePolicies)});
 
     // IDs of every workspace eligible as a copy-settings target. Derived once per policy write (not per row) so each row can cheaply decide whether to offer "Copy settings".
@@ -64,9 +62,6 @@ function useWorkspaceRows(selectedPolicyIDs: string[]) {
         Navigation.navigate(workspaceRoute);
     };
 
-    /**
-     * Add free policies (workspaces) to the list of menu items and returns the list of menu items
-     */
     const workspaceRows: WorkspaceRowData[] = [];
 
     for (const policy of workspaceListPolicies ?? []) {
@@ -99,7 +94,7 @@ function useWorkspaceRows(selectedPolicyIDs: string[]) {
                 isEligibleToCopy: false,
                 isReimburser: false,
                 isDefault: activePolicyID === policyID,
-                shouldAnimateInHighlight: duplicateWorkspace?.policyID === policyID,
+                shouldAnimateInHighlight: duplicateWorkspacePolicyID === policyID,
                 ownerAccountID,
                 ownerLogin: ownerDetails ? ownerDetails.login : undefined,
                 ownerAvatar: ownerDetails ? ownerDetails.avatar : undefined,
@@ -129,7 +124,7 @@ function useWorkspaceRows(selectedPolicyIDs: string[]) {
                 isArchived: policy.isArchived,
                 isEligibleToCopy,
                 isReimburser: !!reimburserPolicyIDs?.includes(policyID),
-                shouldAnimateInHighlight: duplicateWorkspace?.policyID === policyID,
+                shouldAnimateInHighlight: duplicateWorkspacePolicyID === policyID,
                 isDefault: activePolicyID === policyID,
                 isDeleted: policy.isPendingDelete,
                 ownerLogin: ownerDetails ? ownerDetails.login : undefined,

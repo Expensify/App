@@ -9,14 +9,26 @@ import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
+const mockIdleTasks = new Set<() => void>();
+
 jest.mock('@libs/Scheduler', () => ({
     Scheduler: {
         scheduleWhenIdle: (callback: () => void) => {
-            callback();
-            return {cancel: () => {}};
+            mockIdleTasks.add(callback);
+            return {cancel: () => mockIdleTasks.delete(callback)};
         },
     },
 }));
+
+async function runIdleTasks() {
+    await act(async () => {
+        const callbacks = [...mockIdleTasks];
+        mockIdleTasks.clear();
+        for (const callback of callbacks) {
+            callback();
+        }
+    });
+}
 
 function createPendingPreload() {
     const finishes: Array<() => void> = [];
@@ -52,6 +64,20 @@ describe('TabScreensPreload', () => {
         await act(async () => {
             await Onyx.clear();
         });
+        mockIdleTasks.clear();
+    });
+
+    it('loads nothing while the app has not reported that it loaded', async () => {
+        // Given an app whose loading flag was never set
+        const first = createPendingPreload();
+        render(<TabScreensPreload preloads={[first.preload]} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the browser goes idle
+        await runIdleTasks();
+
+        // Then nothing is requested, because a missing flag means startup has not finished yet
+        expect(first.preload).not.toHaveBeenCalled();
     });
 
     it('loads one chunk at a time once the app has loaded', async () => {
@@ -66,8 +92,9 @@ describe('TabScreensPreload', () => {
         // Then nothing is requested, because the chunks would compete with the startup requests
         expect(first.preload).not.toHaveBeenCalled();
 
-        // When the app finishes loading
+        // When the app finishes loading and the browser goes idle
         await setIsLoadingApp(false);
+        await runIdleTasks();
 
         // Then only the first chunk is requested, because loading them together holds up the Inbox chunk
         expect(first.preload).toHaveBeenCalledTimes(1);
@@ -75,6 +102,12 @@ describe('TabScreensPreload', () => {
 
         // When it arrives
         await first.finish();
+
+        // Then the next one waits for idle again, because the user may be using the app by now
+        expect(second.preload).not.toHaveBeenCalled();
+
+        // When the browser goes idle again
+        await runIdleTasks();
 
         // Then the next one starts
         expect(second.preload).toHaveBeenCalledTimes(1);
@@ -88,11 +121,13 @@ describe('TabScreensPreload', () => {
         const preloads = [first.preload, second.preload];
         const {unmount} = render(<TabScreensPreload preloads={preloads} />);
         await waitForBatchedUpdatesWithAct();
+        await runIdleTasks();
         expect(first.preload).toHaveBeenCalledTimes(1);
 
         // When the user signs out and the chunk arrives afterwards
         unmount();
         await first.finish();
+        await runIdleTasks();
 
         // Then no other chunk is requested, because the tabs are gone
         expect(second.preload).not.toHaveBeenCalled();
@@ -106,11 +141,14 @@ describe('TabScreensPreload', () => {
         const preloads = [first.preload, second.preload];
         render(<TabScreensPreload preloads={preloads} />);
         await waitForBatchedUpdatesWithAct();
+        await runIdleTasks();
 
         // When the app loads again before the chunk arrives
         await setIsLoadingApp(true);
         await setIsLoadingApp(false);
+        await runIdleTasks();
         await first.finish();
+        await runIdleTasks();
 
         // Then the second chunk is requested once, because the first run stopped and only the new one continues
         expect(second.preload).toHaveBeenCalledTimes(1);

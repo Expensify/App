@@ -8,44 +8,54 @@ import {Scheduler} from '@libs/Scheduler';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import {useEffect} from 'react';
+import {useEffect, useRef} from 'react';
 
 type TabScreensPreloadProps = {
-    /** Must keep the same reference between renders, because a new one starts the preload again. */
+    /** Loaders for the tab chunks, in the order they should load */
     preloads: ReadonlyArray<() => Promise<void>>;
 };
 
+type IdleTask = ReturnType<typeof Scheduler.scheduleWhenIdle>;
+
 function TabScreensPreload({preloads}: TabScreensPreloadProps) {
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
+
+    // Read once at mount, so a caller passing a new array on each render doesn't start the preload again.
+    const preloadsRef = useRef(preloads);
 
     useEffect(() => {
         if (isLoadingApp !== false) {
             return;
         }
-        const abortController = new AbortController();
+        let isCancelled = false;
+        let idleTask: IdleTask | undefined;
 
         // One at a time, because together they hold up the Inbox chunk on a slow connection and its first open shows the spinner.
-        const preloadTabScreens = async () => {
-            for (const preload of preloads) {
-                if (abortController.signal.aborted) {
-                    return;
-                }
-                // eslint-disable-next-line no-await-in-loop -- loading one chunk at a time is the point, see the comment above
-                await preload();
+        // Each one waits for idle again, so a chunk doesn't start while the user is using the app.
+        const preloadFrom = (index: number) => {
+            const preload = preloadsRef.current.at(index);
+            if (!preload) {
+                return;
             }
+            idleTask = Scheduler.scheduleWhenIdle(
+                async () => {
+                    await preload();
+                    if (isCancelled) {
+                        return;
+                    }
+                    preloadFrom(index + 1);
+                },
+                {shouldUseFallbackTimer: false},
+            );
         };
 
-        const task = Scheduler.scheduleWhenIdle(
-            () => {
-                preloadTabScreens();
-            },
-            {shouldUseFallbackTimer: false},
-        );
+        preloadFrom(0);
+
         return () => {
-            task.cancel();
-            abortController.abort();
+            isCancelled = true;
+            idleTask?.cancel();
         };
-    }, [isLoadingApp, preloads]);
+    }, [isLoadingApp]);
 
     return null;
 }

@@ -21,14 +21,20 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const mockScrollToOffset = jest.fn();
+const mockScrollToIndex = jest.fn();
 const mockTableMounted = jest.fn();
 const SKELETON_TEST_ID = 'WorkspaceListTableSkeleton';
 
 jest.mock('@components/Tables/WorkspaceListTable', () => {
     const ReactLocal = jest.requireActual<typeof React>('react');
 
-    function MockWorkspaceListTable({ref}: {ref?: React.Ref<{getProcessedData: () => never[]; scrollToOffset: typeof mockScrollToOffset}>}) {
-        ReactLocal.useImperativeHandle(ref, () => ({getProcessedData: () => [], scrollToOffset: mockScrollToOffset}));
+    type MockTableProps = {
+        workspaces: Array<{policyID: string}>;
+        ref?: React.Ref<{getProcessedData: () => Array<{policyID: string}>; scrollToOffset: typeof mockScrollToOffset; scrollToIndex: typeof mockScrollToIndex}>;
+    };
+
+    function MockWorkspaceListTable({workspaces, ref}: MockTableProps) {
+        ReactLocal.useImperativeHandle(ref, () => ({getProcessedData: () => workspaces, scrollToOffset: mockScrollToOffset, scrollToIndex: mockScrollToIndex}));
         ReactLocal.useEffect(() => {
             mockTableMounted();
         }, []);
@@ -105,6 +111,7 @@ describe('WorkspaceListDeferredTable', () => {
         frames.clear();
         jest.restoreAllMocks();
         mockScrollToOffset.mockClear();
+        mockScrollToIndex.mockClear();
         mockTableMounted.mockClear();
     });
 
@@ -136,10 +143,9 @@ describe('WorkspaceListDeferredTable', () => {
 
         // When the user leaves before the next frame
         unmount();
-        runFrames();
 
-        // Then the table never mounts, because the work would be for a page nobody sees
-        expect(mockTableMounted).not.toHaveBeenCalled();
+        // Then the frame is cancelled, because the table mount would be work for a page nobody sees
+        expect(frames.size).toBe(0);
     });
 
     it('scrolls to the top once the table mounts when the first workspace arrived before it', async () => {
@@ -164,5 +170,28 @@ describe('WorkspaceListDeferredTable', () => {
 
         // Then the list stays where the user left it, because only the first workspace needs the reset
         expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
+    });
+
+    it('scrolls to a duplicated workspace only once the table mounts', async () => {
+        // Given a workspace that was just duplicated
+        await addWorkspace('first-policy');
+        await addWorkspace('duplicate-policy');
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.DUPLICATE_WORKSPACE, {policyID: 'duplicate-policy', name: 'duplicate-policy'});
+        });
+
+        // When the page opens
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing scrolls yet, because there is no table to scroll
+        expect(mockScrollToIndex).not.toHaveBeenCalled();
+
+        // When the next frame mounts the table
+        runFrames();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the list scrolls to the duplicate, because the user should see the workspace they just made
+        expect(mockScrollToIndex).toHaveBeenCalledTimes(1);
     });
 });

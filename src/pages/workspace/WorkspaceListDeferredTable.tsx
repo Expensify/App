@@ -8,27 +8,26 @@
 import type {TableHandle} from '@components/Table';
 import type {WorkspaceListTableProps, WorkspaceRowData, WorkspaceTableColumnKey} from '@components/Tables/WorkspaceListTable';
 import WorkspaceListTable from '@components/Tables/WorkspaceListTable';
+import isWorkspaceShownByDefault from '@components/Tables/WorkspaceListTable/isWorkspaceShownByDefault';
 import WorkspaceListTableSkeleton from '@components/Tables/WorkspaceListTable/WorkspaceListTableSkeleton';
 
-import useOnyx from '@hooks/useOnyx';
 import useRunAfterTransitionsOnMount from '@hooks/useRunAfterTransitionsOnMount';
 
 import {clearDuplicateWorkspace} from '@libs/actions/Policy/Policy';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 
-import ONYXKEYS from '@src/ONYXKEYS';
-
 import {useIsFocused} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
 
-type WorkspaceListDeferredTableProps = Omit<WorkspaceListTableProps, 'ref'>;
+type WorkspaceListDeferredTableProps = Omit<WorkspaceListTableProps, 'ref'> & {
+    /** The workspace just duplicated, which the list scrolls to once the table mounts */
+    duplicateWorkspacePolicyID: string | undefined;
+};
 
-function WorkspaceListDeferredTable({workspaces, headerComponent, selectedKeys, onRowSelectionChange, bulkActionOptions}: WorkspaceListDeferredTableProps) {
+function WorkspaceListDeferredTable({workspaces, headerComponent, selectedKeys, onRowSelectionChange, bulkActionOptions, duplicateWorkspacePolicyID}: WorkspaceListDeferredTableProps) {
     const tableRef = useRef<TableHandle<WorkspaceRowData, WorkspaceTableColumnKey, string>>(null);
     const [isTableReady, setIsTableReady] = useState(false);
     const isFocused = useIsFocused();
-    const [duplicateWorkspace] = useOnyx(ONYXKEYS.DUPLICATE_WORKSPACE);
-    const duplicateWorkspacePolicyID = duplicateWorkspace?.policyID;
 
     useRunAfterTransitionsOnMount(
         () => {
@@ -57,9 +56,7 @@ function WorkspaceListDeferredTable({workspaces, headerComponent, selectedKeys, 
         return () => handle.cancel();
     }, [duplicateWorkspacePolicyID, isFocused, isTableReady, workspaces.length]);
 
-    // Scroll to the top when the list gets its first workspace, so it's visible. On web, returning from the create
-    // flow restores the scroll position the empty list had (it was scrolled down to reach the "New workspace" button),
-    // which would otherwise hide the new row — so reset after the navigation transition, once that restore has run.
+    // Reset to the top after the transition, because web restores the empty list's scroll offset and hides the first row.
     const wasWorkspaceListEmptyRef = useRef(workspaces.length === 0);
     useEffect(() => {
         if (workspaces.length === 0) {
@@ -80,7 +77,7 @@ function WorkspaceListDeferredTable({workspaces, headerComponent, selectedKeys, 
         return (
             <>
                 {headerComponent}
-                <WorkspaceListTableSkeleton rowCount={workspaces.filter((workspace) => !workspace.isArchived).length} />
+                <WorkspaceListTableSkeleton rowCount={workspaces.filter(isWorkspaceShownByDefault).length} />
             </>
         );
     }

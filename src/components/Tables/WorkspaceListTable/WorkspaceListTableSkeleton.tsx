@@ -23,12 +23,6 @@ const NARROW_ROW_HEIGHT = 72;
 const COLUMN_HEADER_HEIGHT = 36;
 const NAME_BAR_WIDTH = 120;
 const DETAILS_BAR_WIDTH = 160;
-const OWNER_BAR_WIDTH = 100;
-const TYPE_BAR_WIDTH = 60;
-
-// Where the owner and type columns start at their default widths.
-const OWNER_COLUMN_X = '32%';
-const TYPE_COLUMN_X = '63%';
 
 const SEARCH_BAR = {
     wide: {width: 200, height: 32, sectionHeight: 44},
@@ -57,6 +51,8 @@ function WorkspaceListTableSkeleton({rowCount}: WorkspaceListTableSkeletonProps)
     const barY = (rowHeight - BAR_HEIGHT) / 2;
     const searchBar = isNarrowTable ? SEARCH_BAR.narrow : SEARCH_BAR.wide;
 
+    const visibleRowCount = Math.min(rowCount, MAX_ROWS);
+
     if (rowCount === 0) {
         return null;
     }
@@ -82,7 +78,9 @@ function WorkspaceListTableSkeleton({rowCount}: WorkspaceListTableSkeletonProps)
             </View>
             <View style={[styles.highlightBG, styles.borderBottom, styles.tableTopRadius, StyleUtils.getHeight(COLUMN_HEADER_HEIGHT + variables.borderTopWidth)]} />
             <ItemListSkeletonView
-                fixedNumItems={Math.min(rowCount, MAX_ROWS)}
+                // ItemListSkeletonView reads the count only on mount, so a new count needs a new instance.
+                key={visibleRowCount}
+                fixedNumItems={visibleRowCount}
                 itemViewHeight={rowHeight - variables.borderTopWidth}
                 itemViewStyle={[styles.highlightBG, styles.mr0]}
                 itemContainerStyle={styles.borderBottom}
@@ -110,28 +108,13 @@ function WorkspaceListTableSkeleton({rowCount}: WorkspaceListTableSkeletonProps)
                             width={NAME_BAR_WIDTH}
                             height={BAR_HEIGHT}
                         />
-                        {isNarrowTable ? (
+                        {isNarrowTable && (
                             <Skeleton.Rect
                                 x={textX}
                                 y={barY + BAR_HEIGHT}
                                 width={DETAILS_BAR_WIDTH}
                                 height={BAR_HEIGHT}
                             />
-                        ) : (
-                            <>
-                                <Skeleton.Rect
-                                    x={OWNER_COLUMN_X}
-                                    y={barY}
-                                    width={OWNER_BAR_WIDTH}
-                                    height={BAR_HEIGHT}
-                                />
-                                <Skeleton.Rect
-                                    x={TYPE_COLUMN_X}
-                                    y={barY}
-                                    width={TYPE_BAR_WIDTH}
-                                    height={BAR_HEIGHT}
-                                />
-                            </>
                         )}
                     </>
                 )}
