@@ -105,7 +105,7 @@
     "@expensify/react-native-hybrid-app": "file:./modules/hybrid-app",
     "@expensify/react-native-live-markdown": "0.1.382",
     "@expensify/react-native-wallet": "0.3.9",
-    "@formatjs/intl-datetimeformat": "6.12.6",
+    "@formatjs/intl-datetimeformat": "8.2.3",
     "@formatjs/intl-listformat": "^7.5.7",
     "@formatjs/intl-locale": "^4.0.0",
     "@formatjs/intl-numberformat": "^8.10.3",

@@ -24,37 +24,37 @@ const UTC_TIME_ZONES = new Set(['UTC', 'Etc/UTC', 'GMT', 'Etc/GMT']);
  */
 const LOCALE_DATA_LOADERS: Record<string, () => void> = {
     de: () => {
-        require('@formatjs/intl-datetimeformat/locale-data/de');
+        require('@formatjs/intl-datetimeformat/locale-data/de.js');
     },
     el: () => {
-        require('@formatjs/intl-datetimeformat/locale-data/el');
+        require('@formatjs/intl-datetimeformat/locale-data/el.js');
     },
     en: () => {
-        require('@formatjs/intl-datetimeformat/locale-data/en');
+        require('@formatjs/intl-datetimeformat/locale-data/en.js');
     },
     es: () => {
-        require('@formatjs/intl-datetimeformat/locale-data/es');
+        require('@formatjs/intl-datetimeformat/locale-data/es.js');
     },
     fr: () => {
-        require('@formatjs/intl-datetimeformat/locale-data/fr');
+        require('@formatjs/intl-datetimeformat/locale-data/fr.js');
     },
     it: () => {
-        require('@formatjs/intl-datetimeformat/locale-data/it');
+        require('@formatjs/intl-datetimeformat/locale-data/it.js');
     },
     ja: () => {
-        require('@formatjs/intl-datetimeformat/locale-data/ja');
+        require('@formatjs/intl-datetimeformat/locale-data/ja.js');
     },
     nl: () => {
-        require('@formatjs/intl-datetimeformat/locale-data/nl');
+        require('@formatjs/intl-datetimeformat/locale-data/nl.js');
     },
     pl: () => {
-        require('@formatjs/intl-datetimeformat/locale-data/pl');
+        require('@formatjs/intl-datetimeformat/locale-data/pl.js');
     },
     pt: () => {
-        require('@formatjs/intl-datetimeformat/locale-data/pt');
+        require('@formatjs/intl-datetimeformat/locale-data/pt.js');
     },
     zh: () => {
-        require('@formatjs/intl-datetimeformat/locale-data/zh');
+        require('@formatjs/intl-datetimeformat/locale-data/zh.js');
     },
 };
 
@@ -87,6 +87,20 @@ function getFormatjsFormatter(dateTimeFormat: Intl.DateTimeFormat): FormatjsForm
     return formatter;
 }
 
+/** Formats the range with formatjs, keeping a two-digit year when the formatter asks for one. */
+function formatRangeWithFormatjs(formatter: FormatjsFormatter, startDate: Date | number, endDate: Date | number): string {
+    if (formatter.resolvedOptions().year !== '2-digit') {
+        return formatter.formatRange(startDate, endDate);
+    }
+
+    // formatjs 8 writes the full year in every range, even when the formatter asks for two digits, so the year is
+    // shortened here to match the engine's own `formatRange` on web.
+    return formatter
+        .formatRangeToParts(startDate, endDate)
+        .map(({type, value}) => (type === 'year' ? value?.slice(-2) : value))
+        .join('');
+}
+
 export default function polyfillDateTimeFormatRange() {
     if (typeof Intl.DateTimeFormat.prototype.formatRange === 'function') {
         return;
@@ -106,7 +120,7 @@ export default function polyfillDateTimeFormatRange() {
             if (!formatjsFormatter) {
                 return `${this.format(startDate)}${RANGE_SEPARATOR}${this.format(endDate)}`;
             }
-            return formatjsFormatter.formatRange(startDate, endDate);
+            return formatRangeWithFormatjs(formatjsFormatter, startDate, endDate);
         },
         writable: true,
         configurable: true,
