@@ -1,14 +1,13 @@
 /** Keeps the service worker's path classes in sync with New Expensify's routes and away from Expensify Classic's pages. */
+import getRouteFirstSegments, {getRootDynamicRoutePaths, getRoutePatterns, getTopLevelRoutes} from '@libs/getRouteFirstSegments';
 import isAppPathOnSharedProductHost from '@libs/isAppPathOnSharedProductHost';
-import createNormalizedConfigs from '@libs/Navigation/helpers/createNormalizedConfigs';
 import findFocusedRouteWithOnyxTabGuard from '@libs/Navigation/helpers/findFocusedRouteWithOnyxTabGuard';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
-import {config} from '@libs/Navigation/linkingConfig/config';
 import oldRoutes from '@libs/Navigation/linkingConfig/OldRoutes';
-import {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
+import {createAppOnlyNavigationPaths, createSharedNavigationPaths, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
 
 import CONST from '@src/CONST';
-import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import {readFileSync} from 'fs';
@@ -27,14 +26,6 @@ const PATH_CLASS_BY_OWNER: Record<string, PathClass> = {
 
 const EXAMPLE_PARAM = '123';
 const SHARED_EXAMPLES = ['/', '/inbox', '/home', '/settings', '/travel', '/statements/202501', '/v/1/abc', '/u/1/abc'];
-
-// Routes New Expensify parses that the service worker deliberately leaves to the network
-const UNCLASSIFIED_ROUTES = new Set<string>([
-    // Tab screens whose exact paths only exist inside their parent route
-    CONST.TAB.RECEIPT_PARTNERS.ALL,
-    CONST.TAB.RECEIPT_PARTNERS.LINKED,
-    CONST.TAB.RECEIPT_PARTNERS.OUTSTANDING,
-]);
 
 // Pages Expensify Classic serves at the root of its host that a New Expensify route is most likely to share a name or a first segment with.
 // The experience router checks every Classic page against the same patterns.
@@ -100,6 +91,10 @@ const CLASSIC_PAGES = [
 ];
 // cspell:enable
 
+// jest.config.js sets the shared routes to the development copy
+const APP_ONLY_NAVIGATION_PATHS = createAppOnlyNavigationPaths(getRouteFirstSegments(), __SHARED_ROUTES__);
+const SHARED_NAVIGATION_PATHS = createSharedNavigationPaths(__SHARED_ROUTES__);
+
 function classify(pathAndSearch: string): PathClass {
     const isAppOnly = APP_ONLY_NAVIGATION_PATHS.some((pattern) => pattern.test(pathAndSearch));
     const isShared = SHARED_NAVIGATION_PATHS.some((pattern) => pattern.test(pathAndSearch));
@@ -136,19 +131,10 @@ function getExampleURLs(pattern: string): string[] {
         .map((segments) => `/${segments.join('/')}`);
 }
 
-const dynamicRoutes = Object.values(DYNAMIC_ROUTES);
-const rootDynamicSuffixes: string[] = dynamicRoutes.filter(({entryScreens}) => (entryScreens as readonly string[]).includes('*')).map(({path}) => path);
-const nestedDynamicSuffixes: string[] = dynamicRoutes.filter(({entryScreens}) => !(entryScreens as readonly string[]).includes('*')).map(({path}) => path);
+const rootDynamicSuffixes = getRootDynamicRoutePaths();
 
-// Paths of dynamic routes that need a parent screen only exist appended to that screen, so they are not entry URLs
-function isNestedDynamicSuffix(pattern: string): boolean {
-    return nestedDynamicSuffixes.some((suffix) => pattern === suffix || pattern.startsWith(`${suffix}/`));
-}
-
-const routePatterns = Object.keys(config?.screens ?? {})
-    .flatMap((screen) => createNormalizedConfigs(screen, (config?.screens ?? {}) as Parameters<typeof createNormalizedConfigs>[1], [], [], []))
-    .map(({pattern}) => pattern)
-    .filter((pattern) => pattern !== '*' && !UNCLASSIFIED_ROUTES.has(pattern) && !isNestedDynamicSuffix(pattern) && !rootDynamicSuffixes.includes(pattern));
+// The dynamic routes that open from the root are checked under every shared path in their own test
+const routePatterns = getRoutePatterns().filter((pattern) => pattern !== '*' && !rootDynamicSuffixes.includes(pattern));
 
 describe('NavigationPaths', () => {
     it('has no imports', () => {
@@ -197,7 +183,9 @@ describe('NavigationPaths', () => {
         '/travel/upgrade/workspace/confirmation',
         '/statements/202501/keyboard-shortcuts',
         '/v/1/abc/keyboard-shortcuts',
+        '/policy/1',
         '/policy/1/copy-settings',
+        '/reports/reject',
         '/reports/reject/1',
         '/flag/1/2',
         '/merge/1',
@@ -251,6 +239,74 @@ describe('NavigationPaths', () => {
 
         // Then the worker doesn't handle it, so the request reaches the server exactly as without a worker
         expect(pathClass).toBe('none');
+    });
+
+    it('gives a shared route without patterns of its own the default shape', () => {
+        // Given a New Expensify route that Expensify Classic also serves, and that no pattern describes
+        const sharedRoutes = {shared: ['feature'], classicPages: [], classicPrefixes: []};
+        const appOnlyPaths = createAppOnlyNavigationPaths(['r', 'feature'], sharedRoutes);
+        const sharedPaths = createSharedNavigationPaths(sharedRoutes);
+
+        // When its paths are classified
+        const pathClasses = ['/feature', '/feature/', '/feature?x=1', '/feature/x', '/r/1'].map((path) => ({
+            isAppOnly: appOnlyPaths.some((pattern) => pattern.test(path)),
+            isShared: sharedPaths.some((pattern) => pattern.test(path)),
+        }));
+
+        // Then both products serve its exact path, and New Expensify serves the deeper paths under it
+        expect(pathClasses).toEqual([
+            {isAppOnly: false, isShared: true},
+            {isAppOnly: false, isShared: true},
+            {isAppOnly: false, isShared: true},
+            {isAppOnly: true, isShared: false},
+            {isAppOnly: true, isShared: false},
+        ]);
+    });
+
+    it('leaves the exact path of a Classic page to Classic when New Expensify only has routes under it', () => {
+        // Given a Classic page whose name starts New Expensify routes, none of which is the page's own path
+        const sharedRoutes = {shared: [], classicPages: ['feature'], classicPrefixes: []};
+        const appOnlyPaths = createAppOnlyNavigationPaths(['r', 'feature'], sharedRoutes);
+        const sharedPaths = createSharedNavigationPaths(sharedRoutes);
+
+        // When its paths are classified
+        const pathClasses = ['/feature', '/feature/', '/feature?x=1', '/feature/x', '/feature/x/y'].map((path) => ({
+            isAppOnly: appOnlyPaths.some((pattern) => pattern.test(path)),
+            isShared: sharedPaths.some((pattern) => pattern.test(path)),
+        }));
+
+        // Then the exact path has no class, so it stays with Classic, and New Expensify serves the deeper paths
+        expect(pathClasses).toEqual([
+            {isAppOnly: false, isShared: false},
+            {isAppOnly: false, isShared: false},
+            {isAppOnly: false, isShared: false},
+            {isAppOnly: true, isShared: false},
+            {isAppOnly: true, isShared: false},
+        ]);
+    });
+
+    it('leaves every path under a Classic prefix to Classic', () => {
+        // Given a name under which Classic serves every path, and which also starts a New Expensify route
+        const sharedRoutes = {shared: ['inbox'], classicPages: [], classicPrefixes: ['feature']};
+        const appOnlyPaths = createAppOnlyNavigationPaths(['r', 'feature'], sharedRoutes);
+        const sharedPaths = createSharedNavigationPaths(sharedRoutes);
+
+        // When its paths are classified
+        const classifiedPaths = ['/feature', '/feature/', '/feature/x', '/feature/x/y'].filter((path) => [...appOnlyPaths, ...sharedPaths].some((pattern) => pattern.test(path)));
+
+        // Then none has a class, so each one stays with Classic
+        expect(classifiedPaths).toEqual([]);
+    });
+
+    it.each(['/concierge/', '/statements/202501', '/u/1/abc', '/v/1/abc'])("keeps '%s' away from New Expensify when the shared routes lack its route", (path) => {
+        // Given shared routes without the routes that have patterns of their own
+        const appOnlyPaths = createAppOnlyNavigationPaths(['r', 'concierge', 'statements', 'u', 'v'], {shared: ['inbox'], classicPages: [], classicPrefixes: []});
+
+        // When a path that Expensify Classic serves under one of those routes is classified
+        const isAppOnly = appOnlyPaths.some((pattern) => pattern.test(path));
+
+        // Then it is not app-only, because the patterns describe those routes whatever the shared routes hold
+        expect(isAppOnly).toBe(false);
     });
 
     it.each(CLASSIC_PAGES)("never opens New Expensify for the Expensify Classic page '/%s'", (page) => {
@@ -318,6 +374,36 @@ describe('NavigationPaths', () => {
         expect(isSignOut).toBe(false);
     });
 
+    it('lists only the routes that can start a URL', () => {
+        // Given a route, a dynamic route that needs a parent screen and a tab of a dynamic route
+        const nestedDynamicPath = DYNAMIC_ROUTES.VERIFY_ACCOUNT.path;
+        const dynamicTabPath = `${DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE.path}/${CONST.TAB_REQUEST.DISTANCE_MAP}`;
+
+        // When the route patterns the path classes are built from are read
+        const patterns = getRoutePatterns();
+
+        // Then only the route is listed, because the other two never open at the root, and their first segments would wrongly become app-only
+        expect(patterns).toContain(ROUTES.REPORT_WITH_ID.route);
+        expect(patterns).not.toContain(nestedDynamicPath);
+        expect(patterns).not.toContain(dynamicTabPath);
+
+        // And a route stays listed when it only starts like a dynamic route that needs a parent screen, as the profile avatar starts like the agent's avatar
+        expect(patterns).toContain(DYNAMIC_ROUTES.PROFILE_AVATAR.path);
+    });
+
+    it('lists as top-level routes only the first segments that are a whole route path', () => {
+        // Given the routes of New Expensify, where `settings` is a route and `policy` and `reports` only start longer routes
+
+        // When the top-level routes are read
+        const topLevelRoutes = getTopLevelRoutes();
+
+        // Then a route that is a single segment is listed, and a segment that only starts longer routes is not
+        expect(topLevelRoutes).toContain('settings');
+        expect(topLevelRoutes).toContain('inbox');
+        expect(topLevelRoutes).not.toContain('policy');
+        expect(topLevelRoutes).not.toContain('reports');
+    });
+
     it('classifies every New Expensify route', () => {
         // Given every path New Expensify parses, with example parameter values
         const urls = routePatterns.flatMap(getExampleURLs);
@@ -325,12 +411,9 @@ describe('NavigationPaths', () => {
         // When each one is classified
         const unclassified = urls
             .filter((url) => classify(url) === 'none')
-            .map(
-                (url) =>
-                    `${url} has no path class. Add it to APP_ONLY_NAVIGATION_PATHS in src/libs/NavigationPaths.ts, or add its route to UNCLASSIFIED_ROUTES in this test if the worker must leave it to the network.`,
-            );
+            .map((url) => `${url} has no path class. Its first segment is an Expensify Classic page or not a plain name, so add an app-only pattern for it to src/libs/NavigationPaths.ts`);
 
-        // Then each one opens New Expensify offline. A new route needs an app-only pattern, or it only works online.
+        // Then each one opens New Expensify offline. A route whose first segment is also a Classic page needs its own app-only pattern, or it only works online.
         expect(unclassified).toEqual([]);
     });
 

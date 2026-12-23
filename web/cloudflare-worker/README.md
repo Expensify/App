@@ -4,6 +4,36 @@ This package serves the New Expensify web build (`dist/`) from Cloudflare with [
 
 The build and the Worker are uploaded together as one Worker version. A deploy is therefore atomic, and a rollback restores both the code and the assets.
 
+## Shared host
+
+The `shared-staging` and `shared-production` environments run the same build on the host that New Expensify shares with Expensify Classic. They set `SHARED_HOST_ROLE=shared`, which makes the Worker pick a product for each request ([`src/sharedHost.ts`](src/sharedHost.ts)). Without that role the Worker serves New Expensify as described below.
+
+Routing is on only while the Worker's `SHARED_HOST_ROUTING` is `enabled`. The Worker then serves app files and app-only pages, uses the `experience` cookie for pages both products have, and passes every other request to the server behind the host. These cases differ:
+
+- A browser without the cookie that opens an app-only page is redirected to `LEGACY_NEW_ORIGIN`. The pages a sign-in returns to (`/transition`, `/connection-complete`, `/bank-connection-complete`, `/sign-in-with-saml`) are served here instead.
+- A request that is not a `GET` or `HEAD` goes to the server behind the host.
+- `robots.txt`, `apple-app-site-association`, `.well-known/*` and `docs/*` come from the server behind the host, even though the build has files with those names.
+- A page both products have goes to the server behind the host when its query has `authToken`, because that token signs the browser in there.
+- With the cookie set to `classic`, `/service-worker.js` is a script that removes the service worker. With the cookie set to `new`, `/signin` is answered with the server's page for `/`.
+
+With any other value, or none, the Worker is in emergency mode, which is how both environments start. It answers `/service-worker.js` with a script that removes the service worker and reloads the pages open on app-only paths and on paths both products have, redirects app files and app-only pages to `LEGACY_NEW_ORIGIN` (New Expensify's own host), and passes the rest to the server behind the host.
+
+A request that routing fails on is handled the same way while routing stays on, except that `/service-worker.js` is answered with `503`. The browser then keeps its installed service worker, so one failed request doesn't remove it.
+
+App-only and shared pages are found from two lists of first path segments, which the web build publishes in `dist/`:
+
+- `routeFirstSegments.json`: the first path segments of New Expensify's routes, which the build reads from the app's linking config.
+- `sharedRoutes.json`: the ones among them that are also paths of Expensify Classic, in three lists. Expensify Classic generates them from its files and from the route segments a deploy sends it:
+    - `shared`: Classic has a page of that name and New Expensify has a route at exactly that path. The exact path is a shared page and the paths under it are app-only.
+    - `classicPages`: Classic has a page of that name and New Expensify only has routes under it. The exact path goes to Classic and the paths under it are app-only.
+    - `classicPrefixes`: Classic has a directory of that name, or its web server serves the name, so every path that starts with it goes to Classic. A New Expensify route under such a name can't open on the shared host and needs another first segment.
+
+  A staging or production deploy asks Expensify Classic's repository for it and names the file in the `SHARED_ROUTES_PATH` environment variable; when that fails, the deploy uses the list its environment already serves ([`.github/scripts/getSharedRoutes.sh`](../../.github/scripts/getSharedRoutes.sh)). Every other build, and a deploy that gets no usable list either way, uses the copy in [`config/rsbuild/devSharedRoutes.json`](../../config/rsbuild/devSharedRoutes.json) and, in a deploy, warns.
+
+The Worker reads both files from its own build once per isolate and turns them into patterns with [`src/libs/NavigationPaths.ts`](../../src/libs/NavigationPaths.ts), the same code the service worker and the app use. `NavigationPaths.ts` also describes the few routes whose paths have other shapes than the three lists can describe. A new route, or a new shared route, therefore needs nothing here. If the Worker can't get a usable list from either file, every page goes to the server behind the host while the build's files are handled as usual, and the next request reads the files again. In local development the files are written when the dev server starts, so a route added while it runs is not in the list until the server restarts.
+
+`SHARED_HOST_ROUTING` is not in `wrangler.jsonc`. It is a variable set on the Worker in the Cloudflare dashboard (Settings, Variables and Secrets), so changing it takes effect right away, without a deploy, and the dashboard shows its current value. The deploy workflow passes `--keep-vars`, which keeps the variable. A deploy by hand without that flag removes it and puts the Worker back in emergency mode.
+
 ## What the Worker does
 
 Every request runs the Worker first (`run_worker_first: true`), which reads the file from the `ASSETS` binding and then:
@@ -144,10 +174,14 @@ The script diffs status, caching and security headers for a fixed set of paths. 
 | `test-staging` | `test-staging-new-expensify-assets` | `test-staging.new.expensify.com/*` (managed in Cloudflare, not in `wrangler.jsonc`) | Staging |
 | `staging` | `staging-new-expensify-assets` | `staging.new.expensify.com/*` (managed in Cloudflare, not in `wrangler.jsonc`) | Staging |
 | `production` | `new-expensify-assets` | None until switchover, then `new.expensify.com/*` (managed in Cloudflare, not in `wrangler.jsonc`) | Production |
+| `shared-staging` | `staging-expensify-shared-host` | None until `staging.expensify.com/*` is routed to it (managed in Cloudflare, not in `wrangler.jsonc`) | Staging |
+| `shared-production` | `expensify-shared-host` | None until `expensify.com/*` is routed to it (managed in Cloudflare, not in `wrangler.jsonc`) | Production |
 
-Every staging and production deploy also deploys the same build to that environment's Worker (the `webDeploy` job in `.github/workflows/deploy.yml`). It uses `CLOUDFLARE_WORKERS_DEPLOY_TOKEN`, which can only edit these three Workers. That token can't read zones, so routes aren't in `wrangler.jsonc`: wrangler would try to sync them and fail.
+Every staging and production deploy also deploys the same build to that environment's Worker (the `webDeploy` job in `.github/workflows/deploy.yml`). It uses `CLOUDFLARE_WORKERS_DEPLOY_TOKEN`, which can only edit the Workers in this table. That token can't read zones, so routes aren't in `wrangler.jsonc`: wrangler would try to sync them and fail.
 
 The Worker deploy is required: if it fails, or `WEB_STAGING_HOST` or `WEB_PRODUCTION_HOST` doesn't report the new version in `/version.json`, the deploy fails. A new Worker version takes effect immediately, so no cache needs purging.
+
+The same job then deploys the build to that environment's shared host Worker (see [Shared host](#shared-host)). That step doesn't fail the deploy: New Expensify's own host is already live at that point, and a shared host Worker that missed a deploy keeps serving its previous build.
 
 `test-staging` is for trying Worker changes on a hostname nobody else uses. CI doesn't deploy it, so it serves whatever was last deployed there by hand.
 
@@ -171,9 +205,11 @@ The test harness decodes responses before the tests read them, so the tests iden
 
 Each Worker version only contains the files uploaded with it, but a tab still running an older build keeps requesting that build's chunks after a deploy. So every staging and production deploy also uploads its build, including Brotli twins but without `*.map` and Storybook, to that environment's R2 bucket, `new-expensify-web-assets-staging` or `new-expensify-web-assets-production`. Every file is re-uploaded each time, so a file still used by recent builds never reaches the bucket's 60-day expiry. When the current build doesn't have a file that a script or image requests, the Worker looks it up, its twin first, in its environment's bucket (the `PREVIOUS_BUILDS` binding; `test-staging` uses the staging one) and returns `404` only if it isn't there either. The current build always takes priority, and navigations never read from the bucket.
 
+On the shared host, the Worker only looks up files with a content hash and the CanvasKit binary, which is named after its version, and it does so even when a browser opens one directly. Any other missing file is routed like a page: it goes to the server behind the host unless its path is app-only.
+
 The buckets and their 60-day lifecycle rule are managed in Terraform. The upload uses `CLOUDFLARE_R2_WEB_ASSETS_ACCESS_KEY_ID` and `CLOUDFLARE_R2_WEB_ASSETS_SECRET_ACCESS_KEY`, an R2 token that can only read and write those buckets. `wrangler dev` uses an empty local bucket.
 
-Workers Logs and traces are sampled in `staging` and `production` (`head_sampling_rate`), because the Worker runs for every asset request. `test-staging` logs and traces every request.
+Workers Logs and traces are sampled in `staging` and `production` (`head_sampling_rate`), because the Worker runs for every asset request. `test-staging` logs and traces every request. The shared host environments turn off Cloudflare's invocation logs and traces, which record each request's URL; the Worker's own log line there keeps only the first path segment.
 
 To check the config without credentials or uploading anything:
 

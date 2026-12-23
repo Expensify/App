@@ -1,4 +1,4 @@
-import type {RsbuildConfig} from '@rsbuild/core';
+import type {RsbuildConfig, RsbuildPlugin} from '@rsbuild/core';
 import type {DefinePluginOptions, RspackPluginInstance, SwcJsMinimizerRspackPluginOptions} from '@rspack/core';
 
 import {InjectManifest} from '@aaroon/workbox-rspack-plugin';
@@ -19,6 +19,8 @@ import type Environment from './types.ts';
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
 import getSharedProductHostForEnvironment from '../../src/libs/getSharedProductHostForEnvironment.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
+import {ROUTE_FIRST_SEGMENTS_FILE, SHARED_ROUTES_FILE} from '../../src/libs/NavigationPaths.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
+// @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
 import SENTRY_APPLICATION_KEY from '../../src/libs/telemetry/sentryApplicationKey.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
 // Relative on purpose: module aliases are not resolved when this config is evaluated.
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
@@ -30,6 +32,10 @@ import BrotliCompressionPlugin from './BrotliCompressionPlugin.ts';
 import CustomVersionFilePlugin from './CustomVersionFilePlugin.ts';
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
 import {FORWARDED_DEVELOPMENT_ENV_KEYS} from './developmentEnvKeys.ts';
+// @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
+import getRouteFirstSegmentsFromBuild from './getRouteFirstSegmentsFromBuild.ts';
+// @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
+import getSharedRoutes from './getSharedRoutes.ts';
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
 import ModuleInitTimingPlugin from './ModuleInitTimingPlugin.ts';
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
@@ -382,6 +388,19 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
     const isDevelopment = file === '.env' || file === '.env.development';
     const shouldCompressWithBrotli = !isDevelopment && file !== '.env.adhoc';
     const shared = getSharedConfiguration({file, platform, isDevServer});
+    // The segments are bundled without isDevServer, because the dev server's hot reload transforms only run in a browser
+    const routeFirstSegments = await getRouteFirstSegmentsFromBuild(getSharedConfiguration({file, platform}));
+    const sharedRoutes = getSharedRoutes(routeFirstSegments);
+    // The Cloudflare Worker that serves this build reads the same lists from the build, so they always match
+    const navigationListsFilePlugin: RsbuildPlugin = {
+        name: 'navigation-lists-file',
+        setup: (api) => {
+            api.processAssets({stage: 'additional'}, ({compilation, sources}) => {
+                compilation.emitAsset(ROUTE_FIRST_SEGMENTS_FILE, new sources.RawSource(JSON.stringify(routeFirstSegments)));
+                compilation.emitAsset(SHARED_ROUTES_FILE, new sources.RawSource(JSON.stringify(sharedRoutes)));
+            });
+        },
+    };
     const sharedRspackTool = shared.tools?.rspack;
     const sentryWebpackPlugin = isDevelopment ? undefined : (await import('@sentry/webpack-plugin')).sentryWebpackPlugin;
     const {semanticVersion, buildNumber} = getAppVersion(process.env.npm_package_version ?? '');
@@ -396,6 +415,7 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
     /* eslint-disable @typescript-eslint/naming-convention */
     return {
         ...shared,
+        plugins: [...(shared.plugins ?? []), navigationListsFilePlugin],
         source: {
             ...shared.source,
             define: {
@@ -404,6 +424,10 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                 // `thirdPartyErrorFilterIntegration` in `src/libs/telemetry/integrations/index.web.ts`,
                 // which can only classify frames when it did.
                 __SENTRY_APPLICATION_KEY_STAMPED__: !!sentryWebpackPlugin,
+                // The service worker can't read the linking config, so it gets the first path segments of New Expensify's routes from here.
+                __ROUTE_FIRST_SEGMENTS__: JSON.stringify(routeFirstSegments),
+                // The service worker and the app tell Classic's paths apart with the routes Classic also serves
+                __SHARED_ROUTES__: JSON.stringify(sharedRoutes),
             },
             // fonts.css is bundled rather than copied as a static file, so its font paths resolve to the same
             // content-hashed font files the charts import, and the browser downloads each font only once.
