@@ -222,7 +222,7 @@ function ExpenseReportRulesSection({
                         showLockIcon={!canWriteApprovals}
                         onToggle={(isEnabled) => setPolicyAllowAutoSubmitWithViolationsAndComments(policyID, isEnabled, shouldAllowAutoSubmitWithViolationsAndComments)}
                         pendingAction={policy?.pendingFields?.shouldAllowAutoSubmitWithViolationsAndComments}
-                        errors={policy?.errorFields?.shouldAllowAutoSubmitWithViolationsAndComments}
+                        errors={policy?.errorFields?.shouldAllowAutoSubmitWithViolationsAndComments ?? undefined}
                         onCloseError={() => clearPolicyErrorField(policyID, 'shouldAllowAutoSubmitWithViolationsAndComments')}
                     />
                 ),
