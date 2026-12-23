@@ -4,7 +4,6 @@ import useConciergeAskState from '@hooks/useConciergeAskState';
 import useFollowKeyboardAfterBlur from '@hooks/useFollowKeyboardAfterBlur';
 import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
 import useOnyx from '@hooks/useOnyx';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -28,10 +27,6 @@ function ReportKeyboardAvoidingView({reportID, children}: ReportKeyboardAvoiding
     const {shouldShowWelcome} = useConciergeAskState(reportID);
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
 
-    // Only small screens show the offline indicator below the report, the same as ScreenWrapper
-    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
-    const {isSmallScreenWidth} = useResponsiveLayout();
-
     const stationaryFrameRef = useRef<ComponentRef<typeof View>>(null);
     const [stationaryFrameTop, setStationaryFrameTop] = useState(0);
 
@@ -51,7 +46,6 @@ function ReportKeyboardAvoidingView({reportID, children}: ReportKeyboardAvoiding
             >
                 {children}
                 <ScreenWrapperOfflineIndicators
-                    shouldShowOfflineIndicator={isSmallScreenWidth}
                     shouldMobileOfflineIndicatorStickToBottom={false}
                     addBottomSafeAreaPadding={false}
                 />
