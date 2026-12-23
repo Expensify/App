@@ -75,18 +75,20 @@ function adoptLeaderDeletions(diskRequests: AnyRequest[]) {
     if (isClientTheLeader()) {
         return;
     }
-    const diskIDs = new Set<number>();
+    const diskRequestsByIndex = new Map<number, AnyRequest>();
     for (const r of diskRequests) {
         const requestIndex = getClientRequestIndex(r);
         if (requestIndex != null) {
-            diskIDs.add(requestIndex);
+            diskRequestsByIndex.set(requestIndex, r);
         }
     }
+    // Another tab may also have changed a request, for example an edit to a comment that is still waiting to be sent
+    persistedRequests = persistedRequests.map((r) => diskRequestsByIndex.get(getClientRequestIndex(r) ?? -1) ?? r);
     const previousLength = persistedRequests.length;
     const removedRequests: AnyRequest[] = [];
     persistedRequests = persistedRequests.filter((r) => {
         const requestIndex = getClientRequestIndex(r);
-        const isKept = requestIndex == null || diskIDs.has(requestIndex);
+        const isKept = requestIndex == null || diskRequestsByIndex.has(requestIndex);
         if (!isKept) {
             removedRequests.push(r);
         }
