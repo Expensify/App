@@ -28,8 +28,8 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
 import {autoReportedRejectedExpenseViolationsSelector} from '@selectors/TransactionViolations';
-// eslint-disable-next-line no-restricted-imports -- Violations must be live, not from the Search snapshot.
-import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
+// eslint-disable-next-line no-restricted-imports -- The report and policy must be live, not from the Search snapshot.
+import Onyx, {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 type UseConfirmApprovalOptions = {
     getAdditionalOnyxData?: () => AdditionalPayOnyxData;
@@ -59,16 +59,10 @@ function useConfirmApproval(
     const moneyRequestReport = liveReport ?? fallbackReport;
     const [livePolicy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
     const policy = livePolicy ?? fallbackPolicy;
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const delegateAccountID = useDelegateAccountID();
     const [ownerLogin] = usePersonalDetail(moneyRequestReport?.ownerAccountID, loginSelector);
     const {transactions, violations: warningViolations, liveViolations: transactionViolations} = useReportApprovalWarningData(reportID, fallbackTransactions, fallbackViolations);
-    // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
-    const [autoReportedRejectedExpenseViolations] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {selector: autoReportedRejectedExpenseViolationsSelector});
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const hasViolations = hasViolationsReportUtils(moneyRequestReport?.reportID, transactionViolations, accountID, email ?? '', undefined, transactions);
@@ -83,7 +77,16 @@ function useConfirmApproval(
     // Bills show BillPaymentButton, which doesn't end the approved animation, so the animation would never end on a bill.
     const shouldAnimateApproval = !isBillReport(moneyRequestReport);
 
-    const onApprove = (full: boolean) => {
+    const approveExpenseReport = async (full: boolean, menuHidden?: Promise<void>) => {
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the violations replace a useOnyx imported from react-native-onyx, which never read a Search snapshot
+        const [rules, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, allViolations] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+        ]);
+        await menuHidden;
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
             return;
@@ -92,6 +95,8 @@ function useConfirmApproval(
             showLockedAccountModal();
             return;
         }
+        // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
+        const autoReportedRejectedExpenseViolations = autoReportedRejectedExpenseViolationsSelector(allViolations);
         confirmApproveReportViolations(() => {
             if (shouldAnimateApproval && !isSubmitPolicy(policy)) {
                 startApprovedAnimation();
@@ -124,10 +129,10 @@ function useConfirmApproval(
 
     // When there are held expenses the partial/full choice is surfaced up front via the settlement button's approve
     // submenu, so this always approves the full report (used for the non-held case and as a safe fallback).
-    const confirmApproval = () => onApprove(true);
+    const confirmApproval = () => approveExpenseReport(true);
 
     // The report and transactions are returned so callers render the approve options from the same data that gets approved.
-    return {confirmApproval, onApprove, isAnyTransactionOnHold, moneyRequestReport, transactions};
+    return {confirmApproval, approveExpenseReport, isAnyTransactionOnHold, moneyRequestReport, transactions};
 }
 
 export default useConfirmApproval;
