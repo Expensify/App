@@ -19,6 +19,7 @@ import type {OnyxData} from '@src/types/onyx/Request';
 import type {OnyxCollection, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
+import OnyxKeys from 'react-native-onyx/dist/OnyxKeys';
 
 import {getVerify3dsSubscriptionSourceData, prepareCardAuthentication} from './PaymentMethods';
 
@@ -61,15 +62,17 @@ function openSubscriptionPage(currentGracePeriods?: OnyxCollection<BillingGraceE
     // are also evicted. On failure, previous values are restored.
     if (currentGracePeriods) {
         for (const key of Object.keys(currentGracePeriods)) {
-            const ownerID = key.replace(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END, '');
+            if (!OnyxKeys.isCollectionMemberKey(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END, key)) {
+                continue;
+            }
             optimisticData.push({
                 onyxMethod: Onyx.METHOD.SET,
-                key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}${ownerID}`,
+                key,
                 value: null,
             });
             failureData.push({
                 onyxMethod: Onyx.METHOD.SET,
-                key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}${ownerID}`,
+                key,
                 value: currentGracePeriods[key] ?? null,
             });
         }
