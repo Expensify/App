@@ -41,10 +41,16 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `wysłano ten rachunek do ${receiver}`,
         invoiceCreated: ({sender}) => `utworzono tę fakturę w imieniu ${sender}`,
         invoiceSubmitted: ({receiver}) => `wysłano tę fakturę do ${receiver}`,
+        bill: 'Rachunek',
+        bills: 'Rachunki',
+        markAsPaid: 'Oznacz jako opłacone',
         paymentFailed: 'Nie udało się opłacić tego rachunku. Spróbuj ponownie.',
+        createBill: 'Utwórz rachunek',
+        vendorEmail: 'E-mail dostawcy',
+        createFailed: 'Nie udało się utworzyć tego rachunku. Spróbuj ponownie.',
     },
     common: {
-        dateSegments: {year: 'Rok', month: 'Miesiąc', day: 'Dzień'},
+        discard: 'Odrzuć',
         durationDays: ({count}: {count: number}) => ({
             one: `1 dzień`,
             other: `${count} dni`,
@@ -177,6 +183,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Usuń',
         archived: 'zarchiwizowano',
         contacts: 'Kontakty',
+        external: 'Zewnętrzni',
         recents: 'Ostatnie',
         close: 'Zamknij',
         comment: 'Komentarz',
@@ -581,6 +588,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: 'Twoja przeglądarka nie obsługuje WebGL. Włącz ją albo zmień przeglądarkę.',
         webAssemblyNotSupported: 'WebAssembly jest niedostępne w Twojej przeglądarce. Spróbuj innej przeglądarki, aby wyświetlić wykresy.',
         chartFailedToLoad: 'Nie udało się załadować wykresu. Odśwież stronę i spróbuj ponownie.',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `Stan na: ${dateTime}`,
         apiKey: 'Klucz API',
         exportsTo: 'Eksporty do',
         shareReport: 'Udostępnij raport',
@@ -621,7 +629,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Następny wydatek',
         previousReport: 'Poprzedni raport',
         nextReport: 'Następny raport',
-        showCalendar: (fieldName: string) => `Pokaż kalendarz dla pola ${fieldName}`,
     },
     socials: {
         podcast: 'Śledź nas na Podcast',
@@ -1592,6 +1599,13 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Utwórz',
             lessThanHours: (formattedHours: string) => `<${formattedHours} godz.`,
         },
+        noViolationData: 'Brak danych o naruszeniach w tym okresie.',
+        noSubmittersWithHistory: 'Brak zgłaszających z 3 miesiącami aktywności.',
+        noApproversWithHistory: 'Brak zatwierdzających z 3 miesiącami aktywności.',
+        violationTypes: 'Rodzaje naruszeń',
+        copyChartImage: 'Kopiuj jako obraz',
+        copyChartImageError: 'Nie udało się skopiować obrazu. Spróbuj ponownie.',
+        chartImageCopied: 'Skopiowano obraz',
     },
     allSettingsScreen: {
         subscription: 'Subskrypcja',
@@ -1761,6 +1775,11 @@ const translations: TranslationDeepObject<typeof en> = {
         processingReceipt: 'Przetwarzanie paragonu...',
         receiptCaptured: 'Paragon zapisany',
         autoCaptureHoldStill: 'Nie ruszaj się, trwa zapisywanie paragonu',
+        autoCapturePointAtReceipt: 'Skieruj aparat na paragon',
+        autoCaptureMoveCloser: 'Podejdź bliżej',
+        autoCaptureMoveBack: 'Odsuń się, aby zmieścić cały paragon',
+        autoCaptureMoveAway: 'Odsuń aparat, aby zeskanować ponownie',
+        autoCaptureHoldSteady: 'Trzymaj stabilnie',
         shutter: 'Zrób zdjęcie',
         gallery: 'Galeria',
         deleteReceipt: 'Usuń paragon',
@@ -2433,7 +2452,7 @@ const translations: TranslationDeepObject<typeof en> = {
             amountTooLargeError: 'Łączna kwota jest zbyt wysoka. Zmniejsz liczbę godzin lub obniż stawkę.',
         },
         correctRateError: 'Napraw błąd stawki i spróbuj ponownie.',
-        AskToExplain: `. <a href="${CONST.CONCIERGE_EXPLAIN_LINK_PATH}">Wyjaśnij<sparkles-icon/></a>`,
+        AskToExplain: '. <explain-link>Wyjaśnij<sparkles-icon/></explain-link>',
         conciergeAutoMatchedVendor: ({vendorName}: {vendorName: string}) => `Concierge dopasował ten wydatek do <strong>${vendorName}</strong>`,
         duplicateNonDefaultWorkspacePerDiemError:
             'Nie możesz duplikować wydatków z tytułu diet między przestrzeniami roboczymi, ponieważ stawki mogą się różnić między poszczególnymi przestrzeniami.',
@@ -3684,6 +3703,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Czat z Concierge',
             },
             approved: {title: 'Konto zatwierdzone', heading: 'Zatwierdzone do płatności na całym świecie', description: 'Wypłacaj członkom wynagrodzenie, gdziekolwiek są.'},
+            unsupportedIndustry: {
+                heading: 'Ta branża nie jest obsługiwana',
+                description: 'Nasz partner płatniczy zwykle nie obsługuje tej branży. Napisz na czacie do Concierge, a zapytamy, czy wyjątek jest możliwy.',
+            },
             rejected: {title: 'Odrzucono konto bankowe', heading: 'Nasz partner odrzucił twoje konto bankowe', description: 'Porozmawiaj z Concierge, żeby dowiedzieć się więcej.'},
             kycReviewError: {title: 'Problem z weryfikacją', description: 'Coś poszło nie tak po stronie naszego partnera płatniczego. Spróbuj ponownie.'},
             directDebitRequired: {
@@ -4260,6 +4283,7 @@ ${amount} dla ${merchant} - ${date}`,
             deleteMultiplePrompt: 'Czy na pewno chcesz usunąć te reguły?',
         },
         subtitle: 'Te zasady będą miały zastosowanie do Twoich wydatków.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `aby automatycznie zastosować tę zmianę do przyszłych wydatków u ${merchant}.`,
     },
     preferencesPage: {
         appSection: {
@@ -6121,6 +6145,9 @@ ${amount} dla ${merchant} - ${date}`,
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: 'Aktywne połączenia',
@@ -6410,6 +6437,9 @@ ${amount} dla ${merchant} - ${date}`,
                 createEntities: 'Automatycznie twórz jednostki',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Automatycznie twórz rekordy dostawców pracowników w ${integrationName}, jeśli jeszcze nie istnieją, oraz automatycznie twórz klientów podczas eksportowania faktur.`,
+                createVendors: (integrationName = 'QuickBooks Online') => `Utwórz dostawców ${integrationName}`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Pozwól administratorom przestrzeni roboczej tworzyć w Expensify nowych dostawców ${integrationName}. Od razu je zsynchronizujemy.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Za każdym razem, gdy raport zostanie opłacony za pomocą Expensify ACH, odpowiednia płatność rachunku zostanie utworzona na poniższym koncie ${integrationName}.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Konto płatności rachunków ${integrationName}`,
@@ -8197,6 +8227,13 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             emptySubtitle: 'Dostawcy pojawią się tutaj po zakończeniu synchronizacji z księgowością.',
             findVendor: 'Znajdź dostawcę',
             managedInAccountingSoftware: 'Dostawcy są zarządzani w twoim',
+            addVendor: 'Dodaj dostawcę',
+            createVendorFromSearch: (vendorName: string) => `Utwórz dostawcę „${vendorName}”`,
+            disabledVendorSearchMessage: (vendorName: string) => `„${vendorName}” jest wyłączony. Włącz go na stronie Dostawcy, żeby go używać.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `Utworzymy tego kontrahenta w ${integrationName}.`,
+            vendorNameRequiredError: 'Nazwa dostawcy jest wymagana',
+            existingVendorError: 'Dostawca o tej nazwie już istnieje',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `Nie udało się utworzyć „${vendorName}” w ${integrationName}.`,
             enableVendor: 'Włącz kontrahenta',
             enableVendors: 'Włącz dostawców',
             disableVendor: 'Wyłącz dostawcę',
@@ -8546,6 +8583,18 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 title: 'Członkowie muszą mieć co najmniej jedną kategorię',
                 description: 'Wybierz co najmniej jedną kategorię, z której ten członek może korzystać.',
             },
+            tagVisibility: (tagListName: string) => `Widoczność: ${tagListName}`,
+            allTags: 'Wszystkie tagi',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 tag',
+                few: `${count} tagi`,
+                many: `${count} tagów`,
+                other: `${count} tagu`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'Członkowie muszą mieć co najmniej jeden tag',
+                description: (tagListName: string) => `Wybierz co najmniej jeden tag ${tagListName}, z którego ten członek może korzystać.`,
+            },
             changeOfficeLocation: 'Zmień lokalizację biura',
             changeWorkArrangement: 'Zmień tryb pracy',
             editCategoryVisibility: 'Edytuj widoczność kategorii',
@@ -8631,6 +8680,11 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 deactivateConfirmation: 'Dezaktywacja tej karty spowoduje odrzucenie wszystkich przyszłych transakcji i nie będzie można jej cofnąć.',
             },
             searchRules: 'Znajdź regułę wydatków',
+            deactivatedCard: {
+                title: 'Karta dezaktywowana',
+                heading: 'Karta dezaktywowana. Wydać nową?',
+                description: 'Karta została pomyślnie dezaktywowana. Czy chcesz wydać temu członkowi nową kartę?',
+            },
         },
         accounting: {
             settings: 'ustawienia',
@@ -8918,6 +8972,14 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                             return 'Synchronizowanie stawek podatkowych';
                         case 'odooSyncVendors':
                             return 'Synchronizowanie dostawców';
+                        case 'odooSyncJournals':
+                            return 'Synchronizowanie dzienników';
+                        case 'odooSyncPayments':
+                            return 'Synchronizowanie płatności dla dostawców';
+                        case 'odooSyncCardSettlements':
+                            return 'Synchronizowanie rozliczeń karty';
+                        case 'odooSyncTravelSettlements':
+                            return 'Synchronizowanie rozliczeń podróży';
                         case 'odooSyncConnection':
                             return 'Inicjowanie połączenia z Odoo';
                         case 'countSyncTitle':
@@ -10846,6 +10908,35 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             defaultCompanyCardVendor: {
                 label: 'Domyślny dostawca karty firmowej',
             },
+            noJournalsFound: 'Nie znaleziono dzienników bankowych',
+            noJournalsFoundDescription: 'Dodaj proszę dziennik bankowy w Odoo i zsynchronizuj połączenie ponownie',
+            autoSyncDescription: 'Synchronizuj Odoo i Expensify automatycznie, każdego dnia. Raporty synchronizują się w czasie rzeczywistym.',
+            accountingMethods: {
+                label: 'Metoda eksportu',
+                description: 'Wybierz, kiedy eksportować wydatki.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Memoria',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Gotówka',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Wydatki z własnej kieszeni zostaną wyeksportowane po ostatecznym zatwierdzeniu',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Wydatki z własnej kieszeni zostaną wyeksportowane po opłaceniu',
+                },
+            },
+            syncReimbursedReports: 'Synchronizuj rozliczone raporty',
+            syncReimbursedReportsDescription: 'Gdy raport zostanie opłacony przez ACH, płatność rachunku zostanie zarejestrowana w tym dzienniku.',
+            billPaymentJournal: {
+                label: 'Dziennik płatności rachunków',
+                description: 'Wybierz dziennik bankowy w Odoo, w którym mają być rejestrowane płatności rachunków, gdy Expensify opłaca raport.',
+            },
+            syncExpensifyCardSettlements: 'Synchronizuj rozliczenia Karty Expensify',
+            settlementJournal: {label: 'Dziennik rozliczeń Karty Expensify', description: 'Wybierz dziennik rozliczeń, a my utworzymy płatność w Odoo.'},
+            syncTravelBillingSettlements: 'Synchronizuj rozliczenia Consolidated Travel Billing',
+            travelBillingSettlementJournal: {
+                label: 'Dziennik rozliczeniowy skonsolidowanego rozliczania podróży',
+                description: 'Wybierz dziennik rozliczeń, a my utworzymy płatność w Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Konto zobowiązań za skonsolidowane rozliczenia podróży'},
         },
         zohoBooks: {
             organization: 'Organizacja Zoho Books',
@@ -11125,6 +11216,37 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             noAccountsFoundDescription: 'Dodaj proszę rachunki bankowe lub karty kredytowe w COUNT i zsynchronizuj połączenie ponownie',
             cardFeedsWithBankFeed:
                 'Włącz pobieranie danych kart firmowych, które mają już połączenie bankowe w COUNT. Ich wydatki są eksportowane jako potwierdzenia wydatków, a pozostałe jako transakcje.',
+            autoSyncDescription: 'Synchronizuj COUNT i Expensify automatycznie, każdego dnia. Raporty synchronizują się w czasie rzeczywistym.',
+            accountingMethods: {
+                label: 'Metoda eksportu',
+                description: 'Wybierz, kiedy eksportować wydatki.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Memoria',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Gotówka',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Wydatki z własnej kieszeni zostaną wyeksportowane po ostatecznym zatwierdzeniu',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Wydatki z własnej kieszeni zostaną wyeksportowane po opłaceniu',
+                },
+            },
+            syncReimbursedReports: 'Synchronizuj rozliczone raporty',
+            syncReimbursedReportsDescription: 'Gdy raport zostanie opłacony przez ACH lub oznaczony jako opłacony, w tym koncie zostanie wygenerowana płatność rachunku.',
+            billPaymentAccount: {label: 'Konto do opłacania rachunków', description: 'Wybierz, z jakiego źródła chcesz opłacać rachunki, a my utworzymy płatność w COUNT.'},
+            billPaymentAccountHasFeed: {
+                label: 'Ma połączenie bankowe w COUNT',
+                description:
+                    'Włącz tę opcję, jeśli konto do opłacania rachunków ma już połączenie bankowe w COUNT. Płatności trafią wtedy przez to połączenie, więc nie będziemy ich tworzyć.',
+            },
+            syncExpensifyCardSettlements: 'Synchronizuj rozliczenia Karty Expensify',
+            settlementAccount: {label: 'Konto rozliczeniowe Karty Expensify', description: 'Wybierz swoje konto rozliczeniowe, a my utworzymy płatność w COUNT.'},
+            syncTravelBillingSettlements: 'Synchronizuj rozliczenia skonsolidowanego rozliczania podróży',
+            travelBillingSettlementAccount: {
+                label: 'Konto rozliczeniowe skonsolidowanego rozliczania podróży',
+                description: 'Wybierz swoje konto rozliczeniowe, a my utworzymy płatność w COUNT.',
+            },
+            travelBillingPayableAccount: {label: 'Konto zobowiązań skonsolidowanego rozliczania podróży'},
+            noBankAccountsFoundDescription: 'Dodaj proszę konta bankowe w COUNT i zsynchronizuj połączenie ponownie',
+            noPayableAccountsFoundDescription: 'Dodaj proszę w COUNT konta kart kredytowych lub bieżących zobowiązań i zsynchronizuj połączenie ponownie',
         },
     },
     getAssistancePage: {
@@ -11885,6 +12007,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             }
             return `zaktualizowano strefę czasową przestrzeni roboczej na „${newValue}” (wcześniej „${oldValue}”)`;
         },
+        addVendor: (vendorName: string) => `dodano dostawcę „${vendorName}”`,
     },
     roomMembersPage: {
         memberNotFound: 'Nie znaleziono członka.',
@@ -12686,6 +12809,9 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     'Płatność wstrzymana, dopóki nasz partner nie zakończy weryfikacji. Poczekaj na kolejną aktualizację. Porozmawiaj z <concierge-link>Concierge</concierge-link>.',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Płatność została zwolniona, środki powinny dotrzeć do ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Płatność została zwolniona.',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Transakcja${merchant ? ` u sprzedawcy ${merchant}` : ''}${amount ? ` (${amount})` : ''} została odrzucona z powodu podejrzenia oszustwa.`;
+                },
             },
             error: {
                 invalidCredentials: 'Nieprawidłowe dane logowania, sprawdź konfigurację swojego połączenia.',
@@ -12714,6 +12840,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         reason: 'Powód',
         workingPercentage: 'Procent pracy',
         dateRequired: 'Data rozpoczęcia jest wymagana.',
+        workingPercentageRequired: 'Procent pracy jest wymagany.',
         endDateBeforeStart: 'Data zakończenia nie może być wcześniejsza niż data rozpoczęcia.',
         invalidTimeFormat: 'Podaj poprawny czas w formacie 24-godzinnym (np. 14:30).',
         enterANumber: 'Wpisz liczbę.',
@@ -13923,6 +14050,14 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         markAllAsReadTouchScreen: '<tooltip>Przytrzymaj, aby <strong>oznaczyć wszystko jako przeczytane</strong>.</tooltip>',
         connectionsMoved: 'Wszystkie twoje połączenia w jednym miejscu',
     },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `Zaktualizowano 1 wydatek`,
+            few: `Zaktualizowano ${count} wydatki`,
+            many: `Zaktualizowano ${count} wydatków`,
+            other: `Zaktualizowano ${count} wydatku`,
+        }),
+    },
     discardChangesConfirmation: {
         title: 'Odrzucić zmiany?',
         body: 'Czy na pewno chcesz odrzucić wprowadzone zmiany?',
@@ -14151,6 +14286,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         domainMembers: 'Członkowie domeny',
         members: {
             title: 'Członkowie',
+            accountMergeRequestDenied: 'Scalenie konta odrzucone.',
             findMember: 'Znajdź członka',
             addMember: 'Dodaj członka',
             allMembers: 'Wszyscy członkowie',
@@ -14242,6 +14378,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
             preferredWorkspaceDescription: (enabled: boolean) => `Wszystkie nowe raporty i wydatki będą tworzone w ${enabled ? 'wybranym preferowanym' : 'tym'} obszarze roboczym.`,
             preferredWorkspaceSelectDescription: 'Wszystkie nowe wydatki i raporty będą tworzone w tym obszarze roboczym.',
             noWorkspacesMessage: 'W tej domenie nie ma żadnych obszarów roboczych. Obszar roboczy jest wymagany, aby włączyć to ograniczenie.',
+            verifyDomainForPreferredWorkspaceMessage: 'Zweryfikuj swoją domenę, aby ustawić preferowany obszar roboczy.',
             restrictDefaultLoginSelection: 'Ogranicz wybór domyślnego logowania',
             restrictDefaultLoginSelectionDescription: 'Zapobiega zmianie adresu e-mail do logowania przez członków na adres spoza domeny firmowej, aby obejść ograniczenia zasad.',
             expensifyCardPreferredWorkspaceDisabledMessage:

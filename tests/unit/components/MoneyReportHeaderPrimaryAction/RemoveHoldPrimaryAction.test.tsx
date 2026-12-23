@@ -1,6 +1,7 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import Button from '@components/Button';
+import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import RemoveHoldPrimaryAction from '@components/MoneyReportHeaderPrimaryAction/RemoveHoldPrimaryAction';
 import useTransactionThreadData from '@components/MoneyReportHeaderPrimaryAction/useTransactionThreadData';
 
@@ -11,10 +12,11 @@ import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViol
 
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
 import {buildOptimisticIOUReportAction} from '@libs/ReportUtils';
+import {toIndexMap} from '@libs/RuleUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, ReportAction, Transaction} from '@src/types/onyx';
+import type {Report, ReportAction, Rule, Transaction} from '@src/types/onyx';
 
 import type {UseOnyxResult} from 'react-native-onyx';
 
@@ -92,6 +94,14 @@ function createOnyxResult<T>(value: NonNullable<T> | undefined): UseOnyxResult<T
 }
 
 const HOLD_ACTION_ID = 'hold-report-action-id';
+const RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}1` as const;
+const RULE: Rule = {
+    scope: CONST.RULES.SCOPE.POLICY,
+    scopeID: 'policy-1',
+    triggers: toIndexMap([CONST.RULES.TRIGGERS.REPORT_SUBMIT]),
+    filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, right: 1000},
+    actions: toIndexMap([{name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'second.approver@expensify.com'}]),
+};
 
 const iouReport: Report = {
     reportID: IOU_REPORT_ID,
@@ -171,7 +181,13 @@ describe('RemoveHoldPrimaryAction', () => {
         });
     });
 
-    it('passes the transaction report and the action child report when removing a hold', () => {
+    afterEach(() => {
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: false, isDelegateAccessRestricted: false});
+        jest.mocked(useDelegateNoAccessActions).mockReturnValue({showDelegateNoAccessModal: jest.fn()});
+        return Onyx.clear().then(waitForBatchedUpdates);
+    });
+
+    it('passes the transaction report and the action child report when removing a hold', async () => {
         // Given an expense on hold that belongs to an IOU report and whose IOU action has a transaction thread
         render(
             <RemoveHoldPrimaryAction
@@ -183,7 +199,9 @@ describe('RemoveHoldPrimaryAction', () => {
         // When the user presses the "Unhold" button
         const buttonProps = mockButton.mock.lastCall?.[0];
         expect(buttonProps?.isDisabled).toBeFalsy();
-        buttonProps?.onPress?.();
+        await act(async () => {
+            await buttonProps?.onPress?.();
+        });
 
         // Then the hold status is changed with both reports resolved from the report collection, so the unhold
         // request has the report and its transaction thread available
@@ -272,7 +290,9 @@ describe('RemoveHoldPrimaryAction', () => {
 
         // When the user presses the "Unhold" button
         const buttonProps = mockButton.mock.lastCall?.[0];
-        buttonProps?.onPress?.();
+        await act(async () => {
+            await buttonProps?.onPress?.();
+        });
 
         // Then both expenses are unheld, and each call gets its own transaction thread as the action child report
         expect(mockChangeMoneyRequestHoldStatus).toHaveBeenCalledTimes(2);
@@ -294,5 +314,47 @@ describe('RemoveHoldPrimaryAction', () => {
                 reportActionChildReport: secondThreadReport,
             }),
         );
+    });
+
+    it('passes the stored rules when removing a hold', async () => {
+        // Given an expense on hold and a stored workspace rule
+        await Onyx.set(RULE_KEY, RULE);
+        render(
+            <RemoveHoldPrimaryAction
+                reportID={IOU_REPORT_ID}
+                chatReportID="chat-report-1"
+            />,
+        );
+
+        // When the user presses the "Unhold" button
+        await act(async () => {
+            await mockButton.mock.lastCall?.[0]?.onPress?.();
+        });
+
+        // Then the hold is removed with the stored rules, which decide how the unheld expense is routed
+        expect(mockChangeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({rules: {[RULE_KEY]: RULE}}));
+    });
+
+    it('shows the copilot no access modal and keeps the hold when the copilot has limited access', async () => {
+        // Given a copilot whose access doesn't allow removing holds
+        const showDelegateNoAccessModal = jest.fn();
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
+        jest.mocked(useDelegateNoAccessActions).mockReturnValue({showDelegateNoAccessModal});
+        render(
+            <RemoveHoldPrimaryAction
+                reportID={IOU_REPORT_ID}
+                chatReportID="chat-report-1"
+            />,
+        );
+
+        // When they press the "Unhold" button
+        await act(async () => {
+            await mockButton.mock.lastCall?.[0]?.onPress?.();
+        });
+
+        // Then the no access modal explains why
+        expect(showDelegateNoAccessModal).toHaveBeenCalledTimes(1);
+        // And the hold stays
+        expect(mockChangeMoneyRequestHoldStatus).not.toHaveBeenCalled();
     });
 });

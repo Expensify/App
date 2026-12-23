@@ -117,7 +117,7 @@ function FlatNavItem({
             linkRoute={linkRoute}
             role={role}
             accessibilityLabel={accessibilityLabel ?? label}
-            accessibilityHasPopup={isPopoverTrigger ? 'dialog' : undefined}
+            aria-haspopup={isPopoverTrigger ? 'dialog' : undefined}
             accessibilityState={isPopoverTrigger ? {expanded: isExpanded} : {selected: isSelected, expanded: isExpanded}}
             sentryLabel={sentryLabel}
             onHoverIn={onHoverIn}

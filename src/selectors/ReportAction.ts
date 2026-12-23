@@ -1,4 +1,5 @@
 import type {PendingTurn} from '@libs/AgentZeroOptimisticStore';
+import {filterObject} from '@libs/ObjectUtils';
 import {
     filterOutDeprecatedReportActions,
     getIOUActionForTransactionID,
@@ -8,6 +9,8 @@ import {
     getSortedReportActions,
     isActionOfType,
     isForwardedAction,
+    isMoneyRequestAction,
+    isReportPreviewAction,
     isSubmittedAction,
 } from '@libs/ReportActionsUtils';
 import {hasReportBeenForwardedSinceLastSubmit} from '@libs/ReportUtils';
@@ -15,21 +18,12 @@ import {hasReportBeenForwardedSinceLastSubmit} from '@libs/ReportUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction, ReportActions} from '@src/types/onyx';
-import type {VisibleReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import lodashFindLast from 'lodash/findLast';
 
 type NewestReportAction = Pick<ReportAction, 'reportActionID' | 'actorAccountID' | 'actionName'>;
-
-/**
- * Scopes VISIBLE_REPORT_ACTIONS to one report, pre-wrapped in the `{[reportID]: slice}` shape
- * `isReportActionVisible` expects. Built here (not inline in the hook) so the consumer has no computed-key
- * literal, which the React Compiler won't memoize; `useOnyx` returns a stable ref while the slice is unchanged.
- */
-const reportVisibleActionsSelector = (reportID: string | undefined) => (data: VisibleReportActionsDerivedValue | undefined) =>
-    reportID && data?.[reportID] ? {[reportID]: data[reportID]} : undefined;
 
 function getParentReportActionSelector(parentReportActions: OnyxEntry<ReportActions>, parentReportActionID?: string): OnyxEntry<ReportAction> {
     if (!parentReportActions || !parentReportActionID) {
@@ -189,6 +183,17 @@ function getReceiptScanFailedIOUActionDataSelector(
 const transactionThreadReportIDSelector = (transactionID: string | undefined) => (reportActions: OnyxEntry<ReportActions>) =>
     transactionID ? getIOUActionForTransactionID(Object.values(reportActions ?? {}), transactionID)?.childReportID : undefined;
 
+/** Keeps only a report's money request actions, so a new comment doesn't re-render components that look up an expense's action. */
+function moneyRequestActionsSelector(reportActions: OnyxEntry<ReportActions>): ReportActions {
+    const moneyRequestActions: ReportActions = {};
+    for (const [reportActionID, reportAction] of Object.entries(reportActions ?? {})) {
+        if (isMoneyRequestAction(reportAction)) {
+            moneyRequestActions[reportActionID] = reportAction;
+        }
+    }
+    return moneyRequestActions;
+}
+
 /**
  * Returns the messages whose reply from the agent is saved under the ID the client reserved for it.
  * A reply that is still being sent does not count, because it can still fail.
@@ -271,6 +276,17 @@ function submittedAndForwardedActionsSelector(reportActions: OnyxEntry<ReportAct
     return Object.values(reportActions ?? {}).filter((action) => isSubmittedAction(action) || isForwardedAction(action));
 }
 
+/**
+ * Keeps only the report preview actions, the only ones getReportPreviewReportAction reads, so a new message in the chat doesn't re-render
+ * the subscriber. Actions that haven't loaded stay undefined, so getReportPreviewReportAction still falls back to its Onyx connection for them.
+ */
+function reportPreviewActionsSelector(reportActions: OnyxEntry<ReportActions>): OnyxEntry<ReportActions> {
+    if (!reportActions) {
+        return undefined;
+    }
+    return filterObject(reportActions, (_reportActionID, reportAction) => isReportPreviewAction(reportAction));
+}
+
 type ThreadReplyCounterFields = 'childVisibleActionCount' | 'childCommenterCount' | 'childLastVisibleActionCreated' | 'childOldestFourAccountIDs';
 
 type ReportActionWithoutThreadReplyCounters = Omit<ReportAction, ThreadReplyCounterFields>;
@@ -317,9 +333,10 @@ export {
     getReimbursedExpectedDateSelector,
     getReportActionByIDSelector,
     getReceiptScanFailedIOUActionDataSelector,
-    reportVisibleActionsSelector,
+    moneyRequestActionsSelector,
     relatedReportActionsSelector,
     forwardedSinceLastSubmitReportIDsSelector,
+    reportPreviewActionsSelector,
     submittedAndForwardedActionsSelector,
     transactionThreadReportIDSelector,
     getParentReportActionWithoutThreadRepliesSelector,

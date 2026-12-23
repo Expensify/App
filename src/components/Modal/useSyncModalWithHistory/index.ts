@@ -7,22 +7,10 @@ import CONST from '@src/CONST';
 import {useEffect, useEffectEvent, useId, useRef, useSyncExternalStore} from 'react';
 
 import type {ModalGuardState} from './modalGuardState';
+import type UseSyncModalWithHistory from './types';
 
 import {EMPTY_MODAL_GUARD_SNAPSHOT_KEY, getModalGuardSnapshotKey, parseModalGuardSnapshotKey} from './modalGuardSnapshot';
 import reduceModalGuardState, {getModalGuardEventFromSnapshotChange, MODAL_GUARD_EFFECT, MODAL_GUARD_STATE} from './modalGuardState';
-
-type UseSyncModalWithHistoryParams = {
-    isVisible: boolean;
-
-    /** Whether this modal participates in browser-history back handling */
-    shouldHandleNavigationBack?: boolean;
-
-    /** Called when a browser Back press removes this modal's history entry */
-    onClose?: () => void;
-
-    /** Called when browser Forward navigation restores this modal's history entry while the modal is closed */
-    onOpen?: () => void;
-};
 
 /**
  * Web: represents a `shouldHandleNavigationBack` modal's back-guard as a uniquely-tagged history entry in the
@@ -33,7 +21,7 @@ type UseSyncModalWithHistoryParams = {
  *
  * The per-instance tag lets nested modals add/remove their own guard independently (LIFO).
  */
-export default function useSyncModalWithHistory({isVisible, shouldHandleNavigationBack, onClose, onOpen}: UseSyncModalWithHistoryParams) {
+const useSyncModalWithHistory: UseSyncModalWithHistory = ({isVisible, shouldHandleNavigationBack, onClose, onOpen}) => {
     const modalId = useId();
     const guardEntry = `${CONST.NAVIGATION.CUSTOM_HISTORY_ENTRY_MODAL}:${modalId}`;
 
@@ -127,4 +115,6 @@ export default function useSyncModalWithHistory({isVisible, shouldHandleNavigati
             onOpenEvent();
         }
     }, [snapshotKey, isVisible, shouldHandleNavigationBack]);
-}
+};
+
+export default useSyncModalWithHistory;

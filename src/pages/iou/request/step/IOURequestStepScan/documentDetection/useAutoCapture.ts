@@ -42,6 +42,15 @@ type AutoCaptureGateUpdate = {
     centre: {x: number; y: number};
 };
 
+type AutoCaptureState = {
+    /** Whether auto-capture is about to fire, for the pending treatment of the outline and shutter */
+    isPending: boolean;
+
+    /** Whether the receipt is still held in a stretch that already fired or that began while auto-capture was off, so it
+     * can't fire again until the receipt moves */
+    isStretchUsed: boolean;
+};
+
 type UseAutoCaptureParams = {
     /** The receipt's readiness, from useAutoCaptureGate */
     gate: AutoCaptureGateUpdate;
@@ -91,8 +100,8 @@ function useAutoCaptureGate() {
     return {gate, updateGate};
 }
 
-/** Returns whether auto-capture is about to fire, for the pending treatment of the outline and shutter. */
-function useAutoCapture({gate, cameraRef, canAutoCapture, canFocus, getMsSinceFocusTap, waitForFocusTap, onAutoCapture}: UseAutoCaptureParams): boolean {
+/** Takes the photo once a receipt has been held still, and reports whether that is about to happen. */
+function useAutoCapture({gate, cameraRef, canAutoCapture, canFocus, getMsSinceFocusTap, waitForFocusTap, onAutoCapture}: UseAutoCaptureParams): AutoCaptureState {
     const {translate} = useLocalize();
     const [hasArmDelayPassed, setHasArmDelayPassed] = useState(false);
     const [focusedEpisode, setFocusedEpisode] = useState(-1);
@@ -196,7 +205,7 @@ function useAutoCapture({gate, cameraRef, canAutoCapture, canFocus, getMsSinceFo
         };
     }, [shouldCapture, gate.episode, onAutoCapture, waitForFocusTap]);
 
-    return isPending;
+    return {isPending, isStretchUsed: gate.phase !== AUTO_CAPTURE_PHASE.IDLE && gate.episode === capturedEpisode};
 }
 
 export default useAutoCapture;
