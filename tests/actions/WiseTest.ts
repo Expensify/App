@@ -1,5 +1,6 @@
 import * as PersistedRequests from '@libs/actions/PersistedRequests';
 import {simulateWiseEvent, simulateWiseOnboardingEvent} from '@libs/actions/Wise';
+import * as API from '@libs/API';
 import {setHasRadio} from '@libs/NetworkState';
 
 import CONST from '@src/CONST';
@@ -67,5 +68,30 @@ describe('actions/Wise sandbox simulations', () => {
         expect(PersistedRequests.getAll().map((request) => request.data?.bankAccountID)).toEqual([BANK_ACCOUNT_ID, 2]);
         const bankAccountList = await readOnyxValue(ONYXKEYS.BANK_ACCOUNT_LIST);
         expect(bankAccountList?.[BANK_ACCOUNT_ID]?.pendingWiseSimulation).toBe(CONST.WISE.SIMULATION_ONBOARDING_EVENT.SKIP_HOSTED_PAGE);
+    });
+
+    // A 460 response applies only finallyData, and a request the queue gives up on applies only failureData
+    it.each(['finallyData', 'failureData'] as const)('takes the next simulation once %s is applied', async (data) => {
+        // Given a payment and an onboarding simulation the server has not answered
+        const writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+        simulateWiseEvent(REPORT_ID, CONST.WISE.SIMULATION_EVENT.PROCESSING);
+        simulateWiseOnboardingEvent(BANK_ACCOUNT_ID, CONST.WISE.SIMULATION_ONBOARDING_EVENT.APPROVE);
+        const onyxData = writeSpy.mock.calls.map((call) => call[2]);
+        writeSpy.mockRestore();
+
+        for (const {optimisticData} of onyxData.filter((value) => !!value)) {
+            await Onyx.update(optimisticData ?? []);
+        }
+
+        // When the answer applies only that data
+        for (const value of onyxData) {
+            await Onyx.update(value?.[data] ?? []);
+        }
+
+        // Then nothing is left pending, so the buttons take presses again
+        const reportMetadata = await readOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${REPORT_ID}`);
+        const bankAccountList = await readOnyxValue(ONYXKEYS.BANK_ACCOUNT_LIST);
+        expect(reportMetadata?.pendingWiseSimulation).toBeUndefined();
+        expect(bankAccountList?.[BANK_ACCOUNT_ID]?.pendingWiseSimulation).toBeUndefined();
     });
 });

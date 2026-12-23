@@ -21,7 +21,7 @@ jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) =
 
 type WriteSpy = jest.SpiedFunction<typeof API.write>;
 
-async function applyLatestWrite(writeSpy: WriteSpy, data: 'optimisticData' | 'successData') {
+async function applyLatestWrite(writeSpy: WriteSpy, data: 'optimisticData' | 'finallyData') {
     await act(() => Onyx.update(writeSpy.mock.calls.at(-1)?.[2]?.[data] ?? []));
 }
 
@@ -121,7 +121,7 @@ describe('WiseSandboxPanel', () => {
         expect(writeSpy).toHaveBeenCalledTimes(1);
 
         // When the server answers
-        await applyLatestWrite(writeSpy, 'successData');
+        await applyLatestWrite(writeSpy, 'finallyData');
 
         // Then the spinner is gone and the panel takes presses again
         expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);

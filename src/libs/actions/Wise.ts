@@ -221,7 +221,8 @@ function simulateWiseEvent(reportID: string, simulationEvent: SimulateWiseEventP
             {onyxMethod: Onyx.METHOD.MERGE, key: metadataKey, value: {pendingWiseSimulation: simulationEvent}},
             {onyxMethod: Onyx.METHOD.MERGE, key: reportKey, value: {errorFields: {[CONST.WISE.SIMULATION_ERROR_FIELD]: null}}},
         ],
-        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: metadataKey, value: {pendingWiseSimulation: null}}],
+        // A 460 response skips failureData, while the queue applies only failureData when it gives up on a request, so both clear the pending state
+        finallyData: [{onyxMethod: Onyx.METHOD.MERGE, key: metadataKey, value: {pendingWiseSimulation: null}}],
         failureData: [
             {onyxMethod: Onyx.METHOD.MERGE, key: metadataKey, value: {pendingWiseSimulation: null}},
             {
@@ -262,7 +263,7 @@ function simulateWiseOnboardingEvent(bankAccountID: number, simulationEvent: Sim
                 },
             },
         ],
-        successData: [
+        finallyData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.BANK_ACCOUNT_LIST,

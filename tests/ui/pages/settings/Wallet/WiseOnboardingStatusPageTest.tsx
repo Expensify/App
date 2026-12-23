@@ -124,7 +124,7 @@ describe('WiseOnboardingStatusPage', () => {
         expect(writeSpy).toHaveBeenCalledTimes(1);
 
         // When the server answers
-        await act(() => Onyx.update(writeSpy.mock.calls.at(-1)?.[2]?.successData ?? []));
+        await act(() => Onyx.update(writeSpy.mock.calls.at(-1)?.[2]?.finallyData ?? []));
         fireEvent.press(screen.getByText('common.approve'));
 
         // Then the card takes presses again
