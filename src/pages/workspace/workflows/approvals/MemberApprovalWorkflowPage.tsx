@@ -37,6 +37,7 @@ import type {ScrollView} from 'react-native';
 import React, {useRef} from 'react';
 
 import ApprovalWorkflowEditor from './ApprovalWorkflowEditor';
+import useApprovalWorkflowEditorMode from './useApprovalWorkflowEditorMode';
 
 type MemberApprovalWorkflowPageProps = WithPolicyAndFullscreenLoadingProps & PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_EDIT>;
 
@@ -49,8 +50,8 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
     const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(route.params.policyID);
     const {isLoading, startWithLoading} = usePressLoading();
     const formRef = useRef<ComponentRef<typeof ScrollView>>(null);
+    const {mode, setMode, getApproversToSave, confirmConditionsRemoval} = useApprovalWorkflowEditorMode(policy);
     const context = approvalWorkflow?.memberWorkflow;
-    const isCreate = context?.isConfirmed && !context.destination;
     const hasChanges = !!approvalWorkflow && hasMemberApprovalWorkflowChanges(approvalWorkflow);
     const requiresUpgrade = !!context && (context.isConfirmed || hasChanges) && !isControlPolicy(policy) && (!context.destination || !context.destination.isDefault);
     const hasUnsafeLegacyDestination = !shouldUseApprovalWorkflowRules && !!approvalWorkflow && hasUnsafeLegacyMemberWorkflowChanges(approvalWorkflow, policy);
@@ -69,7 +70,11 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
         isPermissionDenied;
 
     const saveWorkflow = async () => {
-        if (shouldShowNotFoundView || hasUnsafeLegacyDestination || (!hasChanges && !requiresUpgrade) || !approvalWorkflow || !context || !validateApprovalWorkflow(approvalWorkflow)) {
+        if (shouldShowNotFoundView || hasUnsafeLegacyDestination || (!hasChanges && !requiresUpgrade) || !approvalWorkflow || !context) {
+            return;
+        }
+        const workflowToSave = {...approvalWorkflow, approvers: getApproversToSave(approvalWorkflow.approvers)};
+        if (!validateApprovalWorkflow(workflowToSave)) {
             return;
         }
         if (requiresUpgrade) {
@@ -86,9 +91,13 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
         if (!(await confirmHiddenRoutes({workflow: workflowBeforeEdit, policy, rules: rulesCollection, shouldUseApprovalWorkflowRules}))) {
             return;
         }
+        if (!(await confirmConditionsRemoval(approvalWorkflow.approvers))) {
+            return;
+        }
         startWithLoading(() =>
             Navigation.goBack(undefined, {
-                afterTransition: () => saveMemberApprovalWorkflow({approvalWorkflow, policy, rules: rulesCollection, shouldUseApprovalWorkflowRules, currentUserLogin: login}),
+                afterTransition: () =>
+                    saveMemberApprovalWorkflow({approvalWorkflow: workflowToSave, policy, rules: rulesCollection, shouldUseApprovalWorkflowRules, currentUserLogin: login}),
             }),
         );
     };
@@ -120,7 +129,7 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
                 >
                     <Header>
                         <Header.BackButton onPress={goBack} />
-                        <Header.Title title={translate('workflowsEditApprovalsPage.title')} />
+                        <Header.Title title={translate(context?.isConfirmed && !context.destination ? 'workflowsApprovalPanel.newWorkflow' : 'workflowsApprovalPanel.editWorkflow')} />
                     </Header>
                     {!!approvalWorkflow && (
                         <>
@@ -128,6 +137,8 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
                                 approvalWorkflow={approvalWorkflow}
                                 policy={policy}
                                 policyID={route.params.policyID}
+                                mode={mode}
+                                onModeChange={setMode}
                                 ref={formRef}
                             />
                             <FixedFooter addBottomSafeAreaPadding>
@@ -135,7 +146,7 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
                                     isAlertVisible={!isEmptyObject(approvalWorkflow.errors)}
                                     onSubmit={saveWorkflow}
                                     onFixTheErrorsLinkPressed={() => formRef.current?.scrollTo({y: 0, animated: true})}
-                                    buttonText={translate(isCreate ? 'workflowsCreateApprovalsPage.submitButton' : 'common.save')}
+                                    buttonText={translate('workflowsApprovalPanel.saveWorkflow')}
                                     enabledWhenOffline
                                     isDisabled={hasUnsafeLegacyDestination || (!hasChanges && !requiresUpgrade)}
                                     isLoading={isLoading}
