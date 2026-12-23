@@ -21,12 +21,15 @@
         "types/env.d.ts",
         // Not app directories, but the web program reaches into them: `src/App.tsx` imports
         // `wdyr`, `src/libs/ApiUtils` imports `config/proxyConfig`, `.storybook` imports the
-        // Rsbuild config, and the Storybook stories import the shared report fixtures. Listing them
-        // shows that they are part of this program.
+        // Rsbuild config, and the Storybook stories import the shared report fixtures and two test
+        // fixtures. Listing them shows that they are part of this program, and scripts/typecheck.ts
+        // fails when app code imports a test file that isn't listed.
         "wdyr.ts",
         "config/proxyConfig.ts",
         "config/rsbuild",
         "__mocks__/reportData",
+        "tests/data/wise/wiseBankAccountFieldsGB.ts",
+        "tests/unit/currencyList.json",
         "modules/bootsplash/src/index.ts"
     ],
     "exclude": [

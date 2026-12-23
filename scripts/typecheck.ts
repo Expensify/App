@@ -328,22 +328,55 @@ async function listProgramFiles(project: string): Promise<string[]> {
     return result.stdout.toString().split('\n').filter(Boolean);
 }
 
+/** The files a project's `include` matches, without the ones its program only reaches through imports. */
+async function listIncludedFiles(project: string): Promise<string[]> {
+    const result = await $`${tsc} -p ${project} --showConfig`.cwd(projectRoot).quiet().nothrow();
+    if (result.exitCode !== 0) {
+        throw new Error(`Could not read ${project}:\n${result.stdout.toString()}${result.stderr.toString()}`);
+    }
+    const config: unknown = JSON.parse(result.stdout.toString());
+    const files: unknown[] = isRecord(config) && Array.isArray(config.files) ? config.files : [];
+    return files.filter((file): file is string => typeof file === 'string').map((file) => path.resolve(projectRoot, path.dirname(project), file));
+}
+
 async function checkCoveredProject(project: string, coveringProject: string): Promise<ProjectOutcome> {
     try {
-        const [files, coveringFiles] = await Promise.all([listProgramFiles(project), listProgramFiles(coveringProject)]);
+        const [files, coveringFiles, includedFiles, coveringIncludedFiles] = await Promise.all([
+            listProgramFiles(project),
+            listProgramFiles(coveringProject),
+            listIncludedFiles(project),
+            listIncludedFiles(coveringProject),
+        ]);
+        const problems: string[] = [];
+
         const checkedFiles = new Set(coveringFiles);
         const uncheckedFiles = files.filter((file) => !checkedFiles.has(file));
-        if (uncheckedFiles.length === 0) {
-            return {passed: true, output: ''};
+        if (uncheckedFiles.length > 0) {
+            problems.push(
+                [
+                    `${project} is type-checked through ${coveringProject}, but ${pluralize(uncheckedFiles.length, 'file')} of its program ${uncheckedFiles.length === 1 ? "isn't" : "aren't"} in ${coveringProject}, so nothing type-checks ${uncheckedFiles.length === 1 ? 'it' : 'them'}:`,
+                    ...uncheckedFiles.map((file) => `    ${path.relative(projectRoot, file)}`),
+                    `Add the missing paths to the \`include\` of ${coveringProject}.`,
+                ].join('\n'),
+            );
         }
-        return {
-            passed: false,
-            output: [
-                `${project} is type-checked through ${coveringProject}, but ${pluralize(uncheckedFiles.length, 'file')} of its program ${uncheckedFiles.length === 1 ? "isn't" : "aren't"} in ${coveringProject}, so nothing type-checks ${uncheckedFiles.length === 1 ? 'it' : 'them'}:`,
-                ...uncheckedFiles.map((file) => `    ${path.relative(projectRoot, file)}`),
-                `Add the missing paths to the \`include\` of ${coveringProject}.`,
-            ].join('\n'),
-        };
+
+        // The covering project checks its own files, like tests, with their globals declared, so a test helper that app
+        // code imports would pass where the skipped project reported it.
+        const ownFiles = new Set(includedFiles);
+        const coveringOnlyFiles = new Set(coveringIncludedFiles.filter((file) => !ownFiles.has(file)));
+        const importedFiles = files.filter((file) => coveringOnlyFiles.has(file));
+        if (importedFiles.length > 0) {
+            problems.push(
+                [
+                    `${project} imports ${pluralize(importedFiles.length, 'file')} that only ${coveringProject} includes, where test-only code type-checks:`,
+                    ...importedFiles.map((file) => `    ${path.relative(projectRoot, file)}`),
+                    `Import these only from tests. A fixture without test code can go in the \`include\` of ${project}.`,
+                ].join('\n'),
+            );
+        }
+
+        return {passed: problems.length === 0, output: problems.join('\n\n')};
     } catch (error) {
         return {passed: false, output: error instanceof Error ? error.message : String(error)};
     }

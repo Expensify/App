@@ -182,6 +182,8 @@ const restrictedSyntax = [
 const testGlobalNames = [
     'afterAll',
     'afterEach',
+    'base64FromArrayBuffer',
+    'base64ToArrayBuffer',
     'beforeAll',
     'beforeEach',
     'createTransactionThreadReportMock',
@@ -190,9 +192,13 @@ const testGlobalNames = [
     'fail',
     'fdescribe',
     'fit',
+    'IS_REACT_ACT_ENVIRONMENT',
     'it',
     'jasmine',
     'jest',
+    'jsi_registerMarkdownWorklet',
+    'jsi_setMarkdownRuntime',
+    'jsi_unregisterMarkdownWorklet',
     'pending',
     'setDocumentURL',
     'setOptimisticDataForTransactionThreadPreviewMock',
@@ -528,7 +534,18 @@ export default await buildOxlintConfig({
         },
         {
             // The web app program's files.
-            files: ['src/**/*', 'assets/**/*', '.storybook/**/*', 'config/rsbuild/**/*', 'config/proxyConfig.ts', 'wdyr.ts', 'modules/bootsplash/src/index.ts'],
+            files: [
+                'src/**/*',
+                'assets/**/*',
+                '.storybook/**/*',
+                'types/env.d.ts',
+                'config/rsbuild/**/*',
+                'config/proxyConfig.ts',
+                'wdyr.ts',
+                '__mocks__/reportData/**/*',
+                'tests/data/wise/wiseBankAccountFieldsGB.ts',
+                'modules/bootsplash/src/index.ts',
+            ],
             excludeFiles: ['src/**/__mocks__/**'],
             rules: {
                 'no-restricted-globals': appRestrictedGlobals,
