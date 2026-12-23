@@ -31,6 +31,7 @@ import {
     getActionableCardFraudAlertResolutionMessage,
     getAddedCardFeedMessage,
     getAddedOfficeLocationMessage,
+    getAddedVendorMessage,
     getAgentPromptUpdatedMessage,
     getApprovalLimitUpdateMessage,
     getAssignedCompanyCardMessage,
@@ -415,6 +416,9 @@ function computeReportNameBasedOnReportAction({
     }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION) {
         return getAddedOfficeLocationMessage(translate, parentReportAction);
+    }
+    if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_VENDOR) {
+        return getAddedVendorMessage(translate, parentReportAction);
     }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION) {
         return getUpdatedOfficeLocationMessage(translate, parentReportAction);

@@ -8,15 +8,16 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import shouldAdjustScroll from '@libs/shouldAdjustScroll';
-import {compareByRBR} from '@libs/TransactionPreviewUtils';
+import {transactionHasRBR} from '@libs/TransactionPreviewUtils';
 import {getCreated} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import {loginSelector} from '@src/selectors/PersonalDetails';
-import type {Policy, Report, Transaction} from '@src/types/onyx';
+import type {Policy, Report, Transaction, TransactionViolations} from '@src/types/onyx';
 
 import type {FlashListRef, ListRenderItem, ListRenderItemInfo} from '@shopify/flash-list';
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -38,7 +39,7 @@ type UseReportPreviewCarouselParams = {
     onOrderedTransactionsChange?: (orderedTransactions: Transaction[]) => void;
 
     /** Violations for the previewed transactions, used to sort RBR transactions first */
-    transactionViolations: Parameters<typeof compareByRBR>[2];
+    transactionViolations: OnyxCollection<TransactionViolations>;
 
     /** The previewed IOU report */
     iouReport: OnyxEntry<Report>;
@@ -79,7 +80,7 @@ function useReportPreviewCarousel({
     renderTransactionItem,
 }: UseReportPreviewCarouselParams) {
     const styles = useThemeStyles();
-    const {translate, localeCompare} = useLocalize();
+    const {translate} = useLocalize();
     const currentUserDetails = useCurrentUserPersonalDetails();
     const [ownerLogin] = usePersonalDetail(iouReport?.ownerAccountID, loginSelector);
     const isScreenVisible = useIsScreenVisible();
@@ -88,24 +89,38 @@ function useReportPreviewCarousel({
     if (shouldShowAccessPlaceHolder) {
         sortedTransactions = [];
     } else {
-        const sorted = [...transactions].sort((a, b) => {
-            const rbrComparison = compareByRBR(
-                a,
-                b,
-                transactionViolations,
-                currentUserDetails?.login ?? '',
-                currentUserDetails?.accountID ?? CONST.DEFAULT_NUMBER_ID,
-                iouReport,
-                ownerLogin,
-                policy,
-            );
-            if (rbrComparison !== 0) {
-                return rbrComparison;
+        const currentUserLogin = currentUserDetails?.login ?? '';
+        const currentUserAccountID = currentUserDetails?.accountID ?? CONST.DEFAULT_NUMBER_ID;
+        // Each expense is checked for an RBR once, since a sort compares every expense many times
+        const rbrTransactionIDs = new Set(
+            transactions
+                .filter((transaction) =>
+                    transactionHasRBR(
+                        transaction,
+                        transactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`] ?? [],
+                        currentUserLogin,
+                        currentUserAccountID,
+                        iouReport,
+                        ownerLogin,
+                        policy,
+                    ),
+                )
+                .map(({transactionID}) => transactionID),
+        );
+        sortedTransactions = [...transactions].sort((a, b) => {
+            const aHasRBR = rbrTransactionIDs.has(a.transactionID);
+            if (aHasRBR !== rbrTransactionIDs.has(b.transactionID)) {
+                return aHasRBR ? -1 : 1;
             }
             // Tiebreak by date (ascending — oldest first) so position is stable across RBR state changes
-            return localeCompare(getCreated(a), getCreated(b));
+            // created starts with yyyy-MM-dd, so comparing the strings orders by date
+            const aCreated = getCreated(a);
+            const bCreated = getCreated(b);
+            if (aCreated === bCreated) {
+                return 0;
+            }
+            return aCreated < bCreated ? -1 : 1;
         });
-        sortedTransactions = sorted;
     }
 
     const carouselTransactions = sortedTransactions.slice(0, MAX_PREVIEWS_NUMBER + 1);
