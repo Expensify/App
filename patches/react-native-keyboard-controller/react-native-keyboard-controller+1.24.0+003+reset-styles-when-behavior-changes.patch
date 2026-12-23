@@ -1,0 +1,22 @@
+diff --git a/node_modules/react-native-keyboard-controller/src/components/KeyboardAvoidingView/index.tsx b/node_modules/react-native-keyboard-controller/src/components/KeyboardAvoidingView/index.tsx
+index 85420e4ba4a..9520e63747d 100644
+--- a/node_modules/react-native-keyboard-controller/src/components/KeyboardAvoidingView/index.tsx
++++ b/node_modules/react-native-keyboard-controller/src/components/KeyboardAvoidingView/index.tsx
+@@ -190,11 +190,16 @@ const KeyboardAvoidingView = forwardRef<
+           return { bottom };
+ 
+         case "padding":
+-          return { paddingBottom: bottom };
++          return {
++            paddingTop: 0,
++            paddingBottom: bottom,
++            transform: [{ translateY: 0 }],
++          };
+ 
+         case "translate-with-padding":
+           return {
+             paddingTop: paddingBottom,
++            paddingBottom: 0,
+             transform: [{ translateY: -translateY }],
+           };
+ 
