@@ -11,19 +11,23 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
 import {clearBillPaymentError, payBill} from '@libs/actions/BillPay';
+import type AdditionalPayOnyxData from '@libs/actions/IOU/types/AdditionalPayOnyxData';
+import {getPayableBillBankAccounts} from '@libs/BillUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
-import {formatPaymentMethods} from '@libs/PaymentUtils';
+import {getBillBankAccountOptions} from '@libs/PaymentUtils';
 import {getReimbursableTotal} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {BankAccountList, Report} from '@src/types/onyx';
+import type {Report} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
+import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -40,28 +44,21 @@ type BillPaymentButtonProps = {
     report: OnyxEntry<Report>;
 
     isDisabled?: boolean;
+
+    size?: ValueOf<typeof CONST.BUTTON_SIZE>;
+
+    style?: StyleProp<ViewStyle>;
+
+    /** Applied to both OfflineWithFeedback and ButtonWithDropdownMenu so the button fills its cell */
+    wrapperStyle?: StyleProp<ViewStyle>;
+
+    stayNormalOnDisable?: boolean;
+
+    /** Extra Onyx updates for the payment, built when the user pays, such as the updates of the Search row that pays the bill */
+    getAdditionalOnyxData?: () => AdditionalPayOnyxData;
 };
 
-/** An ACH bill payment moves USD between US bank accounts from a verified business bank account. */
-function payableBankAccountsSelector(bankAccounts: OnyxEntry<BankAccountList>): BankAccountList {
-    return Object.fromEntries(
-        Object.entries(bankAccounts ?? {}).filter(([, bank]) => {
-            // Legacy US accounts can omit the country, and some accounts store it only on bankCountry.
-            const bankCountry = bank.accountData?.additionalData?.country || bank.bankCountry || CONST.COUNTRY.US;
-            return (
-                bank.accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
-                bank.accountData.allowDebit &&
-                bank.accountData.state === CONST.BANK_ACCOUNT.STATE.OPEN &&
-                bank.accountData.riskChecked &&
-                bank.bankCurrency === CONST.CURRENCY.USD &&
-                bankCountry === CONST.COUNTRY.US &&
-                !!bank.methodID
-            );
-        }),
-    );
-}
-
-function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps) {
+function BillPaymentButton({report, isDisabled = false, size, style, wrapperStyle, stayNormalOnDisable, getAdditionalOnyxData}: BillPaymentButtonProps) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
@@ -70,7 +67,7 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
     const delegateAccountID = useDelegateAccountID();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const policy = usePolicy(report?.policyID);
-    const [payableBankAccounts] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: payableBankAccountsSelector});
+    const [payableBankAccounts] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: getPayableBillBankAccounts});
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
@@ -114,6 +111,7 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
                 delegateAccountID,
                 isTrackIntentUser: isTrackOnboardingChoice(introSelected?.choice),
                 rules,
+                additionalOnyxData: getAdditionalOnyxData?.(),
             });
 
         // Paying outside Expensify doesn't move money, so only bank payments need a validated account.
@@ -133,46 +131,36 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
         onSelected: () => pay(CONST.IOU.PAYMENT_TYPE.ELSEWHERE),
     };
 
-    // ACH payments are only in USD, so bills in other currencies can only be marked as paid.
-    const options = [markAsPaidOption];
-    if (report?.currency === CONST.CURRENCY.USD) {
-        const bankAccounts = formatPaymentMethods(payableBankAccounts ?? {}, {}, styles, translate);
+    const bankAccountOptions = getBillBankAccountOptions<DropdownOption<string>>({
+        currency: report?.currency,
+        bankAccounts: payableBankAccounts,
+        policyID: report?.policyID,
+        bankIcon: icons.Bank,
+        styles,
+        translate,
+        buildBankAccountOption: ({iconStyles, ...baseOption}, methodID) => ({
+            ...baseOption,
+            additionalIconStyles: iconStyles,
+            value: `${methodID}`,
+            sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.BANK_ACCOUNT,
+            onSelected: () => pay(CONST.IOU.PAYMENT_TYPE.VBBA, methodID),
+        }),
+        buildAddBankAccountOption: (baseOption) => ({
+            ...baseOption,
+            value: CONST.IOU.PAYMENT_TYPE.EXPENSIFY,
+            sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.ADD_BANK_ACCOUNT,
+        }),
+    });
+    const options = [...bankAccountOptions, markAsPaidOption];
 
-        // Each business bank account pays by ACH, shown like the business bank accounts on expense reports. Without one,
-        // the payer starts adding a business bank account to the bill's policy.
-        const businessBankAccountOptions: Array<DropdownOption<string>> =
-            bankAccounts.length > 0
-                ? bankAccounts.map((bank) => ({
-                      text: bank.title ?? '',
-                      description: bank.description,
-                      icon: typeof bank.icon === 'number' ? icons.Bank : bank.icon,
-                      additionalIconStyles: typeof bank.icon === 'number' ? undefined : bank.iconStyles,
-                      iconWidth: typeof bank.icon === 'number' ? undefined : bank.iconSize,
-                      iconHeight: typeof bank.icon === 'number' ? undefined : bank.iconSize,
-                      shouldIgnoreCompactStyle: true,
-                      value: `${bank.methodID}`,
-                      sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.BANK_ACCOUNT,
-                      onSelected: () => pay(CONST.IOU.PAYMENT_TYPE.VBBA, bank.methodID),
-                  }))
-                : [
-                      {
-                          text: translate('iou.settleBusiness'),
-                          value: CONST.IOU.PAYMENT_TYPE.EXPENSIFY,
-                          icon: icons.Bank,
-                          sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.ADD_BANK_ACCOUNT,
-                          onSelected: () =>
-                              Navigation.navigate(
-                                  report?.policyID ? ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: report.policyID}) : ROUTES.SETTINGS_ADD_BANK_ACCOUNT.getRoute(),
-                              ),
-                      },
-                  ];
-        options.unshift(...businessBankAccountOptions);
-    }
+    // Search rows use a small button, so the Pay label fits without the amount.
+    const shouldUseShortForm = size === CONST.BUTTON_SIZE.SMALL;
 
     return (
         <OfflineWithFeedback
             errors={report?.errorFields?.reimbursed}
             pendingAction={report?.pendingFields?.reimbursed}
+            style={wrapperStyle}
             onClose={() => {
                 if (!report?.reportID) {
                     return;
@@ -181,7 +169,12 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
             }}
         >
             <ButtonWithDropdownMenu
-                customText={translate('iou.settlePayment', convertToDisplayString(Math.abs(getReimbursableTotal(report)), report?.currency))}
+                customText={shouldUseShortForm ? translate('iou.pay') : translate('iou.settlePayment', convertToDisplayString(Math.abs(getReimbursableTotal(report)), report?.currency))}
+                shouldUseShortForm={shouldUseShortForm}
+                size={size}
+                style={style}
+                wrapperStyle={wrapperStyle}
+                stayNormalOnDisable={stayNormalOnDisable}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 isSplitButton={false}
                 shouldAlwaysShowDropdownMenu

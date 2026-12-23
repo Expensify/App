@@ -9,6 +9,7 @@ import {
     getExportTemplates,
     getFooterConvertedAmounts,
     getPayOption,
+    getSearchApproveOnyxData,
     openSearch,
     openSearchTagFiltersPage,
     openSearchUserFiltersPage,
@@ -119,6 +120,26 @@ function getQueryJSON(query = '') {
 describe('SearchActions', () => {
     beforeEach(() => jest.clearAllMocks());
 
+    describe('getSearchApproveOnyxData', () => {
+        it('removes an approved bill from the Needs approval snapshot', () => {
+            // Given a bill being approved from the Needs approval search
+            const reportID = '123';
+            const searchHash = 456;
+
+            // When approval creates its Search updates
+            const onyxData = getSearchApproveOnyxData(searchHash, reportID, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE);
+
+            // Then success removes the bill from that snapshot
+            expect(onyxData.successData).toContainEqual(
+                expect.objectContaining({
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${searchHash}`,
+                    value: {data: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: null}},
+                }),
+            );
+        });
+    });
+
     describe('saveSearch', () => {
         const savedSearchID = '123456789';
         const queryJSON = getQueryJSON('type:expense status:all');
@@ -210,6 +231,7 @@ describe('SearchActions', () => {
                             key: ONYXKEYS.TABLE_COLUMN_WIDTHS,
                             value: {
                                 [`search:expense:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                                [`search:bill:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
                                 [`search:expense-report:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
                                 [`search:invoice:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
                                 [`search:task:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
@@ -1125,28 +1147,27 @@ describe('SearchActions', () => {
             // When it asks for that data without a stale error to clear
             openSearch({includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false});
 
-            // Then only a success marks the data fresh, and only in memory, so a failed request leaves nothing behind
-            // that could hide a loading state or stop the next focus from asking again
+            // Then only a success marks data fresh; a failure lets card tabs use cached data without preventing a retry
             expect(mockRead).toHaveBeenCalledWith(
                 READ_COMMANDS.OPEN_SEARCH_PAGE,
                 {includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false},
                 {
                     successData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: true}],
-                    failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: null}],
+                    failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: false}],
                 },
             );
         });
 
-        it('clears the fresh flag when a later refresh fails', () => {
+        it('marks Search data stale when a later refresh fails', () => {
             // Given data that already loaded once, so the fresh flag is set
             // When a refresh, such as the one after reconnecting, asks for the data again
             openSearch();
 
-            // Then a failure of that refresh clears the flag, so the next focus retries instead of keeping the old data
+            // Then the failure marks the data stale so the next focus retries
             expect(mockRead).toHaveBeenCalledWith(
                 READ_COMMANDS.OPEN_SEARCH_PAGE,
                 expect.anything(),
-                expect.objectContaining({failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: null}]}),
+                expect.objectContaining({failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: false}]}),
             );
         });
 

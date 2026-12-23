@@ -9,6 +9,7 @@ import {NavigateGlobalCreateProvider, useNavigateGlobalCreate} from '@pages/iou/
 
 import CONST from '@src/CONST';
 import type {IOUType} from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, Transaction} from '@src/types/onyx';
 
 import React, {useEffect} from 'react';
@@ -22,7 +23,13 @@ let mockSelfDMReport: Report | undefined;
 jest.mock('@hooks/useDefaultExpensePolicy', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/usePersonalPolicy', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/useSelfDMReport', () => ({__esModule: true, default: () => mockSelfDMReport}));
-jest.mock('@hooks/useOnyx', () => ({__esModule: true, default: () => [undefined]}));
+let mockDraftTransaction: Transaction | undefined;
+
+// The subscriber reads the draft by its key, so the mock returns the test's draft for that key and nothing for any other
+jest.mock('@hooks/useOnyx', () => ({
+    __esModule: true,
+    default: (key: string) => [key === `${jest.requireActual<{default: typeof ONYXKEYS}>('@src/ONYXKEYS').default.COLLECTION.TRANSACTION_DRAFT}t1` ? mockDraftTransaction : undefined],
+}));
 
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 jest.mock('@libs/telemetry/activeSpans', () => ({endSpan: jest.fn()}));
@@ -52,20 +59,21 @@ const baseProps = {
     iouType: CONST.IOU.TYPE.CREATE,
     reportID: '1',
     transactionID: 't1',
-    transaction: undefined,
+    transactionKey: `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}t1`,
     backToReport: undefined,
     currentUserPersonalDetails: {accountID: 1, login: 'a@b.com'},
 } as unknown as WithCurrentUserPersonalDetailsProps & {
     iouType: IOUType;
     reportID: string;
     transactionID: string;
-    transaction: undefined;
+    transactionKey: `${typeof ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${string}`;
     backToReport: undefined;
 };
 
 describe('NavigateGlobalCreateProvider', () => {
     beforeEach(() => {
         mockSelfDMReport = undefined;
+        mockDraftTransaction = undefined;
         jest.clearAllMocks();
     });
 
@@ -97,12 +105,12 @@ describe('NavigateGlobalCreateProvider', () => {
     });
 
     async function captureTrackReceipt(transaction: Transaction) {
+        mockDraftTransaction = transaction;
         function TrackProvider({children}: {children: React.ReactNode}) {
             return (
                 <NavigateGlobalCreateProvider
                     {...baseProps}
                     iouType={CONST.IOU.TYPE.TRACK}
-                    transaction={transaction}
                 >
                     {children}
                 </NavigateGlobalCreateProvider>

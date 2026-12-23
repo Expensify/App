@@ -1,8 +1,10 @@
 import {renderHook} from '@testing-library/react-native';
 
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
+
 import useTheme from '@hooks/useTheme';
 
-import getTabBarIcon from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
+import getTabBarIcon, {measureTabIcon} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
 import useAndroidNativeTabBarOptions from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions/index.android';
 import useIOSNativeTabBarOptions from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions/index.ios';
 import type NativeTabBarOptionsParams from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions/types';
@@ -11,15 +13,25 @@ import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
 
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
 
-import {Platform} from 'react-native';
+import {PixelRatio, Platform} from 'react-native';
+
+/** Narrowest iPhone running the liquid glass bar. */
+const NARROW_PHONE_WIDTH = 375;
+
+jest.mock('@hooks/useWindowDimensions', () => () => ({windowWidth: NARROW_PHONE_WIDTH, windowHeight: 812}));
 
 const mockGetTabBarIcon = jest.mocked(getTabBarIcon);
+const mockMeasureTabIcon = jest.mocked(measureTabIcon);
+const defaultMeasureTabIcon = mockMeasureTabIcon.getMockImplementation();
+
+beforeAll(() => IntlStore.load(CONST.LOCALES.DEFAULT));
 
 const PARAMS: NativeTabBarOptionsParams = {
-    shouldShowNativeTabBar: true,
     isTabBarVertical: false,
     dotColors: {[NAVIGATORS.REPORTS_SPLIT_NAVIGATOR]: '#ff0000'},
     tabLabels: {
@@ -32,7 +44,6 @@ const PARAMS: NativeTabBarOptionsParams = {
 };
 
 const FLAT_NAV_PARAMS: NativeTabBarOptionsParams = {
-    shouldShowNativeTabBar: true,
     isTabBarVertical: false,
     dotColors: {[SCREENS.NATIVE_TAB_ITEM.MORE]: '#ff0000'},
     tabLabels: {
@@ -45,9 +56,9 @@ const FLAT_NAV_PARAMS: NativeTabBarOptionsParams = {
 };
 
 describe.each([
-    ['Android', useAndroidNativeTabBarOptions, 'tabBarLabel'],
-    ['iOS', useIOSNativeTabBarOptions, 'tabBarAccessibilityLabel'],
-] as const)('%s useNativeTabBarOptions', (_platform, useNativeTabBarOptions, labelOption) => {
+    ['Android', useAndroidNativeTabBarOptions],
+    ['iOS', useIOSNativeTabBarOptions],
+] as const)('%s useNativeTabBarOptions', (_platform, useNativeTabBarOptions) => {
     beforeEach(() => {
         mockGetTabBarIcon.mockClear();
     });
@@ -73,24 +84,26 @@ describe.each([
         }
     });
 
-    it('keeps the tab label accessible', () => {
-        // Given the five visible native tabs
-        const {result} = renderHook(() => useNativeTabBarOptions(PARAMS));
+    it('names each tab and its status dot for the screen reader', () => {
+        // Given the five visible native tabs, where only Inbox shows a status dot
+        const {result} = renderHook(() => useNativeTabBarOptions(PARAMS), {wrapper: LocaleContextProvider});
 
-        // When the Inbox tab options are built
-        const options = result.current.getTabOptions(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR);
+        // When the Inbox and Home tab options are built
+        const inboxOptions = result.current.getTabOptions(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR);
+        const homeOptions = result.current.getTabOptions(SCREENS.HOME);
 
-        // Then the native label or accessibility label still names the tab
-        expect(options[labelOption]).toBe('Inbox');
+        // Then the dot drawn into the icon is read after the Inbox name, and a tab without a dot keeps its plain name
+        expect(inboxOptions.tabBarAccessibilityLabel).toBe('Inbox. Your review is required');
+        expect(homeOptions.tabBarAccessibilityLabel).toBe('Home');
     });
 
     it.each([
         [SCREENS.NATIVE_TAB_ITEM.EXPENSES, FLAT_NAV_TAB_BAR_SLOT.EXPENSES, 'Expenses'],
         [SCREENS.NATIVE_TAB_ITEM.REPORTS, FLAT_NAV_TAB_BAR_SLOT.REPORTS, 'Reports'],
-        [SCREENS.NATIVE_TAB_ITEM.MORE, FLAT_NAV_TAB_BAR_SLOT.MORE, 'More'],
+        [SCREENS.NATIVE_TAB_ITEM.MORE, FLAT_NAV_TAB_BAR_SLOT.MORE, 'More. Your review is required'],
     ])('draws the %s placeholder with the glyph of its slot and its own label', (routeName, glyphName, label) => {
         // Given the five items of the flat nav bar, where Expenses, Reports and More are placeholders with no glyph of their own
-        const {result} = renderHook(() => useNativeTabBarOptions(FLAT_NAV_PARAMS));
+        const {result} = renderHook(() => useNativeTabBarOptions(FLAT_NAV_PARAMS), {wrapper: LocaleContextProvider});
 
         // When the placeholder options are built
         const options = result.current.getTabOptions(routeName);
@@ -99,7 +112,7 @@ describe.each([
         // Then it draws the glyph of its slot and the dot it was given, and names itself for VoiceOver or Material
         expect(params).toMatchObject({name: glyphName, dotColor: FLAT_NAV_PARAMS.dotColors[routeName]});
         expect(params?.accessory).toBeUndefined();
-        expect(options[labelOption]).toBe(label);
+        expect(options.tabBarAccessibilityLabel).toBe(label);
     });
 
     it('keeps room for the chevron in the More item only', () => {
@@ -127,7 +140,7 @@ describe.each([
         [MORE_MENU.ITEM.WORKSPACES, NAVIGATORS.WORKSPACE_NAVIGATOR],
     ] as const)('draws the selected More item with the %s glyph and the More chevron', (moreTabItemID, glyphName) => {
         // Given the flat nav bar while the user is on a page picked from the More menu
-        const {result} = renderHook(() => ({options: useNativeTabBarOptions(FLAT_NAV_PARAMS), theme: useTheme()}));
+        const {result} = renderHook(() => ({options: useNativeTabBarOptions(FLAT_NAV_PARAMS), theme: useTheme()}), {wrapper: LocaleContextProvider});
 
         // When the More item options are built
         const options = result.current.options.getTabOptions(SCREENS.NATIVE_TAB_ITEM.MORE, moreTabItemID);
@@ -141,7 +154,7 @@ describe.each([
             dotColor: FLAT_NAV_PARAMS.dotColors[SCREENS.NATIVE_TAB_ITEM.MORE],
             accessory: {name: FLAT_NAV_TAB_BAR_SLOT.MORE, color: result.current.theme.icon},
         });
-        expect(options[labelOption]).toBe('More');
+        expect(options.tabBarAccessibilityLabel).toBe('More. Your review is required');
     });
 
     it('draws the unselected More item with its own glyph while the user is on a picked entry', () => {
@@ -179,6 +192,7 @@ describe('iOS useNativeTabBarOptions labels', () => {
 
     afterEach(() => {
         jest.restoreAllMocks();
+        mockMeasureTabIcon.mockImplementation(defaultMeasureTabIcon);
     });
 
     it('draws the labels into the icons on iOS 26', () => {
@@ -240,6 +254,54 @@ describe('iOS useNativeTabBarOptions labels', () => {
         // Then the chevron goes over the glyph's corner, since the column has no label to center the glyph over and a
         // chevron beside it would make the More icon more than twice as wide as the others
         expect(layout?.accessoryPlacement).toBe('corner');
+    });
+
+    it('leaves the More label whole when the chevron keeps its icon wider than the shared limit', () => {
+        // Given the flat nav bar on a narrow iPhone, where the room kept for the chevron makes the More icon 52pt wide
+        // whatever its 26pt label, and Expenses and Reports are the only icons a shorter label can narrow
+        jest.spyOn(Platform, 'Version', 'get').mockReturnValue('26.0');
+        const iconSizes: Record<string, {iconWidth: number; minWidth: number; labelWidth: number}> = {
+            Home: {iconWidth: 30, minWidth: 22, labelWidth: 30},
+            Inbox: {iconWidth: 30, minWidth: 22, labelWidth: 30},
+            Expenses: {iconWidth: 50, minWidth: 22, labelWidth: 50},
+            Reports: {iconWidth: 48, minWidth: 22, labelWidth: 48},
+            More: {iconWidth: 52, minWidth: 52, labelWidth: 26},
+        };
+        mockMeasureTabIcon.mockImplementation((_layout, {label}) => iconSizes[label.text]);
+
+        // When every item's options are built
+        const {result} = renderHook(() => useIOSNativeTabBarOptions(FLAT_NAV_PARAMS));
+        const routeNames = [SCREENS.HOME, NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, SCREENS.NATIVE_TAB_ITEM.EXPENSES, SCREENS.NATIVE_TAB_ITEM.REPORTS, SCREENS.NATIVE_TAB_ITEM.MORE] as const;
+        const labelMaxWidths = Object.fromEntries(
+            routeNames.map((routeName) => {
+                result.current.getTabOptions(routeName);
+                return [FLAT_NAV_PARAMS.tabLabels[routeName], mockGetTabBarIcon.mock.calls.at(-1)?.[1]?.(false).label?.maxWidth];
+            }),
+        );
+
+        // Then More keeps its label, since cutting it would not narrow the icon, and Expenses and Reports share what the
+        // 52pt More icon and the Home and Inbox icons, each counted as UIKit's narrowest item, leave of the bar
+        const overlap = variables.iosNativeTabBarMaxItemOverlap;
+        const iconsWidth = NARROW_PHONE_WIDTH - 2 * variables.iosNativeTabBarEdgeInset - 2 * variables.iosNativeTabBarPadding + 4 * overlap - 10 * overlap;
+        const sharedWidth = (iconsWidth - 52 - 2 * variables.iosNativeTabBarMinIconWidth) / 2 - 1 / PixelRatio.get();
+        expect(labelMaxWidths.More).toBeUndefined();
+        expect(labelMaxWidths.Home).toBeUndefined();
+        expect(labelMaxWidths.Inbox).toBeUndefined();
+        expect(labelMaxWidths.Expenses).toBeCloseTo(sharedWidth);
+        expect(labelMaxWidths.Reports).toBeCloseTo(sharedWidth);
+    });
+});
+
+describe('Android useNativeTabBarOptions labels', () => {
+    it('keeps the status notice out of the visible label', () => {
+        // Given an Inbox tab with a status dot on Android
+        const {result} = renderHook(() => useAndroidNativeTabBarOptions(PARAMS));
+
+        // When the Inbox tab options are built
+        const options = result.current.getTabOptions(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR);
+
+        // Then Material shows the plain name under the icon, since only the screen reader needs the notice
+        expect(options.tabBarLabel).toBe('Inbox');
     });
 });
 

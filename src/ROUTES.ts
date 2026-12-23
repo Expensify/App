@@ -277,13 +277,21 @@ const DYNAMIC_ROUTES = {
     WISE_KYC_REVIEW: {
         path: 'kyc-review',
         entryScreens: [SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS],
+        getRoute: (isDirectDebit: boolean) => getUrlWithParams('kyc-review', {isDirectDebit: isDirectDebit ? 'true' : undefined}),
+        queryParams: ['isDirectDebit'],
     },
     WISE_ONBOARDING_STATUS: {
         path: 'status',
         entryScreens: [SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_GLOBAL_REIMBURSEMENTS_INTRO],
-        // Wise's redirect after its hosted pages adds the outcome as `status`, and after the direct-debit page also the instrument's ID as `paymentInstrumentId`
-        getRoute: (embeddedFlowStatus: string, paymentInstrumentID?: string) => getUrlWithParams('status', {status: embeddedFlowStatus, paymentInstrumentId: paymentInstrumentID}),
-        queryParams: ['status', 'paymentInstrumentId'],
+        // Wise's redirect after its hosted pages adds the outcome as `status`, and after the direct-debit page also the instrument's ID as `paymentInstrumentId`. The server
+        // adds `continueToDirectDebit` to the KYC form's redirect when the direct-debit page comes next
+        getRoute: (embeddedFlowStatus: string, paymentInstrumentID?: string, shouldContinueToDirectDebit?: boolean) =>
+            getUrlWithParams('status', {
+                status: embeddedFlowStatus,
+                paymentInstrumentId: paymentInstrumentID,
+                continueToDirectDebit: shouldContinueToDirectDebit ? 'true' : undefined,
+            }),
+        queryParams: ['status', 'paymentInstrumentId', 'continueToDirectDebit'],
     },
     BANK_ACCOUNT_LINK_PLAID: {
         path: ':bankAccountID/link-plaid',
@@ -1502,7 +1510,12 @@ const DYNAMIC_ROUTES = {
     },
     WORKSPACE_INVITE_MESSAGE: {
         path: 'invite-message',
-        entryScreens: [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE, SCREENS.WORKSPACE.DYNAMIC_WORKFLOWS_APPROVALS_EXPENSES_FROM],
+        entryScreens: [
+            SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE,
+            SCREENS.WORKSPACE.DYNAMIC_WORKFLOWS_APPROVALS_EXPENSES_FROM,
+            SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_NEW,
+            SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_EDIT,
+        ],
     },
     WORKSPACE_INVITE_WORK_ARRANGEMENT: {
         path: 'work-arrangement',
@@ -2615,10 +2628,24 @@ const ROUTES = {
     SEARCH_ROUTER: 'search-router',
     SEARCH_ROOT: {
         route: 'search',
-        getRoute: ({query, rawQuery, name, searchKey}: {query: SearchQueryString; rawQuery?: SearchQueryString; name?: string; searchKey?: SearchKey}) => {
+        getRoute: ({
+            query,
+            rawQuery,
+            name,
+            searchKey,
+            resolveCardFeed,
+        }: {
+            query: SearchQueryString;
+            rawQuery?: SearchQueryString;
+            name?: string;
+            searchKey?: SearchKey;
+            resolveCardFeed?: 'true';
+        }) => {
             const rawQuerySegment = rawQuery ? `&rawQuery=${encodeURIComponent(rawQuery)}` : '';
             const searchKeySegment = searchKey ? `&searchKey=${encodeURIComponent(searchKey)}` : '';
-            return `search?q=${encodeURIComponent(query)}${name ? `&name=${name}` : ''}${rawQuerySegment}${searchKeySegment}` as const;
+            // A string segment keeps the shared Route union from growing for this optional flag.
+            const resolveCardFeedSegment: string = resolveCardFeed ? '&resolveCardFeed=true' : '';
+            return `search?q=${encodeURIComponent(query)}${name ? `&name=${name}` : ''}${rawQuerySegment}${searchKeySegment}${resolveCardFeedSegment}` as const;
         },
     },
     SEARCH_SAVE: 'search/save',
@@ -3811,14 +3838,10 @@ const ROUTES = {
         getRoute: (policyID: string, approverIndex: number, chooserApproverEmail?: string) =>
             `workspaces/${policyID}/workflows/approvals/approver?approverIndex=${approverIndex}${chooserApproverEmail ? `&chooserApproverEmail=${encodeURIComponent(chooserApproverEmail)}` : ''}` as const,
     },
-    WORKSPACE_WORKFLOWS_APPROVALS_APPROVER_CHANGE: {
-        route: 'workspaces/:policyID/workflows/approvals/approver-change',
-        getRoute: (policyID: string, approverIndex: number) => `workspaces/${policyID}/workflows/approvals/approver-change?approverIndex=${approverIndex}` as const,
-    },
     WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT: {
         route: 'workspaces/:policyID/workflows/approvals/approval-limit',
-        getRoute: (policyID: string, approverIndex: number, isAddingApprover?: boolean) =>
-            `workspaces/${policyID}/workflows/approvals/approval-limit?approverIndex=${approverIndex}${isAddingApprover ? '&isAddingApprover=true' : ''}` as const,
+        getRoute: (policyID: string, approverIndex: number, isAddingCondition?: boolean) =>
+            `workspaces/${policyID}/workflows/approvals/approval-limit?approverIndex=${approverIndex}${isAddingCondition ? '&isAddingCondition=true' : ''}` as const,
     },
     WORKSPACE_WORKFLOWS_APPROVALS_FORK: {
         route: 'workspaces/:policyID/workflows/approvals/:firstApproverEmail/fork',
@@ -4113,6 +4136,15 @@ const ROUTES = {
                 Log.warn('Invalid policyID is used to build the WORKSPACE_VENDORS route');
             }
             return `workspaces/${policyID}/vendors` as const;
+        },
+    },
+    WORKSPACE_VENDOR_CREATE: {
+        route: 'workspaces/:policyID/vendors/new',
+        getRoute: (policyID: string | undefined) => {
+            if (!policyID) {
+                Log.warn('Invalid policyID is used to build the WORKSPACE_VENDOR_CREATE route');
+            }
+            return `workspaces/${policyID}/vendors/new` as const;
         },
     },
     WORKSPACE_VENDOR_DETAILS: {
@@ -6121,6 +6153,30 @@ const ROUTES = {
         route: 'workspaces/:policyID/accounting/odoo/export/company-card-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/company-card-account` as const,
     },
+    POLICY_ACCOUNTING_ODOO_ADVANCED: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_EXPORT_METHOD: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/export-method',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/export-method` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_BILL_PAYMENT_JOURNAL: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/bill-payment-journal',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/bill-payment-journal` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_EXPENSIFY_CARD_SETTLEMENT_JOURNAL: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/expensify-card-settlement-journal',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/expensify-card-settlement-journal` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_TRAVEL_BILLING_SETTLEMENT_JOURNAL: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/travel-billing-settlement-journal',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/travel-billing-settlement-journal` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_TRAVEL_BILLING_PAYABLE_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/travel-billing-payable-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/travel-billing-payable-account` as const,
+    },
     POLICY_ACCOUNTING_COUNT_OAUTH: {
         route: 'workspaces/:policyID/accounting/count/oauth',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/oauth` as const,
@@ -6152,6 +6208,30 @@ const ROUTES = {
     POLICY_ACCOUNTING_COUNT_COMPANY_CARD_ACCOUNT: {
         route: 'workspaces/:policyID/accounting/count/export/company-card-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/export/company-card-account` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_ADVANCED: {
+        route: 'workspaces/:policyID/accounting/count/advanced',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/advanced` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_EXPORT_METHOD: {
+        route: 'workspaces/:policyID/accounting/count/advanced/export-method',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/advanced/export-method` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_BILL_PAYMENT_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/count/advanced/bill-payment-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/advanced/bill-payment-account` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/count/advanced/expensify-card-settlement-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/advanced/expensify-card-settlement-account` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_TRAVEL_BILLING_SETTLEMENT_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/count/advanced/travel-billing-settlement-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/advanced/travel-billing-settlement-account` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_TRAVEL_BILLING_PAYABLE_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/count/advanced/travel-billing-payable-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/advanced/travel-billing-payable-account` as const,
     },
     POLICY_ACCOUNTING_BUSINESS_CENTRAL_COMPANY_SELECTOR: {
         route: 'workspaces/:policyID/accounting/business-central/company-selector',
@@ -6378,6 +6458,14 @@ const ROUTES = {
     DOMAIN_MEMBERS_VERIFIED: {
         route: 'domain/:domainAccountID/members/verified',
         getRoute: (domainAccountID: number) => `domain/${domainAccountID}/members/verified` as const,
+    },
+    DOMAIN_GROUPS_VERIFY: {
+        route: 'domain/:domainAccountID/groups/verify',
+        getRoute: (domainAccountID: number) => `domain/${domainAccountID}/groups/verify` as const,
+    },
+    DOMAIN_GROUPS_VERIFIED: {
+        route: 'domain/:domainAccountID/groups/verified',
+        getRoute: (domainAccountID: number) => `domain/${domainAccountID}/groups/verified` as const,
     },
     DOMAIN_ADMINS: {
         route: 'domain/:domainAccountID/admins',

@@ -13,14 +13,16 @@ import type {ThemeStyles} from '@styles/index';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
-import type {AccountData, BillingGraceEndPeriod, ExportDownload, Policy, Report, Rule, Transaction, TransactionViolations} from '@src/types/onyx';
+import type {AccountData, BankAccountList, BillingGraceEndPeriod, ExportDownload, Policy, Report, Rule, Transaction, TransactionViolations} from '@src/types/onyx';
 import type BankAccount from '@src/types/onyx/BankAccount';
 import type Fund from '@src/types/onyx/Fund';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 import type {ACHAccount} from '@src/types/onyx/Policy';
+import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {GestureResponderEvent} from 'react-native';
+import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {Merge, ValueOf} from 'type-fest';
 
@@ -28,11 +30,12 @@ import isEmpty from 'lodash/isEmpty';
 
 import {approveMoneyRequest} from './actions/IOU/ReportWorkflow';
 import {canUseMismatchedCurrencyBankAccount, isBankAccountPartiallySetup} from './BankAccountUtils';
+import {getPayableBillBankAccounts} from './BillUtils';
 import BankAccountModel from './models/BankAccount';
 import Navigation from './Navigation/Navigation';
 import {shouldRestrictUserBillableActions} from './SubscriptionUtils';
 
-type KYCFlowEvent = GestureResponderEvent | KeyboardEvent | undefined;
+type KYCFlowEvent = PressEvent | undefined;
 type TriggerKYCFlow = (params: ContinueActionParams) => void;
 type AccountType = ValueOf<typeof CONST.PAYMENT_METHODS> | undefined;
 
@@ -71,6 +74,33 @@ type BusinessBankAccountOption = {
     iconStyles: PaymentMethod['iconStyles'];
     iconSize: PaymentMethod['iconSize'];
     methodID: number | undefined;
+};
+
+type BillBankAccountBaseOption = {
+    text: string;
+    description?: string;
+    icon: IconAsset;
+    iconStyles?: StyleProp<ViewStyle>;
+    iconWidth?: number;
+    iconHeight?: number;
+    shouldIgnoreCompactStyle: true;
+};
+
+type BillAddBankAccountBaseOption = {
+    text: string;
+    icon: IconAsset;
+    onSelected: () => void;
+};
+
+type GetBillBankAccountOptionsParams<TOption> = {
+    currency: string | undefined;
+    bankAccounts: OnyxEntry<BankAccountList>;
+    policyID: string | undefined;
+    bankIcon: IconAsset;
+    styles: ThemeStyles;
+    translate: LocalizedTranslate;
+    buildBankAccountOption: (baseOption: BillBankAccountBaseOption, methodID: number | undefined) => TOption;
+    buildAddBankAccountOption: (baseOption: BillAddBankAccountBaseOption) => TOption;
 };
 
 /**
@@ -405,8 +435,53 @@ function getSkippedABAReportsMessages(skippedReportIDs: ExportDownload['skippedR
     return messages;
 }
 
+/** Returns the bank payment options for a USD bill, or a fallback option to add a business bank account. */
+function getBillBankAccountOptions<TOption>({
+    currency,
+    bankAccounts,
+    policyID,
+    bankIcon,
+    styles,
+    translate,
+    buildBankAccountOption,
+    buildAddBankAccountOption,
+}: GetBillBankAccountOptionsParams<TOption>): TOption[] {
+    // ACH payments only move USD, so bills in other currencies can only be marked as paid.
+    if (currency !== CONST.CURRENCY.USD) {
+        return [];
+    }
+
+    const formattedAccounts = formatPaymentMethods(getPayableBillBankAccounts(bankAccounts), {}, styles, translate);
+    if (formattedAccounts.length > 0) {
+        return formattedAccounts.map((bank) => {
+            const isFallbackIcon = typeof bank.icon === 'number';
+            return buildBankAccountOption(
+                {
+                    text: bank.title ?? '',
+                    description: bank.description,
+                    icon: isFallbackIcon ? bankIcon : bank.icon,
+                    iconStyles: isFallbackIcon ? undefined : bank.iconStyles,
+                    iconWidth: isFallbackIcon ? undefined : bank.iconSize,
+                    iconHeight: isFallbackIcon ? undefined : bank.iconSize,
+                    shouldIgnoreCompactStyle: true,
+                },
+                bank.methodID,
+            );
+        });
+    }
+
+    return [
+        buildAddBankAccountOption({
+            text: translate('iou.settleBusiness'),
+            icon: bankIcon,
+            onSelected: () => Navigation.navigate(policyID ? ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID}) : ROUTES.SETTINGS_ADD_BANK_ACCOUNT.getRoute()),
+        }),
+    ];
+}
+
 export {
     canPayOffline,
+    getBillBankAccountOptions,
     getSkippedABAReportsMessages,
     hasExpensifyPaymentMethod,
     getWalletTransferBankAccounts,
