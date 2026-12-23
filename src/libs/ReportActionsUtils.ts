@@ -70,6 +70,7 @@ import {formatTaxRateName} from './PolicyUtils/tax';
 import stripFollowupListFromHtml from './ReportActionFollowupUtils/stripFollowupListFromHtml';
 import {getOriginalMessage, getReportActionHtml, getReportActionMessage, getReportActionText, getTextFromHtml} from './ReportActionMessageUtils';
 import {isActionOfType, isDynamicExternalWorkflowApproveFailedAction, isModifiedExpenseAction, isMoneyRequestAction} from './ReportActionTypeGuards';
+import {buildReportIDToNameMap, getMentionedReportIDsInReportActions} from './ReportIDToNameMapUtils';
 import StringUtils from './StringUtils';
 import {getAutoReportingOffsetDisplayName, parseAutoReportingOffset} from './SubmissionScheduleUtils';
 import {getWorkArrangementLabel} from './WorkArrangementUtils';
@@ -2076,6 +2077,7 @@ function formatLastMessageText(lastMessageText: string | undefined) {
 
 /**
  * @param reportIDToName - names for the rooms the last visible message mentions by reportID, so they aren't shown as #Hidden
+ * @param reports - looks up the rooms the last visible message mentions, for callers that can't pass reportIDToName because they don't know which action is the last visible one
  */
 function getLastVisibleMessage(
     reportID: string | undefined,
@@ -2086,6 +2088,7 @@ function getLastVisibleMessage(
     // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
     reportIDToName?: Record<string, string>,
+    reports?: OnyxCollection<Report>,
 ): LastVisibleMessage {
     const lastVisibleAction = reportAction ?? getLastVisibleAction(reportID, canUserPerformWriteAction, actionsToMerge, undefined, visibleReportActionsData, currentUserAccountID);
     const message = getReportActionMessage(lastVisibleAction);
@@ -2103,7 +2106,8 @@ function getLastVisibleMessage(
         };
     }
 
-    let messageText = getReportActionMessageText(lastVisibleAction, reportIDToName) ?? '';
+    const lastVisibleActionReportIDToName = reportIDToName ?? (reports ? buildReportIDToNameMap(reports, getMentionedReportIDsInReportActions([lastVisibleAction])) : undefined);
+    let messageText = getReportActionMessageText(lastVisibleAction, lastVisibleActionReportIDToName) ?? '';
     if (messageText) {
         messageText = formatLastMessageText(messageText);
     }
@@ -3318,7 +3322,8 @@ function getUpdateRoomDescriptionFragment(translate: LocalizedTranslate, reportA
     const html = getUpdateRoomDescriptionMessage(translate, reportAction);
     return {
         html: `<muted-text>${html}</muted-text>`,
-        text: getReportActionMessage(reportAction) ? getReportActionText(reportAction) : '',
+        // TextCommentFragment derives its text from the HTML, so converting the message here would only look up its room mentions for nothing
+        text: '',
         type: CONST.REPORT.MESSAGE.TYPE.COMMENT,
     };
 }

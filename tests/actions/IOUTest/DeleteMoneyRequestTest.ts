@@ -3228,8 +3228,10 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 });
                 await waitForBatchedUpdates();
 
+                const updatedIOUReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`);
                 return {
-                    lastVisibleActionCreated: (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`))?.lastVisibleActionCreated,
+                    lastVisibleActionCreated: updatedIOUReport?.lastVisibleActionCreated,
+                    lastMessageText: updatedIOUReport?.lastMessageText,
                     olderComment,
                     whisper,
                 };
@@ -3239,15 +3241,17 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // When that user deletes the other expense
             const targeted = await deleteAs(WHISPER_TARGET_ACCOUNT_ID, 71000);
 
-            // Then the report tracks the whisper, which that user can see
+            // Then the report tracks the whisper, which that user can see, and previews its message
             expect(targeted.lastVisibleActionCreated).toBe(targeted.whisper.created);
+            expect(targeted.lastMessageText).toBe('changed the amount');
 
             // Given the same setup, but the deleting user is not the whisper's target
             // When they delete the other expense
             const nonTarget = await deleteAs(WHISPER_TARGET_ACCOUNT_ID + 1, 72000);
 
-            // Then the whisper is invisible to them and the older comment is tracked instead
+            // Then the whisper is invisible to them, so the older comment is tracked and previewed instead, from the same action
             expect(nonTarget.lastVisibleActionCreated).toBe(nonTarget.olderComment.created);
+            expect(nonTarget.lastMessageText).toBe('Older comment');
         });
     });
 
