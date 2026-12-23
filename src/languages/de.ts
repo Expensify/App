@@ -3885,6 +3885,11 @@ ${amount} für ${merchant} – ${date}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Wenn der Bericht über ${amount} liegt`,
         finalApprover: 'Letzte*r Genehmigende*r',
         approvalForkTooltip: 'Mit diesem Workflow liegt ein Problem vor. Klicken Sie, um es anzuzeigen.',
+        manualApprover: 'Manuell',
+        manualApproverTooltip: ({memberName, provider}: {memberName: string; provider: string}) => `Manuell festgelegt. ${provider} aktualisiert den Genehmiger von ${memberName} nicht.`,
+        manualApproverHelp: ({provider}: {provider: string}) => `Manuell festgelegt, daher aktualisiert ${provider} ihn nicht.`,
+        useProviderManager: ({provider, managerName}: {provider: string; managerName?: string}) =>
+            managerName ? `Manager aus ${provider} verwenden (${managerName})` : `Manager aus ${provider} verwenden`,
         manager: 'Manager',
         submitFrequency: 'Einreichungshäufigkeit',
         submitOn: 'Einreichen am',
@@ -3969,6 +3974,16 @@ ${amount} für ${merchant} – ${date}`,
         title: 'Genehmigungsworkflow bearbeiten',
         deleteTitle: 'Genehmigungsworkflow löschen',
         deletePrompt: 'Möchtest du diesen Genehmigungs-Workflow wirklich löschen? Alle Mitglieder werden anschließend dem Standard-Workflow folgen.',
+        stopSyncingApproverTitle: 'Synchronisierung dieses Genehmigers beenden?',
+        stopSyncingApproverPrompt: ({memberName, provider}: {memberName: string; provider: string}) =>
+            `${provider} aktualisiert den Genehmiger von ${memberName} nicht mehr. Sie können jederzeit wieder zum Manager aus ${provider} wechseln.`,
+        stopSyncingApproversTitle: 'Synchronisierung dieser Genehmiger beenden?',
+        stopSyncingApproversPrompt: ({provider}: {provider: string}) => ({
+            one: () => `${provider} aktualisiert den Genehmiger für dieses Mitglied nicht mehr. Sie können es jederzeit wieder zum Manager aus ${provider} wechseln.`,
+            other: (count: number) =>
+                `${provider} aktualisiert den Genehmiger für diese ${count} Mitglieder nicht mehr. Sie können jedes davon jederzeit wieder zum Manager aus ${provider} wechseln.`,
+        }),
+        changeApprover: 'Genehmiger ändern',
         hiddenRoutesTitle: 'Einige Berichte werden anders weitergeleitet',
         hiddenRoutesPrompt:
             'Dieser Workflow wurde mit Genehmigenden eingerichtet, die je nach Gesamtsumme des Berichts einige Berichte an andere Genehmigende weiterleiten. Wenn Sie ihn speichern, werden nur die hier angezeigten Genehmigenden beibehalten, sodass jeder Bericht über sie läuft.',

@@ -3777,6 +3777,11 @@ ${amount} para ${merchant} - ${date}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Si el informe supera ${amount}`,
         finalApprover: 'Aprobador final',
         approvalForkTooltip: 'Hay un problema con este flujo de trabajo. Haz clic para ver.',
+        manualApprover: 'Manual',
+        manualApproverTooltip: ({memberName, provider}: {memberName: string; provider: string}) => `Asignado manualmente. ${provider} no actualizará el aprobador de ${memberName}.`,
+        manualApproverHelp: ({provider}: {provider: string}) => `Asignado manualmente, así que ${provider} no lo actualizará.`,
+        useProviderManager: ({provider, managerName}: {provider: string; managerName?: string}) =>
+            managerName ? `Usar responsable de ${provider} (${managerName})` : `Usar responsable de ${provider}`,
         manager: 'Responsable',
         makeOrTrackPaymentsTitle: 'Realizar o seguir pagos',
         makeOrTrackPaymentsDescription: 'Añade un pagador autorizado para los pagos realizados en Expensify o realiza un seguimiento de los pagos realizados en otro lugar.',
@@ -3921,6 +3926,16 @@ ${amount} para ${merchant} - ${date}`,
         title: 'Edicion flujo de aprobación',
         deleteTitle: 'Eliminar flujo de trabajo de aprobación',
         deletePrompt: '¿Estás seguro de que quieres eliminar este flujo de trabajo de aprobación? Todos los miembros pasarán a usar el flujo de trabajo predeterminado.',
+        stopSyncingApproverTitle: '¿Dejar de sincronizar este aprobador?',
+        stopSyncingApproverPrompt: ({memberName, provider}: {memberName: string; provider: string}) =>
+            `${provider} ya no actualizará el aprobador de ${memberName}. Puedes volver a su responsable de ${provider} en cualquier momento.`,
+        stopSyncingApproversTitle: '¿Dejar de sincronizar estos aprobadores?',
+        stopSyncingApproversPrompt: ({provider}: {provider: string}) => ({
+            one: () => `${provider} ya no actualizará el aprobador de este miembro. Puedes volver a asignarle su responsable de ${provider} en cualquier momento.`,
+            other: (count: number) =>
+                `${provider} ya no actualizará el aprobador de estos ${count} miembros. Puedes volver a asignar a cada uno su responsable de ${provider} en cualquier momento.`,
+        }),
+        changeApprover: 'Cambiar aprobador',
         hiddenRoutesTitle: 'Algunos informes se enviarán por una ruta diferente',
         hiddenRoutesPrompt:
             'Este flujo de trabajo se configuró con aprobadores que envían algunos informes a otros aprobadores, según el total del informe. Al guardarlo, solo se mantienen los aprobadores que se muestran aquí, por lo que todos los informes pasarán por ellos.',

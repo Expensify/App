@@ -4031,6 +4031,10 @@ const translations = {
         ifReportIsOver: ({amount}: {amount: string}) => `If report is over ${amount}`,
         finalApprover: 'Final approver',
         approvalForkTooltip: "There's a problem with this workflow. Click to view.",
+        manualApprover: 'Manual',
+        manualApproverTooltip: ({memberName, provider}: {memberName: string; provider: string}) => `Set manually. ${provider} won't update ${memberName}'s approver.`,
+        manualApproverHelp: ({provider}: {provider: string}) => `Set manually, so ${provider} won't update it.`,
+        useProviderManager: ({provider, managerName}: {provider: string; managerName?: string}) => (managerName ? `Use ${provider} manager (${managerName})` : `Use ${provider} manager`),
         manager: 'Manager',
         makeOrTrackPaymentsTitle: 'Payments',
         makeOrTrackPaymentsDescription: 'Add an authorized payer for payments made in Expensify or track payments made elsewhere.',
@@ -4124,6 +4128,15 @@ const translations = {
         title: 'Edit approval workflow',
         deleteTitle: 'Delete approval workflow',
         deletePrompt: 'Are you sure you want to delete this approval workflow? All members will subsequently follow the default workflow.',
+        stopSyncingApproverTitle: 'Stop syncing this approver?',
+        stopSyncingApproverPrompt: ({memberName, provider}: {memberName: string; provider: string}) =>
+            `${provider} won't update ${memberName}'s approver anymore. You can switch back to their ${provider} manager at any time.`,
+        stopSyncingApproversTitle: 'Stop syncing these approvers?',
+        stopSyncingApproversPrompt: ({provider}: {provider: string}) => ({
+            one: () => `${provider} won't update the approver for this member anymore. You can switch them back to their ${provider} manager at any time.`,
+            other: (count: number) => `${provider} won't update the approver for these ${count} members anymore. You can switch each one back to their ${provider} manager at any time.`,
+        }),
+        changeApprover: 'Change approver',
         hiddenRoutesTitle: 'Some reports will be routed differently',
         hiddenRoutesPrompt:
             'This workflow was set up with approvers who send some reports to other approvers, depending on the report total. Saving it keeps only the approvers shown here, so every report will go through them.',

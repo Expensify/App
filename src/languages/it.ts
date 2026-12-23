@@ -3858,6 +3858,11 @@ ${amount} per ${merchant} - ${date}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Se il report supera ${amount}`,
         finalApprover: 'Approvazione finale',
         approvalForkTooltip: 'C’è un problema con questo flusso di lavoro. Fai clic per visualizzarlo.',
+        manualApprover: 'Manuale',
+        manualApproverTooltip: ({memberName, provider}: {memberName: string; provider: string}) => `Impostato manualmente. ${provider} non aggiornerà l’approvante di ${memberName}.`,
+        manualApproverHelp: ({provider}: {provider: string}) => `Impostato manualmente, quindi ${provider} non lo aggiornerà.`,
+        useProviderManager: ({provider, managerName}: {provider: string; managerName?: string}) =>
+            managerName ? `Usa il responsabile di ${provider} (${managerName})` : `Usa il responsabile di ${provider}`,
         manager: 'Responsabile',
         submitFrequency: 'Frequenza di invio',
         submitOn: 'Invia il',
@@ -3941,6 +3946,16 @@ ${amount} per ${merchant} - ${date}`,
         title: 'Modifica il flusso di approvazione',
         deleteTitle: 'Elimina flusso di approvazione',
         deletePrompt: 'Sei sicuro di voler eliminare questo flusso di approvazione? Tutti i membri seguiranno successivamente il flusso predefinito.',
+        stopSyncingApproverTitle: 'Interrompere la sincronizzazione di questo approvante?',
+        stopSyncingApproverPrompt: ({memberName, provider}: {memberName: string; provider: string}) =>
+            `${provider} non aggiornerà più l’approvante di ${memberName}. Puoi tornare al suo responsabile di ${provider} in qualsiasi momento.`,
+        stopSyncingApproversTitle: 'Interrompere la sincronizzazione di questi approvanti?',
+        stopSyncingApproversPrompt: ({provider}: {provider: string}) => ({
+            one: () => `${provider} non aggiornerà più l’approvante di questo membro. Puoi riassegnarlo al suo responsabile di ${provider} in qualsiasi momento.`,
+            other: (count: number) =>
+                `${provider} non aggiornerà più l’approvante di questi ${count} membri. Puoi riassegnare ciascuno al proprio responsabile di ${provider} in qualsiasi momento.`,
+        }),
+        changeApprover: 'Cambia approvante',
         hiddenRoutesTitle: 'Alcuni report verranno instradati in modo diverso',
         hiddenRoutesPrompt:
             'Questo flusso di lavoro è stato configurato con approvatori che inoltrano alcuni report ad altri approvatori, a seconda del totale del report. Salvandolo manterrai solo gli approvatori mostrati qui, quindi ogni report passerà attraverso di loro.',
