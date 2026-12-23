@@ -513,11 +513,6 @@ async function reportFraudulentTransaction({transactionID, card, shouldTerminate
     }
 }
 
-/** Reports the transaction as fraud without waiting for the response */
-function fireAndForgetReportFraudulentTransaction(params: ReportFraudulentTransactionParams) {
-    reportFraudulentTransaction(params);
-}
-
 function getDeviceBiometricsOnyxKey(accountID: number): `${typeof ONYXKEYS.COLLECTION.DEVICE_BIOMETRICS}${string}` {
     return `${ONYXKEYS.COLLECTION.DEVICE_BIOMETRICS}${accountID}`;
 }
@@ -554,7 +549,6 @@ export {
     isTransactionStillPendingFraudReview,
     confirmRecognizedTransaction,
     reportFraudulentTransaction,
-    fireAndForgetReportFraudulentTransaction,
     getLocallyProcessedFraudReviewIDsToCleanUp,
     cleanUpLocallyProcessedFraudTransactionReviews,
 };

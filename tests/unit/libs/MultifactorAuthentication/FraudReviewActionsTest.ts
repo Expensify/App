@@ -1,12 +1,6 @@
-import {
-    fireAndForgetReportFraudulentTransaction,
-    isTransactionStillPendingFraudReview,
-    reportFraudulentTransaction,
-    confirmRecognizedTransaction,
-} from '@libs/actions/MultifactorAuthentication';
+import {isTransactionStillPendingFraudReview, reportFraudulentTransaction, confirmRecognizedTransaction} from '@libs/actions/MultifactorAuthentication';
 import {makeRequestWithSideEffects} from '@libs/API';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
-import Log from '@libs/Log';
 import MARQETA_VALUES from '@libs/MultifactorAuthentication/shared/MarqetaValues';
 import VALUES from '@libs/MultifactorAuthentication/shared/VALUES';
 
@@ -264,35 +258,6 @@ describe('fraud review actions', () => {
 
             // Then the screen can show the dedicated "already reviewed" outcome
             expect(result.reason).toBe(VALUES.REASON.CLIENT_ERRORS.ALREADY_REVIEWED);
-        });
-    });
-
-    describe('fireAndForgetReportFraudulentTransaction', () => {
-        it('reports the transaction as fraud and marks the review as answered', () => {
-            // Given the request would never resolve, as when the cardholder leaves the screen right away
-            mockMakeRequestWithSideEffects.mockReturnValue(new Promise(() => {}));
-
-            // When the cardholder backs out of the review
-            fireAndForgetReportFraudulentTransaction({transactionID: TRANSACTION_ID});
-
-            // Then the not recognized answer is still sent and the device won't prompt for this review again right away
-            expect(getRequestParams()).toEqual({transactionID: TRANSACTION_ID, transactionRecognized: false});
-            expect(typeof getLocallyProcessedTimestamp()).toBe('string');
-        });
-
-        it('handles a failed request instead of leaving it unhandled', async () => {
-            // Given the request fails, e.g. because of a network error after the cardholder left the screen
-            mockMakeRequestWithSideEffects.mockRejectedValue(new Error('Network request failed'));
-            const logSpy = jest.spyOn(Log, 'hmmm');
-
-            // When the cardholder backs out of the review
-            fireAndForgetReportFraudulentTransaction({transactionID: TRANSACTION_ID});
-            await new Promise((resolve) => {
-                setTimeout(resolve, 0);
-            });
-
-            // Then the failure is caught and logged, since nobody waits for this request to report it
-            expect(logSpy).toHaveBeenCalledWith('[MFA] Failed to report fraudulent transaction', expect.anything());
         });
     });
 

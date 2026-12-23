@@ -2,7 +2,7 @@ import {cleanup, fireEvent, render, screen} from '@testing-library/react-native'
 
 import Text from '@components/Text';
 
-import {fireAndForgetReportFraudulentTransaction, reportFraudulentTransaction} from '@libs/actions/MultifactorAuthentication';
+import {reportFraudulentTransaction} from '@libs/actions/MultifactorAuthentication';
 import Navigation from '@libs/Navigation/Navigation';
 
 import ReviewTransactionPage from '@pages/MultifactorAuthentication/ReviewTransactionPage';
@@ -54,7 +54,6 @@ const CARD_ID = 456;
 
 jest.mock('@libs/actions/MultifactorAuthentication', () => ({
     reportFraudulentTransaction: jest.fn(),
-    fireAndForgetReportFraudulentTransaction: jest.fn(),
 }));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -234,7 +233,8 @@ describe('ReviewTransactionPage', () => {
     });
 
     it('reports fraud without waiting and shows the frozen card when the cardholder backs out', async () => {
-        // Given the review screen is open
+        // Given the review screen is open and the report never finishes
+        jest.mocked(reportFraudulentTransaction).mockReturnValue(new Promise(() => {}));
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
@@ -242,8 +242,8 @@ describe('ReviewTransactionPage', () => {
         fireEvent.press(screen.getByTestId('back'));
         fireEvent.press(screen.getByTestId('confirm-freeze'));
 
-        // Then the fraud report is sent in the background and the frozen result shows right away
-        expect(fireAndForgetReportFraudulentTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID, shouldTerminateCard: false});
+        // Then the fraud report is sent and the frozen result shows right away
+        expect(reportFraudulentTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID, shouldTerminateCard: false});
         expect(screen.getByText('frozen-outcome')).toBeOnTheScreen();
     });
 
@@ -260,7 +260,6 @@ describe('ReviewTransactionPage', () => {
 
         // Then only the first report is sent
         expect(reportFraudulentTransaction).toHaveBeenCalledTimes(1);
-        expect(fireAndForgetReportFraudulentTransaction).not.toHaveBeenCalled();
     });
 
     it('starts the MFA flow when the cardholder recognizes the transaction', async () => {
@@ -310,6 +309,7 @@ describe('ReviewTransactionPage', () => {
         // Given the server says this report would terminate the open card
         await Onyx.merge(ONYXKEYS.TRANSACTIONS_PENDING_FRAUD_REVIEW, {[TRANSACTION_ID]: {willTerminateIfNotRecognized: true}});
         await Onyx.merge(ONYXKEYS.CARD_LIST, {[CARD_ID]: {cardID: CARD_ID, state: CONST.EXPENSIFY_CARD.STATE.OPEN}});
+        mockReportResult(CONST.MULTIFACTOR_AUTHENTICATION.REASON.FLOW_OUTCOMES.FRAUD_REPORTED, true);
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
@@ -318,7 +318,39 @@ describe('ReviewTransactionPage', () => {
         fireEvent.press(screen.getByTestId('confirm-terminate'));
 
         // Then the terminate drawer was used, the card is passed on to be terminated locally, and the terminated result shows right away
-        expect(fireAndForgetReportFraudulentTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID, card: expect.objectContaining({cardID: CARD_ID}), shouldTerminateCard: true});
+        expect(reportFraudulentTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID, card: expect.objectContaining({cardID: CARD_ID}), shouldTerminateCard: true});
+        expect(screen.getByText('terminated-outcome')).toBeOnTheScreen();
+    });
+
+    it('switches to the frozen card when the server froze instead of terminating after a back-out', async () => {
+        // Given the flag said the card gets terminated, but the 24h window ends before the drawer is confirmed
+        await Onyx.merge(ONYXKEYS.TRANSACTIONS_PENDING_FRAUD_REVIEW, {[TRANSACTION_ID]: {willTerminateIfNotRecognized: true}});
+        mockReportResult(CONST.MULTIFACTOR_AUTHENTICATION.REASON.FLOW_OUTCOMES.FRAUD_REPORTED, false);
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the cardholder backs out and the server only freezes the card
+        fireEvent.press(screen.getByTestId('back'));
+        fireEvent.press(screen.getByTestId('confirm-terminate'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the screen shows the frozen card, since the card wasn't terminated
+        expect(screen.getByText('frozen-outcome')).toBeOnTheScreen();
+        expect(screen.queryByText('terminated-outcome')).not.toBeOnTheScreen();
+    });
+
+    it('switches to the terminated card when the server terminated after a back-out', async () => {
+        // Given the flag was not set, but the server terminates the card
+        mockReportResult(CONST.MULTIFACTOR_AUTHENTICATION.REASON.FLOW_OUTCOMES.FRAUD_REPORTED, true);
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the cardholder backs out
+        fireEvent.press(screen.getByTestId('back'));
+        fireEvent.press(screen.getByTestId('confirm-freeze'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the screen shows the terminated card instead of the frozen one
         expect(screen.getByText('terminated-outcome')).toBeOnTheScreen();
     });
 });

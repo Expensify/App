@@ -12,7 +12,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {fireAndForgetReportFraudulentTransaction, reportFraudulentTransaction} from '@libs/actions/MultifactorAuthentication';
+import {reportFraudulentTransaction} from '@libs/actions/MultifactorAuthentication';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -98,8 +98,8 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         setOutcome(isCardTerminated ? {type: 'terminated'} : {type: 'frozen', cardID: cardIDToUnfreeze});
     };
 
-    // Backing out reports fraud, and the outcome shows right away since nobody waits for the response
-    const reportFraudAndShowOutcome = () => {
+    // Backing out reports fraud, and the outcome shows right away without waiting for the response
+    const reportFraudAndShowOutcome = async () => {
         // The explicit report is already on its way and its response shows the outcome
         if (isReportingFraud) {
             addBreadcrumb('Back-out confirmed while reporting fraud, waiting for the report', {transactionID});
@@ -107,8 +107,14 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         }
         addBreadcrumb('Back-out confirmed, reporting fraud', {transactionID}, 'warning');
         const cardIDToUnfreeze = getCardIDToUnfreeze();
-        fireAndForgetReportFraudulentTransaction({transactionID, card, shouldTerminateCard});
         showReportedFraudOutcome(cardIDToUnfreeze, shouldTerminateCard);
+        const {reason, isCardTerminated} = await reportFraudulentTransaction({transactionID, card, shouldTerminateCard});
+
+        // The 24h window can end while the screen is open, so the outcome follows what the server did
+        if (reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.FLOW_OUTCOMES.FRAUD_REPORTED && isCardTerminated !== shouldTerminateCard) {
+            addBreadcrumb('Back-out outcome corrected by the response', {transactionID, isCardTerminated});
+            showReportedFraudOutcome(cardIDToUnfreeze, isCardTerminated);
+        }
     };
 
     const {isConfirmModalVisible, showConfirmModal, hideConfirmModal, confirmBackOut} = useForcedReviewScreen({
@@ -116,7 +122,9 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         isTransactionPendingReview: !!transaction,
         isSubmitting: isReportingFraud,
         isShowingOutcome: !!outcome,
-        onConfirmBackOut: reportFraudAndShowOutcome,
+        onConfirmBackOut: () => {
+            reportFraudAndShowOutcome();
+        },
         addBreadcrumb,
     });
 
