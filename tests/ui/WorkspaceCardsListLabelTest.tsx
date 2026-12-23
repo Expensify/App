@@ -4,7 +4,7 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import {WRITE_COMMANDS} from '@libs/API/types';
+import Navigation from '@navigation/Navigation';
 
 import WorkspaceCardsListLabel from '@pages/workspace/expensifyCard/WorkspaceCardsListLabel';
 
@@ -13,18 +13,22 @@ import type * as ReportActions from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 
 import type {OnyxMultiSetInput} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import type * as ConfirmModalMock from '../utils/mockUseConfirmModal';
 
-import {resetMockConfirmModal, resolveShowConfirmModal} from '../utils/mockUseConfirmModal';
-import * as TestHelper from '../utils/TestHelper';
+import createRandomPolicy from '../utils/collections/policies';
+import getOnyxValue from '../utils/getOnyxValue';
+import {getShowConfirmModalOption, mockShowConfirmModal, resetMockConfirmModal} from '../utils/mockUseConfirmModal';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
+const POLICY_ID = 'policy123';
 const WORKSPACE_ACCOUNT_ID = 424242;
 
 // jest.mock() factories are hoisted above the constants, so they repeat the literals
@@ -43,6 +47,8 @@ jest.mock('@react-navigation/native', () => {
 });
 
 jest.mock('@src/hooks/useResponsiveLayout');
+
+jest.mock('@hooks/useConfirmModal', () => jest.requireActual<typeof ConfirmModalMock>('../utils/mockUseConfirmModal').default);
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
@@ -80,14 +86,12 @@ jest.mock('@hooks/useWorkspaceAccountID', () => ({
     default: () => 424242,
 }));
 
-jest.mock('@hooks/useConfirmModal', () => jest.requireActual<typeof ConfirmModalMock>('../utils/mockUseConfirmModal').default);
-
-TestHelper.setupGlobalFetchMock();
-
 const conciergeChatKey = `${ONYXKEYS.COLLECTION.REPORT}999` as const;
 const SIGNED_IN_ACCOUNT_ID = 7;
+const SIGNED_IN_LOGIN = 'member@example.com';
 const INTRO_SELECTED = {choice: CONST.ONBOARDING_CHOICES.ADMIN};
 
+const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}` as const;
 const cardSettingsKey = `${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${WORKSPACE_ACCOUNT_ID}` as const;
 
 describe('WorkspaceCardsListLabel', () => {
@@ -96,24 +100,66 @@ describe('WorkspaceCardsListLabel', () => {
     });
 
     afterEach(async () => {
-        resetMockConfirmModal();
         mockOpenReport.mockClear();
         mockNavigateToConciergeChat.mockClear();
         mockRequestExpensifyCardLimitIncrease.mockClear();
+        jest.mocked(Navigation.navigate).mockClear();
+        resetMockConfirmModal();
         await act(async () => {
             await Onyx.clear();
             await waitForBatchedUpdatesWithAct();
         });
     });
 
-    it('settles the balance of the card program the workspace is on', async () => {
-        // Given a UK/EU workspace on monthly settlement, whose card settings live under the GB program
+    it('shows a failed settlement error even when the card program has its own errors, and lets the admin dismiss it', async () => {
+        // Given a failed settlement, stored with the card settings, next to an error the program keeps for its settlement account
         await act(async () => {
-            await Onyx.merge(cardSettingsKey, {[CONST.COUNTRY.GB]: {monthlySettlementDate: 5}});
+            await Onyx.merge(cardSettingsKey, {
+                errorFields: {settleBalance: {failedSettlement: 'We couldn’t queue the settlement. Please try again.'}},
+                [CONST.COUNTRY.GB]: {monthlySettlementDate: 5, errorFields: {paymentBankAccountID: {settlementAccount: 'Settlement account error'}}},
+            });
             await waitForBatchedUpdatesWithAct();
         });
 
-        // When the admin presses Settle balance and confirms
+        // When the admin opens the Expensify Card page
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <WorkspaceCardsListLabel
+                    type={CONST.WORKSPACE_CARDS_LIST_LABEL_TYPE.CURRENT_BALANCE}
+                    value={100000}
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the settlement error shows, since the program's errors must not replace it
+        expect(screen.getByText('We couldn’t queue the settlement. Please try again.')).toBeTruthy();
+
+        // When the admin dismisses it
+        fireEvent.press(screen.getByLabelText('Dismiss'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it is gone, and it stays gone after a reload because the stored error is cleared too
+        expect(screen.queryByText('We couldn’t queue the settlement. Please try again.')).toBeNull();
+        const cardSettings = await getOnyxValue(cardSettingsKey);
+        expect(cardSettings?.errorFields?.settleBalance).toBeUndefined();
+    });
+
+    const pressSettleBalanceAs = async (role: ValueOf<typeof CONST.POLICY.ROLE>) => {
+        await act(async () => {
+            await Onyx.multiSet({
+                [ONYXKEYS.SESSION]: {accountID: SIGNED_IN_ACCOUNT_ID, email: SIGNED_IN_LOGIN},
+                [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[SIGNED_IN_ACCOUNT_ID]: {accountID: SIGNED_IN_ACCOUNT_ID, login: SIGNED_IN_LOGIN}},
+                [policyKey]: {
+                    ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                    id: POLICY_ID,
+                    role,
+                    employeeList: {[SIGNED_IN_LOGIN]: {email: SIGNED_IN_LOGIN, role}},
+                },
+                [cardSettingsKey]: {US: {monthlySettlementDate: 5}},
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
         render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
                 <WorkspaceCardsListLabel
@@ -124,13 +170,27 @@ describe('WorkspaceCardsListLabel', () => {
         );
         await waitForBatchedUpdatesWithAct();
         fireEvent.press(screen.getByText('Settle balance'));
-        await act(async () => {
-            resolveShowConfirmModal();
-            await waitForBatchedUpdatesWithAct();
-        });
+        await waitForBatchedUpdatesWithAct();
+    };
 
-        // Then the request names the GB program instead of US
-        TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_FOR_BILLING, 0, {feedCountry: CONST.COUNTRY.GB, domainAccountID: WORKSPACE_ACCOUNT_ID});
+    it('shows the read-only modal instead of opening the Settle balance page for an auditor', async () => {
+        // Given an auditor on a workspace that settles monthly
+        // When they press Settle balance
+        await pressSettleBalanceAs(CONST.POLICY.ROLE.AUDITOR);
+
+        // Then the read-only modal explains why, since the page would only show them not found
+        expect(getShowConfirmModalOption('title')).toBe('Not so fast...');
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('opens the Settle balance page for an admin', async () => {
+        // Given an admin on a workspace that settles monthly
+        // When they press Settle balance
+        await pressSettleBalanceAs(CONST.POLICY.ROLE.ADMIN);
+
+        // Then the page opens without the read-only modal
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTLE_BALANCE.getRoute(POLICY_ID));
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
     });
 
     it('hides Request limit increase from an admin who is not shared on the Plaid settlement account', async () => {

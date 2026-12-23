@@ -7609,7 +7609,6 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             currentBalanceDescription: 'Het huidige saldo is de som van alle geboekte Expensify Kaart-transacties die hebben plaatsgevonden sinds de laatste afwikkelingsdatum.',
             balanceWillBeSettledOn: (settlementDate: string) => `Saldo wordt vereffend op ${settlementDate}`,
             settleBalance: 'Saldo vereffenen',
-            settleBalanceConfirmationTitle: 'Saldo vereffenen?',
             settleBalanceConfirmationPrompt:
                 'Hiermee wordt je huidige saldo op de volgende werkdag vereffend. Zodra dit is gelukt, wordt het bedrag weer aan je resterende limiet toegevoegd.',
             cardLimit: 'Kaartlimiet',
@@ -7683,8 +7682,29 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             csvColumnLimit: 'Limiet',
             noCardFeedsAvailable: 'Geen kaartfeeds beschikbaar',
             noCardFeedsAvailableDescription: 'Er zijn geen kaartfeeds beschikbaar voor deze workspace.',
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} wordt verrekend op ${settlementDate}`,
+            settleBalanceDescription: 'Kies hoe je het saldo van je Expensify Kaart wilt vereffenen.',
+            settleCurrentBalance: 'Huidig saldo vereffenen',
+            settlePartialBalance: 'Deel van saldo vereffenen',
+            settlePartialBalanceAmount: 'Bedrag',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Voer een bedrag in tot maximaal ${maximum}`,
+            settleBalanceError: 'We konden de afwikkeling niet in de wachtrij zetten. Probeer het opnieuw.',
+            settleBalanceFailedSettlementError: 'Je kunt geen gedeeltelijk saldo afrekenen zolang een eerdere afrekening is mislukt.',
+            settleBalanceAlreadyQueuedError: 'Er staat al een vereffening in de wachtrij voor deze werkruimte.',
+            settlementFrequencyPartialWarningTitle: 'Huidig saldo vereffenen?',
+            settlementFrequencyPartialWarningPrompt:
+                'Als je je aflossingsfrequentie wijzigt, wordt je huidige saldo volledig vereffend op de eerstvolgende werkdag. Eventuele geplande gedeeltelijke aflossingen worden genegeerd.',
+            settlePartialBalanceAmountHint: 'Een gedeeltelijk bedrag wordt naar boven afgerond op het dichtstbijzijnde bedrag dat overeenkomt met een geheel aantal vereffende transacties.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Gedeeltelijk bedrag moet groter zijn dan ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: 'Gedeeltelijk bedrag mag het huidige saldo niet overschrijden',
+            settlePartialBalanceExplanation:
+                'Dit zal een deel van je huidige saldo op de volgende werkdag aflossen. Zodra dat is gelukt, wordt het bedrag weer toegevoegd aan je resterende limiet.',
             addCardFeed: 'Kaartfeed toevoegen',
             shareCardFeedPrompt: 'Bevestig dat je deze kaartfeed en transacties wilt delen met de beheerders van deze werkruimte.',
+            settlePartialBalanceConfirmTitle: 'Bedrag bevestigen',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `Je ingevoerde bedrag van ${requestedAmount} is naar boven afgerond om overeen te komen met een geheel aantal verrekende transacties.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Je gedeeltelijke aflossingsbedrag is <strong>${roundedAmount}</strong>.`,
         },
         categories: {
             deleteCategories: 'Categorieën verwijderen',

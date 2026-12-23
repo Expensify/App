@@ -1,20 +1,22 @@
 import Button from '@components/Button';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
+import ErrorMessageRow from '@components/ErrorMessageRow';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 import WorkspaceCardLabel, {useWorkspaceCardLabelPopover} from '@components/WorkspaceCardLabel';
 
-import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrencyForExpensifyCard from '@hooks/useCurrencyForExpensifyCard';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDefaultFundID from '@hooks/useDefaultFundID';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
+import usePolicy from '@hooks/usePolicy';
+import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getCardProgramKey, getCardSettings} from '@libs/CardUtils';
+import {canSettleExpensifyCardBalance, getCardSettings, getQueuedExpensifyCardSettlement} from '@libs/CardUtils';
+import {getLatestErrorField} from '@libs/ErrorUtils';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import {isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding} from '@libs/OnboardingUtils';
 import {buildQueryStringFromFilterFormValues} from '@libs/SearchQueryUtils';
@@ -22,7 +24,7 @@ import {buildQueryStringFromFilterFormValues} from '@libs/SearchQueryUtils';
 import Navigation from '@navigation/Navigation';
 import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 
-import {queueExpensifyCardForBilling} from '@userActions/Card';
+import {clearSettleBalanceError} from '@userActions/Card';
 import {requestExpensifyCardLimitIncrease} from '@userActions/Policy/Policy';
 import {navigateToConciergeChat, openReport} from '@userActions/Report';
 
@@ -83,7 +85,8 @@ function WorkspaceCardsListLabel({type, value, style}: WorkspaceCardsListLabelPr
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     const {translate} = useLocalize();
-    const {showConfirmModal} = useConfirmModal();
+    const policy = usePolicy(policyID);
+    const {canWrite: canWriteExpensifyCard, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.EXPENSIFY_CARD);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [hasReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeReportID}`, {selector: Boolean});
@@ -93,8 +96,9 @@ function WorkspaceCardsListLabel({type, value, style}: WorkspaceCardsListLabelPr
 
     const settlementCurrency = useCurrencyForExpensifyCard({policyID, fundID: defaultFundID});
     const [cardSettings] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${defaultFundID}`);
-    const settings = getCardSettings(cardSettings);
     const [cardManualBilling] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING}${defaultFundID}`);
+    const settings = getCardSettings(cardSettings);
+    const canSettleBalance = canSettleExpensifyCardBalance(settings, cardManualBilling);
     const paymentBankAccountID = settings?.paymentBankAccountID;
 
     const isLessThanMediumScreen = isMediumScreenWidth || shouldUseNarrowLayout;
@@ -167,24 +171,22 @@ function WorkspaceCardsListLabel({type, value, style}: WorkspaceCardsListLabelPr
     };
 
     const isCurrentBalanceType = type === CONST.WORKSPACE_CARDS_LIST_LABEL_TYPE.CURRENT_BALANCE;
-    const settlementFrequency = settings?.monthlySettlementDate ? CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.MONTHLY : CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.DAILY;
-    const isSettleBalanceButtonDisplayed = settlementFrequency === CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.MONTHLY && !cardManualBilling && isCurrentBalanceType;
-    const isSettleDateTextDisplayed = !!cardManualBilling && isCurrentBalanceType;
+    const queuedSettlement = getQueuedExpensifyCardSettlement(cardManualBilling);
+    const isSettleBalanceButtonDisplayed = isCurrentBalanceType && canSettleBalance;
+    const isSettleDateTextDisplayed = queuedSettlement.isQueued && isCurrentBalanceType;
 
     const settlementDate = isSettleDateTextDisplayed ? format(addDays(new Date(), 1), CONST.DATE.FNS_FORMAT_STRING) : '';
+    const settlementDateMessage =
+        queuedSettlement.partialAmount !== undefined
+            ? translate('workspace.expensifyCard.partialBalanceWillBeSettledOn', convertToDisplayString(queuedSettlement.partialAmount, settlementCurrency), settlementDate)
+            : translate('workspace.expensifyCard.balanceWillBeSettledOn', settlementDate);
 
     const handleSettleBalanceButtonClick = () => {
-        showConfirmModal({
-            title: translate('workspace.expensifyCard.settleBalanceConfirmationTitle'),
-            prompt: translate('workspace.expensifyCard.settleBalanceConfirmationPrompt'),
-            confirmText: translate('workspace.expensifyCard.settleBalance'),
-            cancelText: translate('common.cancel'),
-        }).then(({action}) => {
-            if (action !== ModalActions.CONFIRM) {
-                return;
-            }
-            queueExpensifyCardForBilling(defaultFundID, getCardProgramKey(cardSettings));
-        });
+        if (!canWriteExpensifyCard) {
+            showReadOnlyModal();
+            return;
+        }
+        Navigation.navigate(ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTLE_BALANCE.getRoute(policyID));
     };
 
     const handleViewTransactionsPress = () => {
@@ -214,7 +216,8 @@ function WorkspaceCardsListLabel({type, value, style}: WorkspaceCardsListLabelPr
                         <Button
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.SETTLE_BALANCE}
                             onPress={handleSettleBalanceButtonClick}
-                            innerStyles={[styles.buttonSmall]}
+                            innerStyles={[styles.buttonSmall, !canWriteExpensifyCard && styles.buttonOpacityDisabled]}
+                            hoverStyles={!canWriteExpensifyCard ? styles.buttonOpacityDisabled : undefined}
                         >
                             <Button.Text style={[styles.buttonSmallText]}>{translate('workspace.expensifyCard.settleBalance')}</Button.Text>
                         </Button>
@@ -232,8 +235,13 @@ function WorkspaceCardsListLabel({type, value, style}: WorkspaceCardsListLabelPr
                             {translate('workspace.common.viewTransactions')}
                         </TextLink>
                     )}
-                    {isSettleDateTextDisplayed && (
-                        <Text style={[styles.mutedNormalTextLabel, styles.mt1]}>{translate('workspace.expensifyCard.balanceWillBeSettledOn', settlementDate)}</Text>
+                    {isSettleDateTextDisplayed && <Text style={[styles.mutedNormalTextLabel, styles.mt1]}>{settlementDateMessage}</Text>}
+                    {isCurrentBalanceType && (
+                        <ErrorMessageRow
+                            errors={getLatestErrorField(cardSettings, 'settleBalance')}
+                            errorRowStyles={styles.mt1}
+                            onDismiss={() => clearSettleBalanceError(defaultFundID)}
+                        />
                     )}
                 </>
             }
