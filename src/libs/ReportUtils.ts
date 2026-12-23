@@ -104,6 +104,7 @@ import {isIntuitEnterpriseSuiteConnection} from './AccountingUtils';
 import hasCreditBankAccount from './actions/ReimbursementAccount/hasCreditBankAccount';
 import {getAnchorHref, isAttachmentAnchorTag, isOwnAttachmentURL} from './AttachmentAnchorUtils';
 import {convertAttendeesToArray, normalizeAttendees} from './AttendeeUtils';
+import {getBillPayHistoryActorAccountID, isBillPayHistoryAction} from './BillPayReportActionUtils';
 import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {buildOnboardingMessagesWithoutManageTeam} from './buildOnboardingMessages';
 import {isCardWithPotentialFraud} from './CardUtils';
@@ -4741,6 +4742,7 @@ function getIconsForChatThread(
     translate: LocalizedTranslate,
     conciergeReportID: string | undefined,
     parentReportAction: OnyxEntry<ReportAction>,
+    isParentInvoiceLinkedToBill = false,
 ): Icon[] {
     if (!report?.parentReportID || !report?.parentReportActionID) {
         return [];
@@ -4751,7 +4753,13 @@ function getIconsForChatThread(
         return getIconsForParticipants([CONST.ACCOUNT_ID.CONCIERGE], personalDetails);
     }
 
-    const actorAccountID = getReportActionActorAccountID(parentReportAction, report as OnyxEntry<Report>, report as OnyxEntry<Report>);
+    // A thread on a bill's creation or submission shows the processor or Concierge, like the bill's own row.
+    const parentReport = getReportOrDraftReport({reportID: report.parentReportID});
+    const isBillPayHistory = isBillPayHistoryAction(parentReportAction, parentReport, isParentInvoiceLinkedToBill);
+    // Until the parent's creation action loads, the processor is unknown, so the thread keeps the action's own actor.
+    const actorAccountID =
+        (isBillPayHistory ? getBillPayHistoryActorAccountID(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`]) : undefined) ??
+        getReportActionActorAccountID(parentReportAction, report as OnyxEntry<Report>, report as OnyxEntry<Report>);
     const actorDetails = actorAccountID ? personalDetails?.[actorAccountID] : undefined;
     const actorDisplayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: actorDetails, defaultValue: '', shouldFallbackToHidden: false, translate, formatPhoneNumber});
     const actorIcon = {
@@ -4991,6 +4999,8 @@ type GetIconsParams = {
     conciergeReportID?: string;
     /** The thread's parent action, which shapes the expense request and chat thread icons */
     parentReportAction?: OnyxEntry<ReportAction>;
+    /** Whether the thread's parent is an invoice linked to a bill, whose history threads show the bill's processor */
+    isParentInvoiceLinkedToBill?: boolean;
 };
 
 /**
@@ -5011,6 +5021,7 @@ function getIcons({
     pendingDeleteMemberAccountIDs,
     conciergeReportID,
     parentReportAction,
+    isParentInvoiceLinkedToBill = false,
 }: GetIconsParams): Icon[] {
     if (isEmptyObject(report)) {
         return [
@@ -5041,7 +5052,7 @@ function getIcons({
         return getIconsForInvoiceReport(report, personalDetails, policy, invoiceReceiverPolicy, translate);
     }
     if (isChatThread(report)) {
-        return getIconsForChatThread(report, personalDetails, policy, formatPhoneNumber, translate, conciergeReportID, resolvedParentReportAction);
+        return getIconsForChatThread(report, personalDetails, policy, formatPhoneNumber, translate, conciergeReportID, resolvedParentReportAction, isParentInvoiceLinkedToBill);
     }
     if (isTaskReport(report)) {
         return getIconsForTaskReport(report, personalDetails, policy, formatPhoneNumber, translate);

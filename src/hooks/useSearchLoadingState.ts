@@ -1,4 +1,4 @@
-import {useSearchResultsContext} from '@components/Search/SearchContext';
+import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import type {SearchQueryJSON} from '@components/Search/types';
 
 import {shouldHideBillSearch} from '@libs/BillUtils';
@@ -20,6 +20,11 @@ function useSearchLoadingState(queryJSON: SearchQueryJSON | undefined, searchRes
     const {shouldUseLiveData} = useSearchResultsContext();
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isBillPayBetaEnabledOrUnknown = isBetaEnabledOrUnknown(CONST.BETAS.NEW_DOT_BILL_PAY);
+    const {pendingCardSearchQueryJSON} = useSearchQueryContext();
+
+    if (pendingCardSearchQueryJSON) {
+        return true;
+    }
 
     if (shouldUseLiveData || isOffline || !queryJSON) {
         return false;
