@@ -9,7 +9,7 @@ platform: new-expensify
 
 # Export Reports to an Accounting Integration
 
-Export eligible expense reports from Expensify to your accounting system, either through a supported integration or with a flat-file export template.
+Export expense reports to your accounting system through a direct integration or with a flat-file export template.
 
 ---
 
@@ -17,20 +17,31 @@ Export eligible expense reports from Expensify to your accounting system, either
 
 In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Connections**.
 
-- **Direct integration:** Your accounting system, such as QuickBooks Online, Xero, NetSuite, or Sage Intacct, is connected and shows on the **Connections** page. Expensify sends reports to it for you. Follow the steps in this article.
-- **Indirect integration:** Your accounting system isn't connected to Expensify, and you import data into it from a file instead. Export reports to a spreadsheet with your accounting package's export template, then upload the file. [Learn how to export reports for an indirect integration](#how-to-export-reports-for-an-indirect-integration).
+- **Direct integration:** Your accounting system, such as QuickBooks Online, Xero, NetSuite, or Sage Intacct, is connected and appears on the **Connections** page. You can export reports directly to it.
+- **Indirect integration:** Your accounting system isn’t connected to Expensify. Export reports to a spreadsheet with your accounting package’s export template, then import the file into your accounting software. [Learn how to export reports for an indirect integration](#how-to-export-reports-for-an-indirect-integration).
 
-If **Auto-sync** is enabled for a direct integration, Expensify exports reports automatically based on your export settings. Export manually when **Auto-sync** is off, when an export failed, or when you want to export several reports at once.
+[Learn how to connect an accounting integration](/new-expensify/hubs/connections/).
 
 ---
 
-## Who can export reports to an accounting integration
+## How Auto-sync exports reports
 
-To export a report to a direct integration, you must be a workspace admin, and the workspace must be connected to an accounting integration.
+**Auto-sync** is available for direct integrations. When it’s enabled in your workspace’s accounting configuration, eligible reports export automatically based on the **When to Export** setting:
 
-A report can be exported once it's Approved, Paid, or Done. If your workspace uses cash-basis accounting, reports with reimbursable expenses can be exported once they're paid. Draft and Outstanding reports can't be exported.
+- **Cash:** Out-of-pocket expenses export when they’re paid.
+- **Accrual:** Out-of-pocket expenses export when the report receives final approval.
 
-[Learn how to connect an accounting integration](/new-expensify/hubs/connections/).
+Non-reimbursable expenses export when the report receives final approval.
+
+Auto-sync doesn’t apply to indirect integrations. Export those reports manually with your accounting package’s export template.
+
+---
+
+## Who can export reports to a direct integration
+
+You must be a workspace admin, and the workspace must be connected to an accounting integration.
+
+For manual export, a report must be **Approved**, **Paid**, or **Done**. Draft and Outstanding reports can’t be exported. When Auto-sync is enabled, reports export automatically based on the **When to Export** setting. 
 
 ---
 
@@ -41,9 +52,9 @@ A report can be exported once it's Approved, Paid, or Done. If your workspace us
 3. Select **More (⋮)**, then select **Export**.
 4. Select **Export to [integration name]**.
 
-When **Auto-sync** is off, or the last export failed, you can also select **Export to [integration name]** at the top of the report or on its preview in the workspace chat.
+If Auto-sync is off or the last export failed, you can also select **Export to [integration name]** at the top of the report or on its preview in the workspace chat.
 
-The report's history shows when the export starts and when it finishes.
+The report’s history shows when the export starts and finishes.
 
 ---
 
@@ -51,11 +62,11 @@ The report's history shows when the export starts and when it finishes.
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
 2. Select the reports you want to export.
-   - On web: Select the checkbox next to each report.
-   - On mobile: Press and hold a report, select **Select**, then select the other reports. Select **[number] selected**.
-3. Select **Export**, then select your integration's name.
+   - On web, select the checkbox next to each report.
+   - On mobile, press and hold a report, select **Select**, then select the other reports. Select **[number] selected**.
+3. Select **Export**, then select your integration’s name.
 
-If some selected reports can't be exported, such as reports that aren't approved yet or that belong to a workspace connected to a different integration, Expensify asks you to confirm exporting only the eligible reports. Reports connected to different companies in the same integration can't be exported together.
+If some selected reports can’t be exported, such as reports that aren’t approved yet or belong to a workspace connected to a different integration, Expensify asks you to confirm exporting only the eligible reports. Reports connected to different companies in the same integration can’t be exported together.
 
 ---
 
@@ -83,7 +94,7 @@ If your accounting system isn't connected to Expensify, export your reports to a
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
 2. Select the reports you want to export.
    - On web: Select the checkbox next to each report.
-   - On mobile: Press and hold a report, select **Select**, then select the other reports. Select **[number] selected**.
+   - On mobile: Press and hold a report, choose **Select**, then select the other reports. Choose **[number] selected**.
 3. Select **Export**, then choose the export template for your accounting package.
 4. Import the file into your accounting software.
 
@@ -94,10 +105,6 @@ The export template for your accounting package is added when you choose that pa
 ---
 
 # FAQ
-
-## Can I export individual expenses to my accounting software?
-
-No. You export whole reports, and every expense on the report goes with it. To get expense data into a spreadsheet instead, [learn how to export expenses and reports to a spreadsheet](/articles/new-expensify/reports-and-expenses/Export-Expenses-and-Reports-to-a-Spreadsheet).
 
 ## Why don't I see Export to [integration name] at the top of a report?
 
