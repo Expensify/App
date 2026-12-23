@@ -539,7 +539,7 @@ describe('FlatNavUtils', () => {
                 typeMenuSections: [
                     ...typeMenuSections,
                     {
-                        translationPath: 'billPay.bills',
+                        translationPath: 'workspace.common.bills',
                         menuItems: [suggestedSearches[SEARCH_KEYS.BILLS], suggestedSearches[SEARCH_KEYS.BILLS_APPROVE], suggestedSearches[SEARCH_KEYS.BILLS_PAY]],
                     },
                 ],

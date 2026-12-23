@@ -255,6 +255,7 @@ import {
     hasValuesIncludeViolationFilter,
     isFilterSupported,
     isFilterNegated,
+    isReportSearchType,
     isSearchDatePreset,
     removeNegation,
     serializeQueryJSONForBackend,
@@ -606,7 +607,7 @@ function getSectionBadgeText(sectionTranslationPath: TranslationPaths, reportCou
         );
     }
 
-    if (sectionTranslationPath === 'billPay.bills' && (CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE in reportCounts || CONST.SEARCH.SEARCH_KEYS.BILLS_PAY in reportCounts)) {
+    if (sectionTranslationPath === 'workspace.common.bills' && (CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE in reportCounts || CONST.SEARCH.SEARCH_KEYS.BILLS_PAY in reportCounts)) {
         return formatBadgeText((reportCounts[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE] ?? 0) + (reportCounts[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY] ?? 0));
     }
 
@@ -3290,13 +3291,8 @@ function getReportSections({
                 const firstApproverAccountID = firstApprovedAction?.actorAccountID;
                 const firstApproverDetails = firstApproverAccountID ? mergedPersonalDetails?.[firstApproverAccountID] : undefined;
                 const firstApproved = firstApprovedAction?.created ?? '';
-                // Bill rows show emails, because the vendor is an outside sender that the receiver knows by its billing address.
-                const formattedFrom =
-                    currentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL
-                        ? (fromDetails?.login ?? '')
-                        : temporaryGetDisplayNameOrDefault({passedPersonalDetails: fromDetails, translate, formatPhoneNumber});
-                const toDisplayName = !shouldShowBlankTo ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: toDetails, translate, formatPhoneNumber}) : '';
-                const formattedTo = currentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL ? (toDetails?.login ?? '') : toDisplayName;
+                const formattedFrom = temporaryGetDisplayNameOrDefault({passedPersonalDetails: fromDetails, translate, formatPhoneNumber});
+                const formattedTo = !shouldShowBlankTo ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: toDetails, translate, formatPhoneNumber}) : '';
                 const formattedFirstApprover = firstApproverAccountID ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: firstApproverDetails, translate, formatPhoneNumber}) : '';
 
                 // The paid-by user is the actor on the latest payment action. It stays blank until the report is paid.
@@ -5434,11 +5430,6 @@ function getExportCurrencyColumn(column: SearchColumnType): ExportCurrencyColumn
     }
 }
 
-/** Whether the search lists reports, one row per report. Bills use the expense report table. */
-function isReportSearchType(type?: SearchDataTypes): boolean {
-    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.BILL;
-}
-
 /** Expense reports, bills and tasks show a non-editable created timestamp in their date column, so it's labelled "Created"/"Created date" instead of "Date". */
 function isCreatedDateType(type?: SearchDataTypes): boolean {
     return isReportSearchType(type) || type === CONST.SEARCH.DATA_TYPES.TASK;
@@ -6042,7 +6033,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
             });
         }
         typeMenuSections.push({
-            translationPath: 'billPay.bills',
+            translationPath: 'workspace.common.bills',
             menuItems: billMenuItems,
         });
     }
@@ -6472,7 +6463,7 @@ function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<
     const typeOptions: Array<SingleSelectItem<SearchDataTypes>> = [
         {text: translate('common.expense'), value: CONST.SEARCH.DATA_TYPES.EXPENSE},
         {text: translate('common.expenseReport'), value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
-        {text: translate('billPay.bill'), value: CONST.SEARCH.DATA_TYPES.BILL},
+        {text: translate('workspace.common.bill'), value: CONST.SEARCH.DATA_TYPES.BILL},
         {text: translate('common.chat'), value: CONST.SEARCH.DATA_TYPES.CHAT},
         {text: translate('common.invoice'), value: CONST.SEARCH.DATA_TYPES.INVOICE},
         {text: translate('common.trip'), value: CONST.SEARCH.DATA_TYPES.TRIP},
@@ -7426,7 +7417,7 @@ function getDisplayValue(
             return translate('common.expenseReport');
         }
         if (filterValue === CONST.SEARCH.DATA_TYPES.BILL) {
-            return translate('billPay.bill');
+            return translate('workspace.common.bill');
         }
         return filterValue ? translate(`common.${filterValue}`) : undefined;
     }
@@ -9000,6 +8991,9 @@ type DeleteOptionData = {
     allReportActions: OnyxCollection<OnyxTypes.ReportActions>;
 };
 
+/** The actions of each report, kept for one pass over the selection because selected expenses often share a report. */
+type ReportActionsCache = Map<string | undefined, {actionsByID: OnyxTypes.ReportActions; actions: OnyxTypes.ReportAction[]}>;
+
 function canDeleteSearchReport(
     reportID: string | undefined,
     reportTransactions: OnyxTypes.Transaction[],
@@ -9031,6 +9025,7 @@ function canDeleteSearchTransaction(
     transactionID: string,
     selectedTransaction: SelectedTransactionInfo | undefined,
     {currentSearchResults, currentUserAccountID, rules, personalDetails, cardList, allReportActions}: DeleteOptionData,
+    reportActionsCache: ReportActionsCache,
 ) {
     const transaction = currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] ?? selectedTransaction?.transaction;
     if (!transaction) {
@@ -9039,11 +9034,17 @@ function canDeleteSearchTransaction(
     const parentReportID = transaction.reportID;
     const parentReport = currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`] ?? selectedTransaction?.report;
     const rowReportAction = selectedTransaction?.reportAction;
+    let cachedActions = reportActionsCache.get(parentReportID);
+    if (!cachedActions) {
+        const actionsByID = getReportActionsFromSearchSnapshot(parentReportID, currentSearchResults, allReportActions, true) ?? {};
+        cachedActions = {actionsByID, actions: Object.values(actionsByID)};
+        reportActionsCache.set(parentReportID, cachedActions);
+    }
     // Grouped searches carry no report actions in the snapshot, so the row's own IOU action is kept for the ownership check
-    const parentReportActions = Object.values({
-        ...getReportActionsFromSearchSnapshot(parentReportID, currentSearchResults, allReportActions, true),
-        ...(rowReportAction ? {[rowReportAction.reportActionID]: rowReportAction} : {}),
-    });
+    const parentReportActions =
+        rowReportAction && cachedActions.actionsByID[rowReportAction.reportActionID] !== rowReportAction
+            ? Object.values({...cachedActions.actionsByID, [rowReportAction.reportActionID]: rowReportAction})
+            : cachedActions.actions;
 
     const parentReportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${parentReport?.policyID}`];
     return canDeleteMoneyRequestReport({
@@ -9079,7 +9080,8 @@ function shouldShowDeleteOption(
             canDeleteSearchReport(selectedReport.reportID, (selectedReport.reportID && transactionsByReportID.get(selectedReport.reportID)) || [], deleteOptionData),
         );
     }
-    return Object.keys(selectedTransactions).every((id) => canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData));
+    const reportActionsCache: ReportActionsCache = new Map();
+    return Object.keys(selectedTransactions).every((id) => canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData, reportActionsCache));
 }
 
 /** Whether a Select all delete has a loaded report or expense it can delete. The backend skips the rest. */
@@ -9093,10 +9095,11 @@ function canDeleteAnyLoadedItem(
     if (selectedReports.length && searchDataType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
         return selectedReports.some((report) => canDeleteSearchReport(report.reportID, (report.reportID && transactionsByReportID.get(report.reportID)) || [], deleteOptionData));
     }
+    const reportActionsCache: ReportActionsCache = new Map();
     return Object.keys(selectedTransactions).some((id) => {
         const transaction = deleteOptionData.currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`] ?? selectedTransactions[id]?.transaction;
         // The backend leaves split expenses out, deleting one has to update its split.
-        return !transaction?.comment?.originalTransactionID && canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData);
+        return !transaction?.comment?.originalTransactionID && canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData, reportActionsCache);
     });
 }
 

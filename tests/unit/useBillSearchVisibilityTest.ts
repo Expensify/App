@@ -351,7 +351,7 @@ describe('Spend > Bills', () => {
     it('lists Bills, Needs approval and Ready to pay for an approver and payer with bills', () => {
         // Given a user with bills who approves and pays for a policy with approvals and payments turned on
         // When the Spend menu builds its sections
-        const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy}).find((section) => section.translationPath === 'billPay.bills');
+        const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy}).find((section) => section.translationPath === 'workspace.common.bills');
 
         // Then the Bills section lists all three bill searches
         expect(billsSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
@@ -363,7 +363,7 @@ describe('Spend > Bills', () => {
 
         // When the Spend menu builds its sections
         const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policyWithOtherReimburser}).find(
-            (section) => section.translationPath === 'billPay.bills',
+            (section) => section.translationPath === 'workspace.common.bills',
         );
 
         // Then Ready to pay still shows because policy admins can pay bills when payments are turned on
@@ -375,7 +375,9 @@ describe('Spend > Bills', () => {
         const paymentsAdminPolicy: Policy = {...policy, role: CONST.POLICY.ROLE.PAYMENTS_ADMIN, approver: otherEmail, reimburser: otherEmail};
 
         // When the Spend menu builds its sections
-        const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: paymentsAdminPolicy}).find((section) => section.translationPath === 'billPay.bills');
+        const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: paymentsAdminPolicy}).find(
+            (section) => section.translationPath === 'workspace.common.bills',
+        );
 
         // Then Ready to pay shows because payments admins can pay bills, and Needs approval stays hidden
         expect(billsSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
@@ -387,7 +389,7 @@ describe('Spend > Bills', () => {
 
         // When the Spend menu builds its sections with hasBillAwaitingApproval set to true
         const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: nonApproverPolicy}, true).find(
-            (section) => section.translationPath === 'billPay.bills',
+            (section) => section.translationPath === 'workspace.common.bills',
         );
 
         // Then Needs approval shows so the user can approve the bill assigned to them
@@ -400,7 +402,7 @@ describe('Spend > Bills', () => {
 
         // When the Spend menu builds its sections
         const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policyWithoutApprovals}).find(
-            (section) => section.translationPath === 'billPay.bills',
+            (section) => section.translationPath === 'workspace.common.bills',
         );
 
         // Then Needs approval is hidden because bills on that policy cannot be approved
@@ -412,7 +414,7 @@ describe('Spend > Bills', () => {
         const memberPolicy: Policy = {...policy, role: CONST.POLICY.ROLE.USER, reimburser: otherEmail};
 
         // When the Spend menu builds its sections
-        const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: memberPolicy}).find((section) => section.translationPath === 'billPay.bills');
+        const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: memberPolicy}).find((section) => section.translationPath === 'workspace.common.bills');
 
         // Then Ready to pay is hidden because the member cannot pay bills on that policy
         expect(billsSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]);
@@ -424,7 +426,7 @@ describe('Spend > Bills', () => {
 
         // When the Spend menu builds its sections
         const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${personalPolicy.id}`]: personalPolicy}).find(
-            (section) => section.translationPath === 'billPay.bills',
+            (section) => section.translationPath === 'workspace.common.bills',
         );
 
         // Then Ready to pay is hidden because personal policies are not paid group policies
@@ -436,7 +438,9 @@ describe('Spend > Bills', () => {
         const policyWithoutPayments = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO};
 
         // When the Spend menu builds its sections
-        const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policyWithoutPayments}).find((section) => section.translationPath === 'billPay.bills');
+        const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policyWithoutPayments}).find(
+            (section) => section.translationPath === 'workspace.common.bills',
+        );
 
         // Then the Bills section has no Ready to pay because payments are turned off on the policy
         expect(billsSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]);
@@ -448,7 +452,7 @@ describe('Spend > Bills', () => {
         const sections = getTypeMenuSections(false, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy});
 
         // Then there is no Bills section
-        expect(sections.some((section) => section.translationPath === 'billPay.bills')).toBe(false);
+        expect(sections.some((section) => section.translationPath === 'workspace.common.bills')).toBe(false);
     });
 
     it('uses hasBills in getSuggestedSearchesVisibility as the source of truth for bill keys', () => {
@@ -496,7 +500,7 @@ describe('Spend > Bills', () => {
 
     it('produces valid search queries for every Bills menu item and rejects unsupported bill filters', () => {
         // Given a payer and approver with bills so all three Bills menu items show
-        const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy}).find((section) => section.translationPath === 'billPay.bills');
+        const billsSection = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy}).find((section) => section.translationPath === 'workspace.common.bills');
         const invalidBillQuery = buildSearchQueryJSON('type:bill merchant:Vendor');
 
         // When the client validates each Bills menu query and a bill query with an expense-only filter
@@ -512,9 +516,9 @@ describe('Spend > Bills', () => {
         const policyWithoutPayments: Policy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO};
 
         // When the Spend menu builds its sections with only hasStandaloneInvoice set
-        const billsSectionWithoutPolicy = getTypeMenuSections(true, {}, false, true, false).find((section) => section.translationPath === 'billPay.bills');
+        const billsSectionWithoutPolicy = getTypeMenuSections(true, {}, false, true, false).find((section) => section.translationPath === 'workspace.common.bills');
         const billsSectionWithPolicy = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policyWithoutPayments}, false, true, false).find(
-            (section) => section.translationPath === 'billPay.bills',
+            (section) => section.translationPath === 'workspace.common.bills',
         );
 
         // Then Bills and Ready to pay show and Needs approval stays hidden because standalone invoices do not go through bill approval

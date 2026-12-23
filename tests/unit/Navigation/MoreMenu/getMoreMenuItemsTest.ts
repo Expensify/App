@@ -82,7 +82,7 @@ describe('getMoreMenuItems', () => {
             MORE_MENU.ITEM.INSIGHTS,
             MORE_MENU.ITEM.WORKSPACES,
         ]);
-        expect(items.at(0)).toMatchObject({translationPath: 'billPay.bills', iconName: 'InvoiceGeneric'});
+        expect(items.at(0)).toMatchObject({translationPath: 'workspace.common.bills', iconName: 'InvoiceGeneric'});
         expect(items.at(1)).toMatchObject({translationPath: 'search.tabs.invoices', iconName: 'InvoiceGeneric'});
         expect(items.at(2)).toMatchObject({translationPath: 'search.savedSearchesMenuItemTitle', iconName: 'Bookmark'});
         expect(items.at(3)).toMatchObject({translationPath: 'search.tabs.accounting', iconName: 'Book'});

@@ -98,7 +98,7 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
     },
     {
         id: FLAT_NAV.SECTION.BILLS,
-        translationPath: 'billPay.bills',
+        translationPath: 'workspace.common.bills',
         iconName: 'InvoiceGeneric',
         searchKeys: [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY],
         rowSearchKey: CONST.SEARCH.SEARCH_KEYS.BILLS,
