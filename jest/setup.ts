@@ -198,6 +198,10 @@ jest.mock('../modules/background-task/src/NativeReactNativeBackgroundTask', () =
     onBackgroundTaskExecution: jest.fn(),
 }));
 
+jest.mock('../modules/bootsplash/src/NativeBootSplash', () => ({
+    hide: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock('../modules/hybrid-app/src/NativeReactNativeHybridApp', () => ({
     isHybridApp: jest.fn(),
     closeReactNativeApp: jest.fn(),
@@ -327,7 +331,8 @@ jest.mock('@libs/prepareRequestPayload/index.native.ts', () => ({
                 continue;
             }
 
-            formData.append(key, value as string | Blob);
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- FormData turns each supported non-Blob value into the same string
+            formData.append(key, value instanceof Blob ? value : String(value));
         }
 
         return Promise.resolve(formData);

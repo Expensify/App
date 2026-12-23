@@ -18,6 +18,7 @@ import type {SidePanelContext} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import {isConciergeDescendantSelector} from '@selectors/Report';
+import Onyx from 'react-native-onyx';
 
 /**
  * Returns a callback that opens the side panel (or Concierge chat on native)
@@ -38,7 +39,6 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
     const [targetReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(targetReportID)}`);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {timezone, accountID: currentUserAccountID} = currentUserPersonalDetails;
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const delegateAccountID = useDelegateAccountID();
     const {setShowFullHistory} = useConciergeChatHistoryActions(isInSidePanel);
     const shouldShowAskConcierge = !!targetReportID && !!targetReport;
@@ -46,11 +46,12 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
     const shouldRespondInThread = targetReportID === conciergeReportID;
     const openThreadInSidePanel = isInSidePanel ? (threadReportID: string) => openConciergeAnywhere({forceConcierge, reportID: threadReportID}) : undefined;
 
-    const askConcierge = (searchQuery: string, sidePanelContext?: SidePanelContext) => {
+    const askConcierge = async (searchQuery: string, sidePanelContext?: SidePanelContext) => {
         const trimmedQuery = searchQuery.trim();
         if (!trimmedQuery || !shouldShowAskConcierge) {
             return;
         }
+        const quickAction = await Onyx.get(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
         const isTask = createTaskFromMarkdown({text: trimmedQuery, parentReport: targetReport, currentUserPersonalDetails, quickAction, delegateAccountID});
         if (isTask) {
             if (shouldRespondInThread) {

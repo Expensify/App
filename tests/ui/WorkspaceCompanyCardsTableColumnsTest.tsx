@@ -35,6 +35,7 @@ const ACCOUNT_ID = 1;
 const QBO_EXPORT_ACCOUNT_NVP = CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_QUICKBOOKS_ONLINE_EXPORT_ACCOUNT;
 const ROOT_ERROR_KEY = 'rootError';
 const START_DATE_ERROR_KEY = 'startDateError';
+const CARD_TITLE_ERROR_KEY = 'cardTitleError';
 
 let capturedColumns: Array<TableColumn<string, WorkspaceCompanyCardTableItemData>> = [];
 let capturedData: WorkspaceCompanyCardTableItemData[] = [];
@@ -323,19 +324,48 @@ describe('WorkspaceCompanyCardsTable row feedback', () => {
         await waitForBatchedUpdates();
     });
 
-    it('combines root and transaction start date errors on the same row', async () => {
-        // Given an assigned card whose unassignment and start-date updates both failed
+    it('combines root, transaction start date and card name errors on the same row', async () => {
+        // Given an assigned card whose unassignment, start-date and name updates all failed
         const card = buildAssignedCard({
             errors: {[ROOT_ERROR_KEY]: 'Unassignment failed'},
             errorFields: {scrapeMinDate: {[START_DATE_ERROR_KEY]: 'Start date update failed'}},
+            nameValuePairs: {errorFields: {cardTitle: {[CARD_TITLE_ERROR_KEY]: 'Card name update failed'}}},
         });
 
         // When the company cards table builds its row data
         renderTable(buildCompanyCards(card));
         await waitForBatchedUpdates();
 
-        // Then both failures are forwarded together instead of competing for one slot
-        expect(capturedData.at(0)?.errors).toEqual({[ROOT_ERROR_KEY]: 'Unassignment failed', [START_DATE_ERROR_KEY]: 'Start date update failed'});
+        // Then all failures are forwarded together instead of competing for one slot
+        expect(capturedData.at(0)?.errors).toEqual({
+            [ROOT_ERROR_KEY]: 'Unassignment failed',
+            [START_DATE_ERROR_KEY]: 'Start date update failed',
+            [CARD_TITLE_ERROR_KEY]: 'Card name update failed',
+        });
+    });
+
+    it('forwards a failed card name update when there are no other errors', async () => {
+        // Given an assigned card whose rename failed independently of other edits
+        const card = buildAssignedCard({nameValuePairs: {errorFields: {cardTitle: {[CARD_TITLE_ERROR_KEY]: 'Card name update failed'}}}});
+
+        // When the company cards table builds its row data
+        renderTable(buildCompanyCards(card));
+        await waitForBatchedUpdates();
+
+        // Then the rename failure alone is enough to show row feedback
+        expect(capturedData.at(0)?.errors).toEqual({[CARD_TITLE_ERROR_KEY]: 'Card name update failed'});
+    });
+
+    it('forwards the card name pending state to the row', async () => {
+        // Given an assigned card with an offline rename and no other pending updates
+        const card = buildAssignedCard({nameValuePairs: {pendingFields: {cardTitle: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}});
+
+        // When the company cards table builds its row data
+        renderTable(buildCompanyCards(card));
+        await waitForBatchedUpdates();
+
+        // Then OfflineWithFeedback receives the pending state needed to dim the row offline
+        expect(capturedData.at(0)?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
     });
 
     it('forwards the transaction start date pending state to the row', async () => {
@@ -350,11 +380,12 @@ describe('WorkspaceCompanyCardsTable row feedback', () => {
         expect(capturedData.at(0)?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
     });
 
-    it('prioritizes card deletion over a pending transaction start date update', async () => {
-        // Given a card that is being unassigned while its transaction start date update is still pending
+    it('prioritizes card deletion over pending field updates', async () => {
+        // Given a card that is being unassigned while its start date and name updates are still pending
         const card = buildAssignedCard({
             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
             pendingFields: {scrapeMinDate: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            nameValuePairs: {pendingFields: {cardTitle: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}},
         });
 
         // When the company cards table builds its row data
@@ -383,12 +414,13 @@ describe('WorkspaceCompanyCardsTable row feedback', () => {
         expect(capturedData.at(0)?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
     });
 
-    it('keeps a failed transaction start date update visible while the feed-level connection error is displayed', async () => {
-        // Given a broken feed and a card with both root and start-date errors
+    it('keeps failed field updates visible while the feed-level connection error is displayed', async () => {
+        // Given a broken feed and a card with root, start-date and name errors
         mockCardFeedErrors = {[FEED_NAME]: {shouldPromptBrokenConnection: true}};
         const card = buildAssignedCard({
             errors: {[ROOT_ERROR_KEY]: 'Unassignment failed'},
             errorFields: {scrapeMinDate: {[START_DATE_ERROR_KEY]: 'Start date update failed'}},
+            nameValuePairs: {errorFields: {cardTitle: {[CARD_TITLE_ERROR_KEY]: 'Card name update failed'}}},
         });
 
         // When the company cards table builds its row data
@@ -396,7 +428,71 @@ describe('WorkspaceCompanyCardsTable row feedback', () => {
         await waitForBatchedUpdates();
 
         // Then the feed-level prompt owns the root error while the independent field failure remains actionable on the row
-        expect(capturedData.at(0)?.errors).toEqual({[START_DATE_ERROR_KEY]: 'Start date update failed'});
+        expect(capturedData.at(0)?.errors).toEqual({[START_DATE_ERROR_KEY]: 'Start date update failed', [CARD_TITLE_ERROR_KEY]: 'Card name update failed'});
+    });
+
+    it('dismisses both failed edits when their error messages are identical', async () => {
+        // Given failed name and start date edits that share the generic error shown on the row.
+        const genericError = TestHelper.translateLocal('common.genericErrorMessage');
+        const card = buildAssignedCard({
+            errorFields: {scrapeMinDate: {[START_DATE_ERROR_KEY]: genericError}},
+            nameValuePairs: {
+                errorFields: {
+                    cardTitle: {[CARD_TITLE_ERROR_KEY]: genericError},
+                    exportAccount: {exportAccountError: 'Export account update failed'},
+                },
+            },
+        });
+        const workspaceCardsKey = `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${DOMAIN_OR_WORKSPACE_ACCOUNT_ID}_${BANK_NAME}` as const;
+        await Onyx.set(workspaceCardsKey, {[card.cardID]: card});
+        await Onyx.set(ONYXKEYS.CARD_LIST, {[card.cardID]: buildAssignedCard({nameValuePairs: card.nameValuePairs})});
+        renderTable(buildCompanyCards(card));
+        await waitForBatchedUpdates();
+
+        // When the user dismisses feedback, both failures must be cleared even though the text is deduplicated.
+        expect(capturedData.at(0)?.errors).toEqual({[START_DATE_ERROR_KEY]: genericError, [CARD_TITLE_ERROR_KEY]: genericError});
+        expect(capturedData.at(0)?.onDismissError).toEqual(expect.any(Function));
+        capturedData.at(0)?.onDismissError?.();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the start date error is cleared from the workspace and the rename error is cleared from both lists.
+        const workspaceCards = await Onyx.get(workspaceCardsKey);
+        const cards = await Onyx.get(ONYXKEYS.CARD_LIST);
+        expect(workspaceCards?.[card.cardID]?.errorFields?.scrapeMinDate).toBeFalsy();
+        for (const storedCard of [workspaceCards?.[card.cardID], cards?.[card.cardID]]) {
+            expect(storedCard).toBeDefined();
+            expect(storedCard?.nameValuePairs?.errorFields?.cardTitle).toBeFalsy();
+            expect(storedCard?.nameValuePairs?.errorFields?.exportAccount).toEqual({exportAccountError: 'Export account update failed'});
+        }
+    });
+
+    it('dismisses the card name error in both card lists without clearing unrelated field errors', async () => {
+        // Given the same failed rename in the workspace table and card details data
+        const card = buildAssignedCard({
+            nameValuePairs: {
+                errorFields: {
+                    cardTitle: {[CARD_TITLE_ERROR_KEY]: 'Card name update failed'},
+                    exportAccount: {exportAccountError: 'Export account update failed'},
+                },
+            },
+        });
+        const workspaceCardsKey = `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${DOMAIN_OR_WORKSPACE_ACCOUNT_ID}_${BANK_NAME}` as const;
+        await Onyx.set(workspaceCardsKey, {[card.cardID]: card});
+        await Onyx.set(ONYXKEYS.CARD_LIST, {[card.cardID]: card});
+        renderTable(buildCompanyCards(card));
+        await waitForBatchedUpdates();
+
+        // When the table row's error is dismissed
+        capturedData.at(0)?.onDismissError?.();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the details panel cannot show the dismissed rename error and other field errors remain
+        const workspaceCards = await Onyx.get(workspaceCardsKey);
+        const cards = await Onyx.get(ONYXKEYS.CARD_LIST);
+        for (const storedCard of [workspaceCards?.[card.cardID], cards?.[card.cardID]]) {
+            expect(storedCard?.nameValuePairs?.errorFields?.cardTitle).toBeFalsy();
+            expect(storedCard?.nameValuePairs?.errorFields?.exportAccount).toEqual({exportAccountError: 'Export account update failed'});
+        }
     });
 });
 

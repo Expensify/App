@@ -597,6 +597,9 @@ type QBOConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<{
      */
     autoCreateVendor: boolean;
 
+    /** Whether workspace admins can create new QuickBooks Online vendors from Expensify. Distinct from autoCreateVendor, which auto-creates employee vendor records on export. */
+    canCreateVendors?: boolean;
+
     /** Default vendor ID for travel expenses */
     travelInvoicingVendorID?: string;
 
@@ -3764,6 +3767,24 @@ type OdooAccount = {
 };
 
 /**
+ * Journal of the selected Odoo company. Bill payments and card settlements are recorded in a bank journal.
+ */
+type OdooJournal = {
+    id: string;
+
+    name: string;
+
+    /** Short journal code, such as BNK1 */
+    code: string;
+
+    /** Odoo's journal type, such as bank or purchase. The values the Advanced page uses are in `CONST.ODOO_JOURNAL_TYPE`. */
+    type: string;
+
+    /** ISO 4217 code of the journal's currency. It's missing for journals in the company currency, so use the selected company's currency then. */
+    currency?: string;
+};
+
+/**
  * Vendor (an Odoo contact used on purchases) that bills and journal entries can be exported to.
  */
 type OdooVendor = {
@@ -3798,6 +3819,8 @@ type OdooConnectionData = {
     accounts?: OdooAccount[];
 
     vendors?: OdooVendor[];
+
+    journals?: OdooJournal[];
 };
 
 /**
@@ -3819,6 +3842,12 @@ type OdooExport = {
 
     /** Vendor for company card expenses without a matching vendor. When empty, the backend creates a Credit Card Misc vendor once and saves it here. */
     defaultVendorID: string;
+
+    /** When reports export, which only applies with auto-sync on. Missing means accrual. */
+    accountingMethod?: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** Account that Consolidated Travel Billing settlements pay off */
+    travelInvoicingPayableAccountID?: string;
 };
 
 /**
@@ -3845,6 +3874,27 @@ type OdooAutoSync = {
 };
 
 /**
+ * Settings for what Odoo records when Expensify pays reports and settles Expensify Card and Consolidated Travel Billing balances.
+ * A missing value means reimbursed reports sync, and that the Expensify Card and Consolidated Travel Billing settlements don't.
+ */
+type OdooSync = {
+    syncReimbursedReports?: boolean;
+
+    /** Bank journal the bill payment is registered in when a report is reimbursed */
+    billPaymentJournalID?: string;
+
+    syncExpensifyCardSettlements?: boolean;
+
+    /** Bank journal whose Outstanding Payments account the Expensify Card settlement entry credits */
+    settlementsJournalID?: string;
+
+    syncTravelInvoicingSettlements?: boolean;
+
+    /** Bank journal the Consolidated Travel Billing settlement is recorded in */
+    travelInvoicingSettlementsJournalID?: string;
+};
+
+/**
  * Connection config for Odoo.
  */
 type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
@@ -3864,8 +3914,9 @@ type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         export?: OdooExport;
 
-        /** Auto-sync settings, which the Advanced page adds in a later release */
         autoSync?: OdooAutoSync;
+
+        sync?: OdooSync;
 
         /** Collection of errors coming from BE */
         errors?: OnyxCommon.Errors;
@@ -3877,6 +3928,8 @@ type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     | typeof CONST.ODOO_CONFIG.SYNC_TAX_RATES
     | OdooCodingFieldMappingsOfflineFeedbackKey
     | keyof OdooExport
+    | typeof CONST.ODOO_CONFIG.AUTO_SYNC
+    | keyof OdooSync
 >;
 
 /**
@@ -3905,6 +3958,21 @@ type CountAccount = {
 
     /** Whether the account is a real bank, cash or card account, as opposed to a ledger-only account */
     isPhysicalAccount?: boolean;
+
+    /** The account's class, like `Assets` or `Liabilities` */
+    type?: string;
+
+    /** The account's group within its class, like `Cash & Bank` */
+    subType?: string;
+
+    /** Hidden accounts aren't offered in COUNT, so the pickers leave them out */
+    isHidden?: boolean;
+
+    /** Whether transactions can be posted to the account. Payments can't go to an account that can't be posted to */
+    isPostable?: boolean;
+
+    /** ISO 4217 code of the account's currency, which can differ from the COUNT workspace's. Unset means the workspace's currency */
+    currency?: string;
 };
 
 /**
@@ -3983,6 +4051,38 @@ type CountExport = {
      * as expense receipts, and the rest as transactions. Off when unset.
      */
     cardHasFeed: Record<CardFeedWithNumber, boolean>;
+
+    /** Whether auto-sync exports reports when they're final approved (accrual) or paid (cash). Accrual when unset */
+    accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** The COUNT account Consolidated Travel Billing charges are payable to. The backend still calls it travel invoicing */
+    travelInvoicingPayableAccountID: string;
+};
+
+/**
+ * Settings that sync payments and settlements back to COUNT. The travel keys keep the backend's travel invoicing names.
+ */
+type CountSync = {
+    /** On when unset */
+    syncReimbursedReports: boolean;
+
+    /** The COUNT bank account that pays the bills of reports reimbursed in Expensify */
+    billPaymentAccountID: string;
+
+    /** Whether the bill payment account has a bank feed in COUNT. The payment then comes in through the feed, so it isn't created. Off when unset */
+    billPaymentAccountHasFeed: boolean;
+
+    /** Off when unset */
+    syncExpensifyCardSettlements: boolean;
+
+    /** The COUNT bank account that Expensify Card settlements are paid from */
+    settlementsBankAccountID: string;
+
+    /** Off when unset */
+    syncTravelInvoicingSettlements: boolean;
+
+    /** The COUNT bank account that Consolidated Travel Billing settlements are paid from */
+    travelInvoicingSettlementsBankAccountID: string;
 };
 
 /** Offline feedback key for a company card feed's bank feed toggle */
@@ -4009,7 +4109,9 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         export?: CountExport;
 
-        /** Auto-sync settings, which the Advanced page adds in a later release */
+        sync?: CountSync;
+
+        /** Auto-sync settings. Off when unset */
         autoSync?: CountAutoSync;
 
         /** Collection of errors coming from BE */
@@ -4017,7 +4119,7 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         errorFields?: OnyxCommon.ErrorFields;
     },
-    CountCodingFieldMappingsOfflineFeedbackKey | CountExportCardHasFeedOfflineFeedbackKey | keyof CountExport
+    CountCodingFieldMappingsOfflineFeedbackKey | CountExportCardHasFeedOfflineFeedbackKey | keyof CountExport | keyof CountSync
 >;
 
 /** State of integration connection */
@@ -4143,6 +4245,12 @@ type ACHAccount = {
 type ReimbursementCountryInfo = OnyxCommon.OnyxValueWithOfflineFeedback<{
     /** ID of the withdrawal account the policy reimburses from in this country, when one is connected */
     bankAccountID?: number;
+
+    /** For AU accounts this is the BSB */
+    routingNumber?: string;
+
+    /** Masked to the last 4 digits */
+    accountNumber?: string;
 
     /** One of `CONST.BANK_ACCOUNT.STATE` */
     state?: string;
@@ -4733,6 +4841,9 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether approvals are locked by an Expensify Card with a monthly limit */
         areApprovalsLockedByExpensifyCard?: boolean;
 
+        /** Account manager of the workspace owner's company, loaded with the Workflows page. 0 when that company has none */
+        accountManagerAccountID?: number;
+
         /** Whether the workflows feature is enabled */
         areWorkflowsEnabled?: boolean;
 
@@ -5038,6 +5149,8 @@ export type {
     CountExportDate,
     CountAccount,
     CountVendor,
+    CountSync,
+    CountAutoSync,
 };
 
 /**
@@ -5054,4 +5167,4 @@ export type {ZohoBooksAutoSync, ZohoBooksCoding, ZohoBooksConnectionsConfig, Zoh
  */
 export type {DigitsAutoSync, DigitsCoding, DigitsConnectionsConfig, DigitsExport, DigitsSync};
 
-export type {OdooAccount, OdooCoding, OdooConnectionData, OdooConnectionsConfig, OdooExport, OdooSubsidiary, OdooVendor};
+export type {OdooAccount, OdooCoding, OdooConnectionData, OdooConnectionsConfig, OdooExport, OdooJournal, OdooSubsidiary, OdooSync, OdooVendor};

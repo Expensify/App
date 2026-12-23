@@ -21,7 +21,7 @@ type EmojiReactionBubbleProps = {
     /**
      * Called when the user presses on the reaction bubble.
      */
-    onPress: () => void;
+    onPress: () => void | Promise<void>;
 
     /**
      * Called when the user long presses or right clicks

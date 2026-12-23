@@ -17,15 +17,17 @@ import {setDraftSplitTransaction} from '@userActions/IOU/Split';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import ONYXKEYS from '@src/ONYXKEYS';
 
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import AutomaticFieldHint from './AutomaticFieldHint';
 import ExpenseFieldContainer from './ExpenseFieldContainer';
 import {useExpenseFormLayout} from './ExpenseFormLayoutContext';
 import {merchantStateSelector} from './selectors';
-import useSplitDraftBaseTransaction from './useSplitDraftBaseTransaction';
+import {getSplitDraftBaseTransaction} from './useSplitDraftBaseTransaction';
 import useTransactionSelector from './useTransactionSelector';
 
 type MerchantFieldProps = {
@@ -45,7 +47,6 @@ function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
 
     const merchantState = useTransactionSelector(transactionID, merchantStateSelector);
-    const {baseTransaction} = useSplitDraftBaseTransaction(transactionID);
 
     const merchantValue = merchantState?.merchant ?? '';
     const displayMerchantValue = isUntypedPlaceholderMerchant(merchantState?.isMerchantSet, merchantValue) ? '' : merchantValue;
@@ -96,7 +97,7 @@ function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}
 
     const shouldDisplayMerchantError = !!merchantErrorText;
 
-    const handleMerchantInputChange = (newMerchant: string) => {
+    const saveMerchant = async (newMerchant: string) => {
         setMerchantInput(newMerchant);
 
         if (!transactionID) {
@@ -106,6 +107,12 @@ function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}
         // When editing a split expense, persist directly to the split draft so that
         // SplitBillDetailsPage and completeSplitBill read the latest value.
         if (isEditingSplitBill) {
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a useOnyx read that never used the Search snapshot, since the confirmation fields mount outside SearchScopeProvider
+            const [splitDraftTransaction, savedTransaction] = await Onyx.multiGet([
+                `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
+                `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
+            ]);
+            const baseTransaction = getSplitDraftBaseTransaction(splitDraftTransaction, savedTransaction);
             if (newMerchant.trim() === '') {
                 setDraftSplitTransaction(translate, transactionID, baseTransaction, {merchant: '', isMerchantSet: false}, getCurrencyDecimals, getCurrencySymbol);
                 return;
@@ -132,7 +139,7 @@ function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}
                     ref={merchantInputRef}
                     value={merchantInput}
                     readOnly={didConfirm || isDiscardModalVisible}
-                    onChangeText={handleMerchantInputChange}
+                    onChangeText={saveMerchant}
                     onFocus={() => {
                         setIsMerchantInputFocused(true);
                         onActiveFieldChange?.(merchantInputRef);
