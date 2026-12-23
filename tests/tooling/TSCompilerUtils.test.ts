@@ -863,8 +863,18 @@ describe('TSCompilerUtils', () => {
             expect(await api.printer.printNode(result)).toBe(code);
         });
 
-        it('throws error for malformed code string', async () => {
-            await expect(TSCompilerUtils.parseCodeStringToAST('invalid syntax {', api)).rejects.toThrow('Malformed code string');
+        it('includes the compiler diagnostic for malformed code', async () => {
+            // Given an incomplete expression, the diagnostic should tell the caller what is missing.
+            const code = '1 +';
+            // When parsing the expression, then the error includes the syntax diagnostic.
+            await expect(TSCompilerUtils.parseCodeStringToAST(code, api)).rejects.toThrow('Expression expected.');
+        });
+
+        it('reports compiler connection errors for valid code', async () => {
+            // Given a closed compiler connection,
+            await api.close();
+            // when parsing valid code, then the compiler error is reported rather than a syntax error.
+            await expect(TSCompilerUtils.parseCodeStringToAST('1 + 2', api)).rejects.toThrow(/closed/i);
         });
 
         it('throws error for empty code string', async () => {

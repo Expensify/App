@@ -118,16 +118,18 @@ class ComprehensiveStylesFinder {
         let indexContent: string | undefined;
         for (const file of styleFiles) {
             const fullPath = path.join(this.rootDir, file);
+            let fileContent: string;
             try {
-                const fileContent = fs.readFileSync(fullPath, 'utf8');
-                await using parsed = await api.createSourceFile(fullPath, fileContent);
-                if (file === 'src/styles/index.ts') {
-                    indexContent = fileContent;
-                }
-                this.extractStyleKeysFromFile(parsed.sourceFile, file);
+                fileContent = fs.readFileSync(fullPath, 'utf8');
             } catch (error) {
                 console.warn(`Warning: Could not read style file ${file}:`, error);
+                continue;
             }
+            await using parsed = await api.createSourceFile(fullPath, fileContent);
+            if (file === 'src/styles/index.ts') {
+                indexContent = fileContent;
+            }
+            this.extractStyleKeysFromFile(parsed.sourceFile, file);
         }
 
         // Spread crediting must run after every style file has registered its definitions, or glob order decides which spreads count.
@@ -379,39 +381,19 @@ class ComprehensiveStylesFinder {
             return;
         }
 
-        try {
-            await using parsed = await api.createSourceFile(path.join(this.rootDir, file), content);
-            this.removeUsedStyleKeys(parsed.sourceFile, keysToCheck, file);
-        } catch (error) {
-            console.warn(`Warning: Could not parse ${file} for usage detection, falling back to text search:`, error);
-            for (const key of keysToCheck) {
-                this.styleDefinitions.delete(key);
-            }
-        }
+        await using parsed = await api.createSourceFile(path.join(this.rootDir, file), content);
+        this.removeUsedStyleKeys(parsed.sourceFile, keysToCheck, file);
     }
 
     private async checkSpreadPatternsInStylesFile(api: TsrsApi, content: string, file: string): Promise<void> {
-        try {
-            await using parsed = await api.createSourceFile(path.join(this.rootDir, file), content);
-
-            const visit = (node: ts.Node) => {
-                // Handle object spread assignments (in object literals)
-                if (ts.isSpreadAssignment(node)) {
-                    this.handleSpreadExpression(node.expression);
-                }
-
-                // Handle array/function spread elements
-                else if (ts.isSpreadElement(node)) {
-                    this.handleSpreadExpression(node.expression);
-                }
-
-                node.forEachChild(visit);
-            };
-
-            visit(parsed.sourceFile);
-        } catch (error) {
-            console.warn(`Warning: Could not parse ${file} for spread detection:`, error);
-        }
+        await using parsed = await api.createSourceFile(path.join(this.rootDir, file), content);
+        const visit = (node: ts.Node) => {
+            if (ts.isSpreadAssignment(node) || ts.isSpreadElement(node)) {
+                this.handleSpreadExpression(node.expression);
+            }
+            node.forEachChild(visit);
+        };
+        visit(parsed.sourceFile);
     }
 
     private handleSpreadExpression(expression: ts.Expression): void {
@@ -489,18 +471,20 @@ class ComprehensiveStylesFinder {
             }
 
             const parent = node.parent;
+            let usedKey: string | undefined;
             if (ts.isIdentifier(node)) {
                 const isPropertyName =
                     parent &&
                     (ts.isPropertyAssignment(parent) || ts.isMethodDeclaration(parent) || ts.isGetAccessorDeclaration(parent) || ts.isSetAccessorDeclaration(parent)) &&
                     parent.name === node;
-                if (!isPropertyName && remainingKeys.delete(node.text)) {
-                    this.styleDefinitions.delete(node.text);
+                if (!isPropertyName) {
+                    usedKey = node.text;
                 }
             } else if (ts.isStringLiteral(node) && (countStringLiterals || (parent && ts.isElementAccessExpression(parent) && parent.argumentExpression === node))) {
-                if (remainingKeys.delete(node.text)) {
-                    this.styleDefinitions.delete(node.text);
-                }
+                usedKey = node.text;
+            }
+            if (usedKey !== undefined && remainingKeys.delete(usedKey)) {
+                this.styleDefinitions.delete(usedKey);
             }
 
             node.forEachChild(visit);

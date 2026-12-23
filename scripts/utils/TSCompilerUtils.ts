@@ -1,7 +1,7 @@
 import * as ts from 'tsrs/ast';
 import * as factory from 'tsrs/ast/factory';
 // eslint-disable-next-line rulesdir/no-api-in-views -- This is the local compiler API, not the app's network API.
-import {API as TsrsApi, isRemoteNode} from 'tsrs/async';
+import {API as TsrsApi, flattenDiagnosticMessage, isRemoteNode} from 'tsrs/async';
 
 const taggedTemplateRawText = new WeakMap<ts.NoSubstitutionTemplateLiteral, string>();
 
@@ -286,42 +286,35 @@ function buildDotNotationPath(node: ts.Node, rootNode?: ts.Node): string | null 
  * @disclaimer This is intended to work only for single expressions of code, not entire files or multiple statements.
  */
 async function parseCodeStringToAST(codeString: string, api: TsrsApi): Promise<ts.Expression> {
-    try {
-        const sourceText = `const temp = ${codeString};`;
-        const {diagnostics} = await api.transpileModule(sourceText, {fileName: 'temp.ts', reportDiagnostics: true});
-        if (diagnostics?.length) {
-            throw new Error(`Malformed code string: ${codeString}`);
-        }
-        const lease = await api.createSourceFile('temp.ts', sourceText);
-        try {
-            const tempStatement = lease.sourceFile.statements.at(0);
-            if (!tempStatement || !ts.isVariableStatement(tempStatement)) {
-                throw new Error(`Malformed code string: ${codeString}`);
-            }
-            const declaration = tempStatement.declarationList.declarations.at(0);
-            if (!declaration?.initializer) {
-                throw new Error(`No initializer found in code string: ${codeString}`);
-            }
-            // Synthesized clones lose source spelling, which arbitrary template tags can observe through strings.raw.
-            const clone = ts.getSynthesizedDeepClone(declaration.initializer);
-            const originalTemplates = getTaggedTemplatesWithoutSubstitutions(declaration.initializer);
-            const clonedTemplates = getTaggedTemplatesWithoutSubstitutions(clone);
-            for (const [index, template] of originalTemplates.entries()) {
-                const clonedTemplate = clonedTemplates.at(index);
-                if (clonedTemplate) {
-                    taggedTemplateRawText.set(clonedTemplate, template.getText());
-                }
-            }
-            return clone;
-        } finally {
-            await lease.dispose();
-        }
-    } catch (error) {
-        if (error instanceof Error && error.message.includes('code string')) {
-            throw error; // Re-throw our custom errors
-        }
+    const fileName = 'temp.ts';
+    const sourceText = `const temp = ${codeString};`;
+    const {diagnostics} = await api.transpileModule(sourceText, {fileName, reportDiagnostics: true});
+    const diagnostic = diagnostics?.at(0);
+    if (diagnostic) {
+        throw new Error(`Malformed code string: ${codeString}\n${flattenDiagnosticMessage(diagnostic, '\n')}`);
+    }
+
+    await using lease = await api.createSourceFile(fileName, sourceText);
+    const tempStatement = lease.sourceFile.statements.at(0);
+    if (!tempStatement || !ts.isVariableStatement(tempStatement)) {
         throw new Error(`Malformed code string: ${codeString}`);
     }
+    const declaration = tempStatement.declarationList.declarations.at(0);
+    if (!declaration?.initializer) {
+        throw new Error(`No initializer found in code string: ${codeString}`);
+    }
+
+    // Synthesized clones lose source spelling, which template tags can observe through strings.raw.
+    const clone = ts.getSynthesizedDeepClone(declaration.initializer);
+    const originalTemplates = getTaggedTemplatesWithoutSubstitutions(declaration.initializer);
+    const clonedTemplates = getTaggedTemplatesWithoutSubstitutions(clone);
+    for (const [index, template] of originalTemplates.entries()) {
+        const clonedTemplate = clonedTemplates.at(index);
+        if (clonedTemplate) {
+            taggedTemplateRawText.set(clonedTemplate, template.getText());
+        }
+    }
+    return clone;
 }
 
 /**
@@ -577,6 +570,7 @@ async function printWithoutComments(api: TsrsApi, node: ts.Node): Promise<string
             }
         }
         let result = code;
+        // Apply edits from right to left so earlier offsets still refer to the same text.
         for (const {start, end, text} of replacements.sort((left, right) => right.start - left.start)) {
             result = result.slice(0, start) + text + result.slice(end);
         }

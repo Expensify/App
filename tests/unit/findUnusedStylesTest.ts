@@ -6,6 +6,7 @@ import * as fs from 'fs';
 import {globSync} from 'glob';
 
 import {ComprehensiveStylesFinder} from '../../scripts/findUnusedStyles';
+import {TsrsApi} from '../../scripts/utils/TSCompilerUtils';
 import createMock from '../utils/createMock';
 
 jest.mock('fs', () => ({
@@ -319,6 +320,24 @@ describe('findUnusedStyles', () => {
     });
 
     describe('Error Handling', () => {
+        test('fails the scan when the compiler disconnects during usage analysis', async () => {
+            // Given an unused style that appears in a comment, a text search would count it as used.
+            setupMockFiles('const styles = () => ({unusedStyle: {width: 1}}); export default styles;', '// unusedStyle');
+            const compilerError = new Error('API server connection lost');
+            // eslint-disable-next-line @typescript-eslint/unbound-method -- The mock calls the original with the compiler instance as its receiver.
+            const createSourceFile = TsrsApi.prototype.createSourceFile;
+            jest.spyOn(TsrsApi.prototype, 'createSourceFile').mockImplementation(function (this: TsrsApi, fileName, ...args) {
+                if (fileName.endsWith('index.ts')) {
+                    return createSourceFile.call(this, fileName, ...args);
+                }
+                return Promise.reject(compilerError);
+            });
+
+            // When the compiler disconnects while parsing the file with the comment,
+            // then the scan fails instead of reporting that the style is used.
+            await expect(finder.findUnusedStyles()).rejects.toBe(compilerError);
+        });
+
         test('should handle file read errors gracefully', async () => {
             mockGlobSync.mockReturnValueOnce(['src/styles/index.ts']).mockReturnValueOnce(['src/components/Test.tsx']);
 
