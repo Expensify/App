@@ -26,12 +26,14 @@ async function cropOrRotateImageWithMaxSize(uri: string, actions: Action[], opti
                 isAccepted = true;
                 return image;
             }
+            // An iOS fallback is the untouched original, so resizing it again would fail the same way.
             if (attempt === MAX_RESIZE_ATTEMPTS || ('isOriginalFallback' in image && image.isOriginalFallback)) {
                 throw new Error('Edited receipt exceeds upload limit');
             }
 
             // eslint-disable-next-line no-await-in-loop -- the next dimensions depend on this output, not just the requested resize
             const {width, height} = await getImageResolution(image);
+            // A 1px-wide image cannot be resized any narrower, because the target width is at least 1.
             if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 1 || height <= 0) {
                 throw new Error('Cannot determine edited receipt dimensions');
             }

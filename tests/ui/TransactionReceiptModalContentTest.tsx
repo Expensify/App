@@ -93,7 +93,7 @@ jest.mock('@components/Button', () => {
 
 jest.mock('@components/ReceiptCropView', () => {
     const {Pressable, Text} = jest.requireActual<typeof ReactNative>('react-native');
-    function ReceiptCropView({onCropChange}: {onCropChange: (crop: {x: number; y: number; width: number; height: number}) => void}) {
+    function MockReceiptCropView({onCropChange}: {onCropChange: (crop: {x: number; y: number; width: number; height: number}) => void}) {
         return (
             <Pressable
                 accessibilityRole="button"
@@ -103,7 +103,7 @@ jest.mock('@components/ReceiptCropView', () => {
             </Pressable>
         );
     }
-    return {__esModule: true, default: ReceiptCropView};
+    return {__esModule: true, default: MockReceiptCropView};
 });
 
 // Isolate the receipt controls so the test does not require the carousel or navigation stack.
