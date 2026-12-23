@@ -26,7 +26,7 @@ type BiggestChangesGroupBy = {
 
     options: InsightsBiggestChangesGroupByOption[];
 
-    /** Also writes the grouping to the dashboard's NVP, which panels opened later start with */
+    /** Also writes the grouping to the dashboard's NVP, which panels opened later start with, on dashboards that save it */
     setGroupBy: (groupBy: InsightsBiggestChangesGroupBy) => void;
 };
 
@@ -52,11 +52,16 @@ function useBiggestChangesGroupBy(dashboardID: InsightsDashboardID, policyIDs: s
     const options = groupByOptions.filter((option) => option.groupBy === CONST.SEARCH.GROUP_BY.CATEGORY || visibleGraphKeys.includes(option.graphKey));
     const defaultOption = options.at(0) ?? groupByOptions[0];
 
-    const pickedOrSavedGroupBy = pickedGroupBy ?? savedGroupBy;
+    // Efficiency's grouping isn't saved, so its panels start with Stages
+    const isGroupBySaved = dashboardID !== CONST.INSIGHTS.DASHBOARD.EFFICIENCY;
+    const pickedOrSavedGroupBy = pickedGroupBy ?? (isGroupBySaved ? savedGroupBy : undefined);
     const option = options.find((visibleOption) => visibleOption.groupBy === pickedOrSavedGroupBy) ?? defaultOption;
     const requestedGroupBy = dashboardID === CONST.INSIGHTS.DASHBOARD.SPEND ? (pickedOrSavedGroupBy ?? option.groupBy) : option.groupBy;
     const setGroupBy = (newGroupBy: InsightsBiggestChangesGroupBy) => {
         setPickedGroupBy(newGroupBy);
+        if (!isGroupBySaved) {
+            return;
+        }
         setInsightsBiggestChangesGroupBy(savedGroupByKey, newGroupBy);
     };
     return {option, requestedGroupBy, options, setGroupBy};

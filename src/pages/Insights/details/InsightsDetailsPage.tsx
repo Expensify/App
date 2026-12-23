@@ -5,7 +5,6 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import {buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
 
-import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -26,10 +25,12 @@ import type SCREENS from '@src/SCREENS';
 import {getYear, parseISO} from 'date-fns';
 import React from 'react';
 
+import getInsightsDetailsTotals from './getInsightsDetailsTotals';
 import InsightsBiggestChanges from './InsightsBiggestChanges';
 import InsightsComplianceSummary from './InsightsComplianceSummary';
 import InsightsDetailsSectionError from './InsightsDetailsSectionError';
 import {getInsightsDetailsSectionStates, INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
+import InsightsEfficiencySummary from './InsightsEfficiencySummary';
 import InsightsRecentHistory from './InsightsRecentHistory';
 import InsightsSpendSummary from './InsightsSpendSummary';
 import InsightsTopExpenses from './InsightsTopExpenses';
@@ -37,6 +38,7 @@ import InsightsViolationRule from './InsightsViolationRule';
 import useBiggestChangesGroupBy from './useBiggestChangesGroupBy';
 import useInsightsDetailsItem from './useInsightsDetailsItem';
 import useInsightsDetailsQueries from './useInsightsDetailsQueries';
+import useInsightsDetailsValueFormat from './useInsightsDetailsValueFormat';
 import useInsightsTopExpenses from './useInsightsTopExpenses';
 import useRequestInsightsDetails from './useRequestInsightsDetails';
 
@@ -45,17 +47,17 @@ type InsightsDetailsPageProps = PlatformStackScreenProps<InsightsDetailsParamLis
 /** Details of a point clicked on an Insights chart, opened in the RHP. */
 function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const styles = useThemeStyles();
-    const {translate, numberFormat} = useLocalize();
+    const {translate} = useLocalize();
     const {isOffline} = useNetwork();
-    const {convertToDisplayString} = useCurrencyListActions();
 
     // The clicked item and the chart it was clicked on, from the URL
     const {graphKey, item: itemKey, start: periodStart, end: periodEnd, asOf} = route.params;
     const periodGroupBy = INSIGHTS_GROUP_BY_OPTIONS.find((option) => option === route.params.period);
-    const {dashboardID, chartSpec, chartTitle, filters, item, itemColor, violationStage} = useInsightsDetailsItem(route.params);
+    const {dashboardID, chartSpec, chartTitle, filters, item, itemColor, violationStage, workflowStage} = useInsightsDetailsItem(route.params);
     const isCompliance = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
     const isTopSpenders = graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS;
     const isTopViolations = graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS;
+    const isEfficiency = dashboardID === CONST.INSIGHTS.DASHBOARD.EFFICIENCY;
 
     const {
         option: biggestChangesGroupByOption,
@@ -80,21 +82,26 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         violationStage,
     });
 
+    // Efficiency lists reports instead of expenses
+    const itemTopExpensesQueryJSON = isEfficiency ? undefined : topExpensesQueryJSON;
+
     // Fetches the panel's sections and reads which of them have loaded
     const {requestDetails, requestTopExpenses, requestBiggestChanges} = useRequestInsightsDetails(
         detailsQuery,
         // Top spenders gets its Top expenses only from the Details response, which covers just the workspaces the user can see spenders in
-        isTopSpenders ? undefined : topExpensesQueryJSON,
+        isTopSpenders ? undefined : itemTopExpensesQueryJSON,
         isCompliance,
         biggestChangesQuery && {query: biggestChangesQuery, groupBy: biggestChangesGroupBy},
     );
     const [details] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${detailsQuery?.hash}`);
-    const topExpenses = useInsightsTopExpenses(topExpensesQueryJSON);
+    const topExpenses = useInsightsTopExpenses(itemTopExpensesQueryJSON);
+    const {summary, recentHistory} = getInsightsDetailsTotals(details);
+    const {formatValue} = useInsightsDetailsValueFormat(dashboardID ?? CONST.INSIGHTS.DASHBOARD.SPEND, filters.groupCurrency);
 
     const shouldShowSummary = !!detailsQuery;
     const shouldShowRecentHistory = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY);
     const shouldShowBiggestChanges = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES);
-    const shouldShowTopExpenses = !!topExpensesQueryJSON && (!isTopSpenders || !!detailsQuery);
+    const shouldShowTopExpenses = !!itemTopExpensesQueryJSON && (!isTopSpenders || !!detailsQuery);
 
     const shownSections = [
         shouldShowSummary ? CONST.INSIGHTS.DETAILS_SECTION.SUMMARY : undefined,
@@ -116,9 +123,6 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     // View all opens the section's expenses in Spend. On Top spenders, they're kept to the workspaces the response covered
     const topExpensesViewAllQueryJSON = isTopSpenders ? scopeInsightsDrillDownQuery(topExpensesQueryJSON, details?.eligiblePolicyIDs) : topExpensesQueryJSON;
     const recentHistoryViewAllQueryJSON = isTopSpenders ? scopeInsightsDrillDownQuery(recentHistoryQueryJSON, details?.eligiblePolicyIDs) : recentHistoryQueryJSON;
-
-    const formatHistoryTotal = (total: number) =>
-        isCompliance ? translate('insightsPage.headline.violationCount', {count: total, formattedCount: numberFormat(total)}) : convertToDisplayString(total, filters.groupCurrency);
 
     if (!dashboardID || !chartSpec || !item || isComplianceScopeEmpty) {
         return (
@@ -168,7 +172,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     {shouldShowSummary && isCompliance && (
                                         <InsightsComplianceSummary
                                             query={detailsQuery}
-                                            summary={details?.summary}
+                                            summary={summary}
                                             state={sectionStates.summary}
                                         >
                                             {isTopViolations && (
@@ -180,24 +184,35 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                             )}
                                         </InsightsComplianceSummary>
                                     )}
-                                    {shouldShowSummary && !isCompliance && (
+                                    {shouldShowSummary && isEfficiency && (
+                                        <InsightsEfficiencySummary
+                                            query={detailsQuery}
+                                            summary={summary}
+                                            state={sectionStates.summary}
+                                            workflowStage={workflowStage}
+                                            itemGroupBy={chartSpec.groupBy}
+                                        />
+                                    )}
+                                    {shouldShowSummary && !isCompliance && !isEfficiency && (
                                         <InsightsSpendSummary
                                             query={detailsQuery}
                                             currency={filters.groupCurrency}
-                                            summary={details?.summary}
+                                            summary={summary}
                                             state={sectionStates.summary}
                                         />
                                     )}
                                     {shouldShowRecentHistory && (
                                         <InsightsRecentHistory
                                             query={detailsQuery}
-                                            history={details?.recentHistory}
-                                            summary={details?.summary}
+                                            history={recentHistory}
+                                            summary={summary}
                                             state={sectionStates.recentHistory}
-                                            formatTotal={formatHistoryTotal}
+                                            formatTotal={formatValue}
                                             color={itemColor}
                                             itemTitle={item.title}
-                                            viewAllQuery={!item.shouldHideViewAll && recentHistoryViewAllQueryJSON ? buildSearchQueryString(recentHistoryViewAllQueryJSON) : undefined}
+                                            viewAllQuery={
+                                                !isEfficiency && !item.shouldHideViewAll && recentHistoryViewAllQueryJSON ? buildSearchQueryString(recentHistoryViewAllQueryJSON) : undefined
+                                            }
                                             currentYear={getYear(parseISO(getInsightsLastDay(asOf)))}
                                         />
                                     )}
@@ -205,7 +220,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                         <InsightsBiggestChanges
                                             dashboardID={dashboardID}
                                             changes={details?.biggestChanges?.[biggestChangesGroupBy]}
-                                            summary={details?.summary}
+                                            summary={summary}
                                             groupByOption={biggestChangesGroupByOption}
                                             groupByOptions={biggestChangesGroupByOptions}
                                             onGroupByChange={setBiggestChangesGroupBy}

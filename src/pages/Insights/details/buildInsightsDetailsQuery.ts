@@ -78,6 +78,18 @@ type BuildInsightsDetailsQueryParams = {
     compliancePolicyIDs?: string[];
 };
 
+/** Returns the name GetInsightsDetails uses for the ranking graph's grouping */
+function getItemGroupByName(itemGroupBy: SearchGroupBy): string {
+    switch (itemGroupBy) {
+        case CONST.SEARCH.GROUP_BY.PAID_BY:
+            return 'payer';
+        case CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE:
+            return 'workflowStage';
+        default:
+            return itemGroupBy;
+    }
+}
+
 /** Returns the period the panel summarizes: the clicked one on graphs over time, the last one in the Date range on ranking graphs. */
 function getSummarizedPeriod({
     itemGroupBy,
@@ -132,8 +144,8 @@ function buildInsightsDetailsQuery({
         return undefined;
     }
 
-    const isMemberItem = itemGroupBy === CONST.SEARCH.GROUP_BY.FROM || itemGroupBy === CONST.SEARCH.GROUP_BY.APPROVER;
-    const item = itemGroupBy ? {groupBy: itemGroupBy, value: isMemberItem ? Number(itemKey) : itemKey} : undefined;
+    const isMemberItem = itemGroupBy === CONST.SEARCH.GROUP_BY.FROM || itemGroupBy === CONST.SEARCH.GROUP_BY.APPROVER || itemGroupBy === CONST.SEARCH.GROUP_BY.PAID_BY;
+    const item = itemGroupBy ? {groupBy: getItemGroupByName(itemGroupBy), value: isMemberItem ? Number(itemKey) : itemKey} : undefined;
     // The sections and the Biggest changes grouping stay out of the hash, so a response for one of them merges into the same panel
     const hashedFields = {graphKey, filters: filtersQueryJSON.filters, targetCurrency: filters.groupCurrency, groupBy: summarizedPeriodGroupBy, period, item, violationStage};
     const hash = hashText(JSON.stringify({...hashedFields, compliancePolicyIDs}), 2 ** 32);

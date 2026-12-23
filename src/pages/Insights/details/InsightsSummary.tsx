@@ -35,6 +35,16 @@ const AVERAGE_PERIOD_KEYS = {
     [CONST.SEARCH.GROUP_BY.QUARTER]: 'insightsPage.summary.averageQuarter',
 } as const satisfies Record<Exclude<InsightsTimeGroupBy, typeof CONST.SEARCH.GROUP_BY.YEAR>, TranslationPaths>;
 
+type InsightsSummaryComparisonSuffixKeys = {
+    above: TranslationPaths;
+    below: TranslationPaths;
+};
+
+const DEFAULT_COMPARISON_SUFFIX_KEYS: InsightsSummaryComparisonSuffixKeys = {
+    above: 'insightsPage.summary.aboveAverage',
+    below: 'insightsPage.summary.belowAverage',
+};
+
 type InsightsSummaryContainerProps = {
     children: ReactNode;
 };
@@ -67,7 +77,9 @@ function InsightsSummaryContent({query, state, children}: InsightsSummaryContent
 
 type InsightsSummaryPeriodLabelProps = {
     query: InsightsDetailsQuery;
-    expenseCount: string;
+
+    /** Shown after the period */
+    expenseCount?: string;
 };
 
 /** Label naming the summarized period and its number of expenses, left out on time-grouped charts */
@@ -79,7 +91,8 @@ function InsightsSummaryPeriodLabel({query, expenseCount}: InsightsSummaryPeriod
     }
 
     const periodTitle = getPeriodTitle(query.periodGroupBy, query.period, dateFnsLocale);
-    return <Text variant="labelStrong">{`${query.isPeriodInProgress ? translate('search.periodSoFar', {period: periodTitle}) : periodTitle} ${CONST.DOT_SEPARATOR} ${expenseCount}`}</Text>;
+    const periodLabel = query.isPeriodInProgress ? translate('search.periodSoFar', {period: periodTitle}) : periodTitle;
+    return <Text variant="labelStrong">{expenseCount ? `${periodLabel} ${CONST.DOT_SEPARATOR} ${expenseCount}` : periodLabel}</Text>;
 }
 
 type InsightsSummaryTotalProps = {
@@ -126,10 +139,13 @@ function InsightsSummaryCaption({children}: InsightsSummaryCaptionProps) {
 
 type InsightsSummaryAverageComparisonProps = {
     comparison: InsightsAverageComparison;
+
+    /** Text after the percentage above or below the average */
+    comparisonSuffixKeys?: InsightsSummaryComparisonSuffixKeys;
 };
 
 /** Chip comparing the period's total to the average, and the text after it */
-function InsightsSummaryAverageComparison({comparison}: InsightsSummaryAverageComparisonProps) {
+function InsightsSummaryAverageComparison({comparison, comparisonSuffixKeys = DEFAULT_COMPARISON_SUFFIX_KEYS}: InsightsSummaryAverageComparisonProps) {
     const styles = useThemeStyles();
     const {translate, preferredLocale} = useLocalize();
 
@@ -165,7 +181,7 @@ function InsightsSummaryAverageComparison({comparison}: InsightsSummaryAverageCo
                             isIncrease={isIncrease}
                         />
                     ),
-                    suffix: translate(isIncrease ? 'insightsPage.summary.aboveAverage' : 'insightsPage.summary.belowAverage'),
+                    suffix: translate(isIncrease ? comparisonSuffixKeys.above : comparisonSuffixKeys.below),
                 };
             }
             default:
@@ -197,10 +213,12 @@ type InsightsSummaryAverageProps = {
 
     /** The formatted average */
     value: string;
+
+    comparisonSuffixKeys?: InsightsSummaryComparisonSuffixKeys;
 };
 
 /** The item's average per period and how the summarized period compares to it, left out for years and when there isn't enough history */
-function InsightsSummaryAverage({query, summary, value}: InsightsSummaryAverageProps) {
+function InsightsSummaryAverage({query, summary, value, comparisonSuffixKeys}: InsightsSummaryAverageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const comparison = getInsightsAverageComparison(summary);
@@ -219,7 +237,10 @@ function InsightsSummaryAverage({query, summary, value}: InsightsSummaryAverageP
                 {translate(AVERAGE_PERIOD_KEYS[query.periodGroupBy])}
             </Text>
             <Text>{value}</Text>
-            <InsightsSummaryAverageComparison comparison={comparison} />
+            <InsightsSummaryAverageComparison
+                comparison={comparison}
+                comparisonSuffixKeys={comparisonSuffixKeys}
+            />
         </View>
     );
 }

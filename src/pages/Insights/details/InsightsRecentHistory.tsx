@@ -46,8 +46,8 @@ type InsightsRecentHistoryProps = {
 
     state: InsightsDetailsSectionState;
 
-    /** Formats a period's total, like an amount on Spend and a violation count on Compliance */
-    formatTotal: (total: number) => string;
+    /** Formats a period's total, like an amount on Spend, a violation count on Compliance and a time on Efficiency */
+    formatTotal: (total: number, count: number) => string;
 
     /** The color the ranking graph draws the item in */
     color: string;
@@ -95,7 +95,7 @@ function InsightsRecentHistory({query, history, summary, state, formatTotal, col
                 <>
                     <View style={[styles.ph4, styles.pt2, shouldShowAverageKey ? styles.pb2 : styles.pb4, styles.gap5]}>
                         {rows.map((row) => {
-                            const amount = formatTotal(row.total);
+                            const amount = formatTotal(row.total, row.count);
                             return (
                                 <View
                                     key={row.start}

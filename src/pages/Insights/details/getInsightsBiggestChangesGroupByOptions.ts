@@ -26,8 +26,21 @@ const COMPLIANCE_GROUP_BY_OPTIONS: InsightsBiggestChangesGroupByOptions = [
     {groupBy: CONST.SEARCH.GROUP_BY.APPROVER, graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_APPROVER, labelKey: `insightsPage.violationStage.${CONST.INSIGHTS.VIOLATION_STAGE.APPROVED}`},
 ];
 
+const EFFICIENCY_GROUP_BY_OPTIONS: InsightsBiggestChangesGroupByOptions = [
+    {groupBy: CONST.INSIGHTS.EFFICIENCY_BIGGEST_CHANGES_GROUP_BY.STAGES, graphKey: CONST.INSIGHTS.GRAPH.AVERAGE_PROCESSING_TIME, labelKey: 'insightsPage.efficiencyDetails.stages'},
+    {groupBy: CONST.INSIGHTS.EFFICIENCY_BIGGEST_CHANGES_GROUP_BY.SUBMITTERS, graphKey: CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT, labelKey: 'insightsPage.efficiencyDetails.submitters'},
+    {groupBy: CONST.INSIGHTS.EFFICIENCY_BIGGEST_CHANGES_GROUP_BY.APPROVERS, graphKey: CONST.INSIGHTS.GRAPH.SLOWEST_TO_APPROVE, labelKey: 'insightsPage.efficiencyDetails.approvers'},
+    {groupBy: CONST.INSIGHTS.EFFICIENCY_BIGGEST_CHANGES_GROUP_BY.PAYERS, graphKey: CONST.INSIGHTS.GRAPH.MOST_TIME_TO_PAY, labelKey: 'insightsPage.efficiencyDetails.payers'},
+];
+
+const GROUP_BY_OPTIONS: Record<InsightsDashboardID, InsightsBiggestChangesGroupByOptions> = {
+    [CONST.INSIGHTS.DASHBOARD.SPEND]: SPEND_GROUP_BY_OPTIONS,
+    [CONST.INSIGHTS.DASHBOARD.EFFICIENCY]: EFFICIENCY_GROUP_BY_OPTIONS,
+    [CONST.INSIGHTS.DASHBOARD.COMPLIANCE]: COMPLIANCE_GROUP_BY_OPTIONS,
+};
+
 function getInsightsBiggestChangesGroupByOptions(dashboardID: InsightsDashboardID): InsightsBiggestChangesGroupByOptions {
-    return dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE ? COMPLIANCE_GROUP_BY_OPTIONS : SPEND_GROUP_BY_OPTIONS;
+    return GROUP_BY_OPTIONS[dashboardID];
 }
 
 export default getInsightsBiggestChangesGroupByOptions;
