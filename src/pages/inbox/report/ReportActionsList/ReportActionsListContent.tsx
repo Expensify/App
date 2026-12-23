@@ -261,6 +261,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     ListHeaderComponentStyle={shouldAlignListToTop ? styles.flex1 : undefined}
                     ListFooterComponent={listFooterComponent}
                     keyboardShouldPersistTaps="handled"
+                    keyboardDismissMode={shouldAlignListToTop ? 'none' : undefined}
                     // Android scrolls a focused input into view from where it would sit if its row were not flipped by the
                     // inverted list, which throws an input in a tall row, like an expense's amount, out of view.
                     scrollsChildToFocus={false}

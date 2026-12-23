@@ -1,11 +1,13 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
+import type * as ActionSheetAwareScrollView from '@components/ActionSheetAwareScrollView';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 /* eslint-disable @typescript-eslint/no-unsafe-type-assertion */
 import type * as InFlightRequests from '@hooks/useInFlightRequests';
+import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLoadReportActions from '@hooks/useLoadReportActions';
 import useNetwork from '@hooks/useNetwork';
@@ -48,7 +50,7 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type * as ReactNavigation from '@react-navigation/native';
 import type ReactNative from 'react-native';
-import type {LayoutChangeEvent} from 'react-native';
+import type {LayoutChangeEvent, ScrollViewProps} from 'react-native';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -93,6 +95,7 @@ jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@hooks/useTransactionsAndViolationsForReport', () => jest.fn());
 jest.mock('@hooks/usePaginatedReportActions', () => jest.fn());
 jest.mock('@hooks/useParentReportAction', () => jest.fn());
+jest.mock('@hooks/useIsFinancialReportOrExpenseThread', () => jest.fn(() => false));
 jest.mock('@hooks/useIsInSidePanel', () => jest.fn());
 const mockOpenSidePanel = jest.fn();
 jest.mock('@hooks/useSidePanelActions', () => () => ({openSidePanel: mockOpenSidePanel}));
@@ -215,6 +218,7 @@ type MockInvertedFlashListProps = {
     onLayout?: (event: LayoutChangeEvent) => void;
     ListFooterComponent?: React.ReactNode;
     ListHeaderComponent?: React.ReactElement;
+    keyboardDismissMode?: ScrollViewProps['keyboardDismissMode'];
 };
 
 const mockInvertedFlashList: jest.MockedFunction<(props: MockInvertedFlashListProps) => null> = jest.requireMock('@components/FlashList/InvertedFlashList');
@@ -424,6 +428,24 @@ describe('ReportActionsList (body)', () => {
         expect(counterProps?.onClick).toBe(scrollResult?.scrollToBottomAndMarkReportAsRead);
         expect(counterProps?.onActionBadgePress).toBe(scrollResult?.scrollToActionBadgeTarget);
         expect(counterProps).not.toHaveProperty('shouldShowMarkAsDoneCopy');
+    });
+
+    it.each([
+        {name: 'closes the keyboard when a chat is dragged', isExpense: false, expected: 'on-drag'},
+        {name: 'keeps the keyboard open when an expense is dragged', isExpense: true, expected: 'none'},
+    ])('$name', ({isExpense, expected}) => {
+        // Given a chat, or an expense whose fields save what was typed when the keyboard closes
+        mockUseNetwork.mockReturnValue({isOffline: false});
+        jest.mocked(useIsFinancialReportOrExpenseThread).mockReturnValue(isExpense);
+        renderReportActionsList();
+        const listProps = getCapturedListProps();
+        const {renderScrollComponent} = jest.requireActual<typeof ActionSheetAwareScrollView>('@components/ActionSheetAwareScrollView');
+
+        // When the list renders its scroll view
+        render(renderScrollComponent({keyboardDismissMode: listProps?.keyboardDismissMode, testID: 'scroll-view'}));
+
+        // Then only the chat closes the keyboard, so scrolling an expense doesn't save a half-typed amount
+        expect(screen.getByTestId('scroll-view')).toHaveProp('keyboardDismissMode', expected);
     });
 
     describe('Support survey unread markers', () => {
