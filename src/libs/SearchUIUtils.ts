@@ -8967,6 +8967,9 @@ type DeleteOptionData = {
     allReportActions: OnyxCollection<OnyxTypes.ReportActions>;
 };
 
+/** The actions of each report, kept for one pass over the selection because selected expenses often share a report. */
+type ReportActionsCache = Map<string | undefined, {actionsByID: OnyxTypes.ReportActions; actions: OnyxTypes.ReportAction[]}>;
+
 function canDeleteSearchReport(
     reportID: string | undefined,
     reportTransactions: OnyxTypes.Transaction[],
@@ -8998,6 +9001,7 @@ function canDeleteSearchTransaction(
     transactionID: string,
     selectedTransaction: SelectedTransactionInfo | undefined,
     {currentSearchResults, currentUserAccountID, rules, personalDetails, cardList, allReportActions}: DeleteOptionData,
+    reportActionsCache: ReportActionsCache,
 ) {
     const transaction = currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] ?? selectedTransaction?.transaction;
     if (!transaction) {
@@ -9006,11 +9010,17 @@ function canDeleteSearchTransaction(
     const parentReportID = transaction.reportID;
     const parentReport = currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`] ?? selectedTransaction?.report;
     const rowReportAction = selectedTransaction?.reportAction;
+    let cachedActions = reportActionsCache.get(parentReportID);
+    if (!cachedActions) {
+        const actionsByID = getReportActionsFromSearchSnapshot(parentReportID, currentSearchResults, allReportActions, true) ?? {};
+        cachedActions = {actionsByID, actions: Object.values(actionsByID)};
+        reportActionsCache.set(parentReportID, cachedActions);
+    }
     // Grouped searches carry no report actions in the snapshot, so the row's own IOU action is kept for the ownership check
-    const parentReportActions = Object.values({
-        ...getReportActionsFromSearchSnapshot(parentReportID, currentSearchResults, allReportActions, true),
-        ...(rowReportAction ? {[rowReportAction.reportActionID]: rowReportAction} : {}),
-    });
+    const parentReportActions =
+        rowReportAction && cachedActions.actionsByID[rowReportAction.reportActionID] !== rowReportAction
+            ? Object.values({...cachedActions.actionsByID, [rowReportAction.reportActionID]: rowReportAction})
+            : cachedActions.actions;
 
     const parentReportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${parentReport?.policyID}`];
     return canDeleteMoneyRequestReport({
@@ -9046,7 +9056,8 @@ function shouldShowDeleteOption(
             canDeleteSearchReport(selectedReport.reportID, (selectedReport.reportID && transactionsByReportID.get(selectedReport.reportID)) || [], deleteOptionData),
         );
     }
-    return Object.keys(selectedTransactions).every((id) => canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData));
+    const reportActionsCache: ReportActionsCache = new Map();
+    return Object.keys(selectedTransactions).every((id) => canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData, reportActionsCache));
 }
 
 /** Whether a Select all delete has a loaded report or expense it can delete. The backend skips the rest. */
@@ -9060,10 +9071,11 @@ function canDeleteAnyLoadedItem(
     if (selectedReports.length && searchDataType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
         return selectedReports.some((report) => canDeleteSearchReport(report.reportID, (report.reportID && transactionsByReportID.get(report.reportID)) || [], deleteOptionData));
     }
+    const reportActionsCache: ReportActionsCache = new Map();
     return Object.keys(selectedTransactions).some((id) => {
         const transaction = deleteOptionData.currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`] ?? selectedTransactions[id]?.transaction;
         // The backend leaves split expenses out, deleting one has to update its split.
-        return !transaction?.comment?.originalTransactionID && canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData);
+        return !transaction?.comment?.originalTransactionID && canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData, reportActionsCache);
     });
 }
 
