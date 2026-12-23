@@ -559,6 +559,7 @@ describe('Insights chart exclusions', () => {
 
         // Then Exclude is the first option and opens the panel for this chart
         expect(menuItems?.map((item) => item.text)).toEqual(['Exclude', 'View on Spend', 'Download CSV', 'Copy as image']);
+        expect(menuItems?.map((item) => item.key)).toEqual(menuItems?.map((item) => item.sentryLabel));
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID: CONST.INSIGHTS.DASHBOARD.SPEND, graphKey: CONST.INSIGHTS.GRAPH.TOP_SPENDERS}));
     });
 
