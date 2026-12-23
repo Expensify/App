@@ -1,4 +1,5 @@
 import ONYXKEYS from '@src/ONYXKEYS';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {OnyxKey} from 'react-native-onyx';
 
@@ -34,7 +35,7 @@ OnyxCache.set = (key, value) => {
 
 OnyxCache.merge = (data) => {
     merge(data);
-    for (const key of Object.keys(data) as OnyxKey[]) {
+    for (const key of ObjectUtils.typedKeys(data)) {
         rememberCachedValue(key);
     }
 };
