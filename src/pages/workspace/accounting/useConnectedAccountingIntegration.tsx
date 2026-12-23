@@ -6,7 +6,6 @@ import useCardFeeds from '@hooks/useCardFeeds';
 import useCardsLists from '@hooks/useCardsLists';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useEnvironment from '@hooks/useEnvironment';
-import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
 import useHasReusablePoliciesConnectedTo from '@hooks/useHasReusablePoliciesConnectedTo';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -14,13 +13,14 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
+import useReconciliationCardFeeds from '@hooks/useReconciliationCardFeeds';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceAccountID from '@hooks/useWorkspaceAccountID';
 
 import {accountingConnectionIconNames} from '@libs/accountingIntegrationIconNames';
 import {getQBORefreshTokenExpiryDate, getQBORefreshTokenExpiryStatus} from '@libs/AccountingUtils';
 import {isAuthenticationError, isConnectionInProgress, isConnectionUnverified, removePolicyConnection, syncConnection} from '@libs/actions/connections';
-import {isExpensifyCardFullySetUp} from '@libs/CardUtils';
+import {isReconciliationFeedFullySetUp} from '@libs/CardUtils';
 import DateUtils from '@libs/DateUtils';
 import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
 import {
@@ -94,7 +94,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
     const {activeIntegration} = useAccountingState();
     const {startIntegrationFlow} = useAccountingActions();
     const workspaceAccountID = useWorkspaceAccountID(policyID);
-    const allCardSettings = useExpensifyCardFeeds(policyID);
+    const {candidates: reconciliationCandidates, defaultFundID: reconciliationFundID} = useReconciliationCardFeeds(policyID);
     const icons = useMemoizedLazyExpensifyIcons(['CircularArrowBackwards', 'ExpensifyCard', 'Gear', 'Key', 'NewWindow', 'Pencil', 'Send', 'Sync', 'Trashcan']);
     const accountingIcons = useMemoizedLazyExpensifyIcons(accountingConnectionIconNames);
     const [cardFeeds] = useCardFeeds(policyID);
@@ -158,7 +158,9 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
     const currentXeroOrganization = findCurrentXeroOrganization(tenants, policy?.connections?.xero?.config?.tenantID);
     const shouldShowSynchronizationError = !!synchronizationError;
     const shouldShowReinstallConnectorMenuItem = shouldShowSynchronizationError && connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBD;
-    const shouldShowCardReconciliationOption = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
+    // The row opens the Card reconciliation page on its default feed, so it follows the page's own rule for that feed.
+    // Any looser check shows the row on workspaces where the page blocks itself and renders as not found.
+    const shouldShowCardReconciliationOption = isReconciliationFeedFullySetUp(policy, reconciliationCandidates, reconciliationFundID);
     const shouldShowReconnect =
         hasAuthError &&
         (connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.CERTINIA ||
@@ -476,9 +478,6 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
             connectionMessage = translate('workspace.accounting.lastSync', datetimeToRelative);
         }
 
-        // The Odoo and COUNT Advanced pages and the COUNT Export page are added in later releases, so their rows stay hidden until then.
-        const shouldShowAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO && connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
-        const shouldShowExportOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
         const configurationRows: AccountingConfigurationRow[] =
             canWriteAccounting && hasAccountingConnection && isConnectionVerified
                 ? [
@@ -492,25 +491,21 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                               : undefined,
                           pendingAction: settingsPendingAction(integrationData?.subscribedImportSettings, integrationData?.pendingFields),
                       },
-                      ...(shouldShowExportOptions
-                          ? [
-                                {
-                                    icon: icons.Send,
-                                    title: translate('workspace.accounting.export'),
-                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
-                                    onPress: integrationData?.onExportPagePress,
-                                    brickRoadIndicator:
-                                        areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
-                                        shouldShowReimbursableExportDestinationAccountError(policy) ||
-                                        integrationData?.externalSubscribedExportSettingsHasErrorFields
-                                            ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
-                                            : undefined,
-                                    pendingAction:
-                                        settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
-                                        integrationData?.externalSubscribedExportSettingsPendingAction,
-                                },
-                            ]
-                          : []),
+                      {
+                          icon: icons.Send,
+                          title: translate('workspace.accounting.export'),
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
+                          onPress: integrationData?.onExportPagePress,
+                          brickRoadIndicator:
+                              areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
+                              shouldShowReimbursableExportDestinationAccountError(policy) ||
+                              integrationData?.externalSubscribedExportSettingsHasErrorFields
+                                  ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
+                                  : undefined,
+                          pendingAction:
+                              settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
+                              integrationData?.externalSubscribedExportSettingsPendingAction,
+                      },
                       ...(shouldShowCardReconciliationOption && integrationData?.onCardReconciliationPagePress
                           ? [
                                 {
@@ -521,20 +516,16 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                                 },
                             ]
                           : []),
-                      ...(shouldShowAdvancedOptions
-                          ? [
-                                {
-                                    icon: icons.Gear,
-                                    title: translate('workspace.accounting.advanced'),
-                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.ADVANCED,
-                                    onPress: integrationData?.onAdvancedPagePress,
-                                    brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedAdvancedSettings, integrationData?.errorFields)
-                                        ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
-                                        : undefined,
-                                    pendingAction: settingsPendingAction(integrationData?.subscribedAdvancedSettings, integrationData?.pendingFields),
-                                },
-                            ]
-                          : []),
+                      {
+                          icon: icons.Gear,
+                          title: translate('workspace.accounting.advanced'),
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.ADVANCED,
+                          onPress: integrationData?.onAdvancedPagePress,
+                          brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedAdvancedSettings, integrationData?.errorFields)
+                              ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
+                              : undefined,
+                          pendingAction: settingsPendingAction(integrationData?.subscribedAdvancedSettings, integrationData?.pendingFields),
+                      },
                   ]
                 : [];
 

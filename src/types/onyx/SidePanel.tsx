@@ -1,8 +1,10 @@
+import type {SortOrder} from '@components/Search/types';
+
 import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
 
-import type {InsightsExclusions, InsightsExplanationContext, InsightsSearchKey} from './InsightsDashboard';
+import type {InsightsExclusions, InsightsExplanationContext, InsightsGraphKey, InsightsSearchKey} from './InsightsDashboard';
 
 type SidePanel = {
     /** Whether the Side Panel is open on large screens */
@@ -17,7 +19,7 @@ type SidePanel = {
     /** The report the Side Panel shows instead of the Concierge chat it defaults to */
     reportID?: string;
 
-    /** Positions a preloaded answer at its beginning instead of the bottom of its thread. */
+    /** Identifies the report action to scroll to when opening the side panel. */
     reportActionID?: string;
 };
 
@@ -37,6 +39,12 @@ type InsightsScope = Pick<InsightsFilters, 'policyIDs' | 'date' | 'groupCurrency
 
     /** Items the user excluded from the explained chart, so the answer covers only the items it shows. AI cards leave it out, since the backend already skips cards about excluded items. */
     exclusions?: InsightsExclusions;
+
+    /** Graph the explained chart shows, set for charts whose list depends on the sort order */
+    graphKey?: InsightsGraphKey;
+
+    /** Order the explained chart ranks its items in, so the answer describes the list it shows. Charts ranked one way only leave it out. */
+    sortOrder?: SortOrder;
 };
 
 /**

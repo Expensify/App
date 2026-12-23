@@ -3,7 +3,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     BankAccountList,
     CardList,
-    OutstandingReportsByPolicyIDDerivedValue,
     PersonalDetailsList,
     Policy,
     Report,
@@ -15,6 +14,7 @@ import type {
     Transaction,
     TransactionViolation,
 } from '@src/types/onyx';
+import type {OutstandingReportsByPolicyID} from '@src/types/onyx/Report';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -88,6 +88,7 @@ import {
     isExpenseReport as isExpenseReportUtils,
     isExportInProgress,
     isExported as isExportedUtils,
+    isGroupPolicyExpenseOrBillReport,
     isHoldCreator,
     isInvoiceReport as isInvoiceReportUtils,
     isIOUReport as isIOUReportUtils,
@@ -143,7 +144,7 @@ type IsSplitActionParams = {
     currentUserLogin: string;
     currentUserAccountID: number;
     rules: OnyxCollection<Rule>;
-    reportOwnerLogin?: string;
+    reportOwnerLogin: string | undefined;
     reportManagerLogin: string | undefined;
     policy?: OnyxEntry<Policy>;
     parentReport?: OnyxEntry<Report>;
@@ -359,6 +360,16 @@ function isApproveAction(
     policy?: Policy,
 ): boolean {
     if (isArchivedOrPendingDeletePolicy(policy)) {
+        return false;
+    }
+
+    // Bills never show Mark as cash or Review duplicates as primary actions, so Approve never moves into the More menu.
+    if (isBillReport(report)) {
+        return false;
+    }
+
+    // Submit policies keep Approve available for other users so approving routes through the upgrade flow.
+    if (isSubmitAndClose(policy) && !isSubmitPolicy(policy)) {
         return false;
     }
 
@@ -667,26 +678,27 @@ function isReceivedPaymentAction(report: Report, currentAccountID: number, repor
     return !hasBankPaymentAction;
 }
 
-function isExportAction(currentUserLogin: string, report: Report, policy?: Policy): boolean {
+function isExportAction(currentUserAccountID: number, currentUserLogin: string, report: Report, policy?: Policy, reportActions?: OnyxEntry<ReportActions> | ReportAction[]): boolean {
     if (!policy) {
         return false;
     }
 
-    const hasAccountingConnection = !!getValidConnectedIntegration(policy);
-    if (!hasAccountingConnection) {
+    const connectedIntegration = getValidConnectedIntegration(policy);
+    if (!connectedIntegration) {
         return false;
     }
 
-    const isInvoiceReport = isInvoiceReportUtils(report);
-
-    // We don't allow export to accounting for invoice reports in OD so we want to align with that here.
-    if (isInvoiceReport) {
-        return false;
+    if (isInvoiceReportUtils(report)) {
+        // Auth allows only the invoice manager and workspace admins to queue the retry.
+        return (
+            connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO &&
+            (report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) >= CONST.REPORT.STATE_NUM.SUBMITTED &&
+            hasExportErrorUtils(reportActions, report) &&
+            (isReportManagerUtils(report, currentUserAccountID) || isPolicyAdmin(policy, currentUserLogin))
+        );
     }
 
-    const isExpenseReport = isExpenseReportUtils(report);
-
-    if (!isExpenseReport) {
+    if (!isExpenseReportUtils(report)) {
         return false;
     }
 
@@ -696,7 +708,7 @@ function isExportAction(currentUserLogin: string, report: Report, policy?: Polic
     const isReportReimbursed = report.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED;
     const isReportFinished = isReportApproved || isReportClosed || isReportReimbursed || isReportSettled;
 
-    // If the report is not in a finished state, don't show the export action
+    // Expense reports must be finished before they can be exported.
     if (!isReportFinished) {
         return false;
     }
@@ -1203,7 +1215,7 @@ function getSecondaryReportActions({
     reportActions?: ReportAction[];
     reportMetadata?: OnyxEntry<ReportMetadata>;
     policies?: OnyxCollection<Policy>;
-    outstandingReportsByPolicyID?: OutstandingReportsByPolicyIDDerivedValue;
+    outstandingReportsByPolicyID?: OutstandingReportsByPolicyID;
     canUseNewDotSplits?: boolean;
     isChatReportArchived?: boolean;
     parentReport?: OnyxEntry<Report>;
@@ -1316,7 +1328,7 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.REMOVE_HOLD);
     }
 
-    if (canRejectReportAction(report, currentUserAccountID, policy)) {
+    if (canRejectReportAction(report, currentUserAccountID, policy, true)) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.REJECT);
     }
 
@@ -1423,6 +1435,11 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW);
     }
 
+    // Same reports whose Next steps status bar opens the report history
+    if (isGroupPolicyExpenseOrBillReport(report, policy?.type)) {
+        options.push(CONST.REPORT.SECONDARY_ACTIONS.REPORT_HISTORY);
+    }
+
     options.push(CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS);
 
     if (
@@ -1459,7 +1476,7 @@ function getReportAccountingExportActions(
     reportActions?: OnyxEntry<ReportActions> | ReportAction[],
 ): Array<ValueOf<typeof CONST.REPORT.EXPORT_OPTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.EXPORT_OPTIONS>> = [];
-    if (isExportAction(currentUserLogin, report, policy) && !isExportInProgress(reportActions)) {
+    if (isExportAction(currentUserAccountID, currentUserLogin, report, policy, reportActions) && !isExportInProgress(reportActions)) {
         options.push(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION);
     }
 
@@ -1494,12 +1511,8 @@ function getSecondaryTransactionThreadActions({
     currentUserLogin: string;
     currentUserAccountID: number;
     parentReport: Report;
-    /**
-     * Login of the parent report owner. Optional so the existing test callers keep compiling, because
-     * isAwaitingFirstLevelApproval still falls back to the personal details store when it is omitted.
-     * See https://github.com/Expensify/App/issues/66413.
-     */
-    parentReportOwnerLogin?: string;
+    /** Login of the parent report's owner, used to check whether the report is still awaiting first level approval */
+    parentReportOwnerLogin: string | undefined;
     /** Login of the parent report's manager, used to check whether the report is still awaiting first level approval */
     parentReportManagerLogin: string | undefined;
     /** Actions of the parent report, so the delete check can see whether it was forwarded since its last submit */
@@ -1509,7 +1522,7 @@ function getSecondaryTransactionThreadActions({
     originalTransaction: OnyxEntry<Transaction>;
     policy: OnyxEntry<Policy>;
     transactionThreadReport?: OnyxEntry<Report>;
-    outstandingReportsByPolicyID?: OutstandingReportsByPolicyIDDerivedValue;
+    outstandingReportsByPolicyID?: OutstandingReportsByPolicyID;
     reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
     isChatReportArchived: boolean;
     grandParentReport?: OnyxEntry<Report>;

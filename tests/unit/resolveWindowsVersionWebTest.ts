@@ -1,7 +1,7 @@
 import type ResolveWindowsVersion from '@libs/actions/Device/getDeviceInfo/resolveWindowsVersion/types';
 
 // Import the web implementation explicitly: Jest resolves the platform-split module to index.native.ts.
-const resolveWindowsVersion = jest.requireActual<{default: ResolveWindowsVersion}>('@libs/actions/Device/getDeviceInfo/resolveWindowsVersion/index.ts').default;
+const resolveWindowsVersion = jest.requireActual<{default: ResolveWindowsVersion}>('@libs/actions/Device/getDeviceInfo/resolveWindowsVersion/index.web.ts').default;
 
 const windowsDeviceInfo = {appVersion: '9.0.0-0', timestamp: '2026-10-30 00:00:00.000', os: 'Windows', osVersion: '10', deviceName: 'Chrome', deviceVersion: '141.0.0.0'};
 

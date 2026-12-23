@@ -7,7 +7,7 @@
 CI enforces the `app-coding-standards` rules with the `code-inline-reviewer` agent. Follow these steps for every code change:
 
 1. **Before writing or editing code**, load the `app-coding-standards` skill (`.claude/skills/app-coding-standards/SKILL.md`) and read the full rule file in `rules/` for every rule category that applies to the files you touch (`PERF-*`, `CONSISTENCY-*`, `CLEAN-REACT-PATTERNS-*`, `UI-*`, `PRIVACY-*`, and `ONYX-*`). `SKILL.md` is only an index: the conditions, exceptions, and required fixes are in the rule files.
-2. **Before committing or creating a PR**, review your diff the same way CI does. Stage everything with `git add -A`. Then start a general-purpose subagent, tell it to follow `.claude/agents/code-inline-reviewer.md`, and have it review `git diff --cached $(git merge-base origin/main HEAD)` instead of `gh pr diff`. That diff covers committed, staged, and new files since your branch left `main`. Don't call the reviewer by name: tools register agents only from the folder where the session started, which is usually the Expensidev root. If your tool cannot run subagents, follow the reviewer's instructions yourself. Fix every violation, or explain in the PR why an exception applies.
+2. **To open a PR**, follow the `ship-pr` skill (`.claude/skills/ship-pr/SKILL.md`). It runs the checks CI runs, verifies the change in the app, has fresh-context reviewers check the diff for bugs and against these rules, and opens the PR. Before pushing more commits to an open PR, rerun its checks and its rules review on the new changes.
 
 ## HybridApp Architecture
 
@@ -85,7 +85,7 @@ Do not use `useMemo`, `useCallback`, or `React.memo` in components or hooks that
 **ALWAYS run these steps after making code changes, before committing:**
 
 1. **Lint**: Run `npm run lint-changed` to catch lint errors early.
-2. **TypeScript**: Run `npm run typecheck` after changes that may affect typing (types, interfaces, or function signatures). It runs the TypeScript 7 native compiler and is the required merge gate in CI.
+2. **TypeScript**: Run `npm run typecheck` after changes that may affect typing (types, interfaces, or function signatures). It runs the TypeScript 7 native compiler and is the required merge gate in CI. The app is checked as web and as native; native is compared with a per-file baseline of known errors, so a new native error fails it (see [Type-checking web and native](contributingGuides/philosophies/CROSS-PLATFORM.md#type-checking-web-and-native)). Fix new native errors in the code. Use `TYPECHECK_BASELINE_UPDATE=<path> npm run typecheck` only when you moved or renamed a file that already had errors, never to accept errors your change adds.
 3. **React Compiler**: If you added new React components/hooks or modified existing ones, run `npm run react-compiler-compliance-check check-changed` to verify they compile with React Compiler. This applies the same rules as CI: new components/hooks must compile, and existing compiled files must not regress. See `contributingGuides/REACT_COMPILER.md` for details and common fixes.
 4. **Spelling**: Run `npm run spell-changed` to catch spelling errors (it discovers changed files itself; pass an explicit file list only if you want to check specific files instead). CI validates with cspell, which remains the required merge gate.
 

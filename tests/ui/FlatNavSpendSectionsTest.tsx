@@ -17,7 +17,7 @@ import useFlatNavSavedSearchItems from '@libs/Navigation/FlatNav/useFlatNavSaved
 import {clearIdlePreloadedSearchTabRoute, getIsSearchTabHovered, setIdlePreloadedSearchTabRoute, setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
-import {navigateToFlatNavItem} from '@libs/SearchNavigationUtils';
+import {navigateToFlatNavItem, navigateToFlatNavRoute} from '@libs/SearchNavigationUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 import {startNavigateToReportsTabSpans} from '@libs/telemetry/startTabNavigationSpans';
@@ -59,6 +59,7 @@ jest.mock('@libs/Navigation/FlatNav/useFlatNavSavedSearchItems', () => jest.fn()
 jest.mock('@libs/SearchNavigationUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/SearchNavigationUtils'),
     navigateToFlatNavItem: jest.fn(),
+    navigateToFlatNavRoute: jest.fn(),
 }));
 jest.mock('@libs/interceptAnonymousUser', () => jest.fn((callback: () => void) => callback()));
 jest.mock('@libs/telemetry/startTabNavigationSpans', () => ({
@@ -488,7 +489,7 @@ describe('FlatNavSpendSections', () => {
 
             // Then a screen reader hears that the selected tab opened a list below it, and not that it opens a popup
             expect(getRow(REPORTS()).props.accessibilityState).toMatchObject({selected: true, expanded: true});
-            expect(getRow(REPORTS()).props.accessibilityHasPopup).toBeUndefined();
+            expect(getRow(REPORTS()).props['aria-haspopup']).toBeUndefined();
             expect(getRow(EXPENSES()).props.accessibilityState).toMatchObject({selected: false, expanded: undefined});
         });
 
@@ -665,10 +666,10 @@ describe('FlatNavSpendSections', () => {
             // When the Accounting row is pressed
             fireEvent.press(getRow(ACCOUNTING()));
 
-            // Then Accounting opens on Statements again instead of its first search, and the row links there too
+            // Then Accounting opens on Statements again and the link can resolve its Feed once Search data loads
             expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.STATEMENTS});
             expect(getRow(ACCOUNTING()).props.href).toBe(
-                `/${ROUTES.SEARCH_ROOT.getRoute({query: suggestedSearches[SEARCH_KEYS.STATEMENTS].searchQuery, searchKey: SEARCH_KEYS.STATEMENTS})}`,
+                `/${ROUTES.SEARCH_ROOT.getRoute({query: suggestedSearches[SEARCH_KEYS.STATEMENTS].searchQuery, searchKey: SEARCH_KEYS.STATEMENTS, resolveCardFeed: 'true'})}`,
             );
         });
 
@@ -714,8 +715,8 @@ describe('FlatNavSpendSections', () => {
             expect(navigateToFlatNavItem).not.toHaveBeenCalled();
         });
 
-        it('should neither open nor link a section with nothing that can be opened', async () => {
-            // Given the only saved search is pending delete, so the Saved row has no default to open
+        it('should open and link the Saved empty state when no saved search can be opened', async () => {
+            // Given the only saved search is pending delete, so the Saved row has no saved search to open
             await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {
                 [SAVED_ITEM.savedSearchID]: {
                     name: SAVED_ITEM.name,
@@ -728,10 +729,10 @@ describe('FlatNavSpendSections', () => {
             // When the Saved row is pressed
             fireEvent.press(getRow(SAVED()));
 
-            // Then nothing opens or is timed, and the row is no link to nowhere
+            // Then the Saved empty state opens instead of a saved search that is going away, and the row links to it
             expect(navigateToFlatNavItem).not.toHaveBeenCalled();
-            expect(startNavigateToReportsTabSpans).not.toHaveBeenCalled();
-            expect(getRow(SAVED()).props.href).toBeUndefined();
+            expect(navigateToFlatNavRoute).toHaveBeenCalledWith(ROUTES.SEARCH_SAVED, expect.any(Function));
+            expect(getRow(SAVED()).props.href).toContain(ROUTES.SEARCH_SAVED);
         });
 
         it('should route a press through the anonymous user check', async () => {

@@ -9,6 +9,8 @@ import type {Report} from '@src/types/onyx';
 
 import React from 'react';
 
+const REPORT_ID = '123';
+
 // Expose the row press handler (showReportPage) without rendering the full LHN option list.
 jest.mock('@components/LHNOptionsList/LHNOptionsList', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
@@ -31,7 +33,10 @@ jest.mock('@hooks/useResponsiveLayout', () => ({
 jest.mock('@components/Navigation/TabBarBottomContent/useTabRootScrollProps', () => () => ({}));
 jest.mock('@hooks/useThemeStyles', () => ({__esModule: true, default: () => ({})}));
 jest.mock('@hooks/useStyleUtils', () => ({__esModule: true, default: () => ({getSafeAreaMargins: () => ({marginBottom: 0})})}));
-jest.mock('@hooks/useSidebarOrderedReports', () => ({useSidebarOrderedReportsActions: () => ({setStickyReportID: jest.fn()})}));
+jest.mock('@hooks/useSidebarOrderedReports', () => ({
+    useSidebarOrderedReportsActions: () => ({setStickyReportID: jest.fn()}),
+    useSidebarOrderedReportsState: () => ({filteredReportIDs: [REPORT_ID], orderedReportIDs: [REPORT_ID], isReportListPending: false}),
+}));
 jest.mock('@hooks/useOnyx', () => ({__esModule: true, default: () => [false]}));
 jest.mock('@libs/actions/App', () => ({setSidebarLoaded: jest.fn()}));
 jest.mock('@pages/inbox/report/ContextMenu/ReportActionContextMenu', () => ({hideContextMenu: jest.fn()}));
@@ -47,17 +52,10 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     },
 }));
 
-const REPORT_ID = '123';
 const mockNavigation = jest.mocked(Navigation);
 
 function renderSidebarLinks() {
-    render(
-        <SidebarLinks
-            insets={{top: 0, left: 0, right: 0, bottom: 0}}
-            reportIDs={[REPORT_ID]}
-            hasReportData
-        />,
-    );
+    render(<SidebarLinks insets={{top: 0, left: 0, right: 0, bottom: 0}} />);
 }
 
 describe('SidebarLinks showReportPage navigation guard', () => {

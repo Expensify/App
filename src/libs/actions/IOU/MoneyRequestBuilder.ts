@@ -97,6 +97,10 @@ import {getAllPersonalDetails, getAllReportActionsFromIOU, getAllReportNameValue
 import {buildNewTransactionFlagForReportTable, wasReportShowingRowsWhenActionBegan} from './PendingNewTransactions';
 import {getSearchOnyxUpdate} from './SearchUpdate';
 
+// These edits cannot affect any report formula token. Every caller passes `comment` as the description text. All other
+// keys must still recalculate, including distance inputs and merchant changes that can make a partial transaction complete.
+const NON_FORMULA_TRANSACTION_FIELDS = new Set<string>(['category', 'tag', 'comment', 'billable', 'attendees', 'taxAmount', 'taxCode', 'taxValue'] satisfies Array<keyof TransactionChanges>);
+
 type OneOnOneIOUReport = OnyxTypes.Report | undefined | null;
 
 type BuildOnyxDataForMoneyRequestKeys =
@@ -262,6 +266,8 @@ type MoneyRequestInformationParams = {
     optimisticReportPreviewActionID?: string;
     shouldGenerateTransactionThreadReport?: boolean;
     isSplitExpense?: boolean;
+    /** Existing split edits do not add rows or advance report activity. */
+    isEditingExistingSplit?: boolean;
     isReverseSplitOperation?: boolean;
     shouldFlagNewTransactionForReportTable: boolean;
     action?: IOUAction;
@@ -328,6 +334,7 @@ type BuildOnyxDataForMoneyRequestParams = {
     isNewChatReport: boolean;
     shouldCreateNewMoneyRequestReport: boolean;
     isOneOnOneSplit?: boolean;
+    isEditingExistingSplit?: boolean;
     isReverseSplitOperation?: boolean;
     existingTransactionThreadReportID?: string;
     policyParams?: BasePolicyParams;
@@ -532,6 +539,7 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
         quickAction,
         isSelfDMSplit,
         isReverseSplitOperation,
+        isEditingExistingSplit = false,
         selfDMReportID,
         shouldFlagNewTransactionForReportTable,
         isTrackIntentUser,
@@ -659,15 +667,25 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
             }
         }
     } else {
+        const optimisticChatReport = {...chat.report};
+        const optimisticIOUReport = {...iou.report};
+        if (isEditingExistingSplit) {
+            // Expense edits must not overwrite newer activity or guess the report's transaction count.
+            delete optimisticChatReport.lastReadTime;
+            delete optimisticChatReport.lastVisibleActionCreated;
+            delete optimisticIOUReport.transactionCount;
+            delete optimisticIOUReport.lastReadTime;
+            delete optimisticIOUReport.lastVisibleActionCreated;
+        }
         if (chat.report) {
             onyxData.optimisticData?.push({
                 // Use SET for new reports because it doesn't exist yet, is faster and we need the data to be available when we navigate to the chat page
                 onyxMethod: isNewChatReport ? Onyx.METHOD.SET : Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT}${chat.report.reportID}`,
                 value: {
-                    ...chat.report,
-                    lastReadTime: DateUtils.getDBTime(),
-                    ...(shouldCreateNewMoneyRequestReport ? {lastVisibleActionCreated: chat.reportPreviewAction.created} : {}),
+                    ...optimisticChatReport,
+                    ...(!isEditingExistingSplit && {lastReadTime: DateUtils.getDBTime()}),
+                    ...(shouldCreateNewMoneyRequestReport && !isEditingExistingSplit ? {lastVisibleActionCreated: chat.reportPreviewAction.created} : {}),
                     // do not update iouReportID if auto submit beta is enabled and it is a scan request, or when adding to an existing report
                     ...((isASAPSubmitBetaEnabled && isScanRequest) || !shouldCreateNewMoneyRequestReport ? {} : {iouReportID: iou.report.reportID}),
                     ...outstandingChildRequest,
@@ -681,8 +699,8 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
                 onyxMethod: shouldCreateNewMoneyRequestReport ? Onyx.METHOD.SET : Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT}${iou.report.reportID}`,
                 value: {
-                    ...iou.report,
-                    lastVisibleActionCreated: iou.action.created,
+                    ...optimisticIOUReport,
+                    ...(!isEditingExistingSplit && {lastVisibleActionCreated: iou.action.created}),
                     pendingFields: shouldCreateNewMoneyRequestReport ? {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} : {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                 },
             },
@@ -1082,8 +1100,7 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
                 key: `${ONYXKEYS.COLLECTION.REPORT}${chat.report?.reportID}`,
                 value: {
                     iouReportID: chat.report?.iouReportID,
-                    lastReadTime: chat.report?.lastReadTime,
-                    lastVisibleActionCreated: chat.report?.lastVisibleActionCreated,
+                    ...(!isEditingExistingSplit && {lastReadTime: chat.report?.lastReadTime, lastVisibleActionCreated: chat.report?.lastVisibleActionCreated}),
                     pendingFields: null,
                     hasOutstandingChildRequest: chat.report?.hasOutstandingChildRequest,
                     ...(isNewChatReport
@@ -1178,10 +1195,16 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
         });
     }
 
+    const snapshotReport = {...iouReport};
+    if (isEditingExistingSplit) {
+        delete snapshotReport.transactionCount;
+        delete snapshotReport.lastReadTime;
+        delete snapshotReport.lastVisibleActionCreated;
+    }
     const searchUpdate = getSearchOnyxUpdate({
         transaction,
         participant,
-        iouReport,
+        iouReport: isEditingExistingSplit ? snapshotReport : iouReport,
         iouAction,
         policy,
         transactionThreadReportID: transactionThreadReport?.reportID,
@@ -1357,6 +1380,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         optimisticReportPreviewActionID,
         shouldGenerateTransactionThreadReport = true,
         isSplitExpense,
+        isEditingExistingSplit = false,
         isReverseSplitOperation,
         shouldFlagNewTransactionForReportTable,
         action,
@@ -1482,7 +1506,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.iouReportID}`] ?? null;
 
         if (!iouReport && isPolicyExpenseChat) {
-            iouReport = getNewestOutstandingReportForUser(chatReport.policyID, payeeAccountID, rules, personalDetails, getAllReportNameValuePairs(), allReports);
+            iouReport = getNewestOutstandingReportForUser(chatReport.policyID, payeeAccountID, payeeEmail, rules, personalDetails, getAllReportNameValuePairs(), allReports);
         }
     }
 
@@ -1782,7 +1806,9 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         // Reuse the report preview action ID when a later batch item runs before Onyx caches the first preview.
         const previewActionID = shouldCreateNewMoneyRequestReport ? optimisticReportPreviewActionID : (optimisticReportPreviewActionID ?? existingIOUReport?.parentReportActionID);
         reportPreviewAction = buildOptimisticReportPreview(chatReport, iouReport, getCurrencyDecimals, delegateAccountID, comment, optimisticTransaction, undefined, previewActionID);
-        chatReport.lastVisibleActionCreated = reportPreviewAction.created;
+        if (!isEditingExistingSplit) {
+            chatReport.lastVisibleActionCreated = reportPreviewAction.created;
+        }
 
         // Generated ReportPreview action is a parent report action of the iou report.
         // We are setting the iou report's parentReportActionID to display subtitle correctly in IOU page when offline.
@@ -1834,6 +1860,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         shouldCreateNewMoneyRequestReport,
         shouldGenerateTransactionThreadReport,
         isOneOnOneSplit: isSplitExpense,
+        isEditingExistingSplit,
         isReverseSplitOperation,
         rules,
         personalDetailsByLogins,
@@ -1999,8 +2026,10 @@ function getUpdatedMoneyRequestReportData(
             }
             updatedMoneyRequestReport.unheldReimbursableTotal = nextUnheldReimbursableTotal;
         }
-        // Skip when total is indeterminate — formula would bake the stale total into the title.
-        if (transactionChanges && !isTotalIndeterminate) {
+
+        // Preserve the server's formatting when no formula input changed, and avoid baking an indeterminate total into the title.
+        const hasFormulaInputChanges = transactionChanges && Object.keys(transactionChanges).some((key) => !NON_FORMULA_TRANSACTION_FIELDS.has(key));
+        if (hasFormulaInputChanges && !isTotalIndeterminate) {
             const optimisticTransactions = {...additionalTransactionsForFormula};
             if (updatedTransaction?.transactionID) {
                 optimisticTransactions[updatedTransaction.transactionID] = updatedTransaction;
