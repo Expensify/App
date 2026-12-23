@@ -255,6 +255,7 @@ import {
     hasValuesIncludeViolationFilter,
     isFilterSupported,
     isFilterNegated,
+    isReportSearchType,
     isSearchDatePreset,
     removeNegation,
     serializeQueryJSONForBackend,
@@ -3286,13 +3287,8 @@ function getReportSections({
                 const firstApproverAccountID = firstApprovedAction?.actorAccountID;
                 const firstApproverDetails = firstApproverAccountID ? mergedPersonalDetails?.[firstApproverAccountID] : undefined;
                 const firstApproved = firstApprovedAction?.created ?? '';
-                // Bill rows show emails, because the vendor is an outside sender that the receiver knows by its billing address.
-                const formattedFrom =
-                    currentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL
-                        ? (fromDetails?.login ?? '')
-                        : temporaryGetDisplayNameOrDefault({passedPersonalDetails: fromDetails, translate, formatPhoneNumber});
-                const toDisplayName = !shouldShowBlankTo ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: toDetails, translate, formatPhoneNumber}) : '';
-                const formattedTo = currentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL ? (toDetails?.login ?? '') : toDisplayName;
+                const formattedFrom = temporaryGetDisplayNameOrDefault({passedPersonalDetails: fromDetails, translate, formatPhoneNumber});
+                const formattedTo = !shouldShowBlankTo ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: toDetails, translate, formatPhoneNumber}) : '';
                 const formattedFirstApprover = firstApproverAccountID ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: firstApproverDetails, translate, formatPhoneNumber}) : '';
 
                 // The paid-by user is the actor on the latest payment action. It stays blank until the report is paid.
@@ -5430,11 +5426,6 @@ function getExportCurrencyColumn(column: SearchColumnType): ExportCurrencyColumn
     }
 }
 
-/** Whether the search lists reports, one row per report. Bills use the expense report table. */
-function isReportSearchType(type?: SearchDataTypes): boolean {
-    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.BILL;
-}
-
 /** Expense reports, bills and tasks show a non-editable created timestamp in their date column, so it's labelled "Created"/"Created date" instead of "Date". */
 function isCreatedDateType(type?: SearchDataTypes): boolean {
     return isReportSearchType(type) || type === CONST.SEARCH.DATA_TYPES.TASK;
@@ -6018,7 +6009,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
             billMenuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
         }
         typeMenuSections.push({
-            translationPath: 'billPay.bills',
+            translationPath: 'workspace.common.bills',
             menuItems: billMenuItems,
         });
     }
@@ -6448,7 +6439,7 @@ function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<
     const typeOptions: Array<SingleSelectItem<SearchDataTypes>> = [
         {text: translate('common.expense'), value: CONST.SEARCH.DATA_TYPES.EXPENSE},
         {text: translate('common.expenseReport'), value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
-        {text: translate('billPay.bill'), value: CONST.SEARCH.DATA_TYPES.BILL},
+        {text: translate('workspace.common.bill'), value: CONST.SEARCH.DATA_TYPES.BILL},
         {text: translate('common.chat'), value: CONST.SEARCH.DATA_TYPES.CHAT},
         {text: translate('common.invoice'), value: CONST.SEARCH.DATA_TYPES.INVOICE},
         {text: translate('common.trip'), value: CONST.SEARCH.DATA_TYPES.TRIP},
@@ -7402,7 +7393,7 @@ function getDisplayValue(
             return translate('common.expenseReport');
         }
         if (filterValue === CONST.SEARCH.DATA_TYPES.BILL) {
-            return translate('billPay.bill');
+            return translate('workspace.common.bill');
         }
         return filterValue ? translate(`common.${filterValue}`) : undefined;
     }

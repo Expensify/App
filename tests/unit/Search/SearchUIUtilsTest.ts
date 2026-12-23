@@ -13156,7 +13156,7 @@ describe('SearchUIUtils', () => {
             const valuesWithoutBills = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: false, hasSentInvoiceReport: false, hasBills: false});
 
             // Then the bill type is offered with the Bill label only when the user has bills
-            expect(optionsWithBills).toContainEqual({text: translateLocal('billPay.bill'), value: CONST.SEARCH.DATA_TYPES.BILL});
+            expect(optionsWithBills).toContainEqual({text: translateLocal('workspace.common.bill'), value: CONST.SEARCH.DATA_TYPES.BILL});
             expect(valuesWithoutBills).not.toContain(CONST.SEARCH.DATA_TYPES.BILL);
         });
     });

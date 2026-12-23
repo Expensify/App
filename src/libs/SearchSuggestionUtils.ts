@@ -269,7 +269,7 @@ function getSuggestedSearches(
         },
         [CONST.SEARCH.SEARCH_KEYS.BILLS]: {
             key: CONST.SEARCH.SEARCH_KEYS.BILLS,
-            translationPath: 'billPay.bills',
+            translationPath: 'workspace.common.bills',
             type: CONST.SEARCH.DATA_TYPES.BILL,
             icon: 'Paycheck',
             searchQuery: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.BILL}),
