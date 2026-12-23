@@ -39,8 +39,9 @@ type InsightsChartMenuAction = {
 
 type InsightsChartMenuActionRowProps = {
     action: InsightsChartMenuAction;
-    closeOverlay: PopoverComponentProps['closeOverlay'];
 };
+
+const InsightsChartMenuCloseContext = React.createContext<PopoverComponentProps['closeOverlay'] | null>(null);
 
 type InsightsChartMenuProps = {
     /** Chart the menu belongs to, used in the trigger's test ID */
@@ -52,8 +53,8 @@ type InsightsChartMenuProps = {
     /** Stores the stage the user applies */
     onViolationStageChange: (stage: InsightsViolationStage) => void;
 
-    /** Renders rows above the stage selector with access to the popover's close handler */
-    children?: (closeOverlay: PopoverComponentProps['closeOverlay']) => React.ReactNode;
+    /** Rows shown above the stage selector */
+    children?: React.ReactNode;
 
     /** Rows listed under the stage row, such as View on Spend and Download CSV */
     actions: InsightsChartMenuAction[];
@@ -62,7 +63,8 @@ type InsightsChartMenuProps = {
     accessibilityLabel?: string;
 };
 
-function InsightsChartMenuActionRow({action, closeOverlay}: InsightsChartMenuActionRowProps) {
+function InsightsChartMenuActionRow({action}: InsightsChartMenuActionRowProps) {
+    const closeOverlay = React.useContext(InsightsChartMenuCloseContext);
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth -- matches the icon size Search's Display popup picks for the bottom-docked sheet
     const {isSmallScreenWidth} = useResponsiveLayout();
 
@@ -70,7 +72,7 @@ function InsightsChartMenuActionRow({action, closeOverlay}: InsightsChartMenuAct
         <CompactMenuContext.Provider value>
             <MenuItem.Root
                 onPress={() => {
-                    closeOverlay();
+                    closeOverlay?.();
                     action.onSelected();
                 }}
                 sentryLabel={action.sentryLabel}
@@ -119,23 +121,24 @@ function InsightsChartMenu({graphKey, violationStage, onViolationStageChange, ch
         }
 
         return (
-            <View style={styles.pv4}>
-                {children?.(closeOverlay)}
-                <MenuItemField
-                    name={stageLabel}
-                    value={selectedStageItem?.text}
-                    onPress={() => setIsPickingStage(true)}
-                    sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIOLATION_STAGE}
-                />
-                {actions.length > 0 && <View style={[styles.sectionDividerLine, styles.mh4, styles.mv2]} />}
-                {actions.map((action) => (
-                    <InsightsChartMenuActionRow
-                        key={action.sentryLabel}
-                        action={action}
-                        closeOverlay={closeOverlay}
+            <InsightsChartMenuCloseContext.Provider value={closeOverlay}>
+                <View style={styles.pv4}>
+                    {children}
+                    <MenuItemField
+                        name={stageLabel}
+                        value={selectedStageItem?.text}
+                        onPress={() => setIsPickingStage(true)}
+                        sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIOLATION_STAGE}
                     />
-                ))}
-            </View>
+                    {actions.length > 0 && <View style={[styles.sectionDividerLine, styles.mh4, styles.mv2]} />}
+                    {actions.map((action) => (
+                        <InsightsChartMenuActionRow
+                            key={action.sentryLabel}
+                            action={action}
+                        />
+                    ))}
+                </View>
+            </InsightsChartMenuCloseContext.Provider>
         );
     };
 

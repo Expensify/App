@@ -825,9 +825,15 @@ function BasePopoverMenu({
                 setFocusedIndex(getSelectedItemIndex(menuItems));
             } else if (focusedIndex >= 0) {
                 // A new row can shift the focused action without changing what Enter should select.
-                const focusedItemKey = currentMenuItems.at(focusedIndex)?.key;
-                if (focusedItemKey !== undefined) {
-                    setFocusedIndex(menuItems.findIndex((item) => item.key === focusedItemKey));
+                const focusedItem = currentMenuItems.at(focusedIndex);
+                if (focusedItem?.key !== undefined && !focusedItem.shouldIgnoreKeyForRendering) {
+                    const matchesFocusedKey = (item: PopoverMenuItem) => item.key === focusedItem.key && !item.shouldIgnoreKeyForRendering;
+                    const nextFocusedIndex = menuItems.findIndex(matchesFocusedKey);
+                    const hasUniqueCurrentKey = currentMenuItems.findIndex(matchesFocusedKey) === currentMenuItems.findLastIndex(matchesFocusedKey);
+                    const hasUnambiguousNextIndex = nextFocusedIndex === menuItems.findLastIndex(matchesFocusedKey);
+                    if (hasUniqueCurrentKey && hasUnambiguousNextIndex) {
+                        setFocusedIndex(nextFocusedIndex);
+                    }
                 }
             }
             return;

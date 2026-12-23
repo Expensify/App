@@ -434,14 +434,7 @@ function InsightsChartCard({
                 actions={shownMenuActions}
                 accessibilityLabel={chartMenuAccessibilityLabel}
             >
-                {(closeOverlay) =>
-                    excludeAction && (
-                        <InsightsChartMenuActionRow
-                            action={excludeAction}
-                            closeOverlay={closeOverlay}
-                        />
-                    )
-                }
+                {!!excludeAction && <InsightsChartMenuActionRow action={excludeAction} />}
             </InsightsChartMenu>
         );
     } else if (orderedMenuActions.length > 0) {

@@ -305,7 +305,9 @@ describe('Insights chart CSV action', () => {
             const menuItems = jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems ?? [];
 
             // Then no stale or incomplete data can be downloaded, while View on Spend remains available during loading
-            expect(menuItems.map((item) => item.text)).toEqual(state === INSIGHTS_CHART_STATE.LOADING ? ['View on Spend'] : []);
+            expect(menuItems).toEqual(
+                state === INSIGHTS_CHART_STATE.LOADING ? [expect.objectContaining({text: 'View on Spend', key: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIEW_ON_SPEND})] : [],
+            );
             expect(localFileDownload).not.toHaveBeenCalled();
         },
     );
@@ -559,7 +561,12 @@ describe('Insights chart exclusions', () => {
         menuItems?.at(0)?.onSelected?.();
 
         // Then Exclude comes before the other actions and opens the panel for this chart
-        expect(menuItems?.map((item) => item.text)).toEqual(['Exclude', 'View on Spend', 'Download CSV', 'Copy as image']);
+        expect(menuItems).toEqual([
+            expect.objectContaining({text: 'Exclude'}),
+            expect.objectContaining({text: 'View on Spend', key: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIEW_ON_SPEND}),
+            expect.objectContaining({text: 'Download CSV'}),
+            expect.objectContaining({text: 'Copy as image'}),
+        ]);
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID: CONST.INSIGHTS.DASHBOARD.SPEND, graphKey: CONST.INSIGHTS.GRAPH.TOP_SPENDERS}));
     });
 

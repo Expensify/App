@@ -540,6 +540,43 @@ describe('PopoverMenu integration — optional search', () => {
         act(() => mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey)?.callback());
         expect(viewOnSpend).toHaveBeenCalledTimes(1);
         expect(exclude).not.toHaveBeenCalled();
+
+        // When Exclude has focus and disappears while the chart reloads
+        act(() => mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN.shortcutKey)?.callback());
+        expect(screen.getByTestId('PopoverMenuItem-Exclude')).toHaveProp('accessibilityState', {selected: true});
+        rerender(<PopoverMenu {...props} />);
+
+        // Then Enter does not activate the row that replaced Exclude
+        act(() => mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey)?.callback());
+        expect(viewOnSpend).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not jump to the first row when the focus key is shared', () => {
+        // Given a menu where two rows share a key and the second row has focus
+        const firstAction = jest.fn();
+        const secondAction = jest.fn();
+        const menuItems = [
+            {text: 'First option', key: 'shared', sentryLabel, onSelected: firstAction},
+            {text: 'Second option', key: 'shared', sentryLabel, onSelected: secondAction},
+        ];
+        const props = {isVisible: true, menuItems, onClose: () => {}, anchorPosition, anchorRef};
+        const {rerender} = render(<PopoverMenu {...props} />);
+        const arrowDown = mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN.shortcutKey);
+        act(() => arrowDown?.callback());
+        act(() => arrowDown?.callback());
+
+        // When an unrelated row is added below them
+        rerender(
+            <PopoverMenu
+                {...props}
+                menuItems={[...menuItems, {text: 'Third option', key: 'third', sentryLabel}]}
+            />,
+        );
+
+        // Then Enter still activates the second row
+        act(() => mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey)?.callback());
+        expect(secondAction).toHaveBeenCalledTimes(1);
+        expect(firstAction).not.toHaveBeenCalled();
     });
 
     it('enables keyboard avoidance and persistent first-tap handling only for searchable popovers', () => {
