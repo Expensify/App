@@ -12,6 +12,7 @@ import NAVIGATORS from '@src/NAVIGATORS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
+import {suppressFlowDiscardPrompt} from './discardPromptState';
 import dismissModalAndOpenReportInInboxTab from './dismissModalAndOpenReportInInboxTab';
 import getModalRouteOnTop from './getModalRouteOnTop';
 import isReportTopmostSplitNavigator from './isReportTopmostSplitNavigator';
@@ -124,8 +125,10 @@ function navigateAfterExpenseCreate({
         // On the fast path, onConfirm already cleared the flag and dismissed the modal,
         // so this branch is only reached on the slow path (user submitted before the
         // 300ms pre-insert timer fired).
+        // The branches that close the RHP close the money request flow because the expense was created, so its first screen mustn't ask to discard it
         if (getIsNarrowLayout() && Navigation.getIsFullscreenPreInsertedUnderRHP()) {
             Navigation.clearFullscreenPreInsertedFlag();
+            suppressFlowDiscardPrompt();
             Navigation.dismissModal();
         } else if (getIsNarrowLayout()) {
             const isRHPStillOnTop = navigationRef.getRootState()?.routes?.at(-1)?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
@@ -137,6 +140,7 @@ function navigateAfterExpenseCreate({
                 Log.info('[IOU] navigateToSearch: already on matching Search root with RHP dismissed - no-op');
             }
         } else if (isModalOnTop()) {
+            suppressFlowDiscardPrompt();
             Navigation.revealRouteBeforeDismissingModal(ROUTES.SEARCH_ROOT.getRoute({query: queryString, searchKey}));
         } else {
             Log.info('[IOU] navigateToSearch: no modal on top - no-op');

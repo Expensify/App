@@ -33,7 +33,7 @@ function useActiveFieldRefocus(): UseActiveFieldRefocusResult {
     const navigation = useNavigation();
     const activeInputRef = useRef<RefObject<BaseTextInputRef | null> | undefined>(undefined);
 
-    // A page opened on top of the form, or another tab, means the user left the form, so a later Cancel has no field to return to
+    // A page opened on top of the form means the user left the form, so a later Cancel has no field to return to
     useEffect(
         () =>
             navigation.addListener('blur', () => {

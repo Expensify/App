@@ -97,8 +97,6 @@ import {View} from 'react-native';
 import type {IOURequestStepConfirmationProps} from './types';
 import type {ConfirmationSubmissionParams, ConfirmationVariantProps} from './variants/types';
 
-import useActiveFieldRefocus from './useActiveFieldRefocus';
-import useConfirmationDiscardGuard from './useConfirmationDiscardGuard';
 import useConfirmationTransactionPager from './useConfirmationTransactionPager';
 import useParticipantPickerState from './useParticipantPickerState';
 import useSubmitDestinationPreMount from './useSubmitDestinationPreMount';
@@ -161,7 +159,18 @@ function getBulkEditReportType(iouType: IOUType, isPolicyExpenseChat: boolean) {
     return isPolicyExpenseChat ? CONST.REPORT.TYPE.EXPENSE : CONST.REPORT.TYPE.IOU;
 }
 
-function IOURequestStepConfirmationContent({report: reportReal, reportDraft, route, transaction: initialTransaction, shouldHideHeader = false, navigation}: IOURequestStepConfirmationProps) {
+function IOURequestStepConfirmationContent({
+    report: reportReal,
+    reportDraft,
+    route,
+    transaction: initialTransaction,
+    shouldHideHeader = false,
+    navigation,
+    isDiscardModalVisible = false,
+    onUnsavedAmountInputChange,
+    onActiveFieldChange,
+    onFormFocus,
+}: IOURequestStepConfirmationProps) {
     const {convertToDisplayString} = useCurrencyListActions();
     const params = route.params;
     const {iouType, reportID, transactionID: initialTransactionID, action, backToReport, backTo} = params;
@@ -407,16 +416,6 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
     const submitLock = useSubmitLock();
     const {isConfirmed, formHasBeenSubmitted} = submitLock;
 
-    const {setActiveField, clearActiveFieldUnlessFocused, refocusActiveField} = useActiveFieldRefocus();
-    const {setHasUnsavedAmountInput, suppressDiscardPrompt, isDiscardModalVisible} = useConfirmationDiscardGuard({
-        // Embedded on the start page, this confirmation is the flow's first step, so leaving it throws the draft away
-        shouldConfirmDiscardingChanges: shouldHideHeader,
-        requestType,
-        isAmountSet: !!transaction?.isAmountSet,
-        isSubmitting: isConfirmed,
-        onCancel: refocusActiveField,
-    });
-
     const {destinationReportID, optimisticP2PDestinationReportID, preMountDestinationReportID, revealPreMountDestination, cleanupPreMount, onExpenseWriteWillStart} =
         useSubmitDestinationPreMount({
             transaction,
@@ -648,10 +647,9 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         expensesNumber: transactions.length,
         isTimeRequest,
         shouldHideToSection,
-        onUnsavedAmountInputChange: setHasUnsavedAmountInput,
-        onSubmitWillStart: suppressDiscardPrompt,
+        onUnsavedAmountInputChange,
         isDiscardModalVisible,
-        onActiveFieldChange: setActiveField,
+        onActiveFieldChange,
     };
 
     const renderSubmissionVariant = () => {
@@ -814,7 +812,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                     {/* Only the form listens, so moving focus to the header's Back button doesn't count as leaving the field */}
                     <View
                         style={styles.flex1}
-                        onFocus={clearActiveFieldUnlessFocused}
+                        onFocus={onFormFocus}
                     >
                         {(isLoading || (isScanRequest(transaction) && !Object.values(receiptFiles).length)) && <LoadingIndicator />}
                         {PDFValidationComponent}

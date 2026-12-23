@@ -1,3 +1,4 @@
+import {isFlowDiscardPromptSuppressed, releaseFlowDiscardPromptSuppression} from '@libs/Navigation/helpers/discardPromptState';
 import type {submitWithDismissFirst as SubmitWithDismissFirstFn} from '@libs/Navigation/helpers/submitWithDismissFirst';
 import type Navigation from '@libs/Navigation/Navigation';
 
@@ -452,6 +453,67 @@ describe('submitWithDismissFirst', () => {
                 telemetryContext: TELEMETRY_CONTEXT,
             });
             expect(mockStartTracking).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('Discard prompt mute', () => {
+        let muteStatesWhenClosing: boolean[];
+        let muteStatesWhenWriting: boolean[];
+
+        const recordMuteStateWhenClosing = () => {
+            muteStatesWhenClosing.push(isFlowDiscardPromptSuppressed());
+        };
+        const executeWrite = () => {
+            muteStatesWhenWriting.push(isFlowDiscardPromptSuppressed());
+        };
+
+        beforeEach(() => {
+            releaseFlowDiscardPromptSuppression();
+            muteStatesWhenClosing = [];
+            muteStatesWhenWriting = [];
+            mockDismissModal.mockImplementation(recordMuteStateWhenClosing);
+            mockRevealRouteBeforeDismissingModal.mockImplementation(recordMuteStateWhenClosing);
+        });
+
+        afterEach(() => {
+            releaseFlowDiscardPromptSuppression();
+        });
+
+        it('mutes the prompt before closing the flow over Search', () => {
+            // Given the person is on Search, so the flow closes and Search stays visible
+            mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+
+            // When the expense is submitted
+            submitWithDismissFirst({executeWrite, destinationReportID: 'report123', telemetryContext: TELEMETRY_CONTEXT});
+
+            // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
+            expect(mockDismissModal).toHaveBeenCalledTimes(1);
+            expect(muteStatesWhenClosing).toEqual([true]);
+        });
+
+        it('mutes the prompt before showing a loaded destination report and closing the flow', () => {
+            // Given a destination report that is already loaded
+            mockGetReportOrDraftReport.mockReturnValue({reportID: 'report123'});
+
+            // When the expense is submitted
+            submitWithDismissFirst({executeWrite, destinationReportID: 'report123', telemetryContext: TELEMETRY_CONTEXT});
+
+            // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
+            expect(mockRevealRouteBeforeDismissingModal).toHaveBeenCalledTimes(1);
+            expect(muteStatesWhenClosing).toEqual([true]);
+        });
+
+        it('leaves the prompt on for the write when no shortcut applies', () => {
+            // Given no destination report, so the write creates the expense and closes the flow itself
+            const destinationReportID = undefined;
+
+            // When the expense is submitted
+            submitWithDismissFirst({executeWrite, destinationReportID, telemetryContext: TELEMETRY_CONTEXT});
+
+            // Then the prompt is still on when the write runs, so a write that stops early doesn't leave the open flow without its prompt
+            expect(muteStatesWhenWriting).toEqual([false]);
+            expect(muteStatesWhenClosing).toEqual([]);
+            expect(isFlowDiscardPromptSuppressed()).toBe(false);
         });
     });
 });

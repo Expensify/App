@@ -9,6 +9,7 @@ import type {SubmitExpenseContext} from '@libs/telemetry/submitFollowUpAction';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 
+import {suppressFlowDiscardPrompt} from './discardPromptState';
 import getTopmostReportParams from './getTopmostReportParams';
 import isReportTopmostSplitNavigator from './isReportTopmostSplitNavigator';
 import isSearchTopmostFullScreenRoute from './isSearchTopmostFullScreenRoute';
@@ -59,6 +60,9 @@ function startDismissFirstTracking(
  *   6. Destination not loaded    -> write immediately, then reveal-and-dismiss
  *   7. Fallback                  -> start tracking with default fast path, write with defaults
  *
+ * The strategies that dismiss mute the flow's discard prompt right before they close the RHP, since the expense is being
+ * created. The ones that hand navigation to the write leave that to the helper that closes the RHP after it.
+ *
  * Must not be called from `src/libs/actions/` — view-layer only.
  */
 function submitWithDismissFirst({
@@ -74,6 +78,7 @@ function submitWithDismissFirst({
     if (shouldStayOnSearch) {
         markPendingSearchWrite();
         startDismissFirstTracking(telemetryContext, CONST.TELEMETRY.SUBMIT_FOLLOW_UP_ACTION.DISMISS_MODAL_ONLY);
+        suppressFlowDiscardPrompt();
         Navigation.dismissModal({
             afterTransition: () => executeWrite({shouldHandleNavigation: false}),
         });
@@ -84,6 +89,7 @@ function submitWithDismissFirst({
     if (Navigation.getIsFullscreenPreInsertedUnderRHP() && !Navigation.getPreMountedFullscreenRouteKey()) {
         Navigation.clearFullscreenPreInsertedFlag();
         startDismissFirstTracking(telemetryContext, CONST.TELEMETRY.SUBMIT_FOLLOW_UP_ACTION.DISMISS_MODAL_AND_OPEN_REPORT, destinationReportID);
+        suppressFlowDiscardPrompt();
         Navigation.dismissModal({
             afterTransition: () => executeWrite({shouldHandleNavigation: false}),
         });
@@ -99,6 +105,7 @@ function submitWithDismissFirst({
         // modal, so dismiss it first (like the confirmation flow) then hand navigation to the write. Wide layout keeps the
         // direct write, where navigateAfterExpenseCreate reveals Search and dismisses the modal itself.
         if (getIsNarrowLayout()) {
+            suppressFlowDiscardPrompt();
             Navigation.dismissModal({
                 afterTransition: () => executeWrite({shouldHandleNavigation: true}),
             });
@@ -115,6 +122,8 @@ function submitWithDismissFirst({
         const currentReportID = isReportVisible ? getTopmostReportParams(navigationRef.getRootState())?.reportID : undefined;
         const isAlreadyOnDestination = currentReportID === destinationReportID;
 
+        // Every branch below closes the RHP
+        suppressFlowDiscardPrompt();
         if (isAlreadyOnDestination) {
             startDismissFirstTracking(telemetryContext, CONST.TELEMETRY.SUBMIT_FOLLOW_UP_ACTION.DISMISS_MODAL_ONLY, destinationReportID);
             Navigation.dismissModal({
