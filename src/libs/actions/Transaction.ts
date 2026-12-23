@@ -98,7 +98,7 @@ import type {OriginalMessageIOU, OriginalMessageModifiedExpense} from '@src/type
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
 import type {OnyxData} from '@src/types/onyx/Request';
-import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
+import type {SearchDataTypes, SearchMemberGroup} from '@src/types/onyx/SearchResults';
 import type {Waypoint, WaypointCollection} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type TransactionState from '@src/types/utils/TransactionStateType';
@@ -908,6 +908,8 @@ type ChangeTransactionsReportProps = {
     reports: OnyxCollection<Report>;
     rules: OnyxCollection<Rule>;
     cardList: OnyxEntry<CardList>;
+    /** Includes workspace cards for Search identity, not for the current user's ownership check. */
+    searchCardList?: OnyxEntry<CardList>;
     /** Report IDs that should be skipped when generating Onyx updates (e.g. because they are being deleted) */
     skippedReportIDs?: string[];
     isTrackIntentUser: boolean | undefined;
@@ -949,6 +951,7 @@ function getChangeTransactionsReportOnyxData({
     getCurrencySymbol,
     isVendorMatchingBetaEnabled,
     cardList,
+    searchCardList = cardList,
     currentUserPersonalDetails,
     personalDetailsByLogins,
     isUndelete,
@@ -1191,6 +1194,7 @@ function getChangeTransactionsReportOnyxData({
     };
 
     const writtenSnapshotPolicyKeys = new Set<string>();
+    const updatedSearchGroups = new Map<string, SearchMemberGroup>();
 
     for (const transaction of transactions) {
         const isDeletedExpense = isDeletedTransaction(transaction);
@@ -1979,7 +1983,7 @@ function getChangeTransactionsReportOnyxData({
         }
         const searchUpdate = getSearchOnyxUpdate({
             transaction: searchTransaction,
-            cardList,
+            cardList: searchCardList,
             participant: {
                 accountID,
                 login: email,
@@ -1997,6 +2001,7 @@ function getChangeTransactionsReportOnyxData({
                       }
                     : undefined,
             writtenSnapshotPolicyKeys,
+            updatedSearchGroups,
         });
         if (searchUpdate?.optimisticData) {
             optimisticData.push(...searchUpdate.optimisticData);

@@ -2,7 +2,7 @@ import type {SearchFilterKey, SearchQueryJSON} from '@components/Search/types';
 
 import {getTransactionDisplayAmount, isExpenseReport, isOptimisticPersonalDetail} from '@libs/ReportUtils';
 import {buildSpecificGroupQuery} from '@libs/SearchGroupQueryUtils';
-import {buildCannedSearchQuery, buildSearchQueryJSON, getCurrentSearchQueryJSON, matchesSearchFilterClauses} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON, getCurrentSearchQueryJSON, getQueryHashes, matchesSearchFilterClauses} from '@libs/SearchQueryUtils';
 import {expenseStatusActionMapping, getSuggestedSearches, isEligibleForStatus} from '@libs/SearchSuggestionUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 import {getCurrency, getMerchant, getTransactionFromAccountID} from '@libs/TransactionUtils';
@@ -15,7 +15,7 @@ import type {Participant} from '@src/types/onyx/IOU';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {OnyxData} from '@src/types/onyx/Request';
-import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
+import type {SearchMemberGroup, SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
@@ -54,6 +54,8 @@ type GetSearchOnyxUpdateParams = {
     };
     /** Shared across expenses in a single move so each snapshot receives each policy once. */
     writtenSnapshotPolicyKeys?: Set<string>;
+    /** Carries group totals between expenses whose optimistic updates have not reached Onyx yet. */
+    updatedSearchGroups?: Map<string, SearchMemberGroup>;
 };
 
 //  Determines whether the current search results should be optimistically updated
@@ -143,17 +145,23 @@ function shouldOptimisticallyUpdateSearch(
     }
 
     const suggestedSearches = getSuggestedSearches(currentUserAccountID);
+    // Workspace clauses have already matched above and must not change which action shortcut this query uses.
+    const similarSearchHash = policyFilters.length
+        ? getQueryHashes({
+              ...currentSearchQueryJSON,
+              flatFilters: currentSearchQueryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID),
+          }).similarSearchHash
+        : currentSearchQueryJSON.similarSearchHash;
     const submitQueryJSON = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.SUBMIT].searchQueryJSON;
     const approveQueryJSON = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.APPROVE].searchQueryJSON;
     const unapprovedCashSimilarSearchHash = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH].similarSearchHash;
 
-    const matchesSubmitQuery = submitQueryJSON?.similarSearchHash === currentSearchQueryJSON.similarSearchHash && expenseStatusActionMapping[CONST.SEARCH.STATUS.EXPENSE.DRAFTS](iouReport);
+    const matchesSubmitQuery = submitQueryJSON?.similarSearchHash === similarSearchHash && expenseStatusActionMapping[CONST.SEARCH.STATUS.EXPENSE.DRAFTS](iouReport);
 
-    const matchesApproveQuery =
-        approveQueryJSON?.similarSearchHash === currentSearchQueryJSON.similarSearchHash && expenseStatusActionMapping[CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING](iouReport);
+    const matchesApproveQuery = approveQueryJSON?.similarSearchHash === similarSearchHash && expenseStatusActionMapping[CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING](iouReport);
 
     const matchesUnapprovedCashQuery =
-        unapprovedCashSimilarSearchHash === currentSearchQueryJSON.similarSearchHash &&
+        unapprovedCashSimilarSearchHash === similarSearchHash &&
         isExpenseReport(iouReport) &&
         (expenseStatusActionMapping[CONST.SEARCH.STATUS.EXPENSE.DRAFTS](iouReport) || expenseStatusActionMapping[CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING](iouReport)) &&
         !!transaction?.reimbursable;
@@ -198,8 +206,12 @@ function getSearchOnyxUpdate({
     previousMoneyRequestAction,
     currentUserPersonalDetails: passedCurrentUserPersonalDetails,
     writtenSnapshotPolicyKeys,
+    updatedSearchGroups,
 }: GetSearchOnyxUpdateParams):
-    | {optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS>>; successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>>}
+    | {
+          optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS>>;
+          successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>>;
+      }
     | undefined {
     const toAccountID = participant?.accountID;
     // Callers that already have the current user's details (e.g. read from the CurrentUserPersonalDetails context) pass them in.
@@ -300,17 +312,20 @@ function getSearchOnyxUpdate({
         const alreadyInSnapshot = !!existingSnapshot?.data?.[transactionKey];
         if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && groupFromAccountID !== undefined && !alreadyInSnapshot) {
             const groupKey = `${CONST.SEARCH.GROUP_PREFIX}${groupFromAccountID}` as const;
-            const existingGroup = existingSnapshot?.data?.[groupKey];
+            const groupUpdateKey = `${queryJSON.hash}:${groupFromAccountID}`;
+            const existingGroup = updatedSearchGroups?.get(groupUpdateKey) ?? existingSnapshot?.data?.[groupKey];
 
             // The group total is in the group's currency, so we can't add an amount in a different currency to it
             const transactionCurrency = getCurrency(transaction);
             const isSameCurrencyAsGroup = !existingGroup?.currency || transactionCurrency === existingGroup.currency;
-            snapshotData[groupKey] = {
+            const updatedGroup: SearchMemberGroup = {
                 accountID: groupFromAccountID,
                 count: (existingGroup?.count ?? 0) + 1,
                 total: (existingGroup?.total ?? 0) + (isSameCurrencyAsGroup ? getTransactionDisplayAmount(transaction, iouReport, policy) : 0),
                 currency: existingGroup?.currency ?? transactionCurrency,
             };
+            snapshotData[groupKey] = updatedGroup;
+            updatedSearchGroups?.set(groupUpdateKey, updatedGroup);
         }
 
         optimisticData.push({

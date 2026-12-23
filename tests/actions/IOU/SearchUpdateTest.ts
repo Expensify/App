@@ -16,7 +16,7 @@ import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import {buildCannedSearchQuery, buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@src/libs/SearchQueryUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardList, Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
-import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
+import type {SearchMemberGroup, SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
@@ -99,6 +99,36 @@ const CARD_ID = 999;
 
 OnyxUpdateManager();
 describe('actions/IOU', () => {
+    it.each([
+        ['from:3 policyID:5678', true],
+        ['from:3 policyID:9999', false],
+        ['from:3 policyID!=5678', false],
+        ['from:3 policyID!=9999', true],
+        ['from:3 policyID:5678 policyID!=9999', true],
+        ['from!=3 policyID:5678', false],
+        ['from:3 policyID:5678 category:Travel', false],
+    ])('keeps Submit eligibility scoped by %s', (filters, expected) => {
+        // Given a draft in workspace 5678 and a Submit search with independently checked filters.
+        const query = buildSearchQueryJSON(`type:expense-report action:submit ${filters}`);
+        if (!query) {
+            throw new Error('Expected a valid Submit query');
+        }
+        const report: Report = {
+            ...createRandomReport(2),
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: RORY_ACCOUNT_ID,
+            policyID: '5678',
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        };
+
+        // When shortcut matching follows workspace and owner validation.
+        const matches = shouldOptimisticallyUpdateSearch(query, report, false, RORY_ACCOUNT_ID);
+
+        // Then a matching workspace does not hide the draft or bypass another restrictive filter.
+        expect(matches).toBe(expected);
+    });
+
     it.each([
         ['from:3', true],
         ['from:200', false],
@@ -1945,7 +1975,12 @@ describe('actions/IOU', () => {
             expect(secondCoffeeUpdate?.value).toHaveProperty(['data', policyKey], policy);
         });
 
-        it('writes policy once to both parent and child snapshots for groupBy:from queries in a batch', async () => {
+        it.each([
+            {count: 0, total: 0, currency: 'USD', secondCurrency: 'USD', expectedTotal: 6000},
+            {count: 3, total: 500, currency: 'USD', secondCurrency: 'USD', expectedTotal: 6500},
+            {count: 1, total: 500, currency: 'EUR', secondCurrency: 'USD', expectedTotal: 500},
+            {count: 0, total: 0, currency: 'USD', secondCurrency: 'EUR', expectedTotal: 2500},
+        ])('accumulates grouped batch totals from $count expenses in $currency with a second $secondCurrency expense', async ({count, total, currency, secondCurrency, expectedTotal}) => {
             // Given current-user expenses, the grouped snapshot and its drill-down must use the same From identity.
             jest.mocked(buildCannedSearchQuery).mockReturnValue('');
             const actualSearchQueryUtils = jest.requireActual<typeof SearchQueryUtils>('@src/libs/SearchQueryUtils');
@@ -1979,11 +2014,12 @@ describe('actions/IOU', () => {
 
             await Onyx.merge(parentSnapKey, {
                 search: {hash: groupedQueryJSON.hash, type: groupedQueryJSON.type, inputQuery: groupedQuery},
-                data: {[groupKey]: {accountID: RORY_ACCOUNT_ID, count: 0, total: 0, currency: CONST.CURRENCY.USD}},
+                data: {[groupKey]: {accountID: RORY_ACCOUNT_ID, count, total, currency}},
             });
             await waitForBatchedUpdates();
 
             const writtenSnapshotPolicyKeys = new Set<string>();
+            const updatedSearchGroups = new Map<string, SearchMemberGroup>();
 
             // When the first expense matches the group, both snapshots need the policy for display.
             jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(groupedQueryJSON);
@@ -1994,6 +2030,7 @@ describe('actions/IOU', () => {
                 policy,
                 transactionThreadReportID: undefined,
                 writtenSnapshotPolicyKeys,
+                updatedSearchGroups,
             });
             // Then the parent and current-user drill-down each receive the policy once.
             expect(res1?.optimisticData.find((u) => u.key === parentSnapKey)?.value).toHaveProperty(['data', policyKey], policy);
@@ -2002,16 +2039,19 @@ describe('actions/IOU', () => {
             // Expense #2 omits policy on BOTH parent and child snapshots, while still passing full policy for group totals
             jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(groupedQueryJSON);
             const res2 = getSearchOnyxUpdate({
-                transaction: {...createRandomTransaction(2), transactionID: 'tx-g2', reportID: report.reportID, amount: -3500, currency: CONST.CURRENCY.USD},
+                transaction: {...createRandomTransaction(2), transactionID: 'tx-g2', reportID: report.reportID, amount: -3500, currency: secondCurrency},
                 participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 iouReport: report,
                 policy,
                 transactionThreadReportID: undefined,
                 writtenSnapshotPolicyKeys,
+                updatedSearchGroups,
             });
             expect(res2?.optimisticData.find((u) => u.key === parentSnapKey)?.value).not.toHaveProperty(['data', policyKey]);
             expect(res2?.optimisticData.find((u) => u.key === childSnapKey)?.value).not.toHaveProperty(['data', policyKey]);
-            expect(res2?.optimisticData.find((u) => u.key === parentSnapKey)?.value).toHaveProperty(['data', groupKey, 'total'], 3500);
+            expect(res2?.optimisticData.find((u) => u.key === parentSnapKey)?.value).toHaveProperty(['data', groupKey, 'total'], expectedTotal);
+            expect(res2?.optimisticData.find((u) => u.key === parentSnapKey)?.value).toHaveProperty(['data', groupKey, 'count'], count + 2);
+            expect(res2?.optimisticData.find((u) => u.key === parentSnapKey)?.value).toHaveProperty(['data', groupKey, 'currency'], currency);
         });
 
         it('skips suggested searches for unrestricted and current user queries', () => {

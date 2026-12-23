@@ -234,8 +234,8 @@ describe('SearchTransactionsChangeReport', () => {
             }
         });
 
-        // Then SearchUpdate receives the cardholder rather than falling back to the IOU actor
-        expect(changeTransactionsReport).toHaveBeenCalledWith(expect.objectContaining({cardList: cards}));
+        // Then ownership uses only the user's cards, while Search receives the workspace cardholder separately.
+        expect(changeTransactionsReport).toHaveBeenCalledWith(expect.objectContaining({cardList: {}, searchCardList: cards}));
     });
 
     it('leaves the owner unresolved when the card cannot be found', () => {

@@ -1543,6 +1543,7 @@ describe('actions/Transaction', () => {
 
         describe('bulk search snapshot policy deduplication', () => {
             it('includes policy once per distinct search snapshot hash when moving multiple expenses in one batch', async () => {
+                // Given three unreported expenses and cached flat and grouped searches for the same owner.
                 const policyID = 'policy-bulk-dedupe-1';
                 const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
                 const stalePolicy: Policy = {
@@ -1574,11 +1575,29 @@ describe('actions/Transaction', () => {
                 const reportsQuery = 'type:expense-report sortBy:date sortOrder:desc';
                 const expensesQueryJSON = buildSearchQueryJSON(expensesQuery);
                 const reportsQueryJSON = buildSearchQueryJSON(reportsQuery);
-                if (!expensesQueryJSON || !reportsQueryJSON) {
+                const groupedQuery = 'type:expense groupBy:from';
+                const groupedQueryJSON = buildSearchQueryJSON(groupedQuery);
+                if (!expensesQueryJSON || !reportsQueryJSON || !groupedQueryJSON) {
                     throw new Error('Failed to build bulk move search queries');
                 }
                 const expensesSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${expensesQueryJSON.hash}` as const;
                 const reportsSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${reportsQueryJSON.hash}` as const;
+                const groupedSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${groupedQueryJSON.hash}` as const;
+                await Onyx.set(groupedSnapKey, {
+                    search: {
+                        hash: groupedQueryJSON.hash,
+                        type: groupedQueryJSON.type,
+                        inputQuery: groupedQuery,
+                    },
+                    data: {
+                        [`group_${RORY_ACCOUNT_ID}`]: {
+                            accountID: RORY_ACCOUNT_ID,
+                            count: 0,
+                            total: 0,
+                            currency: CONST.CURRENCY.USD,
+                        },
+                    },
+                });
 
                 const txIDs = ['tx-bulk-1', 'tx-bulk-2', 'tx-bulk-3'];
                 const allTransactions: OnyxCollection<Transaction> = {};
@@ -1613,6 +1632,7 @@ describe('actions/Transaction', () => {
 
                 const onyxUpdateSpy = jest.spyOn(Onyx, 'update');
 
+                // When one move builds all optimistic updates before Onyx applies any of them.
                 changeTransactionsReport({
                     isVendorMatchingBetaEnabled: false,
                     transactionIDs: txIDs,
@@ -1647,6 +1667,13 @@ describe('actions/Transaction', () => {
 
                 const updatedExpensesSnap = await getOnyxValue(expensesSnapKey);
                 const updatedReportsSnap = await getOnyxValue(reportsSnapKey);
+                const updatedGroupedSnap = await getOnyxValue(groupedSnapKey);
+                // Then the grouped summary counts every moved expense, not only the final update.
+                expect(updatedGroupedSnap?.data?.[`group_${RORY_ACCOUNT_ID}`]).toMatchObject({
+                    count: 3,
+                    total: 4800,
+                    currency: CONST.CURRENCY.USD,
+                });
                 expect(updatedExpensesSnap?.data?.[policyKey]).toEqual(freshPolicy);
                 expect(updatedReportsSnap?.data?.[policyKey]).toEqual(freshPolicy);
                 for (const txID of txIDs) {
