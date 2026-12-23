@@ -32,6 +32,7 @@ import {isMobileSafari} from '@libs/Browser';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {
+    canEnterNegativeAmount,
     getSelectedWorkspacePolicyID,
     isMovingTransactionFromTrackExpense as isMovingTransactionFromTrackExpenseIOUUtils,
     isSelfDMSoleDestination,
@@ -774,7 +775,17 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                                                     initBulkEditDraftTransaction(
                                                         transactions.map((item) => item.transactionID),
                                                         policyID,
-                                                        bulkEditReportType,
+                                                        {
+                                                            bulkEditReportType,
+                                                            bulkEditIOUType: iouType,
+                                                            bulkEditIsNegativeAmountAllowed: canEnterNegativeAmount(
+                                                                reportReal,
+                                                                policy,
+                                                                iouType,
+                                                                transaction?.participants,
+                                                                currentUserPersonalDetails.accountID,
+                                                            ),
+                                                        },
                                                     );
                                                     Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_EDIT_MULTIPLE.path));
                                                 },

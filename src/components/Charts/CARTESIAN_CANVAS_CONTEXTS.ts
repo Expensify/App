@@ -1,4 +1,4 @@
-import {LocaleContext} from '@components/LocaleContextProvider';
+import LocaleContext from '@components/LocaleContext';
 
 import ThemeContext from '@styles/theme/context/ThemeContext';
 
