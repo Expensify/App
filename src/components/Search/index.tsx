@@ -964,7 +964,7 @@ function Search({
     );
 
     const carouselSiblingsKey = carouselSiblingTransactionIDs.join(',');
-    const [activeCarouselTransactionIDs] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
+    const [activeCarouselTransactionIDs] = useOnyx(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
 
     // This list stays mounted behind the RHP, so it keeps the carousel in step with the results (an expense
     // deleted from the list has to leave the carousel too). The active IDs are a dependency, not just a guard, so

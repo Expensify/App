@@ -8187,7 +8187,7 @@ describe('updateSplitTransactions', () => {
 
             // Then the carousel is cleared, because one expense left is nothing to page through and the original can't be opened
             expect(getActiveTransactionIDs().ids).toBeNull();
-            expect(await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toBeFalsy();
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toBeFalsy();
         });
 
         it('should keep the original expense out of the carousel when the split fails', async () => {
@@ -8211,7 +8211,7 @@ describe('updateSplitTransactions', () => {
             const originalTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`);
             expect(originalTransaction?.reportID).toBe(expenseReport.reportID);
             expect(getActiveTransactionIDs().ids).toEqual(['carousel-sibling-1', 'carousel-sibling-2']);
-            expect(await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(['carousel-sibling-1', 'carousel-sibling-2']);
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(['carousel-sibling-1', 'carousel-sibling-2']);
         });
 
         it('should leave a carousel seeded from search results alone', async () => {
@@ -8228,7 +8228,7 @@ describe('updateSplitTransactions', () => {
 
             // Then the carousel is unchanged, because search refreshes the carousel it owns from its own results
             expect(getActiveTransactionIDs().ids).toEqual(['carousel-sibling', originalTransactionID]);
-            expect(await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(['carousel-sibling', originalTransactionID]);
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(['carousel-sibling', originalTransactionID]);
         });
     });
 

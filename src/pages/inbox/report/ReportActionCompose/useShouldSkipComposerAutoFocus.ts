@@ -26,7 +26,7 @@ const hasExpenseCarouselSelector = (transactionIDs: string[] | undefined) => (tr
 function useShouldSkipComposerAutoFocus(report: OnyxEntry<Report>): boolean {
     // Read off the context because `useRoute` throws outside a screen.
     const routeName = useContext(NavigationRouteContext)?.name;
-    const [hasExpenseCarousel = false] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, {selector: hasExpenseCarouselSelector});
+    const [hasExpenseCarousel = false] = useOnyx(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, {selector: hasExpenseCarouselSelector});
 
     const isExpenseView = isReportTransactionThread(report) || isOneTransactionReport(report);
     return isWeb && routeName !== SCREENS.REPORT && hasExpenseCarousel && isExpenseView;

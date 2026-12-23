@@ -172,7 +172,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     const {transactionIDs: transactionIDsList, snapshot} = useCarouselTransactionIDs();
     // Snapshot-backed flows (e.g. Home "Recently added") seed a descriptor per sibling so the carousel can
     // resolve (and lazily create) each sibling's thread on demand even when the sibling isn't in the live collection.
-    const [siblingDescriptorsByTransactionID] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS);
+    const [siblingDescriptorsByTransactionID] = useOnyx(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS);
     const {markReportRHPWidth} = useWideRHPActions();
     // Values required to create a transaction thread on the fly when paging onto an expense that has no thread yet.
     const {accountID, email} = useCurrentUserPersonalDetails();

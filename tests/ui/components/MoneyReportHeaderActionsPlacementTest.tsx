@@ -271,7 +271,7 @@ describe('MoneyReportHeader transaction carousel anchor', () => {
                 if (key === `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`) {
                     return threadReport;
                 }
-                if (key === ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS) {
+                if (key === ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS) {
                     return activeIDs;
                 }
                 if (key === ONYXKEYS.COLLECTION.TRANSACTION) {
