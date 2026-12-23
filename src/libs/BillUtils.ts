@@ -1,5 +1,5 @@
 import CONST from '@src/CONST';
-import type {Domain, OnyxInputOrEntry, Policy, Report} from '@src/types/onyx';
+import type {Domain, OnyxInputOrEntry, Policy, Report, ReportNameValuePairs} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -7,6 +7,7 @@ import {Str} from 'expensify-common';
 
 import {isPolicyAdmin} from './PolicyUtils/permissions';
 import {isArchivedOrPendingDeletePolicy, isPaidGroupPolicy} from './PolicyUtils/policyType';
+import {isInvoiceReport} from './ReportTypeAndStatus';
 
 type BillReceiverEmailParams = {
     /** Email of the current user */
@@ -20,9 +21,43 @@ type BillReceiverEmailParams = {
     domains: OnyxCollection<Domain>;
 };
 
+type StandaloneReceivedInvoiceParams = {
+    report: OnyxInputOrEntry<Report>;
+    currentUserAccountID: number;
+    chatReport?: OnyxInputOrEntry<Report>;
+    invoiceReceiverPolicy?: OnyxInputOrEntry<Policy>;
+    invoiceReportNameValuePairs?: OnyxInputOrEntry<ReportNameValuePairs>;
+};
+
 /** Bills are the reports that receivers approve and pay for a vendor's invoice. */
 function isBillReport(report: OnyxInputOrEntry<Report>): boolean {
     return report?.type === CONST.REPORT.TYPE.BILL;
+}
+
+/**
+ * Returns whether an invoice report is a standalone received invoice that belongs in Spend > Bills.
+ * Uses Auth's isBillPayReport flag when present, and falls back to checking the receiver and linked bill state from Onyx.
+ */
+function isStandaloneReceivedInvoice({report, currentUserAccountID, chatReport, invoiceReceiverPolicy, invoiceReportNameValuePairs}: StandaloneReceivedInvoiceParams): boolean {
+    if (!report || !isInvoiceReport(report) || report.isHiddenForBillReceiver) {
+        return false;
+    }
+    if (report.isBillPayReport !== undefined) {
+        return report.isBillPayReport;
+    }
+    if (invoiceReportNameValuePairs?.billID) {
+        return false;
+    }
+    if (currentUserAccountID !== CONST.DEFAULT_NUMBER_ID && report.managerID === currentUserAccountID) {
+        return true;
+    }
+    if (chatReport?.invoiceReceiver?.type === CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL) {
+        return currentUserAccountID !== CONST.DEFAULT_NUMBER_ID && chatReport.invoiceReceiver.accountID === currentUserAccountID;
+    }
+    if (chatReport?.invoiceReceiver?.type === CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS) {
+        return isPolicyAdmin(invoiceReceiverPolicy);
+    }
+    return false;
 }
 
 /** Bills stay hidden from users without the newDotBillPay beta. */
@@ -53,4 +88,5 @@ function getRejectToStartAccountID(report: OnyxInputOrEntry<Report>): number | u
     return isBillReport(report) ? report?.billSenderAccountID : report?.ownerAccountID;
 }
 
-export {getBillReceiverEmail, getRejectToStartAccountID, isBillReport, shouldHideBillReport};
+export {getBillReceiverEmail, getRejectToStartAccountID, isBillReport, isStandaloneReceivedInvoice, shouldHideBillReport};
+export type {StandaloneReceivedInvoiceParams};

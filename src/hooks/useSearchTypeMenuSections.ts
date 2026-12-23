@@ -108,7 +108,10 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
     const shouldWatchForApprovals = isScreenFocused || (shouldWatchApprovalsWhileUnfocused && !isApproveSuggestedByPolicies(allPolicies, currentUserLoginAndAccountID?.email));
     const hasReportAwaitingApproval = useHasReportAwaitingApproval(shouldWatchForApprovals, shouldStayIdleWhileUnfocused);
     const {shouldShowRejectedSuggestion, shouldShowHeldSuggestion} = useRejectedAndHeldSearchVisibility(isScreenFocused);
-    const {hasBills, hasBillAwaitingApproval} = useBillSearchVisibility(isScreenFocused || shouldWatchBillsWhileUnfocused, shouldStayIdleWhileUnfocused);
+    const {hasBills, hasBillReports, hasBillAwaitingApproval, hasStandaloneInvoice} = useBillSearchVisibility(
+        isScreenFocused || shouldWatchBillsWhileUnfocused,
+        shouldStayIdleWhileUnfocused,
+    );
     const [pendingReportCreation, setPendingReportCreation] = useState<{policyID: string; policyName?: string; onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void} | null>(
         null,
     );
@@ -152,7 +155,9 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
         shouldShowRejectedSuggestion,
         shouldShowHeldSuggestion,
         hasBills,
+        hasBillReports,
         hasBillAwaitingApproval,
+        hasStandaloneInvoice,
         policyCategories: allPolicyCategories,
         session: currentUserLoginAndAccountID,
     });

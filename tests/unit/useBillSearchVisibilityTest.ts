@@ -70,7 +70,7 @@ async function setReports(reports: Report[], policyOverride: Policy = policy) {
     await waitForBatchedUpdatesWithAct();
 }
 
-function getTypeMenuSections(hasBills: boolean, policies: Record<string, Policy>, hasBillAwaitingApproval = false) {
+function getTypeMenuSections(hasBills: boolean, policies: Record<string, Policy>, hasBillAwaitingApproval = false, hasStandaloneInvoice = false, hasBillReports?: boolean) {
     return createTypeMenuSections({
         currentUserEmail: email,
         currentUserAccountID: accountID,
@@ -83,7 +83,9 @@ function getTypeMenuSections(hasBills: boolean, policies: Record<string, Policy>
         draftTransactionIDs: [],
         isTrackIntentUser: false,
         hasBills,
+        hasBillReports,
         hasBillAwaitingApproval,
+        hasStandaloneInvoice,
         session: undefined,
     });
 }
@@ -109,7 +111,7 @@ describe('useBillSearchVisibility', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then it reports both hasBills and hasBillAwaitingApproval
-        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: true});
+        expect(result.current).toEqual({hasBills: true, hasBillReports: true, hasBillAwaitingApproval: true, hasStandaloneInvoice: false});
     });
 
     it('reports hasBillAwaitingApproval as false when no submitted bill awaits the user on an approval enabled policy', async () => {
@@ -123,22 +125,22 @@ describe('useBillSearchVisibility', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the user has bills, but none awaiting their approval
-        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: false});
+        expect(result.current).toEqual({hasBills: true, hasBillReports: true, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
 
         // When a bill is managed by the user on a policy with approvals turned off
         await setReports([billToApprove], {...policy, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
 
         // Then hasBillAwaitingApproval stays false because approvals are turned off
-        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: false});
+        expect(result.current).toEqual({hasBills: true, hasBillReports: true, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
 
         // When a bill is managed by the user on an archived policy or a policy pending deletion
         await setReports([billToApprove], {...policy, archivedDate: '2026-01-01'});
-        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: false});
+        expect(result.current).toEqual({hasBills: true, hasBillReports: true, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
 
         await setReports([billToApprove], {...policy, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
 
         // Then hasBillAwaitingApproval stays false because archived and deleted policies block approval
-        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: false});
+        expect(result.current).toEqual({hasBills: true, hasBillReports: true, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
     });
 
     it('reports no bills when the user has none', async () => {
@@ -151,7 +153,85 @@ describe('useBillSearchVisibility', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the user has no bills, so Spend hides the Bills section
-        expect(result.current).toEqual({hasBills: false, hasBillAwaitingApproval: false});
+        expect(result.current).toEqual({hasBills: false, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
+    });
+
+    it('detects standalone received invoices and ignores linked or sent invoices', async () => {
+        // Given a user with the beta who has received a standalone invoice and has no bill reports
+        mockBillPayBeta(true);
+        const standaloneInvoice: Report = {
+            reportID: '200',
+            type: CONST.REPORT.TYPE.INVOICE,
+            ownerAccountID: otherAccountID,
+            managerID: accountID,
+            isBillPayReport: true,
+            total: -500,
+            currency: CONST.CURRENCY.USD,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        };
+        await setReports([standaloneInvoice]);
+
+        // When the hook reads the reports
+        const {result} = renderHook(() => useBillSearchVisibility());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it reports hasBills and hasStandaloneInvoice without hasBillReports
+        expect(result.current).toEqual({hasBills: true, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: true});
+
+        // When the user has only a linked invoice or a sent invoice
+        const linkedInvoice: Report = {...standaloneInvoice, reportID: '201', isBillPayReport: undefined, isHiddenForBillReceiver: true};
+        const sentInvoice: Report = {...standaloneInvoice, reportID: '202', ownerAccountID: accountID, managerID: otherAccountID, isBillPayReport: false};
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${standaloneInvoice.reportID}`, null);
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, {
+                [`${ONYXKEYS.COLLECTION.REPORT}${linkedInvoice.reportID}`]: linkedInvoice,
+                [`${ONYXKEYS.COLLECTION.REPORT}${sentInvoice.reportID}`]: sentInvoice,
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then it reports no bills because neither invoice is a standalone received invoice
+        expect(result.current).toEqual({hasBills: false, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
+    });
+
+    it('falls back to the invoice room, receiver policy, and report NVP when isBillPayReport is omitted', async () => {
+        // Given a user with the beta who is an admin of a business invoice room receiving an invoice without isBillPayReport
+        mockBillPayBeta(true);
+        const invoiceRoom: Report = {
+            reportID: '210',
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+            invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS, policyID: policy.id},
+        };
+        const businessInvoice: Report = {
+            reportID: '211',
+            type: CONST.REPORT.TYPE.INVOICE,
+            parentReportID: invoiceRoom.reportID,
+            ownerAccountID: otherAccountID,
+            managerID: otherAccountID,
+            total: -500,
+            currency: CONST.CURRENCY.USD,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        };
+        await setReports([invoiceRoom, businessInvoice]);
+
+        // When the hook reads the reports
+        const {result} = renderHook(() => useBillSearchVisibility());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it detects the standalone invoice through the invoice room receiver policy
+        expect(result.current).toEqual({hasBills: true, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: true});
+
+        // When the invoice report NVP links it to a bill
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${businessInvoice.reportID}`, {billID: '999'});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the linked invoice no longer counts as a standalone invoice
+        expect(result.current).toEqual({hasBills: false, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
     });
 
     it('reports no bills without the newDotBillPay beta', async () => {
@@ -164,7 +244,7 @@ describe('useBillSearchVisibility', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then it reports no bills, because bills stay hidden from users without the beta
-        expect(result.current).toEqual({hasBills: false, hasBillAwaitingApproval: false});
+        expect(result.current).toEqual({hasBills: false, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
     });
 
     it('stays idle on report writes while unfocused and computes once watching starts', async () => {
@@ -189,7 +269,7 @@ describe('useBillSearchVisibility', () => {
         });
 
         // Then the hook stays at no bills and does not re-render for background report writes
-        expect(result.current).toEqual({hasBills: false, hasBillAwaitingApproval: false});
+        expect(result.current).toEqual({hasBills: false, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
         expect(renderCount).toBe(renderCountAfterMount);
 
         // When the screen gains focus and starts watching
@@ -197,7 +277,7 @@ describe('useBillSearchVisibility', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then it scans the reports in that render pass and returns the live visibility flags
-        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: true});
+        expect(result.current).toEqual({hasBills: true, hasBillReports: true, hasBillAwaitingApproval: true, hasStandaloneInvoice: false});
     });
 
     it('keeps the last bill state and stops re-rendering after going unfocused', async () => {
@@ -213,7 +293,7 @@ describe('useBillSearchVisibility', () => {
             {initialProps: {shouldWatch: true}},
         );
         await waitForBatchedUpdatesWithAct();
-        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: true});
+        expect(result.current).toEqual({hasBills: true, hasBillReports: true, hasBillAwaitingApproval: true, hasStandaloneInvoice: false});
 
         // When the screen loses focus and reports change in the background
         rerender({shouldWatch: false});
@@ -226,7 +306,7 @@ describe('useBillSearchVisibility', () => {
         });
 
         // Then the hook keeps the last value and ignores background report writes
-        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: true});
+        expect(result.current).toEqual({hasBills: true, hasBillReports: true, hasBillAwaitingApproval: true, hasStandaloneInvoice: false});
         expect(renderCount).toBe(renderCountWhenIdle);
     });
 
@@ -245,7 +325,7 @@ describe('useBillSearchVisibility', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the initial unfocused mount computes the current bill visibility once
-        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: true});
+        expect(result.current).toEqual({hasBills: true, hasBillReports: true, hasBillAwaitingApproval: true, hasStandaloneInvoice: false});
 
         // When the bill is removed while the screen stays unfocused
         const renderCountWhenFrozen = renderCount;
@@ -255,7 +335,7 @@ describe('useBillSearchVisibility', () => {
         });
 
         // Then the hook keeps the frozen value and ignores background report writes
-        expect(result.current).toEqual({hasBills: true, hasBillAwaitingApproval: true});
+        expect(result.current).toEqual({hasBills: true, hasBillReports: true, hasBillAwaitingApproval: true, hasStandaloneInvoice: false});
         expect(renderCount).toBe(renderCountWhenFrozen);
 
         // When the screen gains focus and starts watching
@@ -263,7 +343,7 @@ describe('useBillSearchVisibility', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then it scans the reports again and reflects the removed bill
-        expect(result.current).toEqual({hasBills: false, hasBillAwaitingApproval: false});
+        expect(result.current).toEqual({hasBills: false, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
     });
 });
 
@@ -425,5 +505,20 @@ describe('Spend > Bills', () => {
         // Then every Bills menu item validates cleanly while unsupported filters still fail client validation
         expect(menuQueryErrors).toEqual([undefined, undefined, undefined]);
         expect(invalidBillQuery ? getSearchQueryError(invalidBillQuery) : undefined).toBe('search.searchResults.unsupportedFilterForType');
+    });
+
+    it('lists Bills and Ready to pay without Needs approval for a user who only received a standalone invoice', () => {
+        // Given a user with a standalone received invoice and no bill reports, even without paid policy payment permissions
+        const policyWithoutPayments: Policy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO};
+
+        // When the Spend menu builds its sections with only hasStandaloneInvoice set
+        const billsSectionWithoutPolicy = getTypeMenuSections(true, {}, false, true, false).find((section) => section.translationPath === 'billPay.bills');
+        const billsSectionWithPolicy = getTypeMenuSections(true, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policyWithoutPayments}, false, true, false).find(
+            (section) => section.translationPath === 'billPay.bills',
+        );
+
+        // Then Bills and Ready to pay show and Needs approval stays hidden because standalone invoices do not go through bill approval
+        expect(billsSectionWithoutPolicy?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
+        expect(billsSectionWithPolicy?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
     });
 });

@@ -947,6 +947,185 @@ describe('TodosUtils', () => {
             expect(approveResult.reports.map((report) => report.reportID)).toEqual(['bill_to_approve']);
             expect(payResult.reports.map((report) => report.reportID)).toEqual(['bill_to_pay']);
         });
+
+        it('includes payable standalone received invoices in BILLS_PAY and excludes linked, sent, or unpayable invoices', () => {
+            // Given a mix of payable standalone invoices (by Auth flag, individual receiver, and business admin receiver) and ineligible invoices
+            const receiverPolicy = createMockPolicy('receiver_policy', {
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.ADMIN,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO,
+            });
+            const memberPolicy = createMockPolicy('member_policy', {
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.USER,
+            });
+            const businessInvoiceRoom = createMockReport('business_invoice_room', {
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+                invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS, policyID: receiverPolicy.id},
+            });
+            const memberInvoiceRoom = createMockReport('member_invoice_room', {
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+                invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS, policyID: memberPolicy.id},
+            });
+            const individualInvoiceRoom = createMockReport('individual_invoice_room', {
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+                invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL, accountID: CURRENT_USER_ACCOUNT_ID},
+            });
+            const archivedInvoiceRoom = createMockReport('archived_invoice_room', {
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+                invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL, accountID: CURRENT_USER_ACCOUNT_ID},
+            });
+
+            const flaggedStandaloneInvoice = createMockReport('invoice_flagged', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                isBillPayReport: true,
+                total: -1800,
+            });
+            const individualStandaloneInvoice = createMockReport('invoice_individual', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                chatReportID: individualInvoiceRoom.reportID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                total: -1200,
+            });
+            const businessStandaloneInvoice = createMockReport('invoice_business', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                chatReportID: businessInvoiceRoom.reportID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                total: -2400,
+            });
+            const hiddenLinkedInvoice = createMockReport('invoice_linked_hidden', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                chatReportID: individualInvoiceRoom.reportID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                isHiddenForBillReceiver: true,
+                total: -1000,
+            });
+            const billIDLinkedInvoice = createMockReport('invoice_linked_bill_id', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                chatReportID: individualInvoiceRoom.reportID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                total: -1000,
+            });
+            const sentInvoice = createMockReport('invoice_sent', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                isBillPayReport: false,
+                total: -1000,
+            });
+            const memberBusinessInvoice = createMockReport('invoice_member', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                chatReportID: memberInvoiceRoom.reportID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                total: -1000,
+            });
+            const paidStandaloneInvoice = createMockReport('invoice_paid', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                isBillPayReport: true,
+                total: -1000,
+            });
+            const waitingOnBankInvoice = createMockReport('invoice_waiting_bank', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                isBillPayReport: true,
+                isWaitingOnBankAccount: true,
+                total: -1000,
+            });
+            const zeroTotalInvoice = createMockReport('invoice_zero_total', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                isBillPayReport: true,
+                total: 0,
+            });
+            const archivedRoomInvoice = createMockReport('invoice_archived_room', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                chatReportID: archivedInvoiceRoom.reportID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                isBillPayReport: true,
+                total: -1000,
+            });
+
+            const params = {
+                ...baseParams,
+                allReports: toReportsCollection([
+                    businessInvoiceRoom,
+                    memberInvoiceRoom,
+                    individualInvoiceRoom,
+                    archivedInvoiceRoom,
+                    flaggedStandaloneInvoice,
+                    individualStandaloneInvoice,
+                    businessStandaloneInvoice,
+                    hiddenLinkedInvoice,
+                    billIDLinkedInvoice,
+                    sentInvoice,
+                    memberBusinessInvoice,
+                    paidStandaloneInvoice,
+                    waitingOnBankInvoice,
+                    zeroTotalInvoice,
+                    archivedRoomInvoice,
+                ]),
+                allTransactions: {},
+                allPolicies: toPoliciesCollection([receiverPolicy, memberPolicy]),
+                allReportNameValuePairs: {
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${billIDLinkedInvoice.reportID}`]: {billID: '999'},
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${archivedInvoiceRoom.reportID}`]: {private_isArchived: '2026-01-01 00:00:00'},
+                },
+            };
+
+            // When all-buckets, single-bucket, and ID-filtering classification run for BILLS_PAY
+            const allBuckets = createTodosReportsAndTransactions(params);
+            const singleBucket = getTodoReportsForSearchKey(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, params);
+            const filteredIDs = filterReportIDsNeedingTodoAction(
+                CONST.SEARCH.SEARCH_KEYS.BILLS_PAY,
+                ['invoice_flagged', 'invoice_individual', 'invoice_business', 'invoice_linked_hidden', 'invoice_sent', 'invoice_paid'],
+                params,
+            );
+
+            // Then all three paths agree and include only the three payable standalone received invoices
+            const expectedIDs = ['invoice_flagged', 'invoice_individual', 'invoice_business'];
+            expect(allBuckets.billsToPay.map((report) => report.reportID)).toEqual(expectedIDs);
+            expect(allBuckets.billsToApprove).toEqual([]);
+            expect(singleBucket.reports.map((report) => report.reportID)).toEqual(expectedIDs);
+            expect(filteredIDs).toEqual(expectedIDs);
+        });
     });
 });
 

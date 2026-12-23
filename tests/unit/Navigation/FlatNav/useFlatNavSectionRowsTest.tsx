@@ -223,4 +223,41 @@ describe('useFlatNavSectionRows', () => {
         // Then the Bills section is hidden
         expect(hook.result.current.some((section) => section.id === FLAT_NAV.SECTION.BILLS)).toBe(false);
     });
+
+    it('should show Bills and Ready to pay off Search for a user with the newDotBillPay beta and only a standalone received invoice', async () => {
+        // Given a user with the newDotBillPay beta, no bill reports, no policy payments enabled, and one standalone received invoice
+        await seed({approver: CURRENT_USER_EMAIL, rememberedReportsSearchKey: SEARCH_KEYS.REPORTS});
+        const standaloneInvoice: Report = {
+            ...createRandomReport(21),
+            reportID: 'standaloneInvoice1',
+            type: CONST.REPORT.TYPE.INVOICE,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            ownerAccountID: SUBMITTER_ACCOUNT_ID,
+            managerID: CURRENT_USER_ACCOUNT_ID,
+            isBillPayReport: true,
+            total: -1500,
+        };
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.NEW_DOT_BILL_PAY]);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${standaloneInvoice.reportID}`, standaloneInvoice);
+        await waitForBatchedUpdates();
+
+        // When the rows mount off Search
+        const hook = renderHook(() => useFlatNavSectionRows(false), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the Bills section appears with Bills as its row item and Ready to pay in its subnav
+        const billsSection = hook.result.current.find((section) => section.id === FLAT_NAV.SECTION.BILLS);
+        expect(billsSection?.rowItem?.key).toBe(SEARCH_KEYS.BILLS);
+        expect(billsSection?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.BILLS_PAY]);
+
+        // When the newDotBillPay beta is removed
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, []);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the Bills section is hidden
+        expect(hook.result.current.some((section) => section.id === FLAT_NAV.SECTION.BILLS)).toBe(false);
+    });
 });

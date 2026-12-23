@@ -963,5 +963,45 @@ describe('useTodoCounts', () => {
             expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]).toBe(0);
             expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]).toBe(0);
         });
+
+        it('counts payable standalone received invoices alongside payable bills in BILLS_PAY', async () => {
+            // Given one payable bill, one payable standalone received invoice, and one invoice hidden behind a linked bill
+            const billToPay = createMockReport(BILL_TO_PAY_ID, {
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                total: -2500,
+            });
+            const standaloneInvoiceToPay = createMockReport('standalone_invoice_pay', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                isBillPayReport: true,
+                total: -1800,
+            });
+            const linkedInvoice = createMockReport('linked_invoice', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                isHiddenForBillReceiver: true,
+                total: -1000,
+            });
+            await setReports([billToPay, standaloneInvoiceToPay, linkedInvoice]);
+            await waitForBatchedUpdates();
+
+            // When the hook computes the to-do counts
+            const {result} = await renderTodoCounts();
+
+            // Then Ready to pay counts both the bill and the standalone invoice, and excludes the linked invoice
+            expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]).toBe(2);
+            expect(result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]).toEqual(expect.arrayContaining([BILL_TO_PAY_ID, 'standalone_invoice_pay']));
+            expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]).toBe(0);
+        });
     });
 });

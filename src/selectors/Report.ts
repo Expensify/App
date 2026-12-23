@@ -378,6 +378,7 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         type: report.type,
         visibility: report.visibility,
         invoiceReceiver: report.invoiceReceiver,
+        isBillPayReport: report.isBillPayReport,
         isHiddenForBillReceiver: report.isHiddenForBillReceiver,
         isAwaitingActionFromCurrentUser: report.isAwaitingActionFromCurrentUser,
         transactionCount: report.transactionCount,

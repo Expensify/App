@@ -1,4 +1,4 @@
-import {getBillReceiverEmail, isBillReport, shouldHideBillReport} from '@libs/BillUtils';
+import {getBillReceiverEmail, isBillReport, isStandaloneReceivedInvoice, shouldHideBillReport} from '@libs/BillUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -94,6 +94,34 @@ describe('BillUtils', () => {
 
             // Then there is none, so the user can't create a bill
             expect(receiverEmail).toBeUndefined();
+        });
+    });
+
+    describe('isStandaloneReceivedInvoice', () => {
+        it('matches an individual invoice room receiver when isBillPayReport is omitted and managerID differs', () => {
+            // Given an invoice report without isBillPayReport whose managerID is not the current user
+            const invoice: Report = {
+                reportID: '300',
+                type: CONST.REPORT.TYPE.INVOICE,
+                ownerAccountID: 20,
+                managerID: 30,
+            };
+            const matchingRoom: Report = {
+                reportID: '301',
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+                invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL, accountID: 10},
+            };
+            const otherRoom: Report = {
+                ...matchingRoom,
+                reportID: '302',
+                invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL, accountID: 99},
+            };
+
+            // When we check whether the invoice is a standalone received invoice for accountID 10
+            // Then it matches only the room addressed to accountID 10
+            expect(isStandaloneReceivedInvoice({report: invoice, currentUserAccountID: 10, chatReport: matchingRoom})).toBe(true);
+            expect(isStandaloneReceivedInvoice({report: invoice, currentUserAccountID: 10, chatReport: otherRoom})).toBe(false);
         });
     });
 });

@@ -892,13 +892,13 @@ function getSuggestedSearchesVisibility(
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>,
     shouldShowRejectedSuggestion = false,
     shouldShowHeldSuggestion = false,
-    billSearchVisibility: {hasBills?: boolean; hasBillAwaitingApproval?: boolean} = {},
+    billSearchVisibility: {hasBills?: boolean; hasBillReports?: boolean; hasBillAwaitingApproval?: boolean; hasStandaloneInvoice?: boolean} = {},
 ): {visibility: Record<ValueOf<typeof CONST.SEARCH.SEARCH_KEYS>, boolean>; hasEligibleGroupPolicies: boolean; shouldShowExpensifyCard: boolean} {
-    const {hasBills = false, hasBillAwaitingApproval = false} = billSearchVisibility;
+    const {hasBills = false, hasBillAwaitingApproval = false, hasStandaloneInvoice = false, hasBillReports = hasBills && !hasStandaloneInvoice} = billSearchVisibility;
     let shouldShowSubmitSuggestion = false;
     let shouldShowPaySuggestion = false;
     let shouldShowBillsApproveSuggestion = hasBillAwaitingApproval;
-    let shouldShowBillsPaySuggestion = false;
+    let shouldShowBillsPaySuggestion = hasStandaloneInvoice;
     let shouldShowApproveSuggestion = hasReportAwaitingApproval;
     let shouldShowExportSuggestion = false;
     let shouldShowStatementsSuggestion = false;
@@ -945,7 +945,7 @@ function getSuggestedSearchesVisibility(
 
         const isEligibleForSubmitSuggestion = isGroupPolicyEligible;
         const isEligibleForPaySuggestion = isPaidPolicy && isPayer;
-        const isEligibleForBillsPaySuggestion = hasBills && isPaidPolicy && isPaymentEnabled && isBillPayer(policy, currentUserEmail ?? '');
+        const isEligibleForBillsPaySuggestion = hasBills && hasBillReports && isPaidPolicy && isPaymentEnabled && isBillPayer(policy, currentUserEmail ?? '');
         // A sync error does not stop the user exporting by hand, and the server still lists those reports
         const isEligibleForExportSuggestion = isExporter && !!getValidConnectedIntegration(policy);
         const isEligibleForStatementsSuggestion = isPaidPolicy && (hasCardFeed || !!defaultExpensifyCard);
@@ -970,7 +970,7 @@ function getSuggestedSearchesVisibility(
         shouldShowSubmitSuggestion ||= isEligibleForSubmitSuggestion;
         shouldShowPaySuggestion ||= isEligibleForPaySuggestion;
         shouldShowBillsPaySuggestion ||= isEligibleForBillsPaySuggestion;
-        if (!shouldShowApproveSuggestion || (hasBills && !shouldShowBillsApproveSuggestion)) {
+        if (!shouldShowApproveSuggestion || (hasBills && hasBillReports && !shouldShowBillsApproveSuggestion)) {
             const isPolicyApproveEligible = isPolicyEligibleForApproveSuggestion(policy, currentUserEmail);
             shouldShowBillsApproveSuggestion ||= isPolicyApproveEligible;
             shouldShowApproveSuggestion ||= isPolicyApproveEligible;
@@ -1002,8 +1002,8 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.BILLS]: hasBills,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: hasBills && shouldShowBillsApproveSuggestion,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: hasBills && shouldShowBillsPaySuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: hasBills && hasBillReports && shouldShowBillsApproveSuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: hasBills && ((hasBillReports && shouldShowBillsPaySuggestion) || hasStandaloneInvoice),
             [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: shouldShowPaySuggestion,
@@ -5846,7 +5846,9 @@ type TypeMenuSectionsParams = {
     shouldShowRejectedSuggestion?: boolean;
     shouldShowHeldSuggestion?: boolean;
     hasBills?: boolean;
+    hasBillReports?: boolean;
     hasBillAwaitingApproval?: boolean;
+    hasStandaloneInvoice?: boolean;
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>;
     session: OnyxEntry<OnyxTypes.Session>;
 };
@@ -5868,7 +5870,9 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         shouldShowRejectedSuggestion = false,
         shouldShowHeldSuggestion = false,
         hasBills = false,
+        hasBillReports,
         hasBillAwaitingApproval = false,
+        hasStandaloneInvoice = false,
         policyCategories,
         session,
     } = params;
@@ -5888,7 +5892,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         policyCategories,
         shouldShowRejectedSuggestion,
         shouldShowHeldSuggestion,
-        {hasBills, hasBillAwaitingApproval},
+        {hasBills, hasBillReports, hasBillAwaitingApproval, hasStandaloneInvoice},
     );
     const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard, activeExpensifyCardFeedID);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);

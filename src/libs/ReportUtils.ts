@@ -92,6 +92,7 @@ import Onyx from 'react-native-onyx';
 
 import type {GuidedSetupData, TaskForParameters} from './actions/Report';
 import type {AddCommentOrAttachmentParams} from './API/parameters';
+import type {StandaloneReceivedInvoiceParams} from './BillUtils';
 import type {OnboardingCompanySize, OnboardingMessage, OnboardingPurpose, OnboardingTaskLinks} from './buildOnboardingMessages';
 import type {FormulaContext, compute as computeFormula, computeWithMetadata as computeFormulaWithMetadata} from './Formula';
 import type {PersonalDetailsOnyxUpdate} from './PersonalDetailsUtils';
@@ -104,7 +105,7 @@ import {isIntuitEnterpriseSuiteConnection} from './AccountingUtils';
 import hasCreditBankAccount from './actions/ReimbursementAccount/hasCreditBankAccount';
 import {getAnchorHref, isAttachmentAnchorTag, isOwnAttachmentURL} from './AttachmentAnchorUtils';
 import {convertAttendeesToArray, normalizeAttendees} from './AttendeeUtils';
-import {isBillReport, shouldHideBillReport} from './BillUtils';
+import {isBillReport, isStandaloneReceivedInvoice, shouldHideBillReport} from './BillUtils';
 import {buildOnboardingMessagesWithoutManageTeam} from './buildOnboardingMessages';
 import {isCardWithPotentialFraud} from './CardUtils';
 import {getCategoryGLCode} from './CategoryUtils';
@@ -3561,6 +3562,40 @@ function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<P
     }
 
     return isBillPayer(policy, currentUserLogin);
+}
+
+type CanPayStandaloneReceivedInvoiceParams = StandaloneReceivedInvoiceParams & {
+    chatReportNameValuePairs?: OnyxInputOrEntry<ReportNameValuePairs>;
+};
+
+/**
+ * Returns whether the current user can pay a standalone received invoice in Spend > Bills > Ready to pay.
+ * Matches Auth's type:bill action:pay filter and the invoice Pay button eligibility rules.
+ */
+function canPayStandaloneReceivedInvoice({
+    report,
+    currentUserAccountID,
+    chatReport,
+    invoiceReceiverPolicy,
+    chatReportNameValuePairs,
+    invoiceReportNameValuePairs,
+}: CanPayStandaloneReceivedInvoiceParams): boolean {
+    if (!isStandaloneReceivedInvoice({report, currentUserAccountID, chatReport, invoiceReceiverPolicy, invoiceReportNameValuePairs})) {
+        return false;
+    }
+    if (
+        !report ||
+        !isProcessingReport(report) ||
+        report.isWaitingOnBankAccount ||
+        report.isWaitingForCancelledReimbursement ||
+        isArchivedReport(chatReportNameValuePairs) ||
+        isArchivedReport(invoiceReportNameValuePairs)
+    ) {
+        return false;
+    }
+
+    // Auth stores amounts owed on invoices as a negative total, so a total of zero or more leaves nothing to pay.
+    return getReimbursableTotal(report) < 0;
 }
 
 function canIOUBePaid(
@@ -17074,6 +17109,7 @@ export {
     canApproveBill,
     canApproveExpenseReport,
     canPayBill,
+    canPayStandaloneReceivedInvoice,
     isBillPayer,
     canIOUBePaid,
     canSubmitReport,
