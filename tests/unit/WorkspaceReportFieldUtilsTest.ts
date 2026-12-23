@@ -241,6 +241,27 @@ describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
         });
     });
 
+    it('prepends an empty external ID for a removed selection that has none, keeping the other options IDs', () => {
+        // Given a removed selected value C that never had an external ID while the policy options still do
+        const policyField = listField();
+        const reportField = listField({
+            values: ['A', 'B', 'C'],
+            keys: ['key-a', 'key-b', 'key-c'],
+            externalIDs: ['id-a', 'id-b', ''],
+            disabledOptions: [false, false, false],
+            value: 'C',
+            externalID: '',
+        });
+
+        // Then C gets an empty placeholder and the remaining options keep their external IDs
+        expect(getPreservedListFieldOptions(policyField, reportField, false)).toEqual({
+            values: ['C', 'A', 'B'],
+            keys: ['key-c', 'key-a', 'key-b'],
+            disabledOptions: [true, false, false],
+            externalIDs: ['', 'id-a', 'id-b'],
+        });
+    });
+
     it('skips a report whose options already match the policy', () => {
         // Given a report snapshot identical to the policy field
         expect(getPreservedListFieldOptions(listField(), listField(), true)).toBeUndefined();
