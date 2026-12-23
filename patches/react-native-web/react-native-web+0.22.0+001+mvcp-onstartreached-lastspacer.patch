@@ -193,7 +193,7 @@ index df3c487..701f577 100644
  			const renderRegions = this.state.renderMask.enumerateRegions();
 -			const lastSpacer = findLastWhere(renderRegions, (r) => r.isSpacer);
 +			const lastRegion = renderRegions[renderRegions.length - 1];
-+				const lastSpacer = lastRegion?.isSpacer ? lastRegion : null;
++			const lastSpacer = lastRegion?.isSpacer ? lastRegion : null;
  			for (const section of renderRegions) {
  				if (section.isSpacer) {
  					if (this.props.disableVirtualization) {
