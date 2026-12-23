@@ -8,8 +8,8 @@ import CONST from '@src/CONST';
 import mockOnyxKeys from '@src/ONYXKEYS';
 
 import type {WebViewProps} from 'react-native-webview';
+import type * as WebViewShared from 'react-native-webview/lib/WebViewShared';
 import type {ShouldStartLoadRequestEvent, WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
-import type * as WebViewShared from 'react-native-webview/src/WebViewShared';
 
 import React from 'react';
 import {Linking, View as MockView} from 'react-native';
@@ -18,7 +18,7 @@ import {WebView} from 'react-native-webview';
 import createMock from '../utils/createMock';
 
 const {default: WalletStatementModal} = jest.requireActual<typeof NativeWalletStatementModal>('../../src/components/WalletStatementModal/index');
-const {createOnShouldStartLoadWithRequest} = jest.requireActual<typeof WebViewShared>('react-native-webview/src/WebViewShared');
+const {createOnShouldStartLoadWithRequest} = jest.requireActual<typeof WebViewShared>('react-native-webview/lib/WebViewShared');
 
 jest.mock('react-native-webview', () => ({
     WebView: jest.fn((props: WebViewProps) => (
