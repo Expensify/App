@@ -10,7 +10,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {shouldHideBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
-import Navigation from '@libs/Navigation/Navigation';
 import {isReportTransactionThread, isValidReportIDFromPath} from '@libs/ReportUtils';
 import {logReceiptNotFound} from '@libs/telemetry/ReceiptObservability';
 import {getParentReportActionDeletionStatus} from '@libs/TransactionNavigationUtils';
@@ -25,6 +24,8 @@ import type {ReactNode} from 'react';
 import {useRoute} from '@react-navigation/native';
 import React, {useEffect, useState} from 'react';
 
+import ReportKeyboardAvoidingView from './report/ReportKeyboardAvoidingView';
+
 type ReportNotFoundGuardProps = {
     children: ReactNode;
 };
@@ -37,8 +38,6 @@ type ReportNotFoundGuardProps = {
 
 function ReportNotFoundGuard({children}: ReportNotFoundGuardProps) {
     const route = useRoute();
-    const styles = useThemeStyles();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const routeParams = route.params as {reportID?: string; isPendingCreation?: string} | undefined;
     const reportIDFromRoute = getNonEmptyStringOnyxID(routeParams?.reportID);
 
@@ -129,19 +128,7 @@ function ReportNotFoundGuard({children}: ReportNotFoundGuardProps) {
     ]);
 
     if (shouldShowNotFoundPage) {
-        return (
-            <FullPageNotFoundView
-                shouldShow
-                subtitleKey="notFound.noAccess"
-                subtitleStyle={[styles.textSupporting]}
-                shouldShowBackButton={shouldUseNarrowLayout}
-                onBackButtonPress={Navigation.goBack}
-                shouldShowLink={false}
-                shouldDisplaySearchRouter
-            >
-                {children}
-            </FullPageNotFoundView>
-        );
+        return <ReportNotFoundPage reportID={reportIDFromRoute} />;
     }
 
     if (!deleteTransactionNavigateBackUrl && isReportTransactionThread(report)) {
@@ -162,8 +149,6 @@ type ReportNotFoundInnerGuardProps = {
  */
 
 function ReportNotFoundInnerGuard({reportIDFromPath, children}: ReportNotFoundInnerGuardProps) {
-    const styles = useThemeStyles();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {isOffline} = useNetwork();
 
     const reportIDFromRoute = getNonEmptyStringOnyxID(reportIDFromPath);
@@ -194,18 +179,24 @@ function ReportNotFoundInnerGuard({reportIDFromPath, children}: ReportNotFoundIn
         logReceiptNotFound({screen: 'transactionThread', reportID: reportIDFromPath, isOffline, isParentActionDeleted, isParentActionMissingAfterLoad});
     }, [shouldShowNotFoundPage, reportIDFromPath, isParentActionDeleted, isParentActionMissingAfterLoad, isOffline]);
 
+    return shouldShowNotFoundPage ? <ReportNotFoundPage reportID={reportIDFromRoute} /> : children;
+}
+
+function ReportNotFoundPage({reportID}: {reportID: string | undefined}) {
+    const styles = useThemeStyles();
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
+
     return (
-        <FullPageNotFoundView
-            shouldShow={shouldShowNotFoundPage}
-            subtitleKey="notFound.noAccess"
-            subtitleStyle={[styles.textSupporting]}
-            shouldShowBackButton={shouldUseNarrowLayout}
-            onBackButtonPress={Navigation.goBack}
-            shouldShowLink={false}
-            shouldDisplaySearchRouter
-        >
-            {children}
-        </FullPageNotFoundView>
+        <ReportKeyboardAvoidingView reportID={reportID}>
+            <FullPageNotFoundView
+                shouldShow
+                subtitleKey="notFound.noAccess"
+                subtitleStyle={[styles.textSupporting]}
+                shouldShowBackButton={shouldUseNarrowLayout}
+                shouldShowLink={false}
+                shouldDisplaySearchRouter
+            />
+        </ReportKeyboardAvoidingView>
     );
 }
 

@@ -1,10 +1,13 @@
 import {render, screen} from '@testing-library/react-native';
 
+import ComposeProviders from '@components/ComposeProviders';
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import ReportNotFoundGuard from '@pages/inbox/ReportNotFoundGuard';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type * as ReactNavigationNative from '@react-navigation/native';
@@ -23,6 +26,7 @@ let mockRouteParams: {reportID: string; isPendingCreation?: string} = {reportID:
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
     useRoute: () => ({key: 'report', name: 'Report', params: mockRouteParams}),
+    useIsFocused: () => true,
 }));
 
 let mockIsOffline = false;
@@ -39,11 +43,11 @@ jest.mock('@hooks/useLazyAsset', () => ({
 
 function renderGuard() {
     return render(
-        <OnyxListItemProvider>
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
             <ReportNotFoundGuard>
                 <View testID={CHILD_TEST_ID} />
             </ReportNotFoundGuard>
-        </OnyxListItemProvider>,
+        </ComposeProviders>,
     );
 }
 
@@ -140,6 +144,21 @@ describe('ReportNotFoundGuard', () => {
         // Then the invalid path wins, since no submit can ever create a report under it
         expect(isNotFoundVisible()).toBe(true);
         expect(isContentVisible()).toBe(false);
+    });
+
+    it('tells the user they are offline on the not-found page', async () => {
+        // Given an offline user on a report that can never exist
+        mockRouteParams = {reportID: '0'};
+        mockIsOffline = true;
+        await IntlStore.load(CONST.LOCALES.EN);
+
+        // When the guard renders
+        renderGuard();
+        await waitForBatchedUpdates();
+
+        // Then the page still explains that the app is offline, because the report screen leaves that to its content
+        expect(isNotFoundVisible()).toBe(true);
+        expect(screen.getByText('You appear to be offline.')).toBeTruthy();
     });
 
     it('renders the report content when the report exists', async () => {
