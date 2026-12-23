@@ -24251,6 +24251,7 @@ describe('ReportUtils', () => {
 
             // When an expense report is built for that workspace without the ASAP submit beta
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: undefined,
                 policyID,
@@ -24273,6 +24274,7 @@ describe('ReportUtils', () => {
 
             // When an expense report is built for that workspace without the ASAP submit beta
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: undefined,
                 policyID,
@@ -24303,6 +24305,7 @@ describe('ReportUtils', () => {
 
             // When an expense report is built with a given draft of the same workspace that has instant submit enabled
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: undefined,
                 policyID,
