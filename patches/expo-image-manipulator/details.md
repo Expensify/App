@@ -46,8 +46,10 @@
 
     ```
     On web, `renderAsync()` encoded the whole rendered image as a PNG to fill the `uri` of the returned image.
-    The App only calls `saveAsync()` on that image, which encodes it again in the format we keep, so rotating or cropping
-    a 12 MP photo waited hundreds of milliseconds for a PNG nobody read. The patch encodes the PNG only when `uri` is read.
+    Our web code never reads that `uri`. It calls `saveAsync()`, which encodes the image in the format we keep, so rotating
+    or cropping a 12 MP photo waited hundreds of milliseconds for a PNG nobody read. The patch makes the PNG only when
+    `uri` is read, for example when a rendered image is passed back to `ImageManipulator.manipulate()`. It is then a `data:`
+    URL instead of a `blob:` one, because a getter can't wait for `toBlob()`.
     ```
 
 - Upstream PR/issue: 🛑, upstream PR to be opened.

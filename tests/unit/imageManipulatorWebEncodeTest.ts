@@ -30,6 +30,7 @@ function loadPhoto(): HTMLCanvasElement {
 
 const encodes: Array<{type: string | undefined; quality: number | undefined; width: number; height: number}> = [];
 const originalFetch = global.fetch;
+let toDataURLSpy: jest.SpyInstance;
 
 describe('image edits on web', () => {
     beforeEach(() => {
@@ -40,6 +41,10 @@ describe('image edits on web', () => {
         jest.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function toBlob(this: HTMLCanvasElement, callback, type, quality) {
             encodes.push({type, quality, width: this.width, height: this.height});
             callback(new Blob(['encoded'], {type}));
+        });
+        // Browsers return this empty URL for a canvas without pixels, which is what is left after a release
+        toDataURLSpy = jest.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(function toDataURL(this: HTMLCanvasElement) {
+            return this.width > 0 ? 'data:image/png;base64,encoded' : 'data:,';
         });
         Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: jest.fn(() => 'blob:edited')});
         Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: jest.fn()});
@@ -63,6 +68,7 @@ describe('image edits on web', () => {
 
         // Then only the image we keep is encoded, because encoding a full-size photo takes hundreds of milliseconds and the user waits for it
         expect(encodes).toEqual([{type: encodedType, quality: 1, width: 30, height: 40}]);
+        expect(toDataURLSpy).not.toHaveBeenCalled();
     });
 
     it('encodes a cropped photo only once', async () => {
@@ -73,30 +79,56 @@ describe('image edits on web', () => {
 
         // Then the cropped image is encoded once, for the same reason as a rotation
         expect(encodes).toEqual([{type: 'image/jpeg', quality: 1, width: 20, height: 10}]);
+        expect(toDataURLSpy).not.toHaveBeenCalled();
     });
 
-    it('still gives a rendered image a URI when something reads it', async () => {
-        // Given a rendered image, which Expo's web code can load again through its URI
-        jest.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,encoded');
+    it('encodes a rendered image for its URI once, when something reads it', async () => {
+        // Given a rendered image that nothing has read the URI of
         const image: ImageRef & {uri?: string} = await new WebContext(loadPhoto).renderAsync();
+        const encodesBeforeRead = encodes.length + toDataURLSpy.mock.calls.length;
+
+        // When the URI is read twice, as Expo does when a rendered image is edited again
+        const uris = [image.uri, image.uri];
+
+        // Then the image is encoded only at that point and only once, so passing a rendered image on keeps working without paying for it twice
+        expect(encodesBeforeRead).toBe(0);
+        expect(uris).toEqual(['data:image/png;base64,encoded', 'data:image/png;base64,encoded']);
+        expect(toDataURLSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('releases a rendered image without encoding it', async () => {
+        // Given a rendered image that nothing has read the URI of
+        const image: ImageRef = await new WebContext(loadPhoto).renderAsync();
+
+        // When it is released, which callers do after every edit to free memory
+        image.release();
+
+        // Then nothing is encoded, because that would bring back the wait this patch removes
         expect(encodes).toEqual([]);
+        expect(toDataURLSpy).not.toHaveBeenCalled();
+    });
 
-        // When the URI is read
-        const uri = image.uri;
+    it('drops the encoded photo when a rendered image is released', async () => {
+        // Given a rendered image whose URI was read, so it holds the encoded photo
+        const image: ImageRef & {uri?: string} = await new WebContext(loadPhoto).renderAsync();
+        expect(image.uri).toBe('data:image/png;base64,encoded');
 
-        // Then the image is encoded at that point, so code that passes a rendered image on keeps working
-        expect(uri).toBe('data:image/png;base64,encoded');
+        // When it is released
+        image.release();
+
+        // Then the photo is gone, because a full-size one takes tens of megabytes that release() is meant to free
+        expect(image.uri).toBe('data:,');
     });
 
     it('keeps the photo out of the error when the browser cannot encode it', async () => {
         // Given a browser that fails to encode the edited photo, for example because it ran out of memory
-        jest.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,encoded');
         jest.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => callback(null));
 
         // When the photo is rotated
         const edit = cropOrRotateImage('blob:photo', [{rotate: -90}], {compress: 1, name: 'receipt.jpg', type: 'image/jpeg'});
 
-        // Then the error has no image data, because callers send its message to our logs
+        // Then the error doesn't mention the image's URI, because reading it would encode the whole photo again just to put it in the message
         await expect(edit).rejects.toThrow(/^Unable to save image$/);
+        expect(toDataURLSpy).not.toHaveBeenCalled();
     });
 });
