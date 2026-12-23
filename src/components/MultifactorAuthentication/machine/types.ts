@@ -304,7 +304,6 @@ export type {
     MfaModalState,
     MultifactorAuthenticationInitEvent,
     RecoverableStep,
-    RecoveredFrom,
     RegisterCredentialInput,
     RegisterCredentialOutput,
     RequestRegistrationChallengeInput,

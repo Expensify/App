@@ -73,7 +73,7 @@ describe('MFA authorization', () => {
             });
             const actor = createActor(machine);
 
-            // When the flow is initialised and the ceremony completes
+            // When the flow is initialized and the ceremony completes
             actor.start();
             actor.send({
                 type: 'INIT',

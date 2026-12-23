@@ -35,4 +35,6 @@ function pressEscape(target?: HTMLElement) {
     target.dispatchEvent(event);
 }
 
-export {keyCommandMock, pressEscape};
+/** @public Used only through `jest.requireActual`, which Knip cannot track. */
+export {keyCommandMock};
+export {pressEscape};

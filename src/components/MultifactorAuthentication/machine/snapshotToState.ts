@@ -1,3 +1,4 @@
+/** Maps machine snapshots to the modal and form state used by MFA screens. */
 import CONST from '@src/CONST';
 
 import type {SnapshotFrom} from 'xstate';

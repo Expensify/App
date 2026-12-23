@@ -281,12 +281,7 @@ export {
     finalizeOutcomeControl,
     cancelScenarioControl,
     resetMfaUiMocks,
-    mfaActorsMock,
-    captureRegistrationStateMock,
-    userActionsMock,
-    renderHtmlMock,
-    validateCodeCountdownMock,
-    reanimatedModalMock,
-    syncHistoryMock,
-    navigationMock,
 };
+
+/** @public Used only through `jest.requireActual`, which Knip cannot track. */
+export {mfaActorsMock, captureRegistrationStateMock, userActionsMock, renderHtmlMock, validateCodeCountdownMock, reanimatedModalMock, syncHistoryMock, navigationMock};
