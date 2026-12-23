@@ -262,6 +262,27 @@ describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
         });
     });
 
+    it('prepends the saved selected external ID when the cached option array is missing it', () => {
+        // Given a removed selection whose saved external ID is valid but absent from the cached options array
+        const policyField = listField();
+        const reportField = listField({
+            values: ['A', 'B', 'C'],
+            keys: ['key-a', 'key-b', 'key-c'],
+            externalIDs: ['id-a', 'id-b', ''],
+            disabledOptions: [false, false, false],
+            value: 'C',
+            externalID: 'id-c-saved',
+        });
+
+        // Then the prepended entry keeps the saved identity instead of writing an empty placeholder
+        expect(getPreservedListFieldOptions(policyField, reportField, false)).toEqual({
+            values: ['C', 'A', 'B'],
+            keys: ['key-c', 'key-a', 'key-b'],
+            disabledOptions: [true, false, false],
+            externalIDs: ['id-c-saved', 'id-a', 'id-b'],
+        });
+    });
+
     it('skips a report whose options already match the policy', () => {
         // Given a report snapshot identical to the policy field
         expect(getPreservedListFieldOptions(listField(), listField(), true)).toBeUndefined();

@@ -304,7 +304,10 @@ function getPreservedListFieldOptions(policyField: PolicyReportField, reportFiel
         const selectedIndex = selectedByExternalID !== -1 ? selectedByExternalID : reportValues.indexOf(selectedValue);
         const selectedKey = reportField.keys?.[selectedIndex] ?? selectedValue;
         const policyExternalIDs = policyField.externalIDs ?? [];
-        const prependedExternalIDs = policyExternalIDs.length ? [selectedExternalID ? selectedExternalID : '', ...policyExternalIDs] : [];
+        let prependedExternalIDs: string[] = [];
+        if (policyExternalIDs.length) {
+            prependedExternalIDs = selectedExternalID ? [selectedExternalID, ...policyExternalIDs] : ['', ...policyExternalIDs];
+        }
         // Auth keeps the member's answer by prepending the removed option as a disabled entry carrying its key and external ID.
         optimisticField = {
             values: [selectedValue, ...policyValues],
