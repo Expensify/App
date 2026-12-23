@@ -178,12 +178,13 @@ const restrictedSyntax = [
     {selector: 'WithStatement', message: '`with` is disallowed in strict mode because it makes code impossible to predict and optimize. It is also deprecated.'},
 ];
 
-// App code is type-checked with these Jest globals declared (see tsconfig.app.web.tests.json), so lint bans them there.
-const jestGlobalNames = [
+// App code is type-checked with the tests' globals declared (see tsconfig.app.web.tests.json), so lint bans them there.
+const testGlobalNames = [
     'afterAll',
     'afterEach',
     'beforeAll',
     'beforeEach',
+    'createTransactionThreadReportMock',
     'describe',
     'expect',
     'fail',
@@ -194,6 +195,7 @@ const jestGlobalNames = [
     'jest',
     'pending',
     'setDocumentURL',
+    'setOptimisticDataForTransactionThreadPreviewMock',
     'spyOn',
     'test',
     'xdescribe',
@@ -208,7 +210,7 @@ const [browserRestrictedGlobalsSeverity, ...browserRestrictedGlobals] = await ge
 const appRestrictedGlobals: [RuleSeverity, ...RestrictedGlobal[]] = [
     browserRestrictedGlobalsSeverity,
     ...browserRestrictedGlobals,
-    ...jestGlobalNames.map((name) => ({name, message: `\`${name}\` is a Jest global. It only exists in tests, so app code can't use it.`})),
+    ...testGlobalNames.map((name) => ({name, message: `\`${name}\` only exists in tests, so app code can't use it.`})),
 ];
 
 export default await buildOxlintConfig({
@@ -528,7 +530,14 @@ export default await buildOxlintConfig({
             // The web app program's files.
             files: ['src/**/*', 'assets/**/*', '.storybook/**/*', 'config/rsbuild/**/*', 'config/proxyConfig.ts', 'wdyr.ts', 'modules/bootsplash/src/index.ts'],
             excludeFiles: ['src/**/__mocks__/**'],
-            rules: {'no-restricted-globals': appRestrictedGlobals},
+            rules: {
+                'no-restricted-globals': appRestrictedGlobals,
+                'core/no-restricted-syntax': [
+                    'error',
+                    ...restrictedSyntax,
+                    {selector: 'TSQualifiedName[left.name=/^(jest|jasmine)$/]', message: "Jest types only exist in tests, so app code can't use them."},
+                ],
+            },
         },
         {
             files: ['**/*.{ts,tsx}'],

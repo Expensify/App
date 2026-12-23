@@ -13,6 +13,7 @@
         // their published typings.
         "customConditions": []
     },
+    // tsconfig.app.web.tests.json repeats this `include` and `exclude`, so change both.
     "include": [
         "src",
         "assets",
