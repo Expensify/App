@@ -61,8 +61,6 @@ import React, {useContext, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Animated, {FadeIn} from 'react-native-reanimated';
 
-import type {InsightsChartMenuAction} from './InsightsChartMenu';
-
 import InsightsAllExcludedState from './InsightsAllExcludedState';
 import InsightsChartMenu from './InsightsChartMenu';
 import InsightsChartSummary, {InsightsChartSummarySkeleton} from './InsightsChartSummary';
@@ -372,28 +370,27 @@ function InsightsChartCard({
         Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildViewOnSpendQuery(queryJSONForSearch)}));
     };
 
-    const menuActions: InsightsChartMenuAction[] = [];
-    if (canOpenOnSpend) {
-        menuActions.push({
-            text: translate('insightsPage.viewOnSpend'),
-            sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIEW_ON_SPEND,
-            icon: icons.Expand,
-            onSelected: openOnSpend,
-        });
-    }
-    if (state === INSIGHTS_CHART_STATE.READY) {
-        menuActions.push({
-            text: translate('spreadsheet.downloadCSV'),
-            sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_DOWNLOAD_CSV,
-            icon: icons.Table,
-            onSelected: downloadCSV,
-        });
-    }
-
     const canUseMenuActions = !!queryJSON && (state === INSIGHTS_CHART_STATE.READY || (isLoading && canOpenOnSpend));
-    const tableSpec = chart.table;
-    const copyChartAction: InsightsChartMenuAction | undefined =
-        onCopyChart && isChartReady && !captureContext?.isCapturing
+    const viewOnSpendAction =
+        canUseMenuActions && canOpenOnSpend
+            ? {
+                  text: translate('insightsPage.viewOnSpend'),
+                  sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIEW_ON_SPEND,
+                  icon: icons.Expand,
+                  onSelected: openOnSpend,
+              }
+            : undefined;
+    const downloadCSVAction =
+        canUseMenuActions && state === INSIGHTS_CHART_STATE.READY
+            ? {
+                  text: translate('spreadsheet.downloadCSV'),
+                  sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_DOWNLOAD_CSV,
+                  icon: icons.Table,
+                  onSelected: downloadCSV,
+              }
+            : undefined;
+    const copyChartAction =
+        canUseMenuActions && onCopyChart && isChartReady && !captureContext?.isCapturing
             ? {
                   text: translate('insightsPage.copyChartImage'),
                   sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE,
@@ -413,7 +410,7 @@ function InsightsChartCard({
                   onSelected: openExcludePanel,
               }
             : undefined;
-    const shownMenuActions = [...(canUseMenuActions ? menuActions : []), ...(canUseMenuActions && copyChartAction ? [copyChartAction] : [])];
+    const shownMenuActions = [viewOnSpendAction, downloadCSVAction, copyChartAction].filter((action) => action !== undefined);
     const shownViolationStage = chart.hasViolationStageControl ? violationStage : undefined;
     const violationStageLabel = shownViolationStage ? translate(`insightsPage.violationStage.${shownViolationStage}`) : undefined;
     const handledByStageLabel = onImageReady && handledByStage ? translate(`insightsPage.handledBy.stage.${handledByStage}`) : undefined;
@@ -430,10 +427,15 @@ function InsightsChartCard({
                 graphKey={chart.graphKey}
                 violationStage={shownViolationStage}
                 onViolationStageChange={onViolationStageChange}
-                leadingAction={excludeAction}
-                actions={shownMenuActions}
                 accessibilityLabel={chartMenuAccessibilityLabel}
-            />
+            >
+                {excludeAction && <InsightsChartMenu.Action {...excludeAction} />}
+                <InsightsChartMenu.StageSelector />
+                {shownMenuActions.length > 0 && <View style={[styles.sectionDividerLine, styles.mh4, styles.mv2]} />}
+                {viewOnSpendAction && <InsightsChartMenu.Action {...viewOnSpendAction} />}
+                {downloadCSVAction && <InsightsChartMenu.Action {...downloadCSVAction} />}
+                {copyChartAction && <InsightsChartMenu.Action {...copyChartAction} />}
+            </InsightsChartMenu>
         );
     } else if (excludeAction || shownMenuActions.length > 0) {
         headerMenu = (
@@ -446,6 +448,7 @@ function InsightsChartCard({
             />
         );
     }
+    const tableSpec = chart.table;
     const exclusionsNote =
         rankedItems && excludedItemKeys.length > 0 ? (
             <InsightsExclusionsNote
