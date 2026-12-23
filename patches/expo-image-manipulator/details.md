@@ -39,3 +39,17 @@
 - Upstream PR/issue: 🛑, upstream PR to be opened. On 57.x the patch also fixed the web default export type (`typeof ImageManipulator` instead of an instance). 58.0.14 ships that fix (https://github.com/expo/expo/pull/49197), so it is no longer part of the patch.
 - E/App issue: https://github.com/Expensify/App/issues/99287
 - PR introducing patch: https://github.com/Expensify/App/pull/105816
+
+### [expo-image-manipulator+58.0.14+004+web-skip-unused-png.patch](expo-image-manipulator+58.0.14+004+web-skip-unused-png.patch)
+
+- Reason:
+
+    ```
+    On web, `renderAsync()` encoded the whole rendered image as a PNG to fill the `uri` of the returned image.
+    The App only calls `saveAsync()` on that image, which encodes it again in the format we keep, so rotating or cropping
+    a 12 MP photo waited hundreds of milliseconds for a PNG nobody read. The patch encodes the PNG only when `uri` is read.
+    ```
+
+- Upstream PR/issue: 🛑, upstream PR to be opened.
+- E/App issue: https://github.com/Expensify/App/issues/111090
+- PR introducing patch: 🛑, to be added with the PR.
