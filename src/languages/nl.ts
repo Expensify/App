@@ -13030,6 +13030,27 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             `Chat met je accountmanager in <a href="${href}">${adminReportName}</a> voor hulp`,
         default: `Stuur een bericht naar <concierge-link>${CONST.CONCIERGE_CHAT_NAME}</concierge-link> voor hulp bij de installatie`,
     },
+    todoStack: {
+        itemsLeft: ({count}: {count: number}) => ({
+            one: 'Nog 1',
+            other: `Nog ${count}`,
+        }),
+        ignoreForNow: 'Voorlopig negeren',
+        viewExpense: 'Uitgave bekijken',
+        showPreviousComments: 'Eerdere opmerkingen weergeven',
+        hidePreviousComments: 'Eerdere opmerkingen verbergen',
+        allDoneTitle: 'Helemaal klaar!',
+        allDoneDescription: 'Goed gedaan.',
+    },
+    violationFixer: {
+        title: 'Uitgaven controleren',
+        adminOnlyHint: 'Alleen een beheerder kan dit oplossen. Negeer het voorlopig.',
+        openExpenseHint: 'Open de uitgave om dit op te lossen, of negeer het voorlopig',
+        allDoneSkippedDescription: ({count}: {count: number}) => ({
+            one: "Goed gedaan. 1 overgeslagen uitgave blijft in je to-do's.",
+            other: `Goed gedaan. ${count} overgeslagen uitgaven blijven in je to-do's.`,
+        }),
+    },
     violations: {
         allTagLevelsRequired: 'Alle tags verplicht',
         autoReportedRejectedExpense: 'Deze uitgave is afgewezen.',

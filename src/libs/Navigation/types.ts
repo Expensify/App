@@ -961,6 +961,7 @@ type RightModalNavigatorParamList = {
     [SCREENS.RIGHT_MODAL.AGENT_REPORT]: {
         reportID: string;
     };
+    [SCREENS.RIGHT_MODAL.VIOLATION_FIXER]: undefined;
     [SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT]: {
         reportID: string;
         /** When 'true', the report opens scrolled to its latest message instead of the top (used by the "X Replies" link). */

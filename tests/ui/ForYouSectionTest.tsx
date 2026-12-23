@@ -72,6 +72,21 @@ jest.mock('@react-navigation/native', () => {
 const mockNavigateToTransactionThread = jest.fn();
 jest.mock('@hooks/useNavigateToTransactionThread', () => jest.fn(() => mockNavigateToTransactionThread));
 
+// The review row opens the violation fixer only with its beta, and the old review carousel without it. Other betas
+// keep their real state.
+let mockIsViolationFixerBetaEnabled = false;
+jest.mock('@hooks/usePermissions', () => {
+    const {BETAS} = jest.requireActual<{default: {BETAS: {VIOLATION_FIXER: string}}}>('@src/CONST').default;
+    const actualUsePermissions = jest.requireActual<{default: () => {isBetaEnabled: (beta: string) => boolean}}>('@hooks/usePermissions').default;
+    return {
+        __esModule: true,
+        default: () => {
+            const permissions = actualUsePermissions();
+            return {...permissions, isBetaEnabled: (beta: string) => (beta === BETAS.VIOLATION_FIXER ? mockIsViolationFixerBetaEnabled : permissions.isBetaEnabled(beta))};
+        },
+    };
+});
+
 // useReviewFlaggedExpenses runs the flagged-expense scan only while the screen is focused. The test harness has
 // no real navigation state, so mock useIsFocused with a toggleable flag: default focused so the review row
 // renders, flip it to exercise the blurred path (scan skipped, last count retained).
@@ -271,6 +286,7 @@ describe('ForYouSection', () => {
     beforeEach(async () => {
         mockIsOffline = false;
         mockIsFocused = true;
+        mockIsViolationFixerBetaEnabled = false;
         mockUseResponsiveLayout.mockReturnValue({
             shouldUseNarrowLayout: false,
             isSmallScreenWidth: false,
@@ -724,6 +740,27 @@ describe('ForYouSection', () => {
     });
 
     describe('review row navigation', () => {
+        it('opens the violation fixer when the review row is pressed with the violation fixer beta', async () => {
+            // Given two flagged expenses, so the review row shows, and a user on the violation fixer beta
+            mockIsViolationFixerBetaEnabled = true;
+            await act(async () => {
+                setTodoCounts(BASE_TODOS);
+                await seedFlaggedExpenses({transactionID: 't1', reportID: 'r1'}, {transactionID: 't2', reportID: 'r2'});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            renderForYouSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses the row
+            pressFirstBeginButton();
+
+            // Then the fixer opens instead of the carousel, and it builds its own queue from the same scan
+            expect(mockNavigate).toHaveBeenCalledTimes(1);
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.VIOLATION_FIXER);
+            expect(mockNavigateToTransactionThread).not.toHaveBeenCalled();
+        });
+
         it('delegates to useNavigateToTransactionThread with the first flagged expense and all sibling transaction IDs', async () => {
             await act(async () => {
                 setTodoCounts(BASE_TODOS);

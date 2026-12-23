@@ -996,6 +996,14 @@ const SENTRY_LABEL = {
         BOOLEAN_DROPDOWN_BACK_BUTTON: 'SearchEditMultiple-BooleanDropdownBackButton',
         SAVE_BUTTON: 'SearchEditMultiple-SaveButton',
     },
+    VIOLATION_FIXER: {
+        NEXT_BUTTON: 'ViolationFixer-NextButton',
+        IGNORE_BUTTON: 'ViolationFixer-IgnoreButton',
+        OPEN_EXPENSE: 'ViolationFixer-OpenExpense',
+        CATEGORY_FIELD: 'ViolationFixer-CategoryField',
+        DONE_CLOSE_BUTTON: 'ViolationFixer-DoneCloseButton',
+        TOGGLE_PREVIOUS_COMMENTS: 'ViolationFixer-TogglePreviousComments',
+    },
     INSIGHTS: {
         CONTROL_DATE: 'Insights-ControlDate',
         CHART_MENU_VIEW_ON_SPEND: 'Insights-ChartMenuViewOnSpend',

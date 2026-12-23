@@ -1,6 +1,7 @@
 import type {PendingTurn} from '@libs/AgentZeroOptimisticStore';
 import {
     filterOutDeprecatedReportActions,
+    getExpenseCreationIOUActionForTransactionID,
     getIOUActionForTransactionID,
     getLatestConciergeFeedbackActionIDFromReportActions,
     getLinkedTransactionID,
@@ -66,6 +67,12 @@ function getReportActionByIDSelector(reportActions: OnyxEntry<ReportActions>, re
     }
     return reportActions[reportActionID];
 }
+
+const reportActionByIDSelector = (reportActionID: string | undefined) => (reportActions: OnyxEntry<ReportActions>) => getReportActionByIDSelector(reportActions, reportActionID);
+
+/** The action that created the expense, which its transaction thread hangs off */
+const expenseCreationIOUActionSelector = (transactionID: string | undefined) => (reportActions: OnyxEntry<ReportActions>) =>
+    transactionID ? getExpenseCreationIOUActionForTransactionID(Object.values(reportActions ?? {}), transactionID) : undefined;
 
 function getBillProcessorAccountIDSelector(reportActions: OnyxEntry<ReportActions>): number | undefined {
     const createdAction = Object.values(reportActions ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED));
@@ -328,6 +335,8 @@ export {
     getNewestReportActionSelector,
     getReimbursedExpectedDateSelector,
     getReportActionByIDSelector,
+    reportActionByIDSelector,
+    expenseCreationIOUActionSelector,
     getReceiptScanFailedIOUActionDataSelector,
     moneyRequestActionsSelector,
     reportVisibleActionsSelector,

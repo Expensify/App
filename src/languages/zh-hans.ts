@@ -12510,6 +12510,27 @@ ${reportName}`,
             `如需帮助，请在 <a href="${href}">${adminReportName}</a> 中与您的客户经理聊天`,
         default: `如需设置帮助，请联系 <concierge-link>${CONST.CONCIERGE_CHAT_NAME}</concierge-link>`,
     },
+    todoStack: {
+        itemsLeft: ({count}: {count: number}) => ({
+            one: '剩余 1 项',
+            other: `剩余 ${count} 项`,
+        }),
+        ignoreForNow: '暂时忽略',
+        viewExpense: '查看报销',
+        showPreviousComments: '显示之前的评论',
+        hidePreviousComments: '隐藏之前的评论',
+        allDoneTitle: '全部完成！',
+        allDoneDescription: '干得好。',
+    },
+    violationFixer: {
+        title: '审核报销',
+        adminOnlyHint: '只有管理员可以修复此问题。请暂时忽略。',
+        openExpenseHint: '打开报销进行修复，或暂时忽略',
+        allDoneSkippedDescription: ({count}: {count: number}) => ({
+            one: '干得好。1 笔已跳过的报销仍在你的待办事项中。',
+            other: `干得好。${count} 笔已跳过的报销仍在你的待办事项中。`,
+        }),
+    },
     violations: {
         allTagLevelsRequired: '所有标签为必填项',
         autoReportedRejectedExpense: '此报销已被拒绝。',
