@@ -13,6 +13,7 @@ import type {PolicyChangeLogCopyReportActionNames} from './ReportAction';
 import type ReportActionName from './ReportActionName';
 import type {Reservation, TransactionCommentVendor} from './Transaction';
 import type TransactionPending3DSReview from './TransactionPending3DSReview';
+import type TransactionPendingFraudReview from './TransactionPendingFraudReview';
 
 /** Types of join workspace resolutions */
 type JoinWorkspaceResolution = ValueOf<typeof CONST.REPORT.ACTIONABLE_MENTION_JOIN_WORKSPACE_RESOLUTION>;
@@ -552,6 +553,7 @@ type OriginalMessagePolicyChangeLog = {
 
     connectionName?: AllConnectionName;
     categoryName?: string;
+    vendorName?: string;
 
     /** Categories the members can see after a category visibility change, empty when they can see all categories */
     categoryNames?: string[];
@@ -1683,8 +1685,11 @@ type OriginalMessageExportFailed = {
     /** How many of the workspace's reports are currently failing to export */
     failedReportCount: number;
 
-    /** The reports to re-export, capped server-side, so the batch does not depend on what the client has loaded */
+    /** The failed reports to view or re-export, capped server-side */
     failedReportIDs?: number[];
+
+    /** Whether retries must be started from the individual reports */
+    isManualRetryOnly?: boolean;
 };
 
 /**
@@ -1883,6 +1888,11 @@ type OriginalMessageDelegateSubmit = {
 type OriginalMessageActionableCard3DSTransactionApproval = TransactionPending3DSReview;
 
 /**
+ * Declined transaction data needed to tell the user it awaits their fraud review.
+ */
+type OriginalMessageActionableCardFraudTransactionApproval = TransactionPendingFraudReview;
+
+/**
  * Model of settlement account locked report action
  */
 type OriginalMessageSettlementAccountLocked = {
@@ -1969,6 +1979,7 @@ type OriginalMessageAgentPromptUpdated = {
 type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_ADD_PAYMENT_CARD]: OriginalMessageAddPaymentCard;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL]: OriginalMessageActionableCard3DSTransactionApproval;
+    [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL]: OriginalMessageActionableCardFraudTransactionApproval;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT]: OriginalMessageCardFraudAlert;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST]: OriginalMessageJoinPolicy;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER]: OriginalMessageActionableMentionWhisper;

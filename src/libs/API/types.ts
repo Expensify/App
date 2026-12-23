@@ -167,6 +167,7 @@ const WRITE_COMMANDS = {
     RESOLVE_ACTIONABLE_REPORT_MENTION_WHISPER: 'ResolveActionableReportMentionWhisper',
     DELETE_WORKSPACE: 'DeleteWorkspace',
     ARCHIVE_POLICY: 'ArchivePolicy',
+    QUEUE_BULK_ARCHIVE_POLICY: 'QueueBulkArchivePolicy',
     UNARCHIVE_POLICY: 'UnarchivePolicy',
     DELETE_MEMBERS_FROM_WORKSPACE: 'DeleteMembersFromWorkspace',
     ADD_MEMBERS_TO_WORKSPACE: 'AddMembersToWorkspace',
@@ -186,6 +187,7 @@ const WRITE_COMMANDS = {
     UPDATE_POLICY_MEMBER_DISPLAY_NAME: 'UpdatePolicyMemberDisplayName',
     UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS: 'UpdatePolicyMembersCustomFields',
     SET_WORKSPACE_CATEGORIES_ENABLED: 'SetWorkspaceCategoriesEnabled',
+    CREATE_POLICY_VENDOR: 'CreatePolicyVendor',
     SET_POLICY_VENDORS_ENABLED: 'SetPolicyVendorsEnabled',
     MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER: 'MoveIOUReportToPolicyAndInviteSubmitter',
     SET_POLICY_TAGS_ENABLED: 'SetPolicyTagsEnabled',
@@ -193,6 +195,7 @@ const WRITE_COMMANDS = {
     IMPORT_CSV_COMPANY_CARDS: 'ImportCSVCompanyCards',
     EXPORT_CATEGORIES_CSV: 'ExportCategoriesCSV',
     EXPORT_MEMBERS_CSV: 'ExportMembersCSV',
+    QUEUE_BULK_EXPORT_POLICY_MEMBERS: 'QueueBulkExportPolicyMembers',
     EXPORT_TAGS_CSV: 'ExportSingleLevelTagsCSV',
     EXPORT_MULTI_LEVEL_INDEPENDENT_TAGS_CSV: 'ExportMultiLevelTagsCSV',
     EXPORT_MULTI_LEVEL_DEPENDENT_TAGS_CSV: 'ExportDependentTags',
@@ -348,6 +351,7 @@ const WRITE_COMMANDS = {
     SET_POLICY_CATEGORY_MAX_AMOUNT: 'SetPolicyCategoryMaxAmount',
     SET_POLICY_CATEGORY_APPROVER: 'SetPolicyCategoryApprover',
     SET_POLICY_MEMBER_CATEGORY_VISIBILITY: 'SetPolicyMemberCategoryVisibility',
+    SET_POLICY_MEMBER_TAG_VISIBILITY: 'SetPolicyMemberTagVisibility',
     SET_POLICY_CATEGORY_MEMBER_VISIBILITY: 'SetPolicyCategoryMemberVisibility',
     SET_POLICY_CATEGORY_TAX: 'SetPolicyCategoryTax',
     SET_POLICY_TAXES_CURRENCY_DEFAULT: 'SetPolicyCurrencyDefaultTax',
@@ -433,10 +437,12 @@ const WRITE_COMMANDS = {
     CATEGORIZE_TRACKED_EXPENSE: 'CategorizeTrackedExpense',
     SHARE_TRACKED_EXPENSE: 'ShareTrackedExpense',
     LEAVE_POLICY: 'LeavePolicy',
+    QUEUE_BULK_LEAVE_POLICY: 'QueueBulkLeavePolicy',
     DISMISS_VIOLATION: 'DismissViolation',
     SEND_INVOICE: 'SendInvoice',
     PAY_INVOICE: 'PayInvoice',
     MARK_AS_CASH: 'MarkAsCash',
+    CREATE_BILL: 'Bill_Create',
     MERGE_DUPLICATES: 'MergeDuplicates',
     RESOLVE_DUPLICATES: 'ResolveDuplicates',
     MERGE_TRANSACTION: 'Transaction_Merge',
@@ -631,8 +637,32 @@ const WRITE_COMMANDS = {
     UPDATE_ODOO_EXPORT_DATE: 'UpdateOdooExportDate',
     UPDATE_ODOO_DEFAULT_VENDOR: 'UpdateOdooDefaultVendor',
     UPDATE_ODOO_CREDIT_CARD_ACCOUNT: 'UpdateOdooCreditCardAccount',
+    UPDATE_ODOO_AUTO_SYNC: 'UpdateOdooAutoSync',
+    UPDATE_ODOO_ACCOUNTING_METHOD: 'UpdateOdooAccountingMethod',
+    UPDATE_ODOO_SYNC_REIMBURSED_REPORTS: 'UpdateOdooSyncReimbursedReports',
+    UPDATE_ODOO_BILL_PAYMENT_JOURNAL: 'UpdateOdooBillPaymentJournal',
+    UPDATE_ODOO_SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'UpdateOdooSyncExpensifyCardSettlements',
+    UPDATE_ODOO_SETTLEMENTS_JOURNAL: 'UpdateOdooSettlementsJournal',
+    UPDATE_ODOO_SYNC_TRAVEL_INVOICING_SETTLEMENTS: 'UpdateOdooSyncTravelInvoicingSettlements',
+    UPDATE_ODOO_TRAVEL_INVOICING_SETTLEMENTS_JOURNAL: 'UpdateOdooTravelInvoicingSettlementsJournal',
+    UPDATE_ODOO_TRAVEL_INVOICING_PAYABLE_ACCOUNT: 'UpdateOdooTravelInvoicingPayableAccount',
     UPDATE_COUNT_ENABLE_NEW_CATEGORIES: 'UpdateCountEnableNewCategories',
     UPDATE_COUNT_FIELD_MAPPING: 'UpdateCountFieldMapping',
+    UPDATE_COUNT_EXPORTER: 'UpdateCountExporter',
+    UPDATE_COUNT_EXPORT_DATE: 'UpdateCountExportDate',
+    UPDATE_COUNT_DEFAULT_VENDOR: 'UpdateCountDefaultVendor',
+    UPDATE_COUNT_CREDIT_CARD_ACCOUNT: 'UpdateCountCreditCardAccount',
+    UPDATE_COUNT_CARD_HAS_FEED: 'UpdateCountCardHasFeed',
+    UPDATE_COUNT_AUTO_SYNC: 'UpdateCountAutoSync',
+    UPDATE_COUNT_ACCOUNTING_METHOD: 'UpdateCountAccountingMethod',
+    UPDATE_COUNT_SYNC_REIMBURSED_REPORTS: 'UpdateCountSyncReimbursedReports',
+    UPDATE_COUNT_BILL_PAYMENT_ACCOUNT: 'UpdateCountBillPaymentAccount',
+    UPDATE_COUNT_BILL_PAYMENT_ACCOUNT_HAS_FEED: 'UpdateCountBillPaymentAccountHasFeed',
+    UPDATE_COUNT_SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'UpdateCountSyncExpensifyCardSettlements',
+    UPDATE_COUNT_SETTLEMENTS_ACCOUNT: 'UpdateCountSettlementsAccount',
+    UPDATE_COUNT_SYNC_TRAVEL_BILLING_SETTLEMENTS: 'UpdateCountSyncTravelBillingSettlements',
+    UPDATE_COUNT_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT: 'UpdateCountTravelBillingSettlementsAccount',
+    UPDATE_COUNT_TRAVEL_BILLING_PAYABLE_ACCOUNT: 'UpdateCountTravelBillingPayableAccount',
     CONNECT_POLICY_TO_BUSINESS_CENTRAL: 'ConnectPolicyToBusinessCentral',
     UPDATE_BUSINESS_CENTRAL_COMPANY: 'UpdateBusinessCentralCompany',
     UPDATE_BUSINESS_CENTRAL_CUSTOMERS_MAPPING: 'UpdateBusinessCentralCustomersMapping',
@@ -855,6 +885,7 @@ const WRITE_COMMANDS = {
     REMOVE_DOMAIN_ADMIN: 'RemoveDomainAdmin',
     REQUEST_DOMAIN_ADMINSHIP: 'RequestDomainAdminship',
     DECLINE_DOMAIN_ADMINSHIP_REQUEST: 'DeclineDomainAdminshipRequest',
+    DENY_DOMAIN_ACCOUNT_MERGE_REQUEST: 'DenyDomainAccountMergeRequest',
     DELETE_DOMAIN: 'DeleteDomain',
     DELETE_DOMAIN_MEMBER: 'DeleteDomainMember',
     TOGGLE_TWO_FACTOR_AUTH_REQUIRED_FOR_DOMAIN: 'ToggleTwoFactorAuthRequiredForDomain',
@@ -1039,6 +1070,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.TRANSFER_WALLET_BALANCE]: Parameters.TransferWalletBalanceParams;
     [WRITE_COMMANDS.DELETE_WORKSPACE]: Parameters.DeleteWorkspaceParams;
     [WRITE_COMMANDS.ARCHIVE_POLICY]: Parameters.ArchivePolicyParams;
+    [WRITE_COMMANDS.QUEUE_BULK_ARCHIVE_POLICY]: Parameters.QueueBulkArchivePolicyParams;
     [WRITE_COMMANDS.UNARCHIVE_POLICY]: Parameters.UnarchivePolicyParams;
     [WRITE_COMMANDS.DELETE_MEMBERS_FROM_WORKSPACE]: Parameters.DeleteMembersFromWorkspaceParams;
     [WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE]: Parameters.AddMembersToWorkspaceParams;
@@ -1056,12 +1088,14 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS]: Parameters.UpdatePolicyMembersCustomFieldsParams;
     [WRITE_COMMANDS.MOVE_IOU_REPORT_TO_EXISTING_POLICY]: Parameters.MoveIOUReportToExistingPolicyParams;
     [WRITE_COMMANDS.SET_WORKSPACE_CATEGORIES_ENABLED]: Parameters.SetWorkspaceCategoriesEnabledParams;
+    [WRITE_COMMANDS.CREATE_POLICY_VENDOR]: Parameters.CreatePolicyVendorParams;
     [WRITE_COMMANDS.SET_POLICY_VENDORS_ENABLED]: Parameters.SetPolicyVendorsEnabledParams;
     [WRITE_COMMANDS.MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER]: Parameters.MoveIOUReportToPolicyAndInviteSubmitterParams;
     [WRITE_COMMANDS.CREATE_WORKSPACE_CATEGORIES]: Parameters.CreateWorkspaceCategoriesParams;
     [WRITE_COMMANDS.IMPORT_CSV_COMPANY_CARDS]: Parameters.ImportCSVCompanyCardsParams;
     [WRITE_COMMANDS.EXPORT_CATEGORIES_CSV]: Parameters.ExportCategoriesSpreadsheetParams;
     [WRITE_COMMANDS.EXPORT_MEMBERS_CSV]: Parameters.ExportMembersSpreadsheetParams;
+    [WRITE_COMMANDS.QUEUE_BULK_EXPORT_POLICY_MEMBERS]: Parameters.QueueBulkExportPolicyMembersParams;
     [WRITE_COMMANDS.EXPORT_TAGS_CSV]: Parameters.ExportTagsSpreadsheetParams;
     [WRITE_COMMANDS.EXPORT_MULTI_LEVEL_INDEPENDENT_TAGS_CSV]: Parameters.ExportMultiLevelTagsSpreadSheetParams;
     [WRITE_COMMANDS.EXPORT_MULTI_LEVEL_DEPENDENT_TAGS_CSV]: Parameters.ExportMultiLevelTagsSpreadSheetParams;
@@ -1209,6 +1243,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.SET_POLICY_CATEGORY_MAX_AMOUNT]: Parameters.SetPolicyCategoryMaxAmountParams;
     [WRITE_COMMANDS.SET_POLICY_CATEGORY_APPROVER]: Parameters.SetPolicyCategoryApproverParams;
     [WRITE_COMMANDS.SET_POLICY_MEMBER_CATEGORY_VISIBILITY]: Parameters.SetPolicyMemberCategoryVisibilityParams;
+    [WRITE_COMMANDS.SET_POLICY_MEMBER_TAG_VISIBILITY]: Parameters.SetPolicyMemberTagVisibilityParams;
     [WRITE_COMMANDS.SET_POLICY_CATEGORY_MEMBER_VISIBILITY]: Parameters.SetPolicyCategoryMemberVisibilityParams;
     [WRITE_COMMANDS.SET_POLICY_CATEGORY_TAX]: Parameters.SetPolicyCategoryTaxParams;
     [WRITE_COMMANDS.JOIN_POLICY_VIA_INVITE_LINK]: Parameters.JoinPolicyInviteLinkParams;
@@ -1316,10 +1351,12 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.CATEGORIZE_TRACKED_EXPENSE]: Parameters.CategorizeTrackedExpenseParams;
     [WRITE_COMMANDS.SHARE_TRACKED_EXPENSE]: Parameters.ShareTrackedExpenseParams;
     [WRITE_COMMANDS.LEAVE_POLICY]: Parameters.LeavePolicyParams;
+    [WRITE_COMMANDS.QUEUE_BULK_LEAVE_POLICY]: Parameters.QueueBulkLeavePolicyParams;
     [WRITE_COMMANDS.DISMISS_VIOLATION]: Parameters.DismissViolationParams;
     [WRITE_COMMANDS.SEND_INVOICE]: Parameters.SendInvoiceParams;
     [WRITE_COMMANDS.PAY_INVOICE]: Parameters.PayInvoiceParams;
     [WRITE_COMMANDS.MARK_AS_CASH]: Parameters.MarkAsCashParams;
+    [WRITE_COMMANDS.CREATE_BILL]: Parameters.CreateBillParams;
     [WRITE_COMMANDS.DUPLICATE_POLICY_WITH_SETTINGS]: Parameters.DuplicateWorkspaceParams;
     [WRITE_COMMANDS.COPY_POLICY_SETTINGS]: Parameters.CopyPolicySettingsParams;
     [WRITE_COMMANDS.COPY_POLICY_SETTINGS_NOTIFY]: Parameters.CopyPolicySettingsNotifyParams;
@@ -1486,8 +1523,32 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_ODOO_EXPORT_DATE]: Parameters.UpdateOdooExportDateParams;
     [WRITE_COMMANDS.UPDATE_ODOO_DEFAULT_VENDOR]: Parameters.UpdateOdooDefaultVendorParams;
     [WRITE_COMMANDS.UPDATE_ODOO_CREDIT_CARD_ACCOUNT]: Parameters.UpdateOdooCreditCardAccountParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_AUTO_SYNC]: Parameters.UpdateOdooAutoSyncParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_ACCOUNTING_METHOD]: Parameters.UpdateOdooAccountingMethodParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_SYNC_REIMBURSED_REPORTS]: Parameters.UpdateOdooSyncReimbursedReportsParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_BILL_PAYMENT_JOURNAL]: Parameters.UpdateOdooBillPaymentJournalParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_SYNC_EXPENSIFY_CARD_SETTLEMENTS]: Parameters.UpdateOdooSyncExpensifyCardSettlementsParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_SETTLEMENTS_JOURNAL]: Parameters.UpdateOdooSettlementsJournalParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_SYNC_TRAVEL_INVOICING_SETTLEMENTS]: Parameters.UpdateOdooSyncTravelInvoicingSettlementsParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_TRAVEL_INVOICING_SETTLEMENTS_JOURNAL]: Parameters.UpdateOdooTravelInvoicingSettlementsJournalParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_TRAVEL_INVOICING_PAYABLE_ACCOUNT]: Parameters.UpdateOdooTravelInvoicingPayableAccountParams;
     [WRITE_COMMANDS.UPDATE_COUNT_ENABLE_NEW_CATEGORIES]: Parameters.UpdateCountEnableNewCategoriesParams;
     [WRITE_COMMANDS.UPDATE_COUNT_FIELD_MAPPING]: Parameters.UpdateCountFieldMappingParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_EXPORTER]: Parameters.UpdateCountExporterParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_EXPORT_DATE]: Parameters.UpdateCountExportDateParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_DEFAULT_VENDOR]: Parameters.UpdateCountDefaultVendorParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_CREDIT_CARD_ACCOUNT]: Parameters.UpdateCountCreditCardAccountParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_CARD_HAS_FEED]: Parameters.UpdateCountCardHasFeedParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_AUTO_SYNC]: Parameters.UpdateCountAutoSyncParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_ACCOUNTING_METHOD]: Parameters.UpdateCountAccountingMethodParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_SYNC_REIMBURSED_REPORTS]: Parameters.UpdateCountSyncReimbursedReportsParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_BILL_PAYMENT_ACCOUNT]: Parameters.UpdateCountBillPaymentAccountParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_BILL_PAYMENT_ACCOUNT_HAS_FEED]: Parameters.UpdateCountBillPaymentAccountHasFeedParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_SYNC_EXPENSIFY_CARD_SETTLEMENTS]: Parameters.UpdateCountSyncExpensifyCardSettlementsParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_SETTLEMENTS_ACCOUNT]: Parameters.UpdateCountSettlementsAccountParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_SYNC_TRAVEL_BILLING_SETTLEMENTS]: Parameters.UpdateCountSyncTravelBillingSettlementsParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT]: Parameters.UpdateCountTravelBillingSettlementsAccountParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_TRAVEL_BILLING_PAYABLE_ACCOUNT]: Parameters.UpdateCountTravelBillingPayableAccountParams;
     [WRITE_COMMANDS.CONNECT_POLICY_TO_BUSINESS_CENTRAL]: Parameters.ConnectPolicyToBusinessCentralParams;
     [WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_COMPANY]: Parameters.UpdateBusinessCentralCompanyParams;
     [WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_CUSTOMERS_MAPPING]: Parameters.UpdateBusinessCentralCustomerMappingParams;
@@ -1768,6 +1829,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.ADD_DOMAIN_ADMIN]: Parameters.AddAdminToDomainParams;
     [WRITE_COMMANDS.REQUEST_DOMAIN_ADMINSHIP]: Parameters.RequestDomainAdminshipParams;
     [WRITE_COMMANDS.DECLINE_DOMAIN_ADMINSHIP_REQUEST]: Parameters.DeclineDomainAdminshipRequestParams;
+    [WRITE_COMMANDS.DENY_DOMAIN_ACCOUNT_MERGE_REQUEST]: Parameters.DenyDomainAccountMergeRequestParams;
     [WRITE_COMMANDS.ADD_DOMAIN_MEMBER]: Parameters.AddMemberToDomainParams;
     [WRITE_COMMANDS.TOGGLE_TWO_FACTOR_AUTH_REQUIRED_FOR_DOMAIN]: Parameters.ToggleTwoFactorAuthRequiredForDomainParams;
     [WRITE_COMMANDS.SET_TWO_FACTOR_AUTH_EXEMPT_EMAIL_FOR_DOMAIN]: Parameters.SetTwoFactorAuthExemptEmailForDomainParams;
@@ -2075,6 +2137,7 @@ const SIDE_EFFECT_REQUEST_COMMANDS = {
     AUTHENTICATE_PUSHER: 'AuthenticatePusher',
     GENERATE_SPOTNANA_TOKEN: 'GenerateSpotnanaToken',
     GET_MISSING_ONYX_MESSAGES: 'GetMissingOnyxMessages',
+    GET_REPORT_NAMES: 'Get',
     GET_SUPPORTAL_REASON: 'GetSupportalReason',
     CREATE_SUPPORT_TICKET: 'CreateSupportTicket',
     IMPORT_CATEGORIES_SPREADSHEET: 'ImportCategoriesSpreadsheet',
@@ -2106,6 +2169,7 @@ const SIDE_EFFECT_REQUEST_COMMANDS = {
     CREATE_DIGITAL_WALLET: 'CreateDigitalWallet',
     LOCK_ACCOUNT: 'LockAccount',
     SET_VACATION_DELEGATE: 'SetVacationDelegate',
+    SIGN_IN_WITH_SAML_CODE: 'SignInWithSAMLCode',
     SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN: 'SignInWithShortLivedAuthToken',
     CALCULATE_BILL_NEW_DOT: 'CalculateBillNewDot',
 
@@ -2144,6 +2208,7 @@ type SideEffectRequestCommandParameters = {
     [SIDE_EFFECT_REQUEST_COMMANDS.REVOKE_DOMAIN_MEMBER_SESSIONS]: Parameters.RevokeDomainMemberSessionsParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.AUTHENTICATE_PUSHER]: Parameters.AuthenticatePusherParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.GET_SUPPORTAL_REASON]: Parameters.GetSupportalReasonParams;
+    [SIDE_EFFECT_REQUEST_COMMANDS.GET_REPORT_NAMES]: {returnValueList: 'reportNames'; reportIDList: string};
     [SIDE_EFFECT_REQUEST_COMMANDS.CREATE_SUPPORT_TICKET]: Parameters.CreateSupportTicketParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.IMPORT_CATEGORIES_SPREADSHEET]: Parameters.ImportCategoriesSpreadsheetParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.IMPORT_MEMBERS_SPREADSHEET]: Parameters.ImportMembersSpreadsheetParams;
@@ -2168,6 +2233,7 @@ type SideEffectRequestCommandParameters = {
     [SIDE_EFFECT_REQUEST_COMMANDS.CREATE_DIGITAL_WALLET]: Parameters.CreateDigitalWalletParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.LOCK_ACCOUNT]: Parameters.LockAccountParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.SET_VACATION_DELEGATE]: Parameters.SetVacationDelegateParams;
+    [SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SAML_CODE]: Parameters.SignInWithSAMLCodeParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN]: Parameters.SignInWithShortLivedAuthTokenParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_BILL_NEW_DOT]: null;
     [SIDE_EFFECT_REQUEST_COMMANDS.ACCEPT_SPOTNANA_TERMS]: Parameters.AcceptSpotnanaTermsParams;

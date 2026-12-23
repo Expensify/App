@@ -5,4 +5,9 @@ type ResponsiveLayoutOnWideRHPResult = ResponsiveLayoutResult & {
     isSuperWideRHPDisplayedOnWideLayout: boolean;
 };
 
+type UseResponsiveLayoutOnWideRHP = () => ResponsiveLayoutOnWideRHPResult;
+
+type UseIsDisplayedInWideRHP = (responsiveLayout: Pick<ResponsiveLayoutResult, 'isSmallScreenWidth' | 'isInNarrowPaneModal'>) => boolean;
+
 export default ResponsiveLayoutOnWideRHPResult;
+export type {UseIsDisplayedInWideRHP, UseResponsiveLayoutOnWideRHP};
