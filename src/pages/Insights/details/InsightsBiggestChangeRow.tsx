@@ -1,10 +1,8 @@
-/** Row of Biggest changes: the item's icon, name and spend in the period, with how much that changed from its own average. */
+/** Row of Biggest changes: the item's icon, name and spend or violations in the period, with how much that changed from its own average. */
 import UserAvatar from '@components/Avatar/UserAvatar';
 import Icon from '@components/Icon';
-import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import type {ChartPeriod} from '@components/Search/comparisonBuckets';
 import Text from '@components/Text';
-import TextWithTooltip from '@components/TextWithTooltip';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -16,42 +14,43 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 
+import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
-import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange} from '@src/types/onyx';
+import type {InsightsDashboardID, InsightsDetailsBiggestChange} from '@src/types/onyx';
 
 import React from 'react';
 import {View} from 'react-native';
 
+import type {InsightsBiggestChangesGroupByOption} from './getInsightsBiggestChangesGroupByOptions';
+
 import formatBiggestChangePercentage from './formatBiggestChangePercentage';
 import {getBiggestChangeItemKey, resolveInsightsDetailsItem} from './insightsDetailsItem';
-
-/** A pressed row opens the item's panel from the chart that ranks it, e.g. Top categories for a category */
-const ITEM_GRAPH_KEYS = {
-    [CONST.SEARCH.GROUP_BY.CATEGORY]: CONST.INSIGHTS.GRAPH.TOP_CATEGORIES,
-    [CONST.SEARCH.GROUP_BY.MERCHANT]: CONST.INSIGHTS.GRAPH.TOP_MERCHANTS,
-    [CONST.SEARCH.GROUP_BY.FROM]: CONST.INSIGHTS.GRAPH.TOP_SPENDERS,
-} as const satisfies Record<InsightsBiggestChangesGroupBy, string>;
+import InsightsDetailsRankedRow from './InsightsDetailsRankedRow';
 
 type InsightsBiggestChangeRowProps = {
+    dashboardID: InsightsDashboardID;
     change: InsightsDetailsBiggestChange;
-    groupBy: InsightsBiggestChangesGroupBy;
+    groupByOption: InsightsBiggestChangesGroupByOption;
     asOfDate: string | undefined;
     period: ChartPeriod;
     periodGroupBy: InsightsTimeGroupBy;
+    violationStage: InsightsViolationStage | undefined;
 };
 
-function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGroupBy}: InsightsBiggestChangeRowProps) {
+function InsightsBiggestChangeRow({dashboardID, change, groupByOption, asOfDate, period, periodGroupBy, violationStage}: InsightsBiggestChangeRowProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
-    const {translate, preferredLocale, dateFnsLocale} = useLocalize();
+    const {translate, numberFormat, preferredLocale, dateFnsLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowUpLong', 'ArrowDownLong', 'Folder', 'Basket']);
+
+    const {groupBy, graphKey} = groupByOption;
 
     // The item's name, and for a spender the avatar
     const accountID = 'accountID' in change ? change.accountID : undefined;
@@ -59,12 +58,14 @@ function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGrou
     const itemKey = getBiggestChangeItemKey(change);
     const title = resolveInsightsDetailsItem({groupBy, itemKey, member, dateFnsLocale, translate})?.title;
 
-    // How far the item's spend in the period moved from its own average
-    const difference = change.total - change.average;
+    const isCompliance = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
+    // How far the item's spend or violations in the period moved from its own average
+    const value = isCompliance ? change.count : (change.total ?? 0);
+    const difference = value - change.average;
     const isIncrease = difference > 0;
-    const amount = convertToDisplayString(change.total, change.currency);
-    const differenceAmount = convertToDisplayString(Math.abs(difference), change.currency);
-    const percentage = formatBiggestChangePercentage(change.total, change.average, preferredLocale);
+    const amount = isCompliance ? translate('insightsPage.headline.violationCount', {count: value, formattedCount: numberFormat(value)}) : convertToDisplayString(value, change.currency);
+    const differenceAmount = isCompliance ? numberFormat(Math.abs(difference), {maximumFractionDigits: 1}) : convertToDisplayString(Math.abs(difference), change.currency);
+    const percentage = formatBiggestChangePercentage(value, change.average, preferredLocale);
     let differenceLabel = translate('insightsPage.compare.noChange');
     if (difference !== 0) {
         differenceLabel = translate(isIncrease ? 'insightsPage.compare.increase' : 'insightsPage.compare.decrease', differenceAmount);
@@ -74,61 +75,46 @@ function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGrou
     const openItem = () => {
         Navigation.navigate(
             ROUTES.INSIGHTS_DETAILS.getRoute({
-                dashboardID: CONST.INSIGHTS.DASHBOARD.SPEND,
-                graphKey: ITEM_GRAPH_KEYS[groupBy],
+                dashboardID,
+                graphKey,
                 itemKey,
                 periodStart: period.start,
                 periodEnd: period.end,
                 periodGroupBy,
                 asOfDate,
+                violationStage,
             }),
         );
     };
 
     return (
-        <PressableWithFeedback
-            onPress={openItem}
-            accessibilityRole={CONST.ROLE.BUTTON}
+        <InsightsDetailsRankedRow.Container
             accessibilityLabel={[title, amount, differenceLabel, percentage].filter(Boolean).join(', ')}
+            onPress={openItem}
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_BIGGEST_CHANGE}
-            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph4, styles.pv3]}
-            hoverStyle={styles.hoveredComponentBG}
         >
-            <View
-                style={[
-                    StyleUtils.getWidthAndHeightStyle(variables.insightsBiggestChangeIconFrameWidth, variables.insightsBiggestChangeIconFrameHeight),
-                    styles.alignItemsCenter,
-                    styles.justifyContentCenter,
-                ]}
-            >
-                {accountID === undefined ? (
-                    <Icon
-                        src={groupBy === CONST.SEARCH.GROUP_BY.MERCHANT ? icons.Basket : icons.Folder}
-                        fill={theme.icon}
-                        width={variables.iconSizeNormal}
-                        height={variables.iconSizeNormal}
-                    />
-                ) : (
-                    <UserAvatar
-                        size={CONST.AVATAR_SIZE.SMALL}
-                        source={member?.avatar}
-                        accountID={accountID}
-                    />
-                )}
-            </View>
-            <View style={[styles.flex1, styles.mnw0, styles.gap1]}>
-                <TextWithTooltip
-                    text={title ?? ''}
-                    numberOfLines={1}
-                    shouldShowTooltip
-                />
-                <Text
-                    variant="label"
-                    style={styles.textSupporting}
-                >
-                    {amount}
-                </Text>
-            </View>
+            {groupBy !== CONST.SEARCH.GROUP_BY.VIOLATION && (
+                <InsightsDetailsRankedRow.Icon>
+                    {accountID === undefined ? (
+                        <Icon
+                            src={groupBy === CONST.SEARCH.GROUP_BY.MERCHANT ? icons.Basket : icons.Folder}
+                            fill={theme.icon}
+                            width={variables.iconSizeNormal}
+                            height={variables.iconSizeNormal}
+                        />
+                    ) : (
+                        <UserAvatar
+                            size={CONST.AVATAR_SIZE.SMALL}
+                            source={member?.avatar}
+                            accountID={accountID}
+                        />
+                    )}
+                </InsightsDetailsRankedRow.Icon>
+            )}
+            <InsightsDetailsRankedRow.Name
+                title={title ?? ''}
+                subtitle={amount}
+            />
             <View style={[styles.alignItemsEnd, styles.gap1]}>
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1]}>
                     {difference !== 0 && (
@@ -150,7 +136,7 @@ function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGrou
                     </Text>
                 )}
             </View>
-        </PressableWithFeedback>
+        </InsightsDetailsRankedRow.Container>
     );
 }
 

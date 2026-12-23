@@ -3,7 +3,9 @@ import PrevNextButtons from '@components/PrevNextButtons';
 import {useWideRHPActions} from '@components/WideRHPContextProvider';
 
 import useCarouselTransactionIDs from '@hooks/useCarouselTransactionIDs';
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -30,8 +32,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type * as OnyxTypes from '@src/types/onyx';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {GestureResponderEvent} from 'react-native';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {findFocusedRoute, useIsFocused} from '@react-navigation/native';
@@ -176,6 +178,8 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     const {markReportRHPWidth} = useWideRHPActions();
     // Values required to create a transaction thread on the fly when paging onto an expense that has no thread yet.
     const {accountID, email} = useCurrentUserPersonalDetails();
+    const delegateAccountID = useDelegateAccountID();
+    const {getCurrencyDecimals} = useCurrencyListActions();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
@@ -299,6 +303,8 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
         isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
         hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
         fullPolicySnapshotLastModifiedByPolicyID,
+        delegateAccountID,
+        getCurrencyDecimals,
     };
 
     /**
@@ -352,6 +358,14 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
         // Resolve the descriptor's sibling lazily here so we only ever create a thread for the expense the user
         // actually navigates to, then let OpenReport hydrate it on arrival.
         if (descriptor) {
+            const snapshotTransaction = snapshot?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${siblingTransactionID}`];
+            // The snapshot can learn the thread ID after the carousel was seeded, when opening an expense without an IOU action.
+            if (snapshotTransaction && descriptor.searchSnapshotHash !== undefined) {
+                return getReportIDToOpenForExpense(
+                    {...descriptor, transaction: {...descriptor.transaction, transactionThreadReportID: snapshotTransaction.transactionThreadReportID}},
+                    resolveContext,
+                );
+            }
             return getReportIDToOpenForExpense(descriptor, resolveContext);
         }
 
@@ -407,7 +421,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     };
 
     const navigateToSibling = (
-        e: GestureResponderEvent | KeyboardEvent | undefined,
+        e: PressEvent | undefined,
         siblingTransactionID: string | undefined,
         siblingTransaction: OnyxTypes.Transaction | undefined,
         siblingParentReportAction: OnyxTypes.ReportAction | undefined,
@@ -451,10 +465,10 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
         );
     };
 
-    const onNext = (e: GestureResponderEvent | KeyboardEvent | undefined) =>
+    const onNext = (e: PressEvent | undefined) =>
         navigateToSibling(e, nextTransactionID, nextTransaction, nextParentReportAction, nextTransactionParentReport, nextThreadReport, hasNextParentReportActions);
 
-    const onPrevious = (e: GestureResponderEvent | KeyboardEvent | undefined) =>
+    const onPrevious = (e: PressEvent | undefined) =>
         navigateToSibling(e, prevTransactionID, prevTransaction, prevParentReportAction, prevTransactionParentReport, prevThreadReport, hasPrevParentReportActions);
 
     // Replays a staged press once its parent report's actions arrive, but only if the user is still where they pressed -

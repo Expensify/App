@@ -18,7 +18,7 @@ import createMock from '../utils/createMock';
 const mockRenderHTML = jest.fn();
 const mockReact = React;
 const mockAnchorPressOverrideContext = AnchorPressOverrideContext;
-let mockAnchorPressOverride: (() => void) | undefined;
+let mockGetAnchorPressOverride: ((href: string) => (() => void) | undefined) | undefined;
 
 jest.mock('@libs/Navigation/helpers/openHomeAddressPage', () => ({
     __esModule: true,
@@ -29,7 +29,7 @@ jest.mock('@components/RenderHTML', () => ({
     __esModule: true,
     default: ({html}: {html: string}) => {
         mockRenderHTML(html);
-        mockAnchorPressOverride = mockReact.useContext(mockAnchorPressOverrideContext);
+        mockGetAnchorPressOverride = mockReact.useContext(mockAnchorPressOverrideContext);
         return null;
     },
 }));
@@ -59,7 +59,7 @@ const mockReportAction = createMock<Parameters<typeof HomeAddressRequiredContent
 describe('HomeAddressRequiredContent', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        mockAnchorPressOverride = undefined;
+        mockGetAnchorPressOverride = undefined;
     });
 
     it('renders the home address link from the report action HTML', () => {
@@ -99,10 +99,11 @@ describe('HomeAddressRequiredContent', () => {
         );
 
         // When the message link's press handler runs
-        mockAnchorPressOverride?.();
+        const pressOverride = mockGetAnchorPressOverride?.('https://example.com');
+        pressOverride?.();
 
         // Then it uses the same address-only navigation helper as the button
-        expect(mockAnchorPressOverride).toBe(openHomeAddressPage);
+        expect(pressOverride).toBe(openHomeAddressPage);
         expect(openHomeAddressPage).toHaveBeenCalledTimes(1);
     });
 });

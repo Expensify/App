@@ -23,11 +23,11 @@ type BaseMenuItemIconProps = MenuItemIconProps & {
 /** Base of the icon leaves: a glyph filled from the row's interaction state */
 function BaseMenuItemIcon({src, style}: BaseMenuItemIconProps) {
     const StyleUtils = useStyleUtils();
-    const {isDisabled, isInteractive} = useMenuItemConfig();
+    const {isDisabled, isInteractive, isFocused} = useMenuItemConfig();
     const {isHovered, isPressed} = useMenuItemInteraction();
 
     const iconFill = StyleUtils.getIconFillColor({
-        buttonState: getButtonState({isActive: isHovered, isPressed, isDisabled, isInteractive}),
+        buttonState: getButtonState({isActive: isFocused || isHovered, isPressed, isDisabled, isInteractive}),
         isMenuIcon: true,
         isPane: true,
     });
