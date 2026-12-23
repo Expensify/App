@@ -15,16 +15,15 @@ import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getPlaidCountry, isPlaidSupportedCountry} from '@libs/CardUtils';
+import {getCountryOptions} from '@libs/CountryUtils';
 import searchOptions from '@libs/searchOptions';
 import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
-import StringUtils from '@libs/StringUtils';
 
 import Navigation from '@navigation/Navigation';
 
 import {clearAddNewCardFlow, setAddNewCompanyCardStepAndData} from '@userActions/CompanyCards';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React, {useState} from 'react';
@@ -74,18 +73,11 @@ function SelectCountryStep({policyID}: CountryStepProps) {
         Navigation.goBack();
     };
 
-    const countries = Object.keys(CONST.ALL_COUNTRIES)
-        .filter((countryISO) => !CONST.PLAID_EXCLUDED_COUNTRIES.includes(countryISO))
-        .map((countryISO) => {
-            const countryName = translate(`allCountries.${countryISO}` as TranslationPaths);
-            return {
-                value: countryISO,
-                keyForList: countryISO,
-                text: countryName,
-                isSelected: currentCountry === countryISO,
-                searchValue: StringUtils.sanitizeString(`${countryISO}${countryName}`),
-            };
-        });
+    const countries = getCountryOptions(
+        Object.keys(CONST.ALL_COUNTRIES).filter((countryISO) => !CONST.PLAID_EXCLUDED_COUNTRIES.includes(countryISO)),
+        currentCountry,
+        translate,
+    );
     const orderedCountries = moveInitialSelectionToTop(countries, initialSelectedValues);
     const filteredCountries = searchOptions(debouncedSearchValue, debouncedSearchValue ? countries : orderedCountries);
     const searchResults = filteredCountries.map((country) => ({...country, isSelected: currentCountry === country.value}));

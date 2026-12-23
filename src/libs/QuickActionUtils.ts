@@ -70,36 +70,24 @@ const getIOUType = (action: QuickActionName | undefined) => {
     }
 };
 
-const getQuickActionTitle = (action: QuickActionName): TranslationPaths => {
-    switch (action) {
-        case CONST.QUICK_ACTIONS.REQUEST_MANUAL:
-        case CONST.QUICK_ACTIONS.TRACK_MANUAL:
-            return 'quickAction.requestMoney';
-        case CONST.QUICK_ACTIONS.REQUEST_SCAN:
-        case CONST.QUICK_ACTIONS.TRACK_SCAN:
-            return 'quickAction.scanReceipt';
-        case CONST.QUICK_ACTIONS.REQUEST_DISTANCE:
-        case CONST.QUICK_ACTIONS.TRACK_DISTANCE:
-            return 'quickAction.recordDistance';
-        case CONST.QUICK_ACTIONS.PER_DIEM:
-        case CONST.QUICK_ACTIONS.TRACK_PER_DIEM:
-            return 'quickAction.perDiem';
-        case CONST.QUICK_ACTIONS.SPLIT_MANUAL:
-            return 'quickAction.splitBill';
-        case CONST.QUICK_ACTIONS.SPLIT_SCAN:
-            return 'quickAction.splitScan';
-        case CONST.QUICK_ACTIONS.SPLIT_DISTANCE:
-            return 'quickAction.splitDistance';
-        case CONST.QUICK_ACTIONS.SEND_MONEY:
-            return 'quickAction.paySomeone';
-        case CONST.QUICK_ACTIONS.ASSIGN_TASK:
-            return 'quickAction.assignTask';
-        case CONST.QUICK_ACTIONS.REQUEST_TIME:
-            return 'quickAction.createTimeExpense';
-        default:
-            return '' as TranslationPaths;
-    }
+const QUICK_ACTION_TITLES: Record<QuickActionName, TranslationPaths> = {
+    [CONST.QUICK_ACTIONS.REQUEST_MANUAL]: 'quickAction.requestMoney',
+    [CONST.QUICK_ACTIONS.TRACK_MANUAL]: 'quickAction.requestMoney',
+    [CONST.QUICK_ACTIONS.REQUEST_SCAN]: 'quickAction.scanReceipt',
+    [CONST.QUICK_ACTIONS.TRACK_SCAN]: 'quickAction.scanReceipt',
+    [CONST.QUICK_ACTIONS.REQUEST_DISTANCE]: 'quickAction.recordDistance',
+    [CONST.QUICK_ACTIONS.TRACK_DISTANCE]: 'quickAction.recordDistance',
+    [CONST.QUICK_ACTIONS.PER_DIEM]: 'quickAction.perDiem',
+    [CONST.QUICK_ACTIONS.TRACK_PER_DIEM]: 'quickAction.perDiem',
+    [CONST.QUICK_ACTIONS.SPLIT_MANUAL]: 'quickAction.splitBill',
+    [CONST.QUICK_ACTIONS.SPLIT_SCAN]: 'quickAction.splitScan',
+    [CONST.QUICK_ACTIONS.SPLIT_DISTANCE]: 'quickAction.splitDistance',
+    [CONST.QUICK_ACTIONS.SEND_MONEY]: 'quickAction.paySomeone',
+    [CONST.QUICK_ACTIONS.ASSIGN_TASK]: 'quickAction.assignTask',
+    [CONST.QUICK_ACTIONS.REQUEST_TIME]: 'quickAction.createTimeExpense',
 };
+
+const getQuickActionTitle = (action: QuickActionName): TranslationPaths => QUICK_ACTION_TITLES[action];
 const isQuickActionAllowed = (
     quickAction: QuickAction,
     quickActionReport: Report | undefined,

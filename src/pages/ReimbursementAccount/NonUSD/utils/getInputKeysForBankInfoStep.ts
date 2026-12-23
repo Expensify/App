@@ -9,7 +9,7 @@ function getInputKeysForBankInfoStep(corpayFields: CorpayFields | undefined): Re
     const keys: Record<string, BankInfoInputKey> = {};
     if (corpayFields?.formFields) {
         for (const field of corpayFields.formFields) {
-            // Corpay sends each field id as a plain string, and the form saves the field's value under that id
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Corpay sends each field id as a server string, and the form saves the field's value under that id
             keys[field.id] = field.id as BankInfoInputKey;
         }
     }

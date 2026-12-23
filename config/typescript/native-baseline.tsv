@@ -34,7 +34,6 @@
 "src/components/Table/TableRow.tsx"	2
 "src/components/TextInput/BaseTextInput/index.tsx"	2
 "src/components/ThreeDotsMenu/index.tsx"	6
-"src/components/Tooltip/PopoverAnchorTooltip.tsx"	3
 "src/components/ValidateCodeInput.tsx"	17
 "src/components/VideoPlayer/BaseVideoPlayer.tsx"	29
 "src/components/VideoPlayerPreview/index.tsx"	1
@@ -91,7 +90,7 @@
 "src/pages/iou/request/step/IOURequestStepScan/components/Camera/types.ts"	1
 "src/pages/iou/request/step/IOURequestStepScan/components/ScannerControlsBar.tsx"	1
 "src/pages/settings/Agents/DynamicAddAgentPage.tsx"	3
-"src/pages/settings/Agents/Fields/DynamicEditPromptPage.tsx"	2
+"src/pages/settings/Agents/Fields/DynamicEditPromptPage.tsx"	1
 "src/pages/settings/Profile/AgentAIPromptSection.tsx"	4
 "src/pages/settings/Profile/Contacts/DynamicContactMethodDetailsPage.tsx"	1
 "src/pages/settings/Subscription/CardSection/BillingBanner/EarlyRenewalBillingBanner/index.tsx"	1
