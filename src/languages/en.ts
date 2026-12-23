@@ -252,6 +252,7 @@ const translations = {
         // @context UI label indicating that an item is archived. Maintain capitalization consistency across similar status labels.
         archived: 'archived',
         contacts: 'Contacts',
+        external: 'External',
         recents: 'Recents',
         close: 'Close',
         comment: 'Comment',
@@ -1834,6 +1835,11 @@ const translations = {
         processingReceipt: 'Processing receipt...',
         receiptCaptured: 'Receipt captured',
         autoCaptureHoldStill: 'Hold still, capturing receipt',
+        autoCapturePointAtReceipt: 'Point the camera at a receipt',
+        autoCaptureMoveCloser: 'Move closer',
+        autoCaptureMoveBack: 'Move back to fit the whole receipt',
+        autoCaptureMoveAway: 'Move the camera away to scan again',
+        autoCaptureHoldSteady: 'Hold steady',
         shutter: 'Take photo',
         gallery: 'Gallery',
         deleteReceipt: 'Delete receipt',
@@ -2524,7 +2530,7 @@ const translations = {
             amountTooLargeError: 'The total amount is too large. Lower the hours or reduce the rate.',
         },
         correctRateError: 'Fix the rate error and try again.',
-        AskToExplain: `. <a href="${CONST.CONCIERGE_EXPLAIN_LINK_PATH}">Explain<sparkles-icon/></a>`,
+        AskToExplain: '. <explain-link>Explain<sparkles-icon/></explain-link>',
         conciergeAutoMatchedVendor: ({vendorName}: {vendorName: string}) => `Concierge matched this expense to <strong>${vendorName}</strong>`,
         conciergeAutoSelectedDistanceRates: ({policyName}: {policyName: string}) => `distance rates updated for the new workspace - ${policyName}`,
         rulesModifiedFields: {
@@ -11677,6 +11683,7 @@ const translations = {
             )})`;
         },
         addCategory: (categoryName: string) => `added the category "${categoryName}"`,
+        addVendor: (vendorName: string) => `added the vendor "${vendorName}"`,
         deleteCategory: (categoryName: string) => `removed the category "${categoryName}"`,
         updateCategory: (categoryName: string, oldValue: boolean) => `${oldValue ? 'disabled' : 'enabled'} the category "${categoryName}"`,
         updateCategoryPayrollCode: (categoryName: string, newValue?: string, oldValue?: string) => {
@@ -14926,6 +14933,7 @@ const translations = {
             preferredWorkspaceDescription: (enabled: boolean) => `All new reports and expenses will be created on ${enabled ? 'selected preferred' : 'this'} workspace.`,
             preferredWorkspaceSelectDescription: 'All new expenses and reports will be created on this workspace.',
             noWorkspacesMessage: 'There are no workspaces on this domain. A workspace is required to enable this restriction.',
+            verifyDomainForPreferredWorkspaceMessage: 'Verify your domain to set a preferred workspace.',
             restrictDefaultLoginSelection: 'Restrict default login selection',
             restrictDefaultLoginSelectionDescription: 'Prevent members from changing their login email away from their company domain to avoid policy restrictions.',
             expensifyCardPreferredWorkspaceDisabledMessage:

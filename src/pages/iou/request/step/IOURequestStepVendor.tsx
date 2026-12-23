@@ -24,8 +24,9 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {withClearRow} from '@libs/ListUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {canCreatePolicyVendor, findVendorByName, getVendorEmptyState, hasVendorFeature, sortVendors} from '@libs/PolicyUtils';
+import {isSelfDM} from '@libs/ReportUtils';
 import moveInitialSelectionToTop, {shouldMoveInitialSelectionToTop} from '@libs/SelectionListOrderUtils';
-import {isPerDiemRequest} from '@libs/TransactionUtils';
+import {isExpenseUnreported, isPerDiemRequest} from '@libs/TransactionUtils';
 
 import {getQuickbooksOnlineIntegrationName} from '@pages/workspace/accounting/utils';
 
@@ -119,10 +120,11 @@ function IOURequestStepVendor({
     }, [isFeatureAvailable, policy?.id, policyVendors]);
     const emptyState = getVendorEmptyState(policy, translate);
 
-    // Vendor is scoped to non-reimbursable expenses on a policy expense chat; block deep-link / stale-open access if the transaction is reimbursable or is an invoice (invoices are non-reimbursable but don't route through the vendor-matching flow).
+    // Vendor is scoped to non-reimbursable workspace expenses; block deep-link / stale-open access for reimbursable, invoice, or self-DM tracked expenses.
     const isReimbursable = !!transaction?.reimbursable;
     const isInvoice = iouType === CONST.IOU.TYPE.INVOICE;
-    const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction) || !isFeatureAvailable || isReimbursable || isInvoice;
+    const isTrackExpense = iouType === CONST.IOU.TYPE.TRACK || isExpenseUnreported(transaction) || isSelfDM(parentReport) || isSelfDM(report);
+    const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction) || !isFeatureAvailable || isReimbursable || isInvoice || isTrackExpense;
 
     const currentVendorID = transaction?.comment?.vendor?.externalID;
     const currentVendor = currentVendorID ? policyVendors?.[currentVendorID] : undefined;

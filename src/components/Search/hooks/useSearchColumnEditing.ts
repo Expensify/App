@@ -3,7 +3,7 @@ import type {ColumnEditing} from '@components/Search/SortableColumnMenu';
 import type {SearchColumnType, SearchCustomColumnIds, ShownAndCurrentSearchQueries} from '@components/Search/types';
 
 import Navigation from '@libs/Navigation/Navigation';
-import {getRequiredSearchColumns, isColumnAvailableForViolationFilter, isCustomColumn} from '@libs/SearchColumnsUtils';
+import {getCustomColumns, getRequiredSearchColumns, isColumnAvailableForViolationFilter} from '@libs/SearchColumnsUtils';
 import {getPinnedColumns, getQueryWithPinnedColumns} from '@libs/SearchPinnedColumnsUtils';
 import {buildSearchQueryString, queryHasViolationFilter, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {getColumnHiding, getCustomColumnDefault, navigateToSearchWithColumns} from '@libs/SearchUIUtils';
@@ -21,11 +21,11 @@ function useSearchColumnEditing({shownQueryJSON, currentSearchQueryJSON}: ShownA
 
     // A grouped search saves its group columns and the expense columns its groups expand to in the same list, the way the Columns page does.
     const groupBy = getValidGroupBy(shownQueryJSON.groupBy);
-    const isTableLevelColumn = (column: SearchColumnType) => isCustomColumn(column, groupBy ?? shownQueryJSON.type);
-    const isSelectableColumn = (column: SearchColumnType) => isTableLevelColumn(column) || (!!groupBy && isCustomColumn(column, shownQueryJSON.type));
-    const shownColumns = columns.filter((column): column is SearchCustomColumnIds => isTableLevelColumn(column));
+    const tableLevelColumns = new Set<SearchColumnType>(getCustomColumns(groupBy ?? shownQueryJSON.type));
+    const selectableColumns = new Set<SearchColumnType>([...tableLevelColumns, ...(groupBy ? getCustomColumns(shownQueryJSON.type) : [])]);
+    const shownColumns = columns.filter((column): column is SearchCustomColumnIds => tableLevelColumns.has(column));
     // The table drops some saved columns, e.g. Amount debited when no row has one.
-    const savedColumns = [shownQueryJSON.columns ?? []].flat().filter(isSelectableColumn);
+    const savedColumns = [shownQueryJSON.columns ?? []].flat().filter((column) => selectableColumns.has(column));
     // A grouped table with none saved shows its default group columns minus the ones it drops, e.g. Amount debited when no group has one.
     // Starting from the defaults keeps those, the way the Columns page does.
     const defaultGroupColumns = groupBy ? getCustomColumnDefault(groupBy) : [];
@@ -36,7 +36,7 @@ function useSearchColumnEditing({shownQueryJSON, currentSearchQueryJSON}: ShownA
         savedColumns,
         requiredColumns: getRequiredSearchColumns(queryHasViolationFilter(shownQueryJSON)),
         unsavedColumns,
-        isTableColumn: isTableLevelColumn,
+        isTableColumn: (column) => tableLevelColumns.has(column),
     });
 
     const hideColumn = (column: SearchColumnType) => {

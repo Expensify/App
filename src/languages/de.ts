@@ -177,6 +177,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Löschen',
         archived: 'archiviert',
         contacts: 'Kontakte',
+        external: 'Extern',
         recents: 'Zuletzt verwendet',
         close: 'Schließen',
         comment: 'Kommentar',
@@ -1687,6 +1688,11 @@ const translations: TranslationDeepObject<typeof en> = {
         processingReceipt: 'Beleg wird verarbeitet...',
         receiptCaptured: 'Beleg erfasst',
         autoCaptureHoldStill: 'Stillhalten, Beleg wird aufgenommen',
+        autoCapturePointAtReceipt: 'Richte die Kamera auf einen Beleg',
+        autoCaptureMoveCloser: 'Näher heran',
+        autoCaptureMoveBack: 'Weiter weg, damit der ganze Beleg zu sehen ist',
+        autoCaptureMoveAway: 'Kamera wegbewegen, um erneut zu scannen',
+        autoCaptureHoldSteady: 'Ruhig halten',
         shutter: 'Foto aufnehmen',
         gallery: 'Galerie',
         deleteReceipt: 'Beleg löschen',
@@ -2366,7 +2372,7 @@ const translations: TranslationDeepObject<typeof en> = {
             amountTooLargeError: 'Der Gesamtbetrag ist zu hoch. Verringere die Stunden oder reduziere den Satz.',
         },
         correctRateError: 'Beheben Sie den Kursfehler und versuchen Sie es erneut.',
-        AskToExplain: `. <a href="${CONST.CONCIERGE_EXPLAIN_LINK_PATH}">Erklären<sparkles-icon/></a>`,
+        AskToExplain: '. <explain-link>Erklären<sparkles-icon/></explain-link>',
         conciergeAutoMatchedVendor: ({vendorName}: {vendorName: string}) => `Concierge hat diese Ausgabe <strong>${vendorName}</strong> zugeordnet`,
         duplicateNonDefaultWorkspacePerDiemError:
             'Sie können Per-Diem-Ausgaben nicht über mehrere Workspaces hinweg duplizieren, da sich die Sätze zwischen den Workspaces unterscheiden können.',
@@ -11982,6 +11988,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             }
             return `die Workspace-Zeitzone auf „${newValue}“ aktualisiert (zuvor „${oldValue}“)`;
         },
+        addVendor: (vendorName: string) => `Lieferant*in „${vendorName}“ hinzugefügt`,
     },
     roomMembersPage: {
         memberNotFound: 'Mitglied nicht gefunden.',
@@ -14340,6 +14347,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
             preferredWorkspaceDescription: (enabled: boolean) => `Alle neuen Berichte und Ausgaben werden im ${enabled ? 'ausgewählten bevorzugten' : 'diesem'} Arbeitsbereich erstellt.`,
             preferredWorkspaceSelectDescription: 'Alle neuen Ausgaben und Berichte werden in diesem Arbeitsbereich erstellt.',
             noWorkspacesMessage: 'Es gibt keine Arbeitsbereiche in dieser Domain. Ein Arbeitsbereich ist erforderlich, um diese Einschränkung zu aktivieren.',
+            verifyDomainForPreferredWorkspaceMessage: 'Bestätigen Sie Ihre Domain, um einen bevorzugten Arbeitsbereich festzulegen.',
             restrictDefaultLoginSelection: 'Standard-Login-Auswahl einschränken',
             restrictDefaultLoginSelectionDescription:
                 'Verhindert, dass Mitglieder ihre Login-E-Mail-Adresse außerhalb der Unternehmensdomäne ändern, um Richtlinienbeschränkungen zu umgehen.',

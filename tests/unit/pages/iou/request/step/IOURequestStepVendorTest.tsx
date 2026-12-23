@@ -16,7 +16,12 @@ import React from 'react';
 import createMock from '../../../../../utils/createMock';
 
 // Vendors the page reads from the policyVendors_ Onyx collection; set per test before rendering.
-const mockState: {policyVendors?: PolicyVendors; canCreateVendor?: boolean; threeDotsMenuItems?: Array<{onSelected: () => void}>} = {};
+const mockState: {
+    policyVendors?: PolicyVendors;
+    canCreateVendor?: boolean;
+    shouldShowNotFoundPage?: boolean;
+    threeDotsMenuItems?: Array<{onSelected: () => void}>;
+} = {};
 
 // The page is wrapped in data-fetching HOCs and a transition wrapper; make them pass-through so we can render the
 // inner component directly and inspect the props it hands to SelectionList.
@@ -25,7 +30,16 @@ jest.mock('@pages/iou/request/step/withFullTransactionOrNotFound', () => (Compon
 jest.mock(
     '@pages/iou/request/step/StepScreenWrapper',
     () =>
-        ({children, threeDotsMenuItems}: {children: (props: {didScreenTransitionEnd: boolean}) => React.ReactNode; threeDotsMenuItems?: Array<{onSelected: () => void}>}) => {
+        ({
+            children,
+            shouldShowNotFoundPage,
+            threeDotsMenuItems,
+        }: {
+            children: (props: {didScreenTransitionEnd: boolean}) => React.ReactNode;
+            shouldShowNotFoundPage?: boolean;
+            threeDotsMenuItems?: Array<{onSelected: () => void}>;
+        }) => {
+            mockState.shouldShowNotFoundPage = shouldShowNotFoundPage;
             mockState.threeDotsMenuItems = threeDotsMenuItems;
             return children({didScreenTransitionEnd: true});
         },
@@ -140,6 +154,7 @@ describe('IOURequestStepVendor', () => {
         jest.clearAllMocks();
         mockState.policyVendors = undefined;
         mockState.canCreateVendor = false;
+        mockState.shouldShowNotFoundPage = undefined;
         mockState.threeDotsMenuItems = undefined;
     });
 
@@ -258,5 +273,28 @@ describe('IOURequestStepVendor', () => {
 
         // Then navigation pushes the dedicated Add vendor child route
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.getRoute(CONST.IOU.ACTION.EDIT, CONST.IOU.TYPE.SUBMIT, 't1', 'r1', 'ra1'));
+    });
+
+    it('shows Not Found for tracked and unreported self-DM expenses while allowing workspace expenses', () => {
+        // Given a workspace with vendor matching enabled
+        mockState.policyVendors = buildPolicyVendors(3);
+
+        // When the picker opens for a normal workspace expense
+        renderPicker('v01');
+
+        // Then the picker is accessible
+        expect(mockState.shouldShowNotFoundPage).toBe(false);
+
+        // When the picker opens for an unreported self-DM expense
+        render(
+            <IOURequestStepVendor
+                report={createMock<Report>({reportID: 'self-dm-thread'})}
+                route={{params: {action: CONST.IOU.ACTION.EDIT, iouType: CONST.IOU.TYPE.TRACK, transactionID: 't1', reportActionID: 'ra1'}}}
+                transaction={createMock<Transaction>({transactionID: 't1', reportID: CONST.REPORT.UNREPORTED_REPORT_ID, reimbursable: false})}
+            />,
+        );
+
+        // Then the picker shows Not Found instead of allowing vendor editing or creation
+        expect(mockState.shouldShowNotFoundPage).toBe(true);
     });
 });
