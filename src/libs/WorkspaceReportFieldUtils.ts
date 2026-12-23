@@ -262,10 +262,10 @@ function getUnsupportedReportFieldFormulaParts(initialValue?: string): string[] 
 }
 
 /**
- * Builds the list options to preserve on a report when its policy field is deleted, matching how Auth reconciles the
- * report on its side. Returns the new options, or `undefined` when the report should be left untouched.
+ * Returns the options a report should keep when its policy field is deleted, or `undefined` to leave the report as-is.
+ * Pass `shouldKeepHiddenFieldsHidden` as true only for approved reports, so a hidden field stays hidden like Auth does.
  */
-function getPreservedListFieldOptions(policyField: PolicyReportField, reportField: PolicyReportField): Partial<PolicyReportField> | undefined {
+function getPreservedListFieldOptions(policyField: PolicyReportField, reportField: PolicyReportField, shouldKeepHiddenFieldsHidden: boolean): Partial<PolicyReportField> | undefined {
     const reportEnabledValues = new Set<string>();
     const reportDisabledValues = new Set<string>();
     const reportValues = reportField.values ?? [];
@@ -286,8 +286,9 @@ function getPreservedListFieldOptions(policyField: PolicyReportField, reportFiel
     }
 
     // Auth keeps the report's own options instead of the policy's when adopting the policy's would re-enable an option
-    // this report had disabled, or bring back a field the report hid, so skip those reports here too.
-    const wouldReEnableHiddenOrDisabledOption = reportEnabledValues.size === 0 ? policyEnabledValues.size > 0 : [...policyEnabledValues].some((value) => reportDisabledValues.has(value));
+    // this report had disabled, or (for approved reports only) bring back a field the report hid, so skip those here too.
+    const wouldReEnableHiddenOrDisabledOption =
+        shouldKeepHiddenFieldsHidden && reportEnabledValues.size === 0 ? policyEnabledValues.size > 0 : [...policyEnabledValues].some((value) => reportDisabledValues.has(value));
     if (wouldReEnableHiddenOrDisabledOption) {
         return undefined;
     }

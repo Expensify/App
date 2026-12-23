@@ -374,6 +374,7 @@ function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorksp
 
             const optimisticFieldList: Record<string, Partial<PolicyReportField>> = {};
             const failureFieldList: Record<string, {values: string[]; keys: string[] | null; disabledOptions: boolean[] | null; externalIDs: string[] | null}> = {};
+            const shouldKeepHiddenFieldsHidden = (report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) >= CONST.REPORT.STATE_NUM.APPROVED;
             for (const {field, prefixedKey} of listFieldsToDelete) {
                 const fieldKey = report.fieldList?.[prefixedKey] ? prefixedKey : field.fieldID;
                 const reportField = report.fieldList?.[fieldKey];
@@ -381,7 +382,7 @@ function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorksp
                     continue;
                 }
 
-                const optimisticField = WorkspaceReportFieldUtils.getPreservedListFieldOptions(field, reportField);
+                const optimisticField = WorkspaceReportFieldUtils.getPreservedListFieldOptions(field, reportField, shouldKeepHiddenFieldsHidden);
                 if (!optimisticField) {
                     continue;
                 }

@@ -181,7 +181,12 @@ describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
         const reportField = listField({disabledOptions: [false, false]});
 
         // Then the report adopts the policy options
-        expect(getPreservedListFieldOptions(policyField, reportField)).toEqual({values: ['A', 'B'], keys: ['key-a', 'key-b'], disabledOptions: [false, true], externalIDs: ['id-a', 'id-b']});
+        expect(getPreservedListFieldOptions(policyField, reportField, false)).toEqual({
+            values: ['A', 'B'],
+            keys: ['key-a', 'key-b'],
+            disabledOptions: [false, true],
+            externalIDs: ['id-a', 'id-b'],
+        });
     });
 
     it('skips a report when the policy would re-enable an option it disabled', () => {
@@ -189,15 +194,30 @@ describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
         const policyField = listField({disabledOptions: [true, false]});
         const reportField = listField({disabledOptions: [false, true]});
 
-        expect(getPreservedListFieldOptions(policyField, reportField)).toBeUndefined();
+        expect(getPreservedListFieldOptions(policyField, reportField, true)).toBeUndefined();
     });
 
-    it('skips a hidden report when the policy still offers an option', () => {
-        // Given a report with every option disabled (field hidden)
+    it('keeps an approved report hidden when the policy still offers an option', () => {
+        // Given an approved report with every option disabled (field hidden)
         const policyField = listField({disabledOptions: [false, false]});
         const reportField = listField({disabledOptions: [true, true]});
 
-        expect(getPreservedListFieldOptions(policyField, reportField)).toBeUndefined();
+        // Then it stays hidden because the hidden guard applies to approved reports
+        expect(getPreservedListFieldOptions(policyField, reportField, true)).toBeUndefined();
+    });
+
+    it('lets a draft report adopt a newly enabled option even when its cached options were all disabled', () => {
+        // Given a draft (non-approved) report that hid the field while the policy adds a new enabled option C
+        const policyField = listField({values: ['A', 'B', 'C'], disabledOptions: [true, true, false], keys: ['key-a', 'key-b', 'key-c'], externalIDs: ['id-a', 'id-b', 'id-c']});
+        const reportField = listField({disabledOptions: [true, true]});
+
+        // Then it refreshes to the policy options instead of staying hidden, matching Auth for drafts
+        expect(getPreservedListFieldOptions(policyField, reportField, false)).toEqual({
+            values: ['A', 'B', 'C'],
+            keys: ['key-a', 'key-b', 'key-c'],
+            disabledOptions: [true, true, false],
+            externalIDs: ['id-a', 'id-b', 'id-c'],
+        });
     });
 
     it('prepends a removed selected option as disabled, resolving its identity by external ID across duplicate labels', () => {
@@ -213,7 +233,7 @@ describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
         });
 
         // Then C is prepended disabled with the selected option's own key and external ID
-        expect(getPreservedListFieldOptions(policyField, reportField)).toEqual({
+        expect(getPreservedListFieldOptions(policyField, reportField, false)).toEqual({
             values: ['C', 'A', 'B'],
             keys: ['key-c-current', 'key-a', 'key-b'],
             disabledOptions: [true, false, false],
@@ -223,6 +243,6 @@ describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
 
     it('skips a report whose options already match the policy', () => {
         // Given a report snapshot identical to the policy field
-        expect(getPreservedListFieldOptions(listField(), listField())).toBeUndefined();
+        expect(getPreservedListFieldOptions(listField(), listField(), true)).toBeUndefined();
     });
 });
