@@ -337,7 +337,12 @@ function inheritOriginalRollback(
         if (!isRecord(originalValue) || !('receipt' in originalValue) || !isRecord(update.value)) {
             return update;
         }
-        const transactionUpdate: AnyOnyxUpdate = {...update, value: {...update.value, receipt: originalValue.receipt}};
+
+        const originalScan = isRecord(originalValue.errorFields) ? originalValue.errorFields.scan : undefined;
+        const transactionUpdate: AnyOnyxUpdate = {
+            ...update,
+            value: {...update.value, receipt: originalValue.receipt, ...(originalScan ? {errorFields: {scan: originalScan}} : {})},
+        };
         return transactionUpdate;
     });
 

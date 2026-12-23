@@ -689,10 +689,11 @@ describe('actions/IOU/Receipt', () => {
                 });
                 await waitForBatchedUpdates();
 
-                // Then the successData clears the pending field for the receipt
+                // Then the successData clears the pending field for the receipt, and clears any scan warning a queued move may re-apply
                 const [, , onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
                 const transactionSuccess = getRequiredOnyxUpdate(onyxData, 'successData', `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, Onyx.METHOD.MERGE, true);
                 expect(transactionSuccess.value).toEqual({
+                    errorFields: {scan: null},
                     pendingFields: {receipt: null},
                 });
             } finally {
@@ -1281,6 +1282,26 @@ describe('actions/IOU/Receipt', () => {
             for (const id of supersededIDs) {
                 expect(actions?.[id]).toBeUndefined();
             }
+        });
+
+        it('restores the scan warning with the original receipt when a coalesced replacement fails', async () => {
+            // Given a moved expense whose receipt carries a skipped-scan warning
+            const scanErrorTimestamp = '1737000000000000';
+            const scanError = {[scanErrorTimestamp]: 'Receipt not scanned'};
+            await Onyx.merge(transactionKey, {errorFields: {scan: scanError}});
+            await waitForBatchedUpdates();
+
+            // When it is replaced twice offline, so the surviving request captured scan: null after the first upload cleared it,
+            // and that surviving upload then fails
+            await replaceWithLatestState('first.jpg');
+            await replaceWithLatestState('second.jpg');
+            mockFetch.fail();
+            await reconnect();
+
+            // Then the original unscanned receipt returns together with the warning that explains why it was not scanned
+            const transaction = await getTransaction();
+            expect(transaction?.receipt?.source).toBe(originalReceipt.source);
+            expect(transaction?.errorFields?.scan).toEqual(scanError);
         });
 
         it('preserves a successful intervening comment when the surviving receipt upload fails', async () => {
