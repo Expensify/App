@@ -6,6 +6,9 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
 
+import usePersonalBankAccountDiscardConfirmation from '@hooks/usePersonalBankAccountDiscardConfirmation';
+import type * as UsePersonalBankAccountDiscardConfirmationModule from '@hooks/usePersonalBankAccountDiscardConfirmation';
+
 import createRootStackNavigator from '@libs/Navigation/AppNavigator/createRootStackNavigator';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
@@ -44,6 +47,11 @@ jest.mock('react-native-plaid-link-sdk', () => ({
     usePlaidEmitter: jest.fn(),
 }));
 
+// Keeps the real guard, so tests can also run the callbacks the page hands it
+jest.mock('@hooks/usePersonalBankAccountDiscardConfirmation', () => {
+    const actual = jest.requireActual<typeof UsePersonalBankAccountDiscardConfirmationModule>('@hooks/usePersonalBankAccountDiscardConfirmation');
+    return {__esModule: true, default: jest.fn(actual.default)};
+});
 jest.mock('@userActions/BankAccounts', () => ({
     addPersonalBankAccount: jest.fn(),
     clearPersonalBankAccount: jest.fn(),
@@ -234,6 +242,30 @@ describe('AddPersonalBankAccountPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the address draft doesn't outlive the flow, but what the earlier screens stored stays for when the user comes back in
+        expect(await getOnyxValue(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT)).toBeUndefined();
+        expect((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.exitReportID).toBe('1');
+        expect(clearPersonalBankAccountFlow).not.toHaveBeenCalled();
+    });
+
+    it('discards only the edits, keeping what the screens before the flow stored', async () => {
+        // Given unsaved bank and address edits in a flow opened from a report, which the user can return to from the screens before it
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, SAVED_PRIVATE_PERSONAL_DETAILS);
+            await Onyx.set(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {exitReportID: '1'});
+            await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, MANUAL_BANK_ACCOUNT_DRAFT);
+            await Onyx.set(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT, {addressLine1: '1 Other St'});
+        });
+        await renderPageOverTab(
+            TAB_ROUTES.findIndex((route) => route.name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR),
+            SUB_PAGE_NAMES.MANUAL_BANK_ACCOUNT_DETAILS,
+        );
+
+        // When the user confirms Discard
+        await act(async () => jest.mocked(usePersonalBankAccountDiscardConfirmation).mock.lastCall?.[0].onDiscard());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the edits are gone, but coming back in from those screens still returns to the report afterwards
+        expect(await getOnyxValue(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT)).toBeUndefined();
         expect(await getOnyxValue(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT)).toBeUndefined();
         expect((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.exitReportID).toBe('1');
         expect(clearPersonalBankAccountFlow).not.toHaveBeenCalled();

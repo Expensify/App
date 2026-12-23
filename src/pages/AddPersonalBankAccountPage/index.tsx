@@ -49,9 +49,15 @@ import getSkippedStepsPersonalInfo from './utils/getSkippedStepsPersonalInfo';
 
 const SUB_PAGE_NAMES = CONST.ADD_PERSONAL_BANK_ACCOUNT.SUB_PAGE_NAMES;
 
-// The screens before this flow store where it came from and where it goes next, and the user can go back to them and in again, so leaving only drops the address draft the flow's own address step saves
+// The screens before this flow store where it came from and where it goes next, and the user can go back to them and in again.
+// So leaving or discarding drops only what the flow's own steps save, and keeps what those screens stored for when the user comes back in.
 function clearAddressDraft() {
     clearDraftValues(ONYXKEYS.FORMS.HOME_ADDRESS_FORM);
+}
+
+function clearDiscardedEdits() {
+    clearDraftValues(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM);
+    clearAddressDraft();
 }
 
 const infoPages = [
@@ -111,7 +117,7 @@ function AddPersonalBankAccountPage() {
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
 
     const shouldShowSuccess = fullPersonalBankAccount?.shouldShowSuccess ?? false;
-    usePersonalBankAccountDiscardConfirmation({onDiscard: clearPersonalBankAccountFlow, onLeave: clearAddressDraft});
+    usePersonalBankAccountDiscardConfirmation({onDiscard: clearDiscardedEdits, onLeave: clearAddressDraft});
     const exitReportID = fullPersonalBankAccount?.exitReportID;
     const [hasExitReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(exitReportID)}`, {selector: Boolean});
     const [exitReportPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(exitReportID)}`, {selector: getReportPolicyID});
