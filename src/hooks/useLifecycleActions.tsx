@@ -26,7 +26,8 @@ import {
 } from '@libs/ReportUtils';
 import refreshSearchAfterReportAction from '@libs/SearchRefreshUtils';
 import showConfirmModalAfterMoreMenuDismiss from '@libs/showConfirmModalAfterMoreMenuDismiss';
-import {getSubmitBlockReason, showSubmitBlockModal} from '@libs/TransactionUtils';
+import {getSubmitBlockReason} from '@libs/TransactionUtils';
+import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
 import {cancelPayment, markReportPaymentReceived} from '@userActions/IOU/PayMoneyRequest';
 import {approveMoneyRequest, reopenReport, retractReport, submitReport, unapproveExpenseReport} from '@userActions/IOU/ReportWorkflow';
@@ -319,7 +320,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
 
         const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
         if (submitBlockReason) {
-            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy);
+            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy, transactions);
             return;
         }
 

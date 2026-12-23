@@ -2016,6 +2016,10 @@ const translations: TranslationDeepObject<typeof en> = {
             allTransactionsPendingMarkAsDoneDescription: '您无法将此报表标记为完成，因为所有交易都在待处理。它们可能需要几天时间才会入账。',
             allExpensesOnHoldDescription: '你无法提交此报表，因为所有费用都已被暂挂。请取消暂挂后再提交。',
             allExpensesOnHoldMarkAsDoneDescription: '你无法将此报表标记为完成，因为所有费用都已被暂挂。请取消暂挂后再继续。',
+            pendingStatementCardExpensesDescription: '请等待待处理的卡交易入账，然后重新提交报表。',
+            pendingStatementCardExpensesAskAdminDescription: '请让工作区管理员修复卡连接，以便在你重新提交前更新待处理的交易。',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `请在<a href="${companyCardsRoute}">公司卡</a>中修复卡连接，以便在你重新提交前更新待处理的交易。`,
             heldCorporateCardExpensesDescription: '你无法提交此报表，因为其中被暂挂的公司卡费用无法移出此卡对账单。请取消暂挂后再提交。',
             heldCorporateCardExpensesMarkAsDoneDescription: '你无法将此报表标记为完成，因为其中被暂挂的公司卡费用无法移出此卡对账单。请取消暂挂后再继续。',
             reportsNotSubmittedTitle: '提交报表',
