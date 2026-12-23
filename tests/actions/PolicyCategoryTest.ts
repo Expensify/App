@@ -491,6 +491,39 @@ describe('actions/PolicyCategory', () => {
         });
     });
     describe('renameWorkspaceCategory', () => {
+        it('restores the approval rule of the renamed category when the server rejects the rename', async () => {
+            // Given a category with an approver, next to another rule that also has no ID from the server yet
+            const fakePolicy = createRandomPolicy(0);
+            const fakeCategories = createRandomPolicyCategories(3);
+            const oldCategoryName = Object.keys(fakeCategories).at(0) ?? '';
+            const buildRule = (value: string) => ({
+                applyWhen: [{condition: CONST.POLICY.RULE_CONDITIONS.MATCHES, field: CONST.POLICY.FIELDS.CATEGORY, value}],
+                approver: 'admin@company.com',
+            });
+            fakePolicy.rules = {approvalRules: [buildRule('Other category'), buildRule(oldCategoryName)]};
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}` as const;
+            mockFetch?.pause?.();
+            await Onyx.set(policyKey, fakePolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${fakePolicy.id}`, fakeCategories);
+            const {result: policyData} = renderHook(() => usePolicyData(fakePolicy.id), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+
+            // When the category is renamed
+            renamePolicyCategory(policyData.current, {oldName: oldCategoryName, newName: 'New category'}, false);
+            await waitForBatchedUpdates();
+
+            // Then only its own rule gets the new name
+            expect((await OnyxUtils.get(policyKey))?.rules?.approvalRules).toEqual([buildRule('Other category'), buildRule('New category')]);
+
+            // When the server rejects the rename
+            mockFetch?.fail?.();
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then the rule has the old name again
+            expect((await OnyxUtils.get(policyKey))?.rules?.approvalRules).toEqual([buildRule('Other category'), buildRule(oldCategoryName)]);
+        });
+
         it('Rename category', async () => {
             const fakePolicy = createRandomPolicy(0);
             const fakeCategories = createRandomPolicyCategories(3);

@@ -855,15 +855,17 @@ function renamePolicyCategory(
     const policyCategoryApproverRule = CategoryUtils.getCategoryApproverRule(policy?.rules?.approvalRules ?? [], policyCategory.oldName);
     const approvalRules = policy?.rules?.approvalRules ?? [];
     const mccGroup = policy?.mccGroup ?? {};
-    const updatedApprovalRules: ApprovalRule[] = lodashCloneDeep(approvalRules);
     const clonedMccGroup: Record<string, MccGroup> = lodashCloneDeep(mccGroup);
     const updatedMccGroup = CategoryUtils.updateCategoryInMccGroup(clonedMccGroup, policyCategory.oldName, policyCategory.newName);
     const updatedMccGroupWithClearedPendingAction = CategoryUtils.updateCategoryInMccGroup(clonedMccGroup, policyCategory.oldName, policyCategory.newName, true);
 
     // Its related by name, so the corresponding rule has to be updated to handle offline scenario
-    if (policyCategoryApproverRule) {
-        const indexToUpdate = updatedApprovalRules.findIndex((rule) => rule.id === policyCategoryApproverRule.id);
-        policyCategoryApproverRule.applyWhen = policyCategoryApproverRule.applyWhen.map((ruleCondition) => {
+    const updatedApprovalRules: ApprovalRule[] = approvalRules.map((rule) => {
+        if (rule !== policyCategoryApproverRule) {
+            return rule;
+        }
+
+        const applyWhen = rule.applyWhen.map((ruleCondition) => {
             const {value, field, condition} = ruleCondition;
 
             if (value === policyCategory.oldName && field === CONST.POLICY.FIELDS.CATEGORY && condition === CONST.POLICY.RULE_CONDITIONS.MATCHES) {
@@ -872,8 +874,8 @@ function renamePolicyCategory(
 
             return ruleCondition;
         });
-        updatedApprovalRules[indexToUpdate] = policyCategoryApproverRule;
-    }
+        return {...rule, applyWhen};
+    });
 
     const policyOptimisticData = {
         rules: {
