@@ -27,8 +27,8 @@ import useOnyx from './hooks/useOnyx';
 import useRevealFocusedInputAfterRotation from './hooks/useRevealFocusedInputAfterRotation';
 import useSaveMarketingAttribution from './hooks/useSaveMarketingAttribution';
 import {updateLastRoute} from './libs/actions/App';
-// Needs to be imported for its module-level Onyx subscriptions. If the first expense loads it, the chats are not there yet.
-import './libs/actions/IOU';
+// Needs to be imported for its module-level Onyx subscription. If the first expense loads it, the chats are not there yet.
+import './libs/actions/IOU/AllReports';
 import {initReconnect} from './libs/actions/Reconnect';
 import * as ActiveClientManager from './libs/ActiveClientManager';
 import {isSafari} from './libs/Browser';

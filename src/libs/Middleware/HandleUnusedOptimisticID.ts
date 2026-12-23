@@ -1,7 +1,6 @@
 import {prepareOnyxDataForCleanUpOptimisticParticipants} from '@libs/actions/Report';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import deepReplaceKeysAndValues from '@libs/deepReplaceKeysAndValues';
-import {registerPreexistingReportID} from '@libs/Network/preexistingReportIDs';
+import {registerPreexistingReportID, replaceOptimisticReportIDs} from '@libs/Network/preexistingReportIDs';
 import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
 import type {Middleware} from '@libs/Request';
@@ -123,6 +122,12 @@ const handleUnusedOptimisticID: Middleware = (requestResponse, request, isFromSe
                 continue;
             }
             const oldReportID = key.slice(key.lastIndexOf(ONYXKEYS.COLLECTION.REPORT) + ONYXKEYS.COLLECTION.REPORT.length);
+
+            // The request already used the real ID. A report that keeps this field is treated as replaced, so it must not reach Onyx.
+            if (oldReportID === preexistingReportID) {
+                report.preexistingReportID = null;
+                continue;
+            }
             registerPreexistingReportID(oldReportID, preexistingReportID);
 
             if (isCreatingNewReport && currentRequestReportID === oldReportID) {
@@ -135,16 +140,12 @@ const handleUnusedOptimisticID: Middleware = (requestResponse, request, isFromSe
                 const ongoingRequest = PersistedRequests.getOngoingRequest();
                 const ongoingRequestReportIDParam = ongoingRequest?.data?.reportID ?? ongoingRequest?.data?.optimisticReportID;
                 if (ongoingRequest && ongoingRequestReportIDParam === oldReportID) {
-                    const ongoingRequestClone = clone(ongoingRequest);
-                    ongoingRequestClone.data = deepReplaceKeysAndValues(ongoingRequest.data, oldReportID, preexistingReportID);
-                    PersistedRequests.updateOngoingRequest(ongoingRequestClone);
+                    PersistedRequests.updateOngoingRequest(replaceOptimisticReportIDs(clone(ongoingRequest)));
                 }
             }
 
             for (const [index, persistedRequest] of PersistedRequests.getAll().entries()) {
-                const persistedRequestClone = clone(persistedRequest);
-                persistedRequestClone.data = deepReplaceKeysAndValues(persistedRequest.data, oldReportID, preexistingReportID);
-                PersistedRequests.update(index, persistedRequestClone);
+                PersistedRequests.update(index, replaceOptimisticReportIDs(clone(persistedRequest)));
             }
         }
 

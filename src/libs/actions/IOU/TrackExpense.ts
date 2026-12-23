@@ -36,6 +36,7 @@ import {
     getReportActionText,
     getTrackExpenseActionableWhisper,
     isActionableTrackExpense,
+    isCreatedAction,
     isMoneyRequestAction,
 } from '@libs/ReportActionsUtils';
 import type {OptimisticChatReport, OptimisticCreatedReportAction, OptimisticIOUReportAction, ReportStateAndStatus} from '@libs/ReportUtils';
@@ -54,12 +55,14 @@ import {
     getDefaultNotificationPreferenceForReport,
     getFinalizedDeferredBatchReportState,
     getParsedComment,
+    getReportMetadata,
     getReportOrDraftReport,
     getReportRecipientAccountIDs,
     isHiddenForCurrentUser,
     isMoneyRequestReport as isMoneyRequestReportReportUtils,
     isPolicyExpenseChat as isPolicyExpenseChatReportUtil,
     isSelfDM,
+    isThread,
     prepareOnboardingOnyxData,
     shouldCreateNewMoneyRequestReport as shouldCreateNewMoneyRequestReportReportUtils,
     updateReportPreview,
@@ -908,6 +911,22 @@ function getDeleteTrackExpenseInformation({
 }
 
 /**
+ * Whether the server may not know this self-DM. It stays optimistic until a tracked expense is answered, because other requests don't tell which report the server used.
+ * A user only has one, so a second one on the device means that either can be a leftover.
+ */
+function isUnconfirmedSelfDM(report: OnyxInputValue<OnyxTypes.Report>, currentUserAccountID: number): boolean {
+    if (!report || !isSelfDM(report) || isThread(report)) {
+        return false;
+    }
+    if (getReportMetadata(report.reportID)?.isOptimisticReport) {
+        return true;
+    }
+    return Object.values(getAllReports() ?? {}).some(
+        (otherReport) => otherReport?.reportID !== report.reportID && isSelfDM(otherReport) && !isThread(otherReport) && otherReport?.ownerAccountID === currentUserAccountID,
+    );
+}
+
+/**
  * Gathers all the data needed to make an expense. It attempts to find existing reports, iouReports, and receipts. If it doesn't find them, then
  * it creates optimistic versions of them and uses those instead
  */
@@ -1074,6 +1093,16 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
                 value: null,
             },
         );
+    } else if (isUnconfirmedSelfDM(chatReport, currentUserAccountIDParam)) {
+        // The server answers an optimistic ID with the real self-DM, and returns a 404 for an unknown chatReportID
+        const createdAction = Object.values(getAllReportActions(chatReport.reportID)).find((reportAction) => isCreatedAction(reportAction));
+        optimisticReportID = chatReport.reportID;
+        optimisticReportActionID = createdAction?.reportActionID ?? NumberUtils.rand64();
+        onyxData.successData?.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT_METADATA}${optimisticReportID}`,
+            value: {isOptimisticReport: false},
+        });
     }
 
     let createdWorkspaceParams: CreateWorkspaceParams | undefined;

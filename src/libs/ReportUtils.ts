@@ -1996,13 +1996,23 @@ function isConciergeChatReport(report: OnyxInputOrEntry<Report>, conciergeReport
     return !!report && !!conciergeReportID && report.reportID === conciergeReportID;
 }
 
+/**
+ * Finds the self-DM of the given owner, or of anyone when no owner is given.
+ * A pending one is the last choice, because the server may answer it with a preexisting report. One that already got that answer is skipped.
+ */
+function findSelfDMReport(reports: OnyxCollection<Report>, ownerAccountID?: number): OnyxEntry<Report> {
+    const selfDMReports = Object.values(reports ?? {}).filter(
+        (report) => isSelfDM(report) && !isThread(report) && !report?.preexistingReportID && (ownerAccountID === undefined || report?.ownerAccountID === ownerAccountID),
+    );
+    return selfDMReports.find((report) => !report?.pendingFields?.createChat) ?? selfDMReports.at(0);
+}
+
 function findSelfDMReportID(reports?: OnyxCollection<Report>): string | undefined {
     if (cachedSelfDMReportID) {
         return cachedSelfDMReportID;
     }
 
-    const selfDMReport = Object.values(reports ?? deprecatedAllReports ?? {}).find((report) => isSelfDM(report) && !isThread(report));
-    return selfDMReport?.reportID;
+    return findSelfDMReport(reports ?? deprecatedAllReports)?.reportID;
 }
 
 /**
@@ -17114,6 +17124,7 @@ export {
     doesReportBelongToWorkspace,
     shouldEnableNegative,
     findLastAccessedReport,
+    findSelfDMReport,
     findSelfDMReportID,
     formatReportLastMessageText,
     generateReportID,

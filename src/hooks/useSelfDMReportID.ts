@@ -1,7 +1,7 @@
 /**
  * Resolves the current user's self DM report ID reactively, as the replacement for reading it through `findSelfDMReportID` during render.
  */
-import {isSelfDM, isThread} from '@libs/ReportUtils';
+import {findSelfDMReport} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
@@ -18,7 +18,7 @@ const selfDMReportIDSelector = (reports: OnyxCollection<Report>, storedSelfDMRep
     if (storedSelfDMReportID) {
         return undefined;
     }
-    return Object.values(reports ?? {}).find((report) => isSelfDM(report) && !isThread(report))?.reportID;
+    return findSelfDMReport(reports)?.reportID;
 };
 
 /**

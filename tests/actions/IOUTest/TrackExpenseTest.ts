@@ -12,17 +12,16 @@ import {
     trackExpense,
 } from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
-import {addComment, openReport} from '@libs/actions/Report';
+import '@libs/actions/replaceOptimisticReportWithActualReport';
+import {addComment, deleteAppReport, openReport} from '@libs/actions/Report';
 import {subscribeToUserEvents} from '@libs/actions/User';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {isReceiptError} from '@libs/ErrorUtils';
 import GoogleTagManager from '@libs/GoogleTagManager';
-import handleUnusedOptimisticID from '@libs/Middleware/HandleUnusedOptimisticID';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, isActionableTrackExpense, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {getParsedComment} from '@libs/ReportUtils';
 import type {OptimisticChatReport} from '@libs/ReportUtils';
-import {addMiddleware} from '@libs/Request';
 import {buildCannedSearchQuery, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import SidebarUtils from '@libs/SidebarUtils';
 import {getValidWaypoints, isDistanceRequest as isDistanceRequestUtil} from '@libs/TransactionUtils';
@@ -78,6 +77,7 @@ jest.mock('@src/libs/Navigation/Navigation', () => ({
     getActiveRoute: jest.fn(),
     navigationRef: {
         getRootState: jest.fn(),
+        isReady: jest.fn(() => false),
     },
 }));
 
@@ -2076,7 +2076,6 @@ describe('actions/IOU/TrackExpense', () => {
 
         it('should send the preexisting self-DM ID for an expense tracked before the queue drains', async () => {
             // Given no self-DM on the device, while the server answers the first expense with the self-DM it already has
-            addMiddleware(handleUnusedOptimisticID);
             const selfDMReportID = '5555555555555555';
             const sentChatReportIDs: Array<string | undefined> = [];
             mockFetch.mockAPICommand(WRITE_COMMANDS.TRACK_EXPENSE, ({chatReportID, optimisticReportID}) => {
@@ -2085,11 +2084,13 @@ describe('actions/IOU/TrackExpense', () => {
                     return {onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, value: {preexistingReportID: selfDMReportID}}]};
                 }
                 if (sentChatReportIDs.length === 2) {
-                    // When a third expense is tracked while the second one is still being sent
+                    // And a third one is tracked while the second one is still being sent
                     trackExpense(getDefaultTrackExpenseParams(undefined, {merchant: 'Third'}));
                 }
                 return {onyxData: []};
             });
+
+            // When a second expense is tracked after the server answered the first one, because only then is the real self-DM known
             trackExpense(getDefaultTrackExpenseParams(undefined, {merchant: 'First'}));
             await waitForBatchedUpdates();
             trackExpense(getDefaultTrackExpenseParams(undefined, {merchant: 'Second'}));
@@ -2097,6 +2098,203 @@ describe('actions/IOU/TrackExpense', () => {
 
             // Then both later expenses go to the server's self-DM, because it returns a 404 for the optimistic ID sent as an existing chat
             expect(sentChatReportIDs).toEqual([undefined, selfDMReportID, selfDMReportID]);
+        });
+
+        /** Answers like the server: an unknown ID sent as an existing chat fails, and an optimistic one is answered with the real self-DM. */
+        function mockServerSelfDM(selfDMReportID: string) {
+            const sentReportIDs: Array<{chatReportID?: unknown; optimisticReportID?: unknown}> = [];
+            mockFetch.mockAPICommand(WRITE_COMMANDS.TRACK_EXPENSE, ({chatReportID, optimisticReportID}) => {
+                sentReportIDs.push({chatReportID, optimisticReportID});
+                return {
+                    onyxData: optimisticReportID
+                        ? [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, value: {preexistingReportID: selfDMReportID}}]
+                        : [],
+                };
+            });
+            return sentReportIDs;
+        }
+
+        /** Deletes a report on a device that does not know the self-DM, so an optimistic one is created for its expenses. */
+        function deleteReportWithoutSelfDM() {
+            deleteAppReport({
+                report: {...createRandomReport(1, undefined), type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: RORY_ACCOUNT_ID},
+                reportActions: {},
+                parentReportAction: undefined,
+                selfDMReport: undefined,
+                currentUserEmailParam: RORY_EMAIL,
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                reportTransactions: {},
+                allTransactionViolations: {},
+                bankAccountList: {},
+                delegateAccountID: undefined,
+                isChatReportArchived: false,
+            });
+        }
+
+        it('should let the server resolve the self-DM that deleting a report created', async () => {
+            // Given a deleted report that created an optimistic self-DM, while the DeleteAppReport response never names the real one
+            const sentReportIDs = mockServerSelfDM('5555555555555555');
+            mockFetch.mockAPICommand(WRITE_COMMANDS.DELETE_APP_REPORT, () => ({onyxData: []}));
+            deleteReportWithoutSelfDM();
+            await waitForBatchedUpdates();
+            const optimisticSelfDMReportID = await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID);
+
+            // When two expenses are tracked one after the other
+            trackExpense(getDefaultTrackExpenseParams(undefined, {merchant: 'First'}));
+            await waitForBatchedUpdates();
+            trackExpense(getDefaultTrackExpenseParams(undefined, {merchant: 'Second'}));
+            await waitForBatchedUpdates();
+
+            // Then the first one sends the ID as optimistic, because the server returns a 404 for it as an existing chat, and the second one uses the server's answer
+            expect(sentReportIDs).toEqual([
+                {chatReportID: undefined, optimisticReportID: optimisticSelfDMReportID},
+                {chatReportID: '5555555555555555', optimisticReportID: undefined},
+            ]);
+        });
+
+        it('should let the server resolve the self-DM of an expense queued behind the report deletion', async () => {
+            // Given a report deletion that waits for the network and created an optimistic self-DM
+            const sentReportIDs = mockServerSelfDM('5555555555555555');
+            mockFetch.mockAPICommand(WRITE_COMMANDS.DELETE_APP_REPORT, () => ({onyxData: []}));
+            mockFetch.pause();
+            deleteReportWithoutSelfDM();
+            await waitForBatchedUpdates();
+            const optimisticSelfDMReportID = await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID);
+
+            // When an expense is tracked before the deletion is sent
+            trackExpense(getDefaultTrackExpenseParams(undefined));
+            await waitForBatchedUpdates();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then it sends the ID as optimistic, because the deletion in front of it does not make the server know the ID
+            expect(sentReportIDs).toEqual([{chatReportID: undefined, optimisticReportID: optimisticSelfDMReportID}]);
+        });
+
+        it('should let the server resolve the self-DM after the report deletion failed', async () => {
+            // Given a report deletion that the server rejected, which leaves the optimistic self-DM on the device
+            const sentReportIDs = mockServerSelfDM('5555555555555555');
+            mockFetch.mockAPICommand(WRITE_COMMANDS.DELETE_APP_REPORT, () => ({jsonCode: 401, onyxData: []}));
+            deleteReportWithoutSelfDM();
+            await waitForBatchedUpdates();
+            const optimisticSelfDMReportID = await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID);
+
+            // When an expense is tracked
+            trackExpense(getDefaultTrackExpenseParams(undefined));
+            await waitForBatchedUpdates();
+
+            // Then it sends the ID as optimistic, because the server never got to know it
+            expect(sentReportIDs).toEqual([{chatReportID: undefined, optimisticReportID: optimisticSelfDMReportID}]);
+        });
+
+        it('should let the server pick the self-DM when the user has two on the device', async () => {
+            // Given a leftover optimistic self-DM that is stored and looks confirmed, next to the real one
+            const selfDMReportID = '5555555555555555';
+            const leftoverSelfDMReportID = '4444444444444444';
+            const sentReportIDs = mockServerSelfDM(selfDMReportID);
+            for (const reportID of [leftoverSelfDMReportID, selfDMReportID]) {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.SELF_DM), reportID, ownerAccountID: RORY_ACCOUNT_ID});
+            }
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${leftoverSelfDMReportID}`, {isOptimisticReport: false});
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, leftoverSelfDMReportID);
+            await waitForBatchedUpdates();
+
+            // When an expense is tracked
+            trackExpense(getDefaultTrackExpenseParams(undefined));
+            await waitForBatchedUpdates();
+
+            // Then the stored ID becomes the server's one, because nothing on the device tells the two apart
+            expect(sentReportIDs).toEqual([{chatReportID: undefined, optimisticReportID: leftoverSelfDMReportID}]);
+            expect(await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)).toBe(selfDMReportID);
+        });
+
+        it.each([
+            ["another user's self-DM", {ownerAccountID: RORY_ACCOUNT_ID + 1}],
+            ['a thread in the self-DM', {ownerAccountID: RORY_ACCOUNT_ID, parentReportID: '5555555555555555', parentReportActionID: '10'}],
+        ])('should send the self-DM as an existing chat next to %s', async (_description, otherReport) => {
+            // Given the user's self-DM and a report with the same chat type that is not a second self-DM of the user
+            const selfDMReportID = '5555555555555555';
+            const sentReportIDs = mockServerSelfDM(selfDMReportID);
+            const selfDMReport: Report = {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.SELF_DM), reportID: selfDMReportID, ownerAccountID: RORY_ACCOUNT_ID};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, selfDMReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, {...createRandomReport(2, CONST.REPORT.CHAT_TYPE.SELF_DM), ...otherReport});
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReportID);
+            await waitForBatchedUpdates();
+
+            // When an expense is tracked
+            trackExpense(getDefaultTrackExpenseParams(undefined));
+            await waitForBatchedUpdates();
+
+            // Then it goes to that chat, because the user has only one self-DM on the device
+            expect(sentReportIDs).toEqual([{chatReportID: selfDMReportID, optimisticReportID: undefined}]);
+        });
+
+        it('should send a thread in the self-DM as an existing chat', async () => {
+            // Given a thread in the self-DM, which has the same chat type and stands next to it
+            const sentReportIDs = mockServerSelfDM('5555555555555555');
+            const thread: Report = {
+                ...createRandomReport(2, CONST.REPORT.CHAT_TYPE.SELF_DM),
+                ownerAccountID: RORY_ACCOUNT_ID,
+                parentReportID: '5555555555555555',
+                parentReportActionID: '10',
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}5555555555555555`, {
+                ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.SELF_DM),
+                reportID: '5555555555555555',
+                ownerAccountID: RORY_ACCOUNT_ID,
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`, thread);
+            await waitForBatchedUpdates();
+
+            // When an expense is tracked in the thread
+            trackExpense(getDefaultTrackExpenseParams(thread));
+            await waitForBatchedUpdates();
+
+            // Then it goes to the thread, because sending it as an optimistic self-DM would move the expense out of it
+            expect(sentReportIDs).toEqual([{chatReportID: thread.reportID, optimisticReportID: undefined}]);
+        });
+
+        it('should let the server resolve a self-DM whose creation was never confirmed', async () => {
+            // Given an optimistic self-DM that still looks like it is being created, which is what killing the app after the server's answer leaves
+            const selfDMReportID = '6666666666666666';
+            const sentReportIDs = mockServerSelfDM('5555555555555555');
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, {
+                ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.SELF_DM),
+                reportID: selfDMReportID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                pendingFields: {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${selfDMReportID}`, {isOptimisticReport: true});
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReportID);
+            await waitForBatchedUpdates();
+
+            // When another expense is tracked
+            trackExpense(getDefaultTrackExpenseParams(undefined));
+            await waitForBatchedUpdates();
+
+            // Then its ID is sent as optimistic, because the server may not know it, and the stored ID becomes the server's one
+            expect(sentReportIDs).toEqual([{chatReportID: undefined, optimisticReportID: selfDMReportID}]);
+            expect(await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)).toBe('5555555555555555');
+        });
+
+        it('should send the only self-DM as an existing chat', async () => {
+            // Given one self-DM on the device that came from the server
+            const selfDMReportID = '5555555555555555';
+            const sentReportIDs = mockServerSelfDM(selfDMReportID);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, {
+                ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.SELF_DM),
+                reportID: selfDMReportID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+            });
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReportID);
+            await waitForBatchedUpdates();
+
+            // When an expense is tracked
+            trackExpense(getDefaultTrackExpenseParams(undefined));
+            await waitForBatchedUpdates();
+
+            // Then it goes to that chat, because there is nothing for the server to resolve
+            expect(sentReportIDs).toEqual([{chatReportID: selfDMReportID, optimisticReportID: undefined}]);
         });
 
         it('should create optimistic selfDM report when none exists', async () => {

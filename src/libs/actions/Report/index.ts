@@ -8314,6 +8314,7 @@ function deleteAppReport({
             },
         );
 
+        // The self-DM stays optimistic, because the response doesn't say which self-DM the server used
         successData.push(
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -8322,13 +8323,6 @@ function deleteAppReport({
                     pendingFields: {
                         createChat: null,
                     },
-                },
-            },
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_METADATA}${selfDMReportID}`,
-                value: {
-                    isOptimisticReport: false,
                 },
             },
             {

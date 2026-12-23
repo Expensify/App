@@ -1,5 +1,7 @@
-import {describe, expect, it} from 'bun:test';
-
+/**
+ * @jest-environment node
+ */
+import {transformSync} from 'esbuild';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import vm from 'node:vm';
@@ -12,11 +14,11 @@ type LoaderContext = {
     resourcePath: string;
 };
 
-const ENTRY_PATH = join(import.meta.dir, '../../src/Expensify.tsx');
+const ENTRY_PATH = join(__dirname, '../../src/Expensify.tsx');
 
 /** Compiles a source file into the CommonJS that native bundles run, where each used import loads on first use. */
 function compileForNative(path: string): Promise<string> {
-    const source = new Bun.Transpiler({loader: 'tsx', target: 'node'}).transformSync(readFileSync(path, 'utf8'));
+    const source = transformSync(readFileSync(path, 'utf8'), {loader: 'tsx', jsx: 'automatic'}).code;
     return new Promise((resolve, reject) => {
         const context: LoaderContext = {
             async: () => (error, code) => (error ? reject(error) : resolve(code ?? '')),
@@ -45,14 +47,16 @@ function getModulesLoadedOnEvaluation(code: string): string[] {
 }
 
 describe('Expensify.tsx on native', () => {
-    it('loads the IOU Onyx subscriptions before any screen renders', async () => {
+    it('loads only the report subscription of the IOU actions before any screen renders', async () => {
         // Given the app root compiled the way native bundles are
         const code = await compileForNative(ENTRY_PATH);
 
         // When the module is evaluated, before React renders anything
         const loadedModules = getModulesLoadedOnEvaluation(code);
 
-        // Then the IOU module is loaded, because its first Onyx callback is async and the first expense reads the chats synchronously
-        expect(loadedModules).toContain('./libs/actions/IOU');
+        // Then the reports are subscribed to, because the first Onyx callback is async and the first expense reads the chats synchronously
+        expect(loadedModules).toContain('./libs/actions/IOU/AllReports');
+        // And the other IOU subscriptions still wait for their first use, because startup does not need transactions, actions or snapshots
+        expect(loadedModules).not.toContain('./libs/actions/IOU');
     });
 });

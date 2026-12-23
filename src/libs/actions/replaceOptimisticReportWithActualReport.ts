@@ -1,6 +1,6 @@
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
-import {isMoneyRequest, isMoneyRequestReport, isOneTransactionReport, isSelfDM, isThread} from '@libs/ReportUtils';
+import {isMoneyRequest, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -59,7 +59,7 @@ Onyx.connectWithoutView({
 });
 
 let storedSelfDMReportID: string | undefined;
-// The stored ID is only compared with replaced reports; no UI subscribes, so connectWithoutView() is used.
+// Only compared with replaced reports in this module, never for rendering, so connectWithoutView() is used.
 Onyx.connectWithoutView({
     key: ONYXKEYS.SELF_DM_REPORT_ID,
     callback: (value) => {
@@ -127,9 +127,10 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
         return;
     }
 
-    // Tracked expenses are sent to the stored self-DM, and the server only knows the preexisting one
-    if (reportID === storedSelfDMReportID) {
-        Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, preexistingReportID);
+    // The server knows this report under the same ID, so there is nothing to replace
+    if (reportID === preexistingReportID) {
+        Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {preexistingReportID: null});
+        return;
     }
 
     // Handle cleanup of stale optimistic IOU report and its report preview separately
@@ -173,6 +174,7 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                     errorFields: existingReport?.errorFields,
                     pendingFields: existingReport?.pendingFields,
                 };
+                const isStoredSelfDM = reportID === storedSelfDMReportID;
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, null);
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`, null);
 
@@ -194,6 +196,11 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                             [parentReportActionID]: {childReportID: preexistingReportID},
                         });
                     }
+                }
+
+                // Set last, because an expense tracked while the stored self-DM is not in Onyx creates another optimistic one
+                if (isStoredSelfDM) {
+                    Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, preexistingReportID);
                 }
             };
 
@@ -312,19 +319,7 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
     });
 }
 
-/** Points the stored self-DM ID at the user's self-DM when the stored one has no chat behind it, which is what a deleted optimistic self-DM leaves. */
-function repairStoredSelfDMReportID(reports: NonNullable<OnyxCollection<Report>>) {
-    if (!storedSelfDMReportID || !sessionAccountID || isSelfDM(reports[`${ONYXKEYS.COLLECTION.REPORT}${storedSelfDMReportID}`])) {
-        return;
-    }
-    const selfDMReport = Object.values(reports).find((report) => isSelfDM(report) && !isThread(report) && report?.ownerAccountID === sessionAccountID);
-    if (!selfDMReport || selfDMReport.reportID === storedSelfDMReportID) {
-        return;
-    }
-    Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReport.reportID);
-}
-
-// Reports are observed only to replace optimistic reports and repair the self-DM ID; no UI subscribes, so connectWithoutView() is used.
+// Reports are observed only to detect preexistingReportID and run replacement; no UI subscribes, so connectWithoutView() is used.
 Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.REPORT,
     callback: (value: OnyxCollection<Report>) => {
@@ -345,8 +340,6 @@ Onyx.connectWithoutView({
                 sessionAccountID ?? CONST.DEFAULT_NUMBER_ID,
             );
         }
-
-        repairStoredSelfDMReportID(value);
     },
 });
 

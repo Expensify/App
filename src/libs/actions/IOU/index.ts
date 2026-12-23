@@ -10,6 +10,8 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import getAllReports from './AllReports';
+
 let allTransactions: NonNullable<OnyxCollection<OnyxTypes.Transaction>> = {};
 Onyx.connect({
     key: ONYXKEYS.COLLECTION.TRANSACTION,
@@ -42,14 +44,6 @@ Onyx.connect({
         }
 
         allTransactionViolations = value;
-    },
-});
-
-let allReports: OnyxCollection<OnyxTypes.Report>;
-Onyx.connect({
-    key: ONYXKEYS.COLLECTION.REPORT,
-    callback: (value) => {
-        allReports = value;
     },
 });
 
@@ -110,10 +104,6 @@ function getAllTransactions(): NonNullable<OnyxCollection<OnyxTypes.Transaction>
 // TODO: https://github.com/Expensify/App/issues/66512
 function getAllTransactionViolations(): NonNullable<OnyxCollection<OnyxTypes.TransactionViolations>> {
     return allTransactionViolations;
-}
-
-function getAllReports(): OnyxCollection<OnyxTypes.Report> {
-    return allReports;
 }
 
 function getAllReportActionsFromIOU(): OnyxCollection<OnyxTypes.ReportActions> {

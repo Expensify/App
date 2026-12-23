@@ -3,6 +3,7 @@ import type {OpenReportParams, UpdateCommentParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import type {ApiRequestCommandParameters} from '@libs/API/types';
 import {splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
+import {replaceOptimisticReportIDs} from '@libs/Network/preexistingReportIDs';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -101,6 +102,8 @@ function resolveOpenAppDuplicationConflictAction(persistedRequests: AnyRequest[]
 }
 
 function resolveOpenReportDuplicationConflictAction<TKey extends OnyxKey>(persistedRequests: Array<OnyxRequest<TKey>>, parameters: OpenReportParams): ConflictActionData {
+    // Queued requests already use the preexisting ID when the server answered the optimistic one
+    const {reportID} = replaceOptimisticReportIDs({data: {reportID: parameters.reportID}}).data;
     for (let index = 0; index < persistedRequests.length; index++) {
         const request = persistedRequests.at(index);
         // A request for a linked message loads the page around that message, and a request without one loads the newest page.
@@ -108,7 +111,7 @@ function resolveOpenReportDuplicationConflictAction<TKey extends OnyxKey>(persis
         // A cleared route param leaves an empty reportActionID, which also asks for the newest page.
         const queuedReportActionID = request?.data?.reportActionID;
         const isSamePage = queuedReportActionID === parameters.reportActionID || (!queuedReportActionID && !parameters.reportActionID);
-        if (request?.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === parameters.reportID && request.data?.emailList === parameters.emailList && isSamePage) {
+        if (request?.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === reportID && request.data?.emailList === parameters.emailList && isSamePage) {
             // If the previous request had guided setup data, we can safely ignore the new request
             if (request.data.guidedSetupData) {
                 return {

@@ -1000,7 +1000,6 @@ function getChangeTransactionsReportOnyxData({
     const successData: Array<
         OnyxUpdate<
             | typeof ONYXKEYS.COLLECTION.REPORT
-            | typeof ONYXKEYS.COLLECTION.REPORT_METADATA
             | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
             | typeof ONYXKEYS.COLLECTION.TRANSACTION
             | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
@@ -1050,7 +1049,7 @@ function getChangeTransactionsReportOnyxData({
             },
         );
 
-        // Add success data for self DM report
+        // The self-DM stays optimistic, because the response doesn't say which self-DM the server used
         successData.push(
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -1060,11 +1059,6 @@ function getChangeTransactionsReportOnyxData({
                         createChat: null,
                     },
                 },
-            },
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_METADATA}${selfDMReport.reportID}`,
-                value: {isOptimisticReport: false},
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,

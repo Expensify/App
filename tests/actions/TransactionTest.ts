@@ -47,6 +47,7 @@ import currencyList from '../unit/currencyList.json';
 import createPersonalDetails from '../utils/collections/personalDetails';
 import createRandomPolicy from '../utils/collections/policies';
 import {createRandomReport} from '../utils/collections/reports';
+import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import {formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, getGlobalFetchMock, getOnyxData, translateLocal} from '../utils/TestHelper';
@@ -466,6 +467,42 @@ describe('actions/Transaction', () => {
             expect(updatedExpenseReport?.nonReimbursableTotal).toBe(-amount);
             expect(updatedExpenseReport?.total).toBe(-amount);
             expect(updatedExpenseReport?.unheldNonReimbursableTotal).toBe(-amount);
+        });
+
+        it('keeps the self-DM created for a removed expense optimistic after the server accepts the request', async () => {
+            // Given an expense on a report and a device that does not know the self-DM
+            const expenseReport: Report = {...createRandomReport(81), reportID: '81', type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: RORY_ACCOUNT_ID};
+            const transaction: Transaction = {...createRandomTransaction(82), transactionID: '82', reportID: expenseReport.reportID};
+            await Onyx.merge(ONYXKEYS.SESSION, {email: RORY_EMAIL, accountID: RORY_ACCOUNT_ID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            await waitForBatchedUpdates();
+
+            // When the expense is removed from the report and the request succeeds
+            changeTransactionsReport({
+                isVendorMatchingBetaEnabled: false,
+                transactionIDs: [transaction.transactionID],
+                isASAPSubmitBetaEnabled: false,
+                accountID: RORY_ACCOUNT_ID,
+                email: RORY_EMAIL,
+                newReport: undefined,
+                currentUserPersonalDetails,
+                policy: undefined,
+                policyTagList: {},
+                cardList: undefined,
+                allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction},
+                transactionViolations: {},
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`]: expenseReport},
+                isTrackIntentUser: false,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the self-DM is still optimistic, because the response doesn't tell whether the server used its ID
+            const selfDMReportID = await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID);
+            const metadata = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${selfDMReportID}`);
+            const selfDMReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`);
+            expect(selfDMReport?.pendingFields?.createChat).toBeUndefined();
+            expect(metadata?.isOptimisticReport).toBe(true);
         });
 
         it('stops rendering the self-DM report action once its expense moves to a report, even when the action still carries a pending state', async () => {

@@ -12,6 +12,7 @@ import {
 } from '@libs/actions/RequestConflictUtils';
 import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {clearPreexistingReportIDs, registerPreexistingReportID} from '@libs/Network/preexistingReportIDs';
 
 import CONST from '@src/CONST';
 import type {AnyRequest, ConflictActionData} from '@src/types/onyx/Request';
@@ -404,6 +405,19 @@ describe('RequestConflictUtils', () => {
     });
 
     describe('resolveOpenReportDuplicationConflictAction', () => {
+        it('should match a queued request that already uses the preexisting report ID', () => {
+            // Given a queued OpenReport whose optimistic ID was replaced with the ID from the server
+            registerPreexistingReportID('7234', '7555');
+            const persistedRequests = [{command: 'OpenReport', data: {reportID: '7555'}}];
+
+            // When OpenReport is called again with the optimistic ID
+            const result = resolveOpenReportDuplicationConflictAction<OnyxKey>(persistedRequests, {reportID: '7234'});
+            clearPreexistingReportIDs();
+
+            // Then the queued request is replaced, because both open the same report
+            expect(result).toEqual({conflictAction: {type: 'replace', index: 0}});
+        });
+
         it('returns push when no matching OpenReport for the reportID exists in the queue', () => {
             const persistedRequests = [{command: 'OpenApp'}, {command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '2'}}];
             const result = resolveOpenReportDuplicationConflictAction<OnyxKey>(persistedRequests, {reportID: '1'});

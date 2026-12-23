@@ -574,6 +574,51 @@ describe('Middleware', () => {
             expect(getLastRequestBody().get('reportID')).toBe('7555');
         });
 
+        test('Comment added before the queue drains keeps the optimistic ID that the user typed', async () => {
+            // Given a queue that is still busy after the server answered that report 7234 is really report 7555
+            // When the user sends a comment to that report and mentions its old ID
+            await runBeforeQueueDrains(() => {
+                SequentialQueue.push({command: 'AddComment', data: {authToken: 'testToken', reportID: '7234', reportComment: 'Problem with report 7234'}, requestIndex: 22});
+            });
+
+            // Then only the destination changes, because the comment is the user's own text
+            expect(getLastRequestBody().get('reportID')).toBe('7555');
+            expect(getLastRequestBody().get('reportComment')).toBe('Problem with report 7234');
+        });
+
+        test('Comment queued before the preexistingReportID response keeps the optimistic ID that the user typed', async () => {
+            // Given a comment that waits in the queue behind the OpenReport of its chat and mentions the optimistic ID
+            Request.addMiddleware(handleUnusedOptimisticID);
+            fetchMock.mockAPICommand('OpenReport', () => ({
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}7234`, value: {preexistingReportID: '7555'}}],
+            }));
+            SequentialQueue.push({command: 'OpenReport', data: {authToken: 'testToken', reportID: '7234'}, requestIndex: 24});
+            SequentialQueue.push({command: 'AddComment', data: {authToken: 'testToken', reportID: '7234', reportComment: 'Problem with report 7234'}, requestIndex: 25});
+
+            // When the server answers that report 7234 is really report 7555
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Then only the destination changes, because the comment is the user's own text
+            expect(getLastRequestBody().get('reportID')).toBe('7555');
+            expect(getLastRequestBody().get('reportComment')).toBe('Problem with report 7234');
+        });
+
+        test('Response that names the requested report as its own preexisting report', async () => {
+            // Given a request sent with the real report ID as the optimistic one, which happens when the queue already replaced it
+            Request.addMiddleware(handleUnusedOptimisticID);
+            fetchMock.mockAPICommand('TrackExpense', () => ({
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}7555`, value: {reportID: '7555', preexistingReportID: '7555'}}],
+            }));
+
+            // When the server answers with the same ID
+            const response = await Request.processWithMiddleware({command: 'TrackExpense', data: {authToken: 'testToken', optimisticReportID: '7555'}, requestIndex: 26}, true);
+
+            // Then the field is cleared before it reaches Onyx, because a report that has it is treated as replaced
+            expect(response?.onyxData).toEqual([expect.objectContaining({value: {reportID: '7555', preexistingReportID: null}})]);
+        });
+
         test('Queued request replaced after the preexistingReportID response but before the queue drains', async () => {
             // Given a queue that is still busy after the server answered that report 7234 is really report 7555
             // When a queued request is replaced with one built from the optimistic ID
