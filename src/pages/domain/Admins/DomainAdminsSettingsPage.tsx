@@ -57,6 +57,14 @@ function DomainAdminsSettingsPage({route}: DomainAdminsSettingsPageProps) {
     const isCurrentUserPrimaryContact = !!technicalContactEmail && Str.caseInsensitiveEquals(technicalContactEmail, currentUserLogin ?? '');
     const isPaymentCardUnavailable = !hasPaymentCard && !canAddPaymentCard;
     const billPayAddress = domainName ? `${domainName}${CONST.EMAIL.EXPENSIFY_CASH_EMAIL_DOMAIN}` : undefined;
+    const primaryContactLabel = translate('domain.admins.primaryContact');
+    const primaryContactDescription =
+        !!domainName && !!billPayAddress
+            ? translate('domain.admins.primaryContactDescription', {
+                  domainName,
+                  billPayAddress,
+              })
+            : undefined;
     const primaryContactRoute = ROUTES.DOMAIN_ADD_PRIMARY_CONTACT.getRoute(domainAccountID);
 
     // Consolidated billing charges the primary contact's card, so only they can turn it on.
@@ -82,23 +90,17 @@ function DomainAdminsSettingsPage({route}: DomainAdminsSettingsPageProps) {
             >
                 <MenuItem.Root
                     sentryLabel={CONST.SENTRY_LABEL.DOMAIN.ADMINS.PRIMARY_CONTACT}
+                    accessibilityLabel={[primaryContactLabel, technicalContactEmail, primaryContactDescription].filter(Boolean).join(', ')}
                     onPress={callIfAuthenticated(openPrimaryContactPage, session)}
                     linkRoute={getLinkRouteIfAuthenticated(primaryContactRoute, session)}
                 >
                     <MenuItemField.Row
-                        name={translate('domain.admins.primaryContact')}
+                        name={primaryContactLabel}
                         value={technicalContactEmail}
                     >
                         <MenuItem.Chevron />
                     </MenuItemField.Row>
-                    {!!domainName && !!billPayAddress && (
-                        <MenuItem.HelpText
-                            message={translate('domain.admins.primaryContactDescription', {
-                                domainName,
-                                billPayAddress,
-                            })}
-                        />
-                    )}
+                    {!!primaryContactDescription && <MenuItem.HelpText message={primaryContactDescription} />}
                 </MenuItem.Root>
             </OfflineWithFeedback>
             <ToggleSettingOptionRow

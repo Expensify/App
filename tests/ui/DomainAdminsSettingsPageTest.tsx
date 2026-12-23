@@ -361,15 +361,13 @@ describe('DomainAdminsSettingsPage', () => {
         // When the domain admins settings page renders.
         await renderPage();
 
-        // Then the primary contact row shows the domain bill pay forwarding address hint text.
-        expect(
-            screen.getByText(
-                TestHelper.translateLocal('domain.admins.primaryContactDescription', {
-                    domainName: DOMAIN_NAME,
-                    billPayAddress: `${DOMAIN_NAME}${CONST.EMAIL.EXPENSIFY_CASH_EMAIL_DOMAIN}`,
-                }),
-            ),
-        ).toBeOnTheScreen();
+        // Then the primary contact row shows the domain bill pay forwarding address hint text and includes it in its accessible name.
+        const expectedDescription = TestHelper.translateLocal('domain.admins.primaryContactDescription', {
+            domainName: DOMAIN_NAME,
+            billPayAddress: `${DOMAIN_NAME}${CONST.EMAIL.EXPENSIFY_CASH_EMAIL_DOMAIN}`,
+        });
+        expect(screen.getByText(expectedDescription)).toBeOnTheScreen();
+        expect(screen.getByLabelText([TestHelper.translateLocal('domain.admins.primaryContact'), PRIMARY_CONTACT_EMAIL, expectedDescription].join(', '))).toBeOnTheScreen();
     });
 
     it('hides the primary contact forwarding address hint text when the domain name is missing', async () => {
@@ -382,7 +380,8 @@ describe('DomainAdminsSettingsPage', () => {
         // When the domain admins settings page renders.
         await renderPage();
 
-        // Then no bill pay forwarding address hint text renders.
+        // Then no bill pay forwarding address hint text renders and the accessible name contains only the label and email.
         expect(screen.queryByText(new RegExp(CONST.EMAIL.EXPENSIFY_CASH_EMAIL_DOMAIN))).toBeNull();
+        expect(screen.getByLabelText([TestHelper.translateLocal('domain.admins.primaryContact'), PRIMARY_CONTACT_EMAIL].join(', '))).toBeOnTheScreen();
     });
 });
