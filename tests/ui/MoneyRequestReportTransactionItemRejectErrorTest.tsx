@@ -315,6 +315,31 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         expect(transaction).toBeTruthy();
     });
 
+    it('should clear only the scan warning when a failed receipt replacement also carries its own error', async () => {
+        // Given: A moved expense whose scan never started and whose receipt replacement upload then failed,
+        // so it carries both the scan warning and a ReceiptError with its own Try again / Save
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Onyx.merge combines the scan field and a client ReceiptError on the transaction at runtime.
+        const receiptErrors = {
+            [RECEIPT_ERROR_TIMESTAMP]: {
+                error: CONST.IOU.RECEIPT_ERROR,
+                source: 'https://expensify.com/receipt.jpg',
+                filename: 'receipt.jpg',
+                action: CONST.IOU.ACTION_PARAMS.REPLACE_RECEIPT,
+                retryParams: '{}',
+            },
+        } as unknown as Transaction['errors'];
+        await renderTransactionItem(buildTransaction({errorFields: {scan: {[SCAN_ERROR_TIMESTAMP]: SCAN_ERROR_MESSAGE}}, errors: receiptErrors}));
+
+        // When: The user dismisses the scan warning
+        fireEvent.press(screen.getByLabelText('Dismiss'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then: The scan field is cleared but the receipt replacement error survives, so Try again / Save is not lost
+        const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`);
+        expect(transaction?.errorFields?.scan).toBeFalsy();
+        expect(transaction?.errors?.[RECEIPT_ERROR_TIMESTAMP]).toBeTruthy();
+    });
+
     it('should clear the reject error when it is dismissed', async () => {
         // Given: An expense left behind by a reject the server refused
         await renderTransactionItem(buildTransactionWithRejectError());

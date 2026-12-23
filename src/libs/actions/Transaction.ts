@@ -779,6 +779,16 @@ function clearError(transactionID: string) {
 }
 
 /**
+ * Dismiss only the skipped-scan warning, leaving any other error in place. A failed receipt replacement keeps both a
+ * SmartScan warning and its own Try again / Save, so dismissing the warning must not drop the replacement's recovery UI.
+ */
+function clearScanError(transactionID: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+        errorFields: {scan: null},
+    });
+}
+
+/**
  * Clears a transaction's error and, when it is a split child whose original is still the hidden split
  * container (`SPLIT_REPORT_ID`), clears the original's error too
  */
@@ -2517,6 +2527,7 @@ export {
     getRoute,
     updateWaypoints,
     clearError,
+    clearScanError,
     clearErrorWithOriginalTransactionError,
     markAsCash,
     dismissDuplicateTransactionViolation,

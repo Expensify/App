@@ -36,7 +36,7 @@ import {getTransactionAccessibilityName, getTransactionPendingAction} from '@lib
 
 import variables from '@styles/variables';
 
-import {clearError} from '@userActions/Transaction';
+import {clearError, clearScanError} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -202,6 +202,10 @@ function MoneyRequestReportTransactionItemBody({
     const fallbackErrors: Errors | TranslationKeyErrors = rejectErrorKey ? rejectError : scanErrors;
     const hasLatestMessageErrors = Object.keys(latestMessageErrors ?? {}).length > 0;
     const transactionErrors: Errors | TranslationKeyErrors = hasLatestMessageErrors ? (latestMessageErrors ?? {}) : fallbackErrors;
+
+    // When the row shows only the scan warning, dismissing it must clear just that field. A failed receipt replacement
+    // keeps both the warning and its own Try again / Save, and clearing every error would drop that recovery UI.
+    const isDismissingScanErrorOnly = !hasLatestMessageErrors && !rejectErrorKey && Object.keys(scanErrors).length > 0;
     const hasTransactionErrors = Object.keys(transactionErrors).length > 0;
 
     // The expense finished moving even when its scan did not start, so a skipped scan must not dim the row the
@@ -234,6 +238,10 @@ function MoneyRequestReportTransactionItemBody({
     const lastRowBorderStyle = isLastItem && styles.borderTransparent;
 
     const dismissTransactionError = () => {
+        if (isDismissingScanErrorOnly) {
+            clearScanError(transaction.transactionID);
+            return;
+        }
         clearError(transaction.transactionID);
     };
 
