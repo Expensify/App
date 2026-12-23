@@ -242,6 +242,37 @@ describe('actions/IOU/Receipt', () => {
             expect(updatedTransaction?.errorFields?.scan).toBeFalsy();
         });
 
+        it('should keep the scan error cleared on success', async () => {
+            // Given a moved expense whose receipt carries a skipped-scan message
+            const writeSpy = mockApiWrite();
+            const scanErrorTimestamp = '1737000000000000';
+            const transaction = await setupTransactionWithSnapshot(transactionID, {receipt: {source: 'test1'}, errorFields: {scan: {[scanErrorTimestamp]: 'Receipt not scanned'}}});
+
+            try {
+                // When the receipt is replaced
+                replaceReceipt({
+                    transaction,
+                    file: createFile(),
+                    source,
+                    transactionPolicy: undefined,
+                    transactionPolicyTagList: undefined,
+                    transactionReport: undefined,
+                    isVendorMatchingBetaEnabled: false,
+                    delegateAccountID: undefined,
+                    currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                    transactionThreadReport: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                // Then the successData clears it again, so a queued move that re-applies it before this replacement flushes cannot resurrect it
+                const [, , onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+                const transactionSuccess = getRequiredOnyxUpdate(onyxData, 'successData', `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, Onyx.METHOD.MERGE, true);
+                expect(transactionSuccess.value.errorFields).toEqual({scan: null});
+            } finally {
+                writeSpy.mockRestore();
+            }
+        });
+
         it('should preserve receipt state when state is provided', async () => {
             // Given a transaction with a receipt in SCAN_READY state
             const transaction = await setupTransactionWithSnapshot(transactionID, {receipt: {source: 'test1', state: CONST.IOU.RECEIPT_STATE.SCAN_READY}});
@@ -1490,6 +1521,10 @@ describe('actions/IOU/Receipt', () => {
                 // Then the scan message is dropped with the receipt
                 const transactionOptimistic = getRequiredOnyxUpdate(onyxData, 'optimisticData', `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, Onyx.METHOD.MERGE, true);
                 expect(transactionOptimistic.value.errorFields).toEqual({scan: null});
+
+                // And it stays cleared on success, so a queued move that re-applies it before this removal flushes cannot resurrect it
+                const transactionSuccess = getRequiredOnyxUpdate(onyxData, 'successData', `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, Onyx.METHOD.MERGE, true);
+                expect(transactionSuccess.value.errorFields).toEqual({scan: null});
 
                 // And it comes back if the removal fails, since the receipt is restored too
                 const transactionFailure = getRequiredOnyxUpdate(onyxData, 'failureData', `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, Onyx.METHOD.MERGE, true);

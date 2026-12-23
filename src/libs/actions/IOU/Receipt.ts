@@ -120,6 +120,7 @@ function detachReceipt({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             value: {
+                errorFields: {scan: null},
                 pendingFields: {
                     receipt: null,
                 },
@@ -474,6 +475,7 @@ function replaceReceipt({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             value: {
+                errorFields: {scan: null},
                 pendingFields: {
                     receipt: null,
                 },
