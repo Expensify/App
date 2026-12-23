@@ -1386,9 +1386,9 @@ const translations: TranslationDeepObject<typeof en> = {
         efficiency: 'Efficiëntie',
         workflowEfficiency: 'Workflow-efficiëntie',
         averageProcessingTime: 'Gemiddelde verwerkingstijd',
-        longestToSubmit: 'Tijd om in te dienen',
-        slowestToApprove: 'Tijd om goed te keuren',
-        mostTimeToPay: 'Tijd om te betalen',
+        longestToSubmit: 'Tijd tot indiening',
+        slowestToApprove: 'Tijd tot goedkeuring',
+        mostTimeToPay: 'Tijd tot betaling',
         share: 'Aandeel',
         averageDays: 'Gemiddeld aantal dagen',
         summary: {
@@ -1515,8 +1515,9 @@ const translations: TranslationDeepObject<typeof en> = {
             setUp: 'Instellen',
             create: 'Aanmaken',
             lessThanHours: (formattedHours: string) => `<${formattedHours} uur`,
+            lessThanDays: (formattedDays: string) => `<${formattedDays} dagen`,
         },
-        sortOrder: {slowest: 'Traagste', fastest: 'Snelst'},
+        sortOrder: {slowest: 'Traagst', fastest: 'Snelst'},
         fullyAutomated: {
             title: 'Volledig geautomatiseerd',
             submitted: 'Elk rapport in dit bereik is ingediend door regels of een AI-agent.',
