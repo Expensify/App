@@ -1,4 +1,5 @@
 import type {PendingTurn} from '@libs/AgentZeroOptimisticStore';
+import {getBillPayHistoryActorAccountID} from '@libs/BillPayReportActionUtils';
 import {filterObject} from '@libs/ObjectUtils';
 import {
     filterOutDeprecatedReportActions,
@@ -18,21 +19,12 @@ import {hasReportBeenForwardedSinceLastSubmit} from '@libs/ReportUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction, ReportActions} from '@src/types/onyx';
-import type {VisibleReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import lodashFindLast from 'lodash/findLast';
 
 type NewestReportAction = Pick<ReportAction, 'reportActionID' | 'actorAccountID' | 'actionName'>;
-
-/**
- * Scopes VISIBLE_REPORT_ACTIONS to one report, pre-wrapped in the `{[reportID]: slice}` shape
- * `isReportActionVisible` expects. Built here (not inline in the hook) so the consumer has no computed-key
- * literal, which the React Compiler won't memoize; `useOnyx` returns a stable ref while the slice is unchanged.
- */
-const reportVisibleActionsSelector = (reportID: string | undefined) => (data: VisibleReportActionsDerivedValue | undefined) =>
-    reportID && data?.[reportID] ? {[reportID]: data[reportID]} : undefined;
 
 function getParentReportActionSelector(parentReportActions: OnyxEntry<ReportActions>, parentReportActionID?: string): OnyxEntry<ReportAction> {
     if (!parentReportActions || !parentReportActionID) {
@@ -69,13 +61,11 @@ function getReportActionByIDSelector(reportActions: OnyxEntry<ReportActions>, re
     return reportActions[reportActionID];
 }
 
-function getBillProcessorAccountIDSelector(reportActions: OnyxEntry<ReportActions>): number | undefined {
-    const createdAction = Object.values(reportActions ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED));
-    return getOriginalMessage(createdAction)?.processor;
+function getBillPayHistoryActorAccountIDSelector(reportActions: OnyxEntry<ReportActions>): number | undefined {
+    return getBillPayHistoryActorAccountID(reportActions);
 }
 
-function getBillPayHistoryParticipantSelector(reportActions: OnyxEntry<ReportActions>, reportActionID: string) {
-    const action = reportActions?.[reportActionID];
+function getBillPayHistoryParticipantSelector(reportActions: OnyxEntry<ReportActions>, action: OnyxEntry<ReportAction>) {
     const isCreatedAction = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED);
 
     // The creation action has no participant emails, so the creation row reads the sender from the submission action.
@@ -332,8 +322,8 @@ export {
     answeredTurnQuestionIDsSelector,
     parentActionAccountIDsSelector,
     reportActionsByReportIDsSelector,
+    getBillPayHistoryActorAccountIDSelector,
     getBillPayHistoryParticipantSelector,
-    getBillProcessorAccountIDSelector,
     getLatestFeedbackActionIDByAuthorSelector,
     getParentReportActionSelector,
     getLastClosedReportAction,
@@ -343,7 +333,6 @@ export {
     getReportActionByIDSelector,
     getReceiptScanFailedIOUActionDataSelector,
     moneyRequestActionsSelector,
-    reportVisibleActionsSelector,
     relatedReportActionsSelector,
     forwardedSinceLastSubmitReportIDsSelector,
     reportPreviewActionsSelector,
