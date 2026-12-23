@@ -75,7 +75,7 @@ function ReportDetailsColumnsPage() {
     // Wait for transactions to load before rendering. ColumnsSettingsList snapshots
     // currentColumns in useState on mount and does not sync prop updates, so we must
     // pass the final value on first render.
-    const isLoading = !reportTransactions || (!!effectivePolicyID && !policy);
+    const isLoading = !reportTransactions;
 
     // Without saved columns the table shows the columns getColumnsToShow picks for this report, so data-driven
     // columns (e.g. Exchange rate, Card, MCC) appear pre-selected when they have data on the table, and Tag or
@@ -168,6 +168,9 @@ function ReportDetailsColumnsPage() {
 
     return (
         <ColumnsSettingsList
+            // The list seeds its selection once, so remount it when the policy arrives and changes which columns are available.
+            // Waiting for the policy instead would never end for a workspace the user can no longer access.
+            key={policy?.id ?? 'no-policy'}
             title={isCustomizeFields ? translate('iou.customizeFields') : undefined}
             allColumns={allColumns}
             defaultSelectedColumns={defaultSelectedColumns}

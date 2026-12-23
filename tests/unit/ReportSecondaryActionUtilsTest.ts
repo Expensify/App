@@ -169,8 +169,7 @@ describe('getSecondaryAction', () => {
         {name: 'a single-expense expense report', count: 1, reportProps: {type: CONST.REPORT.TYPE.EXPENSE}, policy: undefined, expected: true},
         {name: 'an expense report with two expenses', count: 2, reportProps: {type: CONST.REPORT.TYPE.EXPENSE}, policy: undefined, expected: false},
         {name: 'a single-expense IOU report', count: 1, reportProps: {type: CONST.REPORT.TYPE.IOU}, policy: undefined, expected: false},
-        {name: 'a Self-DM report without a workspace policy', count: 1, reportProps: {chatType: CONST.REPORT.CHAT_TYPE.SELF_DM}, policy: undefined, expected: false},
-        {name: 'a Self-DM report with a workspace policy', count: 1, reportProps: {chatType: CONST.REPORT.CHAT_TYPE.SELF_DM}, policy: createMock<Policy>({id: POLICY_ID}), expected: true},
+        {name: 'a single-expense bill report', count: 1, reportProps: {type: CONST.REPORT.TYPE.BILL}, policy: undefined, expected: true},
     ])('customize fields: $name', ({count, reportProps, policy, expected}) => {
         // Given a report whose expense count, type and workspace decide whether its fields can be customized
         const report = createMock<Report>({reportID: REPORT_ID, ...reportProps});
@@ -7586,6 +7585,31 @@ describe('getSecondaryTransactionThreadActions', () => {
         });
 
         // Then the menu exposes the selector for the same workspace whose configured fields are shown in the expense.
+        expect(result).toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.CUSTOMIZE_FIELDS);
+    });
+
+    it('includes Customize fields for an expense in a bill report', () => {
+        // Given an expense in a bill, whose details show the configured fields like an expense report.
+        const billReport = createMock<Report>({reportID: REPORT_ID, type: CONST.REPORT.TYPE.BILL});
+
+        // When building the expense menu.
+        const result = getSecondaryTransactionThreadActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            parentReport: billReport,
+            parentReportOwnerLogin: undefined,
+            parentReportManagerLogin: undefined,
+            parentReportActions: undefined,
+            reportTransaction: createMock<Transaction>({transactionID: ORIGINAL_TRANSACTION_ID}),
+            reportAction: undefined,
+            originalTransaction: undefined,
+            policy: undefined,
+            isChatReportArchived: false,
+            rules: undefined,
+            cardList: undefined,
+        });
+
+        // Then the menu offers the selector, so fields hidden in the bill's expense details can be shown again.
         expect(result).toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.CUSTOMIZE_FIELDS);
     });
 

@@ -50,6 +50,8 @@ jest.mocked(useOnyx).mockImplementation((key) => {
             return [[], {status: 'loaded'}];
         case `${ONYXKEYS.COLLECTION.REPORT}report-1`:
             return [mockReportPolicyID ? {reportID: 'report-1', policyID: mockReportPolicyID} : undefined, {status: 'loaded'}];
+        case `${ONYXKEYS.COLLECTION.POLICY}policy-1`:
+            return [undefined, {status: 'loaded'}];
         default:
             return [undefined, {status: 'loaded'}];
     }
@@ -168,17 +170,17 @@ it('does not seed defaults for a saved preference containing only Receipt', () =
     mockIsCustomizeFields = false;
 });
 
-it('waits for the report policy before mounting the picker when no policy ID is in the route', () => {
-    // Given transactions are loaded but the report's known workspace policy has not arrived in Onyx.
+it('mounts the picker when the report policy has loaded but is not available', () => {
+    // Given a report whose workspace policy isn't in Onyx, e.g. after the user left that workspace.
     mockRoutePolicyID = undefined;
     mockReportPolicyID = 'policy-1';
     jest.mocked(ColumnsSettingsList).mockClear();
 
-    // When the columns route renders before that policy is available.
+    // When the columns route renders.
     render(<ReportDetailsColumnsPage />);
 
-    // Then the picker stays unmounted until the policy can determine whether Vendor is available.
-    expect(jest.mocked(ColumnsSettingsList)).not.toHaveBeenCalled();
+    // Then the picker mounts instead of showing a loading indicator forever.
+    expect(jest.mocked(ColumnsSettingsList)).toHaveBeenCalled();
     mockReportPolicyID = undefined;
 });
 
