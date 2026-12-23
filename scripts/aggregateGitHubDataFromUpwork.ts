@@ -1,4 +1,5 @@
 import CONST from '@github/libs/CONST';
+import {isRecord} from '@libs/ObjectUtils';
 
 /**
  * This script is used for categorizing upwork costs into cost buckets for accounting purposes.
@@ -110,7 +111,7 @@ function getIssueTypeFromLabels(labels: string[]): IssueType {
  * Returns a comma-delimited string with all projects associated with the given issue.
  */
 async function getProjectsForIssue(issueNumber: number): Promise<string> {
-    const response = await octokit.graphql(
+    const response: unknown = await octokit.graphql(
         `
         {
                   repository(owner: "${CONST.GITHUB_OWNER}", name: "${CONST.APP_REPO}") {
@@ -125,7 +126,11 @@ async function getProjectsForIssue(issueNumber: number): Promise<string> {
                 }
         `,
     );
-    return (response as {repository: {issue: {projectsV2: {nodes: Array<{title: string}>}}}}).repository.issue.projectsV2.nodes.map((node) => node.title).join(',');
+    const repository = isRecord(response) ? response.repository : undefined;
+    const issue = isRecord(repository) ? repository.issue : undefined;
+    const projects = isRecord(issue) ? issue.projectsV2 : undefined;
+    const nodes: unknown[] = isRecord(projects) && Array.isArray(projects.nodes) ? projects.nodes : [];
+    return nodes.flatMap((node) => (isRecord(node) && typeof node.title === 'string' ? [node.title] : [])).join(',');
 }
 
 async function getGitHubData() {
