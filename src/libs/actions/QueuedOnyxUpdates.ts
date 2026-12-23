@@ -21,8 +21,8 @@ let flushPromise: Promise<void> | null = null;
 let resolveFlushPromise: (() => void) | undefined;
 let rejectFlushPromise: ((error: unknown) => void) | undefined;
 
-// The flush that already left the queue but is still being written to Onyx.
-let ongoingFlushPromise: Promise<void> | null = null;
+// Flushes that left the queue but are still being written to Onyx. They can finish in a different order than they started.
+let ongoingFlushCount = 0;
 
 // We use `connectWithoutView` because it is not connected to any UI component.
 Onyx.connectWithoutView({
@@ -58,18 +58,15 @@ function getCurrentFlushPromise(): Promise<void> {
     return flushPromise ?? Promise.resolve();
 }
 
-/** Settles once the queued updates, or those of a flush that is still being written, are in Onyx. Rejects when that flush fails. */
-function waitForQueuedUpdatesToApply(): Promise<void> {
-    return flushPromise ?? ongoingFlushPromise ?? Promise.resolve();
+/** Whether updates are queued, or left the queue in a flush that is still being written to Onyx */
+function hasUnwrittenUpdates(): boolean {
+    return queuedOnyxUpdates.length > 0 || ongoingFlushCount > 0;
 }
 
 function flushQueue(): Promise<void> {
     let copyUpdates = [...queuedOnyxUpdates];
     const resolveCurrentFlush = resolveFlushPromise;
     const rejectCurrentFlush = rejectFlushPromise;
-    const currentFlushPromise = flushPromise;
-    // A flush without queued updates must not hide an earlier one that is still being written.
-    ongoingFlushPromise = currentFlushPromise ?? ongoingFlushPromise;
 
     // Clear queue immediately to prevent race conditions with new updates during Onyx processing
     queuedOnyxUpdates = [];
@@ -102,12 +99,11 @@ function flushQueue(): Promise<void> {
     const frameDropOperationID = copyUpdates.length > 0 ? startOperation(CONST.TELEMETRY.FRAME_DROPS.OPERATION_QUEUED_UPDATES) : undefined;
     // WRITE requests gate their lastUpdateID watermark advance on this flush (see OnyxUpdates.apply), so a
     // failure here keeps the watermark back and the next reconnect can refetch and reapply the missed updates.
+    ongoingFlushCount++;
     return Onyx.update(copyUpdates)
         .finally(() => {
             endOperation(frameDropOperationID);
-            if (ongoingFlushPromise === currentFlushPromise) {
-                ongoingFlushPromise = null;
-            }
+            ongoingFlushCount--;
         })
         .then(() => resolveCurrentFlush?.())
         .catch((error: unknown) => {
@@ -127,4 +123,4 @@ function getCurrentAccountID() {
     return currentAccountID;
 }
 
-export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, isEmpty, waitForQueuedUpdatesToApply};
+export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, isEmpty, hasUnwrittenUpdates};

@@ -12,7 +12,7 @@ import {
     save as savePersistedRequest,
     update as updatePersistedRequest,
 } from '@libs/actions/PersistedRequests';
-import {flushQueue, isEmpty} from '@libs/actions/QueuedOnyxUpdates';
+import {flushQueue, hasUnwrittenUpdates, isEmpty} from '@libs/actions/QueuedOnyxUpdates';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -365,6 +365,11 @@ function getQueueFlushedData() {
 }
 
 function applyQueueFlushedData() {
+    // The flush data can belong to a response that a later flush holds or that is still queued. The last flush applies it then.
+    if (hasUnwrittenUpdates()) {
+        Log.info('[SequentialQueue] Not applying queueFlushedData, because other updates are not written yet');
+        return;
+    }
     const queueFlushedData = getQueueFlushedData();
     if (queueFlushedData.length === 0) {
         Log.info('[SequentialQueue] No queueFlushedData to apply');

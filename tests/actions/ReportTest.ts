@@ -2139,6 +2139,38 @@ describe('actions/Report', () => {
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
     });
 
+    it('should record the result under the given ID, also when a later OpenReport for the newest page replaces the request', async () => {
+        const REPORT_ID = 'openReport_newestPageResult';
+        const openReportParams = {
+            conciergeChat: undefined,
+            hasReportActions: true,
+            reportID: REPORT_ID,
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+        };
+
+        // Given a queued OpenReport for the newest page whose caller waits for its result
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        Report.openReport({...openReportParams, openReportResultID: '123'});
+        await waitForBatchedUpdates();
+
+        // When another OpenReport for the newest page replaces it
+        Report.openReport(openReportParams);
+        await waitForBatchedUpdates();
+
+        // Then the remaining request records the same result, because the caller would otherwise wait forever
+        const requests = PersistedRequests.getAll().filter((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
+        expect(requests).toHaveLength(1);
+        expect(requests.map(Report.getExpectedOpenReportResultID)).toEqual(['123']);
+
+        PersistedRequests.clear();
+        setHasRadio(true);
+        await waitForBatchedUpdates();
+    });
+
     it('should record the result of an OpenReport opened on a linked message for other tabs', async () => {
         const REPORT_ID = 'openReport_linkedResult';
         const isResultKey = (key: unknown) => typeof key === 'string' && key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT);

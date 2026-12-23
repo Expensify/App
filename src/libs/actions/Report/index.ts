@@ -438,6 +438,9 @@ type OpenReportActionBaseParams = {
 
     /** Whether the guided setup should create the "Review your workspace settings" task already completed */
     shouldAutoCompleteReviewWorkspaceSettingsTask?: boolean;
+
+    /** Records the result under this ID in OPEN_REPORT_RESULT, once the response is stored in Onyx or the request failed */
+    openReportResultID?: string;
 };
 
 type OpenReportActionParams = OpenReportActionBaseParams &
@@ -2026,6 +2029,7 @@ function openReport(params: OpenReportActionParams) {
         fullPolicySnapshot,
         delegateAccountID,
         shouldAutoCompleteReviewWorkspaceSettingsTask,
+        openReportResultID: requestedResultID,
     } = params;
     if (!reportID) {
         return;
@@ -2149,11 +2153,17 @@ function openReport(params: OpenReportActionParams) {
         },
     ];
 
+    // A request for the newest page replaces a queued one, so it also has to record the result that the queued one's caller waits for.
+    const replacedRequest = reportActionID
+        ? undefined
+        : getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === reportID && !request.data?.reportActionID);
+    const newestPageResultID = requestedResultID ?? (replacedRequest && getExpectedOpenReportResultID(replacedRequest));
+
     // Lets a tab that isn't the leader stop waiting for a message that never comes. On success it lands once the leader's queue drains.
     let queueFlushedData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT>> | undefined;
-    if (reportActionID) {
+    if (reportActionID || newestPageResultID) {
         // Keyed by the request, so a later write for another OpenReport of the same report can't overwrite this one's result
-        const openReportResultID = rand64();
+        const openReportResultID = newestPageResultID ?? rand64();
         const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${openReportResultID}` as const;
         const created = Date.now();
         queueFlushedData = [{onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created}}];

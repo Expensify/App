@@ -1,4 +1,5 @@
 import {applyUpdates} from '@libs/actions/OnyxUpdateManager/utils/applyUpdates';
+import {queueOnyxUpdates} from '@libs/actions/QueuedOnyxUpdates';
 import {resolveOpenAppDuplicationConflictAction, resolveReconnectDuplicationConflictAction, resolveReplaceReceiptConflicts} from '@libs/actions/RequestConflictUtils';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
@@ -454,6 +455,42 @@ describe('SequentialQueue', () => {
         // Then the flush data is applied right away instead of waiting for some later request to drain the queue
         expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toEqual({accountID: 1234});
         expect(SequentialQueue.getQueueFlushedData()).toEqual([]);
+    });
+
+    it('should apply queueFlushedData only after every flush that is still being written', async () => {
+        // Given a flush that is still being written, whose request saved flush data
+        const flushedUpdate: OnyxUpdate<typeof ONYXKEYS.USER_METADATA> = {key: 'userMetadata', onyxMethod: 'set', value: {accountID: 1234}};
+        const write = Promise.withResolvers<void>();
+        SequentialQueue.pause();
+        await SequentialQueue.saveQueueFlushedData(flushedUpdate);
+        await waitForBatchedUpdates();
+        const updateSpy = jest.spyOn(Onyx, 'update').mockReturnValueOnce(write.promise);
+        SequentialQueue.unpause();
+        updateSpy.mockRestore();
+
+        // When a later flush is written first
+        SequentialQueue.pause();
+        SequentialQueue.unpause();
+        await waitForBatchedUpdates();
+
+        // Then the flush data waits, because it would claim that the response it belongs to is stored
+        expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toBeUndefined();
+
+        // When the earlier flush is written while a new response is staged
+        await queueOnyxUpdates([{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]);
+        write.resolve();
+        await waitForBatchedUpdates();
+
+        // Then the flush data still waits, because it can belong to the staged response
+        expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toBeUndefined();
+
+        // When the staged response is written too
+        SequentialQueue.pause();
+        SequentialQueue.unpause();
+        await waitForBatchedUpdates();
+
+        // Then the flush data lands
+        expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toEqual({accountID: 1234});
     });
 
     it('should leave the flush data to the leader when a tab that lost leadership while paused unpauses', async () => {
