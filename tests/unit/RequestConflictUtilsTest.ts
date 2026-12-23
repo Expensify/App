@@ -379,6 +379,9 @@ describe('RequestConflictUtils', () => {
         expect(renamedFile).toHaveProperty('name', 'renamed.csv');
         expect(renamedFile).toHaveProperty('source', localUri);
         expect(renamedFile).toHaveProperty('uri', localUri);
+
+        // And the name and type are still there after the queue is stored as JSON, so they survive an app restart
+        expect(JSON.parse(JSON.stringify(renamedFile))).toMatchObject({name: 'renamed.csv', type: 'text/csv'});
     });
 
     it('resolveEditCommentWithNewAddCommentRequest should keep the queued attachment when the edit kept it', () => {

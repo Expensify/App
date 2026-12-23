@@ -71,24 +71,40 @@ function onOngoingRequestFinishedByOtherTab(callbackFunction: (request: AnyReque
     ongoingRequestFinishedByOtherTabCallback = callbackFunction;
 }
 
+/**
+ * Another tab may have changed a request that is still waiting here, for example by editing its comment. Each tab counts
+ * its own requests, so two of them can have the same index: the report action has to match too.
+ */
+function adoptChangedRequests(diskRequests: AnyRequest[]) {
+    if (isClientTheLeader()) {
+        return;
+    }
+    persistedRequests = persistedRequests.map((request) => {
+        const requestIndex = getClientRequestIndex(request);
+        const reportActionID = request.data?.reportActionID;
+        if (requestIndex == null || !reportActionID) {
+            return request;
+        }
+        return diskRequests.find((r) => getClientRequestIndex(r) === requestIndex && r.data?.reportActionID === reportActionID) ?? request;
+    });
+}
+
 function adoptLeaderDeletions(diskRequests: AnyRequest[]) {
     if (isClientTheLeader()) {
         return;
     }
-    const diskRequestsByIndex = new Map<number, AnyRequest>();
+    const diskIDs = new Set<number>();
     for (const r of diskRequests) {
         const requestIndex = getClientRequestIndex(r);
         if (requestIndex != null) {
-            diskRequestsByIndex.set(requestIndex, r);
+            diskIDs.add(requestIndex);
         }
     }
-    // Another tab may also have changed a request, for example an edit to a comment that is still waiting to be sent
-    persistedRequests = persistedRequests.map((r) => diskRequestsByIndex.get(getClientRequestIndex(r) ?? -1) ?? r);
     const previousLength = persistedRequests.length;
     const removedRequests: AnyRequest[] = [];
     persistedRequests = persistedRequests.filter((r) => {
         const requestIndex = getClientRequestIndex(r);
-        const isKept = requestIndex == null || diskRequestsByIndex.has(requestIndex);
+        const isKept = requestIndex == null || diskIDs.has(requestIndex);
         if (!isKept) {
             removedRequests.push(r);
         }
@@ -123,6 +139,11 @@ Onyx.connectWithoutView({
         // Exception 2: Other browser tabs can enqueue requests. We detect these
         // by checking for request indexes not in knownRequestIDs, and merge them in.
         if (isInitialized && val != null) {
+            const isCrossTabWrite = pendingOnyxWrites === 0;
+            if (isCrossTabWrite) {
+                adoptChangedRequests(val);
+            }
+
             const newFromOtherTabs = val.filter((r) => {
                 const requestIndex = getClientRequestIndex(r);
                 return requestIndex != null && !knownRequestIDs.has(requestIndex);
@@ -143,7 +164,6 @@ Onyx.connectWithoutView({
                 return;
             }
 
-            const isCrossTabWrite = pendingOnyxWrites === 0;
             if (isCrossTabWrite) {
                 adoptLeaderDeletions(val);
             }
