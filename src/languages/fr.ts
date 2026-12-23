@@ -10918,6 +10918,35 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             defaultCompanyCardVendor: {
                 label: 'Fournisseur par défaut des cartes d’entreprise',
             },
+            exportToMultipleAccounts: 'Configurer l’exportation vers plusieurs comptes',
+            cardProgramAccount: {
+                label: 'Compte du programme de carte',
+                description: 'Remplacer le compte de l’espace de travail pour ces programmes de cartes.',
+                descriptionLevel2: 'Remplacer le compte de l’espace de travail pour ce programme de carte.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Tous les programmes utilisent le compte par défaut';
+                    }
+                    return {
+                        one: `${count} programme avec compte personnalisé`,
+                        other: `${count} programmes avec comptes personnalisés`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Compte par carte',
+                description: 'Remplacez le compte de programme pour des cartes individuelles.',
+                descriptionLevel2: 'Remplacer le compte de programme pour ces cartes.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Toutes les cartes utilisent des comptes de programme';
+                    }
+                    return {
+                        one: `${count} carte avec un compte personnalisé`,
+                        other: `${count} cartes avec comptes personnalisés`,
+                    };
+                },
+            },
             noJournalsFound: 'Aucun journal bancaire trouvé',
             noJournalsFoundDescription: 'Veuillez ajouter un journal bancaire dans Odoo et synchroniser à nouveau la connexion',
             autoSyncDescription: 'Synchronisez Odoo et Expensify automatiquement, chaque jour. Les notes de frais se synchronisent en temps réel.',

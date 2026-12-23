@@ -1182,6 +1182,11 @@ const SettingsModalStackNavigator = createModalStackNavigator<SettingsNavigatorP
     [SCREENS.WORKSPACE.ACCOUNTING.ODOO_DEFAULT_COMPANY_CARD_VENDOR]: () =>
         require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/export/OdooDefaultCompanyCardVendorPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.ODOO_COMPANY_CARD_ACCOUNT]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/export/OdooCompanyCardAccountPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_CARD_PROGRAM_ACCOUNT]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/export/OdooCardProgramAccountPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_CARD_PROGRAM_ACCOUNT_SELECTOR]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/export/OdooCardProgramAccountSelectorPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_CARD_ACCOUNT]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/export/OdooCardAccountPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_CARD_ACCOUNT_CARD_LIST]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/export/OdooCardAccountCardListPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.ODOO_ADVANCED]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooAdvancedPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXPORT_METHOD]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooExportMethodPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.ODOO_BILL_PAYMENT_JOURNAL]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooBillPaymentJournalPage').default,

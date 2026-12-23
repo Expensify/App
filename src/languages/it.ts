@@ -10823,6 +10823,35 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             defaultCompanyCardVendor: {
                 label: 'Fornitore predefinito della carta aziendale',
             },
+            exportToMultipleAccounts: 'Configura l’esportazione su più conti',
+            cardProgramAccount: {
+                label: 'Conto del programma carta',
+                description: 'Ignora il conto spazio di lavoro per questi programmi di carta.',
+                descriptionLevel2: 'Ignora il conto dello spazio di lavoro per questo programma di carte.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Tutti i programmi usano il conto predefinito';
+                    }
+                    return {
+                        one: `${count} programma con conto personalizzato`,
+                        other: `${count} programmi con conti personalizzati`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Conto per carta',
+                description: 'Sostituisci il conto del programma per le singole carte.',
+                descriptionLevel2: 'Sostituisci il conto del programma per queste carte.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Tutte le carte usano conti di programma';
+                    }
+                    return {
+                        one: `${count} carta con conto personalizzato`,
+                        other: `${count} carte con conti personalizzati`,
+                    };
+                },
+            },
             noJournalsFound: 'Nessun giornale bancario trovato',
             noJournalsFoundDescription: 'Aggiungi un giornale bancario in Odoo e sincronizza di nuovo la connessione',
             autoSyncDescription: 'Sincronizza automaticamente Odoo ed Expensify ogni giorno. I report si sincronizzano in tempo reale.',

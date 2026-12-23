@@ -5153,6 +5153,8 @@ const CONST = {
         SYNC_TRAVEL_INVOICING_SETTLEMENTS: 'syncTravelInvoicingSettlements',
         TRAVEL_INVOICING_SETTLEMENTS_JOURNAL_ID: 'travelInvoicingSettlementsJournalID',
         TRAVEL_INVOICING_PAYABLE_ACCOUNT_ID: 'travelInvoicingPayableAccountID',
+        EXPORT_TO_MULTIPLE_ACCOUNTS: 'exportToMultipleAccounts',
+        CARD_PROGRAM_ACCOUNT_PREFIX: 'cardProgramAccount_',
     },
 
     ODOO_MAPPING_VALUE: {
@@ -7139,6 +7141,11 @@ const CONST = {
              * Name of Card NVP for Business Central custom export accounts
              */
             NVP_BUSINESS_CENTRAL_EXPORT_ACCOUNT: 'business_central_export_account',
+
+            /**
+             * Name of Card NVP for Odoo custom export accounts
+             */
+            NVP_ODOO_EXPORT_ACCOUNT: 'odoo_export_account',
         },
         EXPORT_CARD_POLICY_TYPES: {
             /**
@@ -7221,6 +7228,11 @@ const CONST = {
              * Name of Card NVP for Business Central custom export accounts
              */
             NVP_BUSINESS_CENTRAL_EXPORT_ACCOUNT_POLICY_ID: 'business_central_export_account_policy_id',
+
+            /**
+             * Name of Card NVP for Odoo custom export accounts
+             */
+            NVP_ODOO_EXPORT_ACCOUNT_POLICY_ID: 'odoo_export_account_policy_id',
         },
     },
     AVATAR_ROW_SIZE: {

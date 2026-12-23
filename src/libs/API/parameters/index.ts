@@ -177,6 +177,8 @@ export type {default as UpdateOdooSyncExpensifyCardSettlementsParams} from './Up
 export type {default as UpdateOdooSettlementsJournalParams} from './UpdateOdooSettlementsJournalParams';
 export type {default as UpdateOdooSyncTravelInvoicingSettlementsParams} from './UpdateOdooSyncTravelInvoicingSettlementsParams';
 export type {default as UpdateOdooTravelInvoicingSettlementsJournalParams} from './UpdateOdooTravelInvoicingSettlementsJournalParams';
+export type {default as UpdateOdooExportToMultipleAccountsParams} from './UpdateOdooExportToMultipleAccountsParams';
+export type {default as UpdateOdooCardProgramAccountParams} from './UpdateOdooCardProgramAccountParams';
 export type {default as UpdateOdooTravelInvoicingPayableAccountParams} from './UpdateOdooTravelInvoicingPayableAccountParams';
 export type {default as SyncPolicyToCountParams} from './SyncPolicyToCountParams';
 export type {default as UpdateCountEnableNewCategoriesParams} from './UpdateCountEnableNewCategoriesParams';

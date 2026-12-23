@@ -645,6 +645,8 @@ const WRITE_COMMANDS = {
     UPDATE_ODOO_SETTLEMENTS_JOURNAL: 'UpdateOdooSettlementsJournal',
     UPDATE_ODOO_SYNC_TRAVEL_INVOICING_SETTLEMENTS: 'UpdateOdooSyncTravelInvoicingSettlements',
     UPDATE_ODOO_TRAVEL_INVOICING_SETTLEMENTS_JOURNAL: 'UpdateOdooTravelInvoicingSettlementsJournal',
+    UPDATE_ODOO_EXPORT_TO_MULTIPLE_ACCOUNTS: 'UpdateOdooExportToMultipleAccounts',
+    UPDATE_ODOO_CARD_PROGRAM_ACCOUNT: 'UpdateOdooCardProgramAccount',
     UPDATE_ODOO_TRAVEL_INVOICING_PAYABLE_ACCOUNT: 'UpdateOdooTravelInvoicingPayableAccount',
     UPDATE_COUNT_ENABLE_NEW_CATEGORIES: 'UpdateCountEnableNewCategories',
     UPDATE_COUNT_FIELD_MAPPING: 'UpdateCountFieldMapping',
@@ -1531,6 +1533,8 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_ODOO_SETTLEMENTS_JOURNAL]: Parameters.UpdateOdooSettlementsJournalParams;
     [WRITE_COMMANDS.UPDATE_ODOO_SYNC_TRAVEL_INVOICING_SETTLEMENTS]: Parameters.UpdateOdooSyncTravelInvoicingSettlementsParams;
     [WRITE_COMMANDS.UPDATE_ODOO_TRAVEL_INVOICING_SETTLEMENTS_JOURNAL]: Parameters.UpdateOdooTravelInvoicingSettlementsJournalParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_EXPORT_TO_MULTIPLE_ACCOUNTS]: Parameters.UpdateOdooExportToMultipleAccountsParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_CARD_PROGRAM_ACCOUNT]: Parameters.UpdateOdooCardProgramAccountParams;
     [WRITE_COMMANDS.UPDATE_ODOO_TRAVEL_INVOICING_PAYABLE_ACCOUNT]: Parameters.UpdateOdooTravelInvoicingPayableAccountParams;
     [WRITE_COMMANDS.UPDATE_COUNT_ENABLE_NEW_CATEGORIES]: Parameters.UpdateCountEnableNewCategoriesParams;
     [WRITE_COMMANDS.UPDATE_COUNT_FIELD_MAPPING]: Parameters.UpdateCountFieldMappingParams;

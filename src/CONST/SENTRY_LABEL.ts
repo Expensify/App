@@ -2605,6 +2605,7 @@ const SENTRY_LABEL = {
                 SYNC_TRAVEL_BILLING_SETTLEMENTS_SWITCH: 'WorkspaceAccountingOdoo-SyncTravelBillingSettlementsSwitch',
                 TRAVEL_BILLING_SETTLEMENT_JOURNAL: 'WorkspaceAccountingOdoo-TravelBillingSettlementJournal',
                 TRAVEL_BILLING_PAYABLE_ACCOUNT: 'WorkspaceAccountingOdoo-TravelBillingPayableAccount',
+                EXPORT_TO_MULTIPLE_ACCOUNTS_SWITCH: 'WorkspaceAccountingOdoo-ExportToMultipleAccountsSwitch',
             },
             COUNT: {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingCount-AccountsSwitch',
@@ -2941,6 +2942,13 @@ const SENTRY_LABEL = {
             CARD_PROGRAM_ACCOUNT_FEED: 'WorkspaceZohoBooks-CardProgramAccountFeed',
             CARD_ACCOUNT_FEED: 'WorkspaceZohoBooks-CardAccountFeed',
             CARD_ACCOUNT_CARD: 'WorkspaceZohoBooks-CardAccountCard',
+        },
+        ODOO: {
+            CARD_PROGRAM_ACCOUNT: 'WorkspaceOdoo-CardProgramAccount',
+            CARD_ACCOUNT: 'WorkspaceOdoo-CardAccount',
+            CARD_PROGRAM_ACCOUNT_FEED: 'WorkspaceOdoo-CardProgramAccountFeed',
+            CARD_ACCOUNT_FEED: 'WorkspaceOdoo-CardAccountFeed',
+            CARD_ACCOUNT_CARD: 'WorkspaceOdoo-CardAccountCard',
         },
         CONNECTIONS: {
             CARD: 'WorkspaceConnections-Card',
