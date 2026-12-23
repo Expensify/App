@@ -156,7 +156,7 @@ function SubmitDetailsPage({
     const [hasOnlyPersonalPolicies = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasOnlyPersonalPoliciesUtil});
     const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
     const {isOffline} = useNetwork();
-    const isLookingAroundUser = useShouldOpenSelfDMExpenseInSpend();
+    const shouldOpenSelfDMExpenseInSpend = useShouldOpenSelfDMExpenseInSpend();
 
     const hasEndedOpenSubmitFlowSpan = useRef(false);
     const endOpenSubmitFlowSpan = () => {
@@ -479,7 +479,7 @@ function SubmitDetailsPage({
             optimisticChatReportID: routeReportID,
             navigationReportID: postSubmitNavigationReportID,
             linkedTrackedExpenseReportAction: transaction.linkedTrackedExpenseReportAction,
-            isLookingAroundUser,
+            shouldOpenSelfDMExpenseInSpend,
             isSelfDMDestination: isSelfDM(report),
         };
 

@@ -143,9 +143,9 @@ describe('navigateAfterExpenseCreate', () => {
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
-    it('should navigate to search for a LOOKING_AROUND user whose expense lands in their self-DM, even on the inbox tab', () => {
-        // A "Looking around / Something else" user creating an expense from global create while on the Inbox that lands in
-        // their self-DM should end up in Spend > Expenses, not that self-DM. The gate is scoped to isSelfDMDestination.
+    it('should navigate to search when a self-DM expense opens in Spend, even on the inbox tab', () => {
+        // An expense created from global create while on the Inbox should end up in Spend > Expenses, not the self-DM.
+        // The gate is scoped to isSelfDMDestination.
         mockIsReportTopmostSplitNavigator.mockReturnValue(true);
         mockGetIsNarrowLayout.mockReturnValue(true);
 
@@ -155,7 +155,7 @@ describe('navigateAfterExpenseCreate', () => {
             isFromGlobalCreate: true,
             hasMultipleTransactions: false,
             shouldFlagNewTransactionForChatPreview: false,
-            isLookingAroundUser: true,
+            shouldOpenSelfDMExpenseInSpend: true,
             isSelfDMDestination: true,
         });
 
@@ -165,7 +165,7 @@ describe('navigateAfterExpenseCreate', () => {
         expect(Navigation.dismissModalWithReport).not.toHaveBeenCalled();
     });
 
-    it('should keep forceReplace for a narrow Search navigation that is not the LOOKING_AROUND self-DM flow', () => {
+    it('should keep forceReplace for a narrow Search navigation that is not a self-DM expense opening in Spend', () => {
         // The forceReplace opt-out is scoped to the flow this fix is about, so every other caller keeps its existing
         // browser-history behaviour even though they hit the same linkTo no-op today.
         mockIsReportTopmostSplitNavigator.mockReturnValue(false);
@@ -177,16 +177,16 @@ describe('navigateAfterExpenseCreate', () => {
             isFromGlobalCreate: true,
             hasMultipleTransactions: false,
             shouldFlagNewTransactionForChatPreview: false,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isSelfDMDestination: false,
         });
 
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: 'type:expense', searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}), {forceReplace: true});
     });
 
-    it('should NOT route a LOOKING_AROUND user to search when the destination is a real report (not the self-DM)', () => {
-        // A LOOKING_AROUND user who later has a workspace and submits to a real report/friend from the Inbox must open that
-        // report, not always be sent to Search. isSelfDMDestination is false, so they are treated as "on inbox".
+    it('should NOT route to search when self-DM expenses open in Spend but the destination is a real report', () => {
+        // Submitting to a real report or a friend from the Inbox must open that report, not Search.
+        // isSelfDMDestination is false, so the user is treated as "on inbox".
         mockIsReportTopmostSplitNavigator.mockReturnValue(true);
         mockGetIsNarrowLayout.mockReturnValue(true);
 
@@ -196,7 +196,7 @@ describe('navigateAfterExpenseCreate', () => {
             isFromGlobalCreate: true,
             hasMultipleTransactions: false,
             shouldFlagNewTransactionForChatPreview: false,
-            isLookingAroundUser: true,
+            shouldOpenSelfDMExpenseInSpend: true,
             isSelfDMDestination: false,
         });
 

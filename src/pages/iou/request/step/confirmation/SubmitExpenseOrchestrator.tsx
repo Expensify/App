@@ -73,7 +73,7 @@ type SubmitExpenseOrchestratorProps = {
     isSelfDMDestination: boolean;
 
     /** Whether an expense whose only destination is the self-DM opens in Spend > Expenses, from useShouldOpenSelfDMExpenseInSpend. */
-    isLookingAroundUser: boolean;
+    shouldOpenSelfDMExpenseInSpend: boolean;
 
     /** Request sub-type (manual, scan, distance). Used for telemetry scenario derivation. */
     requestType: string | undefined;
@@ -135,7 +135,7 @@ function SubmitExpenseOrchestrator({
     isFromGlobalCreate,
     iouType,
     isSelfDMDestination,
-    isLookingAroundUser,
+    shouldOpenSelfDMExpenseInSpend,
     requestType,
     canDismissFromSearch,
     gpsRequired,
@@ -214,7 +214,7 @@ function SubmitExpenseOrchestrator({
             isReportTopmostSplit: isReportTopmostSplitNavigator(),
             isSearchTopmostFullScreen: isSearchTopmostFullScreenRoute(),
             isDestinationReportLoaded: !!destinationReportID && !!getReportOrDraftReport({reportID: destinationReportID, report: destinationReport})?.reportID,
-            isLookingAroundUser,
+            shouldOpenSelfDMExpenseInSpend,
             isSelfDMDestination,
         };
     };
@@ -303,9 +303,9 @@ function SubmitExpenseOrchestrator({
         // When Search is not visible (e.g. submitting from Home/Settings), we must navigate there.
         const isSearchVisible = isSearchTopmostFullScreenRoute();
         const shouldNavigateToSearch = !isSameType || !isSearchVisible;
-        // forceReplace resolves to a no-op for SEARCH.ROOT (it stays on the submitting tab), so skip it for the
-        // LOOKING_AROUND self-DM flow to make the navigation to Search actually happen. Other callers keep forceReplace.
-        const shouldSkipForceReplace = isFromGlobalCreateForNavigation && isLookingAroundUser && isSelfDMDestination;
+        // forceReplace resolves to a no-op for SEARCH.ROOT (it stays on the submitting tab), so skip it for
+        // self-DM expenses that open in Spend > Expenses to make the navigation to Search actually happen. Other callers keep forceReplace.
+        const shouldSkipForceReplace = isFromGlobalCreateForNavigation && shouldOpenSelfDMExpenseInSpend && isSelfDMDestination;
         setPendingSubmitFollowUpAction(shouldNavigateToSearch ? CONST.TELEMETRY.SUBMIT_FOLLOW_UP_ACTION.NAVIGATE_TO_SEARCH : CONST.TELEMETRY.SUBMIT_FOLLOW_UP_ACTION.DISMISS_MODAL_ONLY);
         markPendingSearchWrite();
 

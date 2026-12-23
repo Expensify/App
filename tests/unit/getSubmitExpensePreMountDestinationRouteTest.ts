@@ -58,7 +58,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
                 isCreatingTrackExpense: false,
                 isSelfDMDestination: false,
                 isOptimisticNewChatDestination: false,
-                isLookingAroundUser: false,
+                shouldOpenSelfDMExpenseInSpend: false,
                 isMovingTransactionFromTrackExpense: false,
             }),
         ).toEqual(expect.stringContaining('search'));
@@ -79,7 +79,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
                 isCreatingTrackExpense: false,
                 isSelfDMDestination: false,
                 isOptimisticNewChatDestination: false,
-                isLookingAroundUser: false,
+                shouldOpenSelfDMExpenseInSpend: false,
                 isMovingTransactionFromTrackExpense: false,
             }),
         ).toBeUndefined();
@@ -98,7 +98,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: false,
             isOptimisticNewChatDestination: false,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isMovingTransactionFromTrackExpense: false,
         });
 
@@ -119,7 +119,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: false,
             isOptimisticNewChatDestination: false,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isMovingTransactionFromTrackExpense: false,
         });
 
@@ -144,7 +144,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: false,
             isOptimisticNewChatDestination: false,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isMovingTransactionFromTrackExpense: false,
         });
 
@@ -168,7 +168,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: false,
             isOptimisticNewChatDestination: false,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isMovingTransactionFromTrackExpense: false,
         });
 
@@ -197,7 +197,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
                 isCreatingTrackExpense: false,
                 isSelfDMDestination: false,
                 isOptimisticNewChatDestination: false,
-                isLookingAroundUser: false,
+                shouldOpenSelfDMExpenseInSpend: false,
                 isMovingTransactionFromTrackExpense: true,
             }),
         ).toBeUndefined();
@@ -221,7 +221,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: false,
             isOptimisticNewChatDestination: false,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isMovingTransactionFromTrackExpense: false,
         });
 
@@ -248,7 +248,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: false,
             isOptimisticNewChatDestination: false,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isMovingTransactionFromTrackExpense: true,
         });
 
@@ -269,7 +269,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: true,
             isSelfDMDestination: false,
             isOptimisticNewChatDestination: false,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isMovingTransactionFromTrackExpense: false,
         });
 
@@ -290,7 +290,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: true,
             isOptimisticNewChatDestination: false,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isMovingTransactionFromTrackExpense: false,
         });
 
@@ -298,7 +298,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
         expect(route).toEqual(ROUTES.REPORT_WITH_ID.getRoute('123'));
     });
 
-    it('does NOT pre-insert the self-DM report for a LOOKING_AROUND user (they are routed to Search after submit)', () => {
+    it('does NOT pre-insert the self-DM report when self-DM expenses open in Spend (the user is routed to Search after submit)', () => {
         // Given a restricted user whose self-DM submission will finish in Search
         mockIsReportTopmostSplitNavigator.mockReturnValue(true);
 
@@ -313,7 +313,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: true,
             isOptimisticNewChatDestination: false,
-            isLookingAroundUser: true,
+            shouldOpenSelfDMExpenseInSpend: true,
             isMovingTransactionFromTrackExpense: false,
         });
 
@@ -334,7 +334,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: false,
             isOptimisticNewChatDestination: false,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isMovingTransactionFromTrackExpense: false,
         });
 
@@ -342,10 +342,9 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
         expect(route).toEqual(ROUTES.REPORT_WITH_ID.getRoute('123'));
     });
 
-    it('still pre-inserts the report for a LOOKING_AROUND user when the destination is a real report, not the self-DM (PAY)', () => {
+    it('still pre-inserts a real report when self-DM expenses open in Spend (PAY)', () => {
         // Given a restricted user paying into a real report rather than the self-DM
-        // A LOOKING_AROUND user who later has a workspace and submits to a real report/friend must keep the report
-        // pre-insert - the LOOKING_AROUND gate is scoped to isSelfDMDestination, so it does not fire here.
+        // The Spend routing is scoped to isSelfDMDestination, so submitting to a real report or a friend must keep the report pre-insert.
         // When submission evaluates the destination for speculative navigation
         const route = getSubmitExpensePreMountDestinationRoute({
             isTransactionReady: true,
@@ -357,7 +356,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: false,
             isOptimisticNewChatDestination: false,
-            isLookingAroundUser: true,
+            shouldOpenSelfDMExpenseInSpend: true,
             isMovingTransactionFromTrackExpense: false,
         });
 
@@ -382,7 +381,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
                 isCreatingTrackExpense: false,
                 isSelfDMDestination: false,
                 isOptimisticNewChatDestination: false,
-                isLookingAroundUser: false,
+                shouldOpenSelfDMExpenseInSpend: false,
                 isMovingTransactionFromTrackExpense: false,
             }),
         ).toBeUndefined();
@@ -403,7 +402,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: false,
             isOptimisticNewChatDestination: true,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isMovingTransactionFromTrackExpense: false,
         });
 
@@ -426,7 +425,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: false,
             isOptimisticNewChatDestination: true,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isMovingTransactionFromTrackExpense: false,
         });
 
@@ -452,7 +451,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
                 isCreatingTrackExpense: false,
                 isSelfDMDestination: false,
                 isOptimisticNewChatDestination: false,
-                isLookingAroundUser: false,
+                shouldOpenSelfDMExpenseInSpend: false,
                 isMovingTransactionFromTrackExpense: false,
             }),
         ).toBeUndefined();
@@ -478,7 +477,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: false,
             isOptimisticNewChatDestination: false,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isMovingTransactionFromTrackExpense: false,
         });
 
@@ -504,7 +503,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
                 isCreatingTrackExpense: false,
                 isSelfDMDestination: false,
                 isOptimisticNewChatDestination: false,
-                isLookingAroundUser: false,
+                shouldOpenSelfDMExpenseInSpend: false,
                 isMovingTransactionFromTrackExpense: false,
             }),
         ).toBeUndefined();
@@ -528,7 +527,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: false,
             isOptimisticNewChatDestination: false,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isMovingTransactionFromTrackExpense: false,
         });
 
@@ -558,7 +557,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
             isCreatingTrackExpense: false,
             isSelfDMDestination: false,
             isOptimisticNewChatDestination: false,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isMovingTransactionFromTrackExpense: false,
         });
 

@@ -94,7 +94,7 @@ type SubmitAmountArgs = {
     translate: LocalizedTranslate;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     /** Whether an expense whose only destination is the self-DM opens in Spend > Expenses, from useShouldOpenSelfDMExpenseInSpend. */
-    isLookingAroundUser: boolean;
+    shouldOpenSelfDMExpenseInSpend: boolean;
 
     // Submit-time Onyx data — supplied by the screen via AmountSubmitDataSync so this module owns no subscriptions.
     rules: OnyxCollection<OnyxTypes.Rule>;
@@ -359,7 +359,7 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
         quickAction,
         onboarding,
         introSelected,
-        isLookingAroundUser,
+        shouldOpenSelfDMExpenseInSpend,
         recentWaypoints,
         transactionViolations,
         transactionDrafts,
@@ -383,8 +383,7 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
     const optimisticTransactionID = rand64();
     const {optimisticChatReportID} = resolveOptimisticChatReportID([participant?.accountID ?? CONST.DEFAULT_NUMBER_ID, currentUserAccountID], report);
     const isTrackExpenseSubmit = iouType === CONST.IOU.TYPE.TRACK;
-    // Whether this expense's sole destination is the current user's self-DM. Scopes the LOOKING_AROUND
-    // "route to Spend > Expenses" behaviour to the self-DM case (matches the confirmation step).
+    // Only an expense whose sole destination is the current user's self-DM can open in Spend > Expenses (matches the confirmation step).
     const isSelfDMDestination = isSelfDMSoleDestination(participants, iouType, currentUserAccountID);
     const draftTransactionIDsList = Object.keys(transactionDrafts ?? {});
     const isSelfTourViewed = hasSeenTourSelector(onboarding);
@@ -480,7 +479,7 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
             backToReport,
             optimisticChatReportID,
             linkedTrackedExpenseReportAction: transaction?.linkedTrackedExpenseReportAction,
-            isLookingAroundUser,
+            shouldOpenSelfDMExpenseInSpend,
             isSelfDMDestination,
         });
     };
@@ -488,7 +487,7 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
         executeWrite: executeExpenseWrite,
         destinationReportID: isTrackExpenseSubmit ? (report?.reportID ?? selfDMReport?.reportID) : report?.reportID,
         isFromGlobalCreate: getIsFromGlobalCreate(transaction),
-        isLookingAroundUser,
+        shouldOpenSelfDMExpenseInSpend,
         isSelfDMDestination,
         telemetryContext: {
             scenario: isTrackExpenseSubmit ? CONST.TELEMETRY.SUBMIT_EXPENSE_SCENARIO.TRACK_EXPENSE : CONST.TELEMETRY.SUBMIT_EXPENSE_SCENARIO.REQUEST_MONEY_MANUAL,

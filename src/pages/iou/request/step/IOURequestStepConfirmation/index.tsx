@@ -261,7 +261,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
     const isManualRequest = transaction?.iouRequestType === CONST.IOU.REQUEST_TYPE.MANUAL;
     const isOdometerDistanceRequest = isOdometerDistanceRequestTransactionUtils(transaction);
     const isTimeRequest = requestType === CONST.IOU.REQUEST_TYPE.TIME;
-    const {isLookingAroundUser} = useSubmissionOnboardingIntent();
+    const {shouldOpenSelfDMExpenseInSpend} = useSubmissionOnboardingIntent();
     const privateIsArchivedMap = usePrivateIsArchivedMap();
 
     const receiptFilename = transaction?.receipt?.filename;
@@ -430,7 +430,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
             isFromGlobalCreate,
             isCreatingTrackExpense,
             isSelfDMDestination,
-            isLookingAroundUser,
+            shouldOpenSelfDMExpenseInSpend,
             isMovingTransactionFromTrackExpense,
             formHasBeenSubmitted,
         });
@@ -603,7 +603,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         isFromGlobalCreate,
         iouType,
         isSelfDMDestination,
-        isLookingAroundUser,
+        shouldOpenSelfDMExpenseInSpend,
         requestType,
         canDismissFromSearch,
         gpsRequired: !!gpsRequired,

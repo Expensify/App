@@ -27,7 +27,7 @@ type SubmitWithDismissFirstParams = {
     /** Whether the expense was initiated from the global FAB (no pre-existing report context). */
     isFromGlobalCreate?: boolean;
     /** Whether an expense whose only destination is the self-DM opens in Spend > Expenses, from useShouldOpenSelfDMExpenseInSpend. */
-    isLookingAroundUser?: boolean;
+    shouldOpenSelfDMExpenseInSpend?: boolean;
     /** Whether the sole destination for this expense is the current user's self-DM (Personal Space). */
     isSelfDMDestination?: boolean;
 };
@@ -53,7 +53,7 @@ function startDismissFirstTracking(
  *
  *   1. Search topmost            -> dismiss modal, defer write for Search skeleton
  *   2. Route pre-inserted        -> dismiss modal, write after transition (route already staged)
- *   3. Looking-Around self-DM    -> write owns navigation (routes to Search via navigateAfterExpenseCreate)
+ *   3. Self-DM opens in Spend    -> write owns navigation (routes to Search via navigateAfterExpenseCreate)
  *   4. Destination already shown -> dismiss modal, write after transition
  *   5. Destination loaded        -> reveal destination then dismiss, write after transition
  *   6. Destination not loaded    -> write immediately, then reveal-and-dismiss
@@ -66,7 +66,7 @@ function submitWithDismissFirst({
     destinationReportID,
     telemetryContext,
     isFromGlobalCreate = false,
-    isLookingAroundUser = false,
+    shouldOpenSelfDMExpenseInSpend = false,
     isSelfDMDestination = false,
 }: SubmitWithDismissFirstParams): void {
     const shouldStayOnSearch = isSearchTopmostFullScreenRoute();
@@ -90,9 +90,9 @@ function submitWithDismissFirst({
         return;
     }
 
-    // LOOKING_AROUND self-DM create must route to Spend > Expenses, so hand navigation to the write (like the fallback below)
+    // This self-DM expense must open in Spend > Expenses, so hand navigation to the write (like the fallback below)
     // and let navigateAfterExpenseCreate own the Search routing.
-    if (isFromGlobalCreate && isLookingAroundUser && isSelfDMDestination) {
+    if (isFromGlobalCreate && shouldOpenSelfDMExpenseInSpend && isSelfDMDestination) {
         startTracking(telemetryContext, {skipSubmitExpenseSpan: true});
         setFastPath(CONST.TELEMETRY.FAST_PATH_HANDLER.DEFAULT);
         // Narrow layout: navigateAfterExpenseCreate only switches the tab beneath the RHP and never closes the Create Expense

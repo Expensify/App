@@ -32,7 +32,7 @@ type SubmitNavigationSnapshot = {
     /** Whether the destination report is already loaded in Onyx. */
     isDestinationReportLoaded: boolean;
     /** Whether an expense whose only destination is the self-DM opens in Spend > Expenses, from useShouldOpenSelfDMExpenseInSpend. */
-    isLookingAroundUser: boolean;
+    shouldOpenSelfDMExpenseInSpend: boolean;
     /** Whether the sole destination for this expense is the current user's self-DM (Personal Space). */
     isSelfDMDestination: boolean;
 };
@@ -68,7 +68,7 @@ function canUseDismissModalFastPath(snapshot: SubmitNavigationSnapshot): boolean
  * Decision tree (evaluated top to bottom):
  *   isPreInserted && !isReportPreInserted                                       -> SEARCH_PRE_INSERT
  *   isReportPreInserted                                                         -> REPORT_PRE_INSERT
- *   isFromGlobalCreate && isLookingAroundUser && isSelfDMDestination && canDismissFromSearch -> SEARCH_DISMISS
+ *   isFromGlobalCreate && shouldOpenSelfDMExpenseInSpend && isSelfDMDestination && canDismissFromSearch -> SEARCH_DISMISS
  *   canUseDismissModalFastPath()                                                -> DISMISS_MODAL
  *   isFromGlobalCreate && canDismissFromSearch && isSearchTopmostFullScreen      -> SEARCH_DISMISS
  *   isReportInRHP && destinationReportID                                        -> REPORT_IN_RHP_DISMISS
@@ -85,7 +85,7 @@ function getSubmitHandler(snapshot: SubmitNavigationSnapshot): SubmitHandler {
         return SUBMIT_HANDLER.REPORT_PRE_INSERT;
     }
     // This must run before canUseDismissModalFastPath, which would open the self-DM instead of Spend > Expenses.
-    if (snapshot.isFromGlobalCreate && snapshot.isLookingAroundUser && snapshot.isSelfDMDestination && snapshot.canDismissFromSearch) {
+    if (snapshot.isFromGlobalCreate && snapshot.shouldOpenSelfDMExpenseInSpend && snapshot.isSelfDMDestination && snapshot.canDismissFromSearch) {
         return SUBMIT_HANDLER.SEARCH_DISMISS;
     }
     if (canUseDismissModalFastPath(snapshot)) {

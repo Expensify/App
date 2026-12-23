@@ -143,7 +143,7 @@ function useOdometerNavigation({
     policyForMovingExpenses,
     personalOutputCurrency,
 }: UseOdometerNavigationParams): (options: NavigateOptions) => Promise<void> {
-    const isLookingAroundUser = useShouldOpenSelfDMExpenseInSpend();
+    const shouldOpenSelfDMExpenseInSpend = useShouldOpenSelfDMExpenseInSpend();
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
@@ -231,7 +231,7 @@ function useOdometerNavigation({
             quickAction,
             policyRecentlyUsedCurrencies,
             introSelected,
-            isLookingAroundUser,
+            shouldOpenSelfDMExpenseInSpend,
             selfDMReport,
             policyForMovingExpenses,
             odometerStart,

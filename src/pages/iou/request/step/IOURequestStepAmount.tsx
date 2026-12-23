@@ -100,7 +100,7 @@ function IOURequestStepAmount({
     const [splitDraftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
     const [skipConfirmation] = useOnyx(`${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${transactionID}`);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const isLookingAroundUser = useShouldOpenSelfDMExpenseInSpend();
+    const shouldOpenSelfDMExpenseInSpend = useShouldOpenSelfDMExpenseInSpend();
 
     const isEditing = action === CONST.IOU.ACTION.EDIT;
 
@@ -178,7 +178,7 @@ function IOURequestStepAmount({
     const skipConfirmationPreMountRoute = getSkipConfirmationPreMountDestinationRoute(
         shouldSkipConfirmation,
         report?.reportID,
-        isLookingAroundUser,
+        shouldOpenSelfDMExpenseInSpend,
         isSelfDM(report) || isSelfDMSoleDestination(transaction?.participants ?? [], iouType, currentUserPersonalDetails.accountID),
     );
     usePreMountDestination(skipConfirmationPreMountRoute);
@@ -284,7 +284,7 @@ function IOURequestStepAmount({
             paymentMethod,
             formatPhoneNumber,
             isTrackIntentUser,
-            isLookingAroundUser,
+            shouldOpenSelfDMExpenseInSpend,
             policyTags,
             reportPolicyTags,
             ...submitData,

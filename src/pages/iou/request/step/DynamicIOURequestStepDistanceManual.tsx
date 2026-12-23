@@ -87,7 +87,7 @@ function DynamicIOURequestStepDistanceManual({
     // The page is also mounted on the static distance create screen, where there is nothing to go back to within the flow.
     const backTo = name === SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DISTANCE_MANUAL ? backPath : undefined;
     const {translate, formatPhoneNumber, dateFnsLocale} = useLocalize();
-    const isLookingAroundUser = useShouldOpenSelfDMExpenseInSpend();
+    const shouldOpenSelfDMExpenseInSpend = useShouldOpenSelfDMExpenseInSpend();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const styles = useThemeStyles();
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
@@ -353,7 +353,7 @@ function DynamicIOURequestStepDistanceManual({
             quickAction,
             policyRecentlyUsedCurrencies,
             introSelected,
-            isLookingAroundUser,
+            shouldOpenSelfDMExpenseInSpend,
             selfDMReport,
             policyForMovingExpenses,
             recentWaypoints,

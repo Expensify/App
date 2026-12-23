@@ -68,7 +68,7 @@ function IOURequestStepDistanceGPS({
     const delegateAccountID = useDelegateAccountID();
 
     const {translate, formatPhoneNumber, dateFnsLocale} = useLocalize();
-    const isLookingAroundUser = useShouldOpenSelfDMExpenseInSpend();
+    const shouldOpenSelfDMExpenseInSpend = useShouldOpenSelfDMExpenseInSpend();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
@@ -190,7 +190,7 @@ function IOURequestStepDistanceGPS({
             quickAction,
             policyRecentlyUsedCurrencies,
             introSelected,
-            isLookingAroundUser,
+            shouldOpenSelfDMExpenseInSpend,
             gpsCoordinates,
             gpsDistance: originalDistance,
             gpsModifiedDistance: modifiedDistance,

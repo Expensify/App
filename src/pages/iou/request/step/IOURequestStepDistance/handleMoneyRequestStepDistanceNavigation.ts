@@ -83,7 +83,7 @@ type MoneyRequestStepDistanceNavigationParams = {
     policyRecentlyUsedCurrencies?: string[];
     introSelected?: IntroSelected;
     /** Whether an expense whose only destination is the self-DM opens in Spend > Expenses, from useShouldOpenSelfDMExpenseInSpend. */
-    isLookingAroundUser: boolean;
+    shouldOpenSelfDMExpenseInSpend: boolean;
     draftTransactionIDs: string[] | undefined;
     selfDMReport: OnyxEntry<Report>;
     gpsCoordinates?: string;
@@ -235,7 +235,7 @@ function handleMoneyRequestStepDistanceNavigation({
     getCurrencyDecimals,
     participants,
     participantsPolicyTags,
-    isLookingAroundUser,
+    shouldOpenSelfDMExpenseInSpend,
     rules,
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
@@ -248,8 +248,7 @@ function handleMoneyRequestStepDistanceNavigation({
     const isOdometerDistance = odometerDistance !== undefined;
     const isGPSDistance = gpsDistance !== undefined && gpsCoordinates !== undefined;
     const distanceRequestType = getDistanceRequestType(transaction);
-    // Whether this expense's sole destination is the current user's self-DM. Scopes the LOOKING_AROUND
-    // "route to Spend > Expenses" behaviour to the self-DM case (matches the confirmation step).
+    // Only an expense whose sole destination is the current user's self-DM can open in Spend > Expenses (matches the confirmation step).
     const isSelfDMDestination = isSelfDMSoleDestination(participants, iouType, currentUserAccountID);
     const selectedRouteDistance = getSelectedRouteDistance(transaction);
 
@@ -321,7 +320,7 @@ function handleMoneyRequestStepDistanceNavigation({
             if (isCreatingTrackExpense && participant) {
                 submitWithDismissFirst({
                     isFromGlobalCreate: transactionIsFromGlobalCreate,
-                    isLookingAroundUser,
+                    shouldOpenSelfDMExpenseInSpend,
                     isSelfDMDestination,
                     executeWrite: (overrides) => {
                         trackExpense({
@@ -395,7 +394,7 @@ function handleMoneyRequestStepDistanceNavigation({
                             backToReport,
                             optimisticChatReportID,
                             linkedTrackedExpenseReportAction: transactionLinkedTrackedExpenseReportAction,
-                            isLookingAroundUser,
+                            shouldOpenSelfDMExpenseInSpend,
                             isSelfDMDestination,
                         });
                     },
@@ -415,7 +414,7 @@ function handleMoneyRequestStepDistanceNavigation({
 
             submitWithDismissFirst({
                 isFromGlobalCreate: transactionIsFromGlobalCreate,
-                isLookingAroundUser,
+                shouldOpenSelfDMExpenseInSpend,
                 isSelfDMDestination,
                 executeWrite: (overrides) => {
                     const distanceRequestPlan = planDistanceRequest({
@@ -492,7 +491,7 @@ function handleMoneyRequestStepDistanceNavigation({
                         backToReport,
                         optimisticChatReportID,
                         linkedTrackedExpenseReportAction: transactionLinkedTrackedExpenseReportAction,
-                        isLookingAroundUser,
+                        shouldOpenSelfDMExpenseInSpend,
                         isSelfDMDestination,
                     });
                 },

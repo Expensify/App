@@ -325,7 +325,7 @@ function DynamicIOURequestStepDistance({
         !isArchived &&
         !(isPolicyExpenseChatUtil(report) && ((policy?.requiresCategory ?? false) || (policy?.requiresTag ?? false)));
 
-    // The LOOKING_AROUND + self-DM flags are computed inline rather than hoisted into named consts on purpose: this
+    // The open-in-Spend and self-DM flags are computed inline rather than hoisted into named consts on purpose: this
     // component is already at React Compiler's memoization-preservation limit, and adding another top-level reactive
     // value tips it over so it can no longer preserve the manual memos below. Keep these inline.
     const skipConfirmationPreMountRoute = getSkipConfirmationPreMountDestinationRoute(

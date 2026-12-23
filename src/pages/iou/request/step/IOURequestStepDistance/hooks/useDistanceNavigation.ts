@@ -144,7 +144,7 @@ function useDistanceNavigation({
     recentWaypoints,
     introSelected,
 }: UseDistanceNavigationParams): () => void {
-    const isLookingAroundUser = useShouldOpenSelfDMExpenseInSpend();
+    const shouldOpenSelfDMExpenseInSpend = useShouldOpenSelfDMExpenseInSpend();
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const [lastSelectedDistanceRates] = useOnyx(ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES);
@@ -221,7 +221,7 @@ function useDistanceNavigation({
             quickAction,
             policyRecentlyUsedCurrencies,
             introSelected,
-            isLookingAroundUser,
+            shouldOpenSelfDMExpenseInSpend,
             selfDMReport,
             policyForMovingExpenses,
             recentWaypoints,
