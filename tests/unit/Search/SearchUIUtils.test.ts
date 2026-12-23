@@ -176,25 +176,33 @@ describe('SearchUIUtils', () => {
         expect(sort(CONST.SEARCH.SORT_ORDER.DESC)).toEqual([local, city, exempt]);
     });
 
-    it('translates each row status once and retains the order of tied rows', () => {
+    it('computes each row status rank once and retains the order of tied rows', () => {
         // Given mixed statuses and two rows with the same status in a non-ID order
-        const draft = createMock<Report>({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN});
-        const outstanding = createMock<Report>({stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED});
+        let statusReads = 0;
+        const draft = createMock<Report>({
+            get stateNum() {
+                statusReads += 1;
+                return CONST.REPORT.STATE_NUM.OPEN;
+            },
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        });
+        const outstanding = createMock<Report>({
+            get stateNum() {
+                statusReads += 1;
+                return CONST.REPORT.STATE_NUM.SUBMITTED;
+            },
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
         const first = buildTransactionRow(1, 'first', {report: outstanding});
         const second = buildTransactionRow(2, 'second', {report: draft});
         const third = buildTransactionRow(3, 'third', {report: outstanding});
-        let translationCount = 0;
-        const translateStatus: LocalizedTranslate = (path, ...parameters) => {
-            translationCount += 1;
-            return translate(path, ...parameters);
-        };
 
-        // When sorting the flat table by the displayed status
-        const sorted = getSortedTransactionData([third, second, first], localeCompare, translateStatus, CONST.SEARCH.TABLE_COLUMNS.STATUS, CONST.SEARCH.SORT_ORDER.ASC);
+        // When sorting the flat table by status
+        const sorted = getSortedTransactionData([third, second, first], localeCompare, translate, CONST.SEARCH.TABLE_COLUMNS.STATUS, CONST.SEARCH.SORT_ORDER.ASC);
 
-        // Then the translated status is computed once per row and the equal statuses stay in input order
+        // Then the server's status order is preserved, each rank is computed once, and equal statuses stay in input order
         expect(sorted).toEqual([second, third, first]);
-        expect(translationCount).toBe(3);
+        expect(statusReads).toBe(3);
     });
 
     it('sorts grouped transactions newest first', () => {

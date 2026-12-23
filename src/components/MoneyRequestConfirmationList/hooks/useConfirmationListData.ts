@@ -58,6 +58,7 @@ function useConfirmationListDataWithPolicy({
     payeePersonalDetails: payeePersonalDetailsProp,
     isReadOnly = false,
     isPolicyExpenseChat = false,
+    shouldShowReportField,
     isEditingSplitBill,
     expensesNumber = 0,
     receiptOptions,
@@ -73,6 +74,7 @@ function useConfirmationListDataWithPolicy({
     onConfirm,
     onSendMoney,
     onOpenParticipantPicker,
+    onIOUTypeChange,
     onSwitchToTransaction,
     isPerDiemRequest = false,
     isTimeRequest = false,
@@ -166,13 +168,6 @@ function useConfirmationListDataWithPolicy({
         setEmptyTaxAmountTransactionID(undefined);
     }
     const isTaxAmountEmpty = !!transactionID && emptyTaxAmountTransactionID === transactionID;
-
-    // The date input is remounted when a multi-scan swaps the receipt, so an entry it couldn't read is gone with it.
-    const [dateValidationErrorTransactionID, setDateValidationErrorTransactionID] = useState<string | undefined>();
-    if (dateValidationErrorTransactionID && dateValidationErrorTransactionID !== transactionID) {
-        setDateValidationErrorTransactionID(undefined);
-    }
-    const hasDateValidationError = !!transactionID && dateValidationErrorTransactionID === transactionID;
 
     const routeError = Object.values(transaction?.errorFields?.route ?? {}).at(0);
     const isTypeSplit = iouType === CONST.IOU.TYPE.SPLIT;
@@ -273,7 +268,6 @@ function useConfirmationListDataWithPolicy({
         isReadOnly,
         shouldShowDate,
         isTaxAmountEmpty,
-        hasDateValidationError,
         shouldShowAttendees,
     });
 
@@ -367,6 +361,7 @@ function useConfirmationListDataWithPolicy({
                 didConfirm: !!didConfirm,
                 canEnterScanFieldsManually,
                 isPolicyExpenseChat,
+                shouldShowReportField,
                 isDiscardModalVisible,
                 isScanRequest,
                 isEditingSplitBill,
@@ -374,8 +369,8 @@ function useConfirmationListDataWithPolicy({
                 fieldViewRefs,
                 onSubmitForm: confirm,
                 setEmptyTaxAmountTransactionID,
+                onIOUTypeChange,
                 onUnsavedAmountInputChange,
-                setDateValidationErrorTransactionID,
                 onActiveFieldChange,
             },
         },

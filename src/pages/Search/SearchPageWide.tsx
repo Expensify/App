@@ -24,7 +24,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SearchFullscreenNavigatorParamList} from '@libs/Navigation/types';
-import {buildCannedSearchQuery, getQueryHashes} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, getWideSearchResultsKey} from '@libs/SearchQueryUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -59,6 +59,8 @@ type SearchPageWideProps = {
     searchOverlayContent: React.ReactNode;
     /** Callback for Search to signal that real content is ready and the overlay can be dismissed. */
     onSearchContentReady: () => void;
+    /** Registers a mounted Search for its query; the returned cleanup unregisters it. */
+    registerSearchMount: (query: SearchQueryJSON) => () => void;
 };
 
 function SearchPageWide({
@@ -72,14 +74,12 @@ function SearchPageWide({
     route,
     searchOverlayContent,
     onSearchContentReady,
+    registerSearchMount,
 }: SearchPageWideProps) {
     const shouldShowLoadingSkeleton = useSearchLoadingState(contentQueryJSON, contentSearchResults);
 
     // Sorting a flat expense table can reuse its mounted list. The full query hash still identifies each server snapshot.
-    const resultsKey =
-        contentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE && !contentQueryJSON.groupBy && contentQueryJSON.hash >= 0
-            ? getQueryHashes({...contentQueryJSON, sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE, sortOrder: CONST.SEARCH.SORT_ORDER.DESC}).primaryHash
-            : contentQueryJSON?.hash;
+    const resultsKey = contentQueryJSON ? getWideSearchResultsKey(contentQueryJSON) : undefined;
 
     // A key change swaps the content layer while the previous results are still displayed, so the incoming layer
     // must not flash a skeleton over them. The first render has no previous hash so it keeps its skeleton.
@@ -171,6 +171,7 @@ function SearchPageWide({
                                                     onSortPressedCallback={onSortPressedCallback}
                                                     onDestinationVisible={endSubmitNavigationSpans}
                                                     onContentReady={onSearchContentReady}
+                                                    registerSearchMount={registerSearchMount}
                                                 />
                                             )}
                                         </Animated.View>

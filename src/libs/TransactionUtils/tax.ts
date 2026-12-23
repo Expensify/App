@@ -131,11 +131,15 @@ function formatTaxRateDisplayName(translate: LocalizedTranslate, taxRate: TaxRat
     return isDefault ? `${name} ${CONST.DOT_SEPARATOR} ${translate('common.default')}` : name;
 }
 
+function getDisplayDefaultTaxCode(policy: OnyxEntry<Policy>, transaction?: OnyxEntry<Transaction>): string | undefined {
+    return transaction ? getDefaultTaxCode(policy, transaction) : policy?.taxRates?.defaultExternalID;
+}
+
 /**
  * Adds the code and formatted label to each option in the tax picker.
  */
 function transformedTaxRates(translate: LocalizedTranslate, policy: OnyxEntry<Policy> | undefined, transaction?: OnyxEntry<Transaction>): Record<string, TaxRate> {
-    const defaultTaxCode = transaction ? getDefaultTaxCode(policy, transaction) : policy?.taxRates?.defaultExternalID;
+    const defaultTaxCode = getDisplayDefaultTaxCode(policy, transaction);
     return Object.fromEntries(
         Object.entries(policy?.taxRates?.taxes ?? {}).map(([code, rate]) => [code, {...rate, code, modifiedName: formatTaxRateDisplayName(translate, rate, defaultTaxCode === code)}]),
     );
@@ -212,7 +216,9 @@ function getWorkspaceTaxesSettingsName(translate: LocalizedTranslate, policy: On
  * Gets the name corresponding to the taxCode that is displayed to the user
  */
 function getTaxName(translate: LocalizedTranslate, policy: OnyxEntry<Policy>, transaction: OnyxEntry<Transaction>, shouldFallbackToValue = false) {
-    const defaultTaxCode = getDefaultTaxCode(policy, transaction);
+    const displayDefaultTaxCode = getDisplayDefaultTaxCode(policy, transaction);
+    // Without a transaction, the fallback still depends on currency while the label marks the workspace default.
+    const defaultTaxCode = transaction ? displayDefaultTaxCode : getDefaultTaxCode(policy, transaction);
 
     // Only fall back to the default tax code when tax tracking is enabled on the policy.
     // When taxes are disabled and the user deletes a tax, taxCode becomes undefined (the API returns null, which Onyx strips).
@@ -226,7 +232,6 @@ function getTaxName(translate: LocalizedTranslate, policy: OnyxEntry<Policy>, tr
         return transaction?.taxValue;
     }
 
-    const displayDefaultTaxCode = transaction ? defaultTaxCode : policy?.taxRates?.defaultExternalID;
     return taxRate ? formatTaxRateDisplayName(translate, taxRate, resolvedTaxCode === displayDefaultTaxCode) : undefined;
 }
 

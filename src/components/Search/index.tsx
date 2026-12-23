@@ -64,6 +64,7 @@ import {
     isCreatedDateType,
     isGroupedItemArray,
     isReportActionListItemType,
+    isReportSearchType,
     isSearchDataLoaded,
     isSearchPending,
     isSearchResultsEmpty as isSearchResultsEmptyUtil,
@@ -163,6 +164,9 @@ type SearchProps = {
     isMobileSelectionModeEnabled: boolean;
     onContentReady?: () => void;
 
+    /** Registers the mounted Search instance with the wide page until it is removed. */
+    registerSearchMount?: (query: SearchQueryJSON) => () => void;
+
     /** Callback from the parent (SearchPageNarrow) to end submit-expense navigation spans.
      *  Consolidates span-ending logic in one place. Accepts `wasListEmpty` for telemetry attributes. */
     onDestinationVisible?: (wasListEmpty: boolean, source: 'focus' | 'layout') => void;
@@ -179,9 +183,12 @@ function Search({
     isMobileSelectionModeEnabled,
     onSortPressedCallback,
     onContentReady,
+    registerSearchMount,
     onDestinationVisible,
 }: SearchProps) {
     const {type, sortBy, sortOrder, hash, similarSearchHash, groupBy, view} = shownQueryJSON;
+
+    useLayoutEffect(() => registerSearchMount?.(shownQueryJSON), [registerSearchMount, shownQueryJSON]);
 
     const {isOffline} = useNetwork();
     const prevIsOffline = usePrevious(isOffline);
@@ -198,6 +205,10 @@ function Search({
     const {markReportRHPWidth} = useWideRHPActions();
     const {currentSearchHash, currentSearchKey, shouldResetSearchQuery, suggestedSearches} = useSearchQueryContext();
     const {lastSearchType, shouldUseLiveData} = useSearchResultsContext();
+    // Cached rows can stay visible during a sort, but their cursor and carousel still belong to the previous snapshot.
+    const snapshotHash = searchResults?.search?.hash;
+    const isShowingPreviousSnapshot = !shouldUseLiveData && snapshotHash !== undefined && snapshotHash !== hash;
+    const displayedResultsHash = shouldUseLiveData ? hash : (snapshotHash ?? hash);
 
     const {setShouldResetSearchQuery} = useSearchQueryActions();
     const {setShouldShowFiltersBarLoading} = useSearchResultsActions();
@@ -235,7 +246,7 @@ function Search({
     const isActionLoadingSet = useActionLoadingReportIDs();
     const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
 
-    const isExpenseReportType = type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    const isExpenseReportType = isReportSearchType(type);
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
     const {isBetaEnabled} = usePermissions();
     const shouldShowColumnMenu = isBetaEnabled(CONST.BETAS.PINNABLE_TABLE_COLUMNS);
@@ -565,7 +576,6 @@ function Search({
             searchKey: currentSearchKey,
             offset: searchRequestOffset,
             shouldCalculateTotals,
-            prevReportsLength: filteredDataLength,
             isLoading: !!searchResults?.search?.isLoading,
             shouldSaveRecentSearch: searchRequestOffset === 0 && !shouldUseLiveData,
         });
@@ -593,10 +603,10 @@ function Search({
             searchKey: currentSearchKey,
             offset: searchRequestOffset,
             shouldCalculateTotals: true,
-            prevReportsLength: filteredDataLength,
             isLoading: false,
         });
     }, [
+        // Not read inside; kept so the totals retry still re-checks when the row count changes.
         filteredDataLength,
         handleSearch,
         shownQueryJSON,
@@ -721,7 +731,7 @@ function Search({
     const seedCarouselForOpenedExpense = useCallback(() => {
         const siblingTransactionIDs = carouselSiblingTransactionIDsRef.current;
         if (siblingTransactionIDs.length > 1) {
-            setActiveTransactionIDs(siblingTransactionIDs, {source: carouselSource, snapshotHash: hash});
+            setActiveTransactionIDs(siblingTransactionIDs, {source: carouselSource, snapshotHash: displayedResultsHash});
             // Mark the seed so the release effect below knows this instance owns a carousel. Without it an instance
             // that only ever seeded from a row press skipped its own cleanup and stranded `search:<hash>` behind.
             hasSeededCarouselRef.current = true;
@@ -729,7 +739,7 @@ function Search({
         }
         clearActiveTransactionIDsForSource(carouselSource);
         hasSeededCarouselRef.current = false;
-    }, [carouselSource, hash]);
+    }, [carouselSource, displayedResultsHash]);
 
     const selectRow = useCallback(
         async (item: SearchListItem, shouldSetOptimisticPreviewData?: boolean, event?: ModifiedMouseEvent, rowPersonalDetails?: PersonalDetailsList) => {
@@ -879,7 +889,6 @@ function Search({
                     offset,
                     searchKey: currentSearchKey,
                     hasMoreResults: !!searchResults?.search?.hasMoreResults,
-                    allowPostSearchRecount: true,
                 });
 
                 const route = ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({
@@ -975,7 +984,7 @@ function Search({
     // deleted from the list has to leave the carousel too). The active IDs are a dependency, not just a guard, so
     // that it re-runs and stands down when another screen takes ownership - see TransactionThreadNavigation.ts.
     useEffect(() => {
-        if (shouldShowLoadingState) {
+        if (shouldShowLoadingState || isShowingPreviousSnapshot) {
             return;
         }
         // The release below clears the carousel on the way out, which flips the active IDs and re-runs this effect.
@@ -983,13 +992,13 @@ function Search({
         if (!isSearchTopmostFullScreenRoute()) {
             return;
         }
-        if (!shouldRefreshActiveTransactionIDs(carouselSource, carouselSiblingTransactionIDs)) {
+        if (!shouldRefreshActiveTransactionIDs(carouselSource, carouselSiblingTransactionIDs, hash)) {
             return;
         }
         setActiveTransactionIDs(carouselSiblingTransactionIDs, {source: carouselSource, snapshotHash: hash});
         hasSeededCarouselRef.current = true;
         // eslint-disable-next-line react-hooks/exhaustive-deps -- carouselSiblingsKey is an order-sensitive proxy for the array, which is rebuilt on every search data change
-    }, [carouselSiblingsKey, activeCarouselTransactionIDs, carouselSource, hash, shouldShowLoadingState, isFocused]);
+    }, [carouselSiblingsKey, activeCarouselTransactionIDs, carouselSource, hash, shouldShowLoadingState, isShowingPreviousSnapshot, isFocused]);
 
     // The effect above seeds the carousel with no row press, so this list has to release it when the user leaves
     // for another tab - otherwise the Spend page's expenses page on inside any one-transaction report opened later.
@@ -1100,10 +1109,6 @@ function Search({
         wantedOffsetRef.current = undefined;
     }, [hash]);
 
-    // Cached rows may stay on screen during a sort. Their cursor belongs to the previous query.
-    const snapshotHash = searchResults?.search?.hash;
-    const isShowingPreviousSnapshot = !shouldUseLiveData && snapshotHash !== undefined && snapshotHash !== hash;
-
     // rebuilds report ends too, only a scroll moves the visible rows; not onScroll, it's a worklet on native
     const hasScrolledSinceLastEndRef = useRef(true);
     const onViewableItemsChanged = () => {
@@ -1158,7 +1163,6 @@ function Search({
                     searchKey: currentSearchKey,
                     offset: nextOffset,
                     shouldCalculateTotals: shouldCalculateNextPageTotals,
-                    prevReportsLength: filteredDataLength,
                     isLoading: false,
                 });
             }
@@ -1184,7 +1188,6 @@ function Search({
             searchKey: currentSearchKey,
             offset: nextOffset,
             shouldCalculateTotals: shouldCalculateNextPageTotals,
-            prevReportsLength: filteredDataLength,
             isLoading: false,
         });
         // offline path returned above, so we never arm with no request running
@@ -1212,7 +1215,6 @@ function Search({
         shownQueryJSON,
         currentSearchKey,
         shouldCalculateNextPageTotals,
-        filteredDataLength,
     ]);
 
     // Ask again for a page that never arrived, either because a search was still running when the list hit
@@ -1552,7 +1554,6 @@ function Search({
                 searchKey: currentSearchKey,
                 offset: 0,
                 shouldCalculateTotals: shouldCalculateTotalsOnRetry,
-                prevReportsLength: filteredDataLength,
                 isLoading: !!searchResults?.search?.isLoading,
                 // Must match the page-level request this retry triggers, or search() re-sends the query as an upgrade.
                 shouldSaveRecentSearch: true,
@@ -1685,9 +1686,9 @@ function Search({
     }
 
     // Transaction lists (expense, invoice, and trip without the TravelApproval beta) render through the flat or grouped view
-    // depending on groupBy; chat, expense-report, task and trip rooms each have their own dedicated view. Every view composes
+    // depending on groupBy; chat, expense-report, bill, task and trip rooms each have their own dedicated view. Every view composes
     // BaseSearchList directly, and the snapshot, lifecycle and selection providers stay here so the data layer runs once.
-    const isTransactionListView = type !== CONST.SEARCH.DATA_TYPES.CHAT && type !== CONST.SEARCH.DATA_TYPES.TASK && type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT && !shouldReturnTripRooms;
+    const isTransactionListView = type !== CONST.SEARCH.DATA_TYPES.CHAT && type !== CONST.SEARCH.DATA_TYPES.TASK && !isReportSearchType(type) && !shouldReturnTripRooms;
 
     let searchTablePaddingRightStyle;
     if (!isTask) {
@@ -1775,6 +1776,7 @@ function Search({
         searchListContent = (
             <ExpenseFlatSearchView
                 {...commonViewProps}
+                resultsHash={displayedResultsHash}
                 isAttendeesEnabledForMovingPolicy={isAttendeesEnabledForMovingPolicy}
                 nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
                 policyCategories={policyCategories}

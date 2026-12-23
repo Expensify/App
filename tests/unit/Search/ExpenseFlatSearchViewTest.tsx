@@ -192,9 +192,10 @@ type RenderOverrides = {
 function renderView(overrides: RenderOverrides = {}) {
     let data = overrides.data ?? createMockData(3);
     let queryJSON = STABLE_QUERY_JSON;
+    let resultsHash = queryJSON.hash;
     let activeRole: string | null = null;
 
-    function Wrapper({rows, query}: {rows: SearchListItem[]; query: SearchQueryJSON}) {
+    function Wrapper({rows, query, snapshotHash}: {rows: SearchListItem[]; query: SearchQueryJSON; snapshotHash: number}) {
         const onSelectRow = useCallback((item: SearchListItem) => overrides.onSelectRow?.(item), []);
         const onEndReached = useCallback(() => {}, []);
         const onLayout = useCallback(() => {}, []);
@@ -205,6 +206,7 @@ function renderView(overrides: RenderOverrides = {}) {
         const view = (
             <ExpenseFlatSearchView
                 queryJSON={query}
+                resultsHash={snapshotHash}
                 data={rows}
                 columns={columns}
                 canSelectMultiple={overrides.canSelectMultiple ?? false}
@@ -241,6 +243,7 @@ function renderView(overrides: RenderOverrides = {}) {
                 <Wrapper
                     rows={data}
                     query={queryJSON}
+                    snapshotHash={resultsHash}
                 />
             </ComposeProviders>
         </ActiveElementRoleContext.Provider>
@@ -252,8 +255,9 @@ function renderView(overrides: RenderOverrides = {}) {
             activeRole = role;
             result.rerender(renderWithCurrentSearch());
         },
-        setSearch: (query: SearchQueryJSON, rows: SearchListItem[]) => {
+        setSearch: (query: SearchQueryJSON, rows: SearchListItem[], snapshotHash = query.hash) => {
             queryJSON = query;
+            resultsHash = snapshotHash;
             data = rows;
             result.rerender(renderWithCurrentSearch());
         },
@@ -361,6 +365,7 @@ describe('ExpenseFlatSearchView', () => {
         const sortedQuery = {...STABLE_QUERY_JSON, hash: 1, sortBy: CONST.SEARCH.TABLE_COLUMNS.TAX_RATE};
         mockCurrentSearchHash.current = sortedQuery.hash;
         setActiveRole(CONST.ROLE.BUTTON);
+        setSearch(sortedQuery, data, STABLE_QUERY_JSON.hash);
         pressEnter();
 
         // Then Enter is available to the header instead of opening the remembered expense

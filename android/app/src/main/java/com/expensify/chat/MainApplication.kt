@@ -12,7 +12,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import androidx.multidex.MultiDexApplication
-import com.expensify.chat.bootsplash.BootSplashPackage
 import com.expensify.chat.navbar.NavBarManagerPackage
 import com.expensify.chat.shortcutManagerModule.ShortcutManagerPackage
 import com.margelo.nitro.nitrofetch.AutoPrefetcher
@@ -41,7 +40,6 @@ class MainApplication : MultiDexApplication(), ReactApplication {
                     // Packages that cannot be autolinked yet can be added manually here, for example:
                     // add(MyReactNativePackage())
                     add(ShortcutManagerPackage())
-                    add(BootSplashPackage())
                     add(ExpensifyAppPackage())
                     add(RNTextInputResetPackage())
                     add(NavBarManagerPackage())
