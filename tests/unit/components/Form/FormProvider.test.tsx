@@ -297,6 +297,124 @@ describe('FormProvider', () => {
         expect(FormActions.clearErrorFields).not.toHaveBeenCalled();
     });
 
+    it.each([false, true])('revalidates changed rules only with a validation key (%s)', async (shouldRevalidate) => {
+        // Given a touched field rejected by the previous validation rules
+        const onSubmit = jest.fn();
+        const previousValidate = jest.fn(() => ({name: 'Invalid under previous rules'}));
+        const nextValidate = jest.fn(() => ({}));
+        const props = {formID: FORM_ID, submitButtonText: 'Submit', onSubmit};
+        const result = render(
+            <FormProvider
+                {...props}
+                validate={previousValidate}
+                validationKey={shouldRevalidate ? 'previous-rules' : undefined}
+            >
+                <RegisteredInput />
+            </FormProvider>,
+        );
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByTestId('mock-input-name'));
+        fireEvent.press(screen.getByTestId('mock-submit-button'));
+        expect(mockFormWrapper.mock.lastCall?.[0].isAlertVisible).toBe(true);
+
+        // When new rules accept the same value without another input event
+        result.rerender(
+            <FormProvider
+                {...props}
+                validate={nextValidate}
+                validationKey={shouldRevalidate ? 'next-rules' : undefined}
+            >
+                <RegisteredInput />
+            </FormProvider>,
+        );
+
+        // Then opt-in forms update their errors without losing values or submitting
+        expect(mockFormWrapper.mock.lastCall?.[0].isAlertVisible).toBe(!shouldRevalidate);
+        if (shouldRevalidate) {
+            expect(nextValidate).toHaveBeenCalledWith(expect.objectContaining({name: 'value'}), expect.any(Function));
+        } else {
+            expect(nextValidate).not.toHaveBeenCalled();
+        }
+        expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it('does not revalidate when the validator changes but the validation key stays the same', async () => {
+        // Given a form that has already validated its loaded rules
+        const props = {formID: FORM_ID, submitButtonText: 'Submit', onSubmit: jest.fn(), validationKey: 'loaded-rules'};
+        const result = render(
+            <FormProvider
+                {...props}
+                validate={() => ({})}
+            >
+                <RegisteredInput />
+            </FormProvider>,
+        );
+        await waitForBatchedUpdatesWithAct();
+        const nextValidate = jest.fn(() => ({}));
+
+        // When the parent creates a new callback without loading new rules
+        result.rerender(
+            <FormProvider
+                {...props}
+                validate={nextValidate}
+            >
+                <RegisteredInput />
+            </FormProvider>,
+        );
+
+        // Then callback identity alone does not trigger validation
+        expect(nextValidate).not.toHaveBeenCalled();
+    });
+
+    it.each(['form', 'field', 'both'] as const)('preserves %s server errors during automatic revalidation', async (errorType) => {
+        // Given server errors already saved before the form loads its rules
+        const errors = errorType === 'field' ? undefined : {[latestErrorKey]: 'Server error'};
+        const errorFields = errorType === 'form' ? undefined : {name: {server: 'Server field error'}};
+        await act(async () => {
+            await Onyx.set(FORM_ID, {errors, errorFields});
+        });
+        await waitForBatchedUpdatesWithAct();
+        const validate = jest.fn(() => ({}));
+        const props = {formID: FORM_ID, submitButtonText: 'Submit', onSubmit: jest.fn(), validate};
+        const result = render(
+            <FormProvider
+                {...props}
+                validationKey="initial-rules"
+            >
+                <RegisteredInput />
+            </FormProvider>,
+        );
+        await waitForBatchedUpdatesWithAct();
+        expect(FormActions.clearErrors).not.toHaveBeenCalled();
+        expect(FormActions.clearErrorFields).not.toHaveBeenCalled();
+
+        // When replacement rules revalidate the inputs without a user edit
+        result.rerender(
+            <FormProvider
+                {...props}
+                validationKey="replacement-rules"
+            >
+                <RegisteredInput />
+            </FormProvider>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then validation runs while server errors remain available to the form
+        expect(validate).toHaveBeenCalledTimes(2);
+        expect(FormActions.clearErrors).not.toHaveBeenCalled();
+        expect(FormActions.clearErrorFields).not.toHaveBeenCalled();
+        expect(mockFormWrapper.mock.lastCall?.[0].serverErrorFields).toEqual(errorFields);
+        if (errors) {
+            expect(mockFormWrapper.mock.lastCall?.[0].serverErrorMessage).toBe('Server error');
+        }
+        expect(props.onSubmit).not.toHaveBeenCalled();
+
+        // When the user edits the input, normal validation can clear the server errors
+        fireEvent.press(screen.getByTestId('mock-input-name'));
+        expect(FormActions.clearErrors).toHaveBeenCalledTimes(errors ? 1 : 0);
+        expect(FormActions.clearErrorFields).toHaveBeenCalledTimes(errorFields ? 1 : 0);
+    });
+
     it('clears server errors and error fields when validation runs and they exist', async () => {
         render(
             <FormProvider
