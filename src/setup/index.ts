@@ -52,6 +52,7 @@ export default function () {
 
     // Must run before Onyx.init(), which loads the saved values into the cache
     if (__DEV__) {
+        // eslint-disable-next-line no-console
         detectSkippedOnyxSaves((key) => console.warn(`[Onyx] A change to ${key} was not saved because the cached value was edited in place. Edit a copy instead.`));
     }
 
