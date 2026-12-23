@@ -22,9 +22,9 @@ jest.mock('@pages/iou/request/step/withFullTransactionOrNotFound', () => (Compon
 jest.mock(
     '@pages/iou/request/step/StepScreenWrapper',
     () =>
-        ({children, shouldShowNotFoundPage}: {children: (props: {didScreenTransitionEnd: boolean}) => React.ReactNode; shouldShowNotFoundPage?: boolean}) => {
+        ({children, shouldShowNotFoundPage}: {children: React.ReactNode | ((props: {didScreenTransitionEnd: boolean}) => React.ReactNode); shouldShowNotFoundPage?: boolean}) => {
             mockState.shouldShowNotFoundPage = shouldShowNotFoundPage;
-            return children({didScreenTransitionEnd: true});
+            return typeof children === 'function' ? children({didScreenTransitionEnd: true}) : children;
         },
 );
 
