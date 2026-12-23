@@ -3,6 +3,7 @@ import CONST from '@src/CONST';
 
 import {PUBLIC_DOMAINS_SET, Str} from 'expensify-common';
 
+import {isRecord} from './ObjectUtils';
 import {parsePhoneNumber} from './PhoneNumber';
 
 /**
@@ -85,17 +86,20 @@ function areEmailsFromSamePrivateDomain(email1: string, email2: string): boolean
     return Str.extractEmailDomain(email1).toLowerCase() === Str.extractEmailDomain(email2).toLowerCase();
 }
 
-function postSAMLLogin(body: FormData): Promise<Response | void> {
-    return fetch(`${CONFIG.EXPENSIFY.SAML_URL}/login`, {
+async function postSAMLLogin(body: FormData): Promise<{url: string} | undefined> {
+    const response = await fetch(`${CONFIG.EXPENSIFY.SAML_URL}/login`, {
         method: CONST.NETWORK.METHOD.POST,
         body,
         credentials: 'omit',
-    }).then((response) => {
-        if (!response.ok) {
-            throw new Error('An error occurred while logging in. Please try again');
-        }
-        return response.json() as Promise<Response>;
     });
+    if (!response.ok) {
+        throw new Error('An error occurred while logging in. Please try again');
+    }
+    const data: unknown = await response.json();
+    if (!isRecord(data) || typeof data.url !== 'string') {
+        return undefined;
+    }
+    return {url: data.url};
 }
 
 function formatE164PhoneNumber(phoneNumber: string, countryCode: number) {

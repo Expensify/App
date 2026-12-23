@@ -21,7 +21,7 @@ const NON_RETRYABLE_LIST_STATUSES = new Set([401, 404, 422]);
  * one nested via `@actions/github` -> `@octokit/core`) and `instanceof`
  * compares identity, so it can miss real errors thrown by octokit.
  */
-function isPermanentListError(error: unknown): boolean {
+function isPermanentListError(error: unknown): error is {status: number} {
     if (typeof error !== 'object' || error === null || !('status' in error)) {
         return false;
     }
@@ -148,7 +148,7 @@ async function listForRepoWithRetry(params: Parameters<typeof GithubUtils.octoki
         } catch (error) {
             lastError = error;
             if (isPermanentListError(error)) {
-                console.warn(`listForRepo failed with permanent status ${(error as {status?: number}).status}; not retrying`, error);
+                console.warn(`listForRepo failed with permanent status ${error.status}; not retrying`, error);
                 throw error;
             }
             const delay = LIST_RETRY_DELAYS_MS.at(attempt - 1);
