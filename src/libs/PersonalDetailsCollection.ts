@@ -83,8 +83,8 @@ function getAllSnapshotPersonalDetails(snapshotData: SearchResultDataType): Reco
 }
 
 /**
- * Requests and responses stored by an older app version still write to the legacy key, which nothing reads anymore. Every legacy write was
- * a merge, so each one becomes the matching collection merge. Null values are kept, because they remove people added optimistically.
+ * The server and requests stored by an older app version can still write to the legacy key, which nothing reads anymore. Every legacy write
+ * is a merge, so each one becomes the matching collection merge. Null values are kept, because they remove people added optimistically.
  */
 function convertLegacyPersonalDetailsUpdates(updates: AnyOnyxUpdate[]): AnyOnyxUpdate[] {
     return updates.map((update) => {
