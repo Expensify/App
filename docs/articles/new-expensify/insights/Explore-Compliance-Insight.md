@@ -52,6 +52,8 @@ In the navigation tabs (on the left on web, on the bottom on mobile), select **I
 
 For **Violations by submitter**, **Violations by approver**, and **Top violations**, the details panel also shows **Recent history** for the selected member or violation type. Select **View all** in **Recent history** to review matching flagged expenses grouped by period in **Spend**.
 
+For **Top violations** with **Submitters** selected, **Top submitters** shows the members behind that violation type. For **Violations by submitter** and **Violations by approver**, **Top violations** shows the selected member’s violation types. Select a member or violation type in these lists to open its details panel.
+
 ## What Compliance AI insight cards show
 
 AI insight cards highlight changes in recorded violations and show where violations are concentrated by type, submitter, or approver. Rules identify patterns in your expense data, and AI summarizes them. Open the flagged expenses to investigate what might explain a pattern.
