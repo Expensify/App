@@ -150,7 +150,7 @@ function FeatureTrainingModal({
                 }}
                 onClose={closeModal}
                 width={width}
-                enableEdgeToEdgeBottomSafeAreaPadding
+                enableEdgeToEdgeBottomSafeAreaPadding={!shouldUseCenteredModal}
             >
                 {children}
             </FeatureTraining>

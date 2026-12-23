@@ -36,8 +36,9 @@ function useScrollableWrapper({shouldUseScrollView: shouldUseScrollViewProp = fa
 
     const shouldUseScrollView = shouldUseScrollViewProp || isInLandscapeMode;
 
+    // A bottom docked modal reaches the bottom edge of the window as a sheet and as a card, so both need the inset. A centered modal doesn't.
     // Drop the inset while the keyboard is up, otherwise a gap appears above it.
-    const shouldAddBottomSafeAreaPadding = !hasFixedWidth && !isKeyboardActive;
+    const shouldAddBottomSafeAreaPadding = (enableEdgeToEdgeBottomSafeAreaPadding || !hasFixedWidth) && !isKeyboardActive;
     const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({
         addBottomSafeAreaPadding: enableEdgeToEdgeBottomSafeAreaPadding && !shouldUseScrollView && shouldAddBottomSafeAreaPadding,
         addOfflineIndicatorBottomSafeAreaPadding: false,
