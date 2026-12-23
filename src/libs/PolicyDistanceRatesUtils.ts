@@ -14,6 +14,7 @@ import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
 
 import {format} from 'date-fns';
+import {formatInTimeZone} from 'date-fns-tz';
 import Onyx from 'react-native-onyx';
 
 import type {Option} from './searchOptions';
@@ -425,7 +426,8 @@ function shouldDeletingRatesTurnOffAutoUpdate(
     policy: OnyxEntry<Policy>,
     customUnit: CustomUnit | undefined,
     rateIDsToDelete: string[],
-    today = format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
+    // The server dates government rates in UTC
+    today = formatInTimeZone(new Date(), 'UTC', CONST.DATE.FNS_FORMAT_STRING),
 ): boolean {
     const autoUpdateCountry = policy?.shouldAutoUpdateGovernmentDistanceRates ? getAutoUpdateGovernmentRateCountry(policy) : undefined;
     if (!autoUpdateCountry) {
