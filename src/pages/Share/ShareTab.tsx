@@ -5,6 +5,7 @@ import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMembe
 import Text from '@components/Text';
 
 import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
+import useAllVisibleReportActions from '@hooks/useAllVisibleReportActions';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebouncedState from '@hooks/useDebouncedState';
@@ -31,6 +32,7 @@ import {expensifyLoginsSelector} from '@libs/UserUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useEffect, useState} from 'react';
@@ -57,7 +59,7 @@ function ShareTab() {
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const {activePolicyID} = useActivePolicyContext();
     const [draftComments] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT);
-    const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
+    const visibleReportActionsData = useAllVisibleReportActions();
     const reportNames = useAllReportNames();
     const reportEmptiness = useReportEmptiness();
     const reportAttention = useReportAttention();
@@ -193,7 +195,7 @@ function ShareTab() {
 
     return (
         <SelectionList
-            data={areOptionsInitialized ? styledRecentReports : (CONST.EMPTY_ARRAY as unknown as never[])}
+            data={areOptionsInitialized ? styledRecentReports : getEmptyArray<never>()}
             customListHeaderContent={customListHeader}
             textInputOptions={textInputOptions}
             style={{listStyle: [styles.ph2, styles.pb2, styles.overscrollBehaviorContain]}}

@@ -64,9 +64,7 @@ import type DatabaseSizeMeasurement from './DatabaseSizeMeasurement';
 import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
 import type {
     SpendDataSignatureDerivedValue,
-    OneOnOneChatReportIDsDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
     ReportAttention,
     ReportAttentionDerivedValue,
     ReportEmptinessDerivedValue,
@@ -75,7 +73,6 @@ import type {
     ReportStatus,
     ReportStatusDerivedValue,
     SortedReportActionsDerivedValue,
-    VisibleReportActionsDerivedValue,
 } from './DerivedValues';
 import type DeviceBiometrics from './DeviceBiometrics';
 import type DismissedProductTraining from './DismissedProductTraining';
@@ -115,6 +112,7 @@ import type {
 import type EarlyRenewalOfferEligibility from './EarlyRenewalOfferEligibility';
 import type EnableGlobalReimbursementsModal from './EnableGlobalReimbursementsModal';
 import type ExpenseRule from './ExpenseRule';
+import type ExpenseTableEdit from './ExpenseTableEdit';
 import type ExpensifyCardBankAccountMetadata from './ExpensifyCardBankAccountMetadata';
 import type ExpensifyCardLoadingState from './ExpensifyCardLoadingState';
 import type ExpensifyCardSettings from './ExpensifyCardSettings';
@@ -222,7 +220,7 @@ import type {RecentSearchItem} from './RecentSearch';
 import type RecentWaypoint from './RecentWaypoint';
 import type ReimbursementAccount from './ReimbursementAccount';
 import type Report from './Report';
-import type {ReportActions} from './ReportAction';
+import type {ReportActions, VisibleReportActions} from './ReportAction';
 import type ReportAction from './ReportAction';
 import type ReportActionReactions from './ReportActionReactions';
 import type ReportActionsDrafts from './ReportActionsDrafts';
@@ -489,6 +487,7 @@ export type {
     WorkspaceTravelSettings,
     WorkspaceMembersSelectedForBulkEdit,
     WorkspaceCategoriesSelectedForBulkEdit,
+    ExpenseTableEdit,
     UserLocation,
     UserMetadata,
     UserWallet,
@@ -604,11 +603,9 @@ export type {
     ReportStatusDerivedValue,
     LastSearchParams,
     ApprovalRulesByPolicyIDDerivedValue,
-    VisibleReportActionsDerivedValue,
+    VisibleReportActions,
     SortedReportActionsDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
     SpendDataSignatureDerivedValue,
-    OneOnOneChatReportIDsDerivedValue,
     ScheduleCallDraft,
     ValidateUserAndGetAccessiblePolicies,
     VacationDelegate,

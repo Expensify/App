@@ -3,6 +3,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
+import useSpendDataSignature from '@hooks/useSpendDataSignature';
 import useTabFocusedRefresh from '@hooks/useTabFocusedRefresh';
 
 import {search} from '@libs/actions/Search';
@@ -162,7 +163,7 @@ function useRecentlyAddedData(): RecentlyAddedData {
 
     const [searchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`);
     useShowSearchSnapshots(hash === undefined ? undefined : [hash]);
-    const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
+    const spendDataSignature = useSpendDataSignature();
 
     const [pendingTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: pendingTransactionIDsSelector});
 
@@ -225,7 +226,7 @@ function useRecentlyAddedData(): RecentlyAddedData {
     };
 
     // The list below only patches in expenses made on this device. One made elsewhere moves the signature once it arrives.
-    useTabFocusedRefresh(SCREENS.HOME, [hash, isOffline, spendDataSignature?.expenses ?? 0].join('|'), fireSearch);
+    useTabFocusedRefresh(SCREENS.HOME, [hash, isOffline, spendDataSignature.expenses].join('|'), fireSearch);
 
     const snapshotData = searchResults?.data;
 
