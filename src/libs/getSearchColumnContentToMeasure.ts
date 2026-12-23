@@ -28,7 +28,6 @@ import measureMicroStrongTextWidth from './measureTextWidth/measureMicroStrongTe
 import {getTagGLCode, getVendorDisplayName} from './PolicyUtils';
 import {getReportName} from './ReportNameUtils';
 import {getPolicyName, getReportStatusTranslation} from './ReportUtils';
-import {isReportFieldColumn} from './SearchColumnsUtils';
 import {
     getTransactionPolicyID,
     isTransactionCategoryGroupListItemType,
@@ -139,11 +138,6 @@ const DYNAMICALLY_SIZED_SEARCH_COLUMNS = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME,
     CONST.SEARCH.TABLE_COLUMNS.TRAVELER,
 ]);
-
-/** Whether a column is sized from its content. Report field columns hold free text too, but each is named after its field, so they can't be listed above. */
-function isDynamicallySizedSearchColumn(column: SearchColumnType): boolean {
-    return DYNAMICALLY_SIZED_SEARCH_COLUMNS.has(column) || isReportFieldColumn(column);
-}
 
 /**
  * Columns sized to fit their content exactly rather than sharing the row's spare space. Their content is a fixed-size
@@ -308,9 +302,6 @@ function getTransactionColumnContentToMeasure(
  * title, and the formatted display names the row was built with for the people columns.
  */
 function getExpenseReportColumnContentToMeasure(column: SearchColumnType, item: ExpenseReportListItemType, translate: LocalizedTranslate): SearchColumnContent[] {
-    if (isReportFieldColumn(column)) {
-        return [{text: item.reportFieldValues?.[column] ?? undefined}];
-    }
     switch (column) {
         case CONST.SEARCH.TABLE_COLUMNS.STATUS:
             // The status renders in a badge rather than the row's own text style, so it is measured in the badge's font.
@@ -465,7 +456,7 @@ function measureSearchHeaderLabelWidth(text: string, labelGap: number): number |
 export default getSearchColumnContentToMeasure;
 export {
     getTransactionColumnContentToMeasure,
-    isDynamicallySizedSearchColumn,
+    DYNAMICALLY_SIZED_SEARCH_COLUMNS,
     HUGGED_SEARCH_COLUMNS,
     SEARCH_COLUMN_HEADER_TRANSLATION_KEYS,
     getSearchColumnEditButtonReserve,
