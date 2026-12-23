@@ -109,6 +109,7 @@ function PushRowModal({
             <ScreenWrapper
                 includePaddingTop={false}
                 enableEdgeToEdgeBottomSafeAreaPadding
+                shouldMeasureKeyboardAvoidingViewOnScreen
                 testID="PushRowModal"
                 forwardedFSClass={forwardedFSClass}
             >

@@ -75,6 +75,7 @@ function StateSelectorModal({isVisible, currentState, onStateSelected, onClose, 
                 style={[styles.pb0]}
                 includePaddingTop={false}
                 enableEdgeToEdgeBottomSafeAreaPadding
+                shouldMeasureKeyboardAvoidingViewOnScreen
                 testID="StateSelectorModal"
             >
                 <HeaderWithBackButton

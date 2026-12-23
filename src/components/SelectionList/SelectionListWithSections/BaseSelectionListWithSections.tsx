@@ -1,3 +1,4 @@
+import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
 import Footer from '@components/SelectionList/components/Footer';
 import SelectionListEmptyState from '@components/SelectionList/components/SelectionListEmptyState';
 import TextInput from '@components/SelectionList/components/TextInput';
@@ -117,6 +118,10 @@ function BaseSelectionListWithSectionsImpl({
     const scrollEnabled = useScrollEnabled();
     const {singleExecution} = useSingleExecution();
     const {isKeyboardShown} = useKeyboardState();
+
+    // In edge-to-edge mode the screen only avoids the keyboard above the bottom safe area, so the list has to keep its padding.
+    const isKeyboardOffsettingBottomSafeAreaPadding = useContext(ScreenWrapperStatusContext)?.isKeyboardOffsettingBottomSafeAreaPadding ?? false;
+    const shouldDropSafeAreaPaddingForKeyboard = isKeyboardShown && !isKeyboardOffsettingBottomSafeAreaPadding;
     const {safeAreaPaddingBottomStyle} = useSafeAreaPaddings();
     const triggerScrollEvent = useScrollEventEmitter();
     const hasFooter = !!footerContent || !!confirmButtonOptions?.showButton;
@@ -124,7 +129,7 @@ function BaseSelectionListWithSectionsImpl({
     // Without a footer, the list itself has to stay clear of the bottom safe area and of the sticky offline indicator.
     const paddingBottomStyle = useBottomSafeSafeAreaPaddingStyle({
         addOfflineIndicatorBottomSafeAreaPadding: !!addBottomSafeAreaPadding && !hasFooter,
-        style: isKeyboardShown || hasFooter ? undefined : safeAreaPaddingBottomStyle,
+        style: shouldDropSafeAreaPaddingForKeyboard || hasFooter ? undefined : safeAreaPaddingBottomStyle,
     });
 
     const {flattenedData, disabledIndexes, itemsCount, selectedItems, initialFocusedIndex, firstFocusableIndex} = useFlattenedSections(sections, initiallyFocusedItemKey);
@@ -206,7 +211,7 @@ function BaseSelectionListWithSectionsImpl({
         if (!item || shouldTreatItemAsDisabled(item)) {
             return;
         }
-        return item as ListItem;
+        return item;
     };
 
     const selectRow = (item: ListItem, indexToFocus?: number) => {

@@ -75,6 +75,7 @@ function CountrySelectorModal({isVisible, currentCountry, onCountrySelected, onC
                 style={[styles.pb0]}
                 includePaddingTop={false}
                 enableEdgeToEdgeBottomSafeAreaPadding
+                shouldMeasureKeyboardAvoidingViewOnScreen
                 testID="CountrySelectorModal"
             >
                 <HeaderWithBackButton

@@ -1,3 +1,5 @@
+import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
+
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import useKeyboardState from '@hooks/useKeyboardState';
 import useRecordScrollForFrameDrops from '@hooks/useRecordScrollForFrameDrops';
@@ -15,7 +17,7 @@ import type {ComponentRef} from 'react';
 import {useIsFocused} from '@react-navigation/native';
 import {FlashList} from '@shopify/flash-list';
 import {deepEqual} from 'fast-equals';
-import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
+import React, {useContext, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
 
 import type {DataDetailsType, ListItem, SelectionListProps} from './types';
@@ -109,6 +111,10 @@ function BaseSelectionListImpl({
     const recordScrollForFrameDrops = useRecordScrollForFrameDrops();
     const {singleExecution} = useSingleExecution();
     const {isKeyboardShown} = useKeyboardState();
+
+    // In edge-to-edge mode the screen only avoids the keyboard above the bottom safe area, so the list has to keep its padding.
+    const isKeyboardOffsettingBottomSafeAreaPadding = useContext(ScreenWrapperStatusContext)?.isKeyboardOffsettingBottomSafeAreaPadding ?? false;
+    const shouldDropSafeAreaPaddingForKeyboard = isKeyboardShown && !isKeyboardOffsettingBottomSafeAreaPadding;
     const {safeAreaPaddingBottomStyle} = useSafeAreaPaddings();
 
     // Kept out of the destructuring default so the `!!` doesn't bail the component out of React Compiler.
@@ -130,7 +136,7 @@ function BaseSelectionListImpl({
     // Without a footer, the list itself has to stay clear of the bottom safe area and of the sticky offline indicator.
     const paddingBottomStyle = useBottomSafeSafeAreaPaddingStyle({
         addOfflineIndicatorBottomSafeAreaPadding: !!addBottomSafeAreaPadding && !hasFooter,
-        style: isKeyboardShown ? undefined : safeAreaPaddingBottomStyle,
+        style: shouldDropSafeAreaPaddingForKeyboard ? undefined : safeAreaPaddingBottomStyle,
     });
 
     const {disabledIndexes, disabledArrowKeyIndexes, selectedOptions, disabledSelectedIndexes} = data.reduce(
