@@ -41,9 +41,10 @@ import type {AIInsight, InsightsDashboard as InsightsDashboardRecord, InsightsDa
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import viewRef from '@src/types/utils/viewRef';
 
+import type {ComponentRef} from 'react';
 import type {OnyxCollection} from 'react-native-onyx';
 
-import React, {useRef, useState} from 'react';
+import React, {useLayoutEffect, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, FadeOut, LinearTransition} from 'react-native-reanimated';
 
@@ -82,7 +83,7 @@ import INSIGHTS_DASHBOARD_SPECS, {
 import InsightsDashboardVisibilityTracker from './InsightsDashboardVisibilityTracker';
 import {getExclusionsByGraph} from './insightsExclusions';
 import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
-import {applyHandledByStage, getHandledByStage} from './insightsHandledByStage';
+import {applyHandledByStage, resolveHandledByStages} from './insightsHandledByStage';
 import buildInsightsJsonQuery, {buildOtherSortOrderQueryJSON} from './insightsQueries';
 import {getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey, shouldListSlowestFirst, getShouldShowSortOrderControl} from './insightsSortOrders';
 import InsightsTabSelector from './InsightsTabSelector';
@@ -92,9 +93,11 @@ import {getDashboardState, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE, isDas
 import InsightsEmptyState from './states/InsightsEmptyState';
 import InsightsNoExpensesState from './states/InsightsNoExpensesState';
 import InsightsUpsellState from './states/InsightsUpsellState';
+import useInsightsDashboardQuery from './useInsightsDashboardQuery';
 import {getInsightsLoadKey} from './useInsightsDashboardSpans';
 import useInsightsExport from './useInsightsExport';
 import useInsightsFilters from './useInsightsFilters';
+import useInsightsLastDay from './useInsightsLastDay';
 import useInsightsTagLevelOptions from './useInsightsTagLevelOptions';
 import useReusableAverageGraph from './useReusableAverageGraph';
 import useShouldUseInsightsChipControls from './useShouldUseInsightsChipControls';
@@ -232,6 +235,11 @@ function InsightsDashboardContent({
     const layoutTransition = !isReducedMotionEnabled && previousAIRowContentKey !== aiRowContentKey ? INSIGHTS_ROW_LAYOUT_TRANSITION : undefined;
     const icons = useMemoizedLazyExpensifyIcons(['OfflineCloud']);
     const triggerScrollEvent = useScrollEventEmitter();
+    const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+    // Switching tabs doesn't remount the ScrollView, so it keeps the old scroll offset. Reset it on dashboardID change; a `key` would replay the fade animation.
+    useLayoutEffect(() => {
+        scrollViewRef.current?.scrollTo({y: 0, animated: false});
+    }, [dashboardID]);
     const shouldShowStandInView = state === INSIGHTS_DASHBOARD_STATE.NO_EXPENSES || state === INSIGHTS_DASHBOARD_STATE.EMPTY || state === INSIGHTS_DASHBOARD_STATE.UPSELL;
     const scrollProps = useTabRootScrollProps(shouldShowStandInView ? [styles.flexGrow1, styles.flexShrink0] : [styles.flexGrow1, !shouldUseNarrowLayout && pageGutter, styles.pb5], {
         hasBottomSafeAreaPadding: true,
@@ -318,6 +326,7 @@ function InsightsDashboardContent({
         return (
             <TabRootScrollViewMarker>
                 <ScrollView
+                    ref={scrollViewRef}
                     {...scrollProps}
                     addBottomSafeAreaPadding
                 >
@@ -453,6 +462,7 @@ function InsightsDashboardContent({
     return (
         <TabRootScrollViewMarker>
             <ScrollView
+                ref={scrollViewRef}
                 style={styles.insightsDashboardScrollView}
                 onScroll={triggerScrollEvent}
                 scrollEventThrottle={CONST.TIMING.MIN_SMOOTH_SCROLL_EVENT_THROTTLE}
@@ -540,25 +550,39 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     });
     const isPolicyAvailable = isDashboardPolicyEligible ? (policy: Policy) => isDashboardPolicyEligible(policy, login) : undefined;
     const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl(isPolicyAvailable);
-    const eligibleCharts = supportingSpecs.filter(({graphKey}) => scopeEligibility.visibleGraphKeys.includes(graphKey));
     const {handledByStageOptions} = scopeEligibility;
-    const resolveHandledByStages = (pickedStages: InsightsHandledByStages): InsightsHandledByStages =>
-        Object.fromEntries(
-            supportingSpecs.flatMap((chart) => {
-                const stage = getHandledByStage(chart, pickedStages, handledByStageOptions);
-                return stage ? [[chart.graphKey, stage]] : [];
-            }),
-        );
-    const handledByStages = resolveHandledByStages(pickedHandledByStages);
     // Settled from the policies already in Onyx, so the charts are never requested for a dashboard the upsell stands in for
     const shouldUpsell = arePoliciesLoaded && shouldUpsellControlPlan(policyIndex.controlPlanCoverage, filters.policyIDs);
     const upgradeablePolicyIDs = shouldUpsell ? scopeEligibility.upgradeablePolicyIDs : [];
-    const [sortOrders] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getSelectedSortOrders(searchFilters, eligibleCharts)});
-    const query = arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions, handledByStages, sortOrders) : undefined;
+    const {visibleGraphKeys} = scopeEligibility;
+    const [sortOrders] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {
+        selector: (searchFilters) =>
+            getSelectedSortOrders(
+                searchFilters,
+                supportingSpecs.filter(({graphKey}) => visibleGraphKeys.includes(graphKey)),
+            ),
+    });
+    const lastDay = useInsightsLastDay();
+    const {
+        eligibleCharts,
+        handledByStages,
+        query,
+        snapshotHashesKey: snapshotHashes,
+    } = useInsightsDashboardQuery({
+        dashboardID,
+        shouldBuildQuery: arePoliciesLoaded && !shouldUpsell,
+        filters,
+        visibleGraphKeys,
+        violationStages,
+        exclusions,
+        pickedHandledByStages,
+        handledByStageOptions,
+        lastDay,
+        sortOrders,
+    });
     const hash = query?.hash;
     const [dashboard] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS}${dashboardID}_${hash}`);
     const loadKey = getInsightsLoadKey(dashboardID, filters, violationStages, exclusions, pickedHandledByStages, sortOrders);
-    const snapshotHashes = query?.snapshotHashes.join(',');
     // A dashboard shows several snapshots at once, which must stay cached even when they outnumber the cap
     useShowSearchSnapshots(query?.snapshotHashes);
     // The bucket actually queried, which Running total resolves to a real day/month bucket. Toggling Running total alone leaves this unchanged, so it stays a client-side transform with no refetch.
@@ -600,7 +624,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
           }));
     // Both orders hold as many items, so offline the cached one decides whether the selector shows
     const otherSortOrderQueries = visibleChartQueries.map(({chart, queryJSON}) =>
-        queryJSON ? buildOtherSortOrderQueryJSON(dashboardID, chart, filters, exclusions?.[chart.graphKey]) : undefined,
+        queryJSON ? buildOtherSortOrderQueryJSON(dashboardID, chart, filters, exclusions?.[chart.graphKey], lastDay) : undefined,
     );
     const snapshots = useMultipleSnapshots(
         visibleChartQueries
@@ -699,7 +723,8 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                 eligibleCharts,
                 nextViolationStages,
                 exclusions,
-                resolveHandledByStages(nextPickedHandledByStages),
+                resolveHandledByStages(supportingSpecs, nextPickedHandledByStages, handledByStageOptions),
+                lastDay,
                 sortOrders,
             );
             const needsRequest = nextQuery?.hash !== hash || nextQuery?.snapshotHashes.join(',') !== snapshotHashes || getQueryGroupBy(nextFilters) !== queryGroupBy;

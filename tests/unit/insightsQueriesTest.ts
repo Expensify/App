@@ -254,17 +254,9 @@ describe('insightsQueries', () => {
             const findLongestToSubmit = (query: InsightsQuery | undefined) => query?.supportingCharts.find(({chart}) => chart.graphKey === CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT);
             const slowestFirst = findLongestToSubmit(buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, FILTERS, EFFICIENCY_SPEC.supportingCharts));
             const fastestFirst = findLongestToSubmit(
-                buildInsightsJsonQuery(
-                    CONST.INSIGHTS.DASHBOARD.EFFICIENCY,
-                    FILTERS,
-                    EFFICIENCY_SPEC.supportingCharts,
-                    {},
-                    {},
-                    {},
-                    {
-                        [CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT]: CONST.SEARCH.SORT_ORDER.ASC,
-                    },
-                ),
+                buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, FILTERS, EFFICIENCY_SPEC.supportingCharts, {}, {}, {}, undefined, {
+                    [CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT]: CONST.SEARCH.SORT_ORDER.ASC,
+                }),
             );
             if (!slowestFirst || !fastestFirst) {
                 throw new Error('Longest to submit is missing from the Efficiency dashboard');
@@ -563,7 +555,7 @@ describe('insightsQueries', () => {
             const plain = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, FILTERS, EFFICIENCY_SPEC.supportingCharts);
 
             // When the request with the sort order is built
-            const sorted = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, FILTERS, EFFICIENCY_SPEC.supportingCharts, {}, {}, {}, sortOrders);
+            const sorted = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, FILTERS, EFFICIENCY_SPEC.supportingCharts, {}, {}, {}, undefined, sortOrders);
 
             // Then the backend gets the sort order, and only the snapshot of the sorted chart moves to a new entry, since the order doesn't change the graphs or their averages
             expect(parsePayload(sorted)).toMatchObject({sortOrders});

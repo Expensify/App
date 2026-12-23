@@ -14,10 +14,13 @@ import React, {useEffect} from 'react';
 import ReceiptStatusPill from './ReceiptStatusPill';
 
 type ReceiptEnhancementToastProps = {
+    /** Whether the toast gives way to another message for now, without restarting its timer */
+    isHidden?: boolean;
+
     onHide: () => void;
 };
 
-function ReceiptEnhancementToast({onHide}: ReceiptEnhancementToastProps) {
+function ReceiptEnhancementToast({isHidden = false, onHide}: ReceiptEnhancementToastProps) {
     const theme = useTheme();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Sparkles']);
@@ -26,6 +29,10 @@ function ReceiptEnhancementToast({onHide}: ReceiptEnhancementToastProps) {
         const hideTimer = setTimeout(onHide, CONST.GROWL.DURATION);
         return () => clearTimeout(hideTimer);
     }, [onHide]);
+
+    if (isHidden) {
+        return null;
+    }
 
     return (
         <ReceiptStatusPill message={translate('receipt.receiptEnhancementsEnabled')}>

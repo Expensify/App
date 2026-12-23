@@ -126,15 +126,16 @@ function withExclusionsHash(query: Readonly<SearchQueryJSON> | undefined, exclud
     return {...query, hash: hashText(JSON.stringify([query.hash, [...excludedItemKeys].sort()]), INSIGHTS_HASH_RANGE)};
 }
 
-/** Builds the query used to request and read a chart snapshot. */
+/** Builds the query used to request and read a chart snapshot. The query ends on `lastDay` (yyyy-MM-dd), today unless given. */
 function buildChartSnapshotQueryJSON(
     dashboard: InsightsDashboardID,
     chart: InsightsChartSpec,
     filters: InsightsFilters,
     compare?: SearchCompareMode,
     excludedItemKeys: string[] = [],
+    lastDay?: string,
 ): Readonly<SearchQueryJSON> | undefined {
-    return withInsightsSnapshotHash(withExclusionsHash(buildDashboardQuery(applyInsightsFilters(chart, filters, compare), dashboard), excludedItemKeys), chart.graphKey);
+    return withInsightsSnapshotHash(withExclusionsHash(buildDashboardQuery(applyInsightsFilters(chart, filters, compare, lastDay), dashboard), excludedItemKeys), chart.graphKey);
 }
 
 /** Builds the dashboard-wide query the whole page is narrowed by. Keeps the grouping the user picked, Running total included, so reopening the dashboard restores it. `getQueryGroupBy` resolves it to a real bucket for the backend request. */
@@ -323,7 +324,8 @@ function buildChartQuery(
     filters: InsightsFilters,
     violationStages: InsightsViolationStages,
     exclusions: InsightsExclusions,
-    handledByStages: InsightsHandledByStages = {},
+    handledByStages: InsightsHandledByStages,
+    lastDay?: string,
     sortOrders: InsightsSortOrders = {},
 ): InsightsChartQuery {
     const chart = applySortOrder(
@@ -333,26 +335,27 @@ function buildChartQuery(
     const excludedItemKeys = exclusions[chart.graphKey] ?? [];
     return {
         chart,
-        queryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, undefined, excludedItemKeys),
-        previousPeriodQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.PREVIOUS_PERIOD, excludedItemKeys),
+        queryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, undefined, excludedItemKeys, lastDay),
+        previousPeriodQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.PREVIOUS_PERIOD, excludedItemKeys, lastDay),
         ...(chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS && {
-            averageQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.AVERAGE, excludedItemKeys),
+            averageQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.AVERAGE, excludedItemKeys, lastDay),
         }),
     };
 }
 
-/** Builds a chart's snapshot query in the sort order not picked. Undefined for charts without a sort order control. */
+/** Builds a chart's snapshot query in the sort order not picked, ending on `lastDay` (yyyy-MM-dd), today unless given. Undefined for charts without a sort order control. */
 function buildOtherSortOrderQueryJSON(
     dashboard: InsightsDashboardID,
     chart: InsightsChartSpec,
     filters: InsightsFilters,
     excludedItemKeys: string[] = [],
+    lastDay?: string,
 ): Readonly<SearchQueryJSON> | undefined {
     if (!chart.hasSortOrderControl) {
         return undefined;
     }
     const otherSortOrder = chart.sortOrder === CONST.SEARCH.SORT_ORDER.ASC ? CONST.SEARCH.SORT_ORDER.DESC : CONST.SEARCH.SORT_ORDER.ASC;
-    return buildChartSnapshotQueryJSON(dashboard, applySortOrder(chart, otherSortOrder), filters, undefined, excludedItemKeys);
+    return buildChartSnapshotQueryJSON(dashboard, applySortOrder(chart, otherSortOrder), filters, undefined, excludedItemKeys, lastDay);
 }
 
 /** Builds the GetInsights payload for the given charts, naming each graph's snapshots by its chart's query hashes. */
@@ -437,6 +440,7 @@ function buildInsightsPayload(
 /**
  * Builds one request for the headline and supporting charts, applying each chart's picked violation stage, Handled by stage and sort order, and returns the chart queries to read the snapshots back with.
  * `handledByStages` holds the stage each Handled by chart counts, already resolved against the stages the workspaces in scope offer.
+ * The chart queries end on `lastDay` (yyyy-MM-dd), today unless given.
  */
 function buildInsightsJsonQuery(
     dashboard: InsightsDashboardID,
@@ -445,10 +449,11 @@ function buildInsightsJsonQuery(
     violationStages: InsightsViolationStages = {},
     exclusions: InsightsExclusions = {},
     handledByStages: InsightsHandledByStages = {},
+    lastDay?: string,
     sortOrders: InsightsSortOrders = {},
 ): InsightsQuery | undefined {
-    const headlineChart = buildChartQuery(dashboard, INSIGHTS_DASHBOARD_SPECS[dashboard].headlineChart, filters, violationStages, exclusions, handledByStages, sortOrders);
-    const supportingCharts = supportingChartSpecs.map((chart) => buildChartQuery(dashboard, chart, filters, violationStages, exclusions, handledByStages, sortOrders));
+    const headlineChart = buildChartQuery(dashboard, INSIGHTS_DASHBOARD_SPECS[dashboard].headlineChart, filters, violationStages, exclusions, handledByStages, lastDay, sortOrders);
+    const supportingCharts = supportingChartSpecs.map((chart) => buildChartQuery(dashboard, chart, filters, violationStages, exclusions, handledByStages, lastDay, sortOrders));
     const request = buildInsightsPayload(dashboard, filters, [headlineChart, ...supportingCharts], violationStages, exclusions, handledByStages, sortOrders);
     if (!request) {
         return undefined;
@@ -457,10 +462,10 @@ function buildInsightsJsonQuery(
     return {...rest, jsonQuery: JSON.stringify(payload), headlineChart, supportingCharts};
 }
 
-/** Builds the Home widget's request for the one Spend chart it shows, and returns the chart query to read its snapshots back with. */
-function buildHomeInsightsJsonQuery(chart: InsightsChartSpec, filters: InsightsFilters, exclusions: InsightsExclusions = {}): HomeInsightsQuery | undefined {
+/** Builds the Home widget's request for the one Spend chart it shows, and returns the chart query to read its snapshots back with. The chart query ends on `lastDay` (yyyy-MM-dd), today unless given. */
+function buildHomeInsightsJsonQuery(chart: InsightsChartSpec, filters: InsightsFilters, exclusions: InsightsExclusions = {}, lastDay?: string): HomeInsightsQuery | undefined {
     const chartExclusions: InsightsExclusions = exclusions[chart.graphKey] ? {[chart.graphKey]: exclusions[chart.graphKey]} : {};
-    const chartQuery = buildChartQuery(CONST.INSIGHTS.DASHBOARD.SPEND, chart, filters, {}, chartExclusions);
+    const chartQuery = buildChartQuery(CONST.INSIGHTS.DASHBOARD.SPEND, chart, filters, {}, chartExclusions, {}, lastDay);
     const request = buildInsightsPayload(CONST.INSIGHTS.DASHBOARD.SPEND, filters, [chartQuery], {}, chartExclusions);
     if (!request) {
         return undefined;
@@ -497,5 +502,5 @@ export {
     TOP_EXPENSES_LIMIT,
     withInsightsSnapshotHash,
 };
-export type {InsightsQuery, GetInsightsPayload, InsightsChartQuery};
+export type {InsightsQuery, GetInsightsPayload, HomeInsightsQuery, InsightsChartQuery};
 export default buildInsightsJsonQuery;
