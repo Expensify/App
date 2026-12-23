@@ -109,6 +109,7 @@ function MenuItemFieldPreset({
     testID,
     shouldAllowTextSelection = isValueSelectable,
     forwardedFSClass,
+    style,
 }: MenuItemFieldProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     // Built in one object so TypeScript keeps sentryLabel tied to onPress, which MenuItemRoot requires together.
@@ -122,6 +123,7 @@ function MenuItemFieldPreset({
             accessibilityLabel={[name, value].filter(Boolean).join(', ')}
             shouldAllowTextSelection={shouldAllowTextSelection}
             forwardedFSClass={forwardedFSClass}
+            style={style}
         >
             <MenuItemFieldRow
                 name={name}

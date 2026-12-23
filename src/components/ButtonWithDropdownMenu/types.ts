@@ -93,7 +93,7 @@ type DropdownOption<TValueType> = WithRequiredSentryLabel & {
     /** Whether selecting this option should avoid restoring focus to the dropdown before a follow-up modal opens on iOS */
     shouldSkipFocusRestore?: boolean;
 
-    /** Whether to ignore compact popover menu styling for this item */
+    /** Whether the item keeps its full-size layout (icon width, padding and height) in a compact popover menu. It still gets the menu's inset hover shape */
     shouldIgnoreCompactStyle?: boolean;
 
     /** Text shown above `subMenuItems` once the sub-menu is open */

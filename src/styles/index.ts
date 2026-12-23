@@ -323,14 +323,18 @@ const webViewStyles = (theme: ThemeColors) =>
         },
     }) satisfies WebViewStyle;
 
-const compactPopoverMenuItemBaseStyle = {
-    // The row sits inset from the popover edge with its padding reduced by the same amount, so the content stays in place and only the hover background shrinks.
-    // The width is auto so the margin narrows the row instead of pushing a full-width row past the popover edge.
+// The row sits inset from the popover edge with its padding reduced by the same amount, so the content stays in place and only the hover background shrinks.
+// The width is auto so the margin narrows the row instead of pushing a full-width row past the popover edge.
+const insetPopoverMenuItemStyle = {
     marginHorizontal: popoverMenuItemInset,
     paddingHorizontal: menuItemHorizontalPadding - popoverMenuItemInset,
-    ...spacing.pv1,
     width: 'auto' as const,
     borderRadius: variables.componentBorderRadiusNormal,
+};
+
+const compactPopoverMenuItemBaseStyle = {
+    ...insetPopoverMenuItemStyle,
+    ...spacing.pv1,
     minHeight: variables.componentSizeLarge,
     alignItems: 'center' as const,
 };
@@ -2332,6 +2336,9 @@ const staticStyles = (theme: ThemeColors) =>
             width: variables.sideBarWidth - 40,
             paddingVertical: variables.componentBorderRadiusLarge,
         },
+
+        // For popover rows that keep their full-size layout, like rows with a large icon or a wrapping title, so they still share the compact rows' inset hover shape
+        insetPopoverMenuItem: insetPopoverMenuItemStyle,
 
         compactPopoverMenuItemBase: compactPopoverMenuItemBaseStyle,
 

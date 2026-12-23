@@ -1,4 +1,5 @@
 import Button from '@components/Button';
+import useInsetPopoverMenuItemStyle from '@components/MenuItem/hooks/useInsetPopoverMenuItemStyle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScrollView from '@components/ScrollView';
 import ListFilterWrapper from '@components/Search/FilterComponents/ListFilterViewWrapper';
@@ -38,6 +39,7 @@ type TableDisplaySettingsSortByPopupProps = {
 
 function TableDisplaySettingsSortByPopup({columns, pendingSorting, setPendingSorting, onSortOrderPress, onBackButtonPress, onApply, onReset}: TableDisplaySettingsSortByPopupProps) {
     const styles = useThemeStyles();
+    const insetRowStyle = useInsetPopoverMenuItemStyle();
     const {translate} = useLocalize();
     const selectedColumn = columns.find((column) => column.key === pendingSorting.columnKey) ?? columns.at(0);
 
@@ -70,6 +72,7 @@ function TableDisplaySettingsSortByPopup({columns, pendingSorting, setPendingSor
                 extraHeight={variables.optionRowHeight + DIVIDER_HEIGHT}
             >
                 <MenuItemField
+                    style={insetRowStyle}
                     sentryLabel={CONST.SENTRY_LABEL.TABLE.SORT_ORDER_FIELD}
                     name={translate('search.display.sortOrder')}
                     onPress={onSortOrderPress}
@@ -90,6 +93,7 @@ function TableDisplaySettingsSortByPopup({columns, pendingSorting, setPendingSor
 
 export default function TableDisplaySettingsPopoverComponent({closeOverlay}: TableDisplaySettingsPopoverComponentProps) {
     const styles = useThemeStyles();
+    const insetRowStyle = useInsetPopoverMenuItemStyle();
     const {translate} = useLocalize();
     const {
         columns,
@@ -191,6 +195,7 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
     return (
         <ScrollView contentContainerStyle={[styles.pv4]}>
             <MenuItemField
+                style={insetRowStyle}
                 name={translate('search.display.sortBy')}
                 onPress={openSortBy}
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_SORT_BY}

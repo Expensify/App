@@ -1,4 +1,5 @@
 import MenuItem from '@components/MenuItem';
+import useInsetPopoverMenuItemStyle from '@components/MenuItem/hooks/useInsetPopoverMenuItemStyle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScrollView from '@components/ScrollView';
 import type {SingleSelectItem} from '@components/Search/FilterComponents/SingleSelect';
@@ -89,6 +90,7 @@ function SearchFooterPopup({
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
+    const insetRowStyle = useInsetPopoverMenuItemStyle();
     const [selectedFooterFilter, setSelectedFooterFilter] = useState<SelectedFooterFilter>(null);
 
     const countItems: Array<SingleSelectItem<SearchFooterCount>> = getFooterCountItems(translate);
@@ -99,6 +101,7 @@ function SearchFooterPopup({
             <ScrollView contentContainerStyle={[styles.pv4]}>
                 {!!countType && (
                     <MenuItemField
+                        style={insetRowStyle}
                         name={translate('common.count')}
                         value={countItems.find((item) => item.value === countType)?.text}
                         onPress={() => setSelectedFooterFilter(CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_COUNT)}
@@ -109,6 +112,7 @@ function SearchFooterPopup({
                     <MenuItem.Root
                         onPress={!isTotalLoading ? callIfAuthenticated(() => setSelectedFooterFilter(CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL), session) : undefined}
                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.FOOTER_TOTAL}
+                        style={insetRowStyle}
                     >
                         <MenuItemField.Row
                             name={translate('common.total')}
@@ -121,6 +125,7 @@ function SearchFooterPopup({
                 <MenuItem.Root
                     onPress={!isTotalLoading && !isOffline ? callIfAuthenticated(() => setSelectedFooterFilter(CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_CURRENCY), session) : undefined}
                     sentryLabel={CONST.SENTRY_LABEL.SEARCH.FOOTER_CURRENCY}
+                    style={insetRowStyle}
                 >
                     <MenuItemField.Row
                         name={translate('common.currency')}
