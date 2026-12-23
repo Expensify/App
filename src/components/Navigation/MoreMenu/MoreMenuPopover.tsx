@@ -5,9 +5,11 @@
  */
 import FloatingButtonGlass, {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import FocusableMenuItem from '@components/FocusableMenuItem';
+import {DEFAULT_INSIGHTS_TAB_ROUTE} from '@components/Navigation/NavigationTabBar/getInsightsTabRoute';
 import getTabAccessibilityLabel from '@components/Navigation/NavigationTabBar/getTabAccessibilityLabel';
 import getTabIconFill from '@components/Navigation/NavigationTabBar/getTabIconFill';
 import useInsightsTabNavigation from '@components/Navigation/NavigationTabBar/useInsightsTabNavigation';
+import useSignedInLinkRoute from '@components/Navigation/NavigationTabBar/useSignedInLinkRoute';
 import {PressableWithoutFeedback} from '@components/Pressable';
 import ScrollView from '@components/ScrollView';
 
@@ -46,6 +48,8 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
@@ -124,7 +128,8 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
     const sections = useFlatNavSections({isActive: isVisible});
     const activeFlatNavSectionID = useActiveFlatNavItem(sections, isSearchFocused)?.sectionID;
     const {indicatorColor: workspacesIndicatorColor, status: workspacesIndicatorStatus} = useWorkspacesTabIndicatorStatus();
-    const {navigateToSection} = useFlatNavNavigation();
+    const {navigateToSection, getSectionRoute} = useFlatNavNavigation();
+    const getSignedInLinkRoute = useSignedInLinkRoute();
     const navigateToInsights = useInsightsTabNavigation(focusedTabRouteName === SCREENS.INSIGHTS);
     const navigateToWorkspaces = useRestoreWorkspacesTabOnNavigate();
 
@@ -149,6 +154,20 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
                 return navigateToWorkspaces();
             default:
                 return openSection(item.section);
+        }
+    };
+
+    /** The route the entry links to on web, which is the page a press on it opens. Undefined for anonymous users. */
+    const getItemLinkRoute = (item: MoreMenuItem): Route | undefined => {
+        switch (item.id) {
+            case MORE_MENU.ITEM.INSIGHTS:
+                return getSignedInLinkRoute(DEFAULT_INSIGHTS_TAB_ROUTE);
+            case MORE_MENU.ITEM.WORKSPACES:
+                return getSignedInLinkRoute(ROUTES.WORKSPACES_LIST.route);
+            default: {
+                const sectionRoute = getSectionRoute(item.section);
+                return sectionRoute ? getSignedInLinkRoute(sectionRoute) : undefined;
+            }
         }
     };
 
@@ -338,6 +357,7 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
                                             isBadgeSuccess
                                             sentryLabel={SENTRY_LABELS[item.id]}
                                             onPress={() => selectItem(item)}
+                                            linkRoute={getItemLinkRoute(item)}
                                         />
                                     </View>
                                 );
