@@ -8136,8 +8136,8 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                 removeAccessTitle: ({tagName}: {tagName: string}) => `${tagName} へのアクセス権を削除できません`,
                 bulkRemoveAccessTitle: 'これらのタグへのアクセス権は削除できません',
                 description: ({count, tagListName}: {count: number; tagListName: string}) => ({
-                    one: `1人のメンバーが選択できる${tagListName}のタグがなくなってしまいます。該当メンバーのタグの表示設定を更新してから、もう一度お試しください。`,
-                    other: `${count} 人のメンバーが選択できる${tagListName}のタグがなくなります。これらのメンバーのタグの表示設定を更新してから、もう一度お試しください。`,
+                    one: `1人のメンバーが選択できる${tagListName}がなくなってしまいます。該当メンバーのタグの表示設定を更新してから、もう一度お試しください。`,
+                    other: `${count} 人のメンバーが選択できる${tagListName}がなくなります。これらのメンバーのタグの表示設定を更新してから、もう一度お試しください。`,
                 }),
             },
             cannotMakeAllTagsOptional: {

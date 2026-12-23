@@ -9221,8 +9221,8 @@ const translations = {
                 removeAccessTitle: ({tagName}: {tagName: string}) => `Can’t remove access to ${tagName}`,
                 bulkRemoveAccessTitle: 'Can’t remove access to these tags',
                 description: ({count, tagListName}: {count: number; tagListName: string}) => ({
-                    one: `1 member would be left with no ${tagListName} tags to choose from. Update their tag visibility, then try again:`,
-                    other: `${count} members would be left with no ${tagListName} tags to choose from. Update their tag visibility, then try again:`,
+                    one: `1 member would be left with no ${tagListName} to choose from. Update their tag visibility, then try again:`,
+                    other: `${count} members would be left with no ${tagListName} to choose from. Update their tag visibility, then try again:`,
                 }),
             },
             cannotMakeAllTagsOptional: {

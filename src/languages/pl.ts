@@ -8326,8 +8326,8 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                 removeAccessTitle: ({tagName}: {tagName: string}) => `Nie można usunąć dostępu do ${tagName}`,
                 bulkRemoveAccessTitle: 'Nie można usunąć dostępu do tych tagów',
                 description: ({count, tagListName}: {count: number; tagListName: string}) => ({
-                    one: `1 członek nie miałby żadnych tagów z listy ${tagListName} do wyboru. Zaktualizuj widoczność tagów dla tej osoby, a potem spróbuj ponownie:`,
-                    other: `${count} członków nie będzie miało żadnych tagów z listy ${tagListName} do wyboru. Zaktualizuj widoczność ich tagów, a potem spróbuj ponownie:`,
+                    one: `1 członek nie miałby żadnych opcji z listy ${tagListName} do wyboru. Zaktualizuj widoczność tagów dla tej osoby, a potem spróbuj ponownie:`,
+                    other: `${count} członków nie będzie miało żadnych opcji z listy ${tagListName} do wyboru. Zaktualizuj widoczność ich tagów, a potem spróbuj ponownie:`,
                 }),
             },
             cannotMakeAllTagsOptional: {

@@ -8306,8 +8306,8 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                 removeAccessTitle: ({tagName}: {tagName: string}) => `Zugriff auf ${tagName} kann nicht entfernt werden`,
                 bulkRemoveAccessTitle: 'Zugriff auf diese Tags kann nicht entfernt werden',
                 description: ({count, tagListName}: {count: number; tagListName: string}) => ({
-                    one: `1 Mitglied hätte keine Tags aus ${tagListName} mehr zur Auswahl. Aktualisieren Sie die Tag-Sichtbarkeit dieser Person und versuchen Sie es dann erneut:`,
-                    other: `${count} Mitgliedern blieben keine Tags aus ${tagListName} zur Auswahl. Aktualisieren Sie deren Tag-Sichtbarkeit und versuchen Sie es dann erneut:`,
+                    one: `1 Mitglied hätte aus ${tagListName} nichts mehr zur Auswahl. Aktualisieren Sie die Tag-Sichtbarkeit dieser Person und versuchen Sie es dann erneut:`,
+                    other: `${count} Mitglieder hätten aus ${tagListName} nichts mehr zur Auswahl. Aktualisieren Sie deren Tag-Sichtbarkeit und versuchen Sie es dann erneut:`,
                 }),
             },
             cannotMakeAllTagsOptional: {

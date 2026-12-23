@@ -8226,8 +8226,8 @@ ${amount} para ${merchant} - ${date}`,
                 removeAccessTitle: ({tagName}: {tagName: string}) => `No se puede eliminar el acceso a ${tagName}`,
                 bulkRemoveAccessTitle: 'No se puede eliminar el acceso a estas etiquetas',
                 description: ({count, tagListName}: {count: number; tagListName: string}) => ({
-                    one: `1 miembro se quedaría sin etiquetas de ${tagListName} para elegir. Actualiza la visibilidad de sus etiquetas y vuelve a intentarlo:`,
-                    other: `${count} miembros se quedarían sin etiquetas de ${tagListName} para elegir. Actualiza la visibilidad de sus etiquetas y vuelve a intentarlo:`,
+                    one: `1 miembro se quedaría sin ${tagListName} para elegir. Actualiza la visibilidad de sus etiquetas y vuelve a intentarlo:`,
+                    other: `${count} miembros se quedarían sin ${tagListName} para elegir. Actualiza la visibilidad de sus etiquetas y vuelve a intentarlo:`,
                 }),
             },
             cannotMakeAllTagsOptional: {

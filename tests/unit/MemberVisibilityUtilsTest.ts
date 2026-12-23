@@ -85,16 +85,15 @@ describe('MemberVisibilityUtils', () => {
             expect(members).toEqual([bob]);
         });
 
-        it('returns nobody when every item is disabled but none is restricted', () => {
-            // Given two items open to everyone, as before any admin sets a restriction
-            const items = {Sales: {name: 'Sales', enabled: true, visibleTo: null}, Engineering: {name: 'Engineering', enabled: true}};
+        it('flags members losing the only item even when nothing is restricted yet', () => {
+            // Given Sales is the only enabled item and is open to everyone
+            const items = {Sales: {name: 'Sales', enabled: true, visibleTo: null}, Legacy: {name: 'Legacy', enabled: false}};
 
-            // When both are about to be disabled
-            const members = getMembersWithoutVisibleItems(items, ['Sales', 'Engineering'], [alice, bob]);
+            // When Bob is about to lose it, as when a "Visible to" page unchecks him but keeps Alice
+            const members = getMembersWithoutVisibleItems(items, ['Sales'], [bob]);
 
-            // Then nobody is blocked, since there's no visibility to update and the required-field checks decide
-            // whether the last items can go
-            expect(members).toEqual([]);
+            // Then Bob is flagged, since this change is what would leave him with nothing
+            expect(members).toEqual([bob]);
         });
     });
 });

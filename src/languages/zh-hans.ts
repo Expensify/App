@@ -7927,8 +7927,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 removeAccessTitle: ({tagName}: {tagName: string}) => `无法移除对 ${tagName} 的访问权限`,
                 bulkRemoveAccessTitle: '无法移除这些标签的访问权限',
                 description: ({count, tagListName}: {count: number; tagListName: string}) => ({
-                    one: `将会有 1 名成员没有可选择的${tagListName}标签。请先更新 TA 的标签可见性，然后再试一次：`,
-                    other: `将有 ${count} 名成员没有可选择的${tagListName}标签。请先更新他们的标签可见性，然后重试：`,
+                    one: `将会有 1 名成员没有可选择的${tagListName}。请先更新 TA 的标签可见性，然后再试一次：`,
+                    other: `将有 ${count} 名成员没有可选择的${tagListName}。请先更新他们的标签可见性，然后重试：`,
                 }),
             },
             cannotMakeAllTagsOptional: {

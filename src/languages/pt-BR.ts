@@ -8246,8 +8246,8 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                 removeAccessTitle: ({tagName}: {tagName: string}) => `Não é possível remover o acesso a ${tagName}`,
                 bulkRemoveAccessTitle: 'Não é possível remover o acesso a essas tags',
                 description: ({count, tagListName}: {count: number; tagListName: string}) => ({
-                    one: `1 membro ficaria sem tags de ${tagListName} para escolher. Atualize a visibilidade das tags dele e tente novamente:`,
-                    other: `${count} membros ficariam sem tags de ${tagListName} para escolher. Atualize a visibilidade das tags para eles e tente novamente:`,
+                    one: `1 membro ficaria sem ${tagListName} para escolher. Atualize a visibilidade das tags dele e tente novamente:`,
+                    other: `${count} membros ficariam sem ${tagListName} para escolher. Atualize a visibilidade das tags para eles e tente novamente:`,
                 }),
             },
             cannotMakeAllTagsOptional: {

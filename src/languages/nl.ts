@@ -8237,8 +8237,8 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                 removeAccessTitle: ({tagName}: {tagName: string}) => `Toegang tot ${tagName} kan niet worden verwijderd`,
                 bulkRemoveAccessTitle: 'Toegang tot deze tags kan niet worden verwijderd',
                 description: ({count, tagListName}: {count: number; tagListName: string}) => ({
-                    one: `1 lid zou geen tags van ${tagListName} meer hebben om uit te kiezen. Werk de zichtbaarheid van diens tags bij en probeer het opnieuw:`,
-                    other: `${count} leden zouden geen tags van ${tagListName} meer hebben om uit te kiezen. Werk hun tagzichtbaarheid bij en probeer het daarna opnieuw:`,
+                    one: `1 lid zou geen ${tagListName} meer hebben om uit te kiezen. Werk de zichtbaarheid van diens tags bij en probeer het opnieuw:`,
+                    other: `${count} leden zouden geen ${tagListName} meer hebben om uit te kiezen. Werk hun tagzichtbaarheid bij en probeer het daarna opnieuw:`,
                 }),
             },
             cannotMakeAllTagsOptional: {

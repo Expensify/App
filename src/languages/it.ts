@@ -8245,8 +8245,8 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                 removeAccessTitle: ({tagName}: {tagName: string}) => `Impossibile rimuovere l’accesso a ${tagName}`,
                 bulkRemoveAccessTitle: 'Impossibile rimuovere l’accesso a questi tag',
                 description: ({count, tagListName}: {count: number; tagListName: string}) => ({
-                    one: `1 membro resterebbe senza tag ${tagListName} tra cui scegliere. Aggiorna la visibilità dei suoi tag, quindi riprova:`,
-                    other: `A ${count} membri non rimarrebbe alcun tag ${tagListName} tra cui scegliere. Aggiorna la visibilità dei loro tag, poi riprova:`,
+                    one: `1 membro resterebbe senza ${tagListName} tra cui scegliere. Aggiorna la visibilità dei suoi tag, quindi riprova:`,
+                    other: `A ${count} membri non rimarrebbe alcun ${tagListName} tra cui scegliere. Aggiorna la visibilità dei loro tag, poi riprova:`,
                 }),
             },
             cannotMakeAllTagsOptional: {
