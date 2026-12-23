@@ -13062,7 +13062,7 @@ function canLeaveInvoiceRoom(report: OnyxEntry<Report>, currentUserAccountID: nu
     return true;
 }
 
-function isCurrentUserTheOnlyParticipant(participantAccountIDs: number[] | undefined, currentUserAccountID: number | undefined): boolean {
+function isCurrentUserTheOnlyParticipant(participantAccountIDs: number[] | undefined, currentUserAccountID: number): boolean {
     return !!currentUserAccountID && participantAccountIDs?.length === 1 && participantAccountIDs.at(0) === currentUserAccountID;
 }
 
@@ -13074,7 +13074,7 @@ function getWhisperDisplayNames(
     translate: LocalizedTranslate,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     participantAccountIDs: number[] | undefined,
-    currentUserAccountID: number | undefined,
+    currentUserAccountID: number,
 ): string | undefined {
     const isWhisperOnlyVisibleToCurrentUser = isCurrentUserTheOnlyParticipant(participantAccountIDs, currentUserAccountID);
 

@@ -18788,11 +18788,15 @@ describe('ReportUtils', () => {
             expect(isCurrentUserTheOnlyParticipant([42, 7], 42)).toBe(false);
         });
 
-        it('should return false when the current user is unknown, without falling back to the session user', () => {
-            // Given the only participant is the signed-in session user
-            // When the current user is not passed
-            // Then the session is not read, so the participant is not treated as the current user
-            expect(isCurrentUserTheOnlyParticipant([currentUserAccountID], undefined)).toBe(false);
+        it('should return false when both account IDs are the default ID', () => {
+            // Given the current user and the only participant both have unknown IDs
+            const participants = [CONST.DEFAULT_NUMBER_ID];
+
+            // When the current user hook supplies its default ID
+            const isOnlyParticipant = isCurrentUserTheOnlyParticipant(participants, CONST.DEFAULT_NUMBER_ID);
+
+            // Then the matching defaults should not identify the participant as the current user
+            expect(isOnlyParticipant).toBe(false);
         });
 
         it('should return false when there are no participants', () => {
