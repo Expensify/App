@@ -413,18 +413,54 @@ describe('PersistedRequests persistence guarantees', () => {
         // Given a follower tab with a queued comment
         await registerAsFollowerTab();
         PersistedRequests.clear();
-        const comment: AnyRequest = {command: 'AddComment', data: {reportComment: 'original'}, requestIndex: 31};
+        const comment: AnyRequest = {command: 'AddComment', data: {reportActionID: '5', reportComment: 'original'}, requestIndex: 31};
         PersistedRequests.save(comment);
         await waitForBatchedUpdates();
         PersistedRequests.resetPendingWritesForTest();
 
         // When another tab edits the comment
-        const editedComment: AnyRequest = {...comment, data: {reportComment: 'edited'}};
+        const editedComment: AnyRequest = {...comment, data: {reportActionID: '5', reportComment: 'edited'}};
         await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, [editedComment]);
         await waitForBatchedUpdates();
 
         // Then this tab holds the edited comment, so it sends that one if it becomes the leader
         expect(PersistedRequests.getAll()).toEqual([editedComment]);
+    });
+
+    it('Follower tab should take over a changed request that arrives together with a new one', async () => {
+        // Given a follower tab with a queued comment
+        await registerAsFollowerTab();
+        PersistedRequests.clear();
+        const comment: AnyRequest = {command: 'AddComment', data: {reportActionID: '5', reportComment: 'original'}, requestIndex: 32};
+        PersistedRequests.save(comment);
+        await waitForBatchedUpdates();
+        PersistedRequests.resetPendingWritesForTest();
+
+        // When another tab edits the comment and sends a second one, and both changes reach this tab in a single update
+        const editedComment: AnyRequest = {...comment, data: {reportActionID: '5', reportComment: 'edited'}};
+        const secondComment: AnyRequest = {command: 'AddComment', data: {reportActionID: '6', reportComment: 'second'}, requestIndex: 33};
+        await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, [editedComment, secondComment]);
+        await waitForBatchedUpdates();
+
+        // Then this tab holds the edited comment and the second one
+        expect(PersistedRequests.getAll()).toEqual([editedComment, secondComment]);
+    });
+
+    it('Follower tab should keep its own request when another tab queued a different one with the same index', async () => {
+        // Given a follower tab with a queued comment
+        await registerAsFollowerTab();
+        PersistedRequests.clear();
+        const comment: AnyRequest = {command: 'AddComment', data: {reportActionID: '5', reportComment: 'mine'}, requestIndex: 34};
+        PersistedRequests.save(comment);
+        await waitForBatchedUpdates();
+        PersistedRequests.resetPendingWritesForTest();
+
+        // When storage holds another comment whose index is the same, because each tab counts its own requests
+        await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, [{command: 'AddComment', data: {reportActionID: '6', reportComment: 'theirs'}, requestIndex: 34}]);
+        await waitForBatchedUpdates();
+
+        // Then this tab still holds its own comment
+        expect(PersistedRequests.getAll()).toEqual([comment]);
     });
 
     it('Follower tab should not write its stale copy back to storage when it merges a request from another tab', async () => {

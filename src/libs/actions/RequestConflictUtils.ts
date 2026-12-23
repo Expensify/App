@@ -2,6 +2,7 @@ import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import type {OpenReportParams, UpdateCommentParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import type {ApiRequestCommandParameters} from '@libs/API/types';
+import copyFileMetadataToOwnProperties from '@libs/copyFileMetadataToOwnProperties';
 import {splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 
 import CONST from '@src/CONST';
@@ -303,8 +304,9 @@ function renameQueuedAttachment(file: unknown, name: string): unknown {
     if (typeof File !== 'undefined' && file instanceof File) {
         // The constructor copies only the standard fields, so `uri` and `source` are put back: the native payload
         // reads them to find the file on disk, and a share lands here as a File rather than a plain object.
-        const renamed = keepExtension(file.name, name);
-        return Object.assign(new File([file], renamed, {type: file.type, lastModified: file.lastModified}), {uri: file.uri, source: file.source});
+        const renamed = new File([file], keepExtension(file.name, name), {type: file.type, lastModified: file.lastModified});
+        copyFileMetadataToOwnProperties(renamed);
+        return Object.assign(renamed, {uri: file.uri, source: file.source});
     }
     if (typeof file !== 'object' || file === null) {
         return file;
