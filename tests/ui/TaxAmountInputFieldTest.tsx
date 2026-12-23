@@ -1,10 +1,11 @@
-/** Tests nonnegative inline tax edits and the tax limit without making expense API writes. */
+/** Tests signed inline tax edits and the magnitude limit without making expense API writes. */
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import TaxAmountInputField from '@components/ReportActionItem/MoneyRequestViewFields/TaxAmountInputField';
 
 import type {MoneyRequestUpdateParams} from '@hooks/useMoneyRequestUpdateParams';
 
+import CONST from '@src/CONST';
 import type {Transaction} from '@src/types/onyx';
 
 import {NavigationContainer} from '@react-navigation/native';
@@ -24,24 +25,24 @@ jest.mock('@libs/TransactionUtils', () => ({getCalculatedTaxAmount: () => 95}));
 describe('TaxAmountInputField', () => {
     beforeEach(() => mockUpdateTaxAmount.mockClear());
 
-    const renderField = () =>
+    const renderField = (taxAmount = -95) =>
         render(
             <NavigationContainer>
                 <TaxAmountInputField
-                    transaction={createMock<Transaction>({transactionID: 'refund-tax', amount: 1000, taxAmount: 95})}
+                    transaction={createMock<Transaction>({transactionID: 'refund-tax', amount: 1000, taxAmount: -taxAmount})}
                     updateParams={createMock<MoneyRequestUpdateParams>({})}
                     policy={undefined}
-                    taxAmount={95}
-                    currency="USD"
+                    taxAmount={taxAmount}
+                    currency={CONST.CURRENCY.USD}
                     label="Tax amount"
                 />
             </NavigationContainer>,
         );
 
-    it('does not save when an unchanged tax magnitude loses focus', () => {
-        // Given a refund whose saved tax is edited as a nonnegative magnitude
+    it('does not save when an unchanged negative tax loses focus', () => {
+        // Given a refund whose saved tax is negative
         renderField();
-        expect(screen.getByLabelText('Tax amount').props.value).toBe('0.95');
+        expect(screen.getByLabelText('Tax amount').props.value).toBe('-0.95');
 
         // When the input is focused and left without an edit
         fireEvent(screen.getByLabelText('Tax amount'), 'focus');
@@ -51,40 +52,46 @@ describe('TaxAmountInputField', () => {
         expect(mockUpdateTaxAmount).not.toHaveBeenCalled();
     });
 
-    it('saves a valid tax magnitude without changing its sign', () => {
-        // Given an inline refund tax input
-        renderField();
+    it.each([
+        {typedAmount: '-0.40', expected: -40},
+        {typedAmount: '0.40', expected: 40},
+        {typedAmount: '-0.95', expected: -95},
+        {typedAmount: '0.95', expected: 95},
+        {typedAmount: '0', expected: 0},
+    ])('saves valid tax $typedAmount without losing its sign', ({typedAmount, expected}) => {
+        // Given an inline refund tax input below the calculated limit
+        renderField(-20);
 
-        // When a smaller nonnegative tax is entered and the input loses focus
-        fireEvent(screen.getByLabelText('Tax amount'), 'focus');
-        fireEvent.changeText(screen.getByLabelText('Tax amount'), '0.40');
-        fireEvent(screen.getByLabelText('Tax amount'), 'blur');
-
-        // Then the write receives the nonnegative magnitude, as on the tax amount page
-        expect(mockUpdateTaxAmount).toHaveBeenCalledWith(40);
-    });
-
-    it.each(['-', '-0.40'])('rejects negative tax input %s', (typedAmount) => {
-        // Given a nonnegative tax input
-        renderField();
-
-        // When a minus sign or negative amount is typed or pasted
+        // When a signed tax within the limit is entered and the input loses focus
         fireEvent(screen.getByLabelText('Tax amount'), 'focus');
         fireEvent.changeText(screen.getByLabelText('Tax amount'), typedAmount);
         fireEvent(screen.getByLabelText('Tax amount'), 'blur');
 
-        // Then the input retains its saved magnitude without a write
-        expect(screen.getByLabelText('Tax amount').props.value).toBe('0.95');
+        // Then the write receives the signed amount, including either exact limit and zero
+        expect(mockUpdateTaxAmount).toHaveBeenCalledWith(expected);
+    });
+
+    it('restores the saved negative tax when the input is cleared', () => {
+        // Given a refund with a saved negative tax
+        renderField();
+
+        // When the input is cleared and loses focus
+        fireEvent(screen.getByLabelText('Tax amount'), 'focus');
+        fireEvent.changeText(screen.getByLabelText('Tax amount'), '');
+        fireEvent(screen.getByLabelText('Tax amount'), 'blur');
+
+        // Then the saved sign and amount return without a write
+        expect(screen.getByLabelText('Tax amount').props.value).toBe('-0.95');
         expect(mockUpdateTaxAmount).not.toHaveBeenCalled();
     });
 
-    it('rejects a tax amount that exceeds the calculated tax', () => {
+    it.each(['-1.00', '1.00'])('rejects tax %s whose magnitude exceeds the calculated tax', (typedAmount) => {
         // Given a tax rate that caps the magnitude at 0.95
         renderField();
 
         // When an amount larger than that limit is entered
         fireEvent(screen.getByLabelText('Tax amount'), 'focus');
-        fireEvent.changeText(screen.getByLabelText('Tax amount'), '1.00');
+        fireEvent.changeText(screen.getByLabelText('Tax amount'), typedAmount);
         fireEvent(screen.getByLabelText('Tax amount'), 'blur');
 
         // Then validation blocks the save

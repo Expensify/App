@@ -1031,8 +1031,8 @@ describe('MoneyRequestView edit fields', () => {
 
     it.each([
         {amount: -950, taxAmount: -95, displayedTax: '0.95'},
-        {amount: 950, taxAmount: 95, displayedTax: '0.95'},
-    ])('shows the tax magnitude for stored amount $amount in the editable expense input', async ({amount, taxAmount, displayedTax}) => {
+        {amount: 950, taxAmount: 95, displayedTax: '-0.95'},
+    ])('shows signed tax $displayedTax in the editable expense input', async ({amount, taxAmount, displayedTax}) => {
         // Given an open expense with tax on a workspace that tracks tax
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
@@ -1049,7 +1049,7 @@ describe('MoneyRequestView edit fields', () => {
         renderMoneyRequestView(threadReport, {tax: {trackingEnabled: true}});
         await waitForBatchedUpdatesWithAct();
 
-        // Then editing uses the tax magnitude, regardless of the expense's sign
+        // Then the input keeps the displayed tax sign
         await waitFor(() => {
             expect(screen.getByLabelText(/^iou\.taxAmount/).props.value).toBe(displayedTax);
         });
