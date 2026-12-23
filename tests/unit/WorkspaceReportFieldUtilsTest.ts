@@ -176,12 +176,15 @@ describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
     }
 
     it('refreshes a report to the policy options when nothing would be re-enabled', () => {
-        // Given a report snapshot that still enables an option the policy has since disabled
+        // Given a draft report snapshot that still enables an option the policy has since disabled
         const policyField = listField({disabledOptions: [false, true]});
         const reportField = listField({disabledOptions: [false, false]});
 
-        // Then the report adopts the policy options
-        expect(getPreservedListFieldOptions(policyField, reportField, false)).toEqual({
+        // When the policy field is deleted
+        const result = getPreservedListFieldOptions(policyField, reportField, false);
+
+        // Then the report adopts the policy options so its stale snapshot does not re-enable the disabled one
+        expect(result).toEqual({
             values: ['A', 'B'],
             keys: ['key-a', 'key-b'],
             disabledOptions: [false, true],
@@ -194,7 +197,11 @@ describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
         const policyField = listField({disabledOptions: [true, false]});
         const reportField = listField({disabledOptions: [false, true]});
 
-        expect(getPreservedListFieldOptions(policyField, reportField, true)).toBeUndefined();
+        // When the policy field is deleted
+        const result = getPreservedListFieldOptions(policyField, reportField, true);
+
+        // Then the report is left untouched so B is not re-enabled, matching Auth
+        expect(result).toBeUndefined();
     });
 
     it('keeps an approved report hidden when the policy still offers an option', () => {
@@ -202,8 +209,11 @@ describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
         const policyField = listField({disabledOptions: [false, false]});
         const reportField = listField({disabledOptions: [true, true]});
 
+        // When the policy field is deleted for an approved report (hidden guard on)
+        const result = getPreservedListFieldOptions(policyField, reportField, true);
+
         // Then it stays hidden because the hidden guard applies to approved reports
-        expect(getPreservedListFieldOptions(policyField, reportField, true)).toBeUndefined();
+        expect(result).toBeUndefined();
     });
 
     it('lets a draft report adopt a newly enabled option even when its cached options were all disabled', () => {
@@ -211,8 +221,11 @@ describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
         const policyField = listField({values: ['A', 'B', 'C'], disabledOptions: [true, true, false], keys: ['key-a', 'key-b', 'key-c'], externalIDs: ['id-a', 'id-b', 'id-c']});
         const reportField = listField({disabledOptions: [true, true]});
 
+        // When the policy field is deleted for a draft report (hidden guard off)
+        const result = getPreservedListFieldOptions(policyField, reportField, false);
+
         // Then it refreshes to the policy options instead of staying hidden, matching Auth for drafts
-        expect(getPreservedListFieldOptions(policyField, reportField, false)).toEqual({
+        expect(result).toEqual({
             values: ['A', 'B', 'C'],
             keys: ['key-a', 'key-b', 'key-c'],
             disabledOptions: [true, true, false],
@@ -232,8 +245,11 @@ describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
             externalID: 'id-c-current',
         });
 
-        // Then C is prepended disabled with the selected option's own key and external ID
-        expect(getPreservedListFieldOptions(policyField, reportField, false)).toEqual({
+        // When the policy field is deleted
+        const result = getPreservedListFieldOptions(policyField, reportField, false);
+
+        // Then C is prepended disabled with the selected option's own key and external ID, not the first label match's
+        expect(result).toEqual({
             values: ['C', 'A', 'B'],
             keys: ['key-c-current', 'key-a', 'key-b'],
             disabledOptions: [true, false, false],
@@ -253,8 +269,11 @@ describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
             externalID: '',
         });
 
-        // Then C gets an empty placeholder and the remaining options keep their external IDs
-        expect(getPreservedListFieldOptions(policyField, reportField, false)).toEqual({
+        // When the policy field is deleted
+        const result = getPreservedListFieldOptions(policyField, reportField, false);
+
+        // Then C gets an empty placeholder so the remaining options keep their external IDs
+        expect(result).toEqual({
             values: ['C', 'A', 'B'],
             keys: ['key-c', 'key-a', 'key-b'],
             disabledOptions: [true, false, false],
@@ -274,8 +293,11 @@ describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
             externalID: 'id-c-saved',
         });
 
+        // When the policy field is deleted
+        const result = getPreservedListFieldOptions(policyField, reportField, false);
+
         // Then the prepended entry keeps the saved identity instead of writing an empty placeholder
-        expect(getPreservedListFieldOptions(policyField, reportField, false)).toEqual({
+        expect(result).toEqual({
             values: ['C', 'A', 'B'],
             keys: ['key-c', 'key-a', 'key-b'],
             disabledOptions: [true, false, false],
@@ -285,6 +307,12 @@ describe('WorkspaceReportFieldUtils.getPreservedListFieldOptions', () => {
 
     it('skips a report whose options already match the policy', () => {
         // Given a report snapshot identical to the policy field
-        expect(getPreservedListFieldOptions(listField(), listField(), true)).toBeUndefined();
+        const field = listField();
+
+        // When the policy field is deleted
+        const result = getPreservedListFieldOptions(field, listField(), true);
+
+        // Then nothing is written because the options already match
+        expect(result).toBeUndefined();
     });
 });
