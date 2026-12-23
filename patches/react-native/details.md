@@ -369,5 +369,5 @@
 - Reason: On Android with bridgeless mode, `BridgelessUIManager` defines a lazy getter for each native view manager. `UIManager.js` builds its export by spreading that object, which calls every getter when the module loads, so each cold start fetches the constants of all view managers from native. The patch copies the property descriptors instead, so the constants of a view manager are fetched only when something reads them.
 - Upstream PR/issue: [react-native#58097](https://github.com/facebook/react-native/pull/58097) ([react-native@da7c29f](https://github.com/facebook/react-native/commit/da7c29f6d7))
 - E/App issue: https://github.com/Expensify/App/issues/77171
-- PR introducing patch: TBD
+- PR introducing patch: https://github.com/Expensify/App/pull/111063
 - Removal: drop this patch when React Native is upgraded to 0.88.2 or newer, which contains the change.
