@@ -11833,6 +11833,30 @@ const FRAUD_PROTECTION_EVENT = {
     NEW_EMAILS_INVITED: 'NewEmailsInvited',
 };
 
+/** Attributes sent to Group-IB with some fraud protection events, so its rules can tell apart events of the same type */
+const FRAUD_PROTECTION_ATTRIBUTE = {
+    VALIDATE_CODE_REASON: {
+        KEY: 'rvc_reason',
+
+        // Used when the code isn't for one of the backend's VALIDATE_CODE_REASONS. CONTACT_METHOD is for the code sent to a new contact
+        // method to prove it's the user's, while add_contact_method is for the code that lets the account add one.
+        CONTACT_METHOD: 'contact_method',
+        MERGE_ACCOUNT: 'merge_account',
+        OTHER: 'other',
+    },
+    LOGIN_TYPE: {
+        KEY: 'login_type',
+        EMAIL: 'email',
+        PHONE: 'phone',
+    },
+    POLICY_ROLE: {
+        KEY: 'policy_role',
+    },
+    IS_FRAUD: {
+        KEY: 'is_fraud',
+    },
+};
+
 const COUNTRIES_US_BANK_FLOW: string[] = [CONST.COUNTRY.US, CONST.COUNTRY.PR, CONST.COUNTRY.GU, CONST.COUNTRY.VI];
 
 type Country = keyof typeof CONST.ALL_COUNTRIES;
@@ -11882,6 +11906,6 @@ export type {
     EnablePaymentsSubPageType,
 };
 
-export {FRAUD_PROTECTION_EVENT, COUNTRIES_US_BANK_FLOW, HAS_VALUE_TRANSLATION_KEYS, SUBMIT_FEATURE_IDS};
+export {FRAUD_PROTECTION_EVENT, FRAUD_PROTECTION_ATTRIBUTE, COUNTRIES_US_BANK_FLOW, HAS_VALUE_TRANSLATION_KEYS, SUBMIT_FEATURE_IDS};
 
 export default CONST;
