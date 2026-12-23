@@ -37,7 +37,7 @@ const FRAME_DURATION = 1000 / FRAMES_PER_SECOND;
 // so a pause in the readings cannot throw the image to its limit
 const MAX_FRAMES_PER_READING = 12;
 
-// The image springs to its new position, so 10 readings a second look the same as one per frame.
+// The image springs to its new position, so 10 readings a second are enough to move it.
 // Reanimated adjusts rotation readings to the screen's orientation only roughly, so getTurn does that instead.
 const ROTATION_SENSOR_CONFIG = {interval: 100, adjustToInterfaceOrientation: false};
 
