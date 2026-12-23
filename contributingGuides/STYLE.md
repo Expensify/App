@@ -292,16 +292,11 @@ In modules with platform-specific implementations, create `types.ts` to define s
 
 > Why? To encourage consistent API across platform-specific implementations. If you're migrating module that doesn't have a default implementation (i.e. `index.ts`, e.g. `getPlatform`), refer to [Migration Guidelines](#migration-guidelines) for further information.
 
-In `src`, the [`rulesdir/require-platform-contract`](../eslint-plugin-local-rules/require-platform-contract.js) lint rule checks this. An `index` module's contract is `types.ts`, and a module named after its file, like `useWebCamera.native.ts`, gets its own `useWebCamera.types.ts`.
+The [`rulesdir/require-platform-contract`](../eslint-plugin-local-rules/require-platform-contract.js) lint rule enforces this in `src`. The contract is `types.ts` for an `index` module, or `<name>.types.ts` for a module named after its file (`useWebCamera.native.ts` uses `useWebCamera.types.ts`).
 
-Each platform file has to type everything it exports at runtime, named exports included, with a type taken straight from the contract. A type built from one, like `Omit<Props, 'onPress'>` or `Props & {extra: string}`, doesn't count, because it lets one platform accept a different shape than the others.
+Every runtime export of a platform file, named ones included, has to use a contract type as is. `Omit<Props, 'onPress'>` or `Props & {extra: string}` don't count, since they let one platform take a different shape.
 
-- Components type their props: the props parameter of a PascalCase function (or of an anonymous default export in a PascalCase module), the props type argument of `memo`, `forwardRef` or `React.Component`, or the overload signatures of a no-op implementation.
-- Hooks and other functions annotate the variable they're assigned to, as in `const useFoo: UseFoo = (options) => {...}`, so the contract sets both the parameters and the return type. Platform files use this form even though library code otherwise uses the [`function` keyword](#functions). A class can implement a contract type instead, and a value can be re-exported from the contract.
-
-A module doesn't need a contract while its platform files export only constants (literals, `as const`, enums and `CONST` values) or nothing. Once it has a contract, its constants have to use it too.
-
-If every platform file passes through the same value from a shared file, like a context provider, callers should import it from that file. The platform files then export only what differs between platforms.
+Modules that export only constants (literals, `as const`, enums, `CONST` values) don't need a contract. If every platform file re-exports the same value from a shared file, like a context provider, import it from that file instead.
 
 Utility module example
 
