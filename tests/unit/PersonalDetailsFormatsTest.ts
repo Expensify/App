@@ -7,12 +7,16 @@ import {flushQueue} from '@libs/actions/QueuedOnyxUpdates';
 import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import MovePersonalDetailsListToCollection from '@libs/migrations/MovePersonalDetailsListToCollection';
 import {getPersonalDetail, getPersonalDetailByLogin} from '@libs/PersonalDetailsStore';
+import Pusher from '@libs/Pusher';
+import PusherUtils from '@libs/PusherUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {OnyxUpdateEvent} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import {withPersonalDetails, withPersonalDetailsInBothFormats} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -77,5 +81,45 @@ describe('personal details formats sent by the server', () => {
         // Then they can be read, and the legacy key stays empty because nothing reads it anymore
         expect(getPersonalDetail(ALICE_ID)).toEqual(ALICE);
         expect(await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST)).toBeUndefined();
+    });
+
+    it.each([{type: CONST.ONYX_UPDATE_TYPES.PUSHER}, {type: CONST.ONYX_UPDATE_TYPES.AIRSHIP}])(
+        'stores people from $type events in the collection when the server sends only the legacy list',
+        async ({type}) => {
+            // Given a person who is already in the collection
+            PusherUtils.subscribeToMultiEvent(Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE, (updates) => Onyx.update(updates));
+            await Onyx.multiSet(withPersonalDetails({[ALICE_ID]: STALE_ALICE}));
+
+            // When an event changes their name only in the legacy list
+            await OnyxUpdates.apply({
+                type,
+                lastUpdateID: 1,
+                previousUpdateID: 0,
+                updates: [
+                    {
+                        eventType: Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE,
+                        data: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.PERSONAL_DETAILS_LIST, value: {[ALICE_ID]: {displayName: ALICE.displayName}}}],
+                    },
+                ],
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the new name is shown without losing their other details, and the legacy key stays empty because nothing reads it anymore
+            expect(getPersonalDetail(ALICE_ID)).toEqual(ALICE);
+            expect(await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST)).toBeUndefined();
+        },
+    );
+
+    it('still handles Pusher events that carry no list of updates', async () => {
+        // Given a handler for the reconnect event, which has no updates to apply
+        const reconnect = jest.fn(() => Promise.resolve());
+        PusherUtils.subscribeToMultiEvent(Pusher.TYPE.MULTIPLE_EVENT_TYPE.RECONNECT_APP, reconnect);
+        const event = createMock<OnyxUpdateEvent<never>>({eventType: Pusher.TYPE.MULTIPLE_EVENT_TYPE.RECONNECT_APP});
+
+        // When the event is applied
+        await OnyxUpdates.apply({type: CONST.ONYX_UPDATE_TYPES.PUSHER, lastUpdateID: 1, previousUpdateID: 0, updates: [event]});
+
+        // Then the app still reconnects, because looking for people in a missing list must not throw
+        expect(reconnect).toHaveBeenCalledTimes(1);
     });
 });

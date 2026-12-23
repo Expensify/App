@@ -84,15 +84,17 @@ function getUpdatesWithSignInFlowReset(updates: AnyOnyxUpdate[] | undefined): An
     return [...updates, getResetSignInFlowUpdate()];
 }
 
-/** Pusher and Airship deliver updates as events, and any of them can carry the server's clear */
-function addSignInFlowResetToServerClears<TKey extends OnyxKey>(updates: Array<OnyxUpdateEvent<TKey>>) {
+/** Pusher and Airship deliver updates as events, and any of them can carry the server's clear or people under the legacy key, which nothing reads anymore */
+function prepareEventsToApply<TKey extends OnyxKey>(updates: Array<OnyxUpdateEvent<TKey>>) {
     let hasServerClear = false;
     const updatesToApply = updates.map((update) => {
         const dataWithSignInFlowReset = getUpdatesWithSignInFlowReset(update.data);
         if (dataWithSignInFlowReset) {
             hasServerClear = true;
         }
-        const data: AnyOnyxUpdate[] = dataWithSignInFlowReset ?? update.data;
+        const serverUpdates: AnyOnyxUpdate[] = dataWithSignInFlowReset ?? update.data;
+        // Events without a list of updates, such as reconnectApp's, are passed on as they are
+        const data = Array.isArray(serverUpdates) ? convertLegacyPersonalDetailsUpdates(serverUpdates) : serverUpdates;
         return {eventType: update.eventType, data};
     });
     return {updatesToApply, hasServerClear};
@@ -205,7 +207,7 @@ function applyPusherOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdateE
         Log.info('[OnyxUpdateManager] Applying pusher update', false, {lastUpdateID});
     });
 
-    const {updatesToApply, hasServerClear} = addSignInFlowResetToServerClears(updates);
+    const {updatesToApply, hasServerClear} = prepareEventsToApply(updates);
     const appliedPromise = updatesToApply
         .reduce((promise, update) => promise.then(() => PusherUtils.triggerMultiEventHandler(update.eventType, update.data)), pusherEventsPromise)
         .then(() => {
@@ -229,7 +231,7 @@ function applyAirshipOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdate
         Log.info('[OnyxUpdateManager] Applying Airship updates', false, {lastUpdateID});
     });
 
-    const {updatesToApply, hasServerClear} = addSignInFlowResetToServerClears(updates);
+    const {updatesToApply, hasServerClear} = prepareEventsToApply(updates);
     const appliedPromise = updatesToApply
         .reduce((promise, update) => promise.then(() => Onyx.update(update.data)), airshipEventsPromise)
         .then(() => {
