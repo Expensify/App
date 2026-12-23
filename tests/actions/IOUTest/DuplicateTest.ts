@@ -4280,6 +4280,58 @@ describe('actions/Duplicate', () => {
             }
         });
 
+        it('should not highlight any copy in the new report', async () => {
+            // Given a report with two cash expenses, a distance expense and a per diem, since each type is planned by its own function and all but the first copy land on a report that already holds one
+            const distanceTx = createCashTransaction('dist1', {
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {
+                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                    },
+                },
+            });
+            const perDiemTx = createCashTransaction('pd1', {
+                iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {
+                        name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                        customUnitID: 'unit1',
+                        customUnitRateID: 'rate1',
+                        subRates: [{id: 'sub1', quantity: 1, name: 'Full Day', rate: 100}],
+                        attributes: {dates: {start: '2024-01-01', end: '2024-01-02'}},
+                    },
+                },
+            });
+            const transactions = [createCashTransaction('tx1'), createCashTransaction('tx2'), distanceTx, perDiemTx];
+            const targetPolicy: Policy = {
+                ...mockPolicy,
+                type: CONST.POLICY.TYPE.TEAM,
+                role: CONST.POLICY.ROLE.ADMIN,
+                autoReporting: false,
+                harvesting: {enabled: false},
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            };
+            // The new report only accepts expenses from its submitter, so the user has to be signed in
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${targetPolicy.id}`, targetPolicy);
+            await waitForBatchedUpdates();
+
+            // When the report is duplicated
+            duplicateReport(getDefaultParams(transactions, {targetPolicy}));
+            await waitForBatchedUpdates();
+
+            // Then all four copies land on the same new report
+            const copyReportID = String(writeSpy.mock.calls.find(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY))?.[1].iouReportID);
+            const allTransactions = await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION);
+            expect(Object.values(allTransactions ?? {}).filter((transaction) => transaction?.reportID === copyReportID)).toHaveLength(4);
+
+            // And none is flagged as new, because the report showed no rows when the user duplicated it
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${copyReportID}`))?.pendingNewTransactionIDs).toBeUndefined();
+        });
+
         it('should target the same chat report for all expense calls', async () => {
             const tx1 = createCashTransaction('tx1');
             const tx2 = createCashTransaction('tx2');

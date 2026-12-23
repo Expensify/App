@@ -236,6 +236,24 @@ describe('MoneyRequest', () => {
             expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
         });
 
+        it('gives every receipt of one multi-scan the same flag scope, and the next multi-scan its own', () => {
+            // Given two receipts scanned together
+            const files = [
+                {...fakeReceiptFile, transactionID: '111'},
+                {...fakeReceiptFile, transactionID: '222'},
+            ];
+
+            // When their expenses are created, then the same is done again
+            createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, files, iouType: CONST.IOU.TYPE.SUBMIT});
+            createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, files, iouType: CONST.IOU.TYPE.SUBMIT});
+
+            // Then the two expenses of a scan share a scope, so the second one isn't highlighted because of the first, and nothing carries over to the next scan
+            const [firstScope, secondScope, nextScanScope] = jest.mocked(TrackExpense.planRequestMoney).mock.calls.map(([params]) => params.newTransactionFlagScope);
+            expect(firstScope).toBeInstanceOf(Map);
+            expect(secondScope).toBe(firstScope);
+            expect(nextScanScope).not.toBe(firstScope);
+        });
+
         it('plans the expense with the given current user details', () => {
             // Given current user details with a display name and avatar
             const currentUserPersonalDetails = {accountID: currentUserAccountID, login: CURRENT_USER_EMAIL, displayName: 'Current User', avatar: 'https://example.com/current-user.png'};

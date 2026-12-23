@@ -141,44 +141,46 @@ describe('flagNewTransactionForChatPreview', () => {
 });
 
 describe('wasReportShowingRowsWhenActionBegan', () => {
-    it("answers every add of one run from the first add's reading, since by the second the report holds the first", () => {
+    it("answers every add of one action from the first add's reading, since by the second the report holds the first", () => {
         // Given a report that was empty when the action began
+        const scope = new Map<string, boolean>();
         const isShowingRowsNow = jest.fn<boolean, []>().mockReturnValueOnce(false).mockReturnValue(true);
 
-        // When two adds in the same run ask about it
-        const first = wasReportShowingRowsWhenActionBegan('report-run-1', isShowingRowsNow);
-        const second = wasReportShowingRowsWhenActionBegan('report-run-1', isShowingRowsNow);
+        // When two adds of that action ask about it
+        const first = wasReportShowingRowsWhenActionBegan(scope, 'report-1', isShowingRowsNow);
+        const second = wasReportShowingRowsWhenActionBegan(scope, 'report-1', isShowingRowsNow);
 
         // Then both get the first reading, and the report was read once
         expect([first, second]).toEqual([false, false]);
         expect(isShowingRowsNow).toHaveBeenCalledTimes(1);
     });
 
-    it('reads the report again in a later run, which is a different action', async () => {
-        // Given a report answered in one run
+    it('reads the report again for another action, even one that starts before anything else runs', () => {
+        // Given a report answered for one action
         const isShowingRowsNow = jest.fn<boolean, []>().mockReturnValueOnce(false).mockReturnValue(true);
-        expect(wasReportShowingRowsWhenActionBegan('report-run-2', isShowingRowsNow)).toBe(false);
+        expect(wasReportShowingRowsWhenActionBegan(new Map(), 'report-1', isShowingRowsNow)).toBe(false);
 
-        // When the run ends
-        await Promise.resolve();
+        // When another action asks about the same report straight away
+        const answerForNextAction = wasReportShowingRowsWhenActionBegan(new Map(), 'report-1', isShowingRowsNow);
 
-        // Then the next add reads the report as it now stands
-        expect(wasReportShowingRowsWhenActionBegan('report-run-2', isShowingRowsNow)).toBe(true);
+        // Then it reads the report as it now stands, since the first action's answer belongs only to the first action
+        expect(answerForNextAction).toBe(true);
         expect(isShowingRowsNow).toHaveBeenCalledTimes(2);
     });
 
-    it('answers each report of one run separately, since a run that splits reports fills more than one', () => {
-        // Given two destinations in one run, only one of which was showing rows
+    it('answers each report of one action separately, since an action that splits reports fills more than one', () => {
+        // Given two destinations of one action, only one of which was showing rows
+        const scope = new Map<string, boolean>();
         const isShowingRowsNow = jest.fn<boolean, []>().mockReturnValueOnce(true).mockReturnValueOnce(false);
 
         // When each is asked about, then asked again
-        const firstReport = wasReportShowingRowsWhenActionBegan('report-run-3a', isShowingRowsNow);
-        const secondReport = wasReportShowingRowsWhenActionBegan('report-run-3b', isShowingRowsNow);
+        const firstReport = wasReportShowingRowsWhenActionBegan(scope, 'report-1', isShowingRowsNow);
+        const secondReport = wasReportShowingRowsWhenActionBegan(scope, 'report-2', isShowingRowsNow);
 
         // Then neither inherits the other's answer
         expect([firstReport, secondReport]).toEqual([true, false]);
-        expect(wasReportShowingRowsWhenActionBegan('report-run-3a', isShowingRowsNow)).toBe(true);
-        expect(wasReportShowingRowsWhenActionBegan('report-run-3b', isShowingRowsNow)).toBe(false);
+        expect(wasReportShowingRowsWhenActionBegan(scope, 'report-1', isShowingRowsNow)).toBe(true);
+        expect(wasReportShowingRowsWhenActionBegan(scope, 'report-2', isShowingRowsNow)).toBe(false);
         expect(isShowingRowsNow).toHaveBeenCalledTimes(2);
     });
 });

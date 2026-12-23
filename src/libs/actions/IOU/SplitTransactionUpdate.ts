@@ -78,6 +78,7 @@ import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-nat
 import Onyx from 'react-native-onyx';
 
 import type {BuildOnyxDataForMoneyRequestKeys, MoneyRequestInformationParams} from './MoneyRequestBuilder';
+import type {NewTransactionFlagScope} from './PendingNewTransactions';
 import type {UpdateMoneyRequestDataKeys} from './UpdateMoneyRequest';
 
 import {getCleanUpTransactionThreadReportOnyxData} from './DeleteMoneyRequest';
@@ -805,6 +806,7 @@ function updateSplitTransactions({
 
     // The original transaction a reverse split SETs back, read after the loop to update the snapshots
     let revertedOriginalTransaction: OnyxTypes.Transaction | undefined;
+    const newTransactionFlagScope: NewTransactionFlagScope = new Map();
     for (const [index, splitExpense] of splitExpenses.entries()) {
         const existingTransactionID = isReverseSplitOperation ? originalTransactionID : splitExpense.transactionID;
         const splitTransaction = allTransactionsList?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${existingTransactionID}`];
@@ -1079,6 +1081,7 @@ function updateSplitTransactions({
             isReverseSplitOperation,
             // A reverse split brings the original expense back in place of the remaining split, so it adds no row.
             shouldFlagNewTransactionForReportTable: shouldFlagNewSplitsForReportTable && !isReverseSplitOperation,
+            newTransactionFlagScope,
             currentReportActionID: !isReverseSplitOperation ? currentReportAction?.reportActionID : undefined,
             isASAPSubmitBetaEnabled,
             currentUserAccountIDParam: currentUserPersonalDetails?.accountID,

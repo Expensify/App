@@ -57,6 +57,7 @@ import type {OnyxCollection, OnyxEntry, OnyxInputValue} from 'react-native-onyx'
 import Onyx from 'react-native-onyx';
 
 import type {MoneyRequestInformation} from './MoneyRequestBuilder';
+import type {NewTransactionFlagScope} from './PendingNewTransactions';
 import type BasePolicyParams from './types/BasePolicyParams';
 import type BaseTransactionParams from './types/BaseTransactionParams';
 import type RequestMoneyParticipantParams from './types/RequestMoneyParticipantParams';
@@ -277,6 +278,7 @@ type PerDiemExpenseInformation = {
     shouldPlaySound?: boolean;
     optimisticReportPreviewActionID?: string;
     shouldDeferAutoSubmit?: boolean;
+    newTransactionFlagScope?: NewTransactionFlagScope;
     optimisticChatReportID?: string;
     optimisticTransactionID?: string;
     notifyReportID?: string;
@@ -335,6 +337,7 @@ type PerDiemExpenseInformationParams = {
     personalDetailsByLogins: PersonalDetailsByLogin;
     /** Keeps a newly created optimistic expense report open when auto-submit is deferred for a batch item. */
     shouldDeferAutoSubmit?: boolean;
+    newTransactionFlagScope?: NewTransactionFlagScope;
 };
 
 type PerDiemExpenseInformationForSelfDM = {
@@ -456,6 +459,7 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
         isVendorMatchingBetaEnabled,
         personalDetailsByLogins,
         shouldDeferAutoSubmit,
+        newTransactionFlagScope,
     } = perDiemExpenseInformation;
     const {payeeAccountID = currentUserAccountIDParam, payeeEmail = currentUserEmailParam, participant} = participantParams;
     const {policy, policyCategories, policyTagList, policyRecentlyUsedCategories, policyRecentlyUsedTags} = policyParams;
@@ -715,6 +719,7 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
     // STEP 5: Build Onyx Data
     const {optimisticData, successData, failureData} = buildOnyxDataForMoneyRequest({
         shouldFlagNewTransactionForReportTable: true,
+        newTransactionFlagScope,
         shouldGenerateTransactionThreadReport: false,
         participant,
         isNewChatReport,
@@ -1124,6 +1129,7 @@ function planPerDiemExpense(perDiemExpenseInformation: PerDiemExpenseInformation
         shouldPlaySound: shouldPlaySoundParam = true,
         optimisticReportPreviewActionID,
         shouldDeferAutoSubmit,
+        newTransactionFlagScope,
         optimisticChatReportID,
         optimisticTransactionID,
         notifyReportID,
@@ -1190,6 +1196,7 @@ function planPerDiemExpense(perDiemExpenseInformation: PerDiemExpenseInformation
         rules,
         personalDetailsByLogins,
         shouldDeferAutoSubmit,
+        newTransactionFlagScope,
     });
 
     const customUnitRate = getPerDiemRateCustomUnitRate(policyParams.policy, customUnit.customUnitRateID);

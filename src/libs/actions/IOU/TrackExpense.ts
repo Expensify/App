@@ -117,6 +117,7 @@ import {fastMerge} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import type {BuildOnyxDataForMoneyRequestKeys, RequestMoneyInformation} from './MoneyRequestBuilder';
+import type {NewTransactionFlagScope} from './PendingNewTransactions';
 import type {ReplaceReceiptRetryParams} from './Receipt';
 import type {StartSplitBilActionParams} from './Split';
 import type BasePolicyParams from './types/BasePolicyParams';
@@ -1824,6 +1825,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         conciergeChat,
         personalDetails,
         shouldDeferAutoSubmit,
+        newTransactionFlagScope,
         delegateAccountID,
         isTrackIntentUser,
         formatPhoneNumber,
@@ -1922,6 +1924,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         onyxData,
     } = getMoneyRequestInformation({
         shouldFlagNewTransactionForReportTable: true,
+        newTransactionFlagScope,
         isVendorMatchingBetaEnabled,
         parentChatReport: isMovingTransactionFromTrackExpense ? undefined : currentChatReport,
         existingIOUReport,
@@ -2245,6 +2248,7 @@ function convertBulkTrackedExpensesToIOU({
         return;
     }
 
+    const newTransactionFlagScope: NewTransactionFlagScope = new Map();
     for (const transaction of transactions) {
         const transactionID = transaction.transactionID;
         if (!transaction) {
@@ -2318,6 +2322,7 @@ function convertBulkTrackedExpensesToIOU({
             onyxData,
         } = getMoneyRequestInformation({
             shouldFlagNewTransactionForReportTable: true,
+            newTransactionFlagScope,
             isVendorMatchingBetaEnabled,
             parentChatReport: chatReport,
             participantParams,
