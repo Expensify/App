@@ -405,8 +405,7 @@ describe('getResizableColumnLayout with a capped column group', () => {
             cappedGroup: {cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300}},
         });
 
-        // Then the group still takes only its 300px, so the columns after it always get the rest of the table, and the last
-        // one fills the 300px the row has left
+        // Then the group still takes only its 300px, and the last column fills the 300px the row has left
         expect(resolvedColumnWidths).toEqual({a: 225, b: 75, c: 300, d: 600});
     });
 
@@ -431,7 +430,7 @@ describe('getResizableColumnLayout with a capped column group', () => {
     });
 
     it('holds a column of the group at its own drag floor, even when it was saved under it', () => {
-        // Given a group of a column saved at 60px, whose content can't go under 120px, and a 300px column, which may take only 300px together
+        // Given a group capped at 300px: a column saved at 60px that can't go under 120px, and a 300px column
         const columns = [{...column('a'), dragMinWidth: 120}, column('b'), column('c')];
         const widths = {a: 60, b: 300, c: 300};
 
@@ -446,7 +445,7 @@ describe('getResizableColumnLayout with a capped column group', () => {
             cappedGroup: {cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300}},
         });
 
-        // Then the first column is raised to its 120px floor and stays there, so the other one gives up the 120px the group is over its cap
+        // Then the first column is raised to its 120px floor, and the other one gives up the 120px the group is over its cap
         expect(resolvedColumnWidths).toMatchObject({a: 120, b: 180});
     });
 

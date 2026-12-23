@@ -1,4 +1,4 @@
-/** Narrows a capped group of columns, like the pinned ones, so they take no more of the row than their cap. */
+/** Narrows a group of columns, like the pinned ones, to the width it may take. */
 import CONST from '@src/CONST';
 import type {StoredCappedGroup, StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
 
@@ -7,18 +7,12 @@ import type {ResizableColumn} from './resolveDraggedColumnWidths';
 import getColumnsWidthSum, {getLeftoverWidth} from './getColumnsWidthSum';
 import resolveDraggedColumnWidths, {isColumnResizable} from './resolveDraggedColumnWidths';
 
-/**
- * Leading columns that together may take only part of the row, like pinned columns that would otherwise cover the columns
- * scrolling under them.
- */
+/** The row's first columns, which together may take only part of the row. */
 type CappedColumnGroup = {
-    /**
-     * The group's columns. They must be the row's first columns, so that resizing a column outside the group, which moves
-     * only the columns to its right, never moves them.
-     */
+    /** Must be the row's first columns, so a resize outside the group never moves them. */
     columnKeys: string[];
 
-    /** Width the group's columns may take together, in px, while a headed column follows them. */
+    /** In px. Applies only while a headed column follows the group. */
     maxWidth: number;
 };
 
@@ -27,21 +21,20 @@ function getGroupColumns(columns: ResizableColumn[], cappedColumnGroup: CappedCo
     return columns.filter((column) => cappedColumnGroup.columnKeys.includes(column.key));
 }
 
-/** Narrowest a column gets when another column takes its room: its drag floor, or its own width when that is narrower already. */
+/** Narrowest a column gets: its drag floor, or its own width when that is already narrower. */
 function getColumnFloorWidth(column: ResizableColumn, width: number): number {
     return Math.min(width, Math.max(CONST.TABLES.COLUMN_RESIZE.MIN_WIDTH, column.dragMinWidth ?? 0));
 }
 
-/** The columns `scale` would take to their floor or below, which stay at their floor instead. */
+/** Columns that `scale` would take to their floor or below. */
 function getFlooredColumns(widths: number[], floorWidths: number[], scale: number): Set<number> {
     return new Set(widths.flatMap((width, index) => (width * scale <= (floorWidths.at(index) ?? width) ? [index] : [])));
 }
 
-/** Finds one factor that narrows `widths` to `targetWidth` together, with each column stopping at its floor. */
+/** The factor that narrows `widths` to `targetWidth`, with each column stopping at its floor. */
 function getNarrowingScale(widths: number[], floorWidths: number[], targetWidth: number): number {
-    // A column that would drop below its floor stays at the floor, so the others narrow more to make up for it.
-    // That can push more columns down to their floor, so another pass runs only while more columns reach it.
-    // Rounding can count a column exactly on its floor in one pass and not in the next. That must not start another pass.
+    // Columns that reach their floor stay there, and the rest narrow more to make up for them.
+    // The loop repeats only while more columns reach their floor, so rounding can't keep it going forever.
     let scale = 1;
     let flooredCount: number;
     let flooredColumns = new Set<number>();
@@ -62,7 +55,7 @@ function getNarrowingScale(widths: number[], floorWidths: number[], targetWidth:
     return scale;
 }
 
-/** Narrows `columns` by one factor, each no further than its floor, to give up `excessWidth`. Returns their new widths. */
+/** New widths of `columns` after they give up `excessWidth` together. */
 function getNarrowedColumnWidths(columns: ResizableColumn[], columnWidths: Record<string, number>, excessWidth: number): Record<string, number> {
     const widths = columns.map((column) => columnWidths[column.key] ?? 0);
     const floorWidths = columns.map((column, index) => getColumnFloorWidth(column, widths.at(index) ?? 0));
@@ -80,7 +73,7 @@ function getTotalWidth(widths: number[]): number {
     return widths.reduce((total, width) => total + width, 0);
 }
 
-/** Rounds `widths` down to whole px, then rounds up the ones with the largest fractions until they add up to `totalWidth`. */
+/** Rounds `widths` to whole px that add up to `totalWidth`. The largest fractions round up. */
 function getRoundedWidths(widths: number[], totalWidth: number): number[] {
     const roundedWidths = widths.map((width) => Math.floor(width));
     const leftoverWidth = totalWidth - getTotalWidth(roundedWidths);
@@ -91,19 +84,18 @@ function getRoundedWidths(widths: number[], totalWidth: number): number[] {
     return roundedWidths.map((width, index) => width + (roundedUpIndexes.has(index) ? 1 : 0));
 }
 
-/** Width the group's columns may take together: their cap, or the room the row has when no headed column follows the group. */
+/** The group's cap, or the room the row has when no headed column follows the group. */
 function getGroupMaxWidth(columns: ResizableColumn[], columnWidths: Record<string, number>, cappedColumnGroup: CappedColumnGroup, availableColumnsWidth: number): number {
     const outsideColumns = columns.filter((column) => !cappedColumnGroup.columnKeys.includes(column.key));
     if (outsideColumns.some((column) => !!column.label)) {
         return cappedColumnGroup.maxWidth;
     }
 
-    // With no headed column after the group, its own last column would fill the room the cap frees, so the group gets the
-    // room the row has instead.
+    // Here the group's own last column fills the leftover room, so the group gets the room the row has.
     return Math.max(cappedColumnGroup.maxWidth, getLeftoverWidth(outsideColumns, columnWidths, availableColumnsWidth));
 }
 
-/** Width the group has to give up to take no more than it may. Zero or less when it fits. */
+/** Width the group has to give up. Zero or less when it fits. */
 function getGroupExcessWidth(columns: ResizableColumn[], columnWidths: Record<string, number>, cappedColumnGroup: CappedColumnGroup, availableColumnsWidth: number): number {
     return getColumnsWidthSum(getGroupColumns(columns, cappedColumnGroup), columnWidths) - getGroupMaxWidth(columns, columnWidths, cappedColumnGroup, availableColumnsWidth);
 }

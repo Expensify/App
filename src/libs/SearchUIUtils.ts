@@ -8570,8 +8570,7 @@ function getSearchTableRowChromeWidths(columnCount: number, pinnedGroupTrailingI
 }
 
 /**
- * The checkbox and the pinned columns leading the row, which stick while the table scrolls, capped so they never cover more
- * than their share of the table. `undefined` without pinned columns.
+ * The checkbox and the leading pinned columns, with the width they may take together. `undefined` without pinned columns.
  *
  * @param pinnedColumns Pinned columns while pins hold, empty otherwise.
  * @param pinnedGroupTrailingInset Room the pinned group keeps after its last column.
@@ -8588,7 +8587,7 @@ function getSearchTablePinnedColumnGroup(
         return undefined;
     }
 
-    // The group also spans the row padding before its first column, the gaps between its columns and the room it keeps after them.
+    // The group also covers the padding before it, the gaps between its columns and the room after them.
     const groupChromeWidth = variables.searchTableRowPaddingHorizontal + getSearchTableRowChromeWidths(groupColumns.length, pinnedGroupTrailingInset).totalGapWidth;
     // The share is of the part the table scrolls in, which starts after the wrapper's left margin.
     const visibleTableWidth = tableWidth - variables.searchTableRowMarginHorizontal;
