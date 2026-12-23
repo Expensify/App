@@ -5,7 +5,7 @@ import SelectionList from '@components/SelectionList';
 import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
-import ROUTES from '@src/ROUTES';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Report, Transaction} from '@src/types/onyx';
 import type PolicyVendors from '@src/types/onyx/PolicyVendor';
 
@@ -110,6 +110,11 @@ jest.mock('@libs/actions/Policy/Vendor', () => ({
 
 jest.mock('@libs/actions/IOU/UpdateMoneyRequest', () => ({
     updateMoneyRequestVendor: jest.fn(),
+}));
+
+jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () => ({
+    __esModule: true,
+    default: (suffix: string) => `edit/submit/vendor/t1/r1/${suffix}`,
 }));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -271,8 +276,16 @@ describe('IOURequestStepVendor', () => {
         // When the user taps the header + button
         mockState.threeDotsMenuItems?.at(0)?.onSelected();
 
-        // Then navigation pushes the dedicated Add vendor child route
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.getRoute(CONST.IOU.ACTION.EDIT, CONST.IOU.TYPE.SUBMIT, 't1', 'r1', 'ra1'));
+        // Then navigation pushes the dedicated Add vendor dynamic child route
+        expect(Navigation.navigate).toHaveBeenCalledWith(
+            `edit/submit/vendor/t1/r1/${DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.getRoute({
+                action: CONST.IOU.ACTION.EDIT,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                transactionID: 't1',
+                reportID: 'r1',
+                reportActionID: 'ra1',
+            })}`,
+        );
     });
 
     it('shows Not Found for tracked and unreported self-DM expenses while allowing workspace expenses', () => {

@@ -1,29 +1,26 @@
 /**
- * RHP step that lets a workspace admin create a new policy vendor during the money-request flow
- * and apply it to the current transaction.
+ * Dynamic RHP step that lets a workspace admin create a new policy vendor during the money-request
+ * flow and apply it to the current transaction.
  */
 import type {FormOnyxValues} from '@components/Form/types';
 
 import useCreateAndApplyVendor from '@hooks/useCreateAndApplyVendor';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
+import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
-import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
+import useVendorStepAccess from '@hooks/useVendorStepAccess';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
-import {canCreatePolicyVendor, hasVendorFeature} from '@libs/PolicyUtils';
-import {isSelfDM} from '@libs/ReportUtils';
-import {isExpenseUnreported, isPerDiemRequest} from '@libs/TransactionUtils';
+import {isPerDiemRequest} from '@libs/TransactionUtils';
 
-import {getQuickbooksOnlineIntegrationName} from '@pages/workspace/accounting/utils';
 import VendorForm from '@pages/workspace/vendors/VendorForm';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {StackActions} from '@react-navigation/native';
@@ -36,20 +33,19 @@ import StepScreenWrapper from './StepScreenWrapper';
 import withFullTransactionOrNotFound from './withFullTransactionOrNotFound';
 import withWritableReportOrNotFound from './withWritableReportOrNotFound';
 
-type IOURequestStepVendorCreateProps = WithWritableReportOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.STEP_VENDOR_CREATE> &
-    WithFullTransactionOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.STEP_VENDOR_CREATE>;
+type DynamicIOURequestStepVendorCreateProps = WithWritableReportOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_VENDOR_CREATE> &
+    WithFullTransactionOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_VENDOR_CREATE>;
 
-function IOURequestStepVendorCreate({
+function DynamicIOURequestStepVendorCreate({
     navigation,
     report,
     route: {
         params: {action, iouType, transactionID, reportActionID},
     },
     transaction,
-}: IOURequestStepVendorCreateProps) {
+}: DynamicIOURequestStepVendorCreateProps) {
     const {translate} = useLocalize();
-    const {isBetaEnabled} = usePermissions();
-    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
+    const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.path);
     const delegateAccountID = useDelegateAccountID();
 
     const {policy} = usePolicyForTransaction({
@@ -63,16 +59,16 @@ function IOURequestStepVendorCreate({
     const [transactionViolations] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${getNonEmptyStringOnyxID(transactionID)}`);
     const [policyVendors] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_VENDORS}${policy?.id}`);
 
-    const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
-    const isFeatureAvailable = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
-    const canCreateVendor = canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
-    const integrationName = getQuickbooksOnlineIntegrationName(policy, translate);
-
-    const isReimbursable = !!transaction?.reimbursable;
-    const isInvoice = iouType === CONST.IOU.TYPE.INVOICE;
-    const isTrackExpense = iouType === CONST.IOU.TYPE.TRACK || isExpenseUnreported(transaction) || isSelfDM(parentReport) || isSelfDM(report);
-    const shouldShowNotFoundPage =
-        useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction) || !isFeatureAvailable || !canCreateVendor || isReimbursable || isInvoice || isTrackExpense;
+    const {integrationName, shouldShowNotFoundPage} = useVendorStepAccess({
+        action,
+        iouType,
+        reportActionID,
+        report,
+        parentReport,
+        transaction,
+        policy,
+        requireCanCreate: true,
+    });
 
     const createAndApplyVendor = useCreateAndApplyVendor({
         policy,
@@ -87,7 +83,7 @@ function IOURequestStepVendorCreate({
     });
 
     const navigateBackToVendorList = () => {
-        Navigation.goBack();
+        Navigation.goBack(backPath);
     };
 
     const createVendorFromForm = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_VENDOR_FORM>) => {
@@ -115,7 +111,7 @@ function IOURequestStepVendorCreate({
             onBackButtonPress={navigateBackToVendorList}
             shouldShowWrapper
             shouldShowNotFoundPage={shouldShowNotFoundPage}
-            testID="IOURequestStepVendorCreate"
+            testID="DynamicIOURequestStepVendorCreate"
             includeSafeAreaPaddingBottom
         >
             <VendorForm
@@ -128,7 +124,7 @@ function IOURequestStepVendorCreate({
     );
 }
 
-const IOURequestStepVendorCreateWithFullTransactionOrNotFound = withFullTransactionOrNotFound(IOURequestStepVendorCreate);
-const IOURequestStepVendorCreateWithWritableReportOrNotFound = withWritableReportOrNotFound(IOURequestStepVendorCreateWithFullTransactionOrNotFound);
+const DynamicIOURequestStepVendorCreateWithFullTransactionOrNotFound = withFullTransactionOrNotFound(DynamicIOURequestStepVendorCreate);
+const DynamicIOURequestStepVendorCreateWithWritableReportOrNotFound = withWritableReportOrNotFound(DynamicIOURequestStepVendorCreateWithFullTransactionOrNotFound);
 
-export default IOURequestStepVendorCreateWithWritableReportOrNotFound;
+export default DynamicIOURequestStepVendorCreateWithWritableReportOrNotFound;

@@ -6,35 +6,31 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import type {ListItem} from '@components/SelectionList/types';
 
 import useCreateAndApplyVendor from '@hooks/useCreateAndApplyVendor';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
-import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVendorStepAccess from '@hooks/useVendorStepAccess';
 
 import {updateMoneyRequestVendor} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {isOptimisticVendorID, openPolicyVendorsPage} from '@libs/actions/Policy/Vendor';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {withClearRow} from '@libs/ListUtils';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {canCreatePolicyVendor, findVendorByName, getVendorEmptyState, hasVendorFeature, sortVendors} from '@libs/PolicyUtils';
-import {isSelfDM} from '@libs/ReportUtils';
+import {findVendorByName, getVendorEmptyState, sortVendors} from '@libs/PolicyUtils';
 import moveInitialSelectionToTop, {shouldMoveInitialSelectionToTop} from '@libs/SelectionListOrderUtils';
-import {isExpenseUnreported, isPerDiemRequest} from '@libs/TransactionUtils';
-
-import {getQuickbooksOnlineIntegrationName} from '@pages/workspace/accounting/utils';
+import {isPerDiemRequest} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import React, {useEffect, useState} from 'react';
@@ -66,8 +62,6 @@ function IOURequestStepVendor({
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate, localeCompare} = useLocalize();
-    const {isBetaEnabled} = usePermissions();
-    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Plus']);
     const [searchValue, setSearchValue] = useState('');
@@ -86,10 +80,15 @@ function IOURequestStepVendor({
     const [policyVendors] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_VENDORS}${policy?.id}`);
     const delegateAccountID = useDelegateAccountID();
 
-    const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
-    const isFeatureAvailable = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
-    const canCreateVendor = canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
-    const integrationName = getQuickbooksOnlineIntegrationName(policy, translate);
+    const {isFeatureAvailable, canCreateVendor, integrationName, shouldShowNotFoundPage} = useVendorStepAccess({
+        action,
+        iouType,
+        reportActionID,
+        report,
+        parentReport,
+        transaction,
+        policy,
+    });
 
     const createAndApplyVendor = useCreateAndApplyVendor({
         policy,
@@ -119,12 +118,6 @@ function IOURequestStepVendor({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isFeatureAvailable, policy?.id, policyVendors]);
     const emptyState = getVendorEmptyState(policy, translate);
-
-    // Vendor is scoped to non-reimbursable workspace expenses; block deep-link / stale-open access for reimbursable, invoice, or self-DM tracked expenses.
-    const isReimbursable = !!transaction?.reimbursable;
-    const isInvoice = iouType === CONST.IOU.TYPE.INVOICE;
-    const isTrackExpense = iouType === CONST.IOU.TYPE.TRACK || isExpenseUnreported(transaction) || isSelfDM(parentReport) || isSelfDM(report);
-    const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction) || !isFeatureAvailable || isReimbursable || isInvoice || isTrackExpense;
 
     const currentVendorID = transaction?.comment?.vendor?.externalID;
     const currentVendor = currentVendorID ? policyVendors?.[currentVendorID] : undefined;
@@ -284,7 +277,17 @@ function IOURequestStepVendor({
                   text: translate('workspace.vendors.addVendor'),
                   sentryLabel: CONST.SENTRY_LABEL.IOU_REQUEST_STEP.VENDOR_ADD_VENDOR,
                   onSelected: () => {
-                      Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.getRoute(action, iouType, transactionID, report?.reportID ?? reportID, reportActionID));
+                      Navigation.navigate(
+                          createDynamicRoute(
+                              DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.getRoute({
+                                  action,
+                                  iouType,
+                                  transactionID,
+                                  reportID: report?.reportID ?? reportID,
+                                  reportActionID,
+                              }),
+                          ),
+                      );
                   },
               },
           ]

@@ -43,6 +43,10 @@ jest.mock('@pages/workspace/vendors/VendorForm', () => ({
         return null;
     },
 }));
+jest.mock('@hooks/useDynamicBackPath', () => ({
+    __esModule: true,
+    default: () => 'edit/submit/vendor/t1/r1',
+}));
 jest.mock('@hooks/useLocalize', () => ({
     __esModule: true,
     default: () => ({translate: (key: string) => key}),
@@ -83,7 +87,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     default: {goBack: jest.fn(), dismissModal: jest.fn()},
 }));
 
-const IOURequestStepVendorCreate = require<{
+const DynamicIOURequestStepVendorCreate = require<{
     default: ComponentType<{
         navigation: {
             getState: () => {routes: Array<{key: string}>};
@@ -94,9 +98,9 @@ const IOURequestStepVendorCreate = require<{
         route: {params: {action: string; iouType: string; transactionID: string; reportID: string; reportActionID?: string}};
         transaction?: Transaction;
     }>;
-}>('@pages/iou/request/step/IOURequestStepVendorCreate').default;
+}>('@pages/iou/request/step/DynamicIOURequestStepVendorCreate').default;
 
-describe('IOURequestStepVendorCreate', () => {
+describe('DynamicIOURequestStepVendorCreate', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockState.onBackButtonPress = undefined;
@@ -105,12 +109,12 @@ describe('IOURequestStepVendorCreate', () => {
         mockState.canCreateVendor = true;
     });
 
-    it('returns to the Vendor list on back press and pops the parent stack on save to preserve an underlying Search expense RHP', () => {
+    it('returns to the Vendor list using backPath on back press and pops the parent stack on save to preserve an underlying Search expense RHP', () => {
         // Given Add vendor sits on top of Vendor picker inside MoneyRequest with SearchReport as a sibling in RightModalNavigator
         const dispatch = jest.fn();
         const parentGoBack = jest.fn();
         render(
-            <IOURequestStepVendorCreate
+            <DynamicIOURequestStepVendorCreate
                 navigation={{
                     getState: () => ({routes: [{key: 'vendor'}, {key: 'add-vendor'}]}),
                     dispatch,
@@ -125,8 +129,8 @@ describe('IOURequestStepVendorCreate', () => {
         // When the user presses header back
         mockState.onBackButtonPress?.();
 
-        // Then navigation pops back to the Vendor picker
-        expect(Navigation.goBack).toHaveBeenCalledTimes(1);
+        // Then navigation pops back to the Vendor picker route even after refresh
+        expect(Navigation.goBack).toHaveBeenCalledWith('edit/submit/vendor/t1/r1');
 
         // When the user submits a new vendor name
         mockState.onSubmit?.({vendorName: '  Test Courier  '});
@@ -142,7 +146,7 @@ describe('IOURequestStepVendorCreate', () => {
         // Given Add vendor sits on top of Vendor picker with no sibling screen in the parent navigator
         const dispatch = jest.fn();
         render(
-            <IOURequestStepVendorCreate
+            <DynamicIOURequestStepVendorCreate
                 navigation={{
                     getState: () => ({routes: [{key: 'vendor'}, {key: 'add-vendor'}]}),
                     dispatch,
@@ -166,7 +170,7 @@ describe('IOURequestStepVendorCreate', () => {
         // Given Add vendor sits above Vendor picker and an underlying confirmation screen in the same stack
         const dispatch = jest.fn();
         render(
-            <IOURequestStepVendorCreate
+            <DynamicIOURequestStepVendorCreate
                 navigation={{
                     getState: () => ({routes: [{key: 'confirmation'}, {key: 'vendor'}, {key: 'add-vendor'}]}),
                     dispatch,
@@ -189,7 +193,7 @@ describe('IOURequestStepVendorCreate', () => {
     it('shows Not Found for tracked self-DM expenses', () => {
         // Given an unreported self-DM expense
         render(
-            <IOURequestStepVendorCreate
+            <DynamicIOURequestStepVendorCreate
                 navigation={{
                     getState: () => ({routes: [{key: 'add-vendor'}]}),
                     dispatch: jest.fn(),
