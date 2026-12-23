@@ -1,4 +1,5 @@
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
@@ -54,6 +55,8 @@ function DomainAddPrimaryContactPage({route}: DomainAddPrimaryContactPageProps) 
     const styles = useThemeStyles();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {runWithPaymentCard} = useRunWithPaymentCard();
+    const {isAccountLocked} = useLockedAccountState();
+    const {showLockedAccountModal} = useLockedAccountActions();
     const [adminAccountIDs] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {
         selector: adminAccountIDsSelector,
     });
@@ -151,6 +154,10 @@ function DomainAddPrimaryContactPage({route}: DomainAddPrimaryContactPageProps) 
                     data={filteredData}
                     onSelectRow={(option) => {
                         if (!option.login || !option.accountID) {
+                            return;
+                        }
+                        if (isAccountLocked) {
+                            showLockedAccountModal();
                             return;
                         }
                         if (option.login === technicalContactSettings?.technicalContactEmail) {

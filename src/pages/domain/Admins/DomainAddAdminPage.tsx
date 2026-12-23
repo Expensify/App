@@ -1,5 +1,6 @@
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SingleSelectWithAvatarListItem from '@components/SelectionList/ListItem/SingleSelectWithAvatarListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
@@ -48,6 +49,8 @@ function DomainAddAdminPage({route}: DomainAddAdminProps) {
 
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isAccountLocked} = useLockedAccountState();
+    const {showLockedAccountModal} = useLockedAccountActions();
 
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const [isSearchingForUsers] = useOnyx(ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_USERS);
@@ -87,6 +90,10 @@ function DomainAddAdminPage({route}: DomainAddAdminProps) {
     }, [debouncedSearchTerm]);
 
     const inviteUser = () => {
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
         const selectedOption = selectedOptions.at(0);
         if (didInvite.current || !selectedOption?.accountID || !selectedOption.login || !domainName) {
             return;

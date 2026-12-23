@@ -1,5 +1,7 @@
 import {act, render, screen} from '@testing-library/react-native';
 
+import {useLockedAccountState} from '@components/LockedAccountModalProvider';
+
 import type * as UseRunWithPaymentCardModule from '@hooks/useRunWithPaymentCard';
 
 import Navigation from '@navigation/Navigation';
@@ -51,6 +53,7 @@ const mockPersonalDetails: PersonalDetailsList = {
 let mockSelectRow: ((option: AdminRow) => void) | undefined;
 let mockListProps: {data: AdminRow[]; shouldShowTextInput?: boolean} | undefined;
 let mockIsNativeApp = false;
+const mockShowLockedAccountModal = jest.fn();
 
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
@@ -103,6 +106,10 @@ jest.mock('@components/SelectionList', () =>
     ),
 );
 jest.mock('@userActions/Domain', () => ({setPrimaryContact: jest.fn()}));
+jest.mock('@components/LockedAccountModalProvider', () => ({
+    useLockedAccountState: jest.fn(() => ({isAccountLocked: false})),
+    useLockedAccountActions: () => ({showLockedAccountModal: mockShowLockedAccountModal}),
+}));
 
 type DomainAddPrimaryContactPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.DOMAIN.ADD_PRIMARY_CONTACT>;
 
@@ -143,6 +150,7 @@ describe('DomainAddPrimaryContactPage', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        jest.mocked(useLockedAccountState).mockReturnValue({isAccountLocked: false});
         mockSelectRow = undefined;
         mockListProps = undefined;
         mockIsNativeApp = false;
@@ -242,5 +250,17 @@ describe('DomainAddPrimaryContactPage', () => {
         expect(Navigation.navigate).not.toHaveBeenCalled();
         expect(setPrimaryContact).toHaveBeenCalledWith(DOMAIN_ACCOUNT_ID, CURRENT_USER.login, PRIMARY_CONTACT_EMAIL);
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.DOMAIN_ADMINS_SETTINGS.getRoute(DOMAIN_ACCOUNT_ID));
+    });
+    it('shows the locked account modal instead of changing the primary contact when the admin is locked', async () => {
+        // Given consolidated billing that is off, viewed by a locked admin, including when the picker is opened directly
+        jest.mocked(useLockedAccountState).mockReturnValue({isAccountLocked: true});
+
+        // When the admin picks themselves as primary contact
+        await renderPageAndSelectCurrentUser(false);
+
+        // Then the lock explanation is shown, no request is sent and the picker stays open
+        expect(mockShowLockedAccountModal).toHaveBeenCalledTimes(1);
+        expect(setPrimaryContact).not.toHaveBeenCalled();
+        expect(Navigation.goBack).not.toHaveBeenCalled();
     });
 });
