@@ -52,4 +52,4 @@
 
 - Upstream PR/issue: 🛑, upstream PR to be opened.
 - E/App issue: https://github.com/Expensify/App/issues/111090
-- PR introducing patch: 🛑, to be added with the PR.
+- PR introducing patch: https://github.com/Expensify/App/pull/111091
