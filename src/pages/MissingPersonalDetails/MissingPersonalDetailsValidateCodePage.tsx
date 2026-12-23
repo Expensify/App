@@ -15,6 +15,7 @@ import {
 } from '@libs/actions/PersonalDetails';
 import {requestValidateCodeAction} from '@libs/actions/User';
 import type {ResendValidateCodeReasonParams} from '@libs/API/parameters/ResendValidateCodeParams';
+import {isCardDetailsLoadingError} from '@libs/CardUtils';
 import {normalizeCountryCode} from '@libs/CountryUtils';
 import {getLatestError, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -66,6 +67,7 @@ function MissingPersonalDetailsValidateCodePage({
     const privateDetailsErrors = privatePersonalDetails?.errors ?? undefined;
     const validateLoginError = getLatestError(privateDetailsErrors);
     const [revealCardError, setRevealCardError] = useState<Errors>({});
+    const [shouldAllowResubmittingSameCode, setShouldAllowResubmittingSameCode] = useState(false);
 
     // When the physical card the user is completing details for fails to ship, the backend writes an RBR to its Onyx entry.
     // Surface it inline on this modal so the user sees why, since dismissal is gated on the card actually shipping.
@@ -106,6 +108,7 @@ function MissingPersonalDetailsValidateCodePage({
                 })
                 .catch((error: TranslationPaths) => {
                     setRevealCardError(getMicroSecondOnyxErrorWithTranslationKey(error));
+                    setShouldAllowResubmittingSameCode(isCardDetailsLoadingError(error));
                 });
             return;
         }
@@ -134,6 +137,7 @@ function MissingPersonalDetailsValidateCodePage({
             validateCodeActionErrorField={CONST.MISSING_PERSONAL_DETAILS_VALIDATE_CODE_FIELD}
             handleSubmitForm={handleSubmitForm}
             validateError={validateError}
+            shouldAllowResubmittingSameCode={shouldAllowResubmittingSameCode}
             clearError={clearError}
             onClose={() => {
                 Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS.getRoute(cardID), basePath), {forceReplace: true});

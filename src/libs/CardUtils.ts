@@ -2806,6 +2806,13 @@ function getEffectiveFeedReimbursable(value: string | undefined): SelectableFeed
     return isSelectableFeedReimbursable(value) ? value : undefined;
 }
 
+/**
+ * Whether revealing a card failed while loading its details (ie the network dropped), so the same magic code can still work on a retry
+ */
+function isCardDetailsLoadingError(error: TranslationPaths): boolean {
+    return error === 'cardPage.cardDetailsLoadingFailure' || error === 'cardPage.unexpectedError';
+}
+
 export {
     getEffectiveFeedReimbursable,
     canResolveTransactionCard,
@@ -2968,6 +2975,7 @@ export {
     getSelectedCardsSharedCurrency,
     getCardHintText,
     resolveTransactionCardFields,
+    isCardDetailsLoadingError,
 };
 
 export type {CompanyCardFeedIcons, CompanyCardBankIcons, CardProgramKey};

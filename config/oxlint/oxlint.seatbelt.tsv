@@ -65,7 +65,6 @@
 "../../src/components/DatePicker/index.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/components/DecisionModal.tsx"	"@typescript-eslint/no-deprecated/DecisionModal"	1
 "../../src/components/DisplayNames/DisplayNamesWithTooltip.tsx"	"react-hooks/refs"	6
-"../../src/components/DotIndicatorMessage.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/components/DragAndDrop/NoDropZone/index.tsx"	"react-hooks/refs"	1
 "../../src/components/DragAndDrop/Provider/index.tsx"	"react-hooks/refs"	4
 "../../src/components/DropZone/DropZoneWrapper.tsx"	"react-hooks/refs"	1
@@ -142,7 +141,6 @@
 "../../src/components/MultiGestureCanvas/useCanvasPanGesture.ts"	"no-restricted-syntax"	1
 "../../src/components/MultiGestureCanvas/useCanvasPinchGesture.ts"	"react-hooks/set-state-in-effect"	1
 "../../src/components/MultiGestureCanvas/useCanvasTapGestures.ts"	"no-restricted-syntax"	1
-"../../src/components/Navigation/QuickCreationActionsBar/index.tsx"	"no-restricted-imports"	1
 "../../src/components/NumberWithSymbolForm.tsx"	"@typescript-eslint/no-deprecated/CONST.TEXT_INPUT_SYMBOL_POSITION.PREFIX"	1
 "../../src/components/NumberWithSymbolForm.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	1
 "../../src/components/NumberWithSymbolForm.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolFormProps"	2
@@ -338,7 +336,6 @@
 "../../src/hooks/useCancellationType.ts"	"react-hooks/refs"	2
 "../../src/hooks/useCancellationType.ts"	"react-hooks/set-state-in-effect"	1
 "../../src/hooks/useCardFeedsForActivePolicies.ts"	"no-restricted-imports"	1
-"../../src/hooks/useCardFeedsForDisplay.ts"	"no-restricted-imports"	1
 "../../src/hooks/useChangeTransactionsReportReports.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/hooks/useDebounce.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/hooks/useDebounceNonReactive.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
@@ -654,24 +651,14 @@
 "../../src/pages/inbox/sidebar/FABPopoverContent/menuItems/InvoiceMenuItem.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/inbox/sidebar/FABPopoverContent/menuItems/NewWorkspaceMenuItem.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/pages/inbox/sidebar/FABPopoverContent/menuItems/NewWorkspaceMenuItem.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/pages/inbox/sidebar/FABPopoverContent/menuItems/TravelMenuItem.tsx"	"no-restricted-imports"	1
 "../../src/pages/iou/DynamicSplitExpensePage.tsx"	"react-hooks/set-state-in-effect"	3
 "../../src/pages/iou/MoneyRequestAmountForm.tsx"	"@typescript-eslint/no-deprecated/MoneyRequestAmountInput"	1
 "../../src/pages/iou/MoneyRequestAmountForm.tsx"	"@typescript-eslint/no-deprecated/MoneyRequestAmountInputProps"	1
 "../../src/pages/iou/MoneyRequestAmountForm.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolFormRef"	1
 "../../src/pages/iou/MoneyRequestAmountForm.tsx"	"no-restricted-imports"	1
 "../../src/pages/iou/MoneyRequestAmountForm.tsx"	"react-hooks/set-state-in-effect"	1
-"../../src/pages/iou/request/step/DistanceManualTabContent.tsx"	"@typescript-eslint/no-deprecated/CONST.TEXT_INPUT_SYMBOL_POSITION.SUFFIX"	1
-"../../src/pages/iou/request/step/DistanceManualTabContent.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	1
-"../../src/pages/iou/request/step/DistanceManualTabContent.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolFormRef"	1
-"../../src/pages/iou/request/step/DistanceManualTabContent.tsx"	"no-restricted-imports"	1
 "../../src/pages/iou/request/step/DynamicIOURequestEditReport.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/pages/iou/request/step/DynamicIOURequestStepDistance.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolFormRef"	1
 "../../src/pages/iou/request/step/DynamicIOURequestStepDistance.tsx"	"react-hooks/set-state-in-effect"	1
-"../../src/pages/iou/request/step/DynamicIOURequestStepDistanceManual.tsx"	"@typescript-eslint/no-deprecated/CONST.TEXT_INPUT_SYMBOL_POSITION.SUFFIX"	1
-"../../src/pages/iou/request/step/DynamicIOURequestStepDistanceManual.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	1
-"../../src/pages/iou/request/step/DynamicIOURequestStepDistanceManual.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolFormRef"	1
-"../../src/pages/iou/request/step/DynamicIOURequestStepDistanceManual.tsx"	"no-restricted-imports"	1
 "../../src/pages/iou/request/step/DynamicIOURequestStepSubrate.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/pages/iou/request/step/DynamicIOURequestStepUpgrade.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/iou/request/step/IOURequestStepAmount.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
@@ -1086,7 +1073,6 @@
 "../../tests/unit/FlaggedExpensesTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../tests/unit/FormulaTest.ts"	"no-restricted-imports"	1
 "../../tests/unit/getCentralPaneReportIDTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
-"../../tests/unit/getDefaultCardFeedTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../tests/unit/getSendMessageListWeightTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/GlobalReimbursementPayErrorTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
 "../../tests/unit/goBackFromWorkspaceSettingPagesTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	5
@@ -1145,10 +1131,8 @@
 "../../tests/unit/NumberFormatUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/OnboardingFlowTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/OnyxDerived/computeForReportTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
-"../../tests/unit/OnyxDerived/visibleReportActionsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/onyxDerivedComputeSpanTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/OnyxDerivedSelfHealTest.ts"	"no-restricted-imports"	1
-"../../tests/unit/OnyxDerivedTest.tsx"	"@typescript-eslint/no-deprecated/reimbursedAction.originalMessage"	1
 "../../tests/unit/OnyxDerivedTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/OnyxDerivedTest.tsx"	"no-restricted-imports"	1
 "../../tests/unit/OptionsListUtilsTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	14

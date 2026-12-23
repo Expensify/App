@@ -123,7 +123,6 @@ import {deepEqual} from 'fast-equals';
 
 import type {TransactionPreviewData} from './actions/Search';
 import type {CardFeedForDisplay} from './CardFeedUtils';
-import type {ReportFieldColumnNames} from './SearchColumnsUtils';
 import type {ReportKey, SearchKey} from './SearchKeyUtils';
 import type {SearchTypeMenuItem} from './SearchSuggestionUtils';
 
@@ -239,15 +238,7 @@ import {
     shouldReportShowSubscript,
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
-import {
-    getCustomColumns,
-    getReportFieldNameFromKey,
-    getSortByForColumn,
-    groupByRequiredColumns,
-    isColumnAvailableForViolationFilter,
-    isCustomColumn,
-    isReportFieldColumn,
-} from './SearchColumnsUtils';
+import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
 import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
@@ -264,6 +255,7 @@ import {
     hasValuesIncludeViolationFilter,
     isFilterSupported,
     isFilterNegated,
+    isReportSearchType,
     isSearchDatePreset,
     removeNegation,
     serializeQueryJSONForBackend,
@@ -777,7 +769,7 @@ type GetSectionsParams = {
     cardList?: OnyxEntry<OnyxTypes.CardList>;
     nonPersonalAndWorkspaceCardList?: OnyxEntry<OnyxTypes.CardList>;
     customCardNames?: Record<number, string>;
-    visibleReportActionsData?: OnyxTypes.VisibleReportActionsDerivedValue;
+    visibleReportActionsData?: OnyxTypes.VisibleReportActions;
     conciergeReportID: string | undefined;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
     isAttendeesEnabledForMovingPolicy?: boolean;
@@ -2956,7 +2948,7 @@ function getReportActionsSections(
     data: OnyxTypes.SearchResults['data'],
     reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined,
     currentUserAccountID: number,
-    visibleReportActionsData?: OnyxTypes.VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: OnyxTypes.VisibleReportActions,
 ): [ReportActionListItemType[], number] {
     const reportActionItems: ReportActionListItemType[] = [];
 
@@ -3295,13 +3287,8 @@ function getReportSections({
                 const firstApproverAccountID = firstApprovedAction?.actorAccountID;
                 const firstApproverDetails = firstApproverAccountID ? mergedPersonalDetails?.[firstApproverAccountID] : undefined;
                 const firstApproved = firstApprovedAction?.created ?? '';
-                // Bill rows show emails, because the vendor is an outside sender that the receiver knows by its billing address.
-                const formattedFrom =
-                    currentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL
-                        ? (fromDetails?.login ?? '')
-                        : temporaryGetDisplayNameOrDefault({passedPersonalDetails: fromDetails, translate, formatPhoneNumber});
-                const toDisplayName = !shouldShowBlankTo ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: toDetails, translate, formatPhoneNumber}) : '';
-                const formattedTo = currentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL ? (toDetails?.login ?? '') : toDisplayName;
+                const formattedFrom = temporaryGetDisplayNameOrDefault({passedPersonalDetails: fromDetails, translate, formatPhoneNumber});
+                const formattedTo = !shouldShowBlankTo ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: toDetails, translate, formatPhoneNumber}) : '';
                 const formattedFirstApprover = firstApproverAccountID ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: firstApproverDetails, translate, formatPhoneNumber}) : '';
 
                 // The paid-by user is the actor on the latest payment action. It stays blank until the report is paid.
@@ -4729,6 +4716,46 @@ function isEmptyValue(value: unknown): boolean {
     return value === undefined || value === null || value === '';
 }
 
+/** Fixed-format dates: `YYYY-MM-DD`, optionally with ` HH:mm:ss` and `.SSS`. */
+const FIXED_FORMAT_DATE_REGEX = /^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}:\d{2}(?:\.\d{3})?)?$/;
+
+/** Integers without leading zeros, up to 19 digits (64-bit IDs). Hermes on iOS orders longer digit runs differently, so those go through the collator. */
+const PLAIN_INTEGER_REGEX = /^(?:0|[1-9]\d{0,18})$/;
+
+function comparePlainStrings(a: string, b: string): number {
+    if (a === b) {
+        return 0;
+    }
+    return a < b ? -1 : 1;
+}
+
+/** The collator's `numeric: true` orders integers by value, which for integers without leading zeros is by length and then digit by digit. */
+function compareIntegerStrings(a: string, b: string): number {
+    if (a.length !== b.length) {
+        return a.length - b.length;
+    }
+    return comparePlainStrings(a, b);
+}
+
+/**
+ * Returns the string comparison to sort one column with. When every non-empty string in the column is a fixed-format
+ * date, or every one is an integer, plain comparison gives the collator's order, so the sort skips the collator.
+ */
+function getStringComparer<T>(rows: T[], localeCompare: LocaleContextProps['localeCompare'], getValue: (row: T) => unknown): LocaleContextProps['localeCompare'] {
+    const isEveryStringMatching = (pattern: RegExp) =>
+        rows.every((row) => {
+            const value = getValue(row);
+            return typeof value !== 'string' || value === '' || pattern.test(value);
+        });
+    if (isEveryStringMatching(FIXED_FORMAT_DATE_REGEX)) {
+        return comparePlainStrings;
+    }
+    if (isEveryStringMatching(PLAIN_INTEGER_REGEX)) {
+        return compareIntegerStrings;
+    }
+    return localeCompare;
+}
+
 function compareValues(a: unknown, b: unknown, sortOrder: SortOrder, sortBy: string, localeCompare: LocaleContextProps['localeCompare'], shouldCompareOriginalValue = false): number {
     const isAsc = sortOrder === CONST.SEARCH.SORT_ORDER.ASC;
     const aIsEmpty = isEmptyValue(a);
@@ -4988,11 +5015,16 @@ function getSortedTransactionData(
         return data;
     }
 
+    // Each column is checked once here, so the comparisons below skip the collator for date and ID columns
+    const compareSortValues = getStringComparer(data, localeCompare, (row) => getTransactionSortValue(row, sortKey));
+    const compareInserted = getStringComparer(data, localeCompare, (row) => row.inserted);
+    const compareTransactionIDs = getStringComparer(data, localeCompare, (row) => row.transactionID);
+
     return data.sort((a, b) => {
         const aValue = getTransactionSortValue(a, sortKey);
         const bValue = getTransactionSortValue(b, sortKey);
 
-        const primaryComparison = compareValues(aValue, bValue, sortOrder, sortKey, localeCompare);
+        const primaryComparison = compareValues(aValue, bValue, sortOrder, sortKey, compareSortValues);
 
         if (primaryComparison !== 0) {
             return primaryComparison;
@@ -5006,13 +5038,13 @@ function getSortedTransactionData(
 
         // Values are present but equal (e.g. the boolean Reimbursable/Billable columns), so we add tiebreakers on
         // inserted and transactionID as a last resort to make the sort deterministic.
-        const insertedComparison = compareValues(a.inserted, b.inserted, sortOrder, 'inserted', localeCompare);
+        const insertedComparison = compareValues(a.inserted, b.inserted, sortOrder, 'inserted', compareInserted);
 
         if (insertedComparison !== 0) {
             return insertedComparison;
         }
 
-        return compareValues(a.transactionID, b.transactionID, sortOrder, 'transactionID', localeCompare);
+        return compareValues(a.transactionID, b.transactionID, sortOrder, 'transactionID', compareTransactionIDs);
     });
 }
 
@@ -5074,12 +5106,13 @@ function getSortedReportData(
     }
 
     if (!sortBy || !sortOrder) {
+        const compareCreated = getStringComparer(data, localeCompare, (report) => report.created);
         return data.sort((a, b) => {
             if (!a.created || !b.created) {
                 return 0;
             }
 
-            return localeCompare(b.created.toLowerCase(), a.created.toLowerCase());
+            return compareCreated(b.created.toLowerCase(), a.created.toLowerCase());
         });
     }
 
@@ -5131,10 +5164,6 @@ function getSortedReportData(
             const bValue = getReportCustomColumnValue(sortBy, b);
             return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
         });
-    }
-
-    if (isReportFieldColumn(sortBy)) {
-        return data.sort((a, b) => compareValues(a.reportFieldValues?.[sortBy], b.reportFieldValues?.[sortBy], sortOrder, sortBy, localeCompare));
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.DECLINED) {
@@ -5397,11 +5426,6 @@ function getExportCurrencyColumn(column: SearchColumnType): ExportCurrencyColumn
     }
 }
 
-/** Whether the search lists reports, one row per report. Bills use the expense report table. */
-function isReportSearchType(type?: SearchDataTypes): boolean {
-    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.BILL;
-}
-
 /** Expense reports, bills and tasks show a non-editable created timestamp in their date column, so it's labelled "Created"/"Created date" instead of "Date". */
 function isCreatedDateType(type?: SearchDataTypes): boolean {
     return isReportSearchType(type) || type === CONST.SEARCH.DATA_TYPES.TASK;
@@ -5597,27 +5621,6 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             // This should never happen, but TypeScript requires a default case
             return 'common.expenses' as TranslationPaths;
     }
-}
-
-/**
- * Returns the label a column shows under. A report field column is labelled with its field's name. A field no workspace of the
- * user's still has gets a name rebuilt from its column key, the way its filter is described.
- */
-function getSearchColumnLabel(
-    column: SearchSortBy,
-    translate: LocalizedTranslate,
-    reportFieldColumnNames: ReportFieldColumnNames | undefined,
-    type?: SearchDataTypes,
-    shouldReturnTripRooms = false,
-): string {
-    if (!isReportFieldColumn(column)) {
-        return translate(getSearchColumnTranslationKey(column, type, shouldReturnTripRooms));
-    }
-    const columnName = reportFieldColumnNames?.[column];
-    if (columnName) {
-        return columnName;
-    }
-    return getReportFieldNameFromKey(column.slice(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX.length));
 }
 
 function isColumnSortable(column: SearchColumnType) {
@@ -5865,7 +5868,6 @@ type TypeMenuSectionsParams = {
     savedSearches: OnyxEntry<OnyxTypes.SaveSearch>;
     isOffline: boolean;
     defaultExpensifyCard: CardFeedForDisplay | undefined;
-    activeExpensifyCardFeedID?: string;
     draftTransactionIDs: string[] | undefined;
     isTrackIntentUser: boolean;
     hasReportAwaitingApproval?: boolean;
@@ -5887,7 +5889,6 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         savedSearches,
         isOffline,
         defaultExpensifyCard,
-        activeExpensifyCardFeedID,
         draftTransactionIDs,
         isTrackIntentUser,
         hasReportAwaitingApproval = false,
@@ -5916,7 +5917,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         shouldShowHeldSuggestion,
         {hasBills, hasBillAwaitingApproval},
     );
-    const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard, activeExpensifyCardFeedID);
+    const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
     const isTrackIntentWithWorkflowsDisabled = isTrackIntentUser && !hasAnyPolicyWithWorkflowsEnabled;
 
@@ -6006,7 +6007,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
             billMenuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
         }
         typeMenuSections.push({
-            translationPath: 'billPay.bills',
+            translationPath: 'workspace.common.bills',
             menuItems: billMenuItems,
         });
     }
@@ -6436,7 +6437,7 @@ function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<
     const typeOptions: Array<SingleSelectItem<SearchDataTypes>> = [
         {text: translate('common.expense'), value: CONST.SEARCH.DATA_TYPES.EXPENSE},
         {text: translate('common.expenseReport'), value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
-        {text: translate('billPay.bill'), value: CONST.SEARCH.DATA_TYPES.BILL},
+        {text: translate('workspace.common.bill'), value: CONST.SEARCH.DATA_TYPES.BILL},
         {text: translate('common.chat'), value: CONST.SEARCH.DATA_TYPES.CHAT},
         {text: translate('common.invoice'), value: CONST.SEARCH.DATA_TYPES.INVOICE},
         {text: translate('common.trip'), value: CONST.SEARCH.DATA_TYPES.TRIP},
@@ -6455,11 +6456,11 @@ function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<
     });
 }
 
-function getSortByOptions(columns: SearchColumnType[], translate: LocalizedTranslate, type?: SearchDataTypes, reportFieldColumnNames?: ReportFieldColumnNames) {
+function getSortByOptions(columns: SearchColumnType[], translate: LocalizedTranslate, type?: SearchDataTypes) {
     const sortableColumns: Array<SingleSelectItem<SearchSortBy>> = [];
     for (const column of columns) {
         if (isColumnSortable(column)) {
-            sortableColumns.push({text: getSearchColumnLabel(column, translate, reportFieldColumnNames, type), value: getSortByForColumn(column)});
+            sortableColumns.push({text: translate(getSearchColumnTranslationKey(column, type)), value: getSortByForColumn(column)});
         }
     }
     return sortableColumns;
@@ -6561,8 +6562,9 @@ function getFeedOptions(
     policies?: OnyxCollection<OnyxTypes.Policy>,
     domains?: OnyxCollection<OnyxTypes.Domain>,
     expensifyCardSettings?: OnyxCollection<OnyxTypes.ExpensifyCardSettings>,
+    searchFeedIDs?: string[],
 ) {
-    return Object.values(getCardFeedsForDisplay(allCardFeeds, allCards, translate, feedKeysWithCards, policies, domains, expensifyCardSettings))
+    return Object.values(getCardFeedsForDisplay(allCardFeeds, allCards, translate, feedKeysWithCards, policies, domains, expensifyCardSettings, searchFeedIDs))
         .map<MultiSelectItem<string>>((cardFeed) => ({
             text: cardFeed.name,
             value: cardFeed.id,
@@ -7334,14 +7336,15 @@ function getReportFieldDisplayValue(form: Partial<SearchAdvancedFiltersForm>, tr
             continue;
         }
 
-        const fieldName = getReportFieldNameFromKey(
-            fieldKey
-                .replace(CONST.SEARCH.REPORT_FIELD.ON_PREFIX, '')
-                .replace(CONST.SEARCH.REPORT_FIELD.AFTER_PREFIX, '')
-                .replace(CONST.SEARCH.REPORT_FIELD.BEFORE_PREFIX, '')
-                .replace(CONST.SEARCH.REPORT_FIELD.RANGE_PREFIX, '')
-                .replace(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX, ''),
-        );
+        const fieldName = fieldKey
+            .replace(CONST.SEARCH.REPORT_FIELD.ON_PREFIX, '')
+            .replace(CONST.SEARCH.REPORT_FIELD.AFTER_PREFIX, '')
+            .replace(CONST.SEARCH.REPORT_FIELD.BEFORE_PREFIX, '')
+            .replace(CONST.SEARCH.REPORT_FIELD.RANGE_PREFIX, '')
+            .replace(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX, '')
+            .split('-')
+            .map((word, index) => (index === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word))
+            .join(' ');
 
         if (fieldKey.startsWith(CONST.SEARCH.REPORT_FIELD.ON_PREFIX)) {
             const dateString = isSearchDatePreset(fieldValue) ? translate(`search.filters.date.presets.${fieldValue}`) : translate('search.filters.date.on', fieldValue);
@@ -7389,7 +7392,7 @@ function getDisplayValue(
             return translate('common.expenseReport');
         }
         if (filterValue === CONST.SEARCH.DATA_TYPES.BILL) {
-            return translate('billPay.bill');
+            return translate('workspace.common.bill');
         }
         return filterValue ? translate(`common.${filterValue}`) : undefined;
     }
@@ -8039,7 +8042,9 @@ function getColumnsToShow({
         ];
 
         // If there are no visible columns, everything should be visible
-        const filteredVisibleColumns = visibleColumns.filter((column) => isCustomColumn(column, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT));
+        const filteredVisibleColumns = visibleColumns.filter((column) => {
+            return Object.values(CONST.SEARCH.TYPE_CUSTOM_COLUMNS.EXPENSE_REPORT).some((customColumn) => customColumn === column);
+        });
 
         if (!filteredVisibleColumns.length) {
             return defaultReportColumns;
@@ -8961,6 +8966,9 @@ type DeleteOptionData = {
     allReportActions: OnyxCollection<OnyxTypes.ReportActions>;
 };
 
+/** The actions of each report, kept for one pass over the selection because selected expenses often share a report. */
+type ReportActionsCache = Map<string | undefined, {actionsByID: OnyxTypes.ReportActions; actions: OnyxTypes.ReportAction[]}>;
+
 function canDeleteSearchReport(
     reportID: string | undefined,
     reportTransactions: OnyxTypes.Transaction[],
@@ -8992,6 +9000,7 @@ function canDeleteSearchTransaction(
     transactionID: string,
     selectedTransaction: SelectedTransactionInfo | undefined,
     {currentSearchResults, currentUserAccountID, rules, personalDetails, cardList, allReportActions}: DeleteOptionData,
+    reportActionsCache: ReportActionsCache,
 ) {
     const transaction = currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] ?? selectedTransaction?.transaction;
     if (!transaction) {
@@ -9000,11 +9009,17 @@ function canDeleteSearchTransaction(
     const parentReportID = transaction.reportID;
     const parentReport = currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`] ?? selectedTransaction?.report;
     const rowReportAction = selectedTransaction?.reportAction;
+    let cachedActions = reportActionsCache.get(parentReportID);
+    if (!cachedActions) {
+        const actionsByID = getReportActionsFromSearchSnapshot(parentReportID, currentSearchResults, allReportActions, true) ?? {};
+        cachedActions = {actionsByID, actions: Object.values(actionsByID)};
+        reportActionsCache.set(parentReportID, cachedActions);
+    }
     // Grouped searches carry no report actions in the snapshot, so the row's own IOU action is kept for the ownership check
-    const parentReportActions = Object.values({
-        ...getReportActionsFromSearchSnapshot(parentReportID, currentSearchResults, allReportActions, true),
-        ...(rowReportAction ? {[rowReportAction.reportActionID]: rowReportAction} : {}),
-    });
+    const parentReportActions =
+        rowReportAction && cachedActions.actionsByID[rowReportAction.reportActionID] !== rowReportAction
+            ? Object.values({...cachedActions.actionsByID, [rowReportAction.reportActionID]: rowReportAction})
+            : cachedActions.actions;
 
     const parentReportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${parentReport?.policyID}`];
     return canDeleteMoneyRequestReport({
@@ -9040,7 +9055,8 @@ function shouldShowDeleteOption(
             canDeleteSearchReport(selectedReport.reportID, (selectedReport.reportID && transactionsByReportID.get(selectedReport.reportID)) || [], deleteOptionData),
         );
     }
-    return Object.keys(selectedTransactions).every((id) => canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData));
+    const reportActionsCache: ReportActionsCache = new Map();
+    return Object.keys(selectedTransactions).every((id) => canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData, reportActionsCache));
 }
 
 /** Whether a Select all delete has a loaded report or expense it can delete. The backend skips the rest. */
@@ -9054,10 +9070,11 @@ function canDeleteAnyLoadedItem(
     if (selectedReports.length && searchDataType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
         return selectedReports.some((report) => canDeleteSearchReport(report.reportID, (report.reportID && transactionsByReportID.get(report.reportID)) || [], deleteOptionData));
     }
+    const reportActionsCache: ReportActionsCache = new Map();
     return Object.keys(selectedTransactions).some((id) => {
         const transaction = deleteOptionData.currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`] ?? selectedTransactions[id]?.transaction;
         // The backend leaves split expenses out, deleting one has to update its split.
-        return !transaction?.comment?.originalTransactionID && canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData);
+        return !transaction?.comment?.originalTransactionID && canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData, reportActionsCache);
     });
 }
 
@@ -9262,7 +9279,6 @@ export {
     getSettlementStatusBadgeProps,
     getSearchColumnTranslationKey,
     getExportCurrencyColumn,
-    getSearchColumnLabel,
     getSearchTableRowInsetWidth,
     getSearchTableRowChromeWidths,
     getSearchTableDataColumns,

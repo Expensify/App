@@ -512,33 +512,30 @@ describe('useSearchBulkActions - Pay option', () => {
         expect(serializedQuery).toContain('-reportID:excluded-report');
     });
 
-    it('excludes deselected bills from an all-matching bulk payment', async () => {
-        // Given every matching bill is selected and then one bill is unchecked
+    it('hides unsupported server bulk actions such as Pay and Approve under Select all on a bill search', async () => {
+        // Given every matching bill is selected on a bill search, which Auth's QueueBulk* commands reject
         mockAreAllMatchingItemsSelected = true;
-        mockExcludedTransactions = {tx2: makeSelectedTransaction({reportID: 'excluded-bill'})};
+        mockSelectedReports = [makeSelectedReport({canApprove: true, canPay: true})];
         mockBulkPayButtonOptions = [{text: 'Mark as paid', key: CONST.IOU.PAYMENT_TYPE.ELSEWHERE}];
         const billQueryJSON: SearchQueryJSON = {
             ...expenseReportQueryJSON,
             inputQuery: 'type:bill status:all',
             type: CONST.SEARCH.DATA_TYPES.BILL,
-            filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: 'type', right: 'bill'},
+            filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.TYPE, right: CONST.SEARCH.DATA_TYPES.BILL},
         };
 
+        // When the bulk action bar builds options for the all-matching bill selection
         const {result} = renderHook(() => useSearchBulkActions({queryJSON: billQueryJSON}), {wrapper: OnyxListItemProvider});
 
         await waitFor(() => {
-            expect(getPayOptionFromResult(result.current.headerButtonsOptions)).toBeDefined();
+            expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.EXPORT)).toBe(true);
         });
 
-        // When the user pays the selection
-        const payOption = getPayOptionFromResult(result.current.headerButtonsOptions);
-        await act(async () => {
-            await payOption?.onSelected?.();
-        });
-
-        // Then the queued payment leaves out the unchecked bill, because bill rows are reports like expense report rows
-        const serializedQuery = jest.mocked(queueBulkPayReports).mock.calls.at(0)?.at(0);
-        expect(serializedQuery).toContain('-reportID:excluded-bill');
+        // Then Pay and Approve are omitted while Export remains available, and confirming payment does not call QueueBulkPayReports
+        expect(getPayOptionFromResult(result.current.headerButtonsOptions)).toBeUndefined();
+        expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.APPROVE)).toBe(false);
+        act(() => result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.ELSEWHERE));
+        expect(queueBulkPayReports).not.toHaveBeenCalled();
     });
 
     it('pays every matching report under Select all in an expense search with nothing unchecked', async () => {
