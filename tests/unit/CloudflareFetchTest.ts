@@ -121,15 +121,16 @@ describe('fetchWithQAAuth', () => {
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
-    it('on a 401 after another tab signed out: returns the retry response as-is when storage has no token left', async () => {
+    it('on a 401 after another tab signed out: returns the first 401 without a retry when storage has no token left', async () => {
         // Given the refresh skips and storage is empty by the time of the retry
         jest.mocked(readCloudflareSession).mockReturnValueOnce(SESSION_A).mockReturnValue(null);
         jest.mocked(refreshCloudflareSession).mockResolvedValue({status: 'skipped-newer-token'});
-        const {captured} = mockFetchSequence(response(401), response(401));
+        const {fetchMock} = mockFetchSequence(response(401));
 
-        // When the request is made, Then the retry goes out without a bearer and its 401 is left to the caller
+        // When the request is made
+        // Then it resolves with the first 401 without a retry
         await expect(fetchWithQAAuth(QA_URL, {method: 'post'})).resolves.toMatchObject({status: 401});
-        expect(captured.at(1)?.init.headers).toBeUndefined();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it('rejects with the re-auth marker and does not retry when the refresh outcome is terminal', async () => {

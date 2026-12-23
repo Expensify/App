@@ -31,7 +31,8 @@ function sendRequest(url: string, options: QAAuthRequestOptions, accessToken: st
 
 /**
  * Attaches the bearer only for an exact match on one of the configured QA origins. On a 401 it refreshes once and
- * retries once, and a second 401 rejects with CF_REAUTH_REQUIRED. Transient refresh failures reject as-is.
+ * retries once, and a second 401 rejects with CF_REAUTH_REQUIRED. With no session left to retry with, it returns the
+ * first 401. Transient refresh failures reject as-is.
  */
 async function fetchWithQAAuth(url: string, options: QAAuthRequestOptions = {}): Promise<Response> {
     const accessToken = getQAAccessToken(url);
@@ -47,8 +48,13 @@ async function fetchWithQAAuth(url: string, options: QAAuthRequestOptions = {}):
 
     // A renewed pair may not be in storage, so the retry takes it from the result
     const retryAccessToken = refreshResult.status === 'refreshed' ? refreshResult.session.accessToken : getQAAccessToken(url);
+    // A retry without a bearer would get the same 401
+    if (!retryAccessToken) {
+        return response;
+    }
+
     const retryResponse = await sendRequest(url, options, retryAccessToken);
-    if (retryResponse.status === CONST.HTTP_STATUS.UNAUTHORIZED && retryAccessToken) {
+    if (retryResponse.status === CONST.HTTP_STATUS.UNAUTHORIZED) {
         throw new Error(CF_REAUTH_REQUIRED);
     }
     return retryResponse;
