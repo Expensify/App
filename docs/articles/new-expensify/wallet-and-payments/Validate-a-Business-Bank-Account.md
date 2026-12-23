@@ -52,7 +52,7 @@ Once the values are confirmed, your business bank account is fully connected and
 
 ## How to validate a workspace business bank account from Workflows
 
-If the pending bank account is connected to a workspace, you can validate it from the workspace instead of from **Wallet**. Opening a pending US bank account here goes straight to **Validate your bank account** — the **Continue setup** and **Start over** options are not shown, because the account has already been submitted.
+If the pending bank account is connected to a workspace, you can validate it from the workspace instead of from **Wallet**. While validation attempts remain, opening a pending US bank account here goes straight to **Validate your bank account** — the **Continue setup** and **Start over** options are not shown, because the account has already been submitted.
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), click **Workspaces > [Workspace name]**.
 2. Select **Workflows**.
@@ -74,7 +74,7 @@ Purpose: Confirms members are clicking the correct row in Workflows, since a pen
 
 A pending US business bank account has already been submitted, so there is no setup left to finish. Which screen opens depends on how you get there:
 
-- **Workflows**, or **Account > Wallet** when you are a Workspace Admin or Payments Admin on the workspace the account belongs to: Expensify takes you straight to **Validate your bank account**, and **Continue setup** and **Start over** are not shown.
+- **Workflows**, or **Account > Wallet** when you are a workspace admin or payments admin on the workspace the account belongs to: While validation attempts remain, Expensify takes you straight to **Validate your bank account**, and **Continue setup** and **Start over** are not shown. If you have reached the maximum validation attempts, the setup options remain available instead.
 - **Account > Wallet** in every other case, including a business bank account that is not connected to a workspace: **Continue setup** and **Start over** are shown first. Click **Continue setup** to reach the same **Validate your bank account** screen. **Start over** discards the completed setup and restarts it from the beginning, so avoid it unless you intend to redo the whole account.
 
 Either route ends on the same validation screen, and neither asks you to re-enter company or ownership details.

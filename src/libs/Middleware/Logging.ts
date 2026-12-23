@@ -122,6 +122,9 @@ const Logging: Middleware = (response, request) => {
                 // Log when we get a "Failed to fetch" error. Very common if a user is offline or experiencing an unlikely scenario like
                 // incorrect url, bad cors headers returned by the server, DNS lookup failure etc.
                 Log.hmmm('[Network] API request error: Failed to fetch', logParams);
+            } else if (error.message?.includes(CONST.ERROR.CRONET_DNS_FAILURE)) {
+                // Cronet wraps the DNS error code in a longer exception message.
+                Log.hmmm('[Network] API request error: DNS resolution failed', logParams);
             } else if (
                 [
                     CONST.ERROR.IOS_NETWORK_CONNECTION_LOST,

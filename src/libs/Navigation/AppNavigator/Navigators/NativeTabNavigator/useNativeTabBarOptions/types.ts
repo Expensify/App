@@ -1,5 +1,4 @@
 type NativeTabBarOptionsParams = {
-    shouldShowNativeTabBar: boolean;
     /** Whether the bar is laid out as a column along the side of the screen, as UIKit does on a foldable iPhone. */
     isTabBarVertical: boolean;
     dotColors: Record<string, string | undefined>;
@@ -17,8 +16,11 @@ type TabBarHorizontalInsetParams = {
 /** Distance from each side of the window to the side of the bar. */
 type GetTabBarHorizontalInset = (params: TabBarHorizontalInsetParams) => number;
 
-/** Distance from the bottom of the window to the top edge of the bar. Only the JS bar of narrow web changes height with the orientation. */
-type GetTabBarTop = (bottomInset: number, isInLandscapeMode: boolean) => number;
+/**
+ * How far above the bottom edge of the window the bar ends. Only UIKit lays the bar out as a column, and only the JS bar of
+ * narrow web changes height with the orientation.
+ */
+type GetTabBarTop = (bottomInset: number, isTabBarVertical?: boolean, isInLandscapeMode?: boolean) => number;
 
 export default NativeTabBarOptionsParams;
 export type {GetTabBarHorizontalInset, GetTabBarTop};

@@ -227,7 +227,7 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
     return (
         // The area ends above the bar, or beside it when the bar is a column, so a tap on the bar reaches it: the tab opens and the menu closes.
         <View
-            style={styles.moreMenuArea(topInset, hasVerticalBar ? 0 : getTabBarTop(bottomInset, isInLandscapeMode), areaSideInsets.left, areaSideInsets.right)}
+            style={styles.moreMenuArea(topInset, hasVerticalBar ? 0 : getTabBarTop(bottomInset, false, isInLandscapeMode), areaSideInsets.left, areaSideInsets.right)}
             pointerEvents="box-none"
             testID="MoreMenuArea"
         >
