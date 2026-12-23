@@ -181,6 +181,7 @@ describe('Settings form operation guards (web)', () => {
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(discard).not.toHaveBeenCalled();
         expect(pendingInput).toBe('Unsaved input');
+        expect(leave).not.toHaveBeenCalled();
     });
 
     it('elects direct-linked verification as owner when no editor exists underneath', () => {

@@ -57,6 +57,19 @@ describe('Pending private and bank details', () => {
         expect(isDirty()).toBe(false);
     });
 
+    it('clears the private details draft when the user leaves the flow', async () => {
+        // Given a draft the user reverted, so leaving shows no prompt and Discard never runs
+        await Onyx.set(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM_DRAFT, {legalFirstName: 'Jane'});
+        renderHook(() => usePrivatePersonalDetailsDiscardConfirmation());
+        await waitForBatchedUpdatesWithAct();
+        expect(isDirty()).toBe(false);
+        // When the user leaves the flow
+        await act(async () => jest.mocked(useFlowDiscardChangesConfirmation).mock.lastCall?.[0].onLeave?.());
+        await waitForBatchedUpdatesWithAct();
+        // Then the draft is gone, so a later visit or an Expensify Card flow starts from the saved details
+        expect(await Onyx.get(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM_DRAFT)).toBeUndefined();
+    });
+
     it('protects bank drafts after Onyx failure and stops prompting only on success', async () => {
         // Given manually entered account input
         await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {accountNumber: '1234'});
