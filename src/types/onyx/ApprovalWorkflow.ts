@@ -119,6 +119,9 @@ type Member = {
      * Pending states for offline updates
      */
     pendingFields?: PendingFields<'submitsTo' | 'forwardsTo'>;
+
+    /** True when an admin set this member's approver, so the HR sync no longer updates it, see `PolicyEmployee.isApproverManual` */
+    isApproverManual?: boolean;
 };
 
 /**
