@@ -1,5 +1,10 @@
+/**
+ * RHP step that lets a workspace admin create a new policy vendor during the money-request flow
+ * and apply it to the current transaction.
+ */
 import type {FormOnyxValues} from '@components/Form/types';
 
+import useCreateAndApplyVendor from '@hooks/useCreateAndApplyVendor';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
@@ -8,7 +13,6 @@ import usePermissions from '@hooks/usePermissions';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
 import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 
-import {createPolicyVendor} from '@libs/actions/Policy/Vendor';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {canCreatePolicyVendor, hasVendorFeature} from '@libs/PolicyUtils';
@@ -70,28 +74,26 @@ function IOURequestStepVendorCreate({
     const shouldShowNotFoundPage =
         useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction) || !isFeatureAvailable || !canCreateVendor || isReimbursable || isInvoice || isTrackExpense;
 
+    const createAndApplyVendor = useCreateAndApplyVendor({
+        policy,
+        integrationName,
+        transactionID,
+        isDraft: action === CONST.IOU.ACTION.CREATE,
+        transaction,
+        transactionThreadReport: report,
+        parentReport,
+        delegateAccountID,
+        transactionViolations,
+    });
+
     const navigateBackToVendorList = () => {
         Navigation.goBack();
     };
 
     const createVendorFromForm = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_VENDOR_FORM>) => {
-        const trimmedName = values.vendorName.trim();
-        if (!policy?.id || !trimmedName) {
+        if (!createAndApplyVendor(values.vendorName)) {
             return;
         }
-        createPolicyVendor({
-            policyID: policy.id,
-            vendorName: trimmedName,
-            failureMessage: translate('workspace.vendors.createFailureMessage', trimmedName, integrationName),
-            transactionID,
-            isDraft: action === CONST.IOU.ACTION.CREATE,
-            transaction,
-            transactionThreadReport: report,
-            parentReport,
-            policy,
-            delegateAccountID,
-            transactionViolations,
-        });
 
         // Pop both Add vendor and Vendor picker when another screen sits underneath in the same modal stack.
         // Otherwise dismiss the modal to return to the underlying expense.

@@ -5,6 +5,7 @@ import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import type {ListItem} from '@components/SelectionList/types';
 
+import useCreateAndApplyVendor from '@hooks/useCreateAndApplyVendor';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
@@ -18,7 +19,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateMoneyRequestVendor} from '@libs/actions/IOU/UpdateMoneyRequest';
-import {createPolicyVendor, isOptimisticVendorID, openPolicyVendorsPage} from '@libs/actions/Policy/Vendor';
+import {isOptimisticVendorID, openPolicyVendorsPage} from '@libs/actions/Policy/Vendor';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {withClearRow} from '@libs/ListUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -197,24 +198,22 @@ function IOURequestStepVendor({
         Navigation.goBack();
     };
 
-    const createAndApplyVendor = (vendorName: string) => {
-        const trimmedName = vendorName.trim();
-        if (!policy?.id || !trimmedName) {
+    const createAndApplyVendor = useCreateAndApplyVendor({
+        policy,
+        integrationName,
+        transactionID,
+        isDraft: action === CONST.IOU.ACTION.CREATE,
+        transaction,
+        transactionThreadReport: report,
+        parentReport,
+        delegateAccountID,
+        transactionViolations,
+    });
+
+    const handleCreateAndApplyVendor = (vendorName: string) => {
+        if (!createAndApplyVendor(vendorName)) {
             return;
         }
-        createPolicyVendor({
-            policyID: policy.id,
-            vendorName: trimmedName,
-            failureMessage: translate('workspace.vendors.createFailureMessage', trimmedName, integrationName),
-            transactionID,
-            isDraft: action === CONST.IOU.ACTION.CREATE,
-            transaction,
-            transactionThreadReport: report,
-            parentReport,
-            policy,
-            delegateAccountID,
-            transactionViolations,
-        });
         navigateBack();
     };
 
@@ -239,7 +238,7 @@ function IOURequestStepVendor({
 
     const selectOrCreateVendor = (item: VendorListItem) => {
         if (item.isCreateVendorRow) {
-            createAndApplyVendor(item.value);
+            handleCreateAndApplyVendor(item.value);
             return;
         }
         setDraftVendor(item);
