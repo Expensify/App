@@ -653,6 +653,16 @@ const WRITE_COMMANDS = {
     UPDATE_COUNT_DEFAULT_VENDOR: 'UpdateCountDefaultVendor',
     UPDATE_COUNT_CREDIT_CARD_ACCOUNT: 'UpdateCountCreditCardAccount',
     UPDATE_COUNT_CARD_HAS_FEED: 'UpdateCountCardHasFeed',
+    UPDATE_COUNT_AUTO_SYNC: 'UpdateCountAutoSync',
+    UPDATE_COUNT_ACCOUNTING_METHOD: 'UpdateCountAccountingMethod',
+    UPDATE_COUNT_SYNC_REIMBURSED_REPORTS: 'UpdateCountSyncReimbursedReports',
+    UPDATE_COUNT_BILL_PAYMENT_ACCOUNT: 'UpdateCountBillPaymentAccount',
+    UPDATE_COUNT_BILL_PAYMENT_ACCOUNT_HAS_FEED: 'UpdateCountBillPaymentAccountHasFeed',
+    UPDATE_COUNT_SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'UpdateCountSyncExpensifyCardSettlements',
+    UPDATE_COUNT_SETTLEMENTS_ACCOUNT: 'UpdateCountSettlementsAccount',
+    UPDATE_COUNT_SYNC_TRAVEL_BILLING_SETTLEMENTS: 'UpdateCountSyncTravelBillingSettlements',
+    UPDATE_COUNT_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT: 'UpdateCountTravelBillingSettlementsAccount',
+    UPDATE_COUNT_TRAVEL_BILLING_PAYABLE_ACCOUNT: 'UpdateCountTravelBillingPayableAccount',
     CONNECT_POLICY_TO_BUSINESS_CENTRAL: 'ConnectPolicyToBusinessCentral',
     UPDATE_BUSINESS_CENTRAL_COMPANY: 'UpdateBusinessCentralCompany',
     UPDATE_BUSINESS_CENTRAL_CUSTOMERS_MAPPING: 'UpdateBusinessCentralCustomersMapping',
@@ -1529,6 +1539,16 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_COUNT_DEFAULT_VENDOR]: Parameters.UpdateCountDefaultVendorParams;
     [WRITE_COMMANDS.UPDATE_COUNT_CREDIT_CARD_ACCOUNT]: Parameters.UpdateCountCreditCardAccountParams;
     [WRITE_COMMANDS.UPDATE_COUNT_CARD_HAS_FEED]: Parameters.UpdateCountCardHasFeedParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_AUTO_SYNC]: Parameters.UpdateCountAutoSyncParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_ACCOUNTING_METHOD]: Parameters.UpdateCountAccountingMethodParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_SYNC_REIMBURSED_REPORTS]: Parameters.UpdateCountSyncReimbursedReportsParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_BILL_PAYMENT_ACCOUNT]: Parameters.UpdateCountBillPaymentAccountParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_BILL_PAYMENT_ACCOUNT_HAS_FEED]: Parameters.UpdateCountBillPaymentAccountHasFeedParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_SYNC_EXPENSIFY_CARD_SETTLEMENTS]: Parameters.UpdateCountSyncExpensifyCardSettlementsParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_SETTLEMENTS_ACCOUNT]: Parameters.UpdateCountSettlementsAccountParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_SYNC_TRAVEL_BILLING_SETTLEMENTS]: Parameters.UpdateCountSyncTravelBillingSettlementsParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT]: Parameters.UpdateCountTravelBillingSettlementsAccountParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_TRAVEL_BILLING_PAYABLE_ACCOUNT]: Parameters.UpdateCountTravelBillingPayableAccountParams;
     [WRITE_COMMANDS.CONNECT_POLICY_TO_BUSINESS_CENTRAL]: Parameters.ConnectPolicyToBusinessCentralParams;
     [WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_COMPANY]: Parameters.UpdateBusinessCentralCompanyParams;
     [WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_CUSTOMERS_MAPPING]: Parameters.UpdateBusinessCentralCustomerMappingParams;

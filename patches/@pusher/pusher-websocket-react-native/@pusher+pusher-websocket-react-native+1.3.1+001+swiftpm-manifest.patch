@@ -1,0 +1,108 @@
+diff --git a/node_modules/@pusher/pusher-websocket-react-native/Package.swift b/node_modules/@pusher/pusher-websocket-react-native/Package.swift
+new file mode 100644
+index 0000000..cad46ba
+--- /dev/null
++++ b/node_modules/@pusher/pusher-websocket-react-native/Package.swift
+@@ -0,0 +1,40 @@
++// swift-tools-version: 6.0
++
++import PackageDescription
++
++let reactHeaders: [Target.Dependency] = [
++    .product(name: "ReactHeaders", package: "ReactNative"),
++    .product(name: "ReactNativeHeaders", package: "ReactNative"),
++    .product(name: "ReactNativeDependenciesHeaders", package: "ReactNative"),
++]
++
++// SwiftPM cannot mix Swift and Objective-C in one target, so they are built as two targets.
++let package = Package(
++    name: "pusher-websocket-react-native",
++    platforms: [.iOS(.v15)],
++    products: [
++        .library(name: "pusher-websocket-react-native", targets: ["pusher-websocket-react-native-objc"]),
++    ],
++    // Paths are relative to the link React Native creates in the app's ios/build/generated/autolinking/libs.
++    dependencies: [
++        .package(name: "ReactNative", path: "../../../../xcframeworks"),
++        .package(url: "https://github.com/pusher/pusher-websocket-swift.git", .upToNextMinor(from: "10.1.10")),
++    ],
++    targets: [
++        .target(
++            name: "pusher_websocket_react_native",
++            dependencies: [.product(name: "PusherSwift", package: "pusher-websocket-swift")] + reactHeaders,
++            path: "ios",
++            sources: ["PusherWebsocketReactNative.swift"],
++            linkerSettings: [.linkedFramework("Network")]
++        ),
++        .target(
++            name: "pusher-websocket-react-native-objc",
++            dependencies: ["pusher_websocket_react_native"] + reactHeaders,
++            path: "ios",
++            sources: ["PusherWebsocketReactNative.m"],
++            publicHeadersPath: "."
++        ),
++    ],
++    swiftLanguageModes: [.v5]
++)
+diff --git a/node_modules/@pusher/pusher-websocket-react-native/ios/PusherWebsocketReactNative.swift b/node_modules/@pusher/pusher-websocket-react-native/ios/PusherWebsocketReactNative.swift
+index eaab56c..e1854cf 100644
+--- a/node_modules/@pusher/pusher-websocket-react-native/ios/PusherWebsocketReactNative.swift
++++ b/node_modules/@pusher/pusher-websocket-react-native/ios/PusherWebsocketReactNative.swift
+@@ -1,8 +1,10 @@
+ import PusherSwift
+ import Foundation
++import React
+ 
++// Public so the Objective-C target links against it under SwiftPM.
+ @objc(PusherWebsocketReactNative)
+-@objcMembers class PusherWebsocketReactNative: RCTEventEmitter, PusherDelegate, Authorizer {
++@objcMembers public class PusherWebsocketReactNative: RCTEventEmitter, PusherDelegate, Authorizer {
+     private static var shared: PusherWebsocketReactNative!
+     private static var pusher: Pusher!
+ 
+@@ -13,13 +15,13 @@ import Foundation
+     private let authErrorType = "AuthError"
+     private let pusherEventPrefix = "PusherReactNative"
+ 
+-    override init() {
++    public override init() {
+         super.init()
+ 
+         PusherWebsocketReactNative.shared = self
+     }
+ 
+-    override func supportedEvents() -> [String]! {
++    public override func supportedEvents() -> [String]! {
+         return ["\(pusherEventPrefix):onConnectionStateChange",
+                 "\(pusherEventPrefix):onSubscriptionError",
+                 "\(pusherEventPrefix):onSubscriptionCount",
+@@ -105,7 +107,7 @@ import Foundation
+         resolve(nil)
+     }
+ 
+-    override static func requiresMainQueueSetup() -> Bool {
++    public override static func requiresMainQueueSetup() -> Bool {
+         return false
+     }
+ 
+diff --git a/node_modules/@pusher/pusher-websocket-react-native/package.json b/node_modules/@pusher/pusher-websocket-react-native/package.json
+index 0549cb5..4028f9c 100644
+--- a/node_modules/@pusher/pusher-websocket-react-native/package.json
++++ b/node_modules/@pusher/pusher-websocket-react-native/package.json
+@@ -14,6 +14,7 @@
+     "ios",
+     "cpp",
+     "pusher-websocket-react-native.podspec",
++    "Package.swift",
+     "!lib/typescript/example",
+     "!android/build",
+     "!ios/build",
+@@ -143,5 +144,8 @@
+         }
+       ]
+     ]
++  },
++  "swiftpmConfig": {
++    "name": "pusher-websocket-react-native"
+   }
+ }
