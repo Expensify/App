@@ -6,13 +6,13 @@ import utils from '@components/MapView/utils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {UserLocation} from '@src/types/onyx';
 
 import type * as ReactNavigation from '@react-navigation/native';
 
 import React from 'react';
 
 type Coordinate = [number, number];
-type UserLocation = {longitude: number; latitude: number};
 type MapHandlers = {onDrag?: () => void};
 
 const mockFlyTo = jest.fn();

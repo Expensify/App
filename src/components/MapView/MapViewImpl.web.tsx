@@ -19,6 +19,7 @@ import useLocalize from '@src/hooks/useLocalize';
 import useNetwork from '@src/hooks/useNetwork';
 import getCurrentPosition from '@src/libs/getCurrentPosition';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {UserLocation} from '@src/types/onyx';
 
 import type {MapMouseEvent, MapProps, MapRef, ViewState, ViewStateChangeEvent} from 'react-map-gl/mapbox';
 
@@ -27,7 +28,7 @@ import type {MapMouseEvent, MapProps, MapRef, ViewState, ViewStateChangeEvent} f
 // For the web version, we use the Mapbox Web library called react-map-gl, while for the native mobile version,
 // we utilize a different Mapbox library @rnmapbox/maps tailored for mobile development.
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useEffectEvent, useRef, useState} from 'react';
 import Map, {Marker} from 'react-map-gl/mapbox';
 import {View} from 'react-native';
 
@@ -77,7 +78,7 @@ function MapViewImpl({
     const currentPosition = userLocation ?? initialLocation;
     const currentPositionLongitude = currentPosition?.longitude;
     const currentPositionLatitude = currentPosition?.latitude;
-    const prevPannedPositionRef = useRef<{longitude: number; latitude: number} | null>(null);
+    const prevPannedPositionRef = useRef<UserLocation | null>(null);
     const isPanHeldRef = useRef(false);
     const [userInteractedWithMap, setUserInteractedWithMap] = useState(false);
     const [isWaypointsNextCenterTarget, setIsWaypointsNextCenterTarget] = useState(false);
@@ -87,7 +88,6 @@ function MapViewImpl({
     // only while the container has a real size and unmounts whenever it collapses.
     const [hasValidContainerSize, setHasValidContainerSize] = useState(false);
     const containerRef = useRef<HTMLDivElement | null>(null);
-    const resetBoundariesRef = useRef<() => void>(() => {});
     const setRef = (newRef: MapRef | null) => setMapRef(newRef);
     const shouldInitializeCurrentPosition = useRef(true);
     const [lastViewState, setLastViewState] = useState<ViewState>();
@@ -158,7 +158,7 @@ function MapViewImpl({
         });
     }, [currentPositionLongitude, currentPositionLatitude, mapRef, navigation, shouldPanMapToCurrentPosition]);
 
-    // Makes the pan held while the map was hidden, without an animation so that it does not slow down showing the map.
+    // Applies the pan that was held while the map was hidden. It skips the animation so showing the map is not slowed down.
     useFocusEffect(
         useCallback(() => {
             if (!isPanHeldRef.current) {
@@ -180,7 +180,7 @@ function MapViewImpl({
         }, [currentPositionLongitude, currentPositionLatitude, mapRef, shouldPanMapToCurrentPosition]),
     );
 
-    const resetBoundaries = () => {
+    const resetBoundaries = useEffectEvent(() => {
         if (!waypoints || waypoints.length === 0) {
             return;
         }
@@ -216,23 +216,17 @@ function MapViewImpl({
             allDirectionCoordinates,
         );
         map.fitBounds([northEast, southWest], {padding: mapPadding, speed: CONST.MAPBOX.FLY_TO_SPEED});
-    };
+    });
 
     // Key the camera framing effect on a primitive so unrelated parent re-renders (such as switching Distance tabs)
     // do not re-trigger flyTo/fitBounds when the waypoints and routes have not changed.
-    const boundariesKey = utils.getBoundariesKey(waypoints, directionCoordinatesProp, alternateDirection, mapPadding);
+    const boundariesKey = utils.getBoundariesKey(waypoints, allDirectionCoordinates, mapPadding);
 
-    // The ResizeObserver outlives renders, so it reads the latest reset logic through a ref.
-    useEffect(() => {
-        resetBoundariesRef.current = resetBoundaries;
-    }, [resetBoundaries]);
-
-    // Must stay after the effect above: effects run in declaration order, so the ref already holds the reset logic for these waypoints.
     useEffect(() => {
         if (!boundariesKey || !mapRef) {
             return;
         }
-        resetBoundariesRef.current();
+        resetBoundaries();
     }, [boundariesKey, mapRef]);
 
     useEffect(() => {
@@ -248,7 +242,7 @@ function MapViewImpl({
                 return;
             }
             mapRef.resize();
-            resetBoundariesRef.current();
+            resetBoundaries();
         });
         resizeObserver.observe(mapRef.getContainer());
 

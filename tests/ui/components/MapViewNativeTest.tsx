@@ -5,13 +5,13 @@ import type {MapViewProps, WayPoint} from '@components/MapView/MapViewTypes';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {UserLocation} from '@src/types/onyx';
 
 import type * as ReactNavigation from '@react-navigation/native';
 
 import React from 'react';
 
 type Coordinate = [number, number];
-type UserLocation = {longitude: number; latitude: number};
 
 const mockSetCamera = jest.fn();
 const mockUseOnyx = jest.fn();
