@@ -13,6 +13,7 @@ import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
 import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
+import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
@@ -47,6 +48,17 @@ function CreateBillPage() {
     const [currency, setCurrency] = useState<string>(CONST.CURRENCY.USD);
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
     const [defaultDate] = useState(() => format(new Date(), CONST.DATE.FNS_FORMAT_STRING));
+    const [amount, setAmount] = useState('');
+    const [vendorEmail, setVendorEmail] = useState('');
+    const [merchant, setMerchant] = useState('');
+    const [date, setDate] = useState(defaultDate);
+
+    const hasUnsavedChanges = amount !== '' || currency !== CONST.CURRENCY.USD || vendorEmail !== '' || merchant !== '' || date !== defaultDate;
+
+    const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
+        getHasUnsavedChanges: () => hasUnsavedChanges,
+        shouldCloseRHPOnDiscard: true,
+    });
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.CREATE_BILL_FORM>) => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.CREATE_BILL_FORM> = {};
@@ -56,10 +68,10 @@ function CreateBillPage() {
             errors.amount = translate('common.error.invalidAmount');
         }
 
-        const vendorEmail = values.vendorEmail.trim();
-        if (!vendorEmail) {
+        const trimmedVendorEmail = values.vendorEmail.trim();
+        if (!trimmedVendorEmail) {
             errors.vendorEmail = translate('common.error.fieldRequired');
-        } else if (!isValidEmailWithTLD(vendorEmail)) {
+        } else if (!isValidEmailWithTLD(trimmedVendorEmail)) {
             errors.vendorEmail = translate('common.error.email');
         }
 
@@ -76,6 +88,7 @@ function CreateBillPage() {
     };
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.CREATE_BILL_FORM>) => {
+        suppressDiscardPrompt();
         const reportID = createBill({
             // Classic sends the bill to the bill intake of the user's own email domain.
             domain: Str.extractEmailDomain(email ?? '').toLowerCase(),
@@ -129,6 +142,8 @@ function CreateBillPage() {
                         <InputWrapper
                             InputComponent={AmountFormInline}
                             inputID={INPUT_IDS.AMOUNT}
+                            valueType="string"
+                            onValueChange={setAmount}
                             label={translate('iou.amount')}
                             currency={currency}
                             shouldShowCurrencyButton
@@ -138,6 +153,8 @@ function CreateBillPage() {
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.VENDOR_EMAIL}
+                            valueType="string"
+                            onValueChange={setVendorEmail}
                             label={translate('billPay.vendorEmail')}
                             accessibilityLabel={translate('billPay.vendorEmail')}
                             role={CONST.ROLE.PRESENTATION}
@@ -147,6 +164,8 @@ function CreateBillPage() {
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.MERCHANT}
+                            valueType="string"
+                            onValueChange={setMerchant}
                             label={translate('common.merchant')}
                             accessibilityLabel={translate('common.merchant')}
                             role={CONST.ROLE.PRESENTATION}
@@ -154,6 +173,8 @@ function CreateBillPage() {
                         <InputWrapper
                             InputComponent={DatePicker}
                             inputID={INPUT_IDS.DATE}
+                            valueType="string"
+                            onValueChange={setDate}
                             label={translate('common.date')}
                             defaultValue={defaultDate}
                         />
