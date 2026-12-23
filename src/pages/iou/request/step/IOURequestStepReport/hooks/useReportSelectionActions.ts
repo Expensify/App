@@ -73,8 +73,11 @@ type UseReportSelectionActionsResult = {
     /** Handler invoked when the user picks a report from the global-create flow (changes report, and clears the per diem rate and subrates on a policy change). */
     handleGlobalCreateReport: (item: TransactionGroupListItem) => void;
 
-    /** Handler invoked for ordinary report selection — schedules the change after the back animation. */
-    handleRegularReportSelection: (item: TransactionGroupListItem, report: OnyxEntry<Report>) => Promise<void>;
+    /**
+     * Handler invoked for ordinary report selection — schedules the change after the back animation. It moves the one
+     * expense the list was opened for, unless `shouldMoveAllDrafts` asks for every draft of the batch.
+     */
+    handleRegularReportSelection: (item: TransactionGroupListItem, report: OnyxEntry<Report>, shouldMoveAllDrafts?: boolean) => Promise<void>;
 
     /** Handler invoked when the user opts to remove the expense from its current report (moves it to the personal policy). */
     removeFromReport: () => Promise<void>;
@@ -157,7 +160,7 @@ function useReportSelectionActions({
         handleGoBack();
     };
 
-    const handleRegularReportSelection = async (item: TransactionGroupListItem, report: OnyxEntry<Report>) => {
+    const handleRegularReportSelection = async (item: TransactionGroupListItem, report: OnyxEntry<Report>, shouldMoveAllDrafts = false) => {
         if (!transaction) {
             return;
         }
@@ -177,14 +180,19 @@ function useReportSelectionActions({
             callback: () => {
                 const participants = buildParticipants(report);
 
-                setTransactionReport(
-                    transaction.transactionID,
-                    {
-                        reportID: item.value,
-                        participants,
-                    },
-                    !isEditing,
-                );
+                // A batch of receipts is saved through one path with one recipient, taken from the receipt on screen. So
+                // when every draft was moved off the workspace together, every draft goes back together.
+                const transactionsToMove = shouldMoveAllDrafts && !isEditing ? transactions : [transaction];
+                for (const transactionToMove of transactionsToMove) {
+                    setTransactionReport(
+                        transactionToMove.transactionID,
+                        {
+                            reportID: item.value,
+                            participants,
+                        },
+                        !isEditing,
+                    );
+                }
 
                 if (isEditing) {
                     const policyTagList = item?.policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${item.policyID}`] : {};

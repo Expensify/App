@@ -43,7 +43,7 @@ function TermsAndConditionsLabel() {
 
 type ConfirmAgreementsProps = {
     /** Continues to the next step */
-    onNext: () => void;
+    onNext: () => Promise<void>;
 };
 
 function ConfirmAgreements({onNext}: ConfirmAgreementsProps) {

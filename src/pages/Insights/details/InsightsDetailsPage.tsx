@@ -27,6 +27,7 @@ import {getYear, parseISO} from 'date-fns';
 import React from 'react';
 
 import InsightsBiggestChanges from './InsightsBiggestChanges';
+import InsightsBreakdown from './InsightsBreakdown';
 import InsightsComplianceSummary from './InsightsComplianceSummary';
 import InsightsDetailsSectionError from './InsightsDetailsSectionError';
 import {getInsightsDetailsSectionStates, INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
@@ -58,11 +59,12 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const isTopViolations = graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS;
 
     const {
-        groupBy: biggestChangesGroupBy,
+        option: biggestChangesGroupByOption,
         requestedGroupBy: requestedBiggestChangesGroupBy,
         options: biggestChangesGroupByOptions,
         setGroupBy: setBiggestChangesGroupBy,
-    } = useBiggestChangesGroupBy(filters.policyIDs);
+    } = useBiggestChangesGroupBy(dashboardID ?? CONST.INSIGHTS.DASHBOARD.SPEND, filters.policyIDs);
+    const biggestChangesGroupBy = biggestChangesGroupByOption.groupBy;
 
     // The panel's requests, which can only be built once the item resolves
     const {drillDownQuery, topExpensesQueryJSON, recentHistoryQueryJSON, detailsQuery, biggestChangesQuery, isComplianceScopeEmpty} = useInsightsDetailsQueries({
@@ -93,21 +95,26 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const shouldShowSummary = !!detailsQuery;
     const shouldShowRecentHistory = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY);
     const shouldShowBiggestChanges = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES);
+    const shouldShowBreakdown = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BREAKDOWN);
     const shouldShowTopExpenses = !!topExpensesQueryJSON && (!isTopSpenders || !!detailsQuery);
 
     const shownSections = [
         shouldShowSummary ? CONST.INSIGHTS.DETAILS_SECTION.SUMMARY : undefined,
         shouldShowRecentHistory ? CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY : undefined,
         shouldShowBiggestChanges ? CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES : undefined,
+        shouldShowBreakdown ? CONST.INSIGHTS.DETAILS_SECTION.BREAKDOWN : undefined,
         shouldShowTopExpenses ? CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES : undefined,
     ].filter((section) => section !== undefined);
     const sectionStates = getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState: topExpenses.state, shownSections});
     // The Edit rule row works offline, so Top violations keep their sections to show it
     const shouldShowFullPageOffline = sectionStates.isEverySectionOffline && !isTopViolations;
-    // Summary and Recent history share one error state, shown in place of the GetInsightsDetails sections
+    // Summary, Recent history and Breakdown share one error state, shown in place of the GetInsightsDetails sections
     // Errors of Biggest changes' own request stay in its card, and Top expenses loaded by Search stay on screen
     const detailsStates = shownSections
-        .filter((section) => section === CONST.INSIGHTS.DETAILS_SECTION.SUMMARY || section === CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY)
+        .filter(
+            (section) =>
+                section === CONST.INSIGHTS.DETAILS_SECTION.SUMMARY || section === CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY || section === CONST.INSIGHTS.DETAILS_SECTION.BREAKDOWN,
+        )
         .map((section) => sectionStates[section]);
     const isDetailsStale = detailsStates.some((state) => state === INSIGHTS_DETAILS_SECTION_STATE.STALE);
     const hasDetailsFailed = isDetailsStale || detailsStates.some((state) => state === INSIGHTS_DETAILS_SECTION_STATE.ERROR);
@@ -119,7 +126,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const formatHistoryTotal = (total: number) =>
         isCompliance ? translate('insightsPage.headline.violationCount', {count: total, formattedCount: numberFormat(total)}) : convertToDisplayString(total, filters.groupCurrency);
 
-    if (!chartSpec || !item || isComplianceScopeEmpty) {
+    if (!dashboardID || !chartSpec || !item || isComplianceScopeEmpty) {
         return (
             <ScreenWrapper testID="InsightsDetailsPage">
                 <FullPageNotFoundView shouldShow />
@@ -200,11 +207,23 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                             currentYear={getYear(parseISO(getInsightsLastDay(asOf)))}
                                         />
                                     )}
+                                    {shouldShowBreakdown && (
+                                        <InsightsBreakdown
+                                            breakdown={details?.breakdown}
+                                            groupBy={isTopViolations ? CONST.SEARCH.GROUP_BY.FROM : CONST.SEARCH.GROUP_BY.VIOLATION}
+                                            state={sectionStates.breakdown}
+                                            asOfDate={asOf}
+                                            period={periodStart && periodEnd ? {start: periodStart, end: periodEnd} : undefined}
+                                            periodGroupBy={periodGroupBy}
+                                            violationStage={violationStage}
+                                        />
+                                    )}
                                     {shouldShowBiggestChanges && (
                                         <InsightsBiggestChanges
+                                            dashboardID={dashboardID}
                                             changes={details?.biggestChanges?.[biggestChangesGroupBy]}
                                             summary={details?.summary}
-                                            groupBy={biggestChangesGroupBy}
+                                            groupByOption={biggestChangesGroupByOption}
                                             groupByOptions={biggestChangesGroupByOptions}
                                             onGroupByChange={setBiggestChangesGroupBy}
                                             state={sectionStates.biggestChanges}
@@ -212,6 +231,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                             asOfDate={asOf}
                                             period={detailsQuery.period}
                                             periodGroupBy={detailsQuery.periodGroupBy}
+                                            violationStage={violationStage}
                                         />
                                     )}
                                 </>

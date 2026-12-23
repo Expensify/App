@@ -8,6 +8,7 @@ import Log from '@libs/Log';
 import {waitForIdle as waitForSequentialQueueIdle} from '@libs/Network/SequentialQueue';
 import {processWithMiddleware} from '@libs/Request';
 
+import ONYXKEYS from '@src/ONYXKEYS';
 import type OnyxRequest from '@src/types/onyx/Request';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -30,7 +31,7 @@ type OnyxDataWrittenOnClient = {
 };
 
 // Add a READ here only when it is known to bring back data from before a WRITE this way.
-const readsToCheckForStaleUpdates = new Set<string>([READ_COMMANDS.SEARCH_FOR_TODOS]);
+const readsToCheckForStaleUpdates = new Set<string>([READ_COMMANDS.SEARCH_FOR_TODOS, READ_COMMANDS.OPEN_SEARCH_PAGE]);
 
 // OpenReport runs on almost every report open and only loads the report, so a READ already in flight when it is made
 // still has current data. Counting it would drop that READ's updates and send the READ again for no reason.
@@ -40,6 +41,7 @@ const writesThatKeepReadsCurrent = new Set<string>([WRITE_COMMANDS.OPEN_REPORT])
 const MAX_STALE_READ_RESEND_COUNT = 2;
 
 const methodsWithKeysInValue = new Set<string>([Onyx.METHOD.MERGE_COLLECTION, Onyx.METHOD.MULTI_SET]);
+const searchCardCountKeys = new Set<string>([ONYXKEYS.SEARCH_ACTIVE_CARD_COUNTS_BY_FEED]);
 
 const inFlightReads = new Map<WeakKey, InFlightRead>();
 
@@ -87,9 +89,9 @@ function removeWrittenKeys<TUpdate extends AnyOnyxUpdate>(update: TUpdate, writt
 }
 
 async function resendReadAfterWrites<TKey extends OnyxKey>(request: OnyxRequest<TKey>, resendCount: number) {
-    await waitForSequentialQueueIdle();
-    // A copy keeps the new send apart from the original one, because Request tracks each send by its request object and the original may still be finishing.
+    // Copy before waiting so the retry keeps the updates we may strip from the original request.
     const resentRequest = {...request};
+    await waitForSequentialQueueIdle();
     trackWritesDuringRead(resentRequest, resendCount);
     processWithMiddleware(resentRequest);
 }
@@ -110,10 +112,17 @@ async function applyOnlyCurrentUpdates<TKey extends OnyxKey>(
         return response;
     }
 
+    const isSearchPage = request.command === READ_COMMANDS.OPEN_SEARCH_PAGE;
+    if (isSearchPage && !keysWrittenSinceSent.has(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA)) {
+        return response;
+    }
+
+    // Only card writes invalidate the counts. Keep applying other Search page data from the response.
+    const staleKeys = isSearchPage ? searchCardCountKeys : keysWrittenSinceSent;
     let hasStaleUpdates = false;
     const currentUpdates: typeof response.onyxData = [];
     for (const update of response.onyxData) {
-        const currentUpdate = removeWrittenKeys(update, keysWrittenSinceSent);
+        const currentUpdate = removeWrittenKeys(update, staleKeys);
         hasStaleUpdates ||= currentUpdate !== update;
         if (currentUpdate) {
             currentUpdates.push(currentUpdate);
@@ -129,6 +138,14 @@ async function applyOnlyCurrentUpdates<TKey extends OnyxKey>(
     Log.info('[DiscardStaleReadUpdates] Dropping READ updates for keys that a newer WRITE changed', false, {command: request.command, resendCount, shouldResend});
     if (shouldResend) {
         resendReadAfterWrites(request, resendCount + 1);
+    }
+    if (isSearchPage) {
+        // Wait for the retry before picking a default feed. If retries are exhausted, fall back to the cached counts.
+        request.successData = request.successData?.filter(({key}) => key !== ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA);
+        const fallback = request.failureData?.find(({key}) => key === ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA);
+        if (!shouldResend && fallback) {
+            request.successData?.push(fallback);
+        }
     }
     return {...response, onyxData: currentUpdates};
 }
