@@ -1,16 +1,20 @@
+import getPlatform from '@libs/getPlatform';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
-import {canUserPerformWriteAction, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
+import {isAddCommentAction, isConsecutiveActionMadeByPreviousActor, isCreatedAction, isDeletedAction, isReportActionAttachment} from '@libs/ReportActionsUtils';
+import {canUserPerformWriteAction, isOneOnOneChat, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
 import {useConciergeChatHistoryActions} from '@pages/inbox/ConciergeChatHistoryContext';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import {getStableReportSelector} from '@src/selectors/Report';
 import {reportActionsListLoadingStateSelector} from '@src/selectors/ReportMetaData';
 
 import {useRoute} from '@react-navigation/native';
+import {useState} from 'react';
 
 import useConciergeAskState from './useConciergeAskState';
 import {useIsAppLoadPending} from './useInFlightRequests';
@@ -139,12 +143,51 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         hasUnreadConciergeMessageFromOthers,
     };
 
+    // Decide once, before OpenReport can mark an unread conversation as read or fill a missing page.
+    const [initialDMGroup] = useState(() => {
+        const newest = sortedVisibleReportActions.at(0);
+        // A reload clears the session flag. The saved pagination cursor can still confirm that the
+        // newest visible comment came from a previous fetch, even before OpenReport runs again.
+        const isLatestFetchedAction = !!newest?.reportActionID && newest.reportActionID === reportPaginationState?.newestFetchedReportActionID;
+        if (
+            getPlatform() !== CONST.PLATFORM.ANDROID ||
+            (!reportLoadingState?.hasOnceLoadedReportActions && !isLatestFetchedAction) ||
+            hasOlderActions ||
+            hasNewerActions ||
+            reportActionIDFromRoute ||
+            oldestUnreadReportAction ||
+            !report?.lastReadTime ||
+            !report.lastVisibleActionCreated ||
+            report.lastVisibleActionCreated !== newest?.created ||
+            report.lastReadTime < report.lastVisibleActionCreated ||
+            report.lastReadTime < (report.lastMentionedTime ?? '') ||
+            report.manuallyMarkedUnreadReportActionID ||
+            report.participants?.[CONST.ACCOUNT_ID.CONCIERGE] ||
+            !isOneOnOneChat(report) ||
+            !isCreatedAction(sortedVisibleReportActions.at(-1))
+        ) {
+            return undefined;
+        }
+
+        // A grouped comment gets its sender header from an older row. Include that row in the first draw.
+        for (const [index, action] of sortedVisibleReportActions.entries()) {
+            if (!isAddCommentAction(action) || action.pendingAction || action.isOptimisticAction || isDeletedAction(action) || isReportActionAttachment(action)) {
+                return undefined;
+            }
+            if (!isConsecutiveActionMadeByPreviousActor(sortedVisibleReportActions, index, isOffline)) {
+                return sortedVisibleReportActions.slice(0, index + 1);
+            }
+        }
+        return undefined;
+    });
+
     // The render state slice on `ReportActionsListStateContext`; this is what drives list re-renders.
     // Ambient state (network, route, archived, concierge chat history) is read locally in the content instead
     // of carried here.
     const state = {
         report: stableReport,
         hasOnceLoadedReportActions,
+        initialDMGroup,
         // Pagination reports no older actions until a load stores pages, so a pending report load may still bring some.
         isWaitingForOlderActions: hasOlderActions || isReportLoadPending,
         hasReportLoadFinished: !!hasSeenReportLoad && !isReportLoadPending,

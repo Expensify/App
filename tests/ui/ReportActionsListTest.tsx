@@ -22,6 +22,7 @@ import useSidePanelState from '@hooks/useSidePanelState';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 import type useUnreadMarker from '@hooks/useUnreadMarker';
 
+import getPlatform from '@libs/getPlatform';
 import Navigation from '@libs/Navigation/Navigation';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import Visibility from '@libs/Visibility';
@@ -178,6 +179,7 @@ const mockUseCurrentUserPersonalDetails = useCurrentUserPersonalDetails as jest.
 // the skeleton is not showing, these stubs double as a probe for dormancy: while a skeleton renders the
 // content is never mounted, so useMarkAsRead/useReportActionsScrollBehavior are never called.
 jest.mock('@components/FlashList/InvertedFlashList', () => jest.fn(() => null));
+jest.mock('@libs/getPlatform', () => jest.fn(() => 'web'));
 jest.mock('@hooks/useUnreadMarker', () => jest.fn(() => ({unreadMarkerReportActionID: null, unreadMarkerReportActionIndex: -1})));
 jest.mock('@hooks/useMarkAsRead', () => jest.fn(() => ({markNewestActionAsRead: jest.fn(), completeSkippedMarkAsRead: jest.fn()})));
 jest.mock('@hooks/useReportActionsScrollBehavior', () =>
@@ -212,6 +214,8 @@ type MockInvertedFlashListProps = {
     renderItem?: (info: {item: OnyxTypes.ReportAction; index: number}) => React.ReactElement | null;
     onContentSizeChange?: () => void;
     onStartReached?: () => void;
+    onEndReached?: () => void;
+    onLoad?: () => void;
     onLayout?: (event: LayoutChangeEvent) => void;
     ListFooterComponent?: React.ReactNode;
     ListHeaderComponent?: React.ReactElement;
@@ -424,6 +428,170 @@ describe('ReportActionsList (body)', () => {
         expect(counterProps?.onClick).toBe(scrollResult?.scrollToBottomAndMarkReportAsRead);
         expect(counterProps?.onActionBadgePress).toBe(scrollResult?.scrollToActionBadgeTarget);
         expect(counterProps).not.toHaveProperty('shouldShowMarkAsDoneCopy');
+    });
+
+    describe('Opening a cached DM on Android', () => {
+        const [created, previous] = mockReportActions;
+        const newest = {...previous, reportActionID: '3', created: '2023-01-03'};
+        const history = [newest, previous, created];
+        const otherAccountID = 124;
+        const dm = {...mockReport, type: CONST.REPORT.TYPE.CHAT, participants: {[otherAccountID]: {}}, lastVisibleActionCreated: newest.created, lastReadTime: newest.created};
+
+        beforeEach(() => {
+            jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.ANDROID);
+            mockUseNetwork.mockReturnValue({isOffline: false});
+            mockUseOnyx.mockImplementation((key, options) => (key === `${ONYXKEYS.COLLECTION.REPORT}${dm.reportID}` ? [dm, {status: 'loaded'}] : getMockOnyxValue(key, options)));
+            mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: history, sortedAllReportActions: history});
+        });
+
+        afterEach(() => {
+            jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
+        });
+
+        it('restores cached history without running report pagination again', () => {
+            // Given the report model has already supplied the complete history for this conversation.
+            renderReportActionsList();
+            expect(getCapturedVisibleActions()).toEqual([newest]);
+            const paginationCalls = mockUsePaginatedReportActions.mock.calls.length;
+
+            // When the list is ready to show the older rows it already has.
+            act(() => getCapturedListProps()?.onLoad?.());
+
+            // Then the list expands locally without asking the shared model to derive the same page again.
+            expect(getCapturedVisibleActions()).toEqual(history);
+            expect(mockUsePaginatedReportActions.mock.calls).toHaveLength(paginationCalls);
+        });
+
+        it('draws the newest message first and restores the complete history on load', () => {
+            // Given a complete read conversation, the first draw should not wait for older rows.
+            renderReportActionsList();
+            expect(getCapturedVisibleActions()).toEqual([newest]);
+            expect(getCapturedListProps()?.onEndReached).toBeUndefined();
+            expect(mockUseReportActionsScrollBehavior.mock.lastCall?.[0].renderedVisibleReportActions).toBe(getCapturedVisibleActions());
+            expect(jest.mocked(useScrollToEditingReportAction).mock.lastCall?.[0].visibleReportActions).toBe(getCapturedVisibleActions());
+            const scrollResult = mockUseReportActionsScrollBehavior.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScrollBehavior> | undefined;
+
+            // When FlashList has drawn the first message, the existing scroll handler still needs the event.
+            act(() => getCapturedListProps()?.onLoad?.());
+
+            // Then all rows are available in their original order without duplicating the newest message.
+            expect(scrollResult?.onLoad).toHaveBeenCalledTimes(1);
+            expect(getCapturedVisibleActions()).toEqual(history);
+            expect(mockUseReportActionsScrollBehavior.mock.lastCall?.[0].renderedVisibleReportActions).toBe(getCapturedVisibleActions());
+            expect(jest.mocked(useScrollToEditingReportAction).mock.lastCall?.[0].visibleReportActions).toBe(getCapturedVisibleActions());
+            expect(getCapturedListProps()?.onEndReached).toEqual(expect.any(Function));
+        });
+
+        it.each([
+            {scenario: 'matches the latest fetched message', fetchedID: newest.reportActionID, expected: [newest]},
+            {scenario: 'is newer than the last fetch', fetchedID: previous.reportActionID, expected: history},
+            {scenario: 'has no saved fetch cursor', fetchedID: undefined, expected: history},
+        ])('opens after reload when the cached message $scenario', ({fetchedID, expected}) => {
+            // Given a reload cleared the in-memory loading flag but the Inbox still has a preview.
+            mockUseOnyx.mockImplementation((key, options) => {
+                if (key === `${ONYXKEYS.COLLECTION.REPORT}${dm.reportID}`) {
+                    return [{...dm, lastMessageText: 'Another message'}, {status: 'loaded'}];
+                }
+                if (key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${dm.reportID}`) {
+                    return [undefined, {status: 'loaded'}];
+                }
+                if (key === `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${dm.reportID}`) {
+                    return [fetchedID ? {newestFetchedReportActionID: fetchedID} : undefined, {status: 'loaded'}];
+                }
+                return getMockOnyxValue(key, options);
+            });
+
+            // When the read DM opens for the first time in this session.
+            renderReportActionsList();
+
+            // Then only a matching fetched message can shorten the first draw.
+            expect(getCapturedVisibleActions()).toEqual(expected);
+            act(() => getCapturedListProps()?.onLoad?.());
+            expect(getCapturedVisibleActions()).toEqual(history);
+        });
+
+        it('includes the sender header when consecutive messages form a group', () => {
+            // Given two messages that share a sender header on the older row.
+            const recent = {...previous, created: '2023-01-02 23:59:00.000'};
+            const grouped = [newest, recent, created];
+            mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: grouped, sortedAllReportActions: grouped});
+
+            // When the chat opens with the newest group.
+            renderReportActionsList();
+
+            // Then the sender is visible even before the rest of the history loads.
+            expect(getCapturedVisibleActions()).toEqual([newest, recent]);
+            expect(getRenderedReportActionsListItemProps(newest, 0).displayAsGroup).toBe(true);
+            expect(getRenderedReportActionsListItemProps(recent, 1).displayAsGroup).toBe(false);
+            act(() => getCapturedListProps()?.onLoad?.());
+            expect(getCapturedVisibleActions()).toEqual(grouped);
+        });
+
+        it.each([
+            {scenario: 'an incoming message', updated: [{...newest, reportActionID: '4', created: '2023-01-04'}, ...history]},
+            {scenario: 'a change to the same message', updated: [{...newest, isAttachmentOnly: true}, previous, created]},
+        ])('uses live history for $scenario before the first draw finishes', ({updated}) => {
+            // Given an opening that started with just the latest cached row.
+            const renderList = () => (
+                <ReportActionsSkeletonGuard reportID={dm.reportID}>
+                    <ReportActionsListContent reportID={dm.reportID} />
+                </ReportActionsSkeletonGuard>
+            );
+            const {rerender} = render(renderList());
+            expect(getCapturedVisibleActions()).toEqual([newest]);
+
+            // When the content changes before FlashList calls onLoad.
+            mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: updated, sortedAllReportActions: updated});
+            rerender(renderList());
+
+            // Then the original row must not hide the new content.
+            expect(getCapturedVisibleActions()).toEqual(updated);
+        });
+
+        it.each([
+            {scenario: 'missing creation row', rows: [newest, previous]},
+            {scenario: 'pending send', rows: [{...newest, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}, previous, created]},
+            {scenario: 'attachment', rows: [{...newest, isAttachmentOnly: true}, previous, created]},
+        ])('keeps the full list for $scenario', ({rows}) => {
+            // Given a history that cannot prove the latest group consists of saved text messages.
+            mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: rows, sortedAllReportActions: rows});
+
+            // When the chat opens.
+            renderReportActionsList();
+
+            // Then the first draw keeps the usual rows and pagination behavior.
+            expect(getCapturedVisibleActions()).toEqual(rows);
+            expect(getCapturedListProps()?.onEndReached).toEqual(expect.any(Function));
+        });
+
+        it.each([
+            {scenario: 'unread', report: {...dm, lastReadTime: previous.created}},
+            {scenario: 'manually marked unread', report: {...dm, manuallyMarkedUnreadReportActionID: previous.reportActionID}},
+            {scenario: 'linked', linked: true},
+            {scenario: 'older page missing', hasOlderActions: true},
+            {scenario: 'newer page missing', hasNewerActions: true},
+            {scenario: 'stale cache', report: {...dm, lastVisibleActionCreated: '2023-01-04'}},
+            {scenario: 'group', report: {...dm, chatType: CONST.REPORT.CHAT_TYPE.GROUP}},
+            {scenario: 'web', web: true},
+        ])('keeps the full list for $scenario', ({report = dm, linked, hasOlderActions = false, hasNewerActions = false, web}) => {
+            // Given an opening that depends on the full list or falls outside the Android DM case.
+            jest.mocked(getPlatform).mockReturnValue(web ? CONST.PLATFORM.WEB : CONST.PLATFORM.ANDROID);
+            mockRouteParams = linked ? {reportActionID: previous.reportActionID} : {};
+            mockUseOnyx.mockImplementation((key, options) => (key === `${ONYXKEYS.COLLECTION.REPORT}${dm.reportID}` ? [report, {status: 'loaded'}] : getMockOnyxValue(key, options)));
+            mockUsePaginatedReportActions.mockReturnValue({
+                ...defaultPaginatedReportActionsResult,
+                reportActions: history,
+                sortedAllReportActions: history,
+                hasOlderActions,
+                hasNewerActions,
+            });
+
+            // When the conversation is opened.
+            renderReportActionsList();
+
+            // Then FlashList can position any row immediately.
+            expect(getCapturedVisibleActions()).toEqual(history);
+        });
     });
 
     describe('Support survey unread markers', () => {
