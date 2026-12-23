@@ -58,13 +58,10 @@ function TaxAmountInputField({transaction, updateParams, policy, taxAmount, expe
     // The tax amount page caps the tax at what the expense's tax rate works out to, as the create form does. An empty
     // tax code counts as none there, so the workspace's default rate, which the rate row shows, sets the cap.
     const transactionForTaxRate = transaction && !transaction.taxCode ? {...transaction, taxCode: undefined} : transaction;
-    const maxTaxAmount = getCalculatedTaxAmount(policy, transactionForTaxRate, currency, decimals);
-    const isNegativeExpense = expenseAmount < 0;
-    const signedMaxTaxAmount = isNegativeExpense && maxTaxAmount !== 0 ? -maxTaxAmount : maxTaxAmount;
+    const maxTaxAmount = getCalculatedTaxAmount(policy, transactionForTaxRate, currency, decimals, expenseAmount);
     const getAmountError = (newTaxAmount: number) => {
-        const hasIncorrectSign = newTaxAmount !== 0 && newTaxAmount < 0 !== isNegativeExpense;
-        if (Math.abs(newTaxAmount) > maxTaxAmount || hasIncorrectSign) {
-            return translate('iou.error.invalidTaxAmount', convertToDisplayString(signedMaxTaxAmount, currency));
+        if (newTaxAmount < Math.min(0, maxTaxAmount) || newTaxAmount > Math.max(0, maxTaxAmount)) {
+            return translate('iou.error.invalidTaxAmount', convertToDisplayString(maxTaxAmount, currency));
         }
         return '';
     };

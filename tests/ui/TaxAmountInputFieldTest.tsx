@@ -14,7 +14,7 @@ import React from 'react';
 import createMock from '../utils/createMock';
 
 const mockUpdateTaxAmount = jest.fn();
-const mockGetCalculatedTaxAmount = jest.fn(() => 95);
+const mockGetCalculatedTaxAmount = jest.fn((amount: number): number => (amount < 0 ? -95 : 95));
 const FOCUS_EVENT = {nativeEvent: {target: 1}};
 
 jest.mock('@hooks/useUpdateTransactionTaxAmount', () => () => ({updateTaxAmount: mockUpdateTaxAmount}));
@@ -27,12 +27,14 @@ jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string, amount: s
 jest.mock('@hooks/useCurrencyList', () => ({
     useCurrencyListActions: () => ({getCurrencyDecimals: () => 2, convertToDisplayString: (amount: number) => `${amount}`}),
 }));
-jest.mock('@libs/TransactionUtils', () => ({getCalculatedTaxAmount: () => mockGetCalculatedTaxAmount()}));
+jest.mock('@libs/TransactionUtils', () => ({
+    getCalculatedTaxAmount: (_policy: unknown, _transaction: unknown, _currency: string, _decimals: number, amount: number) => mockGetCalculatedTaxAmount(amount),
+}));
 
 describe('TaxAmountInputField', () => {
     beforeEach(() => {
         mockUpdateTaxAmount.mockClear();
-        mockGetCalculatedTaxAmount.mockReturnValue(95);
+        mockGetCalculatedTaxAmount.mockImplementation((amount: number) => (amount < 0 ? -95 : 95));
     });
 
     const renderField = ({taxAmount = -95, expenseAmount = -1000} = {}) =>

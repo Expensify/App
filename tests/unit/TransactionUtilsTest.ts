@@ -2550,6 +2550,28 @@ describe('TransactionUtils', () => {
         });
     });
 
+    describe('getCalculatedTaxAmount', () => {
+        it.each([
+            {amount: -10500, modifiedAmount: undefined, taxableAmount: undefined, expected: 500},
+            {amount: 10500, modifiedAmount: undefined, taxableAmount: undefined, expected: 500},
+            {amount: 10500, modifiedAmount: undefined, taxableAmount: -10500, expected: -500},
+            {amount: -10500, modifiedAmount: undefined, taxableAmount: 10500, expected: 500},
+            {amount: 10500, modifiedAmount: -21000, taxableAmount: undefined, expected: 1000},
+            {amount: -10500, modifiedAmount: 21000, taxableAmount: -21000, expected: -1000},
+            {amount: 10500, modifiedAmount: undefined, taxableAmount: 0, expected: 0},
+        ])('calculates the bound from the supplied display amount or defaults to a magnitude: %o', ({amount, modifiedAmount, taxableAmount, expected}) => {
+            // Given a transaction with 5% inclusive tax and an optional displayed amount
+            const policy = {...createRandomPolicy(1), taxRates: CONST.DEFAULT_TAX};
+            const transaction = generateTransaction({amount, modifiedAmount, currency: CONST.CURRENCY.USD, taxCode: 'id_TAX_RATE_1'});
+
+            // When calculating the bound with or without display-sign context
+            const calculatedTax = TransactionUtils.getCalculatedTaxAmount(policy, transaction, CONST.CURRENCY.USD, 2, taxableAmount);
+
+            // Then explicit amounts retain their sign and zero, while existing callers retain the magnitude default
+            expect(calculatedTax).toBe(expected);
+        });
+    });
+
     describe('calculateTaxAmount', () => {
         it('returns 0 for undefined percentage', () => {
             const result = TransactionUtils.calculateTaxAmount(undefined, 10000, 2);
