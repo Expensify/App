@@ -10,7 +10,7 @@ import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
 import {getPolicyReimburserEmail} from '@libs/PolicyPaymentUtils';
 
 import CONST from '@src/CONST';
-import type {BankAccountList, OnyxInputOrEntry, Policy} from '@src/types/onyx';
+import type {BankAccount, BankAccountList, OnyxInputOrEntry, Policy} from '@src/types/onyx';
 
 import type {NullishDeep, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -161,6 +161,24 @@ function getABAWithdrawalAccount(policy: OnyxInputOrEntry<Policy>) {
 }
 
 /**
+ * The current user's copy of the workspace's AU withdrawal account, or undefined when it isn't shared with them.
+ * It's matched by BSB and account number, since the policy only has the ID of whoever connected the account.
+ */
+function getAccessibleABAWithdrawalAccount(policy: OnyxInputOrEntry<Policy>, bankAccountList: OnyxEntry<BankAccountList>): BankAccount | undefined {
+    const {routingNumber, accountNumber} = getABAWithdrawalAccount(policy) ?? {};
+    if (!routingNumber || !accountNumber) {
+        return undefined;
+    }
+
+    return Object.values(bankAccountList ?? {}).find(
+        (bankAccount) =>
+            bankAccount?.accountData?.routingNumber === routingNumber &&
+            bankAccount.accountData.accountNumber === accountNumber &&
+            bankAccount.accountData.state === CONST.BANK_ACCOUNT.STATE.OPEN,
+    );
+}
+
+/**
  * Whether the workspace's AU withdrawal account was set up to pay with ABA files, so its members only need the ABA deposit account form
  */
 function isPolicyPayingViaABA(policy: OnyxInputOrEntry<Policy>): boolean {
@@ -170,13 +188,20 @@ function isPolicyPayingViaABA(policy: OnyxInputOrEntry<Policy>): boolean {
 /**
  * Whether the current user can pay the workspace's reports via ABA
  */
-function canPayViaABA(policy: OnyxInputOrEntry<Policy>, isPayViaABABetaEnabled: boolean): boolean {
+function canPayViaABA(policy: OnyxInputOrEntry<Policy>, isPayViaABABetaEnabled: boolean, bankAccountList: OnyxEntry<BankAccountList>): boolean {
     const withdrawalAccount = getABAWithdrawalAccount(policy);
 
     // Accounts set up through Corpay don't have the bank user ID and company name that the ABA file needs
     const isCorpayAccount = !!withdrawalAccount?.additionalData?.verifications?.corpay;
 
-    return isPayViaABABetaEnabled && isPolicyAdmin(policy) && policy?.outputCurrency === CONST.CURRENCY.AUD && withdrawalAccount?.state === CONST.BANK_ACCOUNT.STATE.OPEN && !isCorpayAccount;
+    return (
+        isPayViaABABetaEnabled &&
+        isPolicyAdmin(policy) &&
+        policy?.outputCurrency === CONST.CURRENCY.AUD &&
+        withdrawalAccount?.state === CONST.BANK_ACCOUNT.STATE.OPEN &&
+        !isCorpayAccount &&
+        !!getAccessibleABAWithdrawalAccount(policy, bankAccountList)
+    );
 }
 
 /** Get the ISO codes of the workspace's reimbursement countries, leaving out countries waiting to be deleted */
@@ -235,7 +260,7 @@ export {
     hasReimbursementCountries,
     isAutoPayApprovedReportsAvailable,
     getReimburserAccountID,
-    getABAWithdrawalAccount,
+    getAccessibleABAWithdrawalAccount,
     isPolicyPayingViaABA,
     canPayViaABA,
     getReimbursementCountryISOs,
