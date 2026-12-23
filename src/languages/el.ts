@@ -37,12 +37,16 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `έστειλε αυτόν τον λογαριασμό στον ${receiver}`,
         invoiceCreated: ({sender}) => `δημιούργησε αυτό το τιμολόγιο εκ μέρους του ${sender}`,
         invoiceSubmitted: ({receiver}) => `έστειλε αυτό το τιμολόγιο στον ${receiver}`,
+        bill: 'Λογαριασμός',
+        bills: 'Λογαριασμοί',
+        markAsPaid: 'Σήμανση ως πληρωμένο',
         paymentFailed: 'Δεν μπορέσαμε να πληρώσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
         createBill: 'Δημιουργία λογαριασμού',
         vendorEmail: 'Email προμηθευτή',
         createFailed: 'Δεν μπορέσαμε να δημιουργήσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
     },
     common: {
+        discard: 'Απόρριψη',
         durationDays: ({count}: {count: number}) => ({
             one: `1 ημέρα`,
             other: `${count} ημέρες`,
@@ -177,6 +181,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Διαγραφή',
         archived: 'αρχειοθετημένο',
         contacts: 'Επαφές',
+        external: 'Εξωτερικοί',
         recents: 'Πρόσφατα',
         close: 'Κλείσιμο',
         comment: 'Σχόλιο',
@@ -1554,6 +1559,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Δημιουργία',
             lessThanHours: (formattedHours: string) => `<${formattedHours} ώρες`,
         },
+        noViolationData: 'Δεν υπάρχουν δεδομένα παραβάσεων για αυτήν την περίοδο.',
+        noSubmittersWithHistory: 'Δεν υπάρχουν υποβάλλοντες με 3 μήνες δραστηριότητας.',
+        noApproversWithHistory: 'Δεν υπάρχουν εγκρίνοντες με 3 μήνες δραστηριότητας.',
+        violationTypes: 'Τύποι παραβάσεων',
         copyChartImage: 'Αντιγραφή ως εικόνα',
         copyChartImageError: 'Δεν ήταν δυνατή η αντιγραφή της εικόνας. Δοκιμάστε ξανά.',
         chartImageCopied: 'Η εικόνα αντιγράφηκε',
@@ -1715,6 +1724,11 @@ const translations: TranslationDeepObject<typeof en> = {
         processingReceipt: 'Επεξεργασία απόδειξης...',
         receiptCaptured: 'Η απόδειξη καταγράφηκε',
         autoCaptureHoldStill: 'Κρατήστε σταθερά, γίνεται λήψη της απόδειξης',
+        autoCapturePointAtReceipt: 'Στρέψτε την κάμερα σε μια απόδειξη',
+        autoCaptureMoveCloser: 'Πλησιάστε',
+        autoCaptureMoveBack: 'Απομακρυνθείτε για να χωρέσει ολόκληρη η απόδειξη',
+        autoCaptureMoveAway: 'Απομακρύνετε την κάμερα για νέα σάρωση',
+        autoCaptureHoldSteady: 'Κρατήστε σταθερά',
         shutter: 'Τραβήξτε φωτογραφία',
         gallery: 'Συλλογή',
         deleteReceipt: 'Διαγραφή απόδειξης',
@@ -2396,7 +2410,7 @@ const translations: TranslationDeepObject<typeof en> = {
             amountTooLargeError: 'Το συνολικό ποσό είναι πολύ μεγάλο. Μειώστε τις ώρες ή μειώστε την τιμή.',
         },
         correctRateError: 'Διορθώστε το σφάλμα στο συντελεστή και δοκιμάστε ξανά.',
-        AskToExplain: `. <a href="${CONST.CONCIERGE_EXPLAIN_LINK_PATH}">Εξήγηση<sparkles-icon/></a>`,
+        AskToExplain: '. <explain-link>Εξήγηση<sparkles-icon/></explain-link>',
         conciergeAutoMatchedVendor: ({vendorName}: {vendorName: string}) => `Το Concierge αντιστοίχισε αυτή την δαπάνη στο <strong>${vendorName}</strong>`,
         rulesModifiedFields: {
             reimbursable: (value: boolean) => (value ? 'σήμανε την δαπάνη ως «επιστρεπτέα»' : 'σήμανε την δαπάνη ως «μη αποζημιώσιμη»'),
@@ -4245,6 +4259,7 @@ ${amount} για ${merchant} - ${date}`,
             deleteSinglePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτόν τον κανόνα;',
             deleteMultiplePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτούς τους κανόνες;',
         },
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `για να εφαρμόζετε αυτόματα αυτήν την αλλαγή στα μελλοντικά σας έξοδα στο ${merchant}.`,
     },
     preferencesPage: {
         appSection: {
@@ -6148,6 +6163,9 @@ ${amount} για ${merchant} - ${date}`,
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {
@@ -11332,6 +11350,37 @@ ${reportName}`,
             noAccountsFoundDescription: 'Παρακαλούμε προσθέστε λογαριασμούς τραπέζης ή πιστωτικών καρτών στο COUNT και συγχρονίστε ξανά τη σύνδεση',
             cardFeedsWithBankFeed:
                 'Ενεργοποιήστε τις ροές εταιρικών καρτών που έχουν ήδη τραπεζική ροή στο COUNT. Τα έξοδά τους εξάγονται ως αποδείξεις εξόδων και τα υπόλοιπα ως συναλλαγές.',
+            autoSyncDescription: 'Συγχρονίστε το COUNT και το Expensify αυτόματα, κάθε μέρα. Οι αναφορές συγχρονίζονται σε πραγματικό χρόνο.',
+            accountingMethods: {
+                label: 'Μέθοδος εξαγωγής',
+                description: 'Επιλέξτε πότε θα εξαχθούν οι δαπάνες.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Δεδουλευμένο',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Μετρητά',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Οι εκτός τσέπης δαπάνες θα εξαχθούν όταν εγκριθούν οριστικά',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Οι εκτός τσέπης δαπάνες θα εξαχθούν όταν πληρωθούν',
+                },
+            },
+            syncReimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
+            syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρωθεί μέσω ACH ή σημειωθεί ως πληρωμένη, θα δημιουργηθεί πληρωμή λογαριασμού σε αυτόν τον λογαριασμό.',
+            billPaymentAccount: {label: 'Λογαριασμός πληρωμής λογαριασμών', description: 'Επιλέξτε από πού θα πληρώνετε λογαριασμούς και θα δημιουργήσουμε την πληρωμή στο COUNT.'},
+            billPaymentAccountHasFeed: {
+                label: 'Έχει τραπεζική ροή στο COUNT',
+                description:
+                    'Ενεργοποιήστε το αν ο λογαριασμός πληρωμής λογαριασμών έχει ήδη τραπεζική ροή στο COUNT. Οι πληρωμές έρχονται τότε μέσω της ροής, οπότε δεν θα τις δημιουργήσουμε.',
+            },
+            syncExpensifyCardSettlements: 'Συγχρονισμός διακανονισμών της Κάρτας Expensify',
+            settlementAccount: {label: 'λογαριασμός διακανονισμού κάρτας Expensify', description: 'Επιλέξτε τον λογαριασμό διακανονισμού σας και θα δημιουργήσουμε την πληρωμή στο COUNT.'},
+            syncTravelBillingSettlements: 'Συγχρονισμός διακανονισμών ενοποιημένης χρέωσης ταξιδιών',
+            travelBillingSettlementAccount: {
+                label: 'λογαριασμός διακανονισμού συγκεντρωτικής χρέωσης ταξιδιών',
+                description: 'Επιλέξτε τον λογαριασμό διακανονισμού σας και θα δημιουργήσουμε την πληρωμή στο COUNT.',
+            },
+            travelBillingPayableAccount: {label: 'Λογαριασμός πληρωτέων ενοποιημένης χρέωσης ταξιδιών'},
+            noBankAccountsFoundDescription: 'Παρακαλούμε προσθέστε τραπεζικούς λογαριασμούς στο COUNT και συγχρονίστε ξανά τη σύνδεση',
+            noPayableAccountsFoundDescription: 'Παρακαλούμε προσθέστε λογαριασμούς πιστωτικών καρτών ή τρεχουσών υποχρεώσεων στο COUNT και συγχρονίστε ξανά τη σύνδεση',
         },
     },
     getAssistancePage: {
@@ -12111,6 +12160,7 @@ ${reportName}`,
             }
             return `ενημέρωσε τη ζώνη ώρας του χώρου εργασίας σε «${newValue}» (προηγουμένως «${oldValue}»)`;
         },
+        addVendor: (vendorName: string) => `πρόσθεσε τον προμηθευτή «${vendorName}»`,
     },
     roomMembersPage: {
         memberNotFound: 'Το μέλος δεν βρέθηκε.',
@@ -14161,6 +14211,12 @@ ${reportName}`,
         markAllAsReadTouchScreen: '<tooltip>Παρατεταμένο πάτημα για <strong>επισήμανση όλων ως αναγνωσμένων</strong>.</tooltip>',
         connectionsMoved: 'Όλες οι συνδέσεις σας σε ένα σημείο',
     },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 δαπάνη ενημερώθηκε`,
+            other: `${count} δαπάνες ενημερώθηκαν`,
+        }),
+    },
     discardChangesConfirmation: {
         title: 'Απόρριψη αλλαγών;',
         body: 'Είστε βέβαιοι ότι θέλετε να απορρίψετε τις αλλαγές που κάνατε;',
@@ -14493,6 +14549,7 @@ ${reportName}`,
             preferredWorkspaceDescription: (enabled: boolean) => `Όλες οι νέες αναφορές και δαπάνες θα δημιουργούνται στον χώρο εργασίας ${enabled ? 'επιλεγμένη προτιμώμενη' : 'αυτό'}.`,
             preferredWorkspaceSelectDescription: 'Όλες οι νέες δαπάνες και αναφορές θα δημιουργούνται σε αυτόν τον χώρο εργασίας.',
             noWorkspacesMessage: 'Δεν υπάρχουν χώροι εργασίας σε αυτόν τον τομέα. Απαιτείται ένας χώρος εργασίας για να ενεργοποιήσετε αυτόν τον περιορισμό.',
+            verifyDomainForPreferredWorkspaceMessage: 'Επαληθεύστε τον τομέα σας για να ορίσετε έναν προτιμώμενο χώρο εργασίας.',
             restrictDefaultLoginSelection: 'Περιορισμός προεπιλεγμένης επιλογής σύνδεσης',
             restrictDefaultLoginSelectionDescription:
                 'Αποτρέψτε τα μέλη από το να αλλάζουν το email σύνδεσής τους σε διεύθυνση εκτός του εταιρικού τους domain, ώστε να αποφύγετε περιορισμούς πολιτικών.',

@@ -1,6 +1,6 @@
 import {useFullScreenLoaderActions} from '@components/FullScreenLoaderContext';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
-import PDFThumbnail from '@components/PDFThumbnail';
+import PDFThumbnail, {PDFBatchValidation} from '@components/PDFThumbnail';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
@@ -489,15 +489,11 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
         }
     };
 
-    // Validate the PDFs one at a time: every mounted PDFThumbnail is a full PDF.js document parse (its own
-    // worker + parsed document), so rendering the whole batch at once multiplies peak memory by the number of
-    // selected PDFs — the same batch-decode problem the sequential image validation above avoids — which can
-    // kill the WebContent process on memory-constrained mobile Safari and reload the tab. Each thumbnail
-    // advances validatedPDFCount when it settles (success/password/error), mounting the next one.
+    // Keep only one document open at a time to limit peak memory on mobile Safari.
     const pdfFileToValidate = pdfFilesToRender.at(validatedPDFCount);
+    const Validator = pdfFilesToRender.length > 1 ? PDFBatchValidation : PDFThumbnail;
     const PDFValidationComponent = pdfFileToValidate ? (
-        <PDFThumbnail
-            key={pdfFileToValidate.uri}
+        <Validator
             style={styles.invisiblePDF}
             previewSourceURL={pdfFileToValidate.uri ?? ''}
             onLoadSuccess={() => {

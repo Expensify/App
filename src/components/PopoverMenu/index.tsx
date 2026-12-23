@@ -612,7 +612,7 @@ function BasePopoverMenu({
                 style={hasBackButtonText ? styles.pv0 : undefined}
                 additionalIconStyles={[{width: variables.iconSizeNormal, height: variables.iconSizeNormal}, styles.opacitySemiTransparent, styles.mr1]}
                 iconStyles={[{width: variables.iconSizeNormal, height: variables.iconSizeNormal}]}
-                wrapperStyle={[styles.ph5, styles.pv3]}
+                wrapperStyle={styles.pv3}
                 innerContainerStyle={styles.alignItemsCenter}
                 title={backButtonTitle}
                 accessibilityLabel={`${translate('common.goBack')}, ${backButtonTitle}`}

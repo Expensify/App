@@ -41,12 +41,16 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `この請求書を ${receiver} に送信しました`,
         invoiceCreated: ({sender}) => `${sender} に代わってこの請求書を作成しました`,
         invoiceSubmitted: ({receiver}) => `この請求書を ${receiver} に送信しました`,
+        bill: '支払請求書',
+        bills: '支払請求書',
+        markAsPaid: '支払済みにする',
         paymentFailed: 'この請求書を支払えませんでした。もう一度お試しください。',
         createBill: '支払請求書を作成',
         vendorEmail: '取引先のメールアドレス',
         createFailed: 'この請求書を作成できませんでした。もう一度お試しください。',
     },
     common: {
+        discard: '破棄',
         durationDays: ({count}: {count: number}) => ({
             one: `1 日`,
             other: `${count} 日`,
@@ -173,6 +177,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: '削除',
         archived: 'アーカイブ済み',
         contacts: '連絡先',
+        external: '外部',
         recents: '最近の項目',
         close: '閉じる',
         comment: 'コメント',
@@ -1502,6 +1507,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '作成',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 時間`,
         },
+        noViolationData: 'この期間の違反データはありません。',
+        noSubmittersWithHistory: '3か月分のアクティビティがある申請者はいません。',
+        noApproversWithHistory: '3か月分のアクティビティがある承認者はいません。',
+        violationTypes: '違反の種類',
         copyChartImage: '画像としてコピー',
         copyChartImageError: '画像をコピーできませんでした。もう一度お試しください。',
         chartImageCopied: '画像をコピーしました',
@@ -1657,6 +1666,11 @@ const translations: TranslationDeepObject<typeof en> = {
         processingReceipt: 'レシートを処理しています...',
         receiptCaptured: 'レシートを取り込みました',
         autoCaptureHoldStill: 'そのまま動かさないでください。レシートを撮影しています',
+        autoCapturePointAtReceipt: 'カメラをレシートに向けてください',
+        autoCaptureMoveCloser: 'もっと近づけてください',
+        autoCaptureMoveBack: 'レシート全体が入るように離れてください',
+        autoCaptureMoveAway: 'もう一度スキャンするには、カメラをいったん離してください',
+        autoCaptureHoldSteady: 'カメラを安定させてください',
         shutter: '写真を撮る',
         gallery: 'ギャラリー',
         deleteReceipt: '領収書を削除',
@@ -2324,7 +2338,7 @@ const translations: TranslationDeepObject<typeof en> = {
             amountTooLargeError: '合計金額が大きすぎます。時間を減らすか、レートを下げてください。',
         },
         correctRateError: 'レートのエラーを修正して、もう一度お試しください。',
-        AskToExplain: `・<a href="${CONST.CONCIERGE_EXPLAIN_LINK_PATH}">説明<sparkles-icon/></a>`,
+        AskToExplain: '・<explain-link>説明<sparkles-icon/></explain-link>',
         conciergeAutoMatchedVendor: ({vendorName}: {vendorName: string}) => `Concierge がこの経費を <strong>${vendorName}</strong> に一致させました`,
         duplicateNonDefaultWorkspacePerDiemError: 'ワークスペースごとに日当レートが異なる場合があるため、日当経費をワークスペース間で複製することはできません。',
         rulesModifiedFields: {
@@ -4136,6 +4150,7 @@ ${date} の ${merchant} への ${amount}`,
             deleteMultiplePrompt: 'これらのルールを削除してもよろしいですか？',
         },
         subtitle: 'これらのルールはあなたの経費に適用されます。',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `今後の${merchant}の経費にこの変更を自動的に適用します。`,
     },
     preferencesPage: {
         appSection: {
@@ -5985,6 +6000,9 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {
@@ -10937,6 +10955,33 @@ ${reportName}`,
             noAccountsFoundDescription: 'COUNT で銀行口座またはクレジットカード口座を追加して、もう一度同期してください',
             cardFeedsWithBankFeed:
                 'COUNT にすでに銀行フィードがある法人カードのカードフィードをオンにしてください。その経費は経費の領収書としてエクスポートされ、それ以外は取引としてエクスポートされます。',
+            autoSyncDescription: 'COUNT と Expensify を毎日自動で同期します。レポートはリアルタイムで同期されます。',
+            accountingMethods: {
+                label: 'エクスポート方法',
+                description: '経費をエクスポートするタイミングを選択します。',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '発生主義',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '現金',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '最終承認されると、立替経費がエクスポートされます',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '立替経費は支払い時にエクスポートされます',
+                },
+            },
+            syncReimbursedReports: '精算済みレポートを同期',
+            syncReimbursedReportsDescription: 'レポートがACHで支払われるか支払済みとしてマークされると、この口座に支払い伝票が作成されます。',
+            billPaymentAccount: {label: '請求書支払い口座', description: '請求書の支払元を選択すると、COUNT 内に支払いを作成します。'},
+            billPaymentAccountHasFeed: {
+                label: 'COUNT に銀行フィードあり',
+                description: '請求書支払い口座がすでに COUNT で銀行フィードに接続されている場合は、これをオンにします。支払いはフィード経由で取り込まれるため、こちらでは作成しません。',
+            },
+            syncExpensifyCardSettlements: 'Expensify カードの決済を同期',
+            settlementAccount: {label: 'Expensify カードの決済口座', description: '決済用の口座を選択すると、COUNT に支払いが作成されます。'},
+            syncTravelBillingSettlements: '統合トラベル請求の精算を同期',
+            travelBillingSettlementAccount: {label: '統合トラベル請求の精算口座', description: '決済用の口座を選択すると、COUNT に支払いが作成されます。'},
+            travelBillingPayableAccount: {label: '統合トラベル請求買掛金勘定'},
+            noBankAccountsFoundDescription: 'COUNT に銀行口座を追加して、もう一度同期してください',
+            noPayableAccountsFoundDescription: 'COUNT にクレジットカードまたは流動負債の勘定科目を追加して、もう一度同期してください',
         },
     },
     getAssistancePage: {
@@ -11688,6 +11733,7 @@ ${reportName}`,
             }
             return `ワークスペースのタイムゾーンを「${newValue}」（以前は「${oldValue}」）に更新しました`;
         },
+        addVendor: (vendorName: string) => `ベンダー「${vendorName}」を追加しました`,
     },
     roomMembersPage: {
         memberNotFound: 'メンバーが見つかりません。',
@@ -13690,6 +13736,12 @@ ${reportName}`,
         markAllAsReadTouchScreen: '<tooltip>長押しで<strong>すべて既読にする</strong>ことができます。</tooltip>',
         connectionsMoved: 'すべての連携をひとまとめに',
     },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `${count}件の経費を更新しました`,
+            other: `${count}件の経費を更新しました`,
+        }),
+    },
     discardChangesConfirmation: {
         title: '変更を破棄しますか？',
         body: '行った変更を破棄してもよろしいですか？',
@@ -14007,6 +14059,7 @@ ${reportName}`,
             preferredWorkspaceDescription: (enabled: boolean) => `すべての新しいレポートと経費は${enabled ? '選択された優先' : 'この'}ワークスペースに作成されます。`,
             preferredWorkspaceSelectDescription: 'すべての新しい経費とレポートはこのワークスペースに作成されます。',
             noWorkspacesMessage: 'このドメインにワークスペースがありません。この制限を有効にするにはワークスペースが必要です。',
+            verifyDomainForPreferredWorkspaceMessage: '優先ワークスペースを設定するには、ドメインを確認してください。',
             restrictDefaultLoginSelection: 'デフォルトのログイン選択を制限する',
             restrictDefaultLoginSelectionDescription: 'メンバーがポリシー制限を回避するために、ログイン用のメールアドレスを会社のドメイン以外に変更することを防ぎます。',
             expensifyCardPreferredWorkspaceDisabledMessage:

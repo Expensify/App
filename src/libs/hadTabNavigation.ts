@@ -1,6 +1,7 @@
 import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import {isTextFieldElement} from './FormElementUtils';
+import isHTMLElement from './isHTMLElement';
 
 /** True when the user is keyboard-navigating; false when typing or using a mouse. Only Tab sets true; printable/typing keys clear it. */
 let hadTabNavigation = false;
@@ -34,8 +35,8 @@ function setup(): void {
             return;
         }
         // Typing inside an editable field is data entry, not a modality switch — preserves ring focus through form-submit Enter onto the next screen. Mouse-arrived users are already false via mousedown/pointerdown.
-        const target = e.target as HTMLElement | null;
-        const isInEditable = !!target && (isTextFieldElement(target) || target.isContentEditable);
+        const target = e.target;
+        const isInEditable = isHTMLElement(target) && (isTextFieldElement(target) || target.isContentEditable);
         if (isInEditable) {
             return;
         }
