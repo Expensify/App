@@ -39,11 +39,7 @@ For a comprehensive guide on standards and best practices for both PR authors an
 
 ## Good code patterns to require
 
-1. Check that functions have comments when appropriate.
-    - If the function has params or returns something, use [JSDocs syntax](https://github.com/Expensify/App/blob/main/contributingGuides/STYLE.md#jsdocs) to describe them.
-        - Indicate the param name(s), data type passed and / or returned, and purpose if not immediately obvious.
-    - Obvious functions (with no params / return value) should not have comments.
-    - **In short: _Add comments & docs, only when useful._**
+1. Check that code explains itself through names, types and tests instead of comments. Use [JSDoc](https://github.com/Expensify/App/blob/main/contributingGuides/STYLE.md#jsdocs) on a declaration only for facts its name and type cannot express.
 2. All copy / text shown to users in the product should be stored in the `src/languages/*` files for localization.
 3. Platform-specific files should follow the proper naming convention (see [Platform-Specific File Extensions](https://github.com/expensify/app#platform-specific-file-extensions))
     - Example: `MyComponent/index.android.js`

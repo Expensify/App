@@ -1,41 +1,47 @@
 ---
 ruleId: CONSISTENCY-14
-title: Commenting "Why"
+title: Explain code with names, types and tests, not comments
 ---
 
-## [CONSISTENCY-14] Commenting "Why"
+## [CONSISTENCY-14] Explain code with names, types and tests, not comments
 
 ### Reasoning
 
-Comments should explain *why* the code exists, not what it does. Well-named identifiers already say what the code does, so a comment that only restates the code is dead weight.
+Nothing checks a comment. When the code changes, the comment goes out of date, and an edit that ignores it still passes CI. A clear name shows what the code does, and a type, test or lint rule fails when someone breaks what the comment only warned about.
 
 ### Incorrect
 
 ```tsx
-// loop through users
-users.forEach(processUser);
+// Only active members can be assigned
+users.filter((user) => user.isActive && !user.isGuest).forEach(assignTask);
 ```
 
 ### Correct
 
 ```tsx
-// We only include active users to avoid reprocessing deactivated ones
-users.forEach(processUser);
+const assignableUsers = users.filter((user) => user.isActive && !user.isGuest);
+assignableUsers.forEach(assignTask);
 ```
 
 ---
 
 ### Review Metadata
 
-Flag ONLY when BOTH of these are true:
+Flag ONLY when ALL of these are true:
 
-- The changed code adds or modifies a comment
-- The comment restates what the code does instead of explaining why it exists
+- The changed code adds a comment, or rewrites one so it explains something new
+- The comment explains what the code does or why it is there
+- You can name the replacement: a rename or extraction, a narrower type, a test that fails without the code, or deleting the comment because the code already says it
+
+Name that replacement in the review comment. When several comments need the same fix, post it once and list the other places. Never ask the author to add or expand a comment.
 
 **DO NOT flag if:**
 
-- The comment is a JSDoc `@param` or `@returns` description, where stating what the parameter or return value is is the expected content, not a why explanation
-- Stating what the code does is genuinely the only way to orient a reader, such as documenting a regex or a bit-flag mask
+- A tool reads the comment, or it is the reason for a tool directive (e.g. `// @context` in `src/languages/en.ts`, `eslint-disable-next-line <rule> -- <reason>`)
+- The comment links to a constraint outside our control, such as a browser or library bug
+- [CONSISTENCY-10](consistency-10-jsdoc.md) covers it (JSDoc, prop and type member docs) or [CONSISTENCY-11](consistency-11-no-todo-comments.md) does (`TODO`)
+- The comment is a `// Given`, `// When` or `// Then` comment in a test
+- The comment was only moved or reformatted
 
 **Search Patterns** (hints for reviewers):
-- Any newly added or modified `//` or `/* */` comment that only restates the code below it
+- Added `//`, `/* */` and `{/* */}` comments

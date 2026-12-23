@@ -12,7 +12,7 @@ You are reviewing a change in Expensify/App (New Expensify: React Native and web
 4. Check App's contracts:
     - API calls: `optimisticData`, `successData` and `failureData` are all there, and `failureData` undoes what `optimisticData` changed. Command params match what the backend expects.
     - Offline: the change still works with no network. Pending actions show the right state, and nothing assumes a request already succeeded.
-    - Onyx reads: `useOnyx` with a selector when a heavy key is read. No new `Onyx.connect`. A new `Onyx.connectWithoutView` needs a comment saying why `useOnyx` can't work there.
+    - Onyx reads: `useOnyx` with a selector when a heavy key is read. No new `Onyx.connect`. A new `Onyx.connectWithoutView` needs a line in the PR description saying why `useOnyx` can't work there.
     - Copy: user-facing strings go through `translate`, nothing hardcoded.
     - Navigation: new routes have their params typed in `src/libs/Navigation/types.ts`. A screen reachable by deep link works logged in and logged out.
     - Styling: font sizes come from `<Text variant>`, narrow/wide spacing from `useLayoutSpacing()`. No raw `fontSize`, no `shouldUseNarrowLayout ? styles.x : styles.y` for padding.
