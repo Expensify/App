@@ -3,21 +3,21 @@ import ValidateCodeActionContent from '@components/ValidateCodeActionModal/Valid
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
+import AccountUtils from '@libs/AccountUtils';
 import {requestValidateCodeAction} from '@libs/actions/User';
 import {getLatestError} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
+import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
+
 import {addDelegate, clearDelegateErrorsByField} from '@userActions/Delegate';
 
-import type CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-
-import type {ValueOf} from 'type-fest';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect} from 'react';
@@ -27,7 +27,7 @@ type ConfirmDelegateValidateCodePageProps = PlatformStackScreenProps<SettingsNav
 function ConfirmDelegateValidateCodePage({route}: ConfirmDelegateValidateCodePageProps) {
     const {translate} = useLocalize();
     const login = route.params.login;
-    const role = route.params.role as ValueOf<typeof CONST.DELEGATE_ROLE>;
+    const role = AccountUtils.getDelegateRole(route.params.role);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [validateCodeAction] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
     const currentDelegate = account?.delegatedAccess?.delegates?.find((d) => d.email === login);
@@ -36,13 +36,17 @@ function ConfirmDelegateValidateCodePage({route}: ConfirmDelegateValidateCodePag
     const [session] = useOnyx(ONYXKEYS.SESSION);
 
     useEffect(() => {
-        if (!currentDelegate || !!currentDelegate.pendingFields?.email || !!addDelegateErrors) {
+        if (!role || !currentDelegate || !!currentDelegate.pendingFields?.email || !!addDelegateErrors) {
             return;
         }
 
         // Dismiss modal on successful validateCode verification
         Navigation.goBack(ROUTES.SETTINGS_COPILOT);
     }, [login, currentDelegate, role, addDelegateErrors]);
+
+    if (!role) {
+        return <NotFoundPage onBackButtonPress={() => Navigation.goBack(ROUTES.SETTINGS_COPILOT)} />;
+    }
 
     const clearError = () => {
         if (isEmptyObject(validateLoginError) && isEmptyObject(validateCodeAction?.errorFields)) {

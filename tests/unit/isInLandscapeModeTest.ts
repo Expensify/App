@@ -117,7 +117,7 @@ function setWindowSizes({outer, viewport, screen, orientation}: WindowSizes) {
 }
 
 describe('isInLandscapeMode on web', () => {
-    const isInLandscapeMode = jest.requireActual<{default: (windowWidth?: number, windowHeight?: number) => boolean}>('@libs/isInLandscapeMode/index.ts').default;
+    const isInLandscapeMode = jest.requireActual<{default: (windowWidth?: number, windowHeight?: number) => boolean}>('@libs/isInLandscapeMode/index.web.ts').default;
 
     afterEach(() => {
         jest.restoreAllMocks();

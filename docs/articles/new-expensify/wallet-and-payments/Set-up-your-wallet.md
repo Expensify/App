@@ -97,7 +97,7 @@ If Onfido cannot verify your identity during wallet setup:
 
 For detailed troubleshooting steps, see [Resolve Errors Adding a Bank Account](https://help.expensify.com/articles/new-expensify/wallet-and-payments/Resolve-Errors-Adding-a-Bank-Account).
 
-If verification fails after multiple attempts, contact Concierge. An agent can review your case and may offer an alternative verification path.
+If verification still fails after these checks, select **Account > Help > Talk to a human** to request a review and guidance on next steps. Verification remains subject to the required checks; an alternative verification route or approval is not guaranteed.
 
 ## Wallet shows as enabled but I can’t send or receive payments
 
@@ -109,4 +109,3 @@ If your wallet appears to be active but payments are not working:
 4. Try logging out and logging back in to refresh your wallet status.
 
 If none of these steps resolve the issue, contact Concierge for assistance.
-

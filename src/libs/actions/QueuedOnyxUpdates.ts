@@ -67,7 +67,7 @@ function flushQueue(): Promise<void> {
     rejectFlushPromise = undefined;
 
     if (!currentAccountID && !CONFIG.IS_TEST_ENV) {
-        const preservedKeys = new Set<OnyxKey>([
+        const preservedKeys = new Set<string>([
             ONYXKEYS.NVP_TRY_NEW_DOT,
             ONYXKEYS.NVP_TRY_FOCUS_MODE,
             ONYXKEYS.PREFERRED_THEME,
@@ -85,7 +85,7 @@ function flushQueue(): Promise<void> {
             ONYXKEYS.PRESERVED_USER_SESSION,
         ]);
 
-        copyUpdates = copyUpdates.filter((update) => preservedKeys.has(update.key as OnyxKey));
+        copyUpdates = copyUpdates.filter((update) => typeof update.key === 'string' && preservedKeys.has(update.key));
     }
     // Each request's operation (see Request.ts) ended when its response was queued, and applying the queued updates is separate work that can cause frame drops, so it needs its own operation.
     const frameDropOperationID = copyUpdates.length > 0 ? startOperation(CONST.TELEMETRY.FRAME_DROPS.OPERATION_QUEUED_UPDATES) : undefined;

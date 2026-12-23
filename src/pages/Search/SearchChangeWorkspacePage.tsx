@@ -38,6 +38,7 @@ import {reportsByIDsSelector} from '@selectors/Report';
 import {reportActionsByReportIDsSelector} from '@selectors/ReportAction';
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 /** Lets the user pick the workspace to move the reports selected on Search to. */
 function SearchChangeWorkspacePage() {
@@ -50,9 +51,6 @@ function SearchChangeWorkspacePage() {
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
     const [policyID, setPolicyID] = useState<string>();
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [userBillingGracePeriods] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const {currentSearchQueryJSON} = useSearchQueryContext();
     const {selectedReports, excludedTransactions, areAllMatchingItemsSelected} = useSearchSelectionContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
@@ -137,13 +135,22 @@ function SearchChangeWorkspacePage() {
         });
     }, [selectedReports.length]);
 
-    const changeWorkspace = () => {
+    const changeWorkspace = async () => {
         const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`];
         if (!policyID || !policy) {
             return;
         }
+        const [ownerBillingGracePeriodEnd, userBillingGracePeriods, amountOwed] = await Onyx.multiGet([
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+        ]);
         if (shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriods, amountOwed, currentUserPersonalDetails.accountID)) {
             Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
+            return;
+        }
+        // On web, a second Save can run before the cleared selection re-renders, and would queue the same move again
+        if (hasQueuedChangeRef.current) {
             return;
         }
         const jsonQuery = getJSONQuery();

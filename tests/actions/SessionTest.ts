@@ -30,7 +30,8 @@ import {isRecord} from '@libs/ObjectUtils';
 import openExternalLink from '@libs/openExternalLink';
 import reauthenticate from '@libs/Reauthentication';
 
-import type * as CloudflareSessionStorageModule from '@userActions/CloudflareSessionStorage/index.ts';
+import type * as ClearCloudflareSessionModule from '@userActions/clearCloudflareSession/index.web';
+import type * as CloudflareSessionStorageModule from '@userActions/CloudflareSessionStorage/index.web.ts';
 
 import CONFIG from '@src/CONFIG';
 import CONST, {FRAUD_PROTECTION_EVENT} from '@src/CONST';
@@ -87,7 +88,10 @@ jest.mock('@libs/getPlatform', () => jest.fn());
 
 // Jest resolves `.native.ts` first, and the native module keeps the Cloudflare session in Onyx. These tests cover web, where it
 // lives in localStorage
-jest.mock('@userActions/CloudflareSessionStorage', () => jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.ts'));
+jest.mock('@userActions/CloudflareSessionStorage', () => jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.web.ts'));
+
+// The sign-out code imports the bare path, which Jest resolves to the native stub that clears nothing
+jest.mock('@userActions/clearCloudflareSession', () => jest.requireActual<typeof ClearCloudflareSessionModule>('@userActions/clearCloudflareSession/index.web'));
 
 // Mocked to check that the sign in redirect clears the experience cookie, and to choose the host the sign out runs on
 jest.mock('@libs/ExperienceCookie', () => ({
@@ -2359,6 +2363,28 @@ describe('Session', () => {
             );
         });
 
+        test('signOutAndRedirectToSignIn leaves supportal closed when a transition link signs another account in over a supportal session', async () => {
+            // Given a supportal session whose agent account is stashed, and LogOut does not reach the server
+            jest.clearAllMocks();
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+            const onyxMultiSetSpy = jest.spyOn(Onyx, 'multiSet').mockResolvedValue(undefined);
+
+            // When the agent confirms switching to the account of a transition link, as after restoring their own login in Classic supportal
+            signOutAndRedirectToSignIn({...copilotSession, authTokenType: CONST.AUTH_TOKEN_TYPES.SUPPORT}, undefined, passedStashedSession, passedStashedCredentials, {
+                signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER,
+                shouldEndClassicBrowserSession: false,
+                shouldKeepExperienceCookie: true,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the support session is logged out like a normal account switch, and the app goes to the sign-in page, where the link signs the account in.
+            // Supportal's stashed login was already used in Classic, so supportal must not open.
+            expect(makeRequestSpy).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.LOG_OUT, expect.objectContaining({authToken: copilotSession.authToken}), {});
+            expect(SignInRedirect.default).toHaveBeenCalledWith(CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER, undefined, undefined, true);
+            expect(openExternalLink).not.toHaveBeenCalled();
+            expect(onyxMultiSetSpy).not.toHaveBeenCalledWith(expect.objectContaining({[ONYXKEYS.SESSION]: passedStashedSession}));
+        });
+
         test('signOutAndRedirectToSignIn signs out fully when the caller has no stashed account', async () => {
             // Given Onyx writes are captured
             const onyxMultiSetSpy = jest.spyOn(Onyx, 'multiSet').mockResolvedValue(undefined);
@@ -2805,6 +2831,46 @@ describe('Session', () => {
             expect(call?.at(1)).toEqual(expect.objectContaining({email: 'secondary@expensify.com'}));
 
             writeSpy.mockRestore();
+        });
+    });
+
+    describe('unlinkLogin', () => {
+        test.each([
+            ['succeeds', CONST.JSON_CODE.SUCCESS],
+            ['fails', CONST.JSON_CODE.INCORRECT_VALIDATE_CODE],
+        ])('shows loading without sending the code again while an unlink with the same code is on its way, then settles when it %s', async (_case, jsonCode) => {
+            // Given an unlink with the code held on the wire, like the one the queue replays after a reload,
+            // with the xhr mock cleared so the send count below only sees this test's requests
+            jest.mocked(HttpUtils.xhr).mockClear();
+            let releaseUnlink: (value: {jsonCode: number}) => void = () => {};
+            jest.mocked(HttpUtils.xhr).mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        releaseUnlink = resolve;
+                    }),
+            );
+            SessionUtil.unlinkLogin(123, '112233');
+            await waitForBatchedUpdates();
+
+            // And the reloaded page's state, where the app start reset the loading flag
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {isLoading: false});
+
+            // When the unlink page sends its own unlink with the same code
+            SessionUtil.unlinkLogin(123, '112233');
+            await waitForBatchedUpdates();
+
+            // Then the page shows loading while the first request is on its way
+            expect((await getOnyxValue(ONYXKEYS.ACCOUNT))?.isLoading).toBe(true);
+
+            // When the first request answers
+            releaseUnlink({jsonCode});
+            await waitForBatchedUpdates();
+
+            // Then the code was sent once, since the queue would send a queued duplicate right after the first answer
+            expect(jest.mocked(HttpUtils.xhr).mock.calls.filter(([command]) => command === WRITE_COMMANDS.UNLINK_LOGIN)).toHaveLength(1);
+
+            // And the page leaves loading through the first request's success or failure data, since the dropped duplicate has none of its own
+            expect((await getOnyxValue(ONYXKEYS.ACCOUNT))?.isLoading).toBe(false);
         });
     });
 

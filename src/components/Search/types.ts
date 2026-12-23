@@ -45,6 +45,15 @@ type OtherGroupCheck = {
     claimedGroupCount?: number;
 };
 
+/** An expense unchecked out of a group checked while collapsed, as it was when unchecked */
+type UncheckedGroupRow = SelectedTransactionInfo & {
+    /**
+     * The group's count when the expense was unchecked, raised if the count rises while it's still there. Once the expense is deleted or merged, the
+     * group leaves it out until the count falls below this, since the count and total keep it until the group's search runs again.
+     */
+    groupCountWhenUnchecked?: number;
+};
+
 /** Model of the selected transaction */
 type SelectedTransactionInfo = {
     /** The transaction itself */
@@ -137,7 +146,7 @@ type SelectedTransactionInfo = {
      * Set on a group checked while collapsed whose expenses were then unchecked one by one under other groups, keyed like their rows, each as it was when
      * unchecked. The group's entry stands for every other expense in it, so its count and total leave these out.
      */
-    uncheckedRows?: Record<string, SelectedTransactionInfo>;
+    uncheckedRows?: Record<string, UncheckedGroupRow>;
 
     /** The group's count when the selection last covered all of it, so a rise past it means a new expense joined */
     coveredGroupCount?: number;
@@ -262,6 +271,9 @@ type SearchQueryContextValue = {
     currentDefaultSearchQueryFilterKeys: Set<QueryFilterKey>;
     suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>;
     shouldResetSearchQuery: boolean;
+    isWaitingForCardFeedData?: boolean;
+    /** Keeps the Search header visible while the query waits for a default feed before it can run. */
+    pendingCardSearchQueryJSON?: SearchQueryJSON;
 };
 
 type SearchQueryActionsValue = {
@@ -463,7 +475,8 @@ type SearchFilterKey =
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.LIMIT
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.COMPARE
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL
-    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT;
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS;
 
 /** A filter key the way query text spells it: its user-friendly spelling, `report-field-` plus the name for a report field, or the key itself when it has no user-friendly spelling */
 type SearchQueryTextKey =
@@ -506,6 +519,9 @@ type SearchQueryAST = {
 
     /** Encoded ancestor path for an exact level-aware tag filter; empty selects independent tags. */
     tagParent?: string;
+
+    /** Violation names left out of each expense's violations, so an expense still matches through its other violations */
+    excludedViolations?: string[];
 };
 
 type SearchQueryJSON = {
@@ -545,7 +561,6 @@ type SearchParams = {
     queryJSON: Readonly<SearchQueryJSON>;
     searchKey: SearchKey | undefined;
     offset: number;
-    prevReportsLength?: number;
     shouldCalculateTotals: boolean;
     isLoading: boolean;
     shouldSaveRecentSearch?: boolean;
@@ -600,6 +615,7 @@ type SearchFilterCommonProps<T> = {
 export type {
     OtherGroupCheck,
     SelectedTransactionInfo,
+    UncheckedGroupRow,
     SelectedTransactions,
     SearchColumnType,
     SearchTableColumn,

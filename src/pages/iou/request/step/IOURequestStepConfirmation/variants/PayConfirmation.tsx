@@ -10,6 +10,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -35,7 +36,13 @@ function PayConfirmation({submissionParams, listProps, destinationReportID, opti
             return;
         }
 
-        const [quickAction, reportTransactionsAndViolations] = await Onyx.multiGet([ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS]);
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value, which never read a Search snapshot
+        const [quickAction, allTransactions, allTransactionViolations] = await Onyx.multiGet([
+            ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+        ]);
+        const reportTransactionsAndViolations = getReportTransactionsAndViolationsIndex(allTransactions, allTransactionViolations);
         const hasReportTransactions = !!report?.reportID && Object.values(reportTransactionsAndViolations?.[report.reportID]?.transactions ?? {}).some(Boolean);
 
         if (paymentMethod !== CONST.IOU.PAYMENT_TYPE.ELSEWHERE && paymentMethod !== CONST.IOU.PAYMENT_TYPE.EXPENSIFY) {

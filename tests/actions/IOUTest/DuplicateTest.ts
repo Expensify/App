@@ -25,6 +25,7 @@ import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import * as API from '@src/libs/API';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OriginalMessageIOU, Policy, PolicyTagLists, RecentWaypoint, Report, ReportActions, Rule} from '@src/types/onyx';
+import type {Attendee} from '@src/types/onyx/IOU';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActionsCollectionDataSet} from '@src/types/onyx/ReportAction';
 import type Transaction from '@src/types/onyx/Transaction';
@@ -2046,6 +2047,51 @@ describe('actions/Duplicate', () => {
             planRequestMoneySpy.mockRestore();
         });
 
+        it('plans the duplicated cash expense with the given current user details', () => {
+            // Given a cash expense to duplicate and current user details with a display name and avatar
+            const planRequestMoneySpy = jest.spyOn(require('@libs/actions/IOU/TrackExpense'), 'planRequestMoney');
+            const currentUserPersonalDetails = {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory Duplicator', avatar: 'https://example.com/rory-duplicator.png'};
+
+            // When it is duplicated
+            duplicateExpenseTransaction({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                transaction: {...mockTransaction, amount: mockTransaction.amount * -1},
+                optimisticChatReportID: mockOptimisticChatReportID,
+                optimisticIOUReportID: mockOptimisticIOUReportID,
+                isASAPSubmitBetaEnabled: mockIsASAPSubmitBetaEnabled,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                customUnitPolicyID: '',
+                targetPolicy: mockPolicy,
+                targetPolicyCategories: fakePolicyCategories,
+                targetReport: policyExpenseChat,
+                existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
+                personalDetails: mockPersonalDetails,
+                recentWaypoints,
+                targetPolicyTags,
+                policyTagList: targetPolicyTags ?? {},
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails,
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                rules: undefined,
+                policyDraft: undefined,
+            });
+
+            // Then the duplicate is planned with those current user details
+            expect(planRequestMoneySpy).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
+            planRequestMoneySpy.mockRestore();
+        });
+
         it('should create a duplicate expense successfully', async () => {
             const {waypoints, ...restOfComment} = mockTransaction.comment ?? {};
             const mockCashExpenseTransaction = {
@@ -2108,6 +2154,111 @@ describe('actions/Duplicate', () => {
             expect(duplicatedTransaction?.transactionID).toBeDefined();
             // The duplicated transaction should have a different transactionID than the original
             expect(duplicatedTransaction?.transactionID).not.toBe(mockCashExpenseTransaction.transactionID);
+        });
+
+        it.each<{
+            description: string;
+            attendees: Attendee[] | undefined;
+            modifiedAttendees?: Attendee[];
+            expectedAttendees: Attendee[];
+        }>([
+            {description: 'blank placeholders', attendees: [{displayName: '', avatarUrl: ''}], expectedAttendees: []},
+            {description: 'whitespace-only placeholders', attendees: [{email: '  ', displayName: ' \t ', avatarUrl: 'avatar.png'}], expectedAttendees: []},
+            {
+                description: 'mixed blank, name-only, and valid attendees',
+                attendees: [
+                    {displayName: '', avatarUrl: ''},
+                    {displayName: 'Guest', avatarUrl: 'guest.png'},
+                    {email: 'attendee@example.com', displayName: 'Attendee', avatarUrl: ''},
+                ],
+                expectedAttendees: [
+                    {email: '', displayName: 'Guest', avatarUrl: 'guest.png'},
+                    {email: 'attendee@example.com', displayName: 'Attendee', avatarUrl: ''},
+                ],
+            },
+            {
+                description: 'a name-only attendee with a missing avatar',
+                attendees: [createMock<Attendee>({displayName: '  Guest  '})],
+                expectedAttendees: [{email: '', displayName: 'Guest', avatarUrl: ''}],
+            },
+            {
+                description: 'an email-only attendee',
+                attendees: [createMock<Attendee>({email: '  attendee@example.com  '})],
+                expectedAttendees: [{email: 'attendee@example.com', displayName: 'attendee@example.com', avatarUrl: ''}],
+            },
+            {
+                description: 'valid attendees',
+                attendees: [{email: 'attendee@example.com', displayName: 'Attendee', avatarUrl: ''}],
+                expectedAttendees: [{email: 'attendee@example.com', displayName: 'Attendee', avatarUrl: ''}],
+            },
+            {description: 'missing attendees', attendees: undefined, expectedAttendees: []},
+            {description: 'an empty attendee list', attendees: [], expectedAttendees: []},
+            {
+                description: 'blank modified attendees overriding valid originals',
+                attendees: [{email: 'attendee@example.com', displayName: 'Attendee', avatarUrl: ''}],
+                modifiedAttendees: [{displayName: '', avatarUrl: ''}],
+                expectedAttendees: [],
+            },
+            {
+                description: 'empty modified attendees overriding valid originals',
+                attendees: [{email: 'attendee@example.com', displayName: 'Attendee', avatarUrl: ''}],
+                modifiedAttendees: [],
+                expectedAttendees: [],
+            },
+        ])('sanitizes attendees when duplicating an expense with $description', async ({attendees, modifiedAttendees, expectedAttendees}) => {
+            // Given saved attendees that may have blank placeholders or missing API fields
+            const sourceTransaction: Transaction = {
+                ...mockTransaction,
+                amount: -1000,
+                comment: {attendees},
+                modifiedAttendees,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${sourceTransaction.transactionID}`, sourceTransaction);
+
+            // When the expense is duplicated through the creation planner
+            duplicateExpenseTransaction({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                transaction: sourceTransaction,
+                optimisticChatReportID: mockOptimisticChatReportID,
+                optimisticIOUReportID: mockOptimisticIOUReportID,
+                isASAPSubmitBetaEnabled: mockIsASAPSubmitBetaEnabled,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                customUnitPolicyID: '',
+                targetPolicy: mockPolicy,
+                targetPolicyCategories: fakePolicyCategories,
+                targetReport: policyExpenseChat,
+                existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
+                personalDetails: mockPersonalDetails,
+                recentWaypoints,
+                targetPolicyTags,
+                policyTagList: targetPolicyTags ?? {},
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+                policyDraft: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the request and optimistic copy have the required fields without modifying the source
+            const requestCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            expect(requestCalls).toHaveLength(1);
+            const [, params] = getRequiredWriteCall(requestCalls);
+            expect(JSON.parse(String(params.attendees))).toEqual(expectedAttendees);
+            const duplicate = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${String(params.transactionID)}`);
+            expect(duplicate?.comment?.attendees).toEqual(expectedAttendees);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${sourceTransaction.transactionID}`)).toEqual(sourceTransaction);
         });
 
         it('should add the duplicate to the open expense report passed as targetReport', async () => {
@@ -3102,7 +3253,7 @@ describe('actions/Duplicate', () => {
         it.each([
             {description: 'workspace', targetPolicy: mockPolicy, command: WRITE_COMMANDS.CREATE_DISTANCE_REQUEST},
             {description: 'self DM', targetPolicy: undefined, command: WRITE_COMMANDS.TRACK_EXPENSE},
-        ])('should send the selected alternate route distance when duplicating a map distance expense to a $description', async ({targetPolicy, command}) => {
+        ])('preserves the alternate route and sanitizes attendees when duplicating a map distance expense to a $description', async ({targetPolicy, command}) => {
             // Given a saved map distance expense that uses an alternate route, so only routeDistanceMeters records which route was picked
             const transactionID = 'distance-alternate-route';
             const alternateRouteDistanceMeters = 16093.4;
@@ -3119,6 +3270,7 @@ describe('actions/Duplicate', () => {
                         quantity: 10,
                         routeDistanceMeters: alternateRouteDistanceMeters,
                     },
+                    attendees: [{displayName: '', avatarUrl: ''}, createMock<Attendee>({displayName: 'Guest'})],
                     waypoints: {
                         waypoint0: {address: 'Start', lat: 37.7749, lng: -122.4194},
                         waypoint1: {address: 'End', lat: 34.0522, lng: -118.2437},
@@ -3168,14 +3320,21 @@ describe('actions/Duplicate', () => {
             // Then the backend receives the alternate route's distance, so it doesn't recalculate the duplicate with the primary route
             const writeCall = writeSpy.mock.calls.find(isWriteMockCallForCommand(command));
             expect(writeCall?.[1]).toEqual(expect.objectContaining({selectedRouteDistance: alternateRouteDistanceMeters}));
+            const expectedAttendees = [{email: '', displayName: 'Guest', avatarUrl: ''}];
+            expect(JSON.parse(String(writeCall?.[1].attendees))).toEqual(expectedAttendees);
+            // The existing-transaction merge must not restore the source's malformed attendees.
+            const duplicate = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${String(writeCall?.[1].transactionID)}`);
+            expect(duplicate?.comment?.attendees).toEqual(expectedAttendees);
         });
 
-        it('should call submitPerDiemExpense for per diem transactions', async () => {
+        it('should send CreatePerDiemRequest without blank attendees for per diem transactions', async () => {
+            // Given a per diem expense with a complete custom unit and a blank attendee inherited from a saved expense
             const mockPerDiemTransaction = {
                 ...mockTransaction,
                 amount: mockTransaction.amount * -1,
                 iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
                 comment: {
+                    attendees: [{displayName: '', avatarUrl: ''}],
                     type: 'customUnit' as const,
                     customUnit: {
                         name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
@@ -3194,6 +3353,7 @@ describe('actions/Duplicate', () => {
 
             await Onyx.clear();
 
+            // When the per diem expense is duplicated
             duplicateExpenseTransaction({
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
@@ -3230,8 +3390,13 @@ describe('actions/Duplicate', () => {
 
             await waitForBatchedUpdates();
 
-            // Verify API was called with CREATE_PER_DIEM_REQUEST
-            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST, expect.objectContaining({}), expect.objectContaining({}));
+            // Then it is written through the per diem command, since a regular request would lose its destination and days, and the action does not navigate
+            // And neither the API request nor the optimistic copy contains the blank attendee
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST, expect.objectContaining({attendees: '[]'}), expect.objectContaining({}));
+            const requestCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST));
+            const [, params] = getRequiredWriteCall(requestCalls);
+            const duplicate = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${String(params.transactionID)}`);
+            expect(duplicate?.comment?.attendees).toEqual([]);
             expect(Navigation.dismissModal).not.toHaveBeenCalled();
         });
 
@@ -3553,6 +3718,91 @@ describe('actions/Duplicate', () => {
             expect(duplicatedTransaction?.currency).toBe(mockTransaction.currency);
             expect(Math.abs(duplicatedTransaction?.amount ?? 0)).toBe(Math.abs(mockTransaction.amount));
         });
+
+        it('should preserve the selected vendor when duplicating a workspace expense', async () => {
+            // Given a workspace cash expense with a selected vendor
+            const {waypoints, ...restOfComment} = mockTransaction.comment ?? {};
+            const mockCashExpense: Transaction = {
+                ...mockTransaction,
+                amount: mockTransaction.amount * -1,
+                comment: {
+                    ...restOfComment,
+                    vendor: {
+                        externalID: 'vendor_123',
+                        name: 'Acme Supplies',
+                        wasManuallySet: true,
+                    },
+                },
+            };
+
+            await Onyx.clear();
+            const apiWriteSpy = jest.fn();
+            const writeMocks = spyOnApiWrites(apiWriteSpy);
+
+            // When duplicating the expense into the workspace
+            duplicateExpenseTransaction({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                transaction: mockCashExpense,
+                optimisticChatReportID: mockOptimisticChatReportID,
+                optimisticIOUReportID: mockOptimisticIOUReportID,
+                isASAPSubmitBetaEnabled: mockIsASAPSubmitBetaEnabled,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                customUnitPolicyID: '',
+                targetPolicy: mockPolicy,
+                targetPolicyCategories: fakePolicyCategories,
+                targetReport: policyExpenseChat,
+                existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
+                personalDetails: {},
+                recentWaypoints,
+                targetPolicyTags,
+                policyTagList: targetPolicyTags ?? {},
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+                policyDraft: undefined,
+            });
+
+            await waitForBatchedUpdates();
+            for (const mock of writeMocks) {
+                mock.mockRestore();
+            }
+
+            // Then the optimistic duplicate and outgoing RequestMoney call preserve the vendor
+            let duplicatedTransaction: OnyxEntry<Transaction>;
+
+            await getOnyxData({
+                key: ONYXKEYS.COLLECTION.TRANSACTION,
+                callback: (allTransactions) => {
+                    duplicatedTransaction = Object.values(allTransactions ?? {}).find((t) => !!t);
+                },
+            });
+
+            expect(duplicatedTransaction?.comment?.vendor).toEqual({
+                externalID: 'vendor_123',
+                name: 'Acme Supplies',
+                wasManuallySet: true,
+            });
+
+            const requestMoneyCall = apiWriteSpy.mock.calls.find(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            expect(requestMoneyCall?.[1]).toEqual(
+                expect.objectContaining({
+                    vendorID: 'vendor_123',
+                    vendorName: 'Acme Supplies',
+                }),
+            );
+        });
     });
 
     describe('resolveDuplicate', () => {
@@ -3802,6 +4052,27 @@ describe('actions/Duplicate', () => {
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${sourceTransaction.transactionID}`)).toEqual(sourceTransaction);
         });
 
+        it('sanitizes attendees when duplicating a report', async () => {
+            // Given a report containing both blank-only and mixed attendee lists
+            const guest = {displayName: 'Guest', avatarUrl: ''};
+            const blank = {displayName: '', avatarUrl: ''};
+            const blankTransaction = createCashTransaction('blank-attendees', {comment: {attendees: [blank]}});
+            const mixedTransaction = createCashTransaction('mixed-attendees', {comment: {attendees: [blank, guest]}});
+
+            // When the entire report is duplicated through the shared transaction parameter builder
+            duplicateReport(getDefaultParams([blankTransaction, mixedTransaction]));
+            await waitForBatchedUpdates();
+
+            // Then both the requests and optimistic copies keep only the guest with all required API fields
+            const requestCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            expect(requestCalls).toHaveLength(2);
+            expect(requestCalls.map(([, params]): unknown => JSON.parse(String(params.attendees)))).toEqual([[], [{...guest, email: ''}]]);
+            for (const [, params] of requestCalls) {
+                const duplicate = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${String(params.transactionID)}`);
+                expect(duplicate?.comment?.attendees).toEqual(JSON.parse(String(params.attendees)));
+            }
+        });
+
         it('should filter out credit card import transactions', async () => {
             const cashTx = createCashTransaction('cash1');
             const cardTx = createCashTransaction('card1', {
@@ -3871,7 +4142,8 @@ describe('actions/Duplicate', () => {
             expect(Navigation.dismissModal).not.toHaveBeenCalled();
         });
 
-        it('should route per diem transactions through submitPerDiemExpense', async () => {
+        it('should send CreatePerDiemRequest for each per diem transaction', async () => {
+            // Given a report holding one cash expense and one per diem expense
             const cashTx = createCashTransaction('cash1');
             const perDiemTx = createCashTransaction('pd1', {
                 iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
@@ -3887,9 +4159,11 @@ describe('actions/Duplicate', () => {
                 },
             });
 
+            // When the report is duplicated
             duplicateReport(getDefaultParams([cashTx, perDiemTx]));
             await waitForBatchedUpdates();
 
+            // Then one new report is created and each expense is written through its own command, with no navigation from the action
             expect(countWriteCommandCalls(WRITE_COMMANDS.CREATE_APP_REPORT)).toBe(1);
             expect(countWriteCommandCalls(WRITE_COMMANDS.REQUEST_MONEY)).toBe(1);
             expect(countWriteCommandCalls(WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST)).toBe(1);
@@ -4074,6 +4348,36 @@ describe('actions/Duplicate', () => {
             const distanceCall = writeSpy.mock.calls.find(isWriteMockCallForCommand(WRITE_COMMANDS.CREATE_DISTANCE_REQUEST));
             expect(distanceCall).toBeDefined();
             expect(distanceCall?.[1]).toEqual(expect.objectContaining({waypoints: 'null'}));
+        });
+
+        it('should omit the source vendor when duplicating a report into a different workspace', async () => {
+            // Given a source report from another workspace with a vendor-tagged expense
+            const vendorTx = createCashTransaction('vendorTx1', {
+                comment: {
+                    vendor: {
+                        externalID: 'vendor_other_workspace',
+                        name: 'Other Workspace Vendor',
+                        wasManuallySet: true,
+                    },
+                },
+            });
+            const defaultParams = getDefaultParams([vendorTx]);
+
+            // When duplicating that report into a different target workspace
+            duplicateReport({
+                ...defaultParams,
+                sourceReport: {
+                    ...createRandomReport(1, undefined),
+                    policyID: 'different_source_policy_id',
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then the outgoing RequestMoney call does not carry over the source workspace's vendor ID
+            const requestMoneyCall = writeSpy.mock.calls.find(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            expect(requestMoneyCall).toBeDefined();
+            expect(requestMoneyCall?.[1]).not.toHaveProperty('vendorID');
+            expect(requestMoneyCall?.[1]).not.toHaveProperty('vendorName');
         });
 
         it('should preserve waypoints for non-split distance expenses', async () => {
@@ -4341,9 +4645,8 @@ describe('actions/Duplicate', () => {
         });
 
         it('should total a per diem expense whose rate currency differs from the report currency', async () => {
-            // A per diem rate carries its own currency, so a per diem can sit on a report in another currency. That
-            // expense goes through submitPerDiemExpense rather than requestMoney, so the overrides have to reach it
-            // too, otherwise a report holding only per diems keeps the zero it was seeded with.
+            // Given a report holding only a per diem expense in another currency, which can happen because a per diem rate carries its own currency
+            // When the report is duplicated
             const copy = await duplicateCrossCurrencyReport([
                 {
                     currency: 'AUD',
@@ -4364,6 +4667,7 @@ describe('actions/Duplicate', () => {
                 },
             ]);
 
+            // Then the copy has the converted total, which shows the total overrides reach planPerDiemExpense too. Without them the report would keep the zero it was seeded with.
             expect(copy?.total).toBe(-46000);
             expect(copy?.reimbursableTotal).toBe(-46000);
         });
@@ -4831,6 +5135,94 @@ describe('actions/Duplicate', () => {
             expect(signalExpenseAddedGrowl).toHaveBeenCalledTimes(1);
             expect(jest.mocked(signalExpenseAddedGrowl).mock.calls.at(0)?.at(0)).toBe(distanceCalls.at(-1)?.[1].transactionID);
             expect(jest.mocked(signalExpenseAddedGrowl).mock.calls.at(0)?.at(1)).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        });
+
+        it('should keep adding per diem copies to one report when one in the middle cannot be planned', async () => {
+            // Given three per diem expenses selected in Spend, where the second lost its sub-rates and so cannot be copied
+            jest.mocked(isSearchTopmostFullScreenRoute).mockReturnValue(true);
+            const buildPerDiemTransaction = (seed: number, transactionID: string, subRates: TransactionCustomUnit['subRates']): Transaction => ({
+                ...createRandomTransaction(seed),
+                transactionID,
+                currency: CONST.CURRENCY.USD,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {
+                        name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                        customUnitID: 'unit-123',
+                        customUnitRateID: 'rate-456',
+                        subRates,
+                        attributes: {dates: {start: '2024-01-01 00:00:00', end: '2024-01-02 00:00:00'}},
+                    },
+                },
+            });
+            const allTransactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}bulk_per_diem_1`]: buildPerDiemTransaction(1, 'bulk_per_diem_1', [{id: 'full-day', quantity: 1, name: 'Full Day', rate: 10000}]),
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}bulk_per_diem_2`]: buildPerDiemTransaction(2, 'bulk_per_diem_2', []),
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}bulk_per_diem_3`]: buildPerDiemTransaction(3, 'bulk_per_diem_3', [{id: 'half-day', quantity: 1, name: 'Half Day', rate: 5000}]),
+            };
+
+            // Given the first copy has not reached Onyx by the time the third one is planned, so its report can only come from the batch itself
+            const heldUpdates: Array<() => void> = [];
+            const recordWriteAndHoldUpdates = (command: string, params: unknown, options?: {optimisticData?: OptimisticUpdates}) => {
+                writeSpy(command, params, options);
+                heldUpdates.push(() => applyOptimisticUpdates(options?.optimisticData));
+                return Promise.resolve();
+            };
+            for (const spy of apiSpies) {
+                spy.mockImplementation(recordWriteAndHoldUpdates);
+            }
+
+            // When they are duplicated in one bulk action
+            bulkDuplicateExpenses({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                transactionIDs: ['bulk_per_diem_1', 'bulk_per_diem_2', 'bulk_per_diem_3'],
+                allTransactions,
+                sourcePolicyIDMap: {},
+                targetPolicy: {...mockPolicy, outputCurrency: CONST.CURRENCY.USD},
+                targetPolicyCategories: fakePolicyCategories,
+                targetPolicyTags: {},
+                targetReport: policyExpenseChat,
+                policyTagList: {},
+                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                isASAPSubmitBetaEnabled: false,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                transactionDrafts: undefined,
+                recentWaypoints: [],
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+                policyDraft: undefined,
+            });
+            for (const applyHeldUpdate of heldUpdates) {
+                applyHeldUpdate();
+            }
+            await waitForBatchedUpdates();
+
+            // Then only the two complete expenses are written, both onto the same report
+            const perDiemCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST));
+            expect(perDiemCalls).toHaveLength(2);
+            const copyReportID = String(perDiemCalls.at(0)?.[1].iouReportID);
+            expect(perDiemCalls.at(1)?.[1].iouReportID).toBe(copyReportID);
+
+            // Then the report counts both copies, so the expense that was skipped did not make the batch forget the first one
+            const copyReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${copyReportID}`);
+            expect(copyReport?.total).toBe(-15000);
+
+            // Then the growl names the last copy that was written
+            expect(signalExpenseAddedGrowl).toHaveBeenCalledTimes(1);
+            expect(signalExpenseAddedGrowl).toHaveBeenCalledWith(perDiemCalls.at(-1)?.[1].transactionID, CONST.SEARCH.DATA_TYPES.EXPENSE);
         });
 
         it('should not defer auto submit or signal the growl outside Spend when the last selected expense is unreported', async () => {

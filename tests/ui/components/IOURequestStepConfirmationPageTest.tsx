@@ -1480,7 +1480,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
         });
 
         it('keeps the IOU report as pre-mount destination when the flow starts from it, instead of the participant chat', async () => {
-            // Given an existing 1:1 chat and an IOU report under it, and a flow started from that IOU report to add another expense
+            // Given an existing 1:1 chat and an IOU report under it, and a flow started from that IOU report to add another expense.
+            // The chat has exactly the current user and the participant, so the 1:1 chat lookup finds it.
             const chatReportID = 'p2p-chat-1';
             const iouReportID = 'p2p-iou-report-1';
             const transactionID = 'tx-from-iou-report';
@@ -1510,12 +1511,6 @@ describe('IOURequestStepConfirmationPageTest', () => {
                         created: '2025-01-15',
                         iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
                         participants: [{accountID: PARTICIPANT_ACCOUNT_ID, reportID: chatReportID, selected: true}],
-                    });
-                    // The page resolves the participant chat through the derived index, so seed the entry the
-                    // derived value would produce for this chat report.
-                    await Onyx.merge(ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS, {
-                        reportIDs: {[ReportUtils.getParticipantsChatKey([PARTICIPANT_ACCOUNT_ID, ACCOUNT_ID])]: chatReportID},
-                        accountID: ACCOUNT_ID,
                     });
                 });
 
@@ -2485,6 +2480,95 @@ describe('IOURequestStepConfirmationPageTest', () => {
             // Then it is tracked in the self DM, since CreateDistanceRequest has no self DM target
             await waitFor(() => expect(TrackExpense.planTrackExpense).toHaveBeenCalled());
             expect(Split.planDistanceRequest).not.toHaveBeenCalled();
+        });
+
+        const renderUnreportedManualExpense = async (hasWorkspace: boolean, isStartedInSelfDM = false) => {
+            const selfDMReportID = 'self-dm-report-row';
+            const transactionID = 'tx-unreported-row';
+            await act(async () => {
+                if (hasWorkspace) {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {...createPolicyWithTaxAndDistance(), type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN});
+                    await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, POLICY_ID);
+                }
+                await Onyx.merge(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReportID);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, {
+                    reportID: selfDMReportID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                    participants: {[ACCOUNT_ID]: {}},
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
+                    transactionID,
+                    // An expense started in the self DM chat keeps that chat's ID; None or picking yourself sets the unreported one
+                    reportID: isStartedInSelfDM ? selfDMReportID : CONST.REPORT.UNREPORTED_REPORT_ID,
+                    amount: 5000,
+                    currency: 'USD',
+                    merchant: 'Merchant',
+                    created: '2025-01-15',
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                    participants: [{accountID: 0, isSelfDM: true, reportID: selfDMReportID, selected: true}],
+                });
+            });
+
+            render(
+                <OnyxListItemProvider>
+                    <HTMLProviderWrapper>
+                        <CurrentUserPersonalDetailsProvider>
+                            <LocaleContextProvider>
+                                <IOURequestStepConfirmationWithWritableReportOrNotFound
+                                    route={{
+                                        key: 'Money_Request_Step_Confirmation',
+                                        name: 'Money_Request_Step_Confirmation',
+                                        params: {
+                                            action: CONST.IOU.ACTION.CREATE,
+                                            iouType: CONST.IOU.TYPE.TRACK,
+                                            transactionID,
+                                            reportID: selfDMReportID,
+                                        },
+                                    }}
+                                    navigation={mockNavigation}
+                                />
+                            </LocaleContextProvider>
+                        </CurrentUserPersonalDetailsProvider>
+                    </HTMLProviderWrapper>
+                </OnyxListItemProvider>,
+            );
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        it('keeps the Report row, showing None, for an expense left off any report when there is a workspace to report it on', async () => {
+            // Given a member of a group workspace whose draft expense Report > None moved to the self DM, which turns the
+            // form into a track expense one
+            // When the confirmation page shows that draft
+            await renderUnreportedManualExpense(true);
+
+            // Then the Report row is still there and reads None, because the expense is not saved yet and the user can
+            // still decide to put it on a report
+            expect(await screen.findByText('Report')).toBeOnTheScreen();
+            expect(screen.getByText('None')).toBeOnTheScreen();
+        });
+
+        it('shows the Report row, reading None, for an expense started in the self DM when there is a workspace to report it on', async () => {
+            // Given a member of a group workspace who started an expense in the self DM chat, so the draft carries that
+            // chat's ID rather than the unreported one
+            // When the confirmation page shows that draft
+            await renderUnreportedManualExpense(true, true);
+
+            // Then the Report row is there and reads None, because the choice to report an expense should not depend
+            // on how the draft got to the self DM
+            expect(await screen.findByText('Report')).toBeOnTheScreen();
+            expect(screen.getByText('None')).toBeOnTheScreen();
+        });
+
+        it('hides the Report row for an expense left off any report when there is no workspace to report it on', async () => {
+            // Given a user with no group workspace and a draft expense on the self DM
+            // When the confirmation page shows that draft
+            await renderUnreportedManualExpense(false);
+
+            // Then the form is shown with no Report row, because the row would have nothing to offer
+            expect(await screen.findByText(/^Create .*expense/i)).toBeOnTheScreen();
+            expect(screen.queryByText('Report')).toBeNull();
+            expect(screen.queryByText('None')).toBeNull();
         });
     });
 

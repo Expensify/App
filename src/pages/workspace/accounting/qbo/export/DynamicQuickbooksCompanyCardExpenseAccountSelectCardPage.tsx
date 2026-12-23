@@ -1,6 +1,5 @@
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
-import type {SelectorType} from '@components/SelectionScreen';
 import Text from '@components/Text';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
@@ -103,7 +102,7 @@ function DynamicQuickbooksCompanyCardExpenseAccountSelectCardPage({policy}: With
             displayName="DynamicQuickbooksCompanyCardExpenseAccountSelectCardPage"
             title="workspace.accounting.exportAs"
             data={data}
-            onSelectRow={(selection: SelectorType) => selectExportCompanyCard(selection as MenuItem)}
+            onSelectRow={selectExportCompanyCard}
             shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.QBO}

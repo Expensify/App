@@ -1,4 +1,4 @@
-import {useSearchResultsContext} from '@components/Search/SearchContext';
+import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import type {SearchQueryJSON} from '@components/Search/types';
 
 import {isSearchDataLoaded} from '@libs/SearchUIUtils';
@@ -15,6 +15,11 @@ import useNetwork from './useNetwork';
 function useSearchLoadingState(queryJSON: SearchQueryJSON | undefined, searchResults: SearchResults | undefined): boolean {
     const {isOffline} = useNetwork();
     const {shouldUseLiveData} = useSearchResultsContext();
+    const {pendingCardSearchQueryJSON} = useSearchQueryContext();
+
+    if (pendingCardSearchQueryJSON) {
+        return true;
+    }
 
     if (shouldUseLiveData || isOffline || !queryJSON) {
         return false;

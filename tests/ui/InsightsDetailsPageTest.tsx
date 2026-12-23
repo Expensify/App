@@ -36,6 +36,7 @@ jest.mock(
             children,
 );
 jest.mock('@components/BlockingViews/FullPageNotFoundView', () => jest.fn(() => null));
+jest.mock('@pages/Insights/details/InsightsBiggestChanges', () => jest.fn(() => null));
 jest.mock('@pages/Insights/details/InsightsTopExpenses', () => jest.fn(() => null));
 jest.mock('@pages/Insights/details/useInsightsTopExpenses', () => jest.fn(() => ({expenses: [], violationsByTransactionID: undefined, state: 'loading'})));
 jest.mock('@pages/Insights/details/useRequestInsightsDetails', () => jest.fn(() => ({requestDetails: jest.fn(), requestBiggestChanges: jest.fn()})));

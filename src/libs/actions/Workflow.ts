@@ -10,6 +10,7 @@ import {
     buildApprovalWorkflowRules,
     buildApprovalWorkflowRulesDiffToUnflagMembers,
     buildApprovalWorkflowRulesForSave,
+    buildEmptyApprovalStep,
     buildMembersFromEmails,
     calculateApprovers,
     convertApprovalWorkflowToPolicyEmployees,
@@ -26,6 +27,7 @@ import {
     hasUnsafeLegacyMemberWorkflowChanges,
     includesEveryWorkspaceMember,
     INITIAL_APPROVAL_WORKFLOW,
+    isEmptyApprovalStep,
     isOverLimitAmountBelowPreviousApprover,
     mergeApprovalWorkflowRulesDiffs,
     mergeWorkflowMembersWithAvailableMembers,
@@ -51,7 +53,6 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import lodashDropRightWhile from 'lodash/dropRightWhile';
 import Onyx from 'react-native-onyx';
 
 import type {ApprovalWorkflowRulesOnyxDataParams} from './ApprovalWorkflowRulesOnyxData';
@@ -977,8 +978,7 @@ function setApprovalWorkflowApprover({approver, approverIndex, currentApprovalWo
         }
     }
 
-    // Always clear the additional approver error when an approver is added
-    const errors: Record<string, TranslationPaths | null> = {additionalApprover: null};
+    const errors: Record<string, TranslationPaths | null> = {};
 
     // Check for circular references (approver forwards to themselves) and reset other errors
     const updatedApprovers = approvers.map((existingApprover, index) => {
@@ -986,7 +986,7 @@ function setApprovalWorkflowApprover({approver, approverIndex, currentApprovalWo
             return;
         }
 
-        const hasCircularReference = approvers.slice(0, index).some((previousApprover) => existingApprover.email === previousApprover?.email);
+        const hasCircularReference = !isEmptyApprovalStep(existingApprover) && approvers.slice(0, index).some((previousApprover) => existingApprover.email === previousApprover?.email);
         if (hasCircularReference) {
             errors[`approver-${index}`] = 'workflowsPage.approverCircularReference';
         } else {
@@ -1002,45 +1002,98 @@ function setApprovalWorkflowApprover({approver, approverIndex, currentApprovalWo
     Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: updatedApprovers, errors});
 }
 
-/** Clear one approver at the specified index in the approval workflow that is currently edited */
-function clearApprovalWorkflowApprover({approverIndex, currentApprovalWorkflow}: ClearApprovalWorkflowApproverParams) {
-    if (!currentApprovalWorkflow) {
-        return;
-    }
-
-    const approvers: Array<Approver | undefined> = [...currentApprovalWorkflow.approvers];
-    approvers[approverIndex] = undefined;
-
-    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: lodashDropRightWhile(approvers, (approver) => !approver), errors: null});
+/** Flag each approver who repeats an approver before them, since a change to an earlier step can add or resolve a repeat */
+function getApproversWithCircularReferences(approvers: Array<Approver | undefined>): Array<Approver | undefined> {
+    return approvers.map(
+        (approver, index) =>
+            approver && {
+                ...approver,
+                isCircularReference: !isEmptyApprovalStep(approver) && approvers.slice(0, index).some((previousApprover) => previousApprover?.email === approver.email),
+            },
+    );
 }
 
-/** Take the approver at the specified index out of the approval workflow that is currently edited, moving up the approvers after them */
+/** Take the step at the specified index out of the approval workflow that is currently edited, moving up the steps after it */
 function removeApprovalWorkflowApprover({approverIndex, currentApprovalWorkflow}: ClearApprovalWorkflowApproverParams) {
     if (!currentApprovalWorkflow) {
         return;
     }
 
-    const approvers = lodashDropRightWhile(
-        currentApprovalWorkflow.approvers.filter((approver, index) => index !== approverIndex),
-        (approver) => !approver,
-    );
-    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {
-        // An approver after the removed one may only have repeated them
-        approvers: approvers.map(
-            (approver, index) => approver && {...approver, isCircularReference: approvers.slice(0, index).some((previousApprover) => previousApprover?.email === approver.email)},
-        ),
-        errors: null,
-    });
+    const approvers = currentApprovalWorkflow.approvers.filter((approver, index) => index !== approverIndex);
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: getApproversWithCircularReferences(approvers), errors: null});
 }
 
-/** Clear all approvers of the approval workflow that is currently edited */
-function clearApprovalWorkflowApprovers() {
-    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: []});
+/** Add an empty step at the end of the approval workflow that is currently edited */
+function addApprovalWorkflowStep(currentApprovalWorkflow: ApprovalWorkflowOnyx | undefined) {
+    if (!currentApprovalWorkflow) {
+        return;
+    }
+
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: [...currentApprovalWorkflow.approvers, undefined]});
 }
 
-/** Set whether the user is in the initial creation flow */
-function setApprovalWorkflowIsInitialFlow(isInitialFlow: boolean) {
-    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {isInitialFlow});
+/**
+ * Take the approver off a step of the approval workflow that is currently edited, keeping the step in its place. The step keeps
+ * its condition, so the approver picked next only gets the reports over its amount too.
+ */
+function clearApprovalWorkflowStepApprover({approverIndex, currentApprovalWorkflow}: ClearApprovalWorkflowApproverParams) {
+    if (!currentApprovalWorkflow) {
+        return;
+    }
+
+    const approvers: Array<Approver | undefined> = [...currentApprovalWorkflow.approvers];
+    const overLimitAmount = approvers.at(approverIndex)?.overLimitAmount;
+    approvers[approverIndex] = buildEmptyApprovalStep(overLimitAmount);
+
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: getApproversWithCircularReferences(approvers), errors: {[`approver-${approverIndex}`]: null}});
+}
+
+type SetApprovalWorkflowStepConditionParams = ClearApprovalWorkflowApproverParams & {
+    /** Report total, in cents, the step only gets the reports over. Undefined when it gets every report. */
+    overLimitAmount: number | undefined;
+};
+
+/** Set the reports a step of the approval workflow that is currently edited gets, whether or not it has an approver yet */
+function setApprovalWorkflowStepCondition({approverIndex, overLimitAmount, currentApprovalWorkflow}: SetApprovalWorkflowStepConditionParams) {
+    if (!currentApprovalWorkflow) {
+        return;
+    }
+
+    const approvers: Array<Approver | undefined> = [...currentApprovalWorkflow.approvers];
+    const approver = approvers.at(approverIndex);
+    if (isEmptyApprovalStep(approver)) {
+        approvers[approverIndex] = buildEmptyApprovalStep(overLimitAmount);
+    } else if (approver) {
+        approvers[approverIndex] = {...approver, overLimitAmount};
+    }
+
+    const errors: Record<string, null> = {[`approver-${approverIndex}`]: null};
+
+    // The next step's amount is checked against this one, so that error may no longer apply
+    const nextStepErrorKey = `approver-${approverIndex + 1}`;
+    if (currentApprovalWorkflow.errors?.[nextStepErrorKey] === 'workflowsPage.overLimitAmountBelowPreviousApprover') {
+        errors[nextStepErrorKey] = null;
+    }
+
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers, errors});
+}
+
+/** Errors about a step's condition */
+const CONDITION_ERRORS = new Set<TranslationPaths>(['workflowsPage.overLimitAmountBelowPreviousApprover']);
+
+/** Clear the errors about step conditions, which Simple hides along with the conditions they point at */
+function clearApprovalWorkflowConditionErrors(currentApprovalWorkflow: ApprovalWorkflowOnyx | undefined) {
+    const errors: Record<string, null> = {};
+    for (const [key, error] of Object.entries(currentApprovalWorkflow?.errors ?? {})) {
+        if (CONDITION_ERRORS.has(error)) {
+            errors[key] = null;
+        }
+    }
+    if (isEmptyObject(errors)) {
+        return;
+    }
+
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {errors});
 }
 
 function setApprovalWorkflow(approvalWorkflow: NullishDeep<ApprovalWorkflowOnyx>) {
@@ -1048,21 +1101,21 @@ function setApprovalWorkflow(approvalWorkflow: NullishDeep<ApprovalWorkflowOnyx>
 }
 
 type InitializeApprovalCreationDraftParams = {
+    /** Workspace the workflow is created in */
+    policyID: string;
+
     /** Members not already in a workflow, used to populate the member picker. */
     availableMembers: Member[];
 
     /** Approver emails already taken by other workflows. */
     usedApproverEmails: string[];
-
-    /** Whether the draft starts the step-by-step wizard (true) or opens straight on the create page (false). */
-    isInitialFlow?: boolean;
 };
 
 /** Seed an empty approval workflow draft for the create flow. */
-function initializeApprovalCreationDraft({availableMembers, usedApproverEmails, isInitialFlow = INITIAL_APPROVAL_WORKFLOW.isInitialFlow}: InitializeApprovalCreationDraftParams) {
+function initializeApprovalCreationDraft({policyID, availableMembers, usedApproverEmails}: InitializeApprovalCreationDraftParams) {
     setApprovalWorkflow({
         ...INITIAL_APPROVAL_WORKFLOW,
-        isInitialFlow,
+        policyID,
         availableMembers,
         usedApproverEmails,
     });
@@ -1222,7 +1275,7 @@ function validateApprovalWorkflow(approvalWorkflow: ApprovalWorkflowOnyx): appro
     const errors: Record<string, TranslationPaths> = {};
 
     for (const [approverIndex, approver] of approvalWorkflow.approvers.entries()) {
-        if (!approver) {
+        if (isEmptyApprovalStep(approver)) {
             errors[`approver-${approverIndex}`] = 'common.error.fieldRequired';
         }
 
@@ -1245,8 +1298,9 @@ function validateApprovalWorkflow(approvalWorkflow: ApprovalWorkflowOnyx): appro
         errors.members = 'common.error.fieldRequired';
     }
 
+    // The editor still shows an empty Step 1 when there are no approvers, so the error goes there
     if (!approvalWorkflow.approvers.length) {
-        errors.additionalApprover = 'common.error.fieldRequired';
+        errors['approver-0'] = 'common.error.fieldRequired';
     }
 
     Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {errors});
@@ -1254,6 +1308,7 @@ function validateApprovalWorkflow(approvalWorkflow: ApprovalWorkflowOnyx): appro
 }
 
 export {
+    clearApprovalWorkflowConditionErrors,
     selectMemberApprovalWorkflowDestination,
     saveMemberApprovalWorkflow,
     clearMemberApproverError,
@@ -1272,12 +1327,12 @@ export {
     setApprovalWorkflow,
     initializeApprovalCreationDraft,
     selectApprovalWorkflowForEdit,
-    clearApprovalWorkflowApprover,
     removeApprovalWorkflowApprover,
-    clearApprovalWorkflowApprovers,
+    addApprovalWorkflowStep,
+    clearApprovalWorkflowStepApprover,
+    setApprovalWorkflowStepCondition,
     clearApprovalWorkflow,
     saveFastEditApprovalWorkflow,
     saveApprovalWorkflowsOnApproversRemoval,
     validateApprovalWorkflow,
-    setApprovalWorkflowIsInitialFlow,
 };

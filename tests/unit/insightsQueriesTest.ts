@@ -780,12 +780,17 @@ describe('insightsQueries', () => {
     });
 
     describe('buildRecentHistoryQueryString', () => {
+        const topMerchantsChart = SPEND_SPEC.supportingCharts.find(({graphKey}) => graphKey === CONST.INSIGHTS.GRAPH.TOP_MERCHANTS);
+        if (!topMerchantsChart) {
+            throw new Error('Missing Top merchants chart');
+        }
+
         it("covers the item's spend in each of the panel's periods, from a year before the period through it", () => {
             // Given a This month dashboard in one workspace, summarizing November so far
             const filters: InsightsFilters = {...FILTERS, date: {preset: CONST.SEARCH.DATE_PRESETS.THIS_MONTH}, policyIDs: ['policyA']};
 
             // When the query behind Recent history's View all is built for a merchant
-            const query = buildRecentHistoryQueryString(filters, CONST.SEARCH.GROUP_BY.MONTH, '2026-11-24', 'merchant="Uber"');
+            const query = buildRecentHistoryQueryString(topMerchantsChart, filters, CONST.SEARCH.GROUP_BY.MONTH, '2026-11-24', 'merchant="Uber"');
 
             // Then it covers November 2025 through November 24, the months the average covers and the summarized one, regardless of the dashboard's Date range
             const queryJSON = buildSearchQueryJSON(query);
@@ -805,7 +810,7 @@ describe('insightsQueries', () => {
             const filters: InsightsFilters = {...FILTERS, date: {preset: CONST.SEARCH.DATE_PRESETS.THIS_QUARTER}};
 
             // When the query behind Recent history's View all is built
-            const query = buildRecentHistoryQueryString(filters, CONST.SEARCH.GROUP_BY.QUARTER, '2026-11-24', 'merchant="Amazon"');
+            const query = buildRecentHistoryQueryString(topMerchantsChart, filters, CONST.SEARCH.GROUP_BY.QUARTER, '2026-11-24', 'merchant="Amazon"');
 
             // Then it starts on October 1, 2025 rather than November 1, so Q4 2025 counts all of its months like the average does
             expect(query).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE}>=2025-10-01`);
@@ -817,11 +822,25 @@ describe('insightsQueries', () => {
             const filters: InsightsFilters = {...FILTERS, date: {preset: CONST.SEARCH.DATE_PRESETS.THIS_YEAR}};
 
             // When the query behind Recent history's View all is built
-            const query = buildRecentHistoryQueryString(filters, CONST.SEARCH.GROUP_BY.YEAR, '2026-11-24', 'merchant="Amazon"');
+            const query = buildRecentHistoryQueryString(topMerchantsChart, filters, CONST.SEARCH.GROUP_BY.YEAR, '2026-11-24', 'merchant="Amazon"');
 
             // Then it starts on January 1, 2023 rather than at last year, so every listed year can be found on Spend
             expect(query).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE}>=2023-01-01`);
             expect(query).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE}<=2026-11-24`);
+        });
+        it("lists a Compliance chart's flagged expenses by submission date", () => {
+            // Given a Violations by submitter chart, which counts submitted violations by submission date
+            const chart = getComplianceChart(CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER);
+            const filters: InsightsFilters = {...FILTERS, date: {preset: CONST.SEARCH.DATE_PRESETS.THIS_MONTH}};
+
+            // When the query behind Recent history's View all is built for that chart
+            const query = buildRecentHistoryQueryString(chart, filters, CONST.SEARCH.GROUP_BY.MONTH, '2026-11-24', 'from:123');
+
+            // Then it lists the expenses with submitted violations, dated by submission rather than by expense date
+            expect(query).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.HAS}:${CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION}`);
+            expect(query).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION}>=2025-11-01`);
+            expect(query).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION}<=2026-11-24`);
+            expect(query).not.toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE}>=`);
         });
     });
 

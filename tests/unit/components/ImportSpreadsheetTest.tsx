@@ -5,10 +5,13 @@ import ImportSpreadsheet from '@components/ImportSpreadsheet';
 import {setSpreadsheetData} from '@libs/actions/ImportSpreadsheet';
 import Navigation from '@libs/Navigation/Navigation';
 
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {ImportedSpreadsheet} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 import * as XLSX from 'xlsx';
 
 let mockPickedFile: FileObject;
@@ -16,7 +19,6 @@ let mockPickedFile: FileObject;
 // Keep the real parser while sharing its read spy with the component's dynamic import.
 jest.mock('xlsx', () => ({__esModule: true, ...jest.requireActual<typeof XLSX>('xlsx')}));
 jest.mock('react-native-blob-util', () => ({fs: {dirs: {DocumentDir: '/Documents'}}}));
-jest.mock('@hooks/useOnyx', () => () => [undefined]);
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: jest.fn()}));
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
@@ -52,9 +54,10 @@ jest.mock(
 );
 
 describe('ImportSpreadsheet file parsing', () => {
-    afterEach(() => {
+    afterEach(async () => {
         jest.restoreAllMocks();
         jest.clearAllMocks();
+        await Onyx.clear();
     });
 
     it.each([false, true])('imports the first worksheet without parsing unused worksheets (hidden: %s)', async (isFirstSheetHidden) => {
@@ -151,5 +154,30 @@ describe('ImportSpreadsheet file parsing', () => {
 
         // Then preparation receives the caller's explicit choice rather than inferring it from possibly stale transaction settings.
         expect(jest.mocked(setSpreadsheetData).mock.calls.at(0)?.at(-1)).toBe(shouldExpandToFitData);
+    });
+
+    it('passes the stored transaction import settings to upload preparation', async () => {
+        // Given transaction import settings the user picked before choosing the file
+        const importedSpreadsheet: ImportedSpreadsheet = {
+            data: [],
+            columns: {},
+            containsHeader: true,
+            isImportingMultiLevelTags: false,
+            isImportingIndependentMultiLevelTags: false,
+            isGLAdjacent: false,
+            importTransactionSettings: {currency: 'EUR', isReimbursable: true, flipAmountSign: true},
+        };
+        await Onyx.set(ONYXKEYS.IMPORTED_SPREADSHEET, importedSpreadsheet);
+        mockPickedFile = {name: 'transactions.csv', uri: 'file://transactions.csv', size: 1};
+        jest.spyOn(globalThis, 'fetch').mockImplementation(jest.fn().mockResolvedValue({text: () => Promise.resolve('Date,Merchant\n2026-12-09,Cafe')}));
+
+        // When the user selects the file through the normal picker
+        render(<ImportSpreadsheet goTo={ROUTES.HOME} />);
+        fireEvent.press(screen.getByLabelText('common.chooseFile'));
+        await waitFor(() => expect(Navigation.navigate).toHaveBeenCalled());
+
+        // Then preparation keeps those settings, so the mapping step imports with them
+        // The 6th argument of setSpreadsheetData is importTransactionSettings
+        expect(jest.mocked(setSpreadsheetData).mock.lastCall?.[5]).toEqual(importedSpreadsheet.importTransactionSettings);
     });
 });

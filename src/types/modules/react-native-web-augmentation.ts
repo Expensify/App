@@ -50,7 +50,7 @@ type WebOnlyStyleKey =
     | 'willChange'
     | 'wordBreak';
 
-type WebOnlyViewPropKey = 'accessibilityControls' | 'accessibilityHasPopup' | 'dataSet' | 'href' | 'hrefAttrs' | 'lang' | 'onMouseDown' | 'onMouseMove' | 'onMouseUp' | 'onWheel';
+type WebOnlyViewPropKey = 'aria-controls' | 'aria-haspopup' | 'dataSet' | 'href' | 'hrefAttrs' | 'lang' | 'onMouseDown' | 'onMouseMove' | 'onMouseUp' | 'onWheel';
 
 /**
  * React Native declares these on View with its own event types, which conflict with react-native-web's DOM handler

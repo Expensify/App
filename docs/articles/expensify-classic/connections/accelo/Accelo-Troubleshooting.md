@@ -50,7 +50,7 @@ Expense report statuses in Expensify correspond to specific statuses in Accelo, 
 
 Yes, you can integrate Accelo and an accounting system simultaneously in Expensify. However, to sync Accelo Projects, Tickets, or Retainers as tags in Expensify, you'll need a special setting enabled.  
 
-**To request this setting:** Contact Concierge and ask for the **"Indirect Tag Uploads"** switch to be enabled.
+**To request this setting:** Select **Support > Talk to a human** and ask for the **"Indirect Tag Uploads"** switch to be enabled.
 
 ---
 

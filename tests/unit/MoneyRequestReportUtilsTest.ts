@@ -125,6 +125,7 @@ const transactionItemBaseMock: TransactionListItemType = {
         login: undefined,
     },
     reportManagerLogin: undefined,
+    reportOwnerLogin: undefined,
     transactionID: '1',
     receipt: undefined,
     taxAmount: undefined,
@@ -173,6 +174,21 @@ describe('MoneyRequestReportUtils', () => {
             expect(canUseSingleExpenseTableView(sentMoneyReport, transactions, [sentMoneyAction])).toBe(false);
             expect(shouldDisplayReportTableView(sentMoneyReport, transactions, true, [sentMoneyAction])).toBe(false);
             expect(canUseSingleExpenseTableView(sentMoneyReport, transactions, [reportActionBaseMock])).toBe(true);
+        });
+
+        it('applies the table preference to a Pay someone report moved to a workspace', () => {
+            // Given a Pay someone report moved to a workspace, which is now an expense report but keeps its pay action
+            const transactions = [createMock<Transaction>({reportID: reportBaseMock.reportID})];
+            const movedReport = {...reportBaseMock, type: CONST.REPORT.TYPE.EXPENSE};
+            const sentMoneyAction: ReportAction = {
+                ...reportActionBaseMock,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, IOUDetails: {amount: 100, currency: CONST.CURRENCY.USD, comment: ''}},
+            };
+
+            // When layout and menu eligibility are calculated
+            // Then it can switch views like any other expense report, so the saved table preference isn't dropped
+            expect(canUseSingleExpenseTableView(movedReport, transactions, [sentMoneyAction])).toBe(true);
+            expect(shouldDisplayReportTableView(movedReport, transactions, true, [sentMoneyAction])).toBe(true);
         });
 
         it('preserves table view for multiple expenses without offering the toggle', () => {

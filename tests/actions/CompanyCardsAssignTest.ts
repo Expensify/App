@@ -12,6 +12,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
+import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -54,17 +55,31 @@ describe('actions/CompanyCards assignWorkspaceCompanyCard', () => {
     });
 
     it('shows an assign card error on the confirmation step when the request fails', async () => {
-        // Given the AssignCompanyCard request will fail
+        // Given Search has loaded its data and the AssignCompanyCard request will fail
+        await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, true);
         mockFetch.fail();
 
         // When an admin assigns a card
         assignWorkspaceCompanyCard(policy, DOMAIN_ACCOUNT_ID, cardData, ASSIGNEE_ACCOUNT_ID, CURRENT_USER_ACCOUNT_ID);
         await waitForBatchedUpdates();
 
-        // Then the assign card state stops loading and has an error to show above the Assign button
+        // Then the error is visible and Search still uses its cached data
         const assignCard = await getAssignCard();
         expect(assignCard?.isAssigning).toBe(false);
         expect(Object.values(assignCard?.errors ?? {})).toEqual([TestHelper.translateLocal('workspace.companyCards.assignCardFailedError')]);
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA)).toBe(true);
+    });
+
+    it('refreshes Search on its next focus after a card is assigned', async () => {
+        // Given Search has already loaded its data this session
+        await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, true);
+
+        // When a company card assignment succeeds
+        assignWorkspaceCompanyCard(policy, DOMAIN_ACCOUNT_ID, cardData, ASSIGNEE_ACCOUNT_ID, CURRENT_USER_ACCOUNT_ID);
+        await waitForBatchedUpdates();
+
+        // Then the next Search focus must request fresh counts before picking the default
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA)).toBeUndefined();
     });
 
     it('clears the previous error when the admin retries the assignment', async () => {

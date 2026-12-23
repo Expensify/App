@@ -5,6 +5,7 @@ import type {ThemeColors} from '@styles/theme/types';
 import type CONST from '@src/CONST';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {MaterialTopTabBarProps} from '@react-navigation/material-top-tabs';
@@ -63,7 +64,7 @@ type TabSelectorBaseItem<K extends string = string> = WithRequiredSentryLabel & 
     pendingAction?: PendingAction;
 
     /** Optional ref forwarded to this tab's pressable element, e.g. to anchor a popover to this specific tab. */
-    tabRef?: Ref<ComponentRef<typeof View> | HTMLDivElement>;
+    tabRef?: Ref<ComponentRef<typeof View> | WebElement<HTMLDivElement>>;
 
     /**
      * Whether this tab should respond to a long-press (touch) / right-click (web) via `onLongTabPress`.
@@ -83,7 +84,7 @@ type TabSelectorBaseItem<K extends string = string> = WithRequiredSentryLabel & 
 type TabSelectorBaseProps<K extends string = string> = {
     tabs: Array<TabSelectorBaseItem<K>>;
     activeTabKey: K | undefined;
-    onTabPress?: (key: K) => void;
+    onTabPress?: (key: K) => void | Promise<void>;
     onLongTabPress?: (key: K) => void;
     onActiveTabPress?: (key: K) => void;
 
@@ -176,7 +177,7 @@ type TabSelectorItemProps = WithRequiredSentryLabel & {
     pendingAction?: PendingAction;
 
     /** Optional ref forwarded to the tab's pressable element. */
-    tabRef?: Ref<ComponentRef<typeof View> | HTMLDivElement>;
+    tabRef?: Ref<ComponentRef<typeof View> | WebElement<HTMLDivElement>>;
 
     /** Props for an educational tooltip wrapped around this tab's badge. */
     badgeEducationalTooltipProps?: Omit<EducationalTooltipProps, 'children'>;

@@ -12,6 +12,8 @@ import {
     isMerchantMissing,
     isScanRequest,
     isScanning,
+    isTimeRequest,
+    isUnreportedManagedCardTransaction,
     willFieldBeAutomaticallyFilled,
 } from '@libs/TransactionUtils';
 
@@ -357,6 +359,8 @@ type ReportFieldTransactionState = {
     isFromGlobalCreate: boolean;
     participantReportID: string | undefined;
     isScanRequest: boolean;
+    isTimeRequest: boolean;
+    isUnreportedManagedCardTransaction: boolean;
 };
 
 const reportFieldTransactionStateSelector = (t: OnyxEntry<Transaction>): ReportFieldTransactionState | undefined => {
@@ -368,16 +372,14 @@ const reportFieldTransactionStateSelector = (t: OnyxEntry<Transaction>): ReportF
         isFromGlobalCreate: !!t.isFromGlobalCreate,
         participantReportID: t.participants?.at(0)?.reportID,
         isScanRequest: isScanRequest(t),
+        isTimeRequest: isTimeRequest(t),
+        isUnreportedManagedCardTransaction: isUnreportedManagedCardTransaction(t),
     };
 };
 
 function shouldReportFieldBeEditable(outstandingReports: Array<OnyxEntry<OnyxTypes.Report>>, currentReportID: string | undefined, isUnreportedOrNew: boolean): boolean {
     return isUnreportedOrNew ? outstandingReports.length >= 1 : outstandingReports.some((report) => report?.reportID !== currentReportID);
 }
-
-// --- VendorField ---
-
-const vendorSliceSelector = (t: OnyxEntry<Transaction>) => t?.comment?.vendor;
 
 export {
     amountSliceSelector,
@@ -391,7 +393,6 @@ export {
     distanceMapSliceSelector,
     invoiceSenderSliceSelector,
     merchantStateSelector,
-    vendorSliceSelector,
     perDiemSliceSelector,
     receiptSliceSelector,
     reportFieldTransactionStateSelector,

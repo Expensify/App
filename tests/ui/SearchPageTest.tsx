@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import FullScreenBlockingViewContextProvider from '@components/FullScreenBlockingViewContextProvider';
@@ -10,6 +10,8 @@ import type * as SearchContext from '@components/Search/SearchContext';
 import {SearchContextProvider} from '@components/Search/SearchContextProvider';
 import type {SearchListItem, TransactionListItemType, TransactionReportGroupListItemType, TripListItemType} from '@components/Search/SearchList/ListItem/types';
 import SearchLoadingSkeleton from '@components/Search/SearchLoadingSkeleton';
+import SearchPageHeaderNarrow from '@components/Search/SearchPageHeader/SearchPageHeaderNarrow';
+import SearchPageHeaderWide from '@components/Search/SearchPageHeader/SearchPageHeaderWide';
 import type {CommonSearchViewProps} from '@components/Search/searchViewProps';
 import type * as SearchWriteActionsProviderModule from '@components/Search/SearchWriteActionsProvider';
 import type {SearchData, SearchSelectionActionsValue, SearchSortBy, SelectedTransactionInfo, SortOrder} from '@components/Search/types';
@@ -69,6 +71,7 @@ registerMiddlewares();
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@hooks/useNetwork', () => jest.fn());
 const mockSearchQueryParam = jest.fn(() => 'type:chat category:abcd');
+const mockCardSearchParams = jest.fn<Pick<SearchFullscreenNavigatorParamList[typeof SCREENS.SEARCH.ROOT], 'searchKey' | 'resolveCardFeed'>, []>(() => ({}));
 // SearchFullscreenNavigator is nested inside TabNavigator in the real tree, and the Search root route is
 // resolved by walking down from the root through that tab navigator, so the mocked state has to keep that level.
 jest.mock('@hooks/useRootNavigationState', () => ({
@@ -89,7 +92,7 @@ jest.mock('@hooks/useRootNavigationState', () => ({
                                     routes: [
                                         {
                                             name: 'Search_Root',
-                                            params: {q: mockSearchQueryParam()},
+                                            params: {q: mockSearchQueryParam(), ...mockCardSearchParams()},
                                         },
                                     ],
                                 },
@@ -490,6 +493,7 @@ describe('SearchPageNarrow', () => {
         mockUseResponsiveLayout.mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: true, isSmallScreenWidth: true}));
         mockUseNetwork.mockReturnValue({isOffline: false} as ReturnType<typeof useNetwork>);
         mockSearchQueryParam.mockReturnValue(FAILED_QUERY);
+        mockCardSearchParams.mockReturnValue({});
         mockIsFocused.mockReturnValue(true);
         mockIsNavigationFocused.mockReturnValue(true);
         mockShouldRunFocusEffects.mockReturnValue(true);
@@ -863,6 +867,22 @@ describe('SearchPageNarrow', () => {
         expect(mockSearch.mock.calls.some(([params]) => params?.queryJSON?.hash === failedQueryJSON?.hash)).toBe(false);
     });
 
+    it('shows the offline page instead of the empty state for a query rejected as invalid while it was online', async () => {
+        // Given the query was rejected as invalid while online, so its snapshot holds the error but no results
+        await setFailedSnapshot(CONST.JSON_CODE.INVALID_SEARCH_QUERY);
+
+        // When the same query is opened while offline, where the error is hidden because it can't be checked again
+        mockUseNetwork.mockReturnValue({isOffline: true});
+        renderPage();
+        await act(async () => {
+            jest.runAllTimers();
+        });
+
+        // Then the offline page shows, because the empty state would tell the user the search matched nothing
+        expect(screen.getByText('This feature requires an active internet connection.')).toBeTruthy();
+        expect(screen.queryByText('Nothing to show')).toBeNull();
+    });
+
     it('renders the empty state when a response without data reached the terminal loaded state', async () => {
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${failedQueryJSON?.hash}`, {
@@ -910,6 +930,37 @@ describe('SearchPageNarrow', () => {
         });
 
         expect(renderedPage.UNSAFE_getByType(SearchLoadingSkeleton)).toBeTruthy();
+    });
+
+    it.each([true, false])('keeps the header visible while the default card feed loads (narrow: %s)', async (shouldUseNarrowLayout) => {
+        // Given Card statements opens before the card feeds are available
+        const query = getSuggestedSearches(1, undefined, false)[CONST.SEARCH.SEARCH_KEYS.STATEMENTS].searchQuery;
+        mockUseResponsiveLayout.mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout, isSmallScreenWidth: shouldUseNarrowLayout}));
+        mockSearchQueryParam.mockReturnValue(query);
+        mockCardSearchParams.mockReturnValue({resolveCardFeed: 'true', searchKey: CONST.SEARCH.SEARCH_KEYS.STATEMENTS});
+        mockShouldRunFocusEffects.mockReturnValue(false);
+        await act(() => Onyx.set(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, null));
+
+        // When the page renders before it has selected a feed
+        const renderedPage = renderPage(query);
+
+        // Then the header and list skeleton are visible without requesting the unfiltered search
+        expect(renderedPage.UNSAFE_getByType(shouldUseNarrowLayout ? SearchPageHeaderNarrow : SearchPageHeaderWide)).toBeTruthy();
+        expect(renderedPage.UNSAFE_getByType(SearchLoadingSkeleton)).toBeTruthy();
+        expect(mockSearch).not.toHaveBeenCalled();
+
+        // When the user refines the pending search with a keyword
+        const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        const input = screen.getByPlaceholderText('Search for something...');
+        fireEvent.changeText(input, 'lunch');
+        fireEvent(input, 'submitEditing');
+        await waitFor(() => expect(navigate).toHaveBeenCalled());
+
+        // Then the new route keeps waiting for the default feed
+        const route = navigate.mock.lastCall?.[0];
+        navigate.mockRestore();
+        expect(route).toContain('resolveCardFeed=true');
+        expect(route).toContain('lunch');
     });
 
     it('renders the loading skeleton once a page mounted in the background is shown without results', async () => {
@@ -1448,7 +1499,7 @@ describe('SearchPageNarrow', () => {
         // Without a CurrentUserPersonalDetailsProvider, the screen builds its suggested searches for this ID.
         const TODO_ACCOUNT_ID = CONST.DEFAULT_NUMBER_ID;
         // From the screen's own builder, since a hand-written query hashes differently and isn't a to-do search.
-        const TODO_QUERY = getSuggestedSearches(TODO_ACCOUNT_ID, undefined, false, undefined)[CONST.SEARCH.SEARCH_KEYS.SUBMIT].searchQuery;
+        const TODO_QUERY = getSuggestedSearches(TODO_ACCOUNT_ID, undefined, false)[CONST.SEARCH.SEARCH_KEYS.SUBMIT].searchQuery;
         const todoQueryJSON = SearchQueryUtils.buildSearchQueryJSON(TODO_QUERY);
 
         // An open expense report with no expenses is a Submit to-do.

@@ -23,7 +23,8 @@ import {setSearchContext} from '@libs/actions/Search';
 import useActiveAccountingSubtabDefinition from '@libs/Navigation/FlatNav/useActiveAccountingSubtabDefinition';
 import {savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {getValidLastQuery, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
+import {getCannedSearchParams} from '@libs/SearchNavigationUtils';
+import {normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 import {
     getItemBadgeText,
     getLastSearchQuery,
@@ -49,6 +50,7 @@ import {useIsFocused, useNavigation} from '@react-navigation/native';
 import {deepEqual} from 'fast-equals';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import useResolvedSavedSearchTitles from './hooks/useResolvedSavedSearchTitles';
 import useSavedSearchIcons from './hooks/useSavedSearchIcons';
@@ -62,7 +64,7 @@ type SearchTypeMenuNarrowContentProps = {
     tabs: Array<TabSelectorBaseItem<SearchKey>>;
     activeTabKey: SearchKey | undefined;
     onActiveTabPress?: (key: SearchKey) => void;
-    onTabPress?: (key: SearchKey) => void;
+    onTabPress?: (key: SearchKey) => Promise<void>;
     onLongTabPress?: (key: SearchKey) => void;
     containerRef?: React.RefObject<ComponentRef<typeof View> | null>;
     children?: React.ReactNode;
@@ -106,7 +108,6 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
     const [restoreFocusType, setRestoreFocusType] = useState<BaseModalProps['restoreFocusType']>();
 
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
-    const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const {counts: reportCounts} = useTodoCounts(isFocused);
     const {currentSearchKey} = useSearchQueryContext();
     const accountingSubtabDefinition = useActiveAccountingSubtabDefinition();
@@ -212,18 +213,19 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
         setSearchContext(false);
     };
 
-    const handleTabPress = (tabKey: SearchKey) => {
+    const switchTab = async (tabKey: SearchKey) => {
         const searchData = stableMenu.queryMap.get(tabKey);
         if (!searchData) {
             return;
         }
         onTabPress?.();
-        const query = normalizeDatePresetsInQuery(getValidLastQuery(getLastSearchQuery(searchFilters, tabKey), searchData.query, tabKey));
+        const searchFilters = await Onyx.get(ONYXKEYS.SEARCH_FILTERS);
+        const params = getCannedSearchParams(tabKey, searchData.query, getLastSearchQuery(searchFilters, tabKey));
         setSearchContext(false);
         navigation.dispatch({
             type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS,
             payload: {
-                params: {q: query, name: searchData.name, rawQuery: undefined, searchKey: tabKey},
+                params: {...params, q: normalizeDatePresetsInQuery(params.q), name: searchData.name, rawQuery: undefined},
             },
         });
     };
@@ -233,7 +235,7 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
             tabs={stableMenu.tabItems}
             activeTabKey={currentSearchKey}
             onActiveTabPress={handleActiveTabPress}
-            onTabPress={handleTabPress}
+            onTabPress={switchTab}
             onLongTabPress={setSavedSearchToModifyKey}
             containerRef={menuAnchorRef}
         >

@@ -4,8 +4,6 @@ import type {WithCurrentUserPersonalDetailsProps} from '@components/withCurrentU
 
 import useFilesValidation from '@hooks/useFilesValidation';
 import {precacheReceiptImage} from '@hooks/useLocalReceiptThumbnail';
-import useOnyx from '@hooks/useOnyx';
-import useOptimisticDraftTransactions from '@hooks/useOptimisticDraftTransactions';
 import usePermissions from '@hooks/usePermissions';
 
 import {navigateToConfirmationPage} from '@libs/IOUUtils';
@@ -15,33 +13,34 @@ import {getPickerCaptureSource} from '@libs/telemetry/ReceiptObservability';
 import type {ReceiptFile} from '@pages/iou/request/step/IOURequestStepScan/types';
 import buildReceiptFiles from '@pages/iou/request/step/IOURequestStepScan/utils/buildReceiptFiles';
 import getFileSource from '@pages/iou/request/step/IOURequestStepScan/utils/getFileSource';
+import type {ScanTransactionKey} from '@pages/iou/request/step/IOURequestStepScan/utils/getScanStepTransactionKey';
 import startScanProcessSpan from '@pages/iou/request/step/IOURequestStepScan/utils/startScanProcessSpan';
-import useScanFileReadabilityCheck from '@pages/iou/request/step/IOURequestStepScan/utils/useScanFileReadabilityCheck';
 
 import {setMultipleMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
 
 import CONST from '@src/CONST';
 import type {IOUType} from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
-import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
 import type {Report} from '@src/types/onyx';
-import type Transaction from '@src/types/onyx/Transaction';
 import type {ReceiptCameraMode} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React from 'react';
+import React, {useRef} from 'react';
+
+import type {ScanDraftSnapshot} from './ScanDraftSubscriber';
 
 import Camera from './Camera';
-import {useMultiScanActions, useMultiScanState} from './MultiScanContext';
+import {useMultiScanState} from './MultiScanContext';
+import ScanDraftSubscriber, {EMPTY_SCAN_DRAFT_SNAPSHOT} from './ScanDraftSubscriber';
 
 type ScanFromReportProps = WithCurrentUserPersonalDetailsProps & {
     report: OnyxEntry<Report>;
     iouType: IOUType;
     reportID: string;
     transactionID: string;
-    transaction: OnyxEntry<Transaction>;
+    /** Onyx key of the expense, read in full when a receipt is captured */
+    transactionKey: ScanTransactionKey;
     backToReport: string | undefined;
 };
 
@@ -49,17 +48,14 @@ type ScanFromReportProps = WithCurrentUserPersonalDetailsProps & {
  * ScanFromReport — initiated from a report's (+) button.
  * Sets participants from the report and navigates to the confirmation page.
  */
-function ScanFromReport({report, iouType, reportID, transactionID, transaction, backToReport, currentUserPersonalDetails}: ScanFromReportProps) {
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
+function ScanFromReport({report, iouType, reportID, transactionID, transactionKey, backToReport, currentUserPersonalDetails}: ScanFromReportProps) {
+    // The drafts are read through a ref filled by ScanDraftSubscriber, so writing a receipt doesn't re-render the camera
+    const draftSnapshotRef = useRef<ScanDraftSnapshot>(EMPTY_SCAN_DRAFT_SNAPSHOT);
     const {isMultiScanEnabled} = useMultiScanState();
-    const {disableMultiScan} = useMultiScanActions();
     const {setIsLoaderVisible} = useFullScreenLoaderActions();
 
-    const [transactions] = useOptimisticDraftTransactions(transaction);
     const {isBetaEnabled} = usePermissions();
     const isMultiPageReceiptsEnabled = isBetaEnabled(CONST.BETAS.MULTI_PAGE_RECEIPTS);
-
-    useScanFileReadabilityCheck(transactions, draftTransactionIDs ?? [], disableMultiScan);
 
     const navigateFromReport = (fileTransactionIDs: string[]) => {
         startScanProcessSpan(isMultiScanEnabled);
@@ -69,6 +65,7 @@ function ScanFromReport({report, iouType, reportID, transactionID, transaction, 
     };
 
     const processReceipts = (files: FileObject[], captureSource: ReceiptCaptureSource, cameraMode?: ReceiptCameraMode) => {
+        const {transaction, transactions, draftTransactionIDs} = draftSnapshotRef.current;
         const receiptFiles = buildReceiptFiles({
             files,
             getFileSource,
@@ -96,7 +93,7 @@ function ScanFromReport({report, iouType, reportID, transactionID, transaction, 
     };
 
     const submitMultiScan = () => {
-        const ids = transactions.map((t) => t.transactionID).filter((id): id is string => !!id);
+        const ids = draftSnapshotRef.current.transactions.map((t) => t.transactionID).filter((id): id is string => !!id);
         if (ids.length === 0) {
             return;
         }
@@ -109,6 +106,10 @@ function ScanFromReport({report, iouType, reportID, transactionID, transaction, 
 
     return (
         <>
+            <ScanDraftSubscriber
+                transactionKey={transactionKey}
+                snapshotRef={draftSnapshotRef}
+            />
             {PDFValidationComponent}
             <Camera
                 onCapture={(file, source, cameraMode) => {

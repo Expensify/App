@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
@@ -32,6 +32,7 @@ import type {ValueOf} from 'type-fest';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {WithReportOrNotFoundProps} from './inbox/report/withReportOrNotFound';
 
@@ -74,8 +75,6 @@ function DynamicReportChangeApproverPage({report, policy, isLoadingReportData}: 
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, currentUserDetails.accountID, currentUserDetails.login ?? '');
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.REPORT_CHANGE_APPROVER.path);
     const isDEWEnabled = hasDynamicExternalWorkflow(policy);
 
@@ -116,7 +115,7 @@ function DynamicReportChangeApproverPage({report, policy, isLoadingReportData}: 
     const activeApproverType = getSelectedApproverType({approverTypes: data, selectedApproverType});
     const approverTypes = data.map((item) => ({...item, isSelected: item.keyForList === activeApproverType}));
 
-    const changeApprover = () => {
+    const changeApprover = async () => {
         if (!activeApproverType) {
             return;
         }
@@ -140,6 +139,8 @@ function DynamicReportChangeApproverPage({report, policy, isLoadingReportData}: 
             return;
         }
 
+        const [introSelected, rules] = await Onyx.multiGet([ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.COLLECTION.RULE]);
+        const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
         assignReportToMe(report, currentUserDetails.accountID, currentUserDetails.email ?? '', policy, hasViolations, isASAPSubmitBetaEnabled, isTrackIntentUser, formatPhoneNumber, rules);
         Navigation.dismissToPreviousRHP();
     };
@@ -175,7 +176,7 @@ function DynamicReportChangeApproverPage({report, policy, isLoadingReportData}: 
             includeSafeAreaPaddingBottom
             shouldEnableMaxHeight
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('iou.changeApprover.title')}
                 onBackButtonPress={goBack}
             />

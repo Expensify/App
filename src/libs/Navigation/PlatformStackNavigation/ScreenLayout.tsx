@@ -35,9 +35,7 @@ function keepOutOfHorizontalSafeArea(routeName: string, screen: React.ReactEleme
 }
 
 // screenLayout is invoked as a render function (not JSX), so we need this wrapper to create a proper React component boundary for hooks.
-function screenLayoutWrapper({navigation, ...rest}: ScreenLayoutArgs<ParamListBase, string, PlatformSpecificNavigationOptions, string>) {
-    // The type cast is needed because useNavigationBuilder hardcodes the Navigation generic to `string`.
-    const transitionAwareNavigation = navigation as unknown as TransitionAwareNavigation;
+function screenLayoutWrapper({navigation, ...rest}: ScreenLayoutArgs<ParamListBase, string, PlatformSpecificNavigationOptions, TransitionAwareNavigation>) {
     // Only screens in the navigation stack get the inset of a foldable iPhone's vertical bar, which modal screens read.
     const isInNavigationStack = !rest.options.presentation || rest.options.presentation === Presentation.CARD;
     return (
@@ -46,15 +44,15 @@ function screenLayoutWrapper({navigation, ...rest}: ScreenLayoutArgs<ParamListBa
                 rest.route.name,
                 <ScreenLayout
                     {...rest}
-                    navigation={transitionAwareNavigation}
+                    navigation={navigation}
                 />,
             )}
         </ScreenSafeAreaInsets>
     );
 }
 
-// Same as screenLayoutWrapper above, but for bottom-tab navigators, JS and native. No cast needed here - their
-// `navigation` props' `addListener` structurally satisfies TransitionAwareNavigation.
+// Same as screenLayoutWrapper above, but for bottom-tab navigators, JS and native. Their `navigation` props' `addListener`
+// structurally satisfies TransitionAwareNavigation.
 function bottomTabScreenLayoutWrapper(props: ScreenLayoutProps) {
     return keepOutOfHorizontalSafeArea(props.route.name, <ScreenLayout {...props} />);
 }

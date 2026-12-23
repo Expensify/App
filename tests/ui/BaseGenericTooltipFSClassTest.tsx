@@ -22,7 +22,7 @@ jest.mock('react-dom', () => ({
     createPortal: (children: React.ReactNode) => children,
 }));
 
-const WebBaseGenericTooltip = jest.requireActual<typeof WebBaseGenericTooltipModule>('@components/Tooltip/BaseGenericTooltip/index.tsx').default;
+const WebBaseGenericTooltip = jest.requireActual<typeof WebBaseGenericTooltipModule>('@components/Tooltip/BaseGenericTooltip/index.web.tsx').default;
 
 const URL = 'https://clinic.example.com/appointments';
 

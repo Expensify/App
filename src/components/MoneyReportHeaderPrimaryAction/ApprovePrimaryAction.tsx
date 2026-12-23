@@ -82,14 +82,15 @@ function ApprovePrimaryAction({reportID, chatReportID, isDisabled}: ApprovePrima
         );
     const shouldShowPayButton = isPaidAnimationRunning || canIOUBePaid || onlyShowPayElsewhere;
 
-    const {onApprove} = useConfirmApproval(reportID, startApprovedAnimation, isChatReportArchived);
+    const {approveExpenseReport} = useConfirmApproval(reportID, startApprovedAnimation, isChatReportArchived);
 
     return (
         <ExpenseHeaderApprovalButton
             sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_PRIMARY_ACTION.APPROVE}
             isAnyTransactionOnHold={isAnyTransactionOnHold}
             isDelegateAccessRestricted={isDelegateAccessRestricted}
-            onApprove={onApprove}
+            onApprove={approveExpenseReport}
+            shouldPassMenuHidden
             anchorAlignment={{
                 horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
                 vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,

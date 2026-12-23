@@ -1,3 +1,4 @@
+import CARTESIAN_CANVAS_CONTEXTS from '@components/Charts/CARTESIAN_CANVAS_CONTEXTS';
 import ChartFontsLoaderProvider from '@components/Charts/context/ChartFontsLoaderProvider';
 import {ORIENTATION} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/constants';
 import {useVictoryChartContext} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/context/VictoryChartContext';
@@ -57,6 +58,7 @@ function VictoryChartCartesian({explicitSize, headless, onRenderArgs}: VictoryCh
 
     return (
         <CartesianChart
+            contexts={CARTESIAN_CANVAS_CONTEXTS}
             data={isHorizontal ? Object.values(data).reverse() : Object.values(data)}
             orientation={isHorizontal ? ORIENTATION.HORIZONTAL : ORIENTATION.VERTICAL}
             xKey={xKey}

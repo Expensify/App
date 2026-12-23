@@ -6,13 +6,15 @@ import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import type {SpendTabSearchKey} from '@libs/SearchNavigationUtils';
 import navigateToCannedSpendSearch, {
     getFlatNavItemRoute,
+    getCannedSearchParams,
     getSpendTabSearch,
     navigateToFlatNavItem,
     navigateToSearch,
     navigateToSpendTab,
     showSpendTabSearchOnMountedSearchPage,
 } from '@libs/SearchNavigationUtils';
-import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -76,6 +78,45 @@ describe('SearchNavigationUtils', () => {
     });
 
     describe('navigateToCannedSpendSearch', () => {
+        it.each([SEARCH_KEYS.STATEMENTS, SEARCH_KEYS.UNAPPROVED_CARD])('updates only Feed when reopening %s', (searchKey) => {
+            // Given a tab last opened on another workspace with an added merchant filter
+            const lastQuery = `${getSuggestedSearches(1, '42_vcf')[searchKey].searchQuery} merchant:Starbucks`;
+            const defaultQuery = getSuggestedSearches(1, '72_Expensify Card')[searchKey].searchQuery;
+
+            // When the user reopens the built-in tab
+            const query = buildSearchQueryJSON(getCannedSearchParams(searchKey, defaultQuery, lastQuery).q);
+
+            // Then the new workspace feed is selected and the merchant filter survives
+            expect(getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED).value).toEqual(['72_Expensify Card']);
+            expect(getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT).value).toEqual(['Starbucks']);
+        });
+
+        it('keeps refinements saved before the first feed loaded', () => {
+            // Given a Card statements tab with a saved Merchant filter and no Feed
+            const searchKey = SEARCH_KEYS.STATEMENTS;
+            const lastQuery = `${getSuggestedSearches(1)[searchKey].searchQuery} merchant:Starbucks`;
+            const defaultQuery = getSuggestedSearches(1, '42_vcf')[searchKey].searchQuery;
+
+            // When the user returns after the workspace's feed has loaded
+            const query = buildSearchQueryJSON(getCannedSearchParams(searchKey, defaultQuery, lastQuery).q);
+
+            // Then the default Feed is added without dropping Merchant
+            expect(getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED).value).toEqual(['42_vcf']);
+            expect(getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT).value).toEqual(['Starbucks']);
+        });
+
+        it('keeps a feed named in a saved search', () => {
+            // Given a saved search named for a particular company feed
+            const query = `${SAVED_QUERY} feed:42_vcf`;
+            const item = createSavedSearchItem({query});
+
+            // When opening it from Saved
+            const route = getFlatNavItemRoute(item, undefined);
+
+            // Then the route keeps the saved feed
+            expect(route).toBe(ROUTES.SEARCH_ROOT.getRoute({query, name: item.name, searchKey: item.key}));
+        });
+
         it('restores the edited Approve query without restoring To or touching Reports', () => {
             // Given the last Approve query after removing To through advanced filters
             const defaultQuery = 'type:expense-report action:approve to:123';

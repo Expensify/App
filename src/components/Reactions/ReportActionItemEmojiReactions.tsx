@@ -28,6 +28,7 @@ import {getEmptyObject, isEmptyObject} from '@src/types/utils/EmptyObject';
 import sortBy from 'lodash/sortBy';
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import AddReactionBubble from './AddReactionBubble';
 import ReportActionReactionBubble from './ReportActionReactionBubble';
@@ -62,7 +63,7 @@ type FormattedReaction = {
     /** Oldest timestamp of when the emoji was added */
     oldestTimestamp: string;
 
-    onPress: () => void;
+    onPress: () => Promise<void>;
     reactionEmojiName: string;
 
     /** The type of action that's pending */
@@ -75,7 +76,6 @@ function ReportActionItemEmojiReactions({reportAction, reportID, isEditingInline
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const session = useSession();
     const {isOffline} = useNetwork();
-    const [preferredSkinTone = CONST.EMOJI_DEFAULT_SKIN_TONE] = useOnyx(ONYXKEYS.PREFERRED_EMOJI_SKIN_TONE);
 
     const reportActionID = reportAction.reportActionID;
     const [emojiReactions = getEmptyObject<ReportActionReactions>()] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_REACTIONS}${reportActionID}`);
@@ -114,7 +114,8 @@ function ReportActionItemEmojiReactions({reportAction, reportID, isEditingInline
                 return null;
             }
 
-            const onPress = () => {
+            const toggleWithPreferredSkinTone = async () => {
+                const preferredSkinTone = (await Onyx.get(ONYXKEYS.PREFERRED_EMOJI_SKIN_TONE)) ?? CONST.EMOJI_DEFAULT_SKIN_TONE;
                 toggleReaction(emoji, preferredSkinTone, true);
             };
 
@@ -124,7 +125,7 @@ function ReportActionItemEmojiReactions({reportAction, reportID, isEditingInline
                 reactionCount,
                 hasUserReacted,
                 oldestTimestamp,
-                onPress,
+                onPress: toggleWithPreferredSkinTone,
                 reactionEmojiName: emojiName,
                 pendingAction: emojiReaction.pendingAction,
             };

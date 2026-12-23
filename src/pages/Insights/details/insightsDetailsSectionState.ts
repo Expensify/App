@@ -40,9 +40,6 @@ function getInsightsDetailsSectionState({isOffline, isLoaded, hasErrors, respons
 
 /** States of the Details panel's sections */
 type InsightsDetailsSectionStates = Record<InsightsDetailsSection, InsightsDetailsSectionState> & {
-    /** Whether the request failed, which every section shares */
-    hasErrors: boolean;
-
     isEverySectionOffline: boolean;
 };
 
@@ -72,7 +69,6 @@ function getInsightsDetailsSectionStates({details, isOffline, biggestChangesGrou
     };
     return {
         ...stateBySection,
-        hasErrors,
         isEverySectionOffline: shownSections.length > 0 && shownSections.every((section) => stateBySection[section] === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE),
     };
 }

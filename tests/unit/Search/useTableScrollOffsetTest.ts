@@ -1,6 +1,6 @@
 import {renderHook} from '@testing-library/react-native';
 
-import type UseTableScrollOffset from '@components/Search/hooks/useTableScrollOffset';
+import type UseTableScrollOffset from '@components/Search/hooks/useTableScrollOffset/index.web';
 import type HorizontalScrollOffsetStore from '@components/Search/hooks/useTableScrollOffset/types';
 import {PINNED_TABLE_SCROLLER_DATA_SET, PINNED_TABLE_SCROLLER_SELECTOR} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 
@@ -12,7 +12,7 @@ import {act, createElement} from 'react';
 import {createRoot} from 'react-dom/client';
 
 // Jest resolves the native no-op, so the web hook is loaded by its file name.
-const {default: useTableScrollOffset} = jest.requireActual<{default: typeof UseTableScrollOffset}>('@components/Search/hooks/useTableScrollOffset/index.ts');
+const {default: useTableScrollOffset} = jest.requireActual<{default: typeof UseTableScrollOffset}>('@components/Search/hooks/useTableScrollOffset/index.web.ts');
 
 // Jest maps `react-native` to the native build, so the ScrollView the web app renders is loaded from react-native-web itself.
 const ReactNativeWebScrollView = jest.requireActual<ComponentType<ScrollViewProps>>('react-native-web/dist/cjs/exports/ScrollView');

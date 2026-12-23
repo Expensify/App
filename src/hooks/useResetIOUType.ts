@@ -7,8 +7,9 @@ import {setTransactionReport} from '@userActions/Transaction';
 import type {IOURequestType, IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, Transaction} from '@src/types/onyx';
+import type {Policy, Report} from '@src/types/onyx';
 
+import type {IOURequestStartDraft} from '@selectors/TransactionDraft';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useFocusEffect} from '@react-navigation/native';
@@ -30,8 +31,8 @@ type UseResetIOUTypeParams = {
     /** The current report object */
     report: OnyxEntry<Report>;
 
-    /** The current draft transaction */
-    transaction: OnyxEntry<Transaction>;
+    /** The current draft, narrowed to the fields the create expense page reads. A full transaction works too. */
+    transaction: OnyxEntry<IOURequestStartDraft>;
 
     /** The current transaction request type derived from tab/transaction state */
     transactionRequestType: IOURequestType | undefined;

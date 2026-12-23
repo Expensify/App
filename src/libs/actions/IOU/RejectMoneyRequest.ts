@@ -178,7 +178,7 @@ function prepareRejectMoneyRequestData({
 
     let movedToReport;
     let rejectedToReportID = options?.sharedRejectedToReportID;
-    let urlToNavigateBack;
+    let urlToNavigateBack: Route | undefined;
     let reportPreviewAction: OnyxTypes.ReportAction | undefined;
     let createdIOUReportActionID;
     let expenseCreatedReportActionID;
@@ -385,7 +385,8 @@ function prepareRejectMoneyRequestData({
             } else if (isUserOnSearchMoneyRequestReport) {
                 // Go back based on backTo param of the current route
                 const lastRouteParams = lastRoute?.params;
-                urlToNavigateBack = lastRouteParams && 'backTo' in lastRouteParams ? lastRouteParams?.backTo : undefined;
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- backTo is a route string read from the current URL, and nothing checks a string against Route at runtime
+                urlToNavigateBack = lastRouteParams && 'backTo' in lastRouteParams ? (lastRouteParams?.backTo as Route) : undefined;
             } else {
                 // Go back to the expense chat
                 urlToNavigateBack = ROUTES.REPORT_WITH_ID.getRoute(report.chatReportID);
@@ -965,7 +966,7 @@ function prepareRejectMoneyRequestData({
         expenseCreatedReportActionID,
     };
 
-    return {optimisticData, successData, failureData, parameters, urlToNavigateBack: urlToNavigateBack as Route};
+    return {optimisticData, successData, failureData, parameters, urlToNavigateBack};
 }
 
 function rejectMoneyRequest(params: Omit<PrepareRejectMoneyRequestDataParams, 'shouldUseBulkAction'>): Route | undefined {

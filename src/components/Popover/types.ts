@@ -5,6 +5,7 @@ import type {AnchorType} from '@components/PopoverProvider/types';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 import type {Dimensions} from '@src/types/utils/Layout';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef, RefObject} from 'react';
 import type {View} from 'react-native';
@@ -20,7 +21,7 @@ type PopoverProps = BaseModalProps &
         withoutOverlay?: boolean;
 
         popoverDimensions?: Dimensions;
-        withoutOverlayRef?: RefObject<ComponentRef<typeof View> | HTMLDivElement>;
+        withoutOverlayRef?: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement>>;
 
         /** Whether we want to show the popover on the right side of the screen */
         fromSidebarMediumScreen?: boolean;

@@ -159,6 +159,61 @@ describe('actions/IOU/BulkEdit', () => {
             canEditFieldSpy.mockRestore();
         });
 
+        it('sends each expense its own changes, including a cleared description', () => {
+            // Given two expenses on one expense report, the way table edit mode saves rows that changed different fields
+            const policy: Policy = createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE);
+            const report: Report = {...createRandomReport(2, undefined), type: CONST.REPORT.TYPE.EXPENSE, policyID: policy.id};
+            const firstTransaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID: 'first',
+                reportID: report.reportID,
+                merchant: 'Old merchant',
+                modifiedMerchant: '',
+                comment: {comment: 'Old description'},
+            };
+            const secondTransaction: Transaction = {...createRandomTransaction(2), transactionID: 'second', reportID: report.reportID, comment: {comment: 'Old description'}};
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert one command per expense and its payload.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the first row changed its merchant and the second row cleared its description
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                changesByTransactionID: {
+                    [firstTransaction.transactionID]: {merchant: 'New merchant'},
+                    [secondTransaction.transactionID]: {comment: ''},
+                },
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: report},
+                transactions: {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${firstTransaction.transactionID}`]: firstTransaction,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${secondTransaction.transactionID}`]: secondTransaction,
+                },
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then each expense gets one write with only its own field, and the emptied description is sent so it clears
+            expect(writeSpy).toHaveBeenCalledTimes(2);
+            expect(getRequiredWriteCall(writeSpy.mock.calls, 0)[1].transactionID).toBe(firstTransaction.transactionID);
+            expect(getBulkEditUpdates(writeSpy, 0)).toEqual({merchant: 'New merchant'});
+            expect(getRequiredWriteCall(writeSpy.mock.calls, 1)[1].transactionID).toBe(secondTransaction.transactionID);
+            expect(getBulkEditUpdates(writeSpy, 1)).toEqual({comment: ''});
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
         it('applies expense report sign to amount updates', () => {
             // Given a caller translator that must reach the optimistic transaction helper
             const translate = jest.fn(() => 'Bulk translation');
@@ -3274,7 +3329,8 @@ describe('actions/IOU/BulkEdit', () => {
             await Onyx.clear();
         });
 
-        it('writes attendees via UpdateMoneyRequestAttendees and updates the optimistic transaction', () => {
+        it.each([undefined, ''])('writes guest attendees with email %p via UpdateMoneyRequestAttendees and updates the optimistic transaction', (email) => {
+            // Given an expense whose bulk edit includes both a member and a same-name external guest
             const transactionID = 'transaction-attendees-1';
             const transactionThreadReportID = 'thread-attendees-1';
             const iouReportID = 'iou-attendees-1';
@@ -3318,13 +3374,14 @@ describe('actions/IOU/BulkEdit', () => {
 
             const nextAttendees = [
                 {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'},
-                {avatarUrl: '', displayName: 'Bob', email: 'bob@example.com'},
+                {avatarUrl: 'https://example.com/A.png', displayName: 'Alice', email},
             ];
 
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert the attendees command and optimistic data.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
+            // When applying the new attendees through bulk edit
             updateMultipleMoneyRequests({
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
@@ -3349,6 +3406,7 @@ describe('actions/IOU/BulkEdit', () => {
                 rules: undefined,
             });
 
+            // Then both identities are preserved and the guest has the required empty email in the request only
             expect(writeSpy).toHaveBeenCalledTimes(1);
             expect(writeSpy.mock.calls.at(0)?.[0]).toBe('UpdateMoneyRequestAttendees');
             expect(writeSpy.mock.calls.at(0)?.[1]).toEqual(
@@ -3357,7 +3415,7 @@ describe('actions/IOU/BulkEdit', () => {
                     reportID: iouReportID,
                     attendees: JSON.stringify([
                         {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'},
-                        {avatarUrl: '', displayName: 'Bob', email: 'bob@example.com'},
+                        {avatarUrl: 'https://example.com/A.png', displayName: 'Alice', email: ''},
                     ]),
                 }),
             );
@@ -3375,6 +3433,7 @@ describe('actions/IOU/BulkEdit', () => {
                 }),
             );
 
+            expect(nextAttendees.at(1)?.email).toBe(email);
             writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();
         });
@@ -4005,6 +4064,8 @@ describe('actions/IOU/BulkEdit', () => {
     });
 
     describe('updateMultipleDraftMoneyRequests', () => {
+        const CURRENT_USER_ACCOUNT_ID = 1;
+        const OTHER_ACCOUNT_ID = 2;
         const getDraft = (transactionID: string) => getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`);
 
         const createScanDraft = (transactionID: string, merchant: string): Transaction => ({
@@ -4030,6 +4091,8 @@ describe('actions/IOU/BulkEdit', () => {
                 changes: {category: 'Meals', comment: 'Client trip'},
                 policy: undefined,
                 policyTags: undefined,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
             });
             await waitForBatchedUpdates();
@@ -4051,6 +4114,8 @@ describe('actions/IOU/BulkEdit', () => {
                 changes: {merchant: 'Hotel'},
                 policy: undefined,
                 policyTags: undefined,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
             });
             await waitForBatchedUpdates();
@@ -4088,6 +4153,8 @@ describe('actions/IOU/BulkEdit', () => {
                 changes: {currency: CONST.CURRENCY.EUR},
                 policy: taxPolicy,
                 policyTags: undefined,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
             });
             await waitForBatchedUpdates();
@@ -4108,6 +4175,8 @@ describe('actions/IOU/BulkEdit', () => {
                 changes: {currency: CONST.CURRENCY.EUR},
                 policy: taxPolicy,
                 policyTags: undefined,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
             });
             await waitForBatchedUpdates();
@@ -4115,6 +4184,66 @@ describe('actions/IOU/BulkEdit', () => {
             // Then the chosen rate stays
             const draft = await getDraft('5');
             expect(draft).toMatchObject({currency: CONST.CURRENCY.EUR, taxCode: 'REDUCED', taxValue: '5%', taxAmount: 476});
+        });
+
+        it('splits a bulk amount between the participants of a split', async () => {
+            // Given a scanned split with another member whose shares were zeroed when the user cleared its amount
+            const transaction: Transaction = {
+                ...createScanDraft('6', 'Cafe'),
+                amount: 0,
+                currency: CONST.CURRENCY.USD,
+                participants: [{accountID: CURRENT_USER_ACCOUNT_ID}, {accountID: OTHER_ACCOUNT_ID}],
+                splitShares: {[CURRENT_USER_ACCOUNT_ID]: {amount: 0, isModified: false}, [OTHER_ACCOUNT_ID]: {amount: 0, isModified: false}},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}6`, transaction);
+
+            // When the user bulk sets a $50 amount
+            updateMultipleDraftMoneyRequests({
+                transactions: [transaction],
+                changes: {amount: 5000, currency: CONST.CURRENCY.USD},
+                policy: undefined,
+                policyTags: undefined,
+                iouType: CONST.IOU.TYPE.SPLIT,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then each participant's share adds up to the new total, so the confirmation page has no split error
+            const draft = await getDraft('6');
+            expect(draft?.amount).toBe(5000);
+            expect(draft?.splitShares).toEqual({
+                [CURRENT_USER_ACCOUNT_ID]: {amount: 2500, isModified: false},
+                [OTHER_ACCOUNT_ID]: {amount: 2500, isModified: false},
+            });
+        });
+
+        it('gives no split shares to a scanned split without an amount when only the currency changes', async () => {
+            // Given a scanned split whose amount is still empty, so it has no shares yet
+            const transaction: Transaction = {
+                ...createScanDraft('7', 'Cafe'),
+                amount: 0,
+                currency: CONST.CURRENCY.USD,
+                participants: [{accountID: CURRENT_USER_ACCOUNT_ID}, {accountID: OTHER_ACCOUNT_ID}],
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}7`, transaction);
+
+            // When the user bulk changes only the currency
+            updateMultipleDraftMoneyRequests({
+                transactions: [transaction],
+                changes: {currency: 'EUR'},
+                policy: undefined,
+                policyTags: undefined,
+                iouType: CONST.IOU.TYPE.SPLIT,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the currency changes but no zero shares are added, because zero shares would block creating the split
+            const draft = await getDraft('7');
+            expect(draft?.currency).toBe('EUR');
+            expect(draft?.splitShares).toBeUndefined();
         });
     });
 });

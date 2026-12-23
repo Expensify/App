@@ -86,9 +86,7 @@ describe('useOriginalReportID', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, {reportID: chatReportID, type: CONST.REPORT.TYPE.CHAT});
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {[iouAction.reportActionID]: iouAction});
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`, {[threadComment.reportActionID]: threadComment});
-        await Onyx.set(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {
-            [reportID]: {transactions: {[transactionID]: createMock<Transaction>({transactionID, reportID})}, violations: {}},
-        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, createMock<Transaction>({transactionID, reportID}));
 
         const wrapper = ({children}: {children: ReactNode}) => <OnyxListItemProvider>{children}</OnyxListItemProvider>;
 
@@ -131,9 +129,7 @@ describe('useOriginalReportID', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, {reportID: chatReportID, type: CONST.REPORT.TYPE.CHAT});
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {[iouAction.reportActionID]: iouAction});
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`, {[threadComment.reportActionID]: threadComment});
-        await Onyx.set(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {
-            [reportID]: {transactions: {[transactionID]: createMock<Transaction>({transactionID, reportID})}, violations: {}},
-        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, createMock<Transaction>({transactionID, reportID}));
 
         const wrapper = ({children}: {children: ReactNode}) => <OnyxListItemProvider>{children}</OnyxListItemProvider>;
 
@@ -178,9 +174,7 @@ describe('useOriginalReportID', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, {reportID: chatReportID, type: CONST.REPORT.TYPE.CHAT});
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {[iouAction.reportActionID]: iouAction});
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`, {[threadComment.reportActionID]: threadComment});
-        await Onyx.set(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {
-            [reportID]: {transactions: {[transactionID]: createMock<Transaction>({transactionID, reportID})}, violations: {}},
-        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, createMock<Transaction>({transactionID, reportID}));
 
         const wrapper = ({children}: {children: ReactNode}) => <OnyxListItemProvider>{children}</OnyxListItemProvider>;
 

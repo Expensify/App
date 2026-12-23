@@ -291,6 +291,7 @@ function Expensify() {
         // which can crash with "Unable to find node on an unmounted component" when the card unmounts mid-transition.
         // Defer the restore by one frame so the card is not mounted-then-unmounted mid-animation.
         const restoreAnimationFrame = requestAnimationFrame(() => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- lastRoute is a route path saved as a string in Onyx, and nothing checks a string against Route at runtime
             Navigation.navigate(lastRoute as Route);
         });
         return () => cancelAnimationFrame(restoreAnimationFrame);
@@ -325,7 +326,7 @@ function Expensify() {
                 <NavigationRoot
                     onReady={setNavigationReady}
                     authenticated={isAuthenticated}
-                    lastVisitedPath={lastVisitedPath as Route}
+                    lastVisitedPath={lastVisitedPath}
                     initialUrl={initialUrl ?? null}
                 />
             )}

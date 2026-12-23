@@ -18,7 +18,7 @@ jest.mock('@libs/Log', () => ({
 
 const {default: useAccessibilityFocus} = require<{
     default: (params: {didScreenTransitionEnd: boolean; isFocused: boolean; ref: React.RefObject<HTMLElement | null>; shouldMoveAccessibilityFocus?: boolean}) => void;
-}>('../../src/hooks/useAccessibilityFocus/index.ts');
+}>('../../src/hooks/useAccessibilityFocus/index.web.ts');
 const {resetCycle, tryClaim, Priorities, isCycleIdle} = require<{
     resetCycle: () => void;
     tryClaim: (priority: 1 | 2 | 3) => boolean;

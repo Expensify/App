@@ -16,8 +16,9 @@ jest.mock('@hooks/useLocalize', () =>
 
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 
-// Render the real native thumbnail so the test covers how react-native-pdf delivers its events.
+// Render the real native preview and thumbnail so the test covers how react-native-pdf delivers its events.
 jest.mock('@components/PDFThumbnail', () => jest.requireActual<{default: unknown}>('@components/PDFThumbnail/index.native').default);
+jest.mock('@components/ReportActionItem/LocalPDFReceiptPreview', () => jest.requireActual<{default: unknown}>('@components/ReportActionItem/LocalPDFReceiptPreview/index.native').default);
 
 jest.mock('@components/LoadingIndicator', () => () => null);
 

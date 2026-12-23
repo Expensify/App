@@ -28,9 +28,9 @@ jest.mock('@libs/Prefetch/preparePrefetchRequest', () => ({
     __esModule: true,
     default: () => mockPreparePrefetchRequest(),
 }));
-jest.mock('@libs/CloudflareAccess/fetchWithQAAuth', () => ({
-    ...jest.requireActual<Record<string, unknown>>('@libs/CloudflareAccess/fetchWithQAAuth'),
-    getQAAccessToken: (url: string) => mockGetQAAccessToken(url),
+jest.mock('@libs/CloudflareAccess/getQAAccessToken', () => ({
+    __esModule: true,
+    default: (url: string) => mockGetQAAccessToken(url),
 }));
 // Jest resolves the native files, so this switches to the web payload to cover both platforms
 jest.mock('@libs/prepareRequestPayload', () => ({

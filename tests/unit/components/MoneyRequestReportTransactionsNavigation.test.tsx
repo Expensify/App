@@ -4,7 +4,7 @@ import MoneyRequestReportTransactionsNavigation from '@components/MoneyRequestRe
 
 import {createTransactionThreadReport, openReport} from '@libs/actions/Report';
 import {clearActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
-import {getReportIDToOpenForExpense} from '@libs/TransactionThreadNavigationUtils';
+import {getMovedSentMoneyThreadReportID, getReportIDToOpenForExpense} from '@libs/TransactionThreadNavigationUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -182,6 +182,7 @@ jest.mock('@libs/actions/TransactionThreadNavigation', () => ({
 
 jest.mock('@libs/TransactionThreadNavigationUtils', () => ({
     getReportIDToOpenForExpense: jest.fn(() => 'resolved-descriptor-report'),
+    getMovedSentMoneyThreadReportID: jest.fn(() => undefined),
 }));
 
 const makeIOUAction = (
@@ -403,6 +404,32 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
 
                 // Then the first press still goes through, instead of waiting for a creation action that will never come
                 expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', anchorTransactionID: NEXT_ID}));
+            });
+
+            it("opens the pay action's thread of a Pay someone sibling moved to a workspace", () => {
+                // Given an expense opened as its thread, and a sibling sent with Pay someone whose report was moved to a
+                // workspace, so its report would show the money as a table row
+                mockRouteReportID.value = 'threadCur';
+                mockState.reportActionsCollection = {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}rNext`]: {
+                        actionNext: makeIOUAction(NEXT_ID, {
+                            childReportID: 'payThreadNext',
+                            reportID: 'rNext',
+                            type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                            IOUDetails: {amount: 1000, currency: CONST.CURRENCY.USD, comment: ''},
+                        }),
+                    },
+                };
+                jest.mocked(getMovedSentMoneyThreadReportID).mockReturnValueOnce('payThreadNext');
+                renderNavigation();
+
+                // When the next arrow is pressed
+                press('next-button');
+
+                // Then the sibling opens as its pay action's thread, as its row does, instead of its report's table
+                expect(getMovedSentMoneyThreadReportID).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', transaction: expect.objectContaining({transactionID: NEXT_ID})}));
+                expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'payThreadNext', anchorTransactionID: NEXT_ID}));
+                expect(getReportIDToOpenForExpense).not.toHaveBeenCalled();
             });
 
             it("keeps waiting when the sibling's report actions load without its creation action", () => {
