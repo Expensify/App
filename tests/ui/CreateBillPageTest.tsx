@@ -40,6 +40,8 @@ const mockHardwareBackPressEvent: HardwareBackPressEvent = {
     timeStamp: 0,
 };
 const mockCreatedReportID = '999';
+const mockRootKey = 'root';
+const mockRHPRouteKey = 'rhp-route';
 const mockPreventRemoveFlags: boolean[] = [];
 let mockLastPreventRemoveCallback: ((e: MockBeforeRemoveEvent) => void) | undefined;
 
@@ -109,7 +111,7 @@ jest.mock('@libs/Navigation/navigationRef', () => {
                 };
             },
             isReady: () => true,
-            getRootState: () => ({key: 'root', routes: [{key: 'rhp-route'}]}),
+            getRootState: () => ({key: mockRootKey, routes: [{key: mockRHPRouteKey}]}),
             getCurrentRoute: () => ({name: screensMock.MONEY_REQUEST.CREATE_BILL, params: {}}),
         },
     };
@@ -408,5 +410,72 @@ describe('CreateBillPage', () => {
         expect(dismissModalWithReportSpy).toHaveBeenCalledWith({reportID: mockCreatedReportID});
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(mockNavigationDispatch).toHaveBeenCalledWith(dismissAction);
+    });
+
+    it('clears the discard guard when access is lost and stays clean when access returns', async () => {
+        // Given the Create bill page where the policy admin enters an amount
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+        await waitForBatchedUpdatesWithAct();
+        expect(pressHardwareBack()).toBe(true);
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CLOSE});
+        });
+
+        // When the user loses policy admin access so the Not Found view replaces the form
+        mockPreventRemoveFlags.length = 0;
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {role: CONST.POLICY.ROLE.USER});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then going back from Not Found does not show the discard changes modal
+        expect(screen.getByTestId('FullPageNotFoundView')).toBeOnTheScreen();
+        expect(mockPreventRemoveFlags.some(Boolean)).toBe(false);
+        expect(pressHardwareBack()).toBe(false);
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+
+        // When the user regains policy admin access and the empty form remounts
+        mockPreventRemoveFlags.length = 0;
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {role: CONST.POLICY.ROLE.ADMIN});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the remounted empty form does not report stale unsaved changes
+        expect(screen.getByLabelText('Amount')).toBeOnTheScreen();
+        expect(mockPreventRemoveFlags.some(Boolean)).toBe(false);
+        expect(pressHardwareBack()).toBe(false);
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+    });
+
+    it('closes the whole RHP when discarding changes after clicking outside the RHP', async () => {
+        // Given the Create bill page where the user enters an amount
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+        await waitForBatchedUpdatesWithAct();
+
+        // When a click outside the RHP triggers a root-sourced go back and the user confirms discarding changes
+        const outsideRHPAction: MockNavigationAction = {
+            type: CONST.NAVIGATION.ACTION_TYPE.GO_BACK,
+            source: mockRHPRouteKey,
+        };
+        act(() => {
+            mockLastPreventRemoveCallback?.({data: {action: outsideRHPAction}});
+        });
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CONFIRM});
+        });
+
+        // Then the replayed navigation targets the root navigator so the entire RHP closes
+        expect(mockNavigationDispatch).toHaveBeenCalledWith({...outsideRHPAction, target: mockRootKey});
     });
 });
