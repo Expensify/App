@@ -49,13 +49,14 @@ let pendingInput = '';
 const discard = jest.fn(() => {
     pendingInput = '';
 });
+const leave = jest.fn();
 
 function EmptyScreen() {
     return null;
 }
 
 function GuardedStep() {
-    useFlowDiscardChangesConfirmation({screenNames: flowNames, getHasUnsavedChanges: () => !!pendingInput, onDiscard: discard});
+    useFlowDiscardChangesConfirmation({screenNames: flowNames, getHasUnsavedChanges: () => !!pendingInput, onDiscard: discard, onLeave: leave});
     return null;
 }
 
@@ -143,6 +144,7 @@ describe('Settings form operation guards (web)', () => {
     beforeEach(() => {
         resetMockConfirmModal();
         discard.mockClear();
+        leave.mockClear();
         pendingInput = 'Unsaved input';
         jest.mocked(getIsNarrowLayout).mockReturnValue(true);
         jest.mocked(useResponsiveLayout).mockReturnValue({...CONST.NAVIGATION_TESTS.DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE, shouldUseNarrowLayout: true});
@@ -199,5 +201,37 @@ describe('Settings form operation guards (web)', () => {
         act(() => navigationRef.current?.dispatch({...StackActions.replace(WALLET), target: key}));
         // Then sharing a navigator does not grant a discard bypass
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+    });
+
+    it('cleans up the flow when the user leaves it without changes', async () => {
+        // Given a bank flow with two substeps and nothing edited, so leaving shows no prompt and Discard never runs
+        pendingInput = '';
+        renderFlow([BANK, BANK], [BANK]);
+        // When the RHP is dismissed
+        clickOutside();
+        await waitFor(() => expect(navigationRef.current?.getRootState().routes).toHaveLength(1));
+        // Then the flow's scratch state is still cleaned up, once
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        expect(leave).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not clean up when going back to an earlier substep', () => {
+        // Given a bank flow with two substeps, where the first one owns the flow
+        renderFlow([BANK, BANK], [BANK]);
+        // When only the later substep is popped
+        act(() => navigationRef.current?.goBack());
+        // Then the user is still in the flow, so its state stays
+        expect(leave).not.toHaveBeenCalled();
+    });
+
+    it('does not clean up when another substep replaces the first one', () => {
+        // Given a direct-linked bank substep, which going back to a step not in the stack replaces
+        pendingInput = '';
+        renderFlow([BANK], [BANK]);
+        const key = navigationRef.current?.getRootState().routes.at(-1)?.state?.routes.at(0)?.state?.key;
+        // When another substep of the same flow replaces it
+        act(() => navigationRef.current?.dispatch({...StackActions.replace(BANK), target: key}));
+        // Then the user is still in the flow, so its state stays
+        expect(leave).not.toHaveBeenCalled();
     });
 });

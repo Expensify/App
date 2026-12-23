@@ -18,9 +18,10 @@ const UPDATE_SCREENS = [SCREENS.SETTINGS.UPDATE_PERSONAL_BANK_ACCOUNT];
 type PersonalBankAccountDiscardOptions = {
     isUpdating?: boolean;
     onDiscard: () => void | Promise<void>;
+    onLeave?: () => void;
 };
 
-function usePersonalBankAccountDiscardConfirmation({isUpdating = false, onDiscard}: PersonalBankAccountDiscardOptions) {
+function usePersonalBankAccountDiscardConfirmation({isUpdating = false, onDiscard, onLeave}: PersonalBankAccountDiscardOptions) {
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const [privateDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {
         selector: (details) => ({
@@ -91,6 +92,7 @@ function usePersonalBankAccountDiscardConfirmation({isUpdating = false, onDiscar
         // Failures arrive via Onyx rather than a returned rejecting promise. Pending submission never mutes protection.
         getHasUnsavedChanges: () => !!initialValues && !bankState?.shouldShowSuccess && (hasFormChanges(draft, initialValues) || hasFormChanges(addressDraft, initialAddress)),
         onDiscard,
+        onLeave,
     });
 }
 

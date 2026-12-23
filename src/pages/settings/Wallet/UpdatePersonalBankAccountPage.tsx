@@ -97,6 +97,11 @@ function getFirstPageName(bankAccount: OnyxEntry<BankAccount>): string {
     return firstPage ?? PAGE_NAME.LEGAL_NAME;
 }
 
+function clearBankAccountFlow() {
+    clearPersonalBankAccount();
+    clearDraftValues(ONYXKEYS.FORMS.HOME_ADDRESS_FORM);
+}
+
 function UpdatePersonalBankAccountPage() {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -108,11 +113,7 @@ function UpdatePersonalBankAccountPage() {
     const [bankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
 
     const hasCheckedBankAccount = useRef(false);
-    const clearAbandonedBankAccount = () => {
-        clearPersonalBankAccount();
-        clearDraftValues(ONYXKEYS.FORMS.HOME_ADDRESS_FORM);
-    };
-    usePersonalBankAccountDiscardConfirmation({isUpdating: true, onDiscard: clearAbandonedBankAccount});
+    usePersonalBankAccountDiscardConfirmation({isUpdating: true, onDiscard: clearBankAccountFlow, onLeave: clearBankAccountFlow});
 
     useEffect(() => {
         if (hasCheckedBankAccount.current) {
@@ -129,9 +130,6 @@ function UpdatePersonalBankAccountPage() {
     const completedSteps = getCompletedStepsForBankAccount(bankAccount);
 
     const exitFlow = () => {
-        if (shouldShowSuccess) {
-            clearAbandonedBankAccount();
-        }
         Navigation.goBack(ROUTES.SETTINGS_WALLET);
     };
 
