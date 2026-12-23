@@ -38,7 +38,31 @@ function buildPolicyData(category: PolicyCategory): PolicyData {
     return {policy, categories: {[CATEGORY_NAME]: category}, tags: {}, reports: [], transactionsAndViolations: {}};
 }
 
-function save(category: PolicyCategory, form: Partial<RequireFieldsRuleForm>, touchedFieldKeys: RequireFieldsRuleSettingFieldKey[] = []) {
+/** A field requirement rule as the rules engine stores one, matching only on the category. */
+function buildRule(field: RequireFieldActionField, value = true, amount?: string): Rule {
+    const categoryFilter = {left: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, right: CATEGORY_NAME};
+
+    return {
+        scope: CONST.RULES.SCOPE.POLICY,
+        scopeID: policy.id,
+        triggers: toIndexMap([CONST.RULES.TRIGGERS.CREATE_TRANSACTION, CONST.RULES.TRIGGERS.UPDATE_TRANSACTION]),
+        actions: toIndexMap([{name: CONST.RULES.ACTIONS.REQUIRE_FIELD, field, value}]),
+        filters: amount
+            ? {
+                  left: categoryFilter,
+                  operator: CONST.SEARCH.SYNTAX_OPERATORS.AND,
+                  right: {left: CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO, right: amount},
+              }
+            : categoryFilter,
+    };
+}
+
+/** Keyed as the collection holds them, which is what the save path is handed. */
+function buildRules(...rules: Rule[]): Record<string, Rule> {
+    return Object.fromEntries(rules.map((rule, index) => [`${ONYXKEYS.COLLECTION.RULE}${index + 1}`, rule]));
+}
+
+function save(category: PolicyCategory, form: Partial<RequireFieldsRuleForm>, touchedFieldKeys: RequireFieldsRuleSettingFieldKey[] = [], rules: Record<string, Rule> = {}) {
     const fullForm: RequireFieldsRuleForm = {
         [INPUT_IDS.CATEGORY]: CATEGORY_NAME,
         [INPUT_IDS.DESCRIPTION_SETTING]: DO_NOT_REQUIRE,
@@ -48,7 +72,7 @@ function save(category: PolicyCategory, form: Partial<RequireFieldsRuleForm>, to
         ...form,
     };
 
-    saveRequireFieldsRule(buildPolicyData(category), fullForm, false, new Set(touchedFieldKeys));
+    saveRequireFieldsRule(buildPolicyData(category), fullForm, false, new Set(touchedFieldKeys), undefined, undefined, rules);
 }
 
 describe('saveRequireFieldsRule', () => {
@@ -58,10 +82,11 @@ describe('saveRequireFieldsRule', () => {
 
     it('writes nothing when the admin saves without changing a setting', () => {
         // Given a category already requiring a description, opened and saved as it stands
-        const category: PolicyCategory = {name: CATEGORY_NAME, enabled: true, areCommentsRequired: true};
+        const category: PolicyCategory = {name: CATEGORY_NAME, enabled: true};
+        const rules = buildRules(buildRule(CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT));
 
-        // When the form is saved carrying the category's own settings back
-        save(category, {[INPUT_IDS.DESCRIPTION_SETTING]: REQUIRE, [INPUT_IDS.ATTENDEES_SETTING]: DO_NOT_REQUIRE});
+        // When the form is saved carrying back what the rules said
+        save(category, {[INPUT_IDS.DESCRIPTION_SETTING]: REQUIRE, [INPUT_IDS.ATTENDEES_SETTING]: DO_NOT_REQUIRE}, [], rules);
 
         // Then no command goes out, so re-saving a row cannot rewrite what it only displayed
         expect(setPolicyCategoryDescriptionRequired).not.toHaveBeenCalled();
@@ -73,26 +98,24 @@ describe('saveRequireFieldsRule', () => {
 
     it('leaves the other requirements alone when one of them changes', () => {
         // Given a category requiring both a description and attendees, which the engine stores as two rules
-        const category: PolicyCategory = {name: CATEGORY_NAME, enabled: true, areCommentsRequired: true, areAttendeesRequired: true};
+        const category: PolicyCategory = {name: CATEGORY_NAME, enabled: true};
+        const rules = buildRules(buildRule(CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT), buildRule(CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES));
 
         // When only attendees is turned off
-        save(category, {[INPUT_IDS.DESCRIPTION_SETTING]: REQUIRE, [INPUT_IDS.ATTENDEES_SETTING]: DO_NOT_REQUIRE}, [INPUT_IDS.ATTENDEES_SETTING]);
+        save(category, {[INPUT_IDS.DESCRIPTION_SETTING]: REQUIRE, [INPUT_IDS.ATTENDEES_SETTING]: DO_NOT_REQUIRE}, [INPUT_IDS.ATTENDEES_SETTING], rules);
 
         // Then only the attendees command goes out, so the description requirement survives the save
-        expect(setPolicyCategoryAttendeesRequired).toHaveBeenCalledWith(policy.id, CATEGORY_NAME, false, expect.anything(), expect.anything(), undefined);
+        expect(setPolicyCategoryAttendeesRequired).toHaveBeenCalledWith(policy.id, CATEGORY_NAME, false, expect.anything(), expect.anything(), expect.anything());
         expect(setPolicyCategoryDescriptionRequired).not.toHaveBeenCalled();
     });
 
     it('keeps a waived receipt waived when an unrelated field changes', () => {
-        // Given a category that waives receipts, which the legacy command stores as the disabled placeholder amount
-        const category: PolicyCategory = {
-            name: CATEGORY_NAME,
-            enabled: true,
-            maxAmountNoReceipt: CONST.DISABLED_MAX_EXPENSE_VALUE,
-        };
+        // Given a category that waives receipts, which the engine stores as a requirement with value false
+        const category: PolicyCategory = {name: CATEGORY_NAME, enabled: true};
+        const rules = buildRules(buildRule(CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT, false));
 
         // When a description requirement is added without touching the receipt setting
-        save(category, {[INPUT_IDS.DESCRIPTION_SETTING]: REQUIRE, [INPUT_IDS.RECEIPT_SETTING]: DO_NOT_REQUIRE}, [INPUT_IDS.DESCRIPTION_SETTING]);
+        save(category, {[INPUT_IDS.DESCRIPTION_SETTING]: REQUIRE, [INPUT_IDS.RECEIPT_SETTING]: DO_NOT_REQUIRE}, [INPUT_IDS.DESCRIPTION_SETTING], rules);
 
         // Then nothing rewrites or clears the waive, which is the state the row reads back as value false
         expect(setPolicyCategoryDescriptionRequired).toHaveBeenCalled();
@@ -107,17 +130,6 @@ describe('deleteRequireFieldsRule', () => {
     beforeEach(() => {
         jest.clearAllMocks();
     });
-
-    /** A field requirement rule as the rules engine stores one, matching only on the category. */
-    function buildRule(field: RequireFieldActionField): Rule {
-        return {
-            scope: CONST.RULES.SCOPE.POLICY,
-            scopeID: policy.id,
-            triggers: toIndexMap([CONST.RULES.TRIGGERS.CREATE_TRANSACTION, CONST.RULES.TRIGGERS.UPDATE_TRANSACTION]),
-            actions: toIndexMap([{name: CONST.RULES.ACTIONS.REQUIRE_FIELD, field, value: true}]),
-            filters: {left: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, right: CATEGORY_NAME},
-        };
-    }
 
     it('clears a requirement the rules carry but the category no longer does', () => {
         // Given a category whose own settings are empty while a rule still requires a description, which is what a

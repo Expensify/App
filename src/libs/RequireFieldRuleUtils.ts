@@ -8,7 +8,6 @@
  */
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PolicyCategories} from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type {RequireFieldAction, RequireFieldActionField, RequireFieldRule} from '@src/types/onyx/RequireFieldRules';
 import type Rule from '@src/types/onyx/Rule';
@@ -23,7 +22,7 @@ import type {RuleAction, RuleActionsByIndex} from './RuleUtils';
 import {convertToBackendAmount, convertToFrontendAmountAsString} from './CurrencyUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from './ErrorUtils';
 import {rand64} from './NumberUtils';
-import {fromIndexMap, getRuleFilterLeaves, isRequireFieldRule, toIndexMap} from './RuleUtils';
+import {fromIndexMap, getRuleFilterLeaves, isRequireFieldRule, isRuleFilterComparison, isRuleFilterNode, toIndexMap} from './RuleUtils';
 import {formatAmountFilterValue, parseAmountFilterValue} from './SearchAmountFilterUtils';
 
 type RequireFieldRuleWithID = {
@@ -129,22 +128,6 @@ function getRequireFieldRuleAmountThreshold(rule: Rule | RequireFieldRule | unde
 }
 
 /**
- * The names a category's rules can be filed under.
- *
- * A rename only reaches the rule when the server answers, so until then its rules still name what the category was
- * called. The old name is left out once a category carries it again, since those rules belong to that one.
- */
-function getCategoryRuleLookupNames(categoryName: string, policyCategories: PolicyCategories | undefined): string[] {
-    const previousCategoryName = policyCategories?.[categoryName]?.previousCategoryName;
-
-    if (!previousCategoryName || policyCategories?.[previousCategoryName]) {
-        return [categoryName];
-    }
-
-    return [categoryName, previousCategoryName];
-}
-
-/**
  * The policy's field requirement rules that apply to a category.
  *
  * A rule that also matches on something else is included, because it applies to the category just as much.
@@ -156,32 +139,12 @@ function getCategoryRequireFieldRules(
     policyID: string | undefined,
     categoryName: string | undefined,
     shouldExcludeRulesPendingDelete = false,
-    policyCategories?: PolicyCategories,
 ): RequireFieldRuleWithID[] {
     if (!categoryName) {
         return [];
     }
 
-    const lookupNames = getCategoryRuleLookupNames(categoryName, policyCategories);
-
-    return getPolicyRequireFieldRules(rulesCollection, policyID, shouldExcludeRulesPendingDelete).filter(({rule}) => {
-        const ruleCategoryNames = getRequireFieldRuleCategories(rule);
-        return lookupNames.some((lookupName) => ruleCategoryNames.includes(lookupName));
-    });
-}
-
-/** Where each renamed category went, so a rule still naming the old one can be read against the new one. */
-function getRenamedCategoryNameByPreviousName(policyCategories: PolicyCategories | undefined): Map<string, string> {
-    const renamedCategoryNameByPreviousName = new Map<string, string>();
-
-    for (const [name, category] of Object.entries(policyCategories ?? {})) {
-        if (category.previousCategoryName === undefined || renamedCategoryNameByPreviousName.has(category.previousCategoryName)) {
-            continue;
-        }
-        renamedCategoryNameByPreviousName.set(category.previousCategoryName, name);
-    }
-
-    return renamedCategoryNameByPreviousName;
+    return getPolicyRequireFieldRules(rulesCollection, policyID, shouldExcludeRulesPendingDelete).filter(({rule}) => getRequireFieldRuleCategories(rule).includes(categoryName));
 }
 
 /**
@@ -191,21 +154,13 @@ function getRenamedCategoryNameByPreviousName(policyCategories: PolicyCategories
  * naming several categories belongs to each of them, and one naming none applies to every expense, which groups
  * under an empty category name.
  */
-function getRequireFieldRuleCategoryGroups(
-    rulesCollection: OnyxCollection<Rule> | undefined,
-    policyID: string | undefined,
-    policyCategories?: PolicyCategories,
-): RequireFieldRuleCategoryGroup[] {
+function getRequireFieldRuleCategoryGroups(rulesCollection: OnyxCollection<Rule> | undefined, policyID: string | undefined): RequireFieldRuleCategoryGroup[] {
     const groups = new Map<string, RequireFieldRuleWithID[]>();
-    const renamedCategoryNameByPreviousName = getRenamedCategoryNameByPreviousName(policyCategories);
 
     for (const ruleWithID of getPolicyRequireFieldRules(rulesCollection, policyID)) {
         const categoryNames = getRequireFieldRuleCategories(ruleWithID.rule);
 
-        for (const ruleCategoryName of categoryNames.length > 0 ? categoryNames : ['']) {
-            // A rename only reaches the rule once the server answers, so until then the rule still names the category
-            // the admin renamed and its row belongs to the name they now see.
-            const categoryName = policyCategories?.[ruleCategoryName] ? ruleCategoryName : (renamedCategoryNameByPreviousName.get(ruleCategoryName) ?? ruleCategoryName);
+        for (const categoryName of categoryNames.length > 0 ? categoryNames : ['']) {
             const existingRules = groups.get(categoryName);
             if (existingRules) {
                 existingRules.push(ruleWithID);
@@ -225,13 +180,12 @@ function getRequireFieldRuleCategoryGroups(
  * Built once so a picker can ask about each of its categories without walking every rule again. A requirement whose
  * delete is still queued is left out, so the category can be picked afresh while the delete is on its way.
  */
-function getCategoryNamesWithRequireFieldRules(rulesCollection: OnyxCollection<Rule> | undefined, policyID: string | undefined, policyCategories?: PolicyCategories): Set<string> {
-    const renamedCategoryNameByPreviousName = getRenamedCategoryNameByPreviousName(policyCategories);
+function getCategoryNamesWithRequireFieldRules(rulesCollection: OnyxCollection<Rule> | undefined, policyID: string | undefined): Set<string> {
     const categoryNames = new Set<string>();
 
     for (const {rule} of getPolicyRequireFieldRules(rulesCollection, policyID, true)) {
         for (const ruleCategoryName of getRequireFieldRuleCategories(rule)) {
-            categoryNames.add(policyCategories?.[ruleCategoryName] ? ruleCategoryName : (renamedCategoryNameByPreviousName.get(ruleCategoryName) ?? ruleCategoryName));
+            categoryNames.add(ruleCategoryName);
         }
     }
 
@@ -286,12 +240,74 @@ function buildRequireFieldRuleFilters(categoryName: string, amountThreshold: num
  * server assigns its own and returns it on the same response, which is why the success data drops ours rather than
  * clearing its pending state.
  */
+/**
+ * The same filter tree, matching on `newName` wherever it matched on `oldName`.
+ */
+function renameCategoryInRuleFilters(filters: RuleFilterNode, oldName: string, newName: string): RuleFilterNode {
+    if (!isRuleFilterNode(filters)) {
+        return filters;
+    }
+
+    if (!isRuleFilterComparison(filters)) {
+        return {...filters, left: renameCategoryInRuleFilters(filters.left, oldName, newName), right: renameCategoryInRuleFilters(filters.right, oldName, newName)};
+    }
+
+    if (filters.left !== CONDITION.CATEGORY || filters.operator !== CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO) {
+        return filters;
+    }
+
+    if (Array.isArray(filters.right)) {
+        return {...filters, right: filters.right.map((value) => (value === oldName ? newName : value))};
+    }
+
+    return filters.right === oldName ? {...filters, right: newName} : filters;
+}
+
+/**
+ * The requirement rules a category rename has to take with it.
+ *
+ * A rule names its category rather than pointing at it, so one left behind would describe a category that no longer
+ * exists, and would claim the old name again as soon as a new category is created under it.
+ */
+function buildRenamedCategoryRuleOnyxData({
+    rulesCollection,
+    policyID,
+    oldName,
+    newName,
+}: {
+    rulesCollection: OnyxCollection<Rule> | undefined;
+    policyID: string | undefined;
+    oldName: string;
+    newName: string;
+}): OnyxData<typeof ONYXKEYS.COLLECTION.RULE> {
+    if (!policyID || oldName === newName) {
+        return {};
+    }
+
+    const onyxData: Required<Pick<OnyxData<typeof ONYXKEYS.COLLECTION.RULE>, 'optimisticData' | 'failureData'>> = {
+        optimisticData: [],
+        failureData: [],
+    };
+
+    for (const {ruleID, rule} of getPolicyRequireFieldRules(rulesCollection, policyID)) {
+        if (!rule.filters || !getRequireFieldRuleCategories(rule).includes(oldName)) {
+            continue;
+        }
+
+        const ruleKey = `${ONYXKEYS.COLLECTION.RULE}${ruleID}` as const;
+
+        onyxData.optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key: ruleKey, value: {filters: renameCategoryInRuleFilters(rule.filters, oldName, newName)}});
+        onyxData.failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: ruleKey, value: {filters: rule.filters}});
+    }
+
+    return onyxData;
+}
+
 function buildRequireFieldRuleOnyxData({
     rulesCollection,
     policyID,
     categoryName,
     policyCurrency,
-    policyCategories,
     changes,
 }: {
     rulesCollection: OnyxCollection<Rule> | undefined;
@@ -300,9 +316,6 @@ function buildRequireFieldRuleOnyxData({
 
     /** Only a threshold needs one, so the fields that apply to every expense leave it out. */
     policyCurrency?: string;
-
-    /** Read so a requirement on a category the admin just renamed is updated rather than written a second time. */
-    policyCategories?: PolicyCategories;
     changes: RequireFieldRuleChange[];
 }): OnyxData<typeof ONYXKEYS.COLLECTION.RULE> {
     if (!policyID) {
@@ -311,7 +324,7 @@ function buildRequireFieldRuleOnyxData({
 
     // A rule whose delete is still queued is on its way out, so writing to it would show the requirement coming
     // back and then losing it again once the delete reaches the server.
-    const categoryRules = getCategoryRequireFieldRules(rulesCollection, policyID, categoryName, true, policyCategories);
+    const categoryRules = getCategoryRequireFieldRules(rulesCollection, policyID, categoryName, true);
     const onyxData: Required<Pick<OnyxData<typeof ONYXKEYS.COLLECTION.RULE>, 'optimisticData' | 'successData' | 'failureData'>> = {
         optimisticData: [],
         successData: [],
@@ -386,6 +399,7 @@ function buildRequireFieldRuleOnyxData({
 }
 
 export {
+    buildRenamedCategoryRuleOnyxData,
     buildRequireFieldRuleOnyxData,
     getCategoryNamesWithRequireFieldRules,
     getCategoryRequireFieldRules,

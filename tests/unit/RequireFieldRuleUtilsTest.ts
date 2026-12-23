@@ -1,4 +1,5 @@
 import {
+    buildRenamedCategoryRuleOnyxData,
     buildRequireFieldRuleOnyxData,
     getCategoryNamesWithRequireFieldRules,
     getCategoryRequireFieldRules,
@@ -264,30 +265,6 @@ describe('RequireFieldRuleUtils', () => {
             expect(rules.map(({ruleID}) => ruleID)).toEqual(['1', '2']);
         });
 
-        it('finds a requirement under the name the category was renamed from', () => {
-            // Given a requirement on Car, which the admin renamed to Vehicle before the server answered
-            const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
-            const policyCategories = {Vehicle: {name: 'Vehicle', enabled: true, previousCategoryName: 'Car'}};
-
-            // When the renamed category's requirements are read
-            // Then the rule still naming the old category comes back, so saving updates it rather than writing a second one
-            expect(getCategoryRequireFieldRules(collection, POLICY_ID, 'Vehicle', false, policyCategories).map(({ruleID}) => ruleID)).toEqual(['1']);
-        });
-
-        it('leaves the old name alone once a category carries it again', () => {
-            // Given a requirement on Car, a category renamed away from Car, and a new category taking that name
-            const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
-            const policyCategories = {
-                Car: {name: 'Car', enabled: true},
-                Vehicle: {name: 'Vehicle', enabled: true, previousCategoryName: 'Car'},
-            };
-
-            // When the renamed category's requirements are read
-            // Then it claims nothing, because the rule belongs to the category that holds the name now
-            expect(getCategoryRequireFieldRules(collection, POLICY_ID, 'Vehicle', false, policyCategories)).toEqual([]);
-            expect(getCategoryRequireFieldRules(collection, POLICY_ID, 'Car', false, policyCategories).map(({ruleID}) => ruleID)).toEqual(['1']);
-        });
-
         it('returns nothing without a category', () => {
             // Given a collection holding a requirement
             const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
@@ -340,47 +317,6 @@ describe('RequireFieldRuleUtils', () => {
             expect(getRequireFieldRuleCategoryGroups(collection, POLICY_ID).map(({categoryName}) => categoryName)).toEqual(['']);
         });
 
-        it('reads a rule against the name a renamed category now carries', () => {
-            // Given a requirement on a category the admin renamed, which the rule still names until the server answers
-            const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
-            const policyCategories = {Vehicle: {name: 'Vehicle', enabled: true, previousCategoryName: 'Car'}};
-
-            // When the rules are grouped against the categories the admin sees
-            const groups = getRequireFieldRuleCategoryGroups(collection, POLICY_ID, policyCategories);
-
-            // Then the requirement sits under the new name, so its row survives the rename
-            expect(groups.map(({categoryName}) => categoryName)).toEqual(['Vehicle']);
-            expect(groups.at(0)?.rules.map(({ruleID}) => ruleID)).toEqual(['1']);
-        });
-
-        it('leaves a rule alone when a category still carries its name', () => {
-            // Given a requirement on Car, and another category that was once called Car before being renamed
-            const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
-            const policyCategories = {
-                Car: {name: 'Car', enabled: true},
-                Vehicle: {name: 'Vehicle', enabled: true, previousCategoryName: 'Car'},
-            };
-
-            // When the rules are grouped
-            // Then the live category keeps the requirement rather than the one that took its old name
-            expect(getRequireFieldRuleCategoryGroups(collection, POLICY_ID, policyCategories).map(({categoryName}) => categoryName)).toEqual(['Car']);
-        });
-
-        it('merges a renamed category into the group its new name already has', () => {
-            // Given one requirement naming the old name and another already naming the new one
-            const collection = {
-                [`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT)),
-                [`${ONYXKEYS.COLLECTION.RULE}2`]: asStoredRule({...buildCategoryRule(FIELD.ATTENDEES), filters: {left: CATEGORY, operator: EQUAL_TO, right: 'Vehicle'}}),
-            };
-            const policyCategories = {Vehicle: {name: 'Vehicle', enabled: true, previousCategoryName: 'Car'}};
-
-            // When the rules are grouped
-            // Then one row holds both, rather than two rows sharing a name
-            const groups = getRequireFieldRuleCategoryGroups(collection, POLICY_ID, policyCategories);
-            expect(groups.map(({categoryName}) => categoryName)).toEqual(['Vehicle']);
-            expect(groups.at(0)?.rules.map(({ruleID}) => ruleID)).toEqual(['1', '2']);
-        });
-
         it("leaves out another policy's rules", () => {
             // Given a requirement belonging to a different workspace
             const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT), OTHER_POLICY_ID)};
@@ -422,16 +358,6 @@ describe('RequireFieldRuleUtils', () => {
             // When the categories that already have requirements are collected
             // Then it still counts as having one, so opening it stays an edit
             expect([...getCategoryNamesWithRequireFieldRules(collection, POLICY_ID)]).toEqual(['Car']);
-        });
-
-        it('names a renamed category under the name the admin sees', () => {
-            // Given a requirement still naming what the category was called before the rename reaches the server
-            const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
-            const policyCategories = {Vehicle: {name: 'Vehicle', enabled: true, previousCategoryName: 'Car'}};
-
-            // When the categories that already have requirements are collected
-            // Then the new name is named, so the picker doesn't offer a category that already has requirements
-            expect([...getCategoryNamesWithRequireFieldRules(collection, POLICY_ID, policyCategories)]).toEqual(['Vehicle']);
         });
     });
 
@@ -717,6 +643,68 @@ describe('RequireFieldRuleUtils', () => {
             });
 
             // Then nothing is written, rather than a rule landing under an empty scope
+            expect(onyxData).toEqual({});
+        });
+    });
+    describe('buildRenamedCategoryRuleOnyxData', () => {
+        const RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}1`;
+
+        it('moves a requirement to the name the category now has', () => {
+            // Given a requirement on Car, which the admin is renaming to Vehicle
+            const collection = {[RULE_KEY]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
+
+            // When the rename is written
+            const onyxData = buildRenamedCategoryRuleOnyxData({rulesCollection: collection, policyID: POLICY_ID, oldName: 'Car', newName: 'Vehicle'});
+
+            // Then the rule matches on the new name straight away, so its row survives the rename offline
+            expect(onyxData.optimisticData).toEqual([{onyxMethod: 'merge', key: RULE_KEY, value: {filters: {left: CATEGORY, operator: EQUAL_TO, right: 'Vehicle'}}}]);
+            // And a refused rename puts the old name back, rather than leaving the rule pointing at a category that was never created
+            expect(onyxData.failureData).toEqual([{onyxMethod: 'merge', key: RULE_KEY, value: {filters: categoryFilter}}]);
+        });
+
+        it('renames inside a threshold requirement without touching the amount', () => {
+            // Given a receipt requirement, whose category sits beside an amount comparison in the filter tree
+            const collection = {[RULE_KEY]: asStoredRule(buildThresholdRule(FIELD.RECEIPT, '25'))};
+
+            // When the rename is written
+            const onyxData = buildRenamedCategoryRuleOnyxData({rulesCollection: collection, policyID: POLICY_ID, oldName: 'Car', newName: 'Vehicle'});
+
+            // Then only the category side changes, so the requirement still starts at the same amount
+            expect(onyxData.optimisticData?.at(0)?.value).toEqual({
+                filters: {left: {left: CATEGORY, operator: EQUAL_TO, right: 'Vehicle'}, operator: AND, right: {left: AMOUNT, operator: GREATER_THAN_OR_EQUAL_TO, right: '25'}},
+            });
+        });
+
+        it('leaves a rule naming another category alone', () => {
+            // Given a requirement on a category that is not the one being renamed
+            const collection = {[RULE_KEY]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
+
+            // When a different category is renamed
+            const onyxData = buildRenamedCategoryRuleOnyxData({rulesCollection: collection, policyID: POLICY_ID, oldName: 'Meals', newName: 'Food'});
+
+            // Then nothing is written, so an unrelated rename cannot move a requirement
+            expect(onyxData.optimisticData).toEqual([]);
+        });
+
+        it("leaves another workspace's rules alone", () => {
+            // Given a requirement on a category of the same name in a different workspace
+            const collection = {[RULE_KEY]: asStoredRule(buildCategoryRule(FIELD.COMMENT), OTHER_POLICY_ID)};
+
+            // When this workspace renames its own category
+            const onyxData = buildRenamedCategoryRuleOnyxData({rulesCollection: collection, policyID: POLICY_ID, oldName: 'Car', newName: 'Vehicle'});
+
+            // Then the other workspace keeps its requirement
+            expect(onyxData.optimisticData).toEqual([]);
+        });
+
+        it('writes nothing when the name is unchanged', () => {
+            // Given a requirement on Car and a rename that settles on the same name
+            const collection = {[RULE_KEY]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
+
+            // When the rename is written
+            const onyxData = buildRenamedCategoryRuleOnyxData({rulesCollection: collection, policyID: POLICY_ID, oldName: 'Car', newName: 'Car'});
+
+            // Then nothing is written, rather than queueing an update that changes nothing
             expect(onyxData).toEqual({});
         });
     });

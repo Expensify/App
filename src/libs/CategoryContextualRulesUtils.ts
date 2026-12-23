@@ -9,7 +9,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import CONST from '@src/CONST';
 import type {DynamicRouteSuffix} from '@src/ROUTES';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {Policy, PolicyCategories, PolicyCategory, Rule} from '@src/types/onyx';
+import type {Policy, PolicyCategory, Rule} from '@src/types/onyx';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
@@ -67,7 +67,6 @@ function getCategoryContextualRules({
     policyRules,
     category,
     categoryName,
-    policyCategories,
     translate,
     convertToDisplayString,
     convertToDisplayStringWithoutCurrency,
@@ -82,7 +81,6 @@ function getCategoryContextualRules({
     categoryName: string;
 
     /** Read so a category the admin just renamed still finds the rules that name what it was called. */
-    policyCategories?: PolicyCategories;
     translate: LocaleContextProps['translate'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
@@ -114,7 +112,7 @@ function getCategoryContextualRules({
 
     // A category holds a rule per requirement, which read as one setting, so they share a row. The summary is the
     // table's, so a category reads the same in both places.
-    const categoryRequireFieldRules = getCategoryRequireFieldRules(policyRules, policy.id, categoryName, false, policyCategories).filter(
+    const categoryRequireFieldRules = getCategoryRequireFieldRules(policyRules, policy.id, categoryName, false).filter(
         ({rule}) => isOffline || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
     );
     const requireFieldsSummary = formatRequireFieldsRuleDescriptions(getRequireFieldsRuleDescriptionsForRules(categoryRequireFieldRules, translate, convertToDisplayString, policyCurrency));

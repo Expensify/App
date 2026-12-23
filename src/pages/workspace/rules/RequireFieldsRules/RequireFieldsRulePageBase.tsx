@@ -26,7 +26,7 @@ import {clearDraftRequireFieldsRule, setDraftRequireFieldsRule, updateDraftRequi
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
-import {getCategoryNamesWithRequireFieldRules} from '@libs/RequireFieldRuleUtils';
+import {getCategoryNamesWithRequireFieldRules, getCategoryRequireFieldRules} from '@libs/RequireFieldRuleUtils';
 import {
     deleteRequireFieldsRule,
     getActiveFieldRequirementsDirection,
@@ -36,6 +36,7 @@ import {
     getRequireFieldsDraftFromGeneratedValues,
     getRequireFieldsFieldSettingUpdate,
     REQUIRE_FIELDS_SETTING_FIELD_KEYS,
+    getRequireFieldsCategoryFromRules,
     getRequireFieldsFormFromCategory,
     getRequireFieldsPendingActionForCategory,
     getRequireFieldsRuleValidationError,
@@ -113,11 +114,17 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
     // This route is deep linkable, so nothing else on the way in fetches the rules the delete button and the
     // described rule's category both read.
     useRulesPrefetch(policyID);
-    const categoryNamesWithRules = getCategoryNamesWithRequireFieldRules(rules, policyID, policyCategories);
+    const categoryNamesWithRules = getCategoryNamesWithRequireFieldRules(rules, policyID);
 
-    const category = categoryName ? policyCategories?.[categoryName] : undefined;
+    // The tab lists what the rules say, so the editor opens on them too rather than on the category object, which a
+    // backfilled requirement need not be mirrored onto.
+    const getCategoryFromRules = (name: string | undefined) =>
+        name ? getRequireFieldsCategoryFromRules(policyCategories?.[name], getCategoryRequireFieldRules(rules, policyID, name, false)) : undefined;
+
+    const routeCategory = categoryName ? policyCategories?.[categoryName] : undefined;
+    const category = getCategoryFromRules(categoryName);
     const selectedCategoryName = form?.[INPUT_IDS.CATEGORY];
-    const selectedCategory = selectedCategoryName ? policyCategories?.[selectedCategoryName] : undefined;
+    const selectedCategory = getCategoryFromRules(selectedCategoryName);
     const effectiveForm = form && selectedCategory ? getEffectiveRequireFieldsRuleForm(selectedCategory, form) : form;
     const categoryDisplayName = selectedCategoryName ? getDecodedCategoryName(selectedCategoryName) : undefined;
     const activeRuleKey = isEditing && categoryName ? categoryName : ROUTES.NEW;
@@ -138,7 +145,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
         setGeneratedCategoryName(undefined);
 
         if (didChangeSelectedCategory) {
-            const previousCategory = previousCategoryName ? policyCategories?.[previousCategoryName] : undefined;
+            const previousCategory = getCategoryFromRules(previousCategoryName);
             const previousEffectiveForm = form && previousCategory ? getEffectiveRequireFieldsRuleForm(previousCategory, form) : form;
             const preservedSettings: Partial<RequireFieldsRuleForm> = {};
             const nextTouchedFields = new Set<RequireFieldsRuleSettingFieldKey>();
@@ -443,7 +450,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
         backTo: initialCategoryName ? (categorySettingsBackPath ?? getWorkspaceCategorySettingsRoute(policyID, initialCategoryName)) : undefined,
     });
 
-    if (isEditing && categoryName && !category) {
+    if (isEditing && categoryName && !routeCategory) {
         return <NotFoundPage />;
     }
 

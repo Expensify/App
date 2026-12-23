@@ -52,7 +52,7 @@ function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFiel
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
 
     const selectedCategoryName = form?.[INPUT_IDS.CATEGORY];
-    const categoryNamesWithRules = getCategoryNamesWithRequireFieldRules(rules, policyID, policyCategories);
+    const categoryNamesWithRules = getCategoryNamesWithRequireFieldRules(rules, policyID);
 
     const {
         categories,

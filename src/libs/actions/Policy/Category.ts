@@ -43,7 +43,7 @@ import {isOptionEnabled} from '@libs/OptionsListUtils';
 // eslint-disable-next-line no-restricted-imports - required categories only apply to Collect and Control, which are the paid group plans
 import {goBackWhenEnableFeature, isPaidGroupPolicy, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
 import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
-import {buildRequireFieldRuleOnyxData} from '@libs/RequireFieldRuleUtils';
+import {buildRenamedCategoryRuleOnyxData, buildRequireFieldRuleOnyxData} from '@libs/RequireFieldRuleUtils';
 import type {RequireFieldRuleChange} from '@libs/RequireFieldRuleUtils';
 
 import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
@@ -298,6 +298,9 @@ function buildReceiptRequireFieldRuleChange(field: RequireFieldActionField, maxA
     return {field, value: true, amountThreshold: maxAmount};
 }
 
+/** The keys a command the rule writes are folded into already touches. A rename reaches the policy as well. */
+type RequireFieldRuleOnyxDataKey = typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES | typeof ONYXKEYS.COLLECTION.POLICY;
+
 /**
  * Adds the rule writes that keep the rules collection in step with a per-category command.
  *
@@ -305,9 +308,9 @@ function buildReceiptRequireFieldRuleChange(field: RequireFieldActionField, maxA
  * leave them at their old values until the server answered.
  */
 function withRequireFieldRuleOnyxData(
-    onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES>,
+    onyxData: OnyxData<RequireFieldRuleOnyxDataKey>,
     ruleOnyxData: OnyxData<typeof ONYXKEYS.COLLECTION.RULE>,
-): OnyxData<typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES | typeof ONYXKEYS.COLLECTION.RULE> {
+): OnyxData<RequireFieldRuleOnyxDataKey | typeof ONYXKEYS.COLLECTION.RULE> {
     return {
         ...onyxData,
         optimisticData: [...(onyxData.optimisticData ?? []), ...(ruleOnyxData.optimisticData ?? [])],
@@ -397,7 +400,6 @@ function setPolicyCategoryDescriptionRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
-        policyCategories,
         changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT, value: areCommentsRequired ? true : undefined}],
     });
 
@@ -482,7 +484,6 @@ function setPolicyCategoryReceiptsRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
-        policyCategories: policyData.categories,
         policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
         changes: [buildReceiptRequireFieldRuleChange(CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT, maxAmountNoReceipt)],
     });
@@ -566,7 +567,6 @@ function removePolicyCategoryReceiptsRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
-        policyCategories: policyData.categories,
         policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
         changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT}],
     });
@@ -652,7 +652,6 @@ function setPolicyCategoryItemizedReceiptsRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
-        policyCategories: policyData.categories,
         policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
         changes: [buildReceiptRequireFieldRuleChange(CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT, maxAmountNoItemizedReceipt)],
     });
@@ -736,7 +735,6 @@ function removePolicyCategoryItemizedReceiptsRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
-        policyCategories: policyData.categories,
         policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
         changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT}],
     });
@@ -831,7 +829,6 @@ function setPolicyCategoryReceiptsAndItemizedReceiptRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
-        policyCategories: policyData.categories,
         policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
         changes: [
             buildReceiptRequireFieldRuleChange(CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT, maxAmountNoReceipt),
@@ -966,6 +963,7 @@ function renamePolicyCategory(
     policyCategory: {oldName: string; newName: string},
     isVendorMatchingBetaEnabled: boolean | undefined,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+    rules?: OnyxCollection<Rule>,
 ) {
     const policy = policyData.policy;
     const policyID = policy.id;
@@ -1095,7 +1093,18 @@ function renamePolicyCategory(
         completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.RENAME_WORKSPACE_CATEGORY, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
+    const renamedCategoryRuleOnyxData = buildRenamedCategoryRuleOnyxData({
+        rulesCollection: rules,
+        policyID,
+        oldName: policyCategory.oldName,
+        newName: policyCategory.newName,
+    });
+
+    API.write(
+        WRITE_COMMANDS.RENAME_WORKSPACE_CATEGORY,
+        parameters,
+        withReviewWorkspaceSettingsTaskData(withRequireFieldRuleOnyxData(onyxData, renamedCategoryRuleOnyxData), reviewWorkspaceSettingsTaskData),
+    );
 }
 
 function setPolicyCategoryPayrollCode(policyID: string, categoryName: string, payrollCode: string, policyCategories: PolicyCategories = {}) {
@@ -2197,7 +2206,6 @@ function setPolicyCategoryAttendeesRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
-        policyCategories,
         changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES, value: areAttendeesRequired ? true : undefined}],
     });
 

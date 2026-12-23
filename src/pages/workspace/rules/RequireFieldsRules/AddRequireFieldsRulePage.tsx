@@ -27,13 +27,12 @@ function AddRequireFieldsRulePage({route}: AddRequireFieldsRulePageProps) {
     const {areRulesLoading} = useRulesPrefetch(policyID);
 
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
 
     // Field requirements are one per category, so reaching Create new rule for a category that already has them
     // is really an edit. Passing categoryName seeds the form from the category instead of opening it empty, and
     // stops an unchanged save from failing validation. initialCategoryName stays set so saving still returns to
     // the category details page rather than the New rule hub we came from.
-    const hasExistingRule = !!categoryName && getCategoryNamesWithRequireFieldRules(rules, policyID, policyCategories).has(categoryName);
+    const hasExistingRule = !!categoryName && getCategoryNamesWithRequireFieldRules(rules, policyID).has(categoryName);
 
     // Opening as a create and switching to an edit once the rules land reseeds the draft from the category, so
     // anything the admin set in between is thrown away.

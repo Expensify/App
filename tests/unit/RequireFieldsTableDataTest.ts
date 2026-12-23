@@ -2,7 +2,8 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
-import {getRequireFieldsTableData} from '@libs/RequireFieldsRulesUtils';
+import {getCategoryRequireFieldRules} from '@libs/RequireFieldRuleUtils';
+import {getRequireFieldsCategoryFromRules, getRequireFieldsTableData} from '@libs/RequireFieldsRulesUtils';
 import {toIndexMap} from '@libs/RuleUtils';
 
 import CONST from '@src/CONST';
@@ -247,5 +248,61 @@ describe('getRequireFieldsTableData', () => {
         expect(buildTableData(rules)).toHaveLength(0);
         expect(buildTableData(rules, true)).toHaveLength(1);
         expect(buildTableData(rules, true).at(0)?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+    });
+});
+
+describe('getRequireFieldsCategoryFromRules', () => {
+    const car = policyCategories.Car;
+
+    /** Narrows through the same reader the editor uses, so the fixtures cannot drift from what it is handed. */
+    function project(rules: Rule[]) {
+        const collection = Object.fromEntries(rules.map((rule, index) => [`${ONYXKEYS.COLLECTION.RULE}${index + 1}`, rule]));
+
+        return getRequireFieldsCategoryFromRules(car, getCategoryRequireFieldRules(collection, POLICY_ID, 'Car'));
+    }
+
+    it('reads each requirement into the field the editor opens on', () => {
+        // Given a category requiring a description and a receipt from $25
+        const projected = project([buildRule(FIELD.COMMENT, 'Car'), buildRule(FIELD.RECEIPT, 'Car', '25.00 USD')]);
+
+        // Then both requirements show, and the fields no rule names stay unset so they read as the workspace default
+        expect(projected?.areCommentsRequired).toBe(true);
+        expect(projected?.maxAmountNoReceipt).toBe(2500);
+        expect(projected?.areAttendeesRequired).toBe(false);
+        expect(projected?.maxAmountNoItemizedReceipt).toBeNull();
+    });
+
+    it('reads a waived receipt the category object never carried', () => {
+        // Given a backfilled waiver, which is the case the category object can be missing
+        const projected = project([buildRule(FIELD.RECEIPT, 'Car', undefined, false)]);
+
+        // Then the editor opens on the waive, so an admin can tell it apart from the workspace default and clear it
+        expect(projected?.maxAmountNoReceipt).toBe(CONST.DISABLED_MAX_EXPENSE_VALUE);
+    });
+
+    it('reads a requirement with no threshold as starting at the first cent', () => {
+        // Given a receipt requirement that names no amount
+        const projected = project([buildRule(FIELD.RECEIPT, 'Car')]);
+
+        // Then it starts at zero rather than reading as absent
+        expect(projected?.maxAmountNoReceipt).toBe(0);
+    });
+
+    it('drops a requirement whose rule is on its way out', () => {
+        // Given a category clearing its description while keeping its attendees requirement
+        const leaving = {...buildRule(FIELD.COMMENT, 'Car'), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
+        const projected = project([leaving, buildRule(FIELD.ATTENDEES, 'Car')]);
+
+        // Then the editor opens without it, rather than offering to clear something already being cleared
+        expect(projected?.areCommentsRequired).toBe(false);
+        expect(projected?.areAttendeesRequired).toBe(true);
+    });
+
+    it('ignores what the category object still says about these fields', () => {
+        // Given a category object holding a requirement that no rule backs
+        const projected = getRequireFieldsCategoryFromRules({...car, areCommentsRequired: true}, []);
+
+        // Then the rules decide, so the list and the editor cannot disagree
+        expect(projected?.areCommentsRequired).toBe(false);
     });
 });

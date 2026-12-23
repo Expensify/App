@@ -32,6 +32,7 @@ import {
     setPolicyCategoryReceiptsAndItemizedReceiptRequired,
     setPolicyCategoryReceiptsRequired,
 } from './actions/Policy/Category';
+import {setDraftRequireFieldsRule} from './actions/User';
 import {getDecodedCategoryName} from './CategoryUtils';
 import {
     isPendingDeleteOrUpdate,
@@ -323,7 +324,8 @@ function saveRequireFieldsRule(
     }
 
     const policyCategories = policyData.categories;
-    const category = policyCategories?.[categoryName];
+    // What the editor opened on, so a requirement the category object does not carry is still compared against.
+    const category = getRequireFieldsCategoryFromRules(policyCategories?.[categoryName], getCategoryRequireFieldRules(rules, policyData.policy.id, categoryName));
     const initialForm = getRequireFieldsFormFromCategory(category);
     const effectiveForm = getEffectiveRequireFieldsRuleForm(category, form);
     // Drained to {} after the first write so this save's optimistic task tick fires exactly once, even though it can trigger up to five API.write calls below.
@@ -406,7 +408,7 @@ function deleteRequireFieldsRule(
 
     // The row is built from the rules, so a requirement the category object no longer carries still shows and still
     // has to go. Reading both means the delete covers what the row listed, whichever of the two it came from.
-    const ruleFields = new Set(getCategoryRequireFieldRules(rules, policyID, categoryName, true, policyCategories).flatMap(({rule}) => getRequireFieldRuleFields(rule)));
+    const ruleFields = new Set(getCategoryRequireFieldRules(rules, policyID, categoryName, true).flatMap(({rule}) => getRequireFieldRuleFields(rule)));
 
     // Drained to {} after the first write so this delete's optimistic task tick fires exactly once, even though it can trigger up to four API.write calls below.
     let remainingTaskData = reviewWorkspaceSettingsTaskData;
@@ -564,6 +566,14 @@ const RULE_TYPE_BY_REQUIRE_FIELD = {
     [CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT]: CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_ITEMIZED_RECEIPTS_OVER,
 } as const satisfies Record<RequireFieldActionField, RequireFieldsRuleType>;
 
+/** The category field each requirement is stored in while the per-category commands are what writes them back. */
+const CATEGORY_FIELD_BY_REQUIRE_FIELD = {
+    [CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT]: 'areCommentsRequired',
+    [CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES]: 'areAttendeesRequired',
+    [CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT]: 'maxAmountNoReceipt',
+    [CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT]: 'maxAmountNoItemizedReceipt',
+} as const satisfies Record<RequireFieldActionField, RequireFieldsPendingFieldKey>;
+
 /** The order a category's requirements read in, so a row stays the same however the collection hands its rules back. */
 const REQUIRE_FIELD_DESCRIPTION_ORDER: RequireFieldActionField[] = [
     CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT,
@@ -572,16 +582,14 @@ const REQUIRE_FIELD_DESCRIPTION_ORDER: RequireFieldActionField[] = [
     CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES,
 ];
 
-/** The requirements a category's rules spell out, one description per field they name. */
-function getRequireFieldsRuleDescriptionsForRules(
-    rules: RequireFieldRuleWithID[],
-    translate: LocaleContextProps['translate'],
-    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
-    policyCurrency: string,
-): string[] {
+/**
+ * What a category's rules require, one entry per field.
+ *
+ * A row whose every rule is going still describes what is leaving, so the strikethrough has something to strike out.
+ * Otherwise a requirement on its way out is not what the category requires, and the rule replacing it is.
+ */
+function getRequireFieldsRequirementsByField(rules: RequireFieldRuleWithID[]): Map<RequireFieldActionField, {action: RequireFieldAction; rule: Rule}> {
     const requirementsByField = new Map<RequireFieldActionField, {action: RequireFieldAction; rule: Rule}>();
-    // A row whose every rule is going describes what is leaving, so the strikethrough has something to strike out.
-    // Otherwise a requirement on its way out is not what the category requires, so it describes nothing.
     const isEveryRuleLeaving = getRequireFieldsRulesPendingAction(rules) === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 
     for (const {rule} of rules) {
@@ -597,7 +605,71 @@ function getRequireFieldsRuleDescriptionsForRules(
         }
     }
 
-    return [...requirementsByField.values()]
+    return requirementsByField;
+}
+
+/**
+ * A category as its rules describe it, in the shape the requirement predicates already read.
+ *
+ * The tab lists what the rules say, so the editor opens on them too. Reading the category object instead would miss a
+ * requirement the backfill has written as a rule without mirroring it back onto the category.
+ */
+function getRequireFieldsCategoryFromRules(category: PolicyCategory | undefined, rules: RequireFieldRuleWithID[]): PolicyCategory | undefined {
+    if (!category) {
+        return undefined;
+    }
+
+    const pendingFields: PolicyCategory['pendingFields'] = {...category.pendingFields};
+    const projectedCategory: PolicyCategory = {
+        ...category,
+        areCommentsRequired: false,
+        areAttendeesRequired: false,
+        maxAmountNoReceipt: null,
+        maxAmountNoItemizedReceipt: null,
+        pendingFields,
+    };
+
+    // The rules own these four fields here, so whatever the category object still says about them is dropped before
+    // the rules are read in.
+    for (const categoryField of Object.values(CATEGORY_FIELD_BY_REQUIRE_FIELD)) {
+        delete pendingFields[categoryField];
+    }
+
+    for (const [field, {action, rule}] of getRequireFieldsRequirementsByField(rules)) {
+        // No amount comparison means the requirement starts at the first cent, which the category object spells as 0.
+        const receiptAmount = action.value === false ? CONST.DISABLED_MAX_EXPENSE_VALUE : (getRequireFieldRuleAmountThreshold(rule) ?? 0);
+
+        switch (field) {
+            case CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT:
+                projectedCategory.areCommentsRequired = action.value !== false;
+                break;
+            case CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES:
+                projectedCategory.areAttendeesRequired = action.value !== false;
+                break;
+            case CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT:
+                projectedCategory.maxAmountNoReceipt = receiptAmount;
+                break;
+            case CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT:
+                projectedCategory.maxAmountNoItemizedReceipt = receiptAmount;
+                break;
+            default:
+                break;
+        }
+
+        pendingFields[CATEGORY_FIELD_BY_REQUIRE_FIELD[field]] = rule.pendingAction ?? undefined;
+    }
+
+    return projectedCategory;
+}
+
+/** The requirements a category's rules spell out, one description per field they name. */
+function getRequireFieldsRuleDescriptionsForRules(
+    rules: RequireFieldRuleWithID[],
+    translate: LocaleContextProps['translate'],
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
+    policyCurrency: string,
+): string[] {
+    return [...getRequireFieldsRequirementsByField(rules).values()]
         .sort((first, second) => REQUIRE_FIELD_DESCRIPTION_ORDER.indexOf(first.action.field) - REQUIRE_FIELD_DESCRIPTION_ORDER.indexOf(second.action.field))
         .flatMap(({action, rule}) => {
             const direction = action.value === false ? CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE : CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE;
@@ -630,6 +702,7 @@ function getRequireFieldsRulesPendingAction(rules: RequireFieldRuleWithID[]): Pe
 function createRequireFieldsTableItem({
     policyID,
     categoryName,
+    category,
     rules,
     translate,
     convertToDisplayString,
@@ -638,6 +711,7 @@ function createRequireFieldsTableItem({
 }: {
     policyID: string;
     categoryName: string;
+    category: PolicyCategory | undefined;
     rules: RequireFieldRuleWithID[];
     translate: LocaleContextProps['translate'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
@@ -666,7 +740,15 @@ function createRequireFieldsTableItem({
         searchTokens: [decodedCategoryName, ruleDescription, typeLabel, translate('workspace.rules.requireFieldsRule.title'), ...ruleDescriptions],
         pendingAction,
         disabled: isPendingDelete,
-        action: () => onNavigate(ROUTES.RULES_REQUIRE_FIELDS_RULE_EDIT.getRoute(policyID, categoryName)),
+        // Seeding here rather than only in the editor keeps a draft left behind by another category's row from
+        // deciding what this one saves.
+        action: () => {
+            setDraftRequireFieldsRule({
+                [INPUT_IDS.CATEGORY]: categoryName,
+                ...getRequireFieldsFormFromCategory(getRequireFieldsCategoryFromRules(category, rules)),
+            });
+            onNavigate(ROUTES.RULES_REQUIRE_FIELDS_RULE_EDIT.getRoute(policyID, categoryName));
+        },
     };
 }
 
@@ -697,7 +779,7 @@ function getRequireFieldsTableData({
     const policyCurrency = policy.outputCurrency ?? CONST.CURRENCY.USD;
 
     return (
-        getRequireFieldRuleCategoryGroups(rules, policyID, policyCategories)
+        getRequireFieldRuleCategoryGroups(rules, policyID)
             // A rule naming no category, or one naming a category that is gone or turned off, has no row to sit in
             // while the per-category commands are what writes these settings back.
             .filter(({categoryName}) => !!policyCategories[categoryName]?.enabled)
@@ -710,6 +792,7 @@ function getRequireFieldsTableData({
                 createRequireFieldsTableItem({
                     policyID,
                     categoryName,
+                    category: policyCategories[categoryName],
                     rules: categoryRules,
                     translate,
                     convertToDisplayString,
@@ -978,6 +1061,7 @@ export {
     getRequireFieldsFieldCouplingTooltipKey,
     getRequireFieldsDraftFromGeneratedValues,
     getRequireFieldsFieldSettingUpdate,
+    getRequireFieldsCategoryFromRules,
     getRequireFieldsFormFromCategory,
     getRequireFieldsPendingActionForCategory,
     getRequireFieldsRuleBackToRoute,

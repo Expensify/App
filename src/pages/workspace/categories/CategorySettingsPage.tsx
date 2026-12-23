@@ -98,7 +98,6 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
               policy,
               policyRules: rules,
               category: policyCategory,
-              policyCategories,
               categoryName: policyCategory.name,
               translate,
               convertToDisplayString,
