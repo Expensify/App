@@ -57,14 +57,17 @@ import {
     getEligibleBankAccountsForCard,
     getEligibleBankAccountsForUkEuCard,
     getExpensifyCardEnrollmentRoute,
+    getExpensifyCardFeedIDs,
     getFeedNameForDisplay,
     getFeedType,
     getFilteredCardList,
+    getLinkedPolicyIDsFromExpensifyCardSettings,
     getMonthFromExpirationDateString,
     getOriginalCompanyFeeds,
     getPlaidCountryForFeed,
     getPlaidInstitutionIconUrl,
     getPlaidInstitutionId,
+    getPolicyLinkedExpensifyCardFeedIDs,
     getSelectedFeed,
     getTranslationKeyForCardStatus,
     getVisibleExpensifyCardLimitTypes,
@@ -125,6 +128,7 @@ import type {
     CompanyCardFeedWithDomainID,
     Domain,
     ExpensifyCardSettings,
+    ExpensifyCardSettingsBase,
     PersonalDetailsList,
     Policy,
     Transaction,
@@ -436,11 +440,24 @@ const policyWithCardsDisabled = createMock<Policy>({
 });
 
 const cardSettingsWithPaymentBankAccountID = createMock<ExpensifyCardSettings>({
-    paymentBankAccountID: 12345,
+    US: {
+        paymentBankAccountID: 12345,
+    },
 });
 
 const cardSettingsWithoutPaymentBankAccountID = createMock<ExpensifyCardSettings>({
-    paymentBankAccountID: undefined,
+    US: {
+        paymentBankAccountID: undefined,
+    },
+});
+
+// Settings kept at the top level instead of under a program key, which are not read as a card program
+const topLevelOnlyCardSettings = createMock<ExpensifyCardSettings & ExpensifyCardSettingsBase>({
+    paymentBankAccountID: 12345,
+    limit: 50000,
+    currentBalance: 1000,
+    remainingLimit: 49000,
+    linkedPolicyIDs: ['policyID'],
 });
 
 const cardFeedsCollection: Record<string, CardFeeds> = {
@@ -2350,6 +2367,15 @@ describe('CardUtils', () => {
 
         it('should return false when cardSettings has no payment bank account ID', () => {
             const result = isExpensifyCardFullySetUp(policyWithCardsEnabled, cardSettingsWithoutPaymentBankAccountID);
+            expect(result).toBe(false);
+        });
+
+        it('should return false when the settlement account is only at the top level of the settings', () => {
+            // Given card settings that keep the settlement account at the top level instead of under a program key
+            // When checking whether the Expensify Card is set up on a workspace with Expensify Cards enabled
+            const result = isExpensifyCardFullySetUp(policyWithCardsEnabled, topLevelOnlyCardSettings);
+
+            // Then it is not set up, because only a program's settings count
             expect(result).toBe(false);
         });
 
@@ -4754,18 +4780,9 @@ describe('CardUtils', () => {
         });
     });
     describe('getCardSettings', () => {
-        const flatSettings = createMock<ExpensifyCardSettings>({
-            paymentBankAccountID: 12345,
-            limit: 50000,
-            currentBalance: 1000,
-            remainingLimit: 49000,
-        });
-
         const nestedSettings = createMock<ExpensifyCardSettings>({
             domainName: 'example.com',
             preferredPolicy: 'policyID',
-            paymentBankAccountID: 12345,
-            limit: 50000,
             US: {
                 paymentBankAccountID: 67890,
                 limit: 30000,
@@ -4790,16 +4807,22 @@ describe('CardUtils', () => {
             expect(result).toBeUndefined();
         });
 
-        it('should fall back to flat root when no nested keys exist and feedCountry is not provided', () => {
-            const result = getCardSettings(flatSettings);
-            expect(result?.paymentBankAccountID).toBe(12345);
-            expect(result?.limit).toBe(50000);
+        it('should return undefined when the settings only exist at the top level', () => {
+            // Given card settings that keep their program fields at the top level instead of under a program key
+            // When reading the settings without a program key, the way most Expensify Card pages do
+            const result = getCardSettings(topLevelOnlyCardSettings);
+
+            // Then no card program is found, so the domain is not treated as having one set up
+            expect(result).toBeUndefined();
         });
 
-        it('should fall back to flat root when no nested keys exist and feedCountry is undefined', () => {
-            const result = getCardSettings(flatSettings, undefined);
-            expect(result?.paymentBankAccountID).toBe(12345);
-            expect(result?.limit).toBe(50000);
+        it('should return undefined when the settings only exist at the top level and a program key is passed', () => {
+            // Given card settings that keep their program fields at the top level instead of under a program key
+            // When reading the settings of the US program
+            const result = getCardSettings(topLevelOnlyCardSettings, 'US');
+
+            // Then no settings are returned, because the US program has none of its own
+            expect(result).toBeUndefined();
         });
 
         it('should return merged root + nested when feedCountry matches a nested key', () => {
@@ -4861,6 +4884,74 @@ describe('CardUtils', () => {
             const result = getCardSettings(currentSettings);
             expect(result?.paymentBankAccountID).toBe(55555);
             expect(result?.domainName).toBe('legacy.com');
+        });
+    });
+
+    describe('getLinkedPolicyIDsFromExpensifyCardSettings', () => {
+        it('returns the linked policies of every program', () => {
+            // Given card settings with policies linked to the US and Travel Billing programs, one of them in both with a different case
+            const settings = createMock<ExpensifyCardSettings>({
+                US: {linkedPolicyIDs: ['policy1', 'policy2']},
+                TRAVEL_US: {linkedPolicyIDs: ['POLICY2', 'policy3']},
+            });
+
+            // When the linked policies are read
+            const result = getLinkedPolicyIDsFromExpensifyCardSettings(settings);
+
+            // Then every program's policies are returned once
+            expect(result).toEqual(['policy1', 'policy2', 'policy3']);
+        });
+
+        it('ignores linked policies kept only at the top level of the settings', () => {
+            // Given card settings that keep their linked policies at the top level instead of under a program key
+            // When the linked policies are read
+            const result = getLinkedPolicyIDsFromExpensifyCardSettings(topLevelOnlyCardSettings);
+
+            // Then none are found, so the feed is not treated as linked to any workspace
+            expect(result).toBeUndefined();
+        });
+    });
+
+    describe('getPolicyLinkedExpensifyCardFeedIDs', () => {
+        const fundID = '123';
+        const [cardFeedID, travelFeedID] = getExpensifyCardFeedIDs(fundID);
+
+        it('returns the card and Travel Billing feeds of the programs linked to the policy', () => {
+            // Given a fund whose US and Travel Billing programs are both linked to the policy
+            const settings = createMock<ExpensifyCardSettings>({
+                US: {linkedPolicyIDs: ['policyID']},
+                TRAVEL_US: {linkedPolicyIDs: ['policyID']},
+            });
+
+            // When the feeds linked to the policy are read
+            const result = getPolicyLinkedExpensifyCardFeedIDs(settings, fundID, 'policyID');
+
+            // Then both feeds are returned
+            expect(result).toEqual([cardFeedID, travelFeedID]);
+        });
+
+        it('returns only the card feed when the policy is the preferred policy at the top level', () => {
+            // Given a fund whose domain names the policy as its preferred workspace at the top level of the settings
+            const settings = createMock<ExpensifyCardSettings>({
+                preferredPolicy: 'policyID',
+                US: {paymentBankAccountID: 12345},
+                TRAVEL_US: {paymentBankAccountID: 12345},
+            });
+
+            // When the feeds linked to the policy are read
+            const result = getPolicyLinkedExpensifyCardFeedIDs(settings, fundID, 'policyID');
+
+            // Then only the card feed is returned, because Travel Billing is linked through its own program settings
+            expect(result).toEqual([cardFeedID]);
+        });
+
+        it('returns no feeds when the policy is linked only at the top level of the settings', () => {
+            // Given a fund that keeps its linked policies at the top level instead of under a program key
+            // When the feeds linked to the policy are read
+            const result = getPolicyLinkedExpensifyCardFeedIDs(topLevelOnlyCardSettings, fundID, 'policyID');
+
+            // Then no feed is returned, because only a program's settings link a workspace
+            expect(result).toEqual([]);
         });
     });
 

@@ -39,7 +39,7 @@ function getDualEntrySettlementStreamFeedbackKey(streamKey: DualEntrySettlementS
 
 /**
  * Returns whether the workspace has a US Expensify Card program set up for USD settlement syncing.
- * Checks only US, CURRENT, and legacy root settings so UK/EU-only workspaces do not see the US section.
+ * Checks only the US and CURRENT programs so UK/EU-only workspaces do not see the US section.
  */
 function hasDualEntryUSExpensifyCardProgram(areExpensifyCardsEnabled: boolean | undefined, allCardSettings: OnyxCollection<ExpensifyCardSettings>): boolean {
     return hasUSExpensifyCardProgram(areExpensifyCardsEnabled, allCardSettings);

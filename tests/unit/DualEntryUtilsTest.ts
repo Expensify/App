@@ -7,7 +7,7 @@ import {
 } from '@libs/DualEntryUtils';
 
 import CONST from '@src/CONST';
-import type {ExpensifyCardSettings} from '@src/types/onyx';
+import type {ExpensifyCardSettings, ExpensifyCardSettingsBase} from '@src/types/onyx';
 import type {DualEntryAccount, DualEntryConnectionData, DualEntryConnectionsConfig} from '@src/types/onyx/Policy';
 
 import createMock from '../utils/createMock';
@@ -105,7 +105,7 @@ describe('DualEntryUtils', () => {
     });
 
     describe('hasDualEntryUSExpensifyCardProgram', () => {
-        function buildCardSettings(settings: Partial<ExpensifyCardSettings>) {
+        function buildCardSettings(settings: Partial<ExpensifyCardSettings & ExpensifyCardSettingsBase>) {
             return {feed: createMock<ExpensifyCardSettings>(settings)};
         }
 
@@ -120,21 +120,28 @@ describe('DualEntryUtils', () => {
             expect(hasDualEntryUSExpensifyCardProgram(true, travelOnlyCardSettings)).toBe(false);
         });
 
-        it('returns true for US, CURRENT, and legacy root card programs when Expensify Cards are enabled', () => {
-            // Given feeds configured under US, CURRENT, or legacy flat root settings, including alongside a GB program
+        it('returns true for US and CURRENT card programs when Expensify Cards are enabled', () => {
+            // Given feeds configured under US or CURRENT, including alongside a GB program
             const usAndGbCardSettings = buildCardSettings({
                 [CONST.COUNTRY.US]: {paymentBankAccountID: 111},
                 [CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP},
             });
             const currentCardSettings = buildCardSettings({[CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT]: {paymentBankAccountID: 222}});
-            const legacyRootCardSettings = buildCardSettings({paymentBankAccountID: 333});
 
             // When checking US program availability while cards are enabled versus disabled
-            // Then all three US layouts return true only while Expensify Cards are enabled
+            // Then both US programs return true only while Expensify Cards are enabled
             expect(hasDualEntryUSExpensifyCardProgram(true, usAndGbCardSettings)).toBe(true);
             expect(hasDualEntryUSExpensifyCardProgram(true, currentCardSettings)).toBe(true);
-            expect(hasDualEntryUSExpensifyCardProgram(true, legacyRootCardSettings)).toBe(true);
             expect(hasDualEntryUSExpensifyCardProgram(false, usAndGbCardSettings)).toBe(false);
+        });
+
+        it('returns false when the settlement account is only at the top level of the settings', () => {
+            // Given a feed that keeps its settlement account at the top level instead of under a program key
+            const topLevelOnlyCardSettings = buildCardSettings({paymentBankAccountID: 333});
+
+            // When checking whether a US Expensify Card program is set up
+            // Then it is not, because only a program's settings count
+            expect(hasDualEntryUSExpensifyCardProgram(true, topLevelOnlyCardSettings)).toBe(false);
         });
     });
 
@@ -166,8 +173,8 @@ describe('DualEntryUtils', () => {
         });
 
         it('ignores a settlement account that belongs to the US program', () => {
-            // Given a feed whose settlement account sits at the root, where the US program keeps it, and a UK/EU block without one
-            const cardSettings = buildCardSettings({paymentBankAccountID: 111, [CONST.COUNTRY.GB]: {currency: CONST.CURRENCY.GBP}});
+            // Given a feed whose US program has a settlement account and whose UK/EU block has none
+            const cardSettings = buildCardSettings({[CONST.COUNTRY.US]: {paymentBankAccountID: 111}, [CONST.COUNTRY.GB]: {currency: CONST.CURRENCY.GBP}});
 
             // When the GBP stream is checked
             // Then it is not available, because the UK/EU program has no settlement account and produces no settlements

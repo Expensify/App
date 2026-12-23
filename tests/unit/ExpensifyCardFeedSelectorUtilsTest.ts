@@ -2,7 +2,7 @@ import {getAdminExpensifyCardFeedEntries, getExpensifyCardFeedDescription} from 
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Card, CardList, Domain, ExpensifyCardSettings, Policy} from '@src/types/onyx';
+import type {Card, CardList, Domain, ExpensifyCardSettings, ExpensifyCardSettingsBase, Policy} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -52,7 +52,7 @@ function configuredFeedSettings(overrides: Partial<ExpensifyCardSettings> = {}):
 
 describe('getExpensifyCardFeedDescription', () => {
     it('returns domainName from card settings root', () => {
-        const settings: ExpensifyCardSettings = {domainName: 'example.com', isEnabled: true};
+        const settings: ExpensifyCardSettings = {domainName: 'example.com'};
         expect(getExpensifyCardFeedDescription(settings, {})).toBe('example.com');
     });
 
@@ -67,7 +67,7 @@ describe('getExpensifyCardFeedDescription', () => {
     });
 
     it('falls back to domain email when settings have no domainName', () => {
-        const settings: ExpensifyCardSettings = {isEnabled: true};
+        const settings: ExpensifyCardSettings = {};
         const domains: OnyxCollection<Domain> = {
             [`${ONYXKEYS.COLLECTION.DOMAIN}${fundID}`]: createDomain('+@company.com', fundID),
         };
@@ -76,7 +76,7 @@ describe('getExpensifyCardFeedDescription', () => {
     });
 
     it('falls back to card list domainName when settings and domain email are missing', () => {
-        const settings: ExpensifyCardSettings = {isEnabled: true};
+        const settings: ExpensifyCardSettings = {};
         const cardList = createCardList(
             createRandomExpensifyCard(1, {
                 fundID: fundID.toString(),
@@ -88,7 +88,7 @@ describe('getExpensifyCardFeedDescription', () => {
     });
 
     it('falls back to workspace policy owner domain when fundID matches policyAccountID', () => {
-        const settings: ExpensifyCardSettings = {isEnabled: true};
+        const settings: ExpensifyCardSettings = {};
         const policies = createPolicyCollection([
             createAdminPolicy({
                 id: policyID,
@@ -103,7 +103,7 @@ describe('getExpensifyCardFeedDescription', () => {
 describe('getAdminExpensifyCardFeedEntries', () => {
     const currentUserAccountID = 999;
     const feedFundID = 1234;
-    const feedSettings: ExpensifyCardSettings = configuredFeedSettings({isEnabled: true});
+    const feedSettings: ExpensifyCardSettings = configuredFeedSettings();
     const cardSettingsCollection: OnyxCollection<ExpensifyCardSettings> = {
         [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${feedFundID}`]: feedSettings,
     };
@@ -176,15 +176,15 @@ describe('getAdminExpensifyCardFeedEntries', () => {
         expect(entries.at(0)?.fundID).toBe(feedFundID);
     });
 
-    it('hides an un-nested pre-2024 feed by default and shows it when CURRENT is requested', () => {
-        // Given a pre-2024 feed stored un-nested, with its settlement account on the settings root
-        const unNestedSettings: OnyxCollection<ExpensifyCardSettings> = {
-            [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${feedFundID}`]: {paymentBankAccountID: 23242},
+    it('hides a pre-2024 feed by default and shows it when CURRENT is requested', () => {
+        // Given a pre-2024 feed with its settlement account under the CURRENT program
+        const currentProgramSettings: OnyxCollection<ExpensifyCardSettings> = {
+            [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${feedFundID}`]: {[CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT]: {paymentBankAccountID: 23242}},
         };
 
         // When the entries are listed with the default programs, and then with CURRENT included
-        const defaultEntries = getAdminExpensifyCardFeedEntries(unNestedSettings, adminPolicyForFund, {}, currentUserAccountID);
-        const currentEntries = getAdminExpensifyCardFeedEntries(unNestedSettings, adminPolicyForFund, {}, currentUserAccountID, [
+        const defaultEntries = getAdminExpensifyCardFeedEntries(currentProgramSettings, adminPolicyForFund, {}, currentUserAccountID);
+        const currentEntries = getAdminExpensifyCardFeedEntries(currentProgramSettings, adminPolicyForFund, {}, currentUserAccountID, [
             CONST.COUNTRY.US,
             CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT,
             CONST.COUNTRY.GB,
@@ -193,6 +193,24 @@ describe('getAdminExpensifyCardFeedEntries', () => {
         // Then the selectors, which only list US and GB, keep hiding it, while callers that request CURRENT see it
         expect(defaultEntries).toHaveLength(0);
         expect(currentEntries.map((entry) => entry.fundID)).toEqual([feedFundID]);
+    });
+
+    it('hides a feed whose settlement account is only at the top level of the settings', () => {
+        // Given a feed that keeps its settlement account at the top level instead of under a program key
+        const topLevelOnlySettings: ExpensifyCardSettings & ExpensifyCardSettingsBase = {paymentBankAccountID: 23242};
+        const topLevelOnlyCollection: OnyxCollection<ExpensifyCardSettings> = {
+            [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${feedFundID}`]: topLevelOnlySettings,
+        };
+
+        // When the entries are listed with every card program requested
+        const entries = getAdminExpensifyCardFeedEntries(topLevelOnlyCollection, adminPolicyForFund, {}, currentUserAccountID, [
+            CONST.COUNTRY.US,
+            CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT,
+            CONST.COUNTRY.GB,
+        ]);
+
+        // Then the feed is hidden, because only a program's settings count as a configured feed
+        expect(entries).toHaveLength(0);
     });
 
     it('hides a travel feed that was turned off', () => {
@@ -234,8 +252,8 @@ describe('getAdminExpensifyCardFeedEntries', () => {
 
     it('keeps distinct feeds when domainName differs', () => {
         const distinctDomainCardSettings: OnyxCollection<ExpensifyCardSettings> = {
-            [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}3001`]: configuredFeedSettings({domainName: 'alpha.com', isEnabled: true}),
-            [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}3002`]: configuredFeedSettings({domainName: 'beta.com', isEnabled: true}),
+            [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}3001`]: configuredFeedSettings({domainName: 'alpha.com'}),
+            [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}3002`]: configuredFeedSettings({domainName: 'beta.com'}),
         };
         const policies = createPolicyCollection([createAdminPolicy({id: 'WS1', policyAccountID: 3001}), createAdminPolicy({id: 'WS2', policyAccountID: 3002})]);
         const domains: OnyxCollection<Domain> = {
