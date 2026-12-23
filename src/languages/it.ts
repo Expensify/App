@@ -8636,6 +8636,8 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                         return 'Odoo';
                     case CONST.POLICY.CONNECTIONS.NAME.COUNT:
                         return 'COUNT';
+                    case CONST.POLICY.CONNECTIONS.NAME.FRESHBOOKS:
+                        return 'FreshBooks';
                     default: {
                         return '';
                     }
@@ -8901,6 +8903,10 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                             return 'Caricamento dei dati';
                         case 'countSyncPayments':
                             return 'Sincronizzazione pagamenti fornitori';
+                        case 'freshbooksSyncTitle':
+                            return 'Sincronizzazione dei dati FreshBooks';
+                        case 'freshbooksSyncConnection':
+                            return 'Inizializzazione della connessione a FreshBooks';
                         case 'campfireSyncImportData':
                             return 'Caricamento dei dati';
                         case 'campfireSyncPayments':
@@ -8976,6 +8982,7 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
             count: 'COUNT',
+            freshbooks: 'FreshBooks',
             qboConnectionExpiring: ({date}: {date: string}) => `La tua connessione a QuickBooks Online scade il ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `La tua connessione a QuickBooks Online è scaduta il ${date}.`,
             netSuiteOAuthMigrationRequired: 'Aggiorna la tua connessione NetSuite a OAuth 2.0 entro febbraio 2027.',

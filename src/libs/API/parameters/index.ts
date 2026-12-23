@@ -40,6 +40,7 @@ export type {default as ConnectPolicyToZohoBooksParams} from './ConnectPolicyToZ
 export type {default as ConnectPolicyToBusinessCentralParams} from './ConnectPolicyToBusinessCentralParams';
 export type {default as ConnectPolicyToOdooParams} from './ConnectPolicyToOdooParams';
 export type {default as ConnectPolicyToCountParams} from './ConnectPolicyToCountParams';
+export type {default as ConnectPolicyToFreshBooksParams} from './ConnectPolicyToFreshBooksParams';
 export type {default as OpenPolicyProfilePageParams} from './OpenPolicyProfilePageParams';
 export type {default as OpenPolicyInitialPageParams} from './OpenPolicyInitialPageParams';
 export type {default as SyncPolicyToGustoParams} from './SyncPolicyToGustoParams';
@@ -196,6 +197,10 @@ export type {default as UpdateCountSettlementsAccountParams} from './UpdateCount
 export type {default as UpdateCountSyncTravelBillingSettlementsParams} from './UpdateCountSyncTravelBillingSettlementsParams';
 export type {default as UpdateCountTravelBillingSettlementsAccountParams} from './UpdateCountTravelBillingSettlementsAccountParams';
 export type {default as UpdateCountTravelBillingPayableAccountParams} from './UpdateCountTravelBillingPayableAccountParams';
+export type {default as SyncPolicyToFreshBooksParams} from './SyncPolicyToFreshBooksParams';
+export type {default as UpdateFreshBooksSubsidiaryParams} from './UpdateFreshBooksSubsidiaryParams';
+export type {default as UpdateFreshBooksEnableNewCategoriesParams} from './UpdateFreshBooksEnableNewCategoriesParams';
+export type {default as UpdateFreshBooksSyncTaxRatesParams} from './UpdateFreshBooksSyncTaxRatesParams';
 export type {default as UpdateBusinessCentralCompanyParams} from './UpdateBusinessCentralCompanyParams';
 export type {default as UpdateBusinessCentralCustomerMappingParams} from './UpdateBusinessCentralCustomerMappingParams';
 export type {default as UpdateBusinessCentralEnableNewCategoriesParams} from './UpdateBusinessCentralEnableNewCategoriesParams';

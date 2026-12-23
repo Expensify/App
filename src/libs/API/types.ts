@@ -663,6 +663,9 @@ const WRITE_COMMANDS = {
     UPDATE_COUNT_SYNC_TRAVEL_BILLING_SETTLEMENTS: 'UpdateCountSyncTravelBillingSettlements',
     UPDATE_COUNT_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT: 'UpdateCountTravelBillingSettlementsAccount',
     UPDATE_COUNT_TRAVEL_BILLING_PAYABLE_ACCOUNT: 'UpdateCountTravelBillingPayableAccount',
+    UPDATE_FRESHBOOKS_SUBSIDIARY: 'UpdateFreshBooksSubsidiary',
+    UPDATE_FRESHBOOKS_ENABLE_NEW_CATEGORIES: 'UpdateFreshBooksEnableNewCategories',
+    UPDATE_FRESHBOOKS_SYNC_TAX_RATES: 'UpdateFreshBooksSyncTaxRates',
     CONNECT_POLICY_TO_BUSINESS_CENTRAL: 'ConnectPolicyToBusinessCentral',
     UPDATE_BUSINESS_CENTRAL_COMPANY: 'UpdateBusinessCentralCompany',
     UPDATE_BUSINESS_CENTRAL_CUSTOMERS_MAPPING: 'UpdateBusinessCentralCustomersMapping',
@@ -1549,6 +1552,9 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_COUNT_SYNC_TRAVEL_BILLING_SETTLEMENTS]: Parameters.UpdateCountSyncTravelBillingSettlementsParams;
     [WRITE_COMMANDS.UPDATE_COUNT_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT]: Parameters.UpdateCountTravelBillingSettlementsAccountParams;
     [WRITE_COMMANDS.UPDATE_COUNT_TRAVEL_BILLING_PAYABLE_ACCOUNT]: Parameters.UpdateCountTravelBillingPayableAccountParams;
+    [WRITE_COMMANDS.UPDATE_FRESHBOOKS_SUBSIDIARY]: Parameters.UpdateFreshBooksSubsidiaryParams;
+    [WRITE_COMMANDS.UPDATE_FRESHBOOKS_ENABLE_NEW_CATEGORIES]: Parameters.UpdateFreshBooksEnableNewCategoriesParams;
+    [WRITE_COMMANDS.UPDATE_FRESHBOOKS_SYNC_TAX_RATES]: Parameters.UpdateFreshBooksSyncTaxRatesParams;
     [WRITE_COMMANDS.CONNECT_POLICY_TO_BUSINESS_CENTRAL]: Parameters.ConnectPolicyToBusinessCentralParams;
     [WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_COMPANY]: Parameters.UpdateBusinessCentralCompanyParams;
     [WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_CUSTOMERS_MAPPING]: Parameters.UpdateBusinessCentralCustomerMappingParams;
@@ -1881,6 +1887,8 @@ const READ_COMMANDS = {
     SYNC_POLICY_TO_ODOO: 'SyncPolicyToOdoo',
     SYNC_POLICY_TO_COUNT: 'SyncPolicyToCount',
     CONNECT_POLICY_TO_COUNT: 'ConnectPolicyToCount',
+    SYNC_POLICY_TO_FRESHBOOKS: 'SyncPolicyToFreshBooks',
+    CONNECT_POLICY_TO_FRESHBOOKS: 'ConnectPolicyToFreshBooks',
     CONNECT_POLICY_TO_FINANCIAL_FORCE: 'ConnectPolicyToFinancialForce',
     OPEN_REIMBURSEMENT_ACCOUNT_PAGE: 'OpenReimbursementAccountPage',
     OPEN_WORKSPACE_VIEW: 'OpenWorkspaceView',
@@ -2020,6 +2028,8 @@ type ReadCommandParameters = {
     [READ_COMMANDS.SYNC_POLICY_TO_ODOO]: Parameters.SyncPolicyToOdooParams;
     [READ_COMMANDS.SYNC_POLICY_TO_COUNT]: Parameters.SyncPolicyToCountParams;
     [READ_COMMANDS.CONNECT_POLICY_TO_COUNT]: Parameters.ConnectPolicyToCountParams;
+    [READ_COMMANDS.SYNC_POLICY_TO_FRESHBOOKS]: Parameters.SyncPolicyToFreshBooksParams;
+    [READ_COMMANDS.CONNECT_POLICY_TO_FRESHBOOKS]: Parameters.ConnectPolicyToFreshBooksParams;
     [READ_COMMANDS.OPEN_REIMBURSEMENT_ACCOUNT_PAGE]: Parameters.OpenReimbursementAccountPageParams;
     [READ_COMMANDS.OPEN_WORKSPACE_VIEW]: Parameters.OpenWorkspaceViewParams;
     [READ_COMMANDS.GET_MAPBOX_ACCESS_TOKEN]: null;

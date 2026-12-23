@@ -8626,6 +8626,8 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                         return 'Odoo';
                     case CONST.POLICY.CONNECTIONS.NAME.COUNT:
                         return 'COUNT';
+                    case CONST.POLICY.CONNECTIONS.NAME.FRESHBOOKS:
+                        return 'FreshBooks';
                     default: {
                         return '';
                     }
@@ -8891,6 +8893,10 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                             return 'Gegevens laden';
                         case 'countSyncPayments':
                             return 'Leveranciersbetalingen synchroniseren';
+                        case 'freshbooksSyncTitle':
+                            return 'FreshBooks-gegevens synchroniseren';
+                        case 'freshbooksSyncConnection':
+                            return 'Verbinding met FreshBooks initialiseren';
                         case 'campfireSyncImportData':
                             return 'Gegevens laden';
                         case 'campfireSyncPayments':
@@ -8966,6 +8972,7 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
             count: 'COUNT',
+            freshbooks: 'FreshBooks',
             qboConnectionExpiring: ({date}: {date: string}) => `Je QuickBooks Online-verbinding verloopt op ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Je QuickBooks Online-verbinding is op ${date} verlopen.`,
             netSuiteOAuthMigrationRequired: 'Upgrade je NetSuite-verbinding naar OAuth 2.0 vóór februari 2027.',
