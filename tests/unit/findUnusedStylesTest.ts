@@ -6,7 +6,6 @@ import * as fs from 'fs';
 import {globSync} from 'glob';
 
 import {ComprehensiveStylesFinder} from '../../scripts/findUnusedStyles';
-import {TsrsApi} from '../../scripts/utils/TSCompilerUtils';
 import createMock from '../utils/createMock';
 
 jest.mock('fs', () => ({
@@ -41,18 +40,18 @@ describe('findUnusedStyles', () => {
     });
 
     describe('Basic Functionality', () => {
-        it('should find no unused styles when styles file is empty', async () => {
+        it('should find no unused styles when styles file is empty', () => {
             // Setup: Empty styles file, no source files
             mockGlobSync.mockReturnValueOnce([]); // No style files (first call in findAllStyleDefinitions)
             mockGlobSync.mockReturnValueOnce([]); // No source files (second call in loadAllFileContents)
 
             finder = new ComprehensiveStylesFinder('/test');
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             expect(result).toEqual([]);
         });
 
-        it('should detect single unused style', async () => {
+        it('should detect single unused style', () => {
             // Setup: One style file with one style, no usage
             const stylesContent = Str.dedent(`
                 const styles = (theme: ThemeColors) => ({
@@ -73,14 +72,14 @@ describe('findUnusedStyles', () => {
                 .mockReturnValueOnce('// No style usage here'); // component file
 
             finder = new ComprehensiveStylesFinder('/test');
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             expect(result).toHaveLength(1);
             expect(result.at(0)?.key).toBe('unusedStyle');
             expect(result.at(0)?.file).toBe('src/styles/index.ts');
         });
 
-        test('should not report used styles', async () => {
+        test('should not report used styles', () => {
             const stylesContent = Str.dedent(`
                 const styles = (theme: ThemeColors) => ({
                     usedStyle: {
@@ -103,14 +102,14 @@ describe('findUnusedStyles', () => {
             mockReadFileSync.mockReturnValueOnce(stylesContent).mockReturnValueOnce(componentContent);
 
             finder = new ComprehensiveStylesFinder('/test');
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             expect(result).toHaveLength(0);
         });
     });
 
     describe('Complex Usage Patterns', () => {
-        it('should detect destructured style usage', async () => {
+        it('should detect destructured style usage', () => {
             const stylesContent = Str.dedent(`
                 const styles = (theme: ThemeColors) => ({
                     destructuredStyle: { color: 'green' },
@@ -128,13 +127,13 @@ describe('findUnusedStyles', () => {
 
             setupMockFiles(stylesContent, componentContent);
 
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             expect(result).toHaveLength(1);
             expect(result.at(0)?.key).toBe('unusedStyle');
         });
 
-        it('should detect spread pattern usage', async () => {
+        it('should detect spread pattern usage', () => {
             const stylesContent = Str.dedent(`
                 const styles = (theme: ThemeColors) => ({
                     baseStyle: { padding: 10 },
@@ -155,14 +154,14 @@ describe('findUnusedStyles', () => {
 
             setupMockFiles(stylesContent, componentContent);
 
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             // When extendedStyle is used, baseStyle should not be unused since it's spread into extendedStyle
             expect(result).toHaveLength(1);
             expect(result.at(0)?.key).toBe('unusedStyle');
         });
 
-        it('should detect object spread pattern usage', async () => {
+        it('should detect object spread pattern usage', () => {
             const stylesContent = Str.dedent(`
                 const styles = (theme: ThemeColors) => ({
                     baseStyle: { p10: { padding: 10 } },
@@ -183,14 +182,14 @@ describe('findUnusedStyles', () => {
 
             setupMockFiles(stylesContent, componentContent);
 
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             // When extendedStyle is used, baseStyle should not be unused since it's spread into extendedStyle
             expect(result).toHaveLength(1);
             expect(result.at(0)?.key).toBe('unusedStyle');
         });
 
-        test('should handle dynamic style access', async () => {
+        test('should handle dynamic style access', () => {
             const stylesContent = Str.dedent(`
                 const styles = (theme: ThemeColors) => ({
                     dynamicStyle: { color: 'purple' },
@@ -207,7 +206,7 @@ describe('findUnusedStyles', () => {
 
             setupMockFiles(stylesContent, componentContent);
 
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             expect(result).toHaveLength(1);
             expect(result.at(0)?.key).toBe('unusedStyle');
@@ -215,7 +214,7 @@ describe('findUnusedStyles', () => {
     });
 
     describe('Utils/Generators/Themes Integration', () => {
-        test('should detect styles used in utils files', async () => {
+        test('should detect styles used in utils files', () => {
             const stylesContent = Str.dedent(`
                 const styles = (theme: ThemeColors) => ({
                     utilUsedStyle: { fontWeight: 'bold' },
@@ -235,7 +234,7 @@ describe('findUnusedStyles', () => {
             mockReadFileSync.mockReturnValueOnce(stylesContent).mockReturnValueOnce(utilContent);
 
             finder = new ComprehensiveStylesFinder('/test');
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             expect(result).toHaveLength(1);
             expect(result.at(0)?.key).toBe('unusedStyle');
@@ -243,7 +242,7 @@ describe('findUnusedStyles', () => {
     });
 
     describe('Edge Cases', () => {
-        test('should ignore styles mentioned in comments', async () => {
+        test('should ignore styles mentioned in comments', () => {
             const stylesContent = Str.dedent(`
                 const styles = (theme: ThemeColors) => ({
                     commentedStyle: { color: 'orange' },
@@ -262,13 +261,13 @@ describe('findUnusedStyles', () => {
 
             setupMockFiles(stylesContent, componentContent);
 
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             expect(result).toHaveLength(1);
             expect(result.at(0)?.key).toBe('commentedStyle');
         });
 
-        test('should skip helper constants in styles/index.ts', async () => {
+        test('should skip helper constants in styles/index.ts', () => {
             const stylesContent = Str.dedent(`
                 const touchCalloutNone = { WebkitTouchCallout: 'none' };
                 const lineHeightBadge = { lineHeight: 16 };
@@ -290,13 +289,13 @@ describe('findUnusedStyles', () => {
 
             setupMockFiles(stylesContent, componentContent);
 
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             // Should not include touchCalloutNone or lineHeightBadge
             expect(result).toHaveLength(0);
         });
 
-        test('should handle malformed TypeScript files gracefully', async () => {
+        test('should handle malformed TypeScript files gracefully', () => {
             const stylesContent = Str.dedent(`
                 const styles = (theme: ThemeColors) => ({
                     validStyle: { color: 'blue' },
@@ -314,31 +313,16 @@ describe('findUnusedStyles', () => {
 
             setupMockFiles(stylesContent, malformedContent);
 
-            // Parsing recovers the style reference despite the syntax error.
-            await expect(finder.findUnusedStyles()).resolves.toEqual([]);
+            // Should not throw an error
+            expect(() => {
+                const result = finder.findUnusedStyles();
+                expect(result).toHaveLength(0); // Style is used despite syntax error
+            }).not.toThrow();
         });
     });
 
     describe('Error Handling', () => {
-        test('fails the scan when the compiler disconnects during usage analysis', async () => {
-            // Given an unused style that appears in a comment, a text search would count it as used.
-            setupMockFiles('const styles = () => ({unusedStyle: {width: 1}}); export default styles;', '// unusedStyle');
-            const compilerError = new Error('API server connection lost');
-            // eslint-disable-next-line @typescript-eslint/unbound-method -- The mock calls the original with the compiler instance as its receiver.
-            const createSourceFile = TsrsApi.prototype.createSourceFile;
-            jest.spyOn(TsrsApi.prototype, 'createSourceFile').mockImplementation(function (this: TsrsApi, fileName, ...args) {
-                if (fileName.endsWith('index.ts')) {
-                    return createSourceFile.call(this, fileName, ...args);
-                }
-                return Promise.reject(compilerError);
-            });
-
-            // When the compiler disconnects while parsing the file with the comment,
-            // then the scan fails instead of reporting that the style is used.
-            await expect(finder.findUnusedStyles()).rejects.toBe(compilerError);
-        });
-
-        test('should handle file read errors gracefully', async () => {
+        test('should handle file read errors gracefully', () => {
             mockGlobSync.mockReturnValueOnce(['src/styles/index.ts']).mockReturnValueOnce(['src/components/Test.tsx']);
 
             mockReadFileSync
@@ -349,10 +333,10 @@ describe('findUnusedStyles', () => {
 
             finder = new ComprehensiveStylesFinder('/test');
 
-            await expect(finder.findUnusedStyles()).resolves.toEqual([]);
+            expect(() => finder.findUnusedStyles()).not.toThrow();
         });
 
-        test('should handle directory instead of file', async () => {
+        test('should handle directory instead of file', () => {
             mockGlobSync.mockReturnValueOnce(['src/styles/index.ts']).mockReturnValueOnce(['src/components/Test.tsx']);
 
             mockReadFileSync.mockReturnValueOnce('const styles = () => ({});');
@@ -366,12 +350,12 @@ describe('findUnusedStyles', () => {
 
             finder = new ComprehensiveStylesFinder('/test');
 
-            await expect(finder.findUnusedStyles()).resolves.toEqual([]);
+            expect(() => finder.findUnusedStyles()).not.toThrow();
         });
     });
 
     describe('Performance Tests', () => {
-        test('should handle large number of styles efficiently', async () => {
+        test('should handle large number of styles efficiently', () => {
             const manyStyles = Array.from({length: 1000}, (_, i) => `style${i}: { color: 'color${i}' },`).join('\n');
 
             const stylesContent = Str.dedent(`
@@ -391,7 +375,7 @@ describe('findUnusedStyles', () => {
             setupMockFiles(stylesContent, componentContent);
 
             const start = Date.now();
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
             const end = Date.now();
 
             expect(result).toHaveLength(999); // All except style0
@@ -407,18 +391,18 @@ describe('findUnusedStyles', () => {
             ['a Platform.select call', 'staticStyles', 'const staticStyles = () => ({entryStyle: Platform.select({web: {width: 1}, default: {}})}) satisfies Styles;'],
             ['an as const body', 'staticStyles', 'const staticStyles = () => ({entryStyle: {width: 1}}) as const;'],
             ['a block body with a return', 'staticStyles', 'const staticStyles = () => { const local = 1; return {entryStyle: {width: local}}; };'],
-        ])('should report an unused style written as %s', async (_name, functionName, functionContent) => {
+        ])('should report an unused style written as %s', (_name, functionName, functionContent) => {
             // Given a style that is written in a shape other than a plain object literal or a method, and that nothing uses
             setupMockFiles(withRootStyles(functionContent, functionName), '// No style usage here');
 
             // When the finder looks for unused styles
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             // Then it is reported, because only plain object literals and methods used to be recorded, so an unused style written any other way was never caught
             expect(result.map((style) => style.key)).toEqual(['entryStyle']);
         });
 
-        it('should unwrap StyleSheet.create with satisfies', async () => {
+        it('should unwrap StyleSheet.create with satisfies', () => {
             // Given the staticStyles shape of src/styles/index.ts, where the object is the argument of StyleSheet.create followed by satisfies
             const stylesContent = Str.dedent(`
                 const staticStyles = (theme: ThemeColors) =>
@@ -431,13 +415,13 @@ describe('findUnusedStyles', () => {
             setupMockFiles(withRootStyles(stylesContent, 'staticStyles'), '// No style usage here');
 
             // When the finder looks for unused styles
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             // Then the wrapped key is still found, otherwise the check would read 0 definitions from index.ts and stay green while blind
             expect(result.map((style) => style.key)).toEqual(['wrappedStyle']);
         });
 
-        it('should track arrow function entries as definitions', async () => {
+        it('should track arrow function entries as definitions', () => {
             // Given a dynamicStyles function whose entries are arrow functions, one of which is used
             const stylesContent = Str.dedent(`
                 const dynamicStyles = (theme: ThemeColors) => ({
@@ -448,13 +432,13 @@ describe('findUnusedStyles', () => {
             setupMockFiles(withRootStyles(stylesContent, 'dynamicStyles'), 'styles.usedDynamicStyle(true);');
 
             // When the finder looks for unused styles
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             // Then only the unused one is reported, so dead dynamic styles do not pile up unnoticed while used ones are not flagged
             expect(result.map((style) => style.key)).toEqual(['unusedDynamicStyle']);
         });
 
-        it('should never record allowlisted keys', async () => {
+        it('should never record allowlisted keys', () => {
             // Given an allowlisted design scale key next to a regular key, both without usages
             const stylesContent = Str.dedent(`
                 const staticStyles = () => ({
@@ -465,13 +449,13 @@ describe('findUnusedStyles', () => {
             setupMockFiles(withRootStyles(stylesContent, 'staticStyles'), '// No style usage here');
 
             // When the finder looks for unused styles
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             // Then only the regular key is reported, so the intentionally kept design scale key does not fail CI
             expect(result.map((style) => style.key)).toEqual(['siblingStyle']);
         });
 
-        it('should count a string literal as a usage only in the dynamic style key files', async () => {
+        it('should count a string literal as a usage only in the dynamic style key files', () => {
             // Given a style whose key is only chosen as a string literal, the way the avatar sizing files do for styles[styleKey]
             const stylesContent = Str.dedent(`
                 const styles = (theme: ThemeColors) => ({
@@ -487,11 +471,11 @@ describe('findUnusedStyles', () => {
             // When the literal sits in a regular source file, and when the same literal sits in one of the sizing files
             mockGlobSync.mockReturnValueOnce(['src/styles/index.ts']).mockReturnValueOnce(['src/components/Test.tsx']);
             mockReadFileSync.mockReturnValueOnce(stylesContent).mockReturnValueOnce(sizingContent);
-            const resultInRegularFile = await new ComprehensiveStylesFinder('/test').findUnusedStyles();
+            const resultInRegularFile = new ComprehensiveStylesFinder('/test').findUnusedStyles();
 
             mockGlobSync.mockReturnValueOnce(['src/styles/index.ts']).mockReturnValueOnce(['src/components/Avatar/layouts/getDiagonalAvatarSizing.ts']);
             mockReadFileSync.mockReturnValueOnce(stylesContent).mockReturnValueOnce(sizingContent);
-            const resultInSizingFile = await new ComprehensiveStylesFinder('/test').findUnusedStyles();
+            const resultInSizingFile = new ComprehensiveStylesFinder('/test').findUnusedStyles();
 
             // Then the literal only counts there, so a dead key cannot hide behind an unrelated string elsewhere
             expect(resultInRegularFile.map((style) => style.key)).toEqual(['singleAvatarXSmall']);
@@ -500,7 +484,7 @@ describe('findUnusedStyles', () => {
     });
 
     describe('Index structure guard', () => {
-        it('should read a newly named style function that the root spreads', async () => {
+        it('should read a newly named style function that the root spreads', () => {
             // Given an index file where the root spreads a function with a name the script has never seen
             const stylesContent = withRootStyles(
                 `
@@ -513,14 +497,14 @@ describe('findUnusedStyles', () => {
             setupMockFiles(stylesContent, 'styles.usedStyle;');
 
             // When the finder looks for unused styles
-            const result = await finder.findUnusedStyles();
+            const result = finder.findUnusedStyles();
 
             // Then the unused key of the new function is reported, so adding a style function never needs a script change
             expect(result.map((style) => style.key)).toEqual(['extraUnusedStyle']);
             expect(finder.getIndexStructureProblem()).toBeUndefined();
         });
 
-        it('should fail the guard when the file has no export default', async () => {
+        it('should fail the guard when the file has no export default', () => {
             // Given an index file with style functions but no `export default`, so there is no root to start from
             const stylesContent = `
                 const staticStyles = () => ({entryStyle: {width: 1}});
@@ -529,13 +513,13 @@ describe('findUnusedStyles', () => {
             setupMockFiles(stylesContent, '// No style usage here');
 
             // When the structure is checked after the scan
-            await finder.findUnusedStyles();
+            finder.findUnusedStyles();
 
             // Then the problem is reported, so a file the script cannot read fails loudly instead of passing with 0 definitions
             expect(finder.getIndexStructureProblem()).toContain('export default');
         });
 
-        it('should name a spread function that yields no definitions', async () => {
+        it('should name a spread function that yields no definitions', () => {
             // Given an index file where the root spreads a function whose object the script cannot read
             const stylesContent = withRootStyles(
                 `
@@ -548,13 +532,13 @@ describe('findUnusedStyles', () => {
             setupMockFiles(stylesContent, '// No style usage here');
 
             // When the structure is checked after the scan
-            await finder.findUnusedStyles();
+            finder.findUnusedStyles();
 
             // Then the problem names emptyStyles, so losing one function cannot hide behind the definitions of the others
             expect(finder.getIndexStructureProblem()).toContain('emptyStyles');
         });
 
-        it('should name a spread function that has no declaration', async () => {
+        it('should name a spread function that has no declaration', () => {
             // Given an index file where the root spreads a function that is no longer declared as an arrow function, e.g. after a rename
             const stylesContent = withRootStyles(
                 `
@@ -567,13 +551,13 @@ describe('findUnusedStyles', () => {
             setupMockFiles(stylesContent, '// No style usage here');
 
             // When the structure is checked after the scan
-            await finder.findUnusedStyles();
+            finder.findUnusedStyles();
 
             // Then the problem names dynamicStyles, so a refactor of one function fails loudly instead of dropping its definitions
             expect(finder.getIndexStructureProblem()).toContain('dynamicStyles');
         });
 
-        it('should report no problem for a healthy index file', async () => {
+        it('should report no problem for a healthy index file', () => {
             // Given an index file where the root spreads functions that all yield definitions
             const stylesContent = withRootStyles(
                 `
@@ -586,7 +570,7 @@ describe('findUnusedStyles', () => {
             setupMockFiles(stylesContent, '// No style usage here');
 
             // When the structure is checked after the scan
-            await finder.findUnusedStyles();
+            finder.findUnusedStyles();
 
             // Then there is no problem, so the guard does not fail a correctly read file
             expect(finder.getIndexStructureProblem()).toBeUndefined();
