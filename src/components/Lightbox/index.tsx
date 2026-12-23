@@ -18,7 +18,7 @@ import useNetwork from '@hooks/useNetwork';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getPreviewContentSize} from '@libs/AttachmentThumbnailUtils';
+import {getCachedThumbnailSize, getPreviewContentSize, getStableThumbnailSize} from '@libs/AttachmentThumbnailUtils';
 import type {AttachmentPreview} from '@libs/AttachmentThumbnailUtils';
 import {isLocalFile} from '@libs/fileDownload/FileUtils';
 
@@ -171,18 +171,30 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, preview, onSc
     const [previewThumbnailSize, setPreviewThumbnailSize] = useState<Dimensions>();
     const [isLightboxImageDisplayed, setIsLightboxImageDisplayed] = useState(false);
     const [isPreviewRemoved, setIsPreviewRemoved] = useState(false);
+    // Size the full image view had when its download started, or null when it started without one. The view keeps it until
+    // the image loads, because resizing the view while the image downloads makes iOS and Android start the download again.
+    const [fullImageStartSize, setFullImageStartSize] = useState<Dimensions | null>();
+    const [isPreviewSizeWaitOver, setIsPreviewSizeWaitOver] = useState(false);
 
     const isFallbackVisible = !hasSiblingCarouselItems ? !isLightboxVisible : !(isActive && isLightboxVisible && isLightboxImageLoaded);
     const [isFallbackImageLoaded, setFallbackImageLoaded] = useState(false);
+    // Size the fallback reported when it loaded. It can load hidden under the thumbnail without setting the content size,
+    // and it still needs a size to be shown once the thumbnail is gone.
+    const [fallbackLoadedSize, setFallbackLoadedSize] = useState<Dimensions>();
+    // What the user actually saw: the fallback drawn with the full image, and the thumbnail drawn on the canvas.
+    // A thumbnail or fallback that loaded while hidden doesn't count.
+    const [isFallbackImageDrawn, setIsFallbackImageDrawn] = useState(false);
+    const [wasPreviewDrawn, setWasPreviewDrawn] = useState(false);
 
+    const fallbackContentSize = contentSize ?? fallbackLoadedSize;
     let fallbackSize: Dimensions | undefined;
-    if (!hasSiblingCarouselItems || !contentSize || isCanvasLoading) {
+    if (!hasSiblingCarouselItems || !fallbackContentSize || isCanvasLoading) {
         fallbackSize = undefined;
     } else {
-        const {minScale} = getCanvasFitScale({canvasSize, contentSize});
+        const {minScale} = getCanvasFitScale({canvasSize, contentSize: fallbackContentSize});
         fallbackSize = {
-            width: PixelRatio.roundToNearestPixel(contentSize.width * minScale),
-            height: PixelRatio.roundToNearestPixel(contentSize.height * minScale),
+            width: PixelRatio.roundToNearestPixel(fallbackContentSize.width * minScale),
+            height: PixelRatio.roundToNearestPixel(fallbackContentSize.height * minScale),
         };
     }
 
@@ -203,6 +215,10 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, preview, onSc
             setLightboxImageLoaded(false);
             setIsLightboxImageDisplayed(false);
             setIsPreviewRemoved(false);
+            setPreviewThumbnailSize(undefined);
+            setFullImageStartSize(undefined);
+            setIsPreviewSizeWaitOver(false);
+            setWasPreviewDrawn(false);
             setInternalContentSize(undefined);
             cachedImageDimensions.set(uri, undefined);
         }
@@ -214,6 +230,8 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, preview, onSc
         setPrevFallbackVisible(isFallbackVisible);
         if (!isFallbackVisible) {
             setFallbackImageLoaded(false);
+            setFallbackLoadedSize(undefined);
+            setIsFallbackImageDrawn(false);
         }
     }
 
@@ -238,15 +256,42 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, preview, onSc
     }, [isFullImageShown]);
     const isWaitingForImage = !isImageLoaded && !shouldShowOfflineIndicator && !hasLoadFailed && !hasLoadTimedOut;
     // Only the active page shows the thumbnail, so neighbors keep preloading the full image.
-    // A neighbor that drew its full image before it became active has no wait left to cover.
-    const isFullImageDrawnBeforePreview = isLightboxImageDisplayed && !previewThumbnailSize;
+    // A neighbor that drew its full image before it became active, on the canvas or in the fallback, has no wait left to cover.
+    const isFullImageDrawnBeforePreview = (isLightboxImageDisplayed || isFallbackImageDrawn) && !wasPreviewDrawn;
     const shouldShowPreview = !!preview && isActive && !isPreviewRemoved && !isFullImageDrawnBeforePreview && !hasLoadFailed && !hasLoadTimedOut;
-    const previewContentSize = preview && previewThumbnailSize ? getPreviewContentSize(previewThumbnailSize, preview.fullImageLongerSide) : undefined;
+    // The chat already measured the thumbnail, so the full image gets its final size before anything loads here:
+    // resizing the image view while the full image downloads makes iOS and Android start the download again
+    const knownPreviewThumbnailSize = previewThumbnailSize ?? (preview ? getCachedThumbnailSize(preview.uri) : undefined);
+    const previewContentSize = preview && knownPreviewThumbnailSize ? getPreviewContentSize(knownPreviewThumbnailSize, preview.fullImageLongerSide) : undefined;
+    // The active page holds the full image back for a moment until the thumbnail gives its size, so the image starts at its
+    // final size. A thumbnail that is slow or fails doesn't hold it back for long.
+    const isWaitingForPreviewSize = shouldShowPreview && !contentSize && !previewContentSize && !isPreviewSizeWaitOver && fullImageStartSize === undefined;
+    useEffect(() => {
+        if (!isWaitingForPreviewSize) {
+            return;
+        }
+        const timeout = setTimeout(() => setIsPreviewSizeWaitOver(true), CONST.TIMING.ATTACHMENT_PREVIEW_SIZE_WAIT_TIMEOUT);
+        return () => clearTimeout(timeout);
+    }, [isWaitingForPreviewSize]);
+    const shouldRenderFullImage = isLightboxVisible && !isCanvasLoading && !isWaitingForPreviewSize;
+    if (shouldRenderFullImage && fullImageStartSize === undefined) {
+        setFullImageStartSize(contentSize ?? previewContentSize ?? null);
+    }
+    const fullImageSize = contentSize ?? fullImageStartSize ?? undefined;
     // The thumbnail is drawn inside the zoom canvas at the full image's size, so zooming works before the full image
-    // arrives and the swap keeps the same size, position and zoom
-    const isPreviewOnCanvas = shouldShowPreview && !!previewContentSize;
-    const canvasContentSize = contentSize ?? (isPreviewOnCanvas ? previewContentSize : undefined);
-    const shouldShowLoadingIndicator = isWaitingForImage && !isPreviewOnCanvas;
+    // arrives and the swap keeps the same size, position and zoom. A full image that started without a size can't be
+    // resized for the thumbnail, so the spinner covers that wait instead.
+    const isPreviewOnCanvas = shouldShowPreview && !!previewContentSize && !!fullImageSize;
+    // A size known from the chat places the canvas, but nothing is drawn until the thumbnail itself loads, so the spinner stays until then
+    const isPreviewDrawn = isPreviewOnCanvas && !!previewThumbnailSize;
+    const shouldShowLoadingIndicator = isWaitingForImage && !isPreviewDrawn;
+    if (isPreviewDrawn && !wasPreviewDrawn) {
+        setWasPreviewDrawn(true);
+    }
+    // A fallback that loaded hidden under the thumbnail is drawn once the thumbnail leaves the canvas, for example when the page becomes inactive
+    if (isFallbackVisible && isFallbackImageLoaded && !isPreviewOnCanvas && !isFallbackImageDrawn) {
+        setIsFallbackImageDrawn(true);
+    }
 
     const handleError = () => {
         reportImageLoadEvent?.({type: 'error', afterTimeout: hasLoadTimedOutRef.current, component: 'Lightbox', source: uri});
@@ -270,6 +315,7 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, preview, onSc
         updateLoadTimedOut(false);
         setIsLoading(true);
         setIsLightboxImageDisplayed(false);
+        setFullImageStartSize(undefined);
         setReloadKey((key) => key + 1);
     };
 
@@ -289,7 +335,7 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, preview, onSc
                             <MultiGestureCanvas
                                 isActive={isActive}
                                 canvasSize={canvasSize}
-                                contentSize={canvasContentSize}
+                                contentSize={fullImageSize}
                                 zoomRange={zoomRange}
                                 pagerGesture={pagerGesture}
                                 isUsedInCarousel={isUsedInCarousel}
@@ -308,51 +354,60 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, preview, onSc
                                         isAuthTokenRequired={isAuthTokenRequired}
                                         style={isPreviewOnCanvas ? StyleSheet.absoluteFill : styles.invisibleImage}
                                         resizeMode={RESIZE_MODES.contain}
-                                        onLoad={({nativeEvent}) => setPreviewThumbnailSize({width: nativeEvent.width, height: nativeEvent.height})}
+                                        onLoad={({nativeEvent}) => setPreviewThumbnailSize((size) => getStableThumbnailSize(size, {width: nativeEvent.width, height: nativeEvent.height}))}
+                                        // A thumbnail that can't load gives no size, so the full image stops waiting for it
+                                        onError={() => setIsPreviewSizeWaitOver(true)}
                                         // An expired session is handled by the full image, so the thumbnail draws no spinner of its own
                                         waitForSession={() => {}}
                                     />
                                 )}
-                                {/* eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop. */}
-                                <Image
-                                    key={reloadKey}
-                                    source={typeof uri === 'string' ? {uri} : uri}
-                                    style={[canvasContentSize ?? styles.invisibleImage]}
-                                    isAuthTokenRequired={isAuthTokenRequired}
-                                    priority={imagePriority}
-                                    onError={handleError}
-                                    onProgress={reportLoadActivity}
-                                    onLoad={(e) => {
-                                        // Loading after a stall or a retry counts as a recovery
-                                        if (hasLoadTimedOutRef.current || reloadKey > 0) {
-                                            reportImageLoadEvent?.({type: 'recovered', component: 'Lightbox', source: uri});
-                                        }
-                                        updateContentSize(e);
-                                        setLightboxImageLoaded(true);
-                                        updateLoadTimedOut(false);
-                                    }}
-                                    waitForSession={() => {
-                                        // only active lightbox should call this function
-                                        if (!isActive || isFallbackVisible || !isLightboxVisible) {
-                                            return;
-                                        }
-                                        setContentSize(cachedImageDimensions.get(uri));
-                                        setLightboxImageLoaded(false);
-                                        setIsLightboxImageDisplayed(false);
-                                        setHasLoadFailed(false);
-                                    }}
-                                    onLoadEnd={() => {
-                                        setIsLoading(false);
-                                    }}
-                                    onDisplay={() => setIsLightboxImageDisplayed(true)}
-                                />
+                                {shouldRenderFullImage && (
+                                    // eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop.
+                                    <Image
+                                        key={reloadKey}
+                                        source={typeof uri === 'string' ? {uri} : uri}
+                                        style={[fullImageSize ?? styles.invisibleImage]}
+                                        isAuthTokenRequired={isAuthTokenRequired}
+                                        priority={imagePriority}
+                                        onError={handleError}
+                                        onProgress={reportLoadActivity}
+                                        onLoad={(e) => {
+                                            // Loading after a stall or a retry counts as a recovery
+                                            if (hasLoadTimedOutRef.current || reloadKey > 0) {
+                                                reportImageLoadEvent?.({type: 'recovered', component: 'Lightbox', source: uri});
+                                            }
+                                            updateContentSize(e);
+                                            setLightboxImageLoaded(true);
+                                            updateLoadTimedOut(false);
+                                        }}
+                                        waitForSession={() => {
+                                            // only active lightbox should call this function
+                                            if (!isActive || isFallbackVisible || !isLightboxVisible) {
+                                                return;
+                                            }
+                                            setContentSize(cachedImageDimensions.get(uri));
+                                            setLightboxImageLoaded(false);
+                                            setIsLightboxImageDisplayed(false);
+                                            setHasLoadFailed(false);
+                                        }}
+                                        onLoadEnd={() => {
+                                            setIsLoading(false);
+                                        }}
+                                        onDisplay={() => setIsLightboxImageDisplayed(true)}
+                                    />
+                                )}
                             </MultiGestureCanvas>
                         </View>
                     )}
 
-                    {/* Keep rendering the image without gestures as fallback if the carousel item is not active and while the lightbox is loading the image */}
+                    {/* Keep rendering the image without gestures as fallback if the carousel item is not active and while the lightbox is loading the image.
+                        While the thumbnail is on the canvas, the fallback keeps downloading but stays hidden and lets touches through: above the
+                        canvas it would take the pinch meant for the thumbnail and briefly show the full image without the zoom when it loads. */}
                     {isFallbackVisible && isFallbackInRange && (
-                        <View style={StyleUtils.getFullscreenCenteredContentStyles()}>
+                        <View
+                            style={[StyleUtils.getFullscreenCenteredContentStyles(), isPreviewOnCanvas && styles.opacity0]}
+                            pointerEvents={isPreviewOnCanvas ? 'none' : 'auto'}
+                        >
                             {/* eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop. */}
                             <Image
                                 source={typeof uri === 'string' ? {uri} : uri}
@@ -361,7 +416,13 @@ function Lightbox({attachmentID, isAuthTokenRequired = false, uri, preview, onSc
                                 isAuthTokenRequired={isAuthTokenRequired}
                                 priority={imagePriority}
                                 onLoad={(e) => {
-                                    updateContentSize(e);
+                                    // Android reports the size the fallback was decoded at, which is far smaller than the photo, so while
+                                    // the thumbnail is on the canvas it must not shrink the canvas the user may be zooming
+                                    if (!isPreviewOnCanvas) {
+                                        updateContentSize(e);
+                                        setIsFallbackImageDrawn(true);
+                                    }
+                                    setFallbackLoadedSize({width: e.nativeEvent.width, height: e.nativeEvent.height});
                                     setFallbackImageLoaded(true);
                                 }}
                             />

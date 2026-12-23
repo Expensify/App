@@ -3036,6 +3036,8 @@ const CONST = {
         IMAGE_LOAD_CEILING_TIMEOUT: 10000,
         /** How long the attachment thumbnail stays under the full image after it is drawn, so no blank frame shows during the swap */
         ATTACHMENT_PREVIEW_REMOVAL_DELAY: 300,
+        /** How long the full attachment image waits for its thumbnail's size before it starts downloading without it */
+        ATTACHMENT_PREVIEW_SIZE_WAIT_TIMEOUT: 500,
         GET_INITIAL_URL_TIMEOUT: 10000,
         MIN_SMOOTH_SCROLL_EVENT_THROTTLE: 16,
     },

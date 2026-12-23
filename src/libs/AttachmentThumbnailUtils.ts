@@ -24,6 +24,28 @@ type AttachmentPreview = {
 // exist for every PNG, so the chat shows the full PNG instead.
 const PNG_THUMBNAIL_SUFFIX = /\.png\.(1024|320)\.jpg$/g;
 
+// Natural size of each thumbnail ThumbnailImage has drawn, by URL. ThumbnailImage reads it so a thumbnail it already
+// measured isn't drawn at a wrong size first, and the attachment view reads it to size the full image before it loads.
+const thumbnailSizes = new Map<string, Dimensions>();
+
+/** Returns the natural size of a thumbnail that was already drawn, if any. */
+function getCachedThumbnailSize(url: string): Dimensions | undefined {
+    return thumbnailSizes.get(url);
+}
+
+/** Remembers the natural size of a drawn thumbnail. */
+function cacheThumbnailSize(url: string, size: Dimensions) {
+    thumbnailSizes.set(url, size);
+}
+
+/**
+ * Returns the thumbnail size to keep in state after the thumbnail loads. On the web the thumbnail can load again on every render,
+ * so an equal size keeps the previous object, the state doesn't change, and the view doesn't render again in a loop.
+ */
+function getStableThumbnailSize(previous: Dimensions | undefined, next: Dimensions): Dimensions {
+    return previous?.width === next.width && previous?.height === next.height ? previous : next;
+}
+
 /** Returns the URL the chat displays for an attachment thumbnail. */
 function getChatThumbnailSource(previewSource: string): string {
     return previewSource.replaceAll(PNG_THUMBNAIL_SUFFIX, '.png');
@@ -70,5 +92,5 @@ function getPreviewContentSize(thumbnailSize: Dimensions, fullImageLongerSide: n
     return {width: thumbnailSize.width * scale, height: thumbnailSize.height * scale};
 }
 
-export {getChatThumbnailSource, getAttachmentPreview, getPreviewContentSize};
+export {getChatThumbnailSource, getCachedThumbnailSize, cacheThumbnailSize, getStableThumbnailSize, getAttachmentPreview, getPreviewContentSize};
 export type {AttachmentPreview};
