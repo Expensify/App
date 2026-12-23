@@ -7,9 +7,6 @@ import interceptWindowNavigation from '../utils/interceptWindowNavigation';
 
 let mockIsSharedProductHost = true;
 
-// Browsers ignore a cookie whose name and value are longer than this, and keep the one they had
-const mockMaxCookieLength = 4096;
-
 // Stands in for the cookies of the domain both products share
 const mockSharedCookies = new Map<string, string>();
 const mockSharedCookieMaxAges = new Map<string, number>();
@@ -17,9 +14,6 @@ jest.mock('@libs/ExperienceCookie', () => ({
     isSharedProductHost: () => mockIsSharedProductHost,
     readCookie: (name: string) => mockSharedCookies.get(name),
     writeSharedCookie: (name: string, value: string, maxAgeSeconds: number) => {
-        if (name.length + value.length > mockMaxCookieLength) {
-            return;
-        }
         if (maxAgeSeconds > 0) {
             mockSharedCookies.set(name, value);
             mockSharedCookieMaxAges.set(name, maxAgeSeconds);
@@ -51,6 +45,7 @@ const SIGN_IN_DESTINATION_COOKIE_MAX_AGE_SECONDS = 60 * 60;
 const REPORT_PATH = '/r/123';
 const OTHER_REPORT_PATH = '/r/456';
 const SIGN_IN_DESTINATION_COOKIE_NAME = 'newDotSignInDestination';
+const MAX_SIGN_IN_DESTINATION_COOKIE_LENGTH = 2048;
 
 /** Lets the cleanup promises settle */
 async function waitForPromises() {
@@ -645,15 +640,30 @@ describe('ClassicSignIn', () => {
             expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
         });
 
-        it('does not keep the page of an earlier sign-in when the new one is too long for a cookie', () => {
-            // Given a cookie left by a sign-in that was abandoned
+        it('keeps a page that just fits the length limit in the cookie', () => {
+            // Given a link that is exactly as long as the limit once it's encoded
+            const pathStart = `${REPORT_PATH}?q=`;
+            const path = `${pathStart}${'a'.repeat(MAX_SIGN_IN_DESTINATION_COOKIE_LENGTH - encodeURIComponent(pathStart).length)}`;
+
+            // When its page opens the Classic sign-in page
+            openSignInPageFrom(path);
+
+            // Then the cookie holds the link
+            expect(mockSharedCookies.get(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(encodeURIComponent(path));
+        });
+
+        it('keeps a page over the length limit only in session storage', () => {
+            // Given a cookie left by a sign-in that was abandoned, and a link that is over the limit only once it's encoded
             mockSharedCookies.set(SIGN_IN_DESTINATION_COOKIE_NAME, encodeURIComponent(OTHER_REPORT_PATH));
+            const path = `${REPORT_PATH}?q=${'%20'.repeat(MAX_SIGN_IN_DESTINATION_COOKIE_LENGTH / 4)}`;
+            expect(path.length).toBeLessThan(MAX_SIGN_IN_DESTINATION_COOKIE_LENGTH);
 
-            // When a page whose link is too long for a cookie opens the Classic sign-in page
-            openSignInPageFrom(`${REPORT_PATH}?q=${'a'.repeat(mockMaxCookieLength)}`);
+            // When its page opens the Classic sign-in page
+            openSignInPageFrom(path);
 
-            // Then the sign-in page opens and the cookie is gone, so the sign-in doesn't end on the earlier page
+            // Then only this tab remembers the link, and the older cookie is gone so the sign-in doesn't end on the earlier page
             expect(mockReplace).toHaveBeenCalledWith(SIGN_IN_URL);
+            expect(getStoredDestinationPath()).toBe(path);
             expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
         });
 

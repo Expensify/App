@@ -44,6 +44,9 @@ const SIGN_IN_DESTINATION_MAX_AGE_MS = 60 * 60 * 1000;
 // and the cookie tells Classic that New Expensify asked for the sign-in, so Classic sends the account back here even when it uses Classic. Classic knows the cookie by this name.
 const SIGN_IN_DESTINATION_COOKIE_NAME = 'newDotSignInDestination';
 
+// Browsers send the cookie with page requests to the shared domain, and servers reject a request whose cookies are too long in total, so a long destination isn't kept in it
+const MAX_SIGN_IN_DESTINATION_COOKIE_LENGTH = 2048;
+
 // Home, the sign-in pages and the links that work without a session aren't pages to come back to after signing in
 const FIRST_SEGMENTS_WITHOUT_DESTINATION = new Set(
     [...Object.values(PUBLIC_SCREENS_ROUTES), ROUTES.HOME, CONST.OLDDOT_URLS.SIGN_IN, ROUTES.SIGN_IN_MODAL].map((route) => route.split('/').at(0)?.toLowerCase()),
@@ -128,7 +131,7 @@ function readStoredSignInDestination(): string | undefined {
 let signInDestination = readStoredSignInDestination();
 
 function storeSignInDestination() {
-    // The cookie holds the destination of the sign-in that started last. A browser that rejects the new cookie, for example one that is too long, would otherwise keep the old one
+    // The cookie holds the destination of the sign-in that started last, so an older one is deleted even when this sign-in doesn't write its own
     deleteSignInDestinationCookie();
     if (hasHadSignedInSession || !isSignInDestination(loadedPath)) {
         return;
@@ -139,7 +142,11 @@ function storeSignInDestination() {
     } catch (error) {
         Log.hmmm('[ClassicSignIn] Unable to remember the page to open after signing in', {error});
     }
-    writeSharedCookie(SIGN_IN_DESTINATION_COOKIE_NAME, encodeURIComponent(loadedPath), SIGN_IN_DESTINATION_MAX_AGE_MS / CONST.MILLISECONDS_PER_SECOND);
+    const encodedPath = encodeURIComponent(loadedPath);
+    if (encodedPath.length > MAX_SIGN_IN_DESTINATION_COOKIE_LENGTH) {
+        return;
+    }
+    writeSharedCookie(SIGN_IN_DESTINATION_COOKIE_NAME, encodedPath, SIGN_IN_DESTINATION_MAX_AGE_MS / CONST.MILLISECONDS_PER_SECOND);
 }
 
 function forgetSignInDestination() {
