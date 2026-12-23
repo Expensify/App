@@ -5,11 +5,16 @@ import {API as TsrsApi, flattenDiagnosticMessage, isRemoteNode} from 'tsrs/async
 
 const taggedTemplateRawText = new WeakMap<ts.NoSubstitutionTemplateLiteral, string>();
 
+function getTaggedTemplateWithoutSubstitutions(node: ts.Node): ts.NoSubstitutionTemplateLiteral | undefined {
+    return ts.isTaggedTemplateExpression(node) && ts.isNoSubstitutionTemplateLiteral(node.template) ? node.template : undefined;
+}
+
 function getTaggedTemplatesWithoutSubstitutions(node: ts.Node): ts.NoSubstitutionTemplateLiteral[] {
     const templates: ts.NoSubstitutionTemplateLiteral[] = [];
     const visit = (child: ts.Node): void => {
-        if (ts.isTaggedTemplateExpression(child) && ts.isNoSubstitutionTemplateLiteral(child.template)) {
-            templates.push(child.template);
+        const template = getTaggedTemplateWithoutSubstitutions(child);
+        if (template) {
+            templates.push(template);
         }
         child.forEachChild(visit);
     };
@@ -531,7 +536,7 @@ function isStringConcatenationChain(node: ts.BinaryExpression): boolean {
  * AST literal boundaries keep the scanner from treating regex or template contents as comments.
  */
 async function printWithoutComments(api: TsrsApi, node: ts.Node): Promise<string> {
-    // The beta printer cooks tagged templates without substitutions, changing the raw strings passed to their tags.
+    // The printer can cook tagged templates without substitutions, changing the raw strings passed to their tags.
     const rawTemplates = getTaggedTemplatesWithoutSubstitutions(node).map((template) => (isRemoteNode(template) ? template.getText() : taggedTemplateRawText.get(template)));
     const code = await api.printer.printNode(node, {preserveSourceNewlines: false});
     const lease = await api.createSourceFile('printed.ts', code);
@@ -543,8 +548,9 @@ async function printWithoutComments(api: TsrsApi, node: ts.Node): Promise<string
             if (ts.isRegularExpressionLiteral(child) || ts.isNoSubstitutionTemplateLiteral(child) || ts.isTemplateLiteralLikeNode(child)) {
                 literalEnds.set(child.getStart(), child.end);
             }
-            if (ts.isTaggedTemplateExpression(child) && ts.isNoSubstitutionTemplateLiteral(child.template)) {
-                printedTemplates.push(child.template);
+            const template = getTaggedTemplateWithoutSubstitutions(child);
+            if (template) {
+                printedTemplates.push(template);
             }
             child.forEachChild(collectLiteralBoundaries);
         };

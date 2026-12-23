@@ -1255,24 +1255,19 @@ class TranslationGenerator {
      * that the diff was computed against, ensuring line numbers align.
      */
     private async extractRemovedPaths(removedLines: Set<number>, relativePath: string): Promise<void> {
+        let oldEnContent: string;
         try {
-            let oldEnContent: string;
-            if (this.useGitHubAPI) {
-                oldEnContent = await GitHubUtils.getFileContents(relativePath, this.diffBase);
-            } else {
-                oldEnContent = Git.show(this.diffBase, relativePath);
-            }
-
-            const oldSourceFile = await this.parseSourceFile(this.sourceFile.fileName, oldEnContent);
-            const oldTranslationsNode = this.findTranslationsNode(oldSourceFile);
-
-            // Traverse the old AST to find nodes on removed lines
-            this.extractPathsFromChangedLines(oldTranslationsNode, new Set(), removedLines, true);
+            oldEnContent = this.useGitHubAPI ? await GitHubUtils.getFileContents(relativePath, this.diffBase) : Git.show(this.diffBase, relativePath);
         } catch (error) {
             if (this.verbose) {
                 console.warn('⚠️ Error extracting removed paths:', error);
             }
+            return;
         }
+
+        const oldSourceFile = await this.parseSourceFile(this.sourceFile.fileName, oldEnContent);
+        const oldTranslationsNode = this.findTranslationsNode(oldSourceFile);
+        this.extractPathsFromChangedLines(oldTranslationsNode, new Set(), removedLines, true);
     }
 
     /**
