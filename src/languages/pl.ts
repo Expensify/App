@@ -12667,6 +12667,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     nonReimbursableLink: 'wydatki z firmowej karty',
                     pending: (label: string) => `rozpoczęto eksport tego raportu do ${label}...`,
                     travelCardLink: 'wydatki z karty podróżnej',
+                    viewBill: 'Wyświetl rachunek',
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `nie udało się wyeksportować tego raportu do ${label} („${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}”)`,

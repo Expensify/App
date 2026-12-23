@@ -12831,6 +12831,7 @@ ${reportName}`,
                     reimburseableLink: 'έξοδα από ίδια κεφάλαια',
                     nonReimbursableLink: 'έξοδα εταιρικής κάρτας',
                     travelCardLink: 'έξοδα κάρτας ταξιδιού',
+                    viewBill: 'Προβολή λογαριασμού',
                     pending: (label: string) => `ξεκίνησε την εξαγωγή αυτής της αναφοράς στο ${label}...`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

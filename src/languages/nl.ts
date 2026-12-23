@@ -12543,6 +12543,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                     nonReimbursableLink: 'uitgaven met bedrijfskaart',
                     pending: (label: string) => `is begonnen dit rapport te exporteren naar ${label}...`,
                     travelCardLink: 'reiskartuitgaven',
+                    viewBill: 'Te betalen factuur bekijken',
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `het exporteren van dit rapport naar ${label} is mislukt ("${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}")`,
