@@ -14,11 +14,15 @@ import type {ReadCloudflareSession, RemoveCloudflareSession, SaveCloudflareSessi
 
 const STORAGE_KEY = CONST.LOCAL_STORAGE_KEYS.QA_AUTH_SESSION;
 
-/** The refresh token Cloudflare refused in this tab. A stored session carrying it counts as none here */
+/** The refresh token this tab knows is spent. A stored session carrying it counts as none here */
 let spentRefreshToken: string | undefined;
 
-function setSpentRefreshToken(token: string | undefined): void {
+function markRefreshTokenSpent(token: string): void {
     spentRefreshToken = token;
+}
+
+function clearSpentRefreshToken(): void {
+    spentRefreshToken = undefined;
 }
 
 // A page restored by Back keeps the mark, so without this it would send no session and never start the sign-in
@@ -26,7 +30,7 @@ window.addEventListener('pageshow', (event) => {
     if (!event.persisted) {
         return;
     }
-    setSpentRefreshToken(undefined);
+    clearSpentRefreshToken();
 });
 
 function isCloudflareSession(value: unknown): value is CloudflareSession {
@@ -77,4 +81,4 @@ const removeCloudflareSession: RemoveCloudflareSession = () => {
     }
 };
 
-export {readCloudflareSession, removeCloudflareSession, saveCloudflareSession, setSpentRefreshToken};
+export {clearSpentRefreshToken, markRefreshTokenSpent, readCloudflareSession, removeCloudflareSession, saveCloudflareSession};
