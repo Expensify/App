@@ -50,8 +50,6 @@ jest.mocked(useOnyx).mockImplementation((key) => {
             return [[], {status: 'loaded'}];
         case `${ONYXKEYS.COLLECTION.REPORT}report-1`:
             return [mockReportPolicyID ? {reportID: 'report-1', policyID: mockReportPolicyID} : undefined, {status: 'loaded'}];
-        case `${ONYXKEYS.COLLECTION.POLICY}policy-1`:
-            return [undefined, {status: 'loaded'}];
         default:
             return [undefined, {status: 'loaded'}];
     }

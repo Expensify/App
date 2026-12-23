@@ -166,12 +166,12 @@ describe('getSecondaryAction', () => {
     });
 
     it.each([
-        {name: 'a single-expense expense report', count: 1, reportProps: {type: CONST.REPORT.TYPE.EXPENSE}, policy: undefined, expected: true},
-        {name: 'an expense report with two expenses', count: 2, reportProps: {type: CONST.REPORT.TYPE.EXPENSE}, policy: undefined, expected: false},
-        {name: 'a single-expense IOU report', count: 1, reportProps: {type: CONST.REPORT.TYPE.IOU}, policy: undefined, expected: false},
-        {name: 'a single-expense bill report', count: 1, reportProps: {type: CONST.REPORT.TYPE.BILL}, policy: undefined, expected: true},
-    ])('customize fields: $name', ({count, reportProps, policy, expected}) => {
-        // Given a report whose expense count, type and workspace decide whether its fields can be customized
+        {name: 'a single-expense expense report', count: 1, reportProps: {type: CONST.REPORT.TYPE.EXPENSE}, expected: true},
+        {name: 'an expense report with two expenses', count: 2, reportProps: {type: CONST.REPORT.TYPE.EXPENSE}, expected: false},
+        {name: 'a single-expense IOU report', count: 1, reportProps: {type: CONST.REPORT.TYPE.IOU}, expected: false},
+        {name: 'a single-expense bill report', count: 1, reportProps: {type: CONST.REPORT.TYPE.BILL}, expected: true},
+    ])('customize fields: $name', ({count, reportProps, expected}) => {
+        // Given a report whose type and expense count decide whether its fields can be customized
         const report = createMock<Report>({reportID: REPORT_ID, ...reportProps});
         const reportTransactions = Array.from({length: count}, () => createMock<Transaction>({reportID: REPORT_ID}));
 
@@ -187,7 +187,6 @@ describe('getSecondaryAction', () => {
             originalTransaction: undefined,
             violations: {},
             bankAccountList: {},
-            policy,
             rules: undefined,
             cardList: undefined,
             policyApprovalRules: undefined,
