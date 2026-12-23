@@ -1,9 +1,13 @@
-import * as ts from '@typescript/typescript6';
+// Keep the compiler imports separate so the style scanner and translation compiler migrations merge independently.
+// oxfmt-ignore
+import * as ts from 'tsrs/ast';
+// oxfmt-ignore
+// eslint-disable-next-line rulesdir/no-api-in-views -- This import opens a local compiler process.
+import {API as TsrsApi} from 'tsrs/async';
+
 import * as fs from 'fs';
 import {globSync} from 'glob';
 import * as path from 'path';
-
-import TSCompilerUtils from './utils/TSCompilerUtils';
 
 type StyleDefinition = {
     key: string;
@@ -36,7 +40,7 @@ function getStyleObject(body: ts.ConciseBody): ts.ObjectLiteralExpression | unde
             ts.isParenthesizedExpression(current) ||
             ts.isSatisfiesExpression(current) ||
             ts.isAsExpression(current) ||
-            ts.isTypeAssertionExpression(current) ||
+            ts.isTypeAssertion(current) ||
             ts.isNonNullExpression(current)
         ) {
             current = current.expression;
@@ -91,22 +95,23 @@ class ComprehensiveStylesFinder {
         return undefined;
     }
 
-    public findUnusedStyles(): StyleDefinition[] {
+    public async findUnusedStyles(): Promise<StyleDefinition[]> {
+        await using api = new TsrsApi();
         console.log('🔍 Step 1: Finding all style definitions...');
-        this.findAllStyleDefinitions();
+        await this.findAllStyleDefinitions(api);
         console.log(`📊 Found ${this.styleDefinitions.size} style definitions`);
 
         console.log('🔍 Step 2: Loading all file contents...');
         this.loadAllFileContents();
 
         console.log('🔍 Step 3: Comprehensive style usage analysis...');
-        this.findStyleUsagesComprehensive();
+        await this.findStyleUsagesComprehensive(api);
 
         console.log('📊 Step 4: Identifying unused styles...');
         return this.getUnusedStyles();
     }
 
-    private findAllStyleDefinitions(): void {
+    private async findAllStyleDefinitions(api: TsrsApi): Promise<void> {
         const styleFiles = globSync(`src/styles/${STYLE_FILE_EXTENSIONS}`, {
             cwd: this.rootDir,
             ignore: EXCLUDED_STYLE_DIRS,
@@ -114,23 +119,26 @@ class ComprehensiveStylesFinder {
 
         console.log(`Scanning ${styleFiles.length} main style files (excluding utils/generators/themes)...`);
 
-        const styleFileContents = new Map<string, string>();
+        let indexContent: string | undefined;
         for (const file of styleFiles) {
             const fullPath = path.join(this.rootDir, file);
+            let fileContent: string;
             try {
-                const fileContent = fs.readFileSync(fullPath, 'utf8');
-                const sourceFile = ts.createSourceFile(fullPath, fileContent, ts.ScriptTarget.Latest, true);
-                styleFileContents.set(file, fileContent);
-                this.extractStyleKeysFromFile(sourceFile, file);
+                fileContent = fs.readFileSync(fullPath, 'utf8');
             } catch (error) {
                 console.warn(`Warning: Could not read style file ${file}:`, error);
+                continue;
             }
+            await using parsed = await api.createSourceFile(fullPath, fileContent);
+            if (file === 'src/styles/index.ts') {
+                indexContent = fileContent;
+            }
+            this.extractStyleKeysFromFile(parsed.sourceFile, file);
         }
 
         // Spread crediting must run after every style file has registered its definitions, or glob order decides which spreads count.
-        const indexContent = styleFileContents.get('src/styles/index.ts');
         if (indexContent) {
-            this.checkSpreadPatternsInStylesFile(indexContent, 'src/styles/index.ts');
+            await this.checkSpreadPatternsInStylesFile(api, indexContent, 'src/styles/index.ts');
         }
     }
 
@@ -143,7 +151,7 @@ class ComprehensiveStylesFinder {
         const visit = (node: ts.Node) => {
             // For other files, process all style-like nodes normally
             this.extractStyleDefinitionFromNode(node, sourceFile, file);
-            ts.forEachChild(node, visit);
+            node.forEachChild(visit);
         };
 
         visit(sourceFile);
@@ -169,7 +177,7 @@ class ComprehensiveStylesFinder {
             if (ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node)) {
                 return;
             }
-            ts.forEachChild(node, collect);
+            node.forEachChild(collect);
         };
         collect(sourceFile);
 
@@ -247,8 +255,8 @@ class ComprehensiveStylesFinder {
      *
      * This function processes individual AST nodes (typically during tree traversal) to identify
      * style definitions in non-main style files. It handles three types of style definitions:
-     * - Property assignments with object literal values (e.g., `myStyle: { color: 'red' }`)
-     * - Method declarations that return styles (e.g., `myStyle: () => ({ color: 'red' })`)
+     * - Property assignments with object literal values can use quoted keys, so keys such as `'my-style'` are included.
+     * - Style methods in these files use identifier names; quoted methods are outside the supported shape.
      * - Variable declarations that define styles (e.g., `const myStyle = { color: 'red' }`)
      *
      * @param node - The TypeScript AST node to check for style definitions
@@ -258,7 +266,8 @@ class ComprehensiveStylesFinder {
     private extractStyleDefinitionFromNode(node: ts.Node, sourceFile: ts.SourceFile, file: string): void {
         // Look for object literal properties (style definitions)
         if (ts.isPropertyAssignment(node) || ts.isMethodDeclaration(node)) {
-            const key = TSCompilerUtils.extractKeyFromPropertyNode(node);
+            const {name} = node;
+            const key = ts.isIdentifier(name) || (ts.isPropertyAssignment(node) && ts.isStringLiteral(name)) ? name.text : undefined;
 
             if (key && this.isStyleKey(key)) {
                 try {
@@ -347,13 +356,13 @@ class ComprehensiveStylesFinder {
         }
     }
 
-    private findStyleUsagesComprehensive(): void {
+    private async findStyleUsagesComprehensive(api: TsrsApi): Promise<void> {
         const allFiles = Array.from(this.fileContents.entries());
         console.log(`Analyzing usage patterns for ${this.styleDefinitions.size} style keys across ${allFiles.length} files...`);
 
         let processedFiles = 0;
         for (const [file, content] of allFiles) {
-            this.analyzeFileForStyleUsage(file, content);
+            await this.analyzeFileForStyleUsage(api, file, content);
             processedFiles++;
 
             // Early termination: if all styles are found, stop processing
@@ -371,56 +380,26 @@ class ComprehensiveStylesFinder {
         console.log(`  Completed analysis.`);
     }
 
-    private analyzeFileForStyleUsage(file: string, content: string): void {
-        // Use TypeScript AST to get content without comments
-        try {
-            const sourceFile = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
-
-            // Use getText() to get content without comments
-            const cleanContent = sourceFile.getText();
-
-            // Check individual style usage patterns - iterate over current definitions
-            const keysToCheck = Array.from(this.styleDefinitions.keys());
-            for (const key of keysToCheck) {
-                if (this.isStyleUsedInContent(key, cleanContent, file)) {
-                    // Remove the key from definitions since it's used
-                    this.styleDefinitions.delete(key);
-                }
-            }
-        } catch (error) {
-            // Fallback: use original content if AST parsing fails
-            console.warn(`Warning: Could not parse ${file} with AST, using original content`);
-            const keysToCheck = Array.from(this.styleDefinitions.keys());
-            for (const key of keysToCheck) {
-                if (this.isStyleUsedInContent(key, content, file)) {
-                    this.styleDefinitions.delete(key);
-                }
-            }
+    private async analyzeFileForStyleUsage(api: TsrsApi, file: string, content: string): Promise<void> {
+        // Skip the compiler round trip when the file contains none of the remaining keys.
+        const keysToCheck = Array.from(this.styleDefinitions.keys()).filter((key) => content.includes(key));
+        if (keysToCheck.length === 0) {
+            return;
         }
+
+        await using parsed = await api.createSourceFile(path.join(this.rootDir, file), content);
+        this.removeUsedStyleKeys(parsed.sourceFile, keysToCheck, file);
     }
 
-    private checkSpreadPatternsInStylesFile(content: string, file: string): void {
-        try {
-            const sourceFile = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
-
-            const visit = (node: ts.Node) => {
-                // Handle object spread assignments (in object literals)
-                if (ts.isSpreadAssignment(node)) {
-                    this.handleSpreadExpression(node.expression);
-                }
-
-                // Handle array/function spread elements
-                else if (ts.isSpreadElement(node)) {
-                    this.handleSpreadExpression(node.expression);
-                }
-
-                ts.forEachChild(node, visit);
-            };
-
-            visit(sourceFile);
-        } catch (error) {
-            console.warn(`Warning: Could not parse ${file} for spread detection:`, error);
-        }
+    private async checkSpreadPatternsInStylesFile(api: TsrsApi, content: string, file: string): Promise<void> {
+        await using parsed = await api.createSourceFile(path.join(this.rootDir, file), content);
+        const visit = (node: ts.Node) => {
+            if (ts.isSpreadAssignment(node) || ts.isSpreadElement(node)) {
+                this.handleSpreadExpression(node.expression);
+            }
+            node.forEachChild(visit);
+        };
+        visit(parsed.sourceFile);
     }
 
     private handleSpreadExpression(expression: ts.Expression): void {
@@ -483,110 +462,41 @@ class ComprehensiveStylesFinder {
                     this.styleDefinitions.delete(name);
                 }
             }
-            ts.forEachChild(node, visit);
+            node.forEachChild(visit);
         };
 
         visit(expression);
     }
 
-    private isStyleUsedInContent(key: string, content: string, file: string): boolean {
-        // Fast check: if the key doesn't appear at all in the content, it's not used
-        if (!content.includes(key)) {
-            return false;
-        }
+    private removeUsedStyleKeys(sourceFile: ts.SourceFile, keysToCheck: string[], file: string): void {
+        const remainingKeys = new Set(keysToCheck);
+        const countStringLiterals = DYNAMIC_STYLE_KEY_FILES.has(file);
+        const visit = (node: ts.Node): void => {
+            if (remainingKeys.size === 0) {
+                return;
+            }
 
-        try {
-            const sourceFile = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
-
-            let found = false;
-
-            const visit = (node: ts.Node) => {
-                if (found) {
-                    return; // Early termination for performance
+            const parent = node.parent;
+            let usedKey: string | undefined;
+            if (ts.isIdentifier(node)) {
+                // A declaration name cannot count as a consumer of the style it defines.
+                const isPropertyName =
+                    parent &&
+                    (ts.isPropertyAssignment(parent) || ts.isMethodDeclaration(parent) || ts.isGetAccessorDeclaration(parent) || ts.isSetAccessorDeclaration(parent)) &&
+                    parent.name === node;
+                if (!isPropertyName) {
+                    usedKey = node.text;
                 }
+            } else if (ts.isStringLiteral(node) && (countStringLiterals || (parent && ts.isElementAccessExpression(parent) && parent.argumentExpression === node))) {
+                usedKey = node.text;
+            }
+            if (usedKey !== undefined && remainingKeys.delete(usedKey)) {
+                this.styleDefinitions.delete(usedKey);
+            }
 
-                // Property access: obj.key, styles.key, theme.key
-                if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.name) && node.name.text === key) {
-                    found = true;
-                    return;
-                }
-
-                // Identifier: key (in destructuring, assignments, etc.)
-                if (ts.isIdentifier(node) && node.text === key) {
-                    // Exclude property names in object literals (e.g., {key: value} where key is the property name)
-                    const parent = node.parent;
-                    if (ts.isPropertyAssignment(parent) && parent.name === node) {
-                        // This is a property name, not a usage
-                        ts.forEachChild(node, visit);
-                        return;
-                    }
-                    if (ts.isMethodDeclaration(parent) && parent.name === node) {
-                        // This is a method name, not a usage
-                        ts.forEachChild(node, visit);
-                        return;
-                    }
-                    if (ts.isGetAccessorDeclaration(parent) && parent.name === node) {
-                        // This is a getter name, not a usage
-                        ts.forEachChild(node, visit);
-                        return;
-                    }
-                    if (ts.isSetAccessorDeclaration(parent) && parent.name === node) {
-                        // This is a setter name, not a usage
-                        ts.forEachChild(node, visit);
-                        return;
-                    }
-
-                    found = true;
-                    return;
-                }
-
-                // Element access: obj["key"], obj['key']
-                if (ts.isElementAccessExpression(node) && ts.isStringLiteral(node.argumentExpression) && node.argumentExpression.text === key) {
-                    found = true;
-                    return;
-                }
-
-                // Dynamic lookup keys chosen in DYNAMIC_STYLE_KEY_FILES: string literals in union types and returned fields
-                if (DYNAMIC_STYLE_KEY_FILES.has(file) && ts.isStringLiteral(node) && node.text === key) {
-                    found = true;
-                    return;
-                }
-
-                // Template literal usage: `${key}` or `text-${key}-more`
-                if (ts.isTemplateExpression(node)) {
-                    for (const span of node.templateSpans) {
-                        if (ts.isIdentifier(span.expression) && span.expression.text === key) {
-                            found = true;
-                            return;
-                        }
-                        // Also check for property access in template spans
-                        if (ts.isPropertyAccessExpression(span.expression) && ts.isIdentifier(span.expression.name) && span.expression.name.text === key) {
-                            found = true;
-                            return;
-                        }
-                    }
-                }
-
-                // Tagged template literals: css`${key}`
-                if (ts.isTaggedTemplateExpression(node) && ts.isTemplateExpression(node.template)) {
-                    for (const span of node.template.templateSpans) {
-                        if (ts.isIdentifier(span.expression) && span.expression.text === key) {
-                            found = true;
-                            return;
-                        }
-                    }
-                }
-
-                ts.forEachChild(node, visit);
-            };
-
-            visit(sourceFile);
-            return found;
-        } catch (error) {
-            // Fallback to simple text search if AST parsing fails
-            console.warn(`Warning: Could not parse ${file} for usage detection, falling back to text search`);
-            return content.includes(key);
-        }
+            node.forEachChild(visit);
+        };
+        visit(sourceFile);
     }
 
     private getUnusedStyles(): StyleDefinition[] {
@@ -597,12 +507,12 @@ class ComprehensiveStylesFinder {
 }
 
 // CLI interface
-function main() {
+async function main() {
     const rootDir = process.cwd();
 
     try {
         const finder = new ComprehensiveStylesFinder(rootDir);
-        const unusedStyles = finder.findUnusedStyles();
+        const unusedStyles = await finder.findUnusedStyles();
 
         const indexStructureProblem = finder.getIndexStructureProblem();
         if (indexStructureProblem) {
