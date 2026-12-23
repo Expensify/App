@@ -17,10 +17,12 @@ import {subscribeToUserEvents} from '@libs/actions/User';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {isReceiptError} from '@libs/ErrorUtils';
 import GoogleTagManager from '@libs/GoogleTagManager';
+import handleUnusedOptimisticID from '@libs/Middleware/HandleUnusedOptimisticID';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, isActionableTrackExpense, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {getParsedComment} from '@libs/ReportUtils';
 import type {OptimisticChatReport} from '@libs/ReportUtils';
+import {addMiddleware} from '@libs/Request';
 import {buildCannedSearchQuery, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import SidebarUtils from '@libs/SidebarUtils';
 import {getValidWaypoints, isDistanceRequest as isDistanceRequestUtil} from '@libs/TransactionUtils';
@@ -2070,6 +2072,31 @@ describe('actions/IOU/TrackExpense', () => {
 
             const createdTransaction = Object.values(transactions ?? {}).at(0);
             expect(createdTransaction?.currency).toBe(testCurrency);
+        });
+
+        it('should send the preexisting self-DM ID for an expense tracked before the queue drains', async () => {
+            // Given no self-DM on the device, while the server answers the first expense with the self-DM it already has
+            addMiddleware(handleUnusedOptimisticID);
+            const selfDMReportID = '5555555555555555';
+            const sentChatReportIDs: Array<string | undefined> = [];
+            mockFetch.mockAPICommand(WRITE_COMMANDS.TRACK_EXPENSE, ({chatReportID, optimisticReportID}) => {
+                sentChatReportIDs.push(chatReportID);
+                if (optimisticReportID) {
+                    return {onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`, value: {preexistingReportID: selfDMReportID}}]};
+                }
+                if (sentChatReportIDs.length === 2) {
+                    // When a third expense is tracked while the second one is still being sent
+                    trackExpense(getDefaultTrackExpenseParams(undefined, {merchant: 'Third'}));
+                }
+                return {onyxData: []};
+            });
+            trackExpense(getDefaultTrackExpenseParams(undefined, {merchant: 'First'}));
+            await waitForBatchedUpdates();
+            trackExpense(getDefaultTrackExpenseParams(undefined, {merchant: 'Second'}));
+            await waitForBatchedUpdates();
+
+            // Then both later expenses go to the server's self-DM, because it returns a 404 for the optimistic ID sent as an existing chat
+            expect(sentChatReportIDs).toEqual([undefined, selfDMReportID, selfDMReportID]);
         });
 
         it('should create optimistic selfDM report when none exists', async () => {

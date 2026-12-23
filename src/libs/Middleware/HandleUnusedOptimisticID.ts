@@ -1,6 +1,7 @@
 import {prepareOnyxDataForCleanUpOptimisticParticipants} from '@libs/actions/Report';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import deepReplaceKeysAndValues from '@libs/deepReplaceKeysAndValues';
+import {registerPreexistingReportID} from '@libs/Network/preexistingReportIDs';
 import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
 import type {Middleware} from '@libs/Request';
@@ -88,6 +89,7 @@ function getRestoredPersonalDetails(
  * If that happens, this middleware checks for any serialized network requests that reference the unused optimistic ID.
  * If it finds any, it replaces the unused optimistic ID with the "real ID" from the server.
  * That way these serialized requests function as expected rather than returning a 404.
+ * It also registers the "real ID", so SequentialQueue replaces the unused optimistic ID in requests added later.
  */
 const handleUnusedOptimisticID: Middleware = (requestResponse, request, isFromSequentialQueue) =>
     requestResponse.then((response) => {
@@ -121,6 +123,7 @@ const handleUnusedOptimisticID: Middleware = (requestResponse, request, isFromSe
                 continue;
             }
             const oldReportID = key.slice(key.lastIndexOf(ONYXKEYS.COLLECTION.REPORT) + ONYXKEYS.COLLECTION.REPORT.length);
+            registerPreexistingReportID(oldReportID, preexistingReportID);
 
             if (isCreatingNewReport && currentRequestReportID === oldReportID) {
                 // move optimistic data to preexisting reportID, so it'll be cleaned up after preexisting report is returned successfully
