@@ -13,7 +13,7 @@ import Animated, {FadeIn, FadeOut} from 'react-native-reanimated';
 
 type ReceiptStatusPillProps = {
     /** Shown before the message, such as an icon or a spinner */
-    children: ReactNode;
+    children?: ReactNode;
 
     message: string;
 
@@ -22,9 +22,12 @@ type ReceiptStatusPillProps = {
 
     /** Shown after the message, such as a link the user can tap */
     action?: ReactNode;
+
+    /** Whether screen readers read the message out when it appears or changes. Defaults to true */
+    shouldAnnounce?: boolean;
 };
 
-function ReceiptStatusPill({children, message, appearDelayMs = 0, action}: ReceiptStatusPillProps) {
+function ReceiptStatusPill({children, message, appearDelayMs = 0, action, shouldAnnounce = true}: ReceiptStatusPillProps) {
     const styles = useThemeStyles();
 
     return (
@@ -37,8 +40,8 @@ function ReceiptStatusPill({children, message, appearDelayMs = 0, action}: Recei
                 entering={FadeIn.delay(appearDelayMs)}
                 exiting={FadeOut}
                 style={[styles.growlNotificationBox, styles.ph4, styles.pv3]}
-                role={CONST.ROLE.STATUS}
-                accessibilityLiveRegion="polite"
+                role={shouldAnnounce ? CONST.ROLE.STATUS : undefined}
+                accessibilityLiveRegion={shouldAnnounce ? 'polite' : 'none'}
             >
                 {children}
                 <Text style={styles.productTrainingTooltipText}>{message}</Text>

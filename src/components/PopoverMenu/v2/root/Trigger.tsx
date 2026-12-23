@@ -31,9 +31,9 @@ function Trigger({children, sentryLabel}: TriggerProps): React.ReactElement {
                 open();
             }}
             accessibilityState={{expanded: isVisible}}
-            accessibilityHasPopup={CONST.ROLE.MENU}
+            ariaHasPopup={CONST.ROLE.MENU}
             nativeID={triggerID}
-            accessibilityControls={isVisible ? contentID : undefined}
+            ariaControls={isVisible ? contentID : undefined}
         >
             {children}
         </PressResponder>

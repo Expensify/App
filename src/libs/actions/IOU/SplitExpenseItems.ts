@@ -11,6 +11,7 @@ import {getReportOrDraftReport, getTransactionDetails, isExpenseReport, isSelfDM
 import {
     buildOptimisticTransaction,
     getAmount,
+    getAttendees,
     getCurrency,
     getDefaultTaxCode,
     getSelectedRouteKey,
@@ -28,7 +29,7 @@ import IntlStore from '@src/languages/IntlStore';
 import DistanceRequestUtils from '@src/libs/DistanceRequestUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {Attendee, SplitExpense} from '@src/types/onyx/IOU';
+import type {SplitExpense} from '@src/types/onyx/IOU';
 import type {Unit} from '@src/types/onyx/Policy';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {TransactionCustomUnit} from '@src/types/onyx/Transaction';
@@ -474,8 +475,6 @@ function initDraftSplitExpenseDataForEdit(
     const originalTransaction = getAllTransactions()?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`] ?? fallbackOriginalTransaction;
     const splitTransactionData = draftTransaction?.comment?.splitExpenses?.find((item) => item.transactionID === splitExpenseTransactionID);
 
-    const transactionDetails = getTransactionDetails(originalTransaction);
-
     const editTransactionID = transactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID;
 
     const editDraftTransaction = buildOptimisticTransaction({
@@ -484,12 +483,12 @@ function initDraftSplitExpenseDataForEdit(
         existingTransaction: originalTransaction,
         transactionParams: {
             amount: Number(splitTransactionData?.amount),
-            currency: transactionDetails?.currency ?? CONST.CURRENCY.USD,
+            currency: getCurrency(originalTransaction),
             comment: splitTransactionData?.description,
             tag: splitTransactionData?.tags?.at(0),
             merchant: splitTransactionData?.merchant,
             participants: draftTransaction?.participants,
-            attendees: transactionDetails?.attendees as Attendee[],
+            attendees: originalTransaction ? getAttendees(originalTransaction) : undefined,
             reportID,
             created: splitTransactionData?.created ?? '',
             category: splitTransactionData?.category ?? '',

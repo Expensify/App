@@ -228,6 +228,7 @@ type RoomMembersNavigatorParamList = {
 };
 
 type MoneyRequestNavigatorParamList = {
+    [SCREENS.MONEY_REQUEST.CREATE_BILL]: undefined;
     [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SEND_FROM]: {
         action: IOUAction;
         iouType: IOUType;
@@ -1582,6 +1583,7 @@ type SearchFullscreenNavigatorParamList = {
         name?: string;
         groupBy?: string;
         searchKey?: SearchKey;
+        resolveCardFeed?: 'true';
     };
     [SCREENS.SEARCH.SAVED_EMPTY]: undefined;
 };

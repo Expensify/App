@@ -41,8 +41,7 @@ describe('openHomeAddressPage', () => {
         // When a commuter exclusion prompt opens the home address page
         openHomeAddressPage();
 
-        // Then the preferences tab is offered as the background, and the address form opens without waiting for that
-        // swap, because the form focuses no field on open, so the tab change has no focus to take away
+        // Then navigation is immediate because the page defers input focus until transitions settle
         expect(swapBackgroundTabForRHPTarget).toHaveBeenCalledWith(mockRootState, ROUTES.SETTINGS_HOME_ADDRESS);
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_HOME_ADDRESS);
     });

@@ -25,7 +25,8 @@
         "wdyr.ts",
         "config/proxyConfig.ts",
         "config/rsbuild",
-        "__mocks__/reportData"
+        "__mocks__/reportData",
+        "modules/bootsplash/src/index.ts"
     ],
     "exclude": [
         "**/node_modules/*",

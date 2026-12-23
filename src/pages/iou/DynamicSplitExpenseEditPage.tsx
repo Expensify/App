@@ -2,7 +2,6 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
-import HighlightableMenuItemWithTopDescription from '@components/HighlightableMenuItemWithTopDescription';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemFieldHTML from '@components/MenuItem/presets/MenuItemFieldHTML';
@@ -553,34 +552,35 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                                     return null;
                                 }
 
+                                const tagForDisplay = getTagForDisplay(splitExpenseDraftTransaction, index);
+
                                 return (
-                                    <HighlightableMenuItemWithTopDescription
-                                        sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.EDIT_TAG_FIELD}
-                                        shouldShowRightIcon
+                                    <MenuItem.Highlight
                                         key={name}
-                                        highlighted={!getTagForDisplay(splitExpenseDraftTransaction, index) && !prevShouldShow}
-                                        title={getTagForDisplay(splitExpenseDraftTransaction, index)}
-                                        description={name}
-                                        shouldShowBasicTitle
-                                        shouldShowDescriptionOnTop
-                                        numberOfLinesTitle={2}
-                                        rightLabel={isTagRequired ? translate('common.required') : ''}
-                                        onPress={() => {
-                                            Navigation.navigate(
-                                                createDynamicRoute(
-                                                    DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TAG.getRoute(
-                                                        CONST.IOU.ACTION.EDIT,
-                                                        CONST.IOU.TYPE.SPLIT_EXPENSE,
-                                                        index,
-                                                        CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
-                                                        reportID,
+                                        isHighlighted={!tagForDisplay && !prevShouldShow}
+                                    >
+                                        <MenuItemField
+                                            sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.EDIT_TAG_FIELD}
+                                            name={name}
+                                            value={tagForDisplay}
+                                            numberOfLinesValue={2}
+                                            onPress={() => {
+                                                Navigation.navigate(
+                                                    createDynamicRoute(
+                                                        DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TAG.getRoute(
+                                                            CONST.IOU.ACTION.EDIT,
+                                                            CONST.IOU.TYPE.SPLIT_EXPENSE,
+                                                            index,
+                                                            CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                                                            reportID,
+                                                        ),
                                                     ),
-                                                ),
-                                            );
-                                        }}
-                                        style={[styles.moneyRequestMenuItem]}
-                                        titleStyle={styles.flex1}
-                                    />
+                                                );
+                                            }}
+                                        >
+                                            {isTagRequired && !tagForDisplay && <MenuItem.RightLabel>{translate('common.required')}</MenuItem.RightLabel>}
+                                        </MenuItemField>
+                                    </MenuItem.Highlight>
                                 );
                             })}
                         <MenuItemField

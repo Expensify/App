@@ -38,7 +38,7 @@ jest.mock('@rnmapbox/maps', () => ({
     setAccessToken: jest.fn(),
 }));
 
-jest.mock('@components/LocaleContextProvider', () => {
+jest.mock('@components/LocaleContext', () => {
     const React2 = require('react');
 
     const defaultContextValue = {
@@ -59,8 +59,8 @@ jest.mock('@components/LocaleContextProvider', () => {
     const LocaleContext = React2.createContext(defaultContextValue);
 
     return {
-        LocaleContext,
-        LocaleContextProvider: ({children}: {children: React.ReactNode}) => React2.createElement(LocaleContext.Provider, {value: defaultContextValue}, children),
+        __esModule: true,
+        default: LocaleContext,
     };
 });
 
@@ -270,6 +270,15 @@ function renderEditMode() {
     );
 }
 
+// The `common.distance` label matches both the header title <Text> and the manual distance <TextInput>, so pick the input.
+function getDistanceInput() {
+    const input = screen.getAllByLabelText(/common\.distance/).find((element) => 'value' in element.props);
+    if (!input) {
+        throw new Error('The manual distance input did not render');
+    }
+    return input;
+}
+
 describe('IOURequestStepDistance - draft transactions coverage', () => {
     beforeAll(() => {
         Onyx.init({
@@ -311,7 +320,7 @@ describe('IOURequestStepDistance - draft transactions coverage', () => {
         // Component rendered successfully with draftTransactionIDs loaded from Onyx
         // When isCreatingNewRequest is true, StepScreenWrapper doesn't use ScreenWrapper so testID isn't set
         // Verify component rendered by checking for waypoint content
-        expect(screen.getByAccessibilityHint(/123 Main St/)).toBeTruthy();
+        expect(screen.getByLabelText(/123 Main St/)).toBeTruthy();
     });
 
     it('should render with multiple draft transactions in Onyx', async () => {
@@ -341,7 +350,7 @@ describe('IOURequestStepDistance - draft transactions coverage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Component rendered with multiple draft transaction IDs available
-        expect(screen.getByAccessibilityHint(/123 Main St/)).toBeTruthy();
+        expect(screen.getByLabelText(/123 Main St/)).toBeTruthy();
     });
 });
 
@@ -388,8 +397,8 @@ describe('IOURequestStepDistance - submitManualDistance', () => {
 
         // Then the waypoints and the distance field are both there, because the user can now correct the mileage
         // before the expense exists rather than only after creating it
-        expect(screen.getByAccessibilityHint(/123 Main St/)).toBeTruthy();
-        expect(screen.getAllByLabelText(/common\.distance/).some((element) => 'value' in element.props)).toBe(true);
+        expect(screen.getByLabelText(/123 Main St/)).toBeTruthy();
+        expect(getDistanceInput()).toBeTruthy();
     });
 
     it('should not render the Manual tab when the draft is not a map distance expense', async () => {
@@ -416,7 +425,7 @@ describe('IOURequestStepDistance - submitManualDistance', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then only the waypoints render, because a draft that never had a route has nothing to override
-        expect(screen.getByAccessibilityHint(/123 Main St/)).toBeTruthy();
+        expect(screen.getByLabelText(/123 Main St/)).toBeTruthy();
         expect(screen.queryAllByLabelText(/common\.distance/).some((element) => 'value' in element.props)).toBe(false);
     });
 
@@ -449,7 +458,7 @@ describe('IOURequestStepDistance - submitManualDistance', () => {
 
         // Then the Manual tab is gone, matching the rule the Distance start page already applies: a typed distance
         // cannot honor the commute deduction, so the server would flag the amount as differing from the calculated one
-        expect(screen.getByAccessibilityHint(/123 Main St/)).toBeTruthy();
+        expect(screen.getByLabelText(/123 Main St/)).toBeTruthy();
         expect(screen.queryAllByLabelText(/common\.distance/).some((element) => 'value' in element.props)).toBe(false);
     });
 
@@ -479,7 +488,7 @@ describe('IOURequestStepDistance - submitManualDistance', () => {
 
         // Then the Manual tab is gone, because the start page already hides it for this setting and a typed distance
         // here would get around the rule
-        expect(screen.getByAccessibilityHint(/123 Main St/)).toBeTruthy();
+        expect(screen.getByLabelText(/123 Main St/)).toBeTruthy();
         expect(screen.queryAllByLabelText(/common\.distance/).some((element) => 'value' in element.props)).toBe(false);
     });
 
@@ -631,8 +640,7 @@ describe('IOURequestStepDistance - submitManualDistance', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When a distance is typed on the Manual tab and saved
-        const distanceInput = screen.getAllByLabelText(/common\.distance/).find((element) => 'value' in element.props)!;
-        fireEvent.changeText(distanceInput, '12');
+        fireEvent.changeText(getDistanceInput(), '12');
         fireEvent.press(screen.getAllByText('common.save').at(-1)!);
 
         // Then the reused route flag is cleared, so the typed value still counts as typed and reaches the server
@@ -666,8 +674,7 @@ describe('IOURequestStepDistance - submitManualDistance', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When a distance is typed, saved, and the step closes
-        const distanceInput = screen.getAllByLabelText(/common\.distance/).find((element) => 'value' in element.props)!;
-        fireEvent.changeText(distanceInput, '29');
+        fireEvent.changeText(getDistanceInput(), '29');
         fireEvent.press(screen.getAllByText('common.save').at(-1)!);
         unmount();
 
@@ -698,8 +705,8 @@ describe('IOURequestStepDistance - submitManualDistance', () => {
 
         // Press Save without changing the value — the form starts with the current distance
         // so we need to clear it first to test empty validation
-        const distanceInput = screen.getAllByLabelText(/common\.distance/).at(0)!;
-        fireEvent.changeText(distanceInput, '');
+        fireEvent.changeText(getDistanceInput(), '');
+        expect(getDistanceInput().props.value).toBe('');
 
         fireEvent.press(saveButtons.at(0)!);
 
@@ -723,8 +730,7 @@ describe('IOURequestStepDistance - submitManualDistance', () => {
         await waitForBatchedUpdatesWithAct();
 
         // The manual distance input should display the current quantity value
-        const distanceInputs = screen.getAllByLabelText(/common\.distance/);
-        expect(distanceInputs.length).toBeGreaterThan(0);
+        expect(getDistanceInput().props.value).toBe(`${transaction.comment?.customUnit?.quantity}`);
 
         // Save button should be visible
         const saveButtons = screen.getAllByText('common.save');
@@ -770,12 +776,11 @@ describe('IOURequestStepDistance - submitManualDistance', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Map tab content: waypoint addresses should be visible
-        expect(screen.getByAccessibilityHint(/123 Main St/)).toBeTruthy();
-        expect(screen.getByAccessibilityHint(/456 Oak Ave/)).toBeTruthy();
+        expect(screen.getByLabelText(/123 Main St/)).toBeTruthy();
+        expect(screen.getByLabelText(/456 Oak Ave/)).toBeTruthy();
 
         // Manual tab content: distance input and Save button should be present
-        const distanceInputs = screen.getAllByLabelText(/common\.distance/);
-        expect(distanceInputs.length).toBeGreaterThan(0);
+        expect(getDistanceInput()).toBeTruthy();
         const saveButtons = screen.getAllByText('common.save');
         expect(saveButtons.length).toBeGreaterThan(0);
     });
@@ -812,7 +817,7 @@ describe('IOURequestStepDistance - navigateToWaypointEditPage backTo (GH #90037)
         renderEditMode();
         await waitForBatchedUpdatesWithAct();
 
-        const startWaypoint = screen.getByAccessibilityHint(/123 Main St/);
+        const startWaypoint = screen.getByLabelText(/123 Main St/);
         fireEvent.press(startWaypoint, {nativeEvent: {}, type: 'press', target: startWaypoint, currentTarget: startWaypoint});
 
         expect(Navigation.navigate).toHaveBeenCalledWith(
@@ -847,7 +852,7 @@ describe('IOURequestStepDistance - navigateToWaypointEditPage backTo (GH #90037)
         );
         await waitForBatchedUpdatesWithAct();
 
-        const startWaypoint = screen.getByAccessibilityHint(/123 Main St/);
+        const startWaypoint = screen.getByLabelText(/123 Main St/);
         fireEvent.press(startWaypoint, {nativeEvent: {}, type: 'press', target: startWaypoint, currentTarget: startWaypoint});
 
         expect(Navigation.navigate).toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_WAYPOINT.getRoute(0), activeRoute));
@@ -876,7 +881,7 @@ describe('IOURequestStepDistance - navigateToWaypointEditPage backTo (GH #90037)
         await waitForBatchedUpdatesWithAct();
 
         // When a waypoint is pressed
-        const startWaypoint = screen.getByAccessibilityHint(/123 Main St/);
+        const startWaypoint = screen.getByLabelText(/123 Main St/);
         fireEvent.press(startWaypoint, {nativeEvent: {}, type: 'press', target: startWaypoint, currentTarget: startWaypoint});
 
         // Then backTo is built explicitly instead of read from the active route, because the active route carries the
@@ -908,24 +913,22 @@ describe('IOURequestStepDistance - manual tab follows the recalculated route dis
             },
         },
     });
-    // `getAllByLabelText` matches both the field label <Text> and the underlying <TextInput>; pick the input.
-    const distanceInput = () => screen.getAllByLabelText(/common\.distance/).find((element) => 'value' in element.props)!;
     const displayedDistance = () => {
-        const value = distanceInput().props.value;
+        const value = getDistanceInput().props.value;
         if (typeof value !== 'string') {
             throw new Error('Expected distance input value to be a string.');
         }
         return value;
     };
     const distanceUnit = () =>
-        String(distanceInput().props.accessibilityLabel ?? '').includes(`common.${CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS}`)
+        String(getDistanceInput().props.accessibilityLabel ?? '').includes(`common.${CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS}`)
             ? CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS
             : CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES;
     const expectedDisplayFor = (distanceInDestinationUnit: number) => {
         const meters = DistanceRequestUtils.convertToDistanceInMeters(distanceInDestinationUnit, distanceUnit());
         return roundToTwoDecimalPlaces(DistanceRequestUtils.convertDistanceUnit(meters, distanceUnit())).toString();
     };
-    const recalculateRoute = async (distanceInDestinationUnit: number) => {
+    const clearRouteForWaypointEdit = async () => {
         // saveWaypoint: clear the route and customUnit.quantity, change a waypoint address
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {
@@ -934,6 +937,9 @@ describe('IOURequestStepDistance - manual tab follows the recalculated route dis
             });
         });
         await waitForBatchedUpdatesWithAct();
+    };
+    const recalculateRoute = async (distanceInDestinationUnit: number) => {
+        await clearRouteForWaypointEdit();
         // BE returns the recalculated geometry
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {
@@ -986,13 +992,28 @@ describe('IOURequestStepDistance - manual tab follows the recalculated route dis
         renderEditMode();
         await waitForBatchedUpdatesWithAct();
 
-        fireEvent.changeText(distanceInput(), '777');
+        fireEvent.changeText(getDistanceInput(), '777');
         await waitForBatchedUpdatesWithAct();
         expect(displayedDistance()).toBe('777');
 
         await recalculateRoute(55);
 
         expect(displayedDistance()).toBe(expectedDisplayFor(55));
+    });
+
+    it('keeps the typed manual distance while the recalculated route is still in flight', async () => {
+        // Given the manual tab with a distance the user typed
+        renderEditMode();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.changeText(getDistanceInput(), '777');
+        await waitForBatchedUpdatesWithAct();
+
+        // When a waypoint edit clears the route and the distance becomes unavailable until the BE answers
+        await clearRouteForWaypointEdit();
+
+        // Then the field keeps the typed value, because the editor resets itself whenever its `value` becomes empty and
+        // only the mount-time distance may be passed to it
+        expect(displayedDistance()).toBe('777');
     });
 });
 
@@ -1260,11 +1281,7 @@ describe('IOURequestStepDistance - editing the waypoints of an expense with an a
         renderEditMode();
         await waitForBatchedUpdatesWithAct();
 
-        // `getAllByLabelText` matches both the field label <Text> and the underlying <TextInput>; pick the input.
-        fireEvent.changeText(
-            screen.getAllByLabelText(/common\.distance/).find((element) => 'value' in element.props)!,
-            '150',
-        );
+        fireEvent.changeText(getDistanceInput(), '150');
         // The Manual-tab Save button is the second "common.save" → submitManualDistance
         fireEvent.press(screen.getAllByText('common.save').at(1)!);
 
