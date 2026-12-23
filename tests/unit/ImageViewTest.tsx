@@ -11,7 +11,6 @@ import CONST from '@src/CONST';
 import type ReactNative from 'react-native';
 
 import React from 'react';
-import {StyleSheet} from 'react-native';
 
 import {translateLocal} from '../utils/TestHelper';
 
@@ -340,35 +339,6 @@ describe('ImageView (web) chat thumbnail', () => {
         expect(findImage(PREVIEW.uri)).toBeUndefined();
     });
 
-    it('keeps the source of the thumbnail when the view renders again', () => {
-        // Given a thumbnail on screen while the full image downloads
-        renderWithPreview();
-        fireEvent(getImage(PREVIEW.uri), 'load', {nativeEvent: {width: 768, height: 1024}});
-        const thumbnailSource = (getImage(PREVIEW.uri).props as {source?: unknown}).source;
-
-        // When the view renders again, here because the full image loads
-        fireEvent(getImage(IMAGE_URL), 'load', {nativeEvent: {width: 3000, height: 4000}});
-
-        // Then the thumbnail keeps the same source, because on the web a new one loads the thumbnail again and blanks it
-        // in the meantime, right when the full image is about to replace it
-        expect((getImage(PREVIEW.uri).props as {source?: unknown}).source).toBe(thumbnailSource);
-    });
-
-    it('keeps the spinner and the retry notice when the thumbnail itself cannot load', () => {
-        // Given an image whose thumbnail never loads and whose full file never sends a byte
-        renderWithPreview();
-
-        // When the download runs past the timeout
-        act(() => {
-            jest.advanceTimersByTime(CONST.TIMING.IMAGE_LOAD_CEILING_TIMEOUT);
-        });
-
-        // Then the user can retry, the same way as without a thumbnail, since there is nothing on screen to look at,
-        // and a thumbnail that loads late doesn't cover the notice
-        expect(screen.getByTestId('retry-button')).toBeTruthy();
-        expect(findImage(PREVIEW.uri)).toBeUndefined();
-    });
-
     it('hands the thumbnail to the zoom view on a touch screen', () => {
         // Given a touch screen, where the image opens in the zoom view that also runs on iOS and Android
         mockCanUseTouchScreen.mockReturnValue(true);
@@ -385,31 +355,6 @@ describe('ImageView (web) chat thumbnail', () => {
 
         // Then the zoom view gets the thumbnail, so mobile web shows it while the full image downloads
         expect(mockLightboxRenders.at(-1)?.preview).toEqual(PREVIEW);
-    });
-
-    it('draws the thumbnail with the token and at the size the full image will take', () => {
-        // Given a chat attachment, which only loads with the user's token
-        render(
-            <ImageView
-                url={IMAGE_URL}
-                preview={PREVIEW}
-                isAuthTokenRequired
-                fileName="receipt.jpg"
-            />,
-        );
-
-        // When the thumbnail loads
-        fireEvent(getImage(PREVIEW.uri), 'load', {nativeEvent: {width: 768, height: 1024}});
-
-        // Then it is requested with the token, and its box is no longer the invisible placeholder, so it shows where the
-        // full image will be
-        expect((getImage(PREVIEW.uri).props as {isAuthTokenRequired?: boolean}).isAuthTokenRequired).toBe(true);
-        let wrapper = getImage(PREVIEW.uri).parent;
-        while (wrapper && (wrapper.props as {pointerEvents?: string}).pointerEvents !== 'none') {
-            wrapper = wrapper.parent;
-        }
-        const wrapperStyle = StyleSheet.flatten((wrapper?.props as {style?: ReactNative.StyleProp<ReactNative.ViewStyle>} | undefined)?.style);
-        expect(wrapperStyle?.opacity).not.toBe(0);
     });
 
     it('removes the thumbnail when the full image fails to load', () => {

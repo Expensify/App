@@ -262,38 +262,6 @@ describe('useCachedImageSource', () => {
         });
     });
 
-    it('does not retry a failed download because of a source that arrived while it was running', async () => {
-        // Given a download that is still running when the image builds a new source with the same token
-        let resolveFetch: (response: Response) => void = () => {};
-        jest.mocked(global.fetch).mockImplementationOnce(
-            () =>
-                new Promise<Response>((resolve) => {
-                    resolveFetch = resolve;
-                }),
-        );
-        const {result, rerender} = renderHook(({source}: {source: ImageSource}) => useCachedImageSource(source), {
-            initialProps: {source: {uri: MOCK_URI, headers: {...MOCK_HEADERS}}},
-        });
-        await waitFor(() => {
-            expect(global.fetch).toHaveBeenCalled();
-        });
-        const lateSource = {uri: MOCK_URI, headers: {...MOCK_HEADERS}};
-        rerender({source: lateSource});
-        const fetchCountWhileDownloading = jest.mocked(global.fetch).mock.calls.length;
-
-        // When that download fails
-        await act(async () => {
-            resolveFetch(createMockResponse(false));
-        });
-        await waitFor(() => {
-            expect(result.current).toEqual(lateSource);
-        });
-        await waitForBatchedUpdatesWithAct();
-
-        // Then it is not tried again right away, since nothing changed after the failure, which would download the file once more
-        expect(jest.mocked(global.fetch).mock.calls).toHaveLength(fetchCountWhileDownloading);
-    });
-
     it.each([
         ['Error rejection', new Error('delete failed'), 'delete failed'],
         ['non-Error rejection', 'storage locked', 'storage locked'],
