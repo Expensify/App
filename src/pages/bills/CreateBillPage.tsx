@@ -21,7 +21,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {createBill} from '@libs/actions/BillPay';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {isValidDate, isValidEmailWithTLD} from '@libs/ValidationUtils';
+import {getMerchantError, getMerchantErrorMessage, isValidDate, isValidEmailWithTLD} from '@libs/ValidationUtils';
 
 import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepCurrencyModal';
 
@@ -63,8 +63,9 @@ function CreateBillPage() {
             errors.vendorEmail = translate('common.error.email');
         }
 
-        if (!values.merchant.trim()) {
-            errors.merchant = translate('common.error.fieldRequired');
+        const merchantError = getMerchantError(values.merchant, true);
+        if (merchantError) {
+            errors.merchant = getMerchantErrorMessage(translate, merchantError);
         }
 
         if (!values.date.trim()) {
@@ -108,6 +109,7 @@ function CreateBillPage() {
                     enabledWhenOffline
                     // Opening the currency picker blurs the amount input, so pause blur validation while it is open.
                     shouldValidateOnBlur={!isCurrencyPickerVisible}
+                    shouldUseStrictHtmlTagValidation
                 >
                     <View style={styles.mhn5}>
                         <Text style={[styles.ph5, styles.pv1, styles.textLabelSupporting]}>{translate('common.to')}</Text>
