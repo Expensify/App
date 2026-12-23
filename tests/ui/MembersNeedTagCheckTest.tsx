@@ -25,6 +25,7 @@ import SCREENS from '@src/SCREENS';
 import type {PolicyTagLists} from '@src/types/onyx';
 
 import type {ReactElement} from 'react';
+import type {View} from 'react-native';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
@@ -40,8 +41,7 @@ TestHelper.setupGlobalFetchMock();
 
 // The multi-level tags subtitle is rendered with RenderHTML, which can't build its tree under Jest.
 jest.mock('@native-html/render', () => {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    const {View: MockView} = require('react-native');
+    const {View: MockView} = jest.requireActual<{View: typeof View}>('react-native');
     return {
         RenderHTMLConfigProvider: ({children}: {children: React.ReactNode}) => children,
         RenderHTMLSource: () => <MockView />,

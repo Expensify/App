@@ -12,7 +12,7 @@ function useMembersNeedTagModal(policyID: string | undefined) {
     const {translate} = useLocalize();
     const {policyMemberAccountIDs, policyMemberAccountIDsByLogin, showMembersNeedOptionModal} = useMembersNeedOptionModal(policyID);
 
-    // isRemovingAccess is for a tag's "Visible to" page, where the tag stays enabled and only these members lose it.
+    // isRemovingAccess is for the tag "Visible to" page that 2.3 adds, where the tag stays enabled and only these members lose it.
     const showMembersNeedTagModal = (accountIDs: number[], tagNames: string[], tagListName: string, isRemovingAccess = false) => {
         const tagName = tagNames.length === 1 ? getCleanedTagName(tagNames.at(0) ?? '') : undefined;
         let title: string;

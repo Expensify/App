@@ -39,8 +39,8 @@ function useMembersNeedOptionModal(policyID: string | undefined) {
         showConfirmModal({
             settleOnSessionChange: true,
             title,
-            // The modal renders above the screens, outside the provider of members' personal details, so their logins
-            // are looked up here and handed to the prompt.
+            // This hook already reads the workspace's members and their personal details, so it hands the prompt their
+            // logins rather than having the modal read them again.
             prompt: (
                 <MembersNeedOptionPrompt
                     description={description}
