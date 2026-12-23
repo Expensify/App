@@ -319,6 +319,7 @@ const CONST = {
     DNG_EXTENSION: 'dng',
     DNG_MIME_TYPE: 'image/x-adobe-dng',
     RECENT_WAYPOINTS_NUMBER: 20,
+    EXTERNAL_ATTENDEE_LOGIN_PREFIX: 'external-attendee:',
     // Validate-code action errorFields key the missing-personal-details ship-card flow writes its incorrect-magic-code
     // error under, and the ValidateCodeForm reads it back from, so the action and the page stay in sync.
     MISSING_PERSONAL_DETAILS_VALIDATE_CODE_FIELD: 'personalDetails',
@@ -2041,7 +2042,6 @@ const CONST = {
     COMPANY_CARD_PLAID: `${CLOUDFRONT_URL}/images/plaid/`,
     // The version below must stay in sync with the `@lottiefiles/dotlottie-web` version pinned in package-lock.json.
     DOTLOTTIE_WASM_URL: 'https://cdn.expensify.com/cdn.jsdelivr.net/npm/@lottiefiles/dotlottie-web@0.82.1/dist/dotlottie-player.wasm',
-    CONCIERGE_EXPLAIN_LINK_PATH: '/concierge/explain',
     UPWORK_URL: 'https://github.com/Expensify/App/issues?q=is%3Aopen+is%3Aissue+label%3A%22Help+Wanted%22',
     DEEP_DIVE_EXPENSIFY_CARD: 'https://community.expensify.com/discussion/4848/deep-dive-expensify-card-and-quickbooks-online-auto-reconciliation-how-it-works',
     DEEP_DIVE_ERECEIPTS: 'https://community.expensify.com/discussion/5542/deep-dive-what-are-ereceipts/',
@@ -2064,7 +2064,7 @@ const CONST = {
     SAVE_WITH_EXPENSIFY_URL: `${USE_EXPENSIFY_URL}/savings-calculator`,
     CFPB_PREPAID_URL: 'https://cfpb.gov/prepaid',
     STAGING_NEW_EXPENSIFY_URL: 'https://staging.new.expensify.com',
-    QA_NEW_EXPENSIFY_URL: 'https://qa.new.exops.io',
+    QA_NEW_EXPENSIFY_URL: 'https://new.qa.exops.io',
     ADHOC_NEW_EXPENSIFY_URL: `https://${CI.PULL_REQUEST_NUMBER}.adhoc.expensify.com`,
     NEWHELP_URL: 'https://help.expensify.com',
     CHASE_ACCOUNT_NUMBER_HELP_URL: 'https://help.expensify.com/articles/new-expensify/wallet-and-payments/Connect-a-Personal-Bank-Account',
@@ -2549,6 +2549,7 @@ const CONST = {
                     ADD_REPORT_FIELD: 'POLICYCHANGELOG_ADD_REPORT_FIELD',
                     ADD_TAG: 'POLICYCHANGELOG_ADD_TAG',
                     ADD_TAX: 'POLICYCHANGELOG_ADD_TAX',
+                    ADD_VENDOR: 'POLICYCHANGELOG_ADD_VENDOR',
                     DELETE_TAX: 'POLICYCHANGELOG_DELETE_TAX',
                     UPDATE_TAX: 'POLICYCHANGELOG_UPDATE_TAX',
                     DELETE_ALL_TAGS: 'POLICYCHANGELOG_DELETE_ALL_TAGS',
@@ -3295,6 +3296,7 @@ const CONST = {
             ROOT: 'BootsplashVisible',
             ONYX: 'BootsplashVisibleOnyx',
             ONYX_MIGRATIONS: 'BootsplashVisibleOnyxMigrations',
+            ONYX_READY: 'BootsplashVisibleOnyxReady',
             PUBLIC_ROOM_CHECK: 'BootsplashVisiblePublicRoomCheck',
             PUBLIC_ROOM_API: 'BootsplashVisiblePublicRoomAPI',
             NAVIGATION: 'BootsplashVisibleNavigation',
@@ -8288,12 +8290,6 @@ const CONST = {
         EXPENSIFY_LOGO_MARGIN_RATIO: 0.03,
     },
 
-    ACCESSIBILITY_LABELS: {
-        COLLAPSE: 'Collapse',
-        EXPAND: 'Expand',
-        ERROR: 'Error',
-    },
-
     /**
      * Acceptable values for the `role` attribute on react native components.
      *
@@ -11289,6 +11285,9 @@ const CONST = {
         INVOICE: 'invoice',
     },
     SKIPPABLE_COLLECTION_MEMBER_IDS: [String(DEFAULT_NUMBER_ID), '-1', 'undefined', 'null', 'NaN'] as string[],
+    // Fields copied from live Onyx updates into cached Search snapshots even when absent from the snapshot entry.
+    // Clearing isWaitingOnBankAccount sends null and deletes the key from the snapshot, so a later queued payment must still copy it back.
+    SNAPSHOT_MERGE_KEYS: ['pendingAction', 'pendingFields', 'receipt', 'isWaitingOnBankAccount'] as string[],
     ACCOUNT_EXECUTIVE_LOGIN: 'Account Executive',
     // Legacy fallback login kept so personal details persisted in Onyx before the "Setup Specialist" → "Account Executive" rename are still excluded after users upgrade
     ACCOUNT_EXECUTIVE_LEGACY_LOGIN: 'Setup Specialist',

@@ -1899,6 +1899,8 @@ type UpdateMoneyRequestAmountAndCurrencyParams = {
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
+    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
+    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 /** Updates the amount and currency fields of an expense */
@@ -1932,6 +1934,7 @@ function updateMoneyRequestAmountAndCurrency({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: UpdateMoneyRequestAmountAndCurrencyParams) {
     const transactionChanges = {
         amount,
@@ -1983,6 +1986,7 @@ function updateMoneyRequestAmountAndCurrency({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            iouReportNameValuePairs: parentReportNameValuePairs,
         });
         removeTransactionFromDuplicateTransactionViolation(data.onyxData, transactionID, transactions, transactionViolations);
     }
@@ -2500,7 +2504,8 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
     }
 
     if (Array.isArray(apiParams?.attendees)) {
-        apiParams.attendees = JSON.stringify(apiParams?.attendees);
+        // The API requires the email key even for external guests who have no email.
+        apiParams.attendees = JSON.stringify(apiParams.attendees.map((attendee) => ({...attendee, email: attendee.email ?? ''})));
     }
 
     // Clear out the error fields and loading states on success. Keep `routes`: the BE never returns it,

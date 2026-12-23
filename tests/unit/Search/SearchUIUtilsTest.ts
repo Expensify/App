@@ -10801,32 +10801,6 @@ describe('SearchUIUtils', () => {
             expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_high', 'report_low', 'report_none']);
         });
 
-        it('should sort expense reports by a report field, leaving the reports without a value at the empty end', () => {
-            // Given reports with different values for a report field, and one report without the field
-            const projectColumn = 'reportField-project';
-            const withProject = (keyForList: string, project: string | null) =>
-                createMock<TransactionReportGroupListItemType>({
-                    groupedBy: 'expense-report',
-                    keyForList,
-                    reportID: keyForList,
-                    created: '2025-08-12 17:11:22',
-                    currency: 'USD',
-                    transactions: [],
-                    reportFieldValues: {[projectColumn]: project},
-                });
-            const reports = [withProject('report_zeus', 'Zeus'), withProject('report_none', null), withProject('report_apollo', 'apollo')];
-
-            // When the reports are sorted by the report field's column
-            const sortReports = (sortOrder: SortOrder) =>
-                SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, [...reports], localeCompare, translateLocal, projectColumn, sortOrder).map(
-                    (report) => report.keyForList,
-                );
-
-            // Then they are ranked by the field's value regardless of case, the way the backend ranks them
-            expect(sortReports(CONST.SEARCH.SORT_ORDER.ASC)).toStrictEqual(['report_none', 'report_apollo', 'report_zeus']);
-            expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_zeus', 'report_apollo', 'report_none']);
-        });
-
         it('should sort category group data when type is EXPENSE and groupBy is category', () => {
             expect(
                 SearchUIUtils.getSortedSections(
@@ -13182,7 +13156,7 @@ describe('SearchUIUtils', () => {
             const valuesWithoutBills = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: false, hasSentInvoiceReport: false, hasBills: false});
 
             // Then the bill type is offered with the Bill label only when the user has bills
-            expect(optionsWithBills).toContainEqual({text: translateLocal('billPay.bill'), value: CONST.SEARCH.DATA_TYPES.BILL});
+            expect(optionsWithBills).toContainEqual({text: translateLocal('workspace.common.bill'), value: CONST.SEARCH.DATA_TYPES.BILL});
             expect(valuesWithoutBills).not.toContain(CONST.SEARCH.DATA_TYPES.BILL);
         });
     });
@@ -15007,19 +14981,6 @@ describe('SearchUIUtils', () => {
             ]);
         });
 
-        test('Should show the saved report field columns when viewing expense reports', () => {
-            // Given saved columns that include a report field, which isn't one of the fixed report columns
-            const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.TITLE, 'reportField-project' as const, CONST.SEARCH.TABLE_COLUMNS.TOTAL];
-
-            // When the columns to show are worked out for the Reports table, and for the Expenses table
-            const reportColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
-            const expenseColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
-
-            // Then the report field shows where it was saved among the report columns, and expenses, which have no report fields, leave it out
-            expect(reportColumns).toEqual([CONST.SEARCH.TABLE_COLUMNS.TITLE, 'reportField-project', CONST.SEARCH.TABLE_COLUMNS.TOTAL]);
-            expect(expenseColumns).not.toContain('reportField-project');
-        });
-
         test('Should show specific columns when custom columns are saved & viewing expense reports', () => {
             const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.STATUS, CONST.SEARCH.TABLE_COLUMNS.TITLE, CONST.SEARCH.TABLE_COLUMNS.TOTAL];
 
@@ -16474,37 +16435,6 @@ describe('SearchUIUtils', () => {
         });
     });
 
-    describe('Test getSearchColumnLabel', () => {
-        it('should label a report field column with its field name', () => {
-            // Given a report field column whose field is named by a workspace, with its own capitalization
-            const reportFieldColumnNames = {'reportField-afe-code': 'AFE Code'};
-
-            // When the column's label is looked up
-            const label = SearchUIUtils.getSearchColumnLabel('reportField-afe-code', translateLocal, reportFieldColumnNames);
-
-            // Then it is the field's name as the workspace wrote it
-            expect(label).toBe('AFE Code');
-        });
-
-        it('should rebuild the name of a report field no workspace has anymore from its column', () => {
-            // Given a saved report field column whose field none of the user's workspaces has
-            // When the column's label is looked up
-            const label = SearchUIUtils.getSearchColumnLabel('reportField-afe-code', translateLocal, {});
-
-            // Then the column still gets a readable name, built the way its filter is described
-            expect(label).toBe('Afe code');
-        });
-
-        it('should translate the label of a fixed column', () => {
-            // Given a column every report has
-            // When its label is looked up
-            const label = SearchUIUtils.getSearchColumnLabel(CONST.SEARCH.TABLE_COLUMNS.MERCHANT, translateLocal, {});
-
-            // Then it is the column's translation
-            expect(label).toBe(translateLocal('common.merchant'));
-        });
-    });
-
     describe('Test getSearchColumnTranslationKey', () => {
         it('should return correct translation key for GROUP_CATEGORY', () => {
             const translationKey = SearchUIUtils.getSearchColumnTranslationKey(CONST.SEARCH.TABLE_COLUMNS.GROUP_CATEGORY);
@@ -17725,6 +17655,56 @@ describe('SearchUIUtils', () => {
 
                 // Then delete stays available while the report is still awaiting first-level approval
                 expect(canDelete).toBe(true);
+            });
+
+            describe('with two selected expenses from the same report', () => {
+                const otherTransaction: OnyxTypes.Transaction = {...transaction, transactionID: '66419007'};
+                const otherIOUAction: OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+                    ...iouAction,
+                    reportActionID: '66419008',
+                    originalMessage: {IOUTransactionID: otherTransaction.transactionID, amount: 5000, currency: CONST.CURRENCY.USD, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                };
+                const bothSelected = createMock<Record<string, SelectedTransactionInfo>>({
+                    ...selectedTransactions,
+                    [otherTransaction.transactionID]: {transaction: otherTransaction, reportAction: otherIOUAction, reportID: TEST_REPORT_ID, isSelected: true},
+                });
+
+                it('reads the report actions once for both expenses', () => {
+                    // Given live report actions that count how often they are copied, because one copy per selected expense freezes the page on large selections
+                    let copyCount = 0;
+                    const countedActions = new Proxy<OnyxTypes.ReportActions>(
+                        {[submittedAction.reportActionID]: submittedAction, [iouAction.reportActionID]: iouAction, [otherIOUAction.reportActionID]: otherIOUAction},
+                        {
+                            ownKeys: (target) => {
+                                copyCount++;
+                                return Reflect.ownKeys(target);
+                            },
+                        },
+                    );
+
+                    // When both expenses are checked for the delete option
+                    const canDelete = SearchUIUtils.shouldShowDeleteOption(bothSelected, currentSearchResults, TEST_ACCOUNT_ID, undefined, personalDetailsList, undefined, {
+                        [REPORT_ACTIONS_KEY]: countedActions,
+                    });
+
+                    // Then the second expense reuses the copy made for the first one, and the result stays the same
+                    expect(canDelete).toBe(true);
+                    expect(copyCount).toBe(1);
+                });
+
+                it('uses the own action of each row when the report actions lack it or hold another version', () => {
+                    // Given an IOU report, where only the creator of an expense can delete it, and live actions that lack the first IOU action and name another creator for the second
+                    const iouReportResults = createMock<OnyxTypes.SearchResults['data']>({...currentSearchResults, [REPORT_KEY]: {...expenseReport, type: CONST.REPORT.TYPE.IOU}});
+                    const liveActions: OnyxCollection<OnyxTypes.ReportActions> = {
+                        [REPORT_ACTIONS_KEY]: {[otherIOUAction.reportActionID]: {...otherIOUAction, actorAccountID: TEST_APPROVER_ACCOUNT_ID}},
+                    };
+
+                    // When both expenses are checked for the delete option
+                    const canDelete = SearchUIUtils.shouldShowDeleteOption(bothSelected, iouReportResults, TEST_ACCOUNT_ID, undefined, personalDetailsList, undefined, liveActions);
+
+                    // Then delete stays available, because sharing the report's actions must not replace what each row knows about its own expense
+                    expect(canDelete).toBe(true);
+                });
             });
 
             it('hides the report-level delete option when the live report actions show the report was forwarded since its last submit', () => {
