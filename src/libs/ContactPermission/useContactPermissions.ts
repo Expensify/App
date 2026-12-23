@@ -1,24 +1,16 @@
 import useAppState from '@hooks/useAppState';
 
 import type {AppStateStatus} from 'react-native';
-import type {PermissionStatus} from 'react-native-permissions';
 
 import {useFocusEffect} from '@react-navigation/native';
 import {useCallback} from 'react';
 import {RESULTS} from 'react-native-permissions';
 
+import type UseContactPermissions from './useContactPermissions.types';
+
 import {getContactPermission} from './index';
 
-type UseContactPermissionsProps = {
-    importAndSaveContacts: () => void;
-    setContacts: (contacts: never[]) => void;
-    setContactPermissionState: (status: PermissionStatus) => void;
-
-    /** Whether the screen lists device contacts. When false, nothing is checked or imported on focus or on return to the foreground. */
-    shouldImportContacts: boolean;
-};
-
-function useContactPermissions({importAndSaveContacts, setContacts, setContactPermissionState, shouldImportContacts}: UseContactPermissionsProps): void {
+const useContactPermissions: UseContactPermissions = ({importAndSaveContacts, setContacts, setContactPermissionState, shouldImportContacts}) => {
     const checkPermissionAndUpdateContacts = () => {
         if (!shouldImportContacts) {
             return;
@@ -57,6 +49,6 @@ function useContactPermissions({importAndSaveContacts, setContacts, setContactPe
             checkPermissionAndUpdateContacts();
         }, [checkPermissionAndUpdateContacts]),
     );
-}
+};
 
 export default useContactPermissions;

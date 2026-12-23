@@ -34,6 +34,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import type {DerivedSourceValues} from './actions/OnyxDerived/types';
 
 import {hasKeyTriggeredCompute} from './actions/OnyxDerived/utils';
+import {isBillPayHistoryActionType} from './BillPayReportActionUtils';
 import computeReportName from './computeReportName';
 import {convertToDisplayStringForLocale, convertToDisplayStringWithoutCurrencyForLocale} from './CurrencyUtils';
 import {getCachedEnvironment} from './Environment/getEnvironment';
@@ -44,6 +45,7 @@ import Permissions from './Permissions';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {isPolicyFieldListEmpty} from './PolicyUtils';
 import {getLinkedTransactionID, getOriginalMessage, isDeletedAction, isReportPreviewAction} from './ReportActionsUtils';
+import {isActionOfType} from './ReportActionTypeGuards';
 import {
     generateIsEmptyReport,
     generateReportAttributes,
@@ -232,6 +234,24 @@ const reportReferencesAccountIDs = (report: Report, accountIDs: Set<number>, rep
     // A thread can be named after its parent action. Tasks are threads too. Money reports also have a parent action
     // (REPORT_PREVIEW, or CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS), but their names don't come from it.
     return isThread(report) && !isMoneyRequestReport(report) && !isInvoiceReport(report) && doesThreadNameReferenceAccountIDs(report, accountIDs, reports, reportActions);
+};
+
+// A thread on a bill's or invoice's history is named after the vendor or receiver, who are stored on the parent report or its submission.
+const isBillPayThreadReferencingAccountIDs = (report: Report, reports: OnyxCollection<Report>, reportActions: OnyxCollection<ReportActions>, accountIDs: Set<number>): boolean => {
+    const parentReport = report.parentReportID ? reports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`] : undefined;
+    if (parentReport?.type !== CONST.REPORT.TYPE.BILL && parentReport?.type !== CONST.REPORT.TYPE.INVOICE) {
+        return false;
+    }
+    const parentAction = report.parentReportActionID ? reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`]?.[report.parentReportActionID] : undefined;
+    const submittedTo =
+        isActionOfType(parentAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) || isActionOfType(parentAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED)
+            ? getOriginalMessage(parentAction)?.submittedTo
+            : undefined;
+    return (
+        reportReferencesAccountIDs(parentReport, accountIDs, reports, reportActions) ||
+        (parentReport.billSenderAccountID !== undefined && accountIDs.has(parentReport.billSenderAccountID)) ||
+        (submittedTo !== undefined && accountIDs.has(submittedTo))
+    );
 };
 
 // A chat's actions keep the same object until they change, so each chat's index is reused across computes.
@@ -489,11 +509,40 @@ function computeReportAttributes(
             }
         }
 
+        // A thread on a bill's or linked invoice's history is named after it, so it follows the parent report and its bill link.
+        // The bill link can arrive or go away, so any invoice name-value pair change counts.
+        for (const updates of [reportUpdates, reportNameValuePairsUpdates]) {
+            const isReportUpdate = updates === reportUpdates;
+            for (const key in updates) {
+                if (!Object.hasOwn(updates, key)) {
+                    continue;
+                }
+                const parentReportKey = isReportUpdate ? key : getReportKey(key);
+                // A report that changed together with its name-value pairs was already handled in the first pass.
+                if (!isReportUpdate && Object.hasOwn(reportUpdates, parentReportKey)) {
+                    continue;
+                }
+                const parentReportType = reports[parentReportKey]?.type;
+                if (parentReportType !== CONST.REPORT.TYPE.BILL && parentReportType !== CONST.REPORT.TYPE.INVOICE) {
+                    continue;
+                }
+                for (const reportAction of Object.values(reportActions?.[parentReportKey.replace(ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.COLLECTION.REPORT_ACTIONS)] ?? {})) {
+                    if (isBillPayHistoryActionType(reportAction) && reportAction.childReportID) {
+                        reportKeysToRecompute.set(`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`, true);
+                    }
+                }
+            }
+        }
+
         // A display name change only affects the reports that reference the account.
         if (displayNameChanges instanceof Set) {
             for (const reportKey of Object.keys(reports)) {
                 const report = reports[reportKey];
-                if (report && reportReferencesAccountIDs(report, displayNameChanges, reports, reportActions)) {
+                if (
+                    report &&
+                    (reportReferencesAccountIDs(report, displayNameChanges, reports, reportActions) ||
+                        isBillPayThreadReferencingAccountIDs(report, reports, reportActions, displayNameChanges))
+                ) {
                     reportKeysToRecompute.set(reportKey, true);
                 }
             }

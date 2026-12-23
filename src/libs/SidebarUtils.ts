@@ -8,7 +8,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     BankAccountList,
     Card,
-    PersonalDetails,
     PersonalDetailsList,
     PolicyTagLists,
     ReportActions,
@@ -17,7 +16,7 @@ import type {
     ReportNameValuePairs,
     Transaction,
     TransactionViolation,
-    VisibleReportActionsDerivedValue,
+    VisibleReportActions,
 } from '@src/types/onyx';
 import type {ReportAttributes, ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
@@ -34,6 +33,7 @@ import type {ValueOf} from 'type-fest';
 
 import {isValid, startOfDay, subMonths} from 'date-fns';
 
+import type {BillPayHistoryParticipantInfo} from './getBillPayHistoryText';
 import type {OptionData} from './ReportUtils';
 
 import {isAnonymousUser} from './actions/Session';
@@ -806,6 +806,9 @@ function getOptionData({
     reportAttributes,
     oneTransactionThreadReport,
     reportNameValuePairs,
+    billProcessorAccountID,
+    billParticipant,
+    isParentInvoiceLinkedToBill,
     personalDetails,
     policy,
     parentReportAction,
@@ -841,6 +844,9 @@ function getOptionData({
     report: OnyxEntry<Report>;
     oneTransactionThreadReport: OnyxEntry<Report>;
     reportNameValuePairs: OnyxEntry<ReportNameValuePairs>;
+    billProcessorAccountID?: number;
+    billParticipant?: BillPayHistoryParticipantInfo;
+    isParentInvoiceLinkedToBill?: boolean;
     personalDetails: OnyxEntry<PersonalDetailsList>;
     policy: OnyxEntry<Policy>;
     parentReportAction: OnyxEntry<ReportAction> | undefined;
@@ -861,7 +867,7 @@ function getOptionData({
     movedFromReport?: OnyxEntry<Report>;
     movedToReport?: OnyxEntry<Report>;
     currentUserAccountID: number;
-    visibleReportActionsData?: VisibleReportActionsDerivedValue;
+    visibleReportActionsData?: VisibleReportActions;
     reportAttributesDerived?: ReportNamesDerivedValue;
     policyTags?: OnyxEntry<PolicyTagLists>;
     currentUserLogin: string;
@@ -931,7 +937,7 @@ function getOptionData({
     const visibleParticipantAccountIDs = excludeParticipantsForDisplay(participantAccountIDs, report.participants ?? {}, reportMetadata, {shouldExcludeHidden: true});
 
     const participantPersonalDetailList = Object.values(getPersonalDetailsForAccountIDs(participantAccountIDs, personalDetails));
-    const personalDetail = participantPersonalDetailList.at(0) ?? ({} as PersonalDetails);
+    const personalDetail = participantPersonalDetailList.at(0);
 
     result.isThread = isChatThread(report);
     result.isChatRoom = isChatRoom(report);
@@ -1006,6 +1012,8 @@ function getOptionData({
     );
 
     result.alternateText = getReportAlternateText({
+        billProcessorAccountID,
+        billParticipant,
         report,
         lastAction,
         lastActionReport,
@@ -1087,6 +1095,7 @@ function getOptionData({
         pendingDeleteMemberAccountIDs: getPendingDeleteMemberAccountIDs(reportMetadata?.pendingChatMembers),
         conciergeReportID,
         parentReportAction,
+        isParentInvoiceLinkedToBill,
     });
 
     // IOU icon trimming (single vs diagonal) is handled at the component level
