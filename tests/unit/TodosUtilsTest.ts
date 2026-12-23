@@ -1126,6 +1126,61 @@ describe('TodosUtils', () => {
             expect(singleBucket.reports.map((report) => report.reportID)).toEqual(expectedIDs);
             expect(filteredIDs).toEqual(expectedIDs);
         });
+
+        it('counts bills in BILLS_PAY only for the designated payer, or for policy admins when no reimburser is configured', () => {
+            // Given approved payable bills across policies with another designated reimburser, no reimburser, and the current user as reimburser
+            const adminWithOtherReimburserPolicy = createMockPolicy('admin_other_reimburser', {
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.ADMIN,
+                reimburser: 'otherpayer@mail.com',
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+            });
+            const paymentsAdminWithoutReimburserPolicy = createMockPolicy('payments_admin_no_reimburser', {
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.PAYMENTS_ADMIN,
+                reimburser: undefined,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+            });
+            const adminWithoutReimburserPolicy = createMockPolicy('admin_no_reimburser', {
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.ADMIN,
+                reimburser: undefined,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+            });
+            const designatedReimburserPolicy = createMockPolicy('designated_reimburser', {
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.USER,
+                reimburser: CURRENT_USER_EMAIL,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+            });
+            const createApprovedBill = (reportID: string, policyID: string) =>
+                createMockReport(reportID, {
+                    policyID,
+                    type: CONST.REPORT.TYPE.BILL,
+                    stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                    statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                    ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                    managerID: OTHER_USER_ACCOUNT_ID,
+                    total: -1500,
+                });
+            const params = {
+                ...baseParams,
+                allReports: toReportsCollection([
+                    createApprovedBill('bill_other_reimburser', adminWithOtherReimburserPolicy.id),
+                    createApprovedBill('bill_payments_admin_no_reimburser', paymentsAdminWithoutReimburserPolicy.id),
+                    createApprovedBill('bill_admin_no_reimburser', adminWithoutReimburserPolicy.id),
+                    createApprovedBill('bill_designated_reimburser', designatedReimburserPolicy.id),
+                ]),
+                allTransactions: {},
+                allPolicies: toPoliciesCollection([adminWithOtherReimburserPolicy, paymentsAdminWithoutReimburserPolicy, adminWithoutReimburserPolicy, designatedReimburserPolicy]),
+            };
+
+            // When BILLS_PAY to-do reports are classified
+            const {billsToPay} = createTodosReportsAndTransactions(params);
+
+            // Then only the bills matching Auth's payer filter are counted: the policy with no reimburser for an admin and the policy where the user is the reimburser
+            expect(billsToPay.map((report) => report.reportID)).toEqual(['bill_admin_no_reimburser', 'bill_designated_reimburser']);
+        });
     });
 });
 

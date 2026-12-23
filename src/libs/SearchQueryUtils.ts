@@ -97,7 +97,7 @@ import {getCleanedTagName, getValidConnectedIntegration} from './PolicyUtils';
 import {getReportName} from './ReportNameUtils';
 import {parseAmountFilterValue, supportsAmountFilterCurrency} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
-import {TODO_SEARCH_KEYS} from './SearchKeyUtils';
+import {EXPENSE_REPORT_TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
 import {getExcludedViolationsSegment, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue} from './SearchQueryValueUtils';
@@ -3832,7 +3832,7 @@ function doesQueryMatchSearchContext(queryJSON: SearchQueryJSON | undefined, def
         return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON) && haveSameFromFilter(queryJSON, defaultQueryJSON);
     }
 
-    if (!searchKey || !TODO_SEARCH_KEYS.has(searchKey)) {
+    if (!searchKey || !EXPENSE_REPORT_TODO_SEARCH_KEYS.has(searchKey)) {
         return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON);
     }
 

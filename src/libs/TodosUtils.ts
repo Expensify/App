@@ -30,6 +30,7 @@ import {
     hasOnlyHeldExpenses,
     isApproverAllowedToApprove,
     isArchivedReport,
+    isDesignatedBillPayer,
     isInvoiceReport,
     isOpenReport,
     isPayOptional,
@@ -270,7 +271,7 @@ function reportMatchesTodoBucket(
                     invoiceReportNameValuePairs: expenseReportNameValuePair,
                 });
             }
-            return canPayBill(report, policy, login);
+            return isDesignatedBillPayer(policy, login) && canPayBill(report, policy, login);
         default:
             return false;
     }
