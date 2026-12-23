@@ -60,16 +60,16 @@ function openSubscriptionPage(currentGracePeriods?: OnyxCollection<BillingGraceE
     // collection rather than a single owner's key, so stale entries from previous owners
     // are also evicted. On failure, previous values are restored.
     if (currentGracePeriods) {
-        const keys = Object.keys(currentGracePeriods) as Array<`${typeof ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}${string}`>;
-        for (const key of keys) {
+        for (const key of Object.keys(currentGracePeriods)) {
+            const ownerID = key.replace(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END, '');
             optimisticData.push({
                 onyxMethod: Onyx.METHOD.SET,
-                key,
+                key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}${ownerID}`,
                 value: null,
             });
             failureData.push({
                 onyxMethod: Onyx.METHOD.SET,
-                key,
+                key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}${ownerID}`,
                 value: currentGracePeriods[key] ?? null,
             });
         }
