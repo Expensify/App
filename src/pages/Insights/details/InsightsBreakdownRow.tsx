@@ -31,8 +31,8 @@ type InsightsBreakdownRowProps = {
     item: InsightsDetailsBreakdown['items'][number];
     groupBy: InsightsBreakdownGroupBy;
     asOfDate: string | undefined;
-    period: ChartPeriod;
-    periodGroupBy: InsightsTimeGroupBy;
+    period: ChartPeriod | undefined;
+    periodGroupBy: InsightsTimeGroupBy | undefined;
     violationStage: InsightsViolationStage | undefined;
 };
 
@@ -52,8 +52,8 @@ function InsightsBreakdownRow({item, groupBy, asOfDate, period, periodGroupBy, v
                 dashboardID: CONST.INSIGHTS.DASHBOARD.COMPLIANCE,
                 graphKey: GRAPH_KEYS[groupBy],
                 itemKey,
-                periodStart: period.start,
-                periodEnd: period.end,
+                periodStart: period?.start,
+                periodEnd: period?.end,
                 periodGroupBy,
                 asOfDate,
                 violationStage,

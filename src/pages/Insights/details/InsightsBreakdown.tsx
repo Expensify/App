@@ -28,9 +28,9 @@ type InsightsBreakdownProps = {
     state: InsightsDetailsSectionState;
     asOfDate: string | undefined;
 
-    /** The period the panel summarizes, which the panels the rows open cover too */
-    period: ChartPeriod;
-    periodGroupBy: InsightsTimeGroupBy;
+    /** The one period the panel was narrowed to, which the panels the rows open cover too. Without it they cover the Date range */
+    period: ChartPeriod | undefined;
+    periodGroupBy: InsightsTimeGroupBy | undefined;
     violationStage: InsightsViolationStage | undefined;
 };
 
