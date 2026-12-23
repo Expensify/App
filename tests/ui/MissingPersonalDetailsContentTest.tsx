@@ -1,5 +1,7 @@
 import {act, render} from '@testing-library/react-native';
 
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+
 import useSubPage from '@hooks/useSubPage';
 
 import {buildSetPersonalDetailsAndShipExpensifyCardsParams} from '@libs/actions/PersonalDetails';
@@ -32,7 +34,7 @@ const mockExecuteScenario = jest.fn();
 
 jest.mock('@hooks/useSubPage', () => jest.fn());
 jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: PropsWithChildren) => children));
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
+jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => jest.fn(() => null));
 jest.mock('@components/InteractiveStepSubPageHeader', () => jest.fn(() => null));
 jest.mock('@components/MultifactorAuthentication/Context', () => ({useMultifactorAuthentication: () => ({executeScenario: mockExecuteScenario})}));
 jest.mock('@pages/MissingPersonalDetails/PINContext', () => ({
@@ -46,15 +48,17 @@ jest.mock('@libs/actions/PersonalDetails', () => ({buildSetPersonalDetailsAndShi
 const UK_PHYSICAL_CARD: Partial<Card> = {bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {feedCountry: CONST.COUNTRY.GB}};
 const UK_VIRTUAL_CARD: Partial<Card> = {bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {feedCountry: CONST.COUNTRY.GB, isVirtual: true}};
 
-async function finishLastStep(card: Partial<Card>, countryCodeStoredAfterOpening?: number) {
+async function finishLastStep(card: Partial<Card>, countryCodeStoredAfterOpening?: number, walletEnrollmentID?: string) {
+    const onComplete = jest.fn();
     await Onyx.set(ONYXKEYS.CARD_LIST, {[CARD_ID]: card});
     render(
         <MissingPersonalDetailsContent
             privatePersonalDetails={undefined}
             draftValues={undefined}
-            onComplete={jest.fn()}
+            onComplete={onComplete}
             cardID={CARD_ID}
             basePath=""
+            walletEnrollmentID={walletEnrollmentID}
         />,
     );
     await waitForBatchedUpdatesWithAct();
@@ -70,6 +74,7 @@ async function finishLastStep(card: Partial<Card>, countryCodeStoredAfterOpening
     await act(async () => {
         await subPageConfig?.[0].onFinished();
     });
+    return onComplete;
 }
 
 describe('MissingPersonalDetailsContent finishing the last step', () => {
@@ -134,6 +139,49 @@ describe('MissingPersonalDetailsContent finishing the last step', () => {
         // Then the PIN step opens
         expect(Navigation.navigate).toHaveBeenCalledWith(expect.stringContaining(CONST.MISSING_PERSONAL_DETAILS.PAGE_NAME.PIN), {forceReplace: true});
         // And nothing is ordered without it
+        expect(mockExecuteScenario).not.toHaveBeenCalled();
+    });
+
+    it.each([UK_PHYSICAL_CARD, UK_VIRTUAL_CARD])('continues wallet enrollment without ordering or revealing the UK card %#', async (card) => {
+        // Given a UK card being added to a wallet, without a shipping PIN.
+        const walletEnrollmentID = 'wallet-attempt';
+
+        // When the user finishes collecting personal details.
+        const onComplete = await finishLastStep(card, undefined, walletEnrollmentID);
+
+        // Then wallet verification continues without shipping, revealing credentials, or collecting a PIN.
+        expect(onComplete).toHaveBeenCalledTimes(1);
+        expect(mockExecuteScenario).not.toHaveBeenCalled();
+        expect(buildSetPersonalDetailsAndShipExpensifyCardsParams).not.toHaveBeenCalled();
+        const subPageConfig = jest.mocked(useSubPage).mock.calls.at(-1)?.[0];
+        expect(subPageConfig?.pages.map(({pageName}) => pageName)).not.toContain(CONST.MISSING_PERSONAL_DETAILS.PAGE_NAME.PIN);
+        expect(subPageConfig?.buildRoute?.(CONST.MISSING_PERSONAL_DETAILS.PAGE_NAME.CONFIRM)).toContain(`walletEnrollmentID=${walletEnrollmentID}`);
+    });
+
+    it('preserves wallet enrollment when returning from an edited field to confirmation', async () => {
+        // Given the user is editing a personal detail during wallet enrollment.
+        jest.mocked(useSubPage).mockReturnValue(
+            createMock<ReturnType<typeof useSubPage>>({CurrentPage: () => null, isRedirecting: false, isEditing: true, currentPageName: 'address', pageIndex: 2}),
+        );
+        render(
+            <MissingPersonalDetailsContent
+                privatePersonalDetails={undefined}
+                draftValues={undefined}
+                onComplete={jest.fn()}
+                cardID={CARD_ID}
+                basePath=""
+                walletEnrollmentID="wallet-attempt"
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses back in the edited field.
+        act(() => {
+            jest.mocked(HeaderWithBackButtonAndTitle).mock.calls.at(-1)?.[0].onBackButtonPress?.();
+        });
+
+        // Then confirmation replaces the editor without losing the wallet purpose.
+        expect(Navigation.navigate).toHaveBeenCalledWith('missing-personal-details/123/confirm?walletEnrollmentID=wallet-attempt', {forceReplace: true});
         expect(mockExecuteScenario).not.toHaveBeenCalled();
     });
 });
