@@ -756,6 +756,13 @@ const translations: TranslationDeepObject<typeof en> = {
             yourCardHasBeenFrozen: 'Hemos congelado tu tarjeta',
             weFrozeYourCard:
                 'Hemos congelado tu tarjeta para evitar más cargos. Contacta con <concierge-link>Concierge</concierge-link> si te preocupa que los datos de tu tarjeta hayan caído en manos de terceros.',
+            terminateCard: 'Desactivar tarjeta',
+            ifYouDoNotReviewWeWillTerminateCard: 'Si no revisas esta transacción, desactivaremos tu tarjeta y tendrás que solicitar un reemplazo.',
+            cardTerminated: 'Tarjeta desactivada',
+            yourCardHasBeenTerminated: 'Tu tarjeta ha sido desactivada',
+            weTerminatedYourCard:
+                'Hemos desactivado tu tarjeta para mantener tu cuenta segura. Puedes solicitar un reemplazo en cualquier momento o <concierge-link>contactar con Concierge</concierge-link> si crees que se trató de un fraude.',
+            goToCardDetails: 'Ve a los detalles de la tarjeta',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Dispositivo no compatible',
@@ -1378,9 +1385,9 @@ const translations: TranslationDeepObject<typeof en> = {
         efficiency: 'Eficiencia',
         workflowEfficiency: 'Eficiencia del flujo de trabajo',
         averageProcessingTime: 'Tiempo medio de procesamiento',
-        longestToSubmit: 'Más lento en enviar',
-        slowestToApprove: 'Más lento en aprobar',
-        mostTimeToPay: 'Más tiempo para pagar',
+        longestToSubmit: 'Tiempo hasta el envío',
+        slowestToApprove: 'Tiempo para aprobar',
+        mostTimeToPay: 'Tiempo hasta el pago',
         share: 'Porcentaje de participación',
         averageDays: 'Días promedio',
         summary: {
@@ -1507,7 +1514,16 @@ const translations: TranslationDeepObject<typeof en> = {
             setUp: 'Configurar',
             create: 'Crear',
             lessThanHours: (formattedHours: string) => `<${formattedHours} horas`,
+            lessThanDays: (formattedDays: string) => `<${formattedDays} días`,
         },
+        sortOrder: {slowest: 'Más lento', fastest: 'Más rápido'},
+        fullyAutomated: {
+            title: 'Totalmente automatizado',
+            submitted: 'Todos los informes de este intervalo fueron enviados por reglas o por un agente de IA.',
+            approved: 'Todos los informes de este intervalo fueron aprobados por reglas o por un agente de IA.',
+            paid: 'Todos los informes de este intervalo se pagaron automáticamente.',
+        },
+        topSubmitters: 'Principales remitentes',
         noViolationData: 'No hay datos de infracciones para este periodo.',
         noSubmittersWithHistory: 'No hay remitentes con 3 meses de actividad.',
         noApproversWithHistory: 'No hay aprobadores con 3 meses de actividad.',
@@ -3605,6 +3621,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: 'Autorizar la domiciliación bancaria',
                 subtitle: 'Nuestro socio de pagos necesita tu permiso para adeudar esta cuenta bancaria cuando pagues reembolsos globales. Esto solo debería llevar un minuto.',
                 authorizationFailed: 'No hemos podido confirmar la autorización de esta cuenta bancaria. Por favor, inténtalo de nuevo.',
+                redirectingHeading: 'Un paso más',
+                redirectingDescription: 'A continuación, autorizarás a nuestro socio de pagos a cargar en esta cuenta bancaria cuando pagues reembolsos globales.',
             },
         },
         wiseSetupRow: {

@@ -836,6 +836,13 @@ const translations: TranslationDeepObject<typeof en> = {
             yourCardHasBeenFrozen: 'Je kaart is geblokkeerd',
             weFrozeYourCard:
                 'We hebben je kaart geblokkeerd om verdere afschrijvingen te voorkomen. Neem contact op met <concierge-link>Concierge</concierge-link> als je vermoedt dat je kaartgegevens in verkeerde handen zijn gevallen.',
+            terminateCard: 'Zeg kaart op',
+            ifYouDoNotReviewWeWillTerminateCard: 'Als je deze transactie niet controleert, zeggen we je kaart op en moet je een vervangende kaart aanvragen.',
+            cardTerminated: 'Kaart opgezegd',
+            yourCardHasBeenTerminated: 'Je kaart is opgezegd',
+            weTerminatedYourCard:
+                'We hebben je kaart opgezegd om je account te beschermen. Je kunt op elk moment een vervangende kaart aanvragen of <concierge-link>contact opnemen met Concierge</concierge-link> als je denkt dat er sprake was van fraude.',
+            goToCardDetails: 'Ga naar kaartgegevens',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Niet-ondersteund apparaat',
@@ -1386,9 +1393,9 @@ const translations: TranslationDeepObject<typeof en> = {
         efficiency: 'Efficiëntie',
         workflowEfficiency: 'Workflow-efficiëntie',
         averageProcessingTime: 'Gemiddelde verwerkingstijd',
-        longestToSubmit: 'Langste om in te dienen',
-        slowestToApprove: 'Traagst om goed te keuren',
-        mostTimeToPay: 'Meeste tijd om te betalen',
+        longestToSubmit: 'Tijd tot indiening',
+        slowestToApprove: 'Tijd tot goedkeuring',
+        mostTimeToPay: 'Tijd tot betaling',
         share: 'Aandeel',
         averageDays: 'Gemiddeld aantal dagen',
         summary: {
@@ -1515,7 +1522,16 @@ const translations: TranslationDeepObject<typeof en> = {
             setUp: 'Instellen',
             create: 'Aanmaken',
             lessThanHours: (formattedHours: string) => `<${formattedHours} uur`,
+            lessThanDays: (formattedDays: string) => `<${formattedDays} dagen`,
         },
+        sortOrder: {slowest: 'Traagst', fastest: 'Snelst'},
+        fullyAutomated: {
+            title: 'Volledig geautomatiseerd',
+            submitted: 'Elk rapport in dit bereik is ingediend door regels of een AI-agent.',
+            approved: 'Elk rapport in dit bereik is goedgekeurd door regels of een AI-agent.',
+            paid: 'Elk rapport in dit bereik is automatisch betaald.',
+        },
+        topSubmitters: 'Topindieners',
         noViolationData: 'Geen overtredingsgegevens voor deze periode.',
         noSubmittersWithHistory: 'Geen indieners met 3 maanden activiteit.',
         noApproversWithHistory: 'Geen fiatteurs met 3 maanden activiteit.',
@@ -3619,6 +3635,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: 'Automatische incasso autoriseren',
                 subtitle: 'Onze betalingspartner heeft je toestemming nodig om deze bankrekening te debiteren wanneer je wereldwijde terugbetalingen doet. Dit kost maar een minuut.',
                 authorizationFailed: 'We konden de machtiging voor deze bankrekening niet bevestigen. Probeer het opnieuw.',
+                redirectingHeading: 'Nog één stap',
+                redirectingDescription: 'Vervolgens machtig je onze betalingspartner om deze bankrekening te debiteren wanneer je wereldwijde terugbetalingen doet.',
             },
         },
         wiseSetupRow: {

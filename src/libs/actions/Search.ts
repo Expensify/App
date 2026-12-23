@@ -110,6 +110,7 @@ import type {
     ExportTemplate,
     InsightsExclusionsSearchKey,
     InsightsSearchKey,
+    InsightsSortOrderSearchKey,
     InsightsViolationStageSearchKey,
     IntroSelected,
     LastPaymentMethod,
@@ -1141,7 +1142,7 @@ function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, 
 }
 
 /** Stores the query a Spend tab or Insights dashboard reopens with, for changes that make no request that would save it. */
-function saveSearchFilters(searchKey: SearchKey | InsightsSearchKey | InsightsExclusionsSearchKey | InsightsViolationStageSearchKey, query: SearchQueryString) {
+function saveSearchFilters(searchKey: SearchKey | InsightsSearchKey | InsightsExclusionsSearchKey | InsightsViolationStageSearchKey | InsightsSortOrderSearchKey, query: SearchQueryString) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.SEARCH_FILTERS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2335,6 +2336,7 @@ function rejectMoneyRequestInBulk(
     reportTransactionsCollection: Record<string, Transaction>,
     isChatReportArchived: boolean,
     allReports: OnyxCollection<Report>,
+    allTransactions: OnyxCollection<Transaction>,
     hash?: number,
 ) {
     const optimisticData: Array<RejectMoneyRequestData['optimisticData'][number] | OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
@@ -2356,6 +2358,7 @@ function rejectMoneyRequestInBulk(
     for (const transactionID of transactionIDs) {
         const data = prepareRejectMoneyRequestData({
             transactionID,
+            transaction: allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`],
             reportID,
             comment,
             policy,
@@ -2410,6 +2413,7 @@ function rejectMoneyRequestsOnSearch({
     delegateAccountID,
     getCurrencyDecimals,
     allReportsTransactionsAndViolations,
+    allTransactions,
     rules,
 }: {
     hash: number;
@@ -2424,6 +2428,9 @@ function rejectMoneyRequestsOnSearch({
     delegateAccountID: number | undefined;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined;
+
+    /** Read by ID because the report index files an expense whose reject failed under its old report, even after it moves */
+    allTransactions: OnyxCollection<Transaction>;
     rules: OnyxCollection<Rule>;
 }) {
     const transactionIDs = Object.keys(selectedTransactions);
@@ -2476,6 +2483,7 @@ function rejectMoneyRequestsOnSearch({
                 reportTransactionsCollection,
                 isChatReportArchived,
                 allReports,
+                allTransactions,
                 hash,
             );
         } else {
@@ -2488,6 +2496,7 @@ function rejectMoneyRequestsOnSearch({
             for (const transactionID of selectedTransactionIDs) {
                 rejectMoneyRequest({
                     transactionID,
+                    transaction: allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`],
                     reportID,
                     comment,
                     policy,

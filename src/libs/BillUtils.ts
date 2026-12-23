@@ -25,6 +25,11 @@ function isBillReport(report: OnyxInputOrEntry<Report>): boolean {
     return report?.type === CONST.REPORT.TYPE.BILL;
 }
 
+/** Returns whether a bill has a payment or cancellation in flight. */
+function isBillReimbursementPending(report: OnyxInputOrEntry<Report>): boolean {
+    return isBillReport(report) && !!report?.pendingFields?.reimbursed;
+}
+
 /** Bills stay hidden from users without the newDotBillPay beta. */
 function shouldHideBillReport(reportType: string | undefined, isBillPayBetaEnabled: boolean): boolean {
     return reportType === CONST.REPORT.TYPE.BILL && !isBillPayBetaEnabled;
@@ -89,4 +94,13 @@ function getPayableBillBankAccounts(bankAccounts: OnyxEntry<BankAccountList>): B
     );
 }
 
-export {getBillReceiverEmail, getPayableBillBankAccounts, getRejectToStartAccountID, getSelfApprovalAccountID, isBillReport, isSelfApprovalAccount, shouldHideBillReport};
+export {
+    getBillReceiverEmail,
+    getPayableBillBankAccounts,
+    getRejectToStartAccountID,
+    getSelfApprovalAccountID,
+    isBillReimbursementPending,
+    isBillReport,
+    isSelfApprovalAccount,
+    shouldHideBillReport,
+};

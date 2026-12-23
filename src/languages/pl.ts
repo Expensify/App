@@ -849,6 +849,13 @@ const translations: TranslationDeepObject<typeof en> = {
             yourCardHasBeenFrozen: 'Twoja karta została zamrożona',
             weFrozeYourCard:
                 'Zamroziliśmy Twoją kartę, aby zapobiec kolejnym obciążeniom. Skontaktuj się z <concierge-link>Concierge</concierge-link>, jeśli obawiasz się, że dane Twojej karty trafiły w niepowołane ręce.',
+            terminateCard: 'Anuluj kartę',
+            ifYouDoNotReviewWeWillTerminateCard: 'Jeśli nie sprawdzisz tej transakcji, anulujemy Twoją kartę i konieczne będzie zamówienie nowej.',
+            cardTerminated: 'Karta anulowana',
+            yourCardHasBeenTerminated: 'Twoja karta została anulowana',
+            weTerminatedYourCard:
+                'Anulowaliśmy Twoją kartę, aby chronić Twoje konto. W każdej chwili możesz zamówić nową kartę lub <concierge-link>skontaktować się z Concierge</concierge-link>, jeśli podejrzewasz oszustwo.',
+            goToCardDetails: 'Przejdź do szczegółów karty',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Nieobsługiwane urządzenie',
@@ -1425,9 +1432,9 @@ const translations: TranslationDeepObject<typeof en> = {
         efficiency: 'Wydajność',
         workflowEfficiency: 'Wydajność przepływu pracy',
         averageProcessingTime: 'Średni czas przetwarzania',
-        longestToSubmit: 'Najdłużej oczekujące na wysłanie',
-        slowestToApprove: 'Najwolniejszy w zatwierdzaniu',
-        mostTimeToPay: 'Najdłuższy czas na zapłatę',
+        longestToSubmit: 'Czas do złożenia',
+        slowestToApprove: 'Czas zatwierdzania',
+        mostTimeToPay: 'Czas do zapłaty',
         share: 'Udział',
         averageDays: 'Średnia liczba dni',
         summary: {
@@ -1463,7 +1470,7 @@ const translations: TranslationDeepObject<typeof en> = {
         writingYourInsights: 'Spisywanie twoich spostrzeżeń',
         violationStage: {
             label: 'Naruszenia',
-            [CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED]: 'Wysyłający',
+            [CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED]: 'Zgłaszający',
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Zatwierdzający',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
@@ -1596,7 +1603,16 @@ const translations: TranslationDeepObject<typeof en> = {
             setUp: 'Skonfiguruj',
             create: 'Utwórz',
             lessThanHours: (formattedHours: string) => `<${formattedHours} godz.`,
+            lessThanDays: (formattedDays: string) => `<${formattedDays} dnia`,
         },
+        sortOrder: {slowest: 'Najwolniejsze', fastest: 'Najszybsze'},
+        fullyAutomated: {
+            title: 'W pełni zautomatyzowane',
+            submitted: 'Każdy raport w tym zakresie został złożony przez reguły lub agenta AI.',
+            approved: 'Każdy raport w tym zakresie został zatwierdzony przez reguły lub agenta AI.',
+            paid: 'Każdy raport w tym zakresie został opłacony automatycznie.',
+        },
+        topSubmitters: 'Najważniejsi zgłaszający',
         noViolationData: 'Brak danych o naruszeniach w tym okresie.',
         noSubmittersWithHistory: 'Brak zgłaszających z 3 miesiącami aktywności.',
         noApproversWithHistory: 'Brak zatwierdzających z 3 miesiącami aktywności.',
@@ -3712,6 +3728,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: 'Autoryzuj polecenie zapłaty',
                 subtitle: 'Nasz partner płatniczy potrzebuje twojej zgody na obciążanie tego konta bankowego, gdy wypłacasz globalne zwroty. To powinno zająć tylko minutę.',
                 authorizationFailed: 'Nie udało się potwierdzić autoryzacji tego konta bankowego. Spróbuj ponownie.',
+                redirectingHeading: 'Jeszcze jeden krok',
+                redirectingDescription: 'Następnie autoryzujesz naszego partnera płatniczego do obciążania tego konta bankowego, gdy będziesz wypłacać globalne zwroty.',
             },
         },
         wiseSetupRow: {

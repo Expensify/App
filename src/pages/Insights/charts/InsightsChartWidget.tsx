@@ -68,6 +68,7 @@ import InsightsChartMenu from './InsightsChartMenu';
 import InsightsChartSummary, {InsightsChartSummarySkeleton} from './InsightsChartSummary';
 import InsightsDataTable from './InsightsDataTable';
 import InsightsExclusionsNote from './InsightsExclusionsNote';
+import InsightsFullyAutomatedState from './InsightsFullyAutomatedState';
 import InsightsHandledByTable from './InsightsHandledByTable';
 import {getEfficiencyHeadlineAverage, getEfficiencyHeadlineStages} from './insightsHeadlineValues';
 import InsightsRankingTable from './InsightsRankingTable';
@@ -113,6 +114,9 @@ type InsightsChartWidgetProps = {
 
     /** Whether new data is on its way, so an empty chart shows its loading state instead */
     isAwaitingData?: boolean;
+
+    /** Whether the latest response says rules or an AI agent handled every report of the chart's stage, which an empty member ranking shows in place of its empty state */
+    isFullyAutomated?: boolean;
 
     /** Page-level filters every chart on the dashboard is narrowed by */
     filters: InsightsFilters;
@@ -187,6 +191,7 @@ function InsightsChartCard({
     eligiblePolicyIDs,
     stages,
     isAwaitingData,
+    isFullyAutomated,
     filters,
     insightsScope,
     countDimension,
@@ -231,10 +236,32 @@ function InsightsChartCard({
     const excludedItemKeys = rankedItems ? savedExcludedItemKeys : getEmptyArray<string>();
     const efficiencyAverage = getEfficiencyHeadlineAverage(getEfficiencyHeadlineStages(headlineSummary?.current, stages));
     const chartAverage = efficiencyAverage === undefined ? average : {...average, [CONST.SEARCH.CHART_METRIC.DURATION]: efficiencyAverage};
-    const {data, state, comparison, isEveryItemExcluded} = useInsightsChartData(
-        {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average: chartAverage, isAverageLoaded, stages, isAwaitingData},
+    const {
+        data,
+        state,
+        comparison,
+        isEveryItemExcluded,
+        isFullyAutomated: isShowingFullyAutomated,
+    } = useInsightsChartData(
+        {
+            chart,
+            queryJSON,
+            snapshot,
+            previousPeriodQueryJSON,
+            previousPeriodSnapshot,
+            averageQueryJSON,
+            averageSnapshot,
+            average: chartAverage,
+            isAverageLoaded,
+            stages,
+            isAwaitingData,
+            isFullyAutomated,
+        },
         filters,
     );
+    const fullyAutomatedDescriptionKey = isShowingFullyAutomated ? chart.fullyAutomatedDescriptionKey : undefined;
+    const sortOrder = chart.hasSortOrderControl ? chart.sortOrder : undefined;
+    const shownSortOrder = sortOrder && (queryJSON?.sortOrder ?? sortOrder);
     const openExcludePanel = () => Navigation.navigate(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID, graphKey: chart.graphKey}));
     const groupBy = chart.groupBy ?? getQueryGroupBy(filters);
     const isLoading = state === INSIGHTS_CHART_STATE.LOADING;
@@ -317,7 +344,7 @@ function InsightsChartCard({
     const explainViolationStage = violationStage ?? chart.violationStage;
     const chartMenuAccessibilityLabel = translate('insightsPage.moreForChart', translate(chart.titleKey));
     const explainButton =
-        state === INSIGHTS_CHART_STATE.READY || isLoading ? (
+        state === INSIGHTS_CHART_STATE.READY || isLoading || !!fullyAutomatedDescriptionKey ? (
             <InsightsExplainButton
                 explainPrompt={translate('insightsPage.explainChartPrompt', translate(chart.titleKey))}
                 accessibilityLabel={translate('insightsPage.explainChart', translate(chart.titleKey))}
@@ -326,6 +353,7 @@ function InsightsChartCard({
                     ...(explainViolationStage && {violationStage: explainViolationStage}),
                     ...(handledByStage && {handledByStage}),
                     ...(excludedItemKeys.length > 0 && {exclusions: {[chart.graphKey]: excludedItemKeys}}),
+                    ...(shownSortOrder && {graphKey: chart.graphKey, sortOrder: shownSortOrder}),
                 }}
             />
         ) : null;
@@ -390,6 +418,7 @@ function InsightsChartCard({
     const violationStageLabel = shownViolationStage ? translate(`insightsPage.violationStage.${shownViolationStage}`) : undefined;
     const handledByStageLabel = onImageReady && handledByStage ? translate(`insightsPage.handledBy.stage.${handledByStage}`) : undefined;
     const subtitleLabels = Object.entries({
+        subtitle: chart.subtitleKey ? translate(chart.subtitleKey) : undefined,
         stage: violationStageLabel ?? handledByStageLabel,
         runningTotal: onImageReady && shouldShowRunningTotal ? translate('insightsPage.runningTotal') : undefined,
     }).filter(([, label]) => label !== undefined);
@@ -471,7 +500,13 @@ function InsightsChartCard({
                         onEditExclusions={openExcludePanel}
                     />
                 )}
-                {state === INSIGHTS_CHART_STATE.EMPTY && !isEveryItemExcluded && (
+                {!!fullyAutomatedDescriptionKey && (
+                    <InsightsFullyAutomatedState
+                        testID={`insightsChartFullyAutomatedState-${chart.graphKey}`}
+                        description={translate(fullyAutomatedDescriptionKey)}
+                    />
+                )}
+                {state === INSIGHTS_CHART_STATE.EMPTY && !isEveryItemExcluded && !fullyAutomatedDescriptionKey && (
                     <ChartEmptyState
                         testID={`insightsChartEmptyState-${chart.graphKey}`}
                         title={translate(chart.emptyTitleKey)}
@@ -542,6 +577,7 @@ function InsightsChartCard({
                                     shouldNameAveragePeriod={chart.shouldNameAveragePeriod}
                                     today={today}
                                     shouldShowSinglePointAsBar
+                                    shouldWriteDurationsInHoursOrDays={chart.shouldWriteDurationsInHoursOrDays}
                                     shouldShowGroupLabels={isTimeGrouped}
                                     onGroupPress={openDetails}
                                     tooltipFooter={openDetails ? <Text style={[styles.chartTooltipText, styles.link, styles.mt2]}>{translate('insightsPage.viewDetails')}</Text> : undefined}

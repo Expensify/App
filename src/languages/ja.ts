@@ -828,6 +828,13 @@ const translations: TranslationDeepObject<typeof en> = {
             yourCardHasBeenFrozen: 'カードが一時停止されました',
             weFrozeYourCard:
                 'これ以上の請求を防ぐため、カードを一時停止しました。カード情報が不正に取得されたおそれがある場合は、<concierge-link>Concierge</concierge-link>にお問い合わせください。',
+            terminateCard: 'カードを解約',
+            ifYouDoNotReviewWeWillTerminateCard: 'この取引を確認しない場合、カードを解約します。その場合は、再発行を申請する必要があります。',
+            cardTerminated: '解約済みのカード',
+            yourCardHasBeenTerminated: 'カードが解約されました',
+            weTerminatedYourCard:
+                'アカウントを保護するため、カードを解約しました。再発行はいつでも申請できます。不正利用と思われる場合は、<concierge-link>Conciergeにお問い合わせください</concierge-link>。',
+            goToCardDetails: 'カードの詳細へ移動',
         },
         unsupportedDevice: {
             unsupportedDevice: '未対応のデバイス',
@@ -1375,9 +1382,9 @@ const translations: TranslationDeepObject<typeof en> = {
         efficiency: '効率',
         workflowEfficiency: 'ワークフロー効率',
         averageProcessingTime: '平均処理時間',
-        longestToSubmit: '提出まで最も長い順',
-        slowestToApprove: '承認が最も遅い',
-        mostTimeToPay: '支払いまで最も時間がかかる',
+        longestToSubmit: '提出までの時間',
+        slowestToApprove: '承認までの時間',
+        mostTimeToPay: '支払いまでの時間',
         share: 'シェア割合',
         averageDays: '平均日数',
         summary: {
@@ -1504,7 +1511,16 @@ const translations: TranslationDeepObject<typeof en> = {
             setUp: 'セットアップ',
             create: '作成',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 時間`,
+            lessThanDays: (formattedDays: string) => `<${formattedDays}日間`,
         },
+        sortOrder: {slowest: '最も遅い', fastest: '最速'},
+        fullyAutomated: {
+            title: '完全自動化',
+            submitted: 'この範囲内のすべてのレポートは、ルールまたは AI エージェントによって提出されました。',
+            approved: 'この範囲内のすべてのレポートは、ルールまたは AI エージェントによって承認されました。',
+            paid: 'この範囲内のすべてのレポートは自動的に支払われました。',
+        },
+        topSubmitters: '上位の提出者',
         noViolationData: 'この期間の違反データはありません。',
         noSubmittersWithHistory: '3か月分のアクティビティがある申請者はいません。',
         noApproversWithHistory: '3か月分のアクティビティがある承認者はいません。',
@@ -3587,6 +3603,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: '口座振替を承認する',
                 subtitle: 'グローバル払い戻しのお支払い時にこの銀行口座から引き落としを行うため、決済パートナーがお客様の許可を必要としています。所要時間は1分ほどです。',
                 authorizationFailed: 'この銀行口座の認証を確認できませんでした。もう一度お試しください。',
+                redirectingHeading: 'あと一歩です',
+                redirectingDescription: '次に、グローバル精算のお支払い時に、この銀行口座から引き落としができるよう、当社の決済パートナーを承認していただきます。',
             },
         },
         wiseSetupRow: {

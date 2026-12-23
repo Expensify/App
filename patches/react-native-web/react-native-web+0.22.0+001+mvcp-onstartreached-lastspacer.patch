@@ -1,0 +1,271 @@
+diff --git a/node_modules/react-native-web/dist/vendor/react-native/VirtualizedList/index.js b/node_modules/react-native-web/dist/vendor/react-native/VirtualizedList/index.js
+index df3c487..701f577 100644
+--- a/node_modules/react-native-web/dist/vendor/react-native/VirtualizedList/index.js
++++ b/node_modules/react-native-web/dist/vendor/react-native/VirtualizedList/index.js
+@@ -59,14 +59,6 @@ function scrollEventThrottleOrDefault(scrollEventThrottle) {
+ function windowSizeOrDefault(windowSize) {
+ 	return windowSize ?? 21;
+ }
+-function findLastWhere(arr, predicate) {
+-	for (let i = arr.length - 1; i >= 0; i--) {
+-		if (predicate(arr[i])) {
+-			return arr[i];
+-		}
+-	}
+-	return null;
+-}
+ /**
+ * Base implementation for the more convenient [`<FlatList>`](https://reactnative.dev/docs/flatlist)
+ * and [`<SectionList>`](https://reactnative.dev/docs/sectionlist) components, which are also better
+@@ -294,7 +286,7 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 			zoomScale: 1
+ 		};
+ 		this._scrollRef = null;
+-		this._sentStartForContentLength = 0;
++		this._sentStartForFirstVisibleItemKey = null;
+ 		this._sentEndForContentLength = 0;
+ 		this._totalCellLength = 0;
+ 		this._totalCellsMeasured = 0;
+@@ -451,6 +443,9 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 				visibleLength,
+ 				zoomScale
+ 			};
++			if (this.state.pendingScrollUpdateCount > 0) {
++				this.setState((state) => ({ pendingScrollUpdateCount: state.pendingScrollUpdateCount - 1 }));
++			}
+ 			this._updateViewableItems(this.props, this.state.cellsAroundViewport);
+ 			if (!this.props) {
+ 				return;
+@@ -500,7 +495,7 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 		this._updateCellsToRender = () => {
+ 			this._updateViewableItems(this.props, this.state.cellsAroundViewport);
+ 			this.setState((state, props) => {
+-				const cellsAroundViewport = this._adjustCellsAroundViewport(props, state.cellsAroundViewport);
++				const cellsAroundViewport = this._adjustCellsAroundViewport(props, state.cellsAroundViewport, state.pendingScrollUpdateCount);
+ 				const renderMask = VirtualizedList._createRenderMask(props, cellsAroundViewport, this._getNonViewportRenderRegions(props));
+ 				if (cellsAroundViewport.first === state.cellsAroundViewport.first && cellsAroundViewport.last === state.cellsAroundViewport.last && renderMask.equals(state.renderMask)) {
+ 					return null;
+@@ -517,7 +512,7 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 			return {
+ 				index,
+ 				item,
+-				key: this._keyExtractor(item, index, props),
++				key: VirtualizedList._keyExtractor(item, index, props),
+ 				isViewable
+ 			};
+ 		};
+@@ -548,7 +543,7 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 			const { data, getItem, getItemCount, getItemLayout } = props;
+ 			invariant(index >= 0 && index < getItemCount(data), "Tried to get frame for out of range index " + index);
+ 			const item = getItem(data, index);
+-			const frame = this._frames[this._keyExtractor(item, index, props)];
++			const frame = this._frames[VirtualizedList._keyExtractor(item, index, props)];
+ 			if (!frame || frame.index !== index) {
+ 				if (getItemLayout) {
+ 					return getItemLayout(data, index);
+@@ -563,7 +558,7 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 			const lastFocusedCellRenderer = this._cellRefs[this._lastFocusedCellKey];
+ 			const focusedCellIndex = lastFocusedCellRenderer.props.index;
+ 			const itemCount = props.getItemCount(props.data);
+-			if (focusedCellIndex >= itemCount || this._keyExtractor(props.getItem(props.data, focusedCellIndex), focusedCellIndex, props) !== this._lastFocusedCellKey) {
++			if (focusedCellIndex >= itemCount || VirtualizedList._keyExtractor(props.getItem(props.data, focusedCellIndex), focusedCellIndex, props) !== this._lastFocusedCellKey) {
+ 				return [];
+ 			}
+ 			let first = focusedCellIndex;
+@@ -601,9 +596,14 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 			}
+ 		}
+ 		const initialRenderRegion = VirtualizedList._initialRenderRegion(props);
++		const itemCount = this.props.getItemCount(this.props.data);
++		const minIndexForVisible = this.props.maintainVisibleContentPosition?.minIndexForVisible ?? 0;
+ 		this.state = {
+ 			cellsAroundViewport: initialRenderRegion,
+-			renderMask: VirtualizedList._createRenderMask(props, initialRenderRegion)
++			renderMask: VirtualizedList._createRenderMask(props, initialRenderRegion),
++			firstVisibleItemKey: itemCount > minIndexForVisible ? VirtualizedList._getItemKey(this.props, minIndexForVisible) : null,
++			pendingScrollUpdateCount: this.props.initialScrollIndex != null && this.props.initialScrollIndex > 0 ? 1 : 0,
++			lastItemCount: itemCount
+ 		};
+ 		this.invertedWheelEventHandler = (ev) => {
+ 			if (this.props.scrollEnabled === false) {
+@@ -662,6 +662,26 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 			}
+ 		}
+ 	}
++	static _findItemIndexWithKey(props, key, hint) {
++		const itemCount = props.getItemCount(props.data);
++		if (hint != null && hint >= 0 && hint < itemCount) {
++			const curKey = VirtualizedList._getItemKey(props, hint);
++			if (curKey === key) {
++				return hint;
++			}
++		}
++		for (let ii = 0; ii < itemCount; ii++) {
++			const curKey = VirtualizedList._getItemKey(props, ii);
++			if (curKey === key) {
++				return ii;
++			}
++		}
++		return null;
++	}
++	static _getItemKey(props, index) {
++		const item = props.getItem(props.data, index);
++		return VirtualizedList._keyExtractor(item, index, props);
++	}
+ 	static _createRenderMask(props, cellsAroundViewport, additionalRegions) {
+ 		const itemCount = props.getItemCount(props.data);
+ 		invariant(cellsAroundViewport.first >= 0 && cellsAroundViewport.last >= cellsAroundViewport.first - 1 && cellsAroundViewport.last < itemCount, `Invalid cells around viewport "[${cellsAroundViewport.first}, ${cellsAroundViewport.last}]" was passed to VirtualizedList._createRenderMask`);
+@@ -701,7 +721,7 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 			}
+ 		}
+ 	}
+-	_adjustCellsAroundViewport(props, cellsAroundViewport) {
++	_adjustCellsAroundViewport(props, cellsAroundViewport, pendingScrollUpdateCount) {
+ 		const { data, getItemCount } = props;
+ 		const onEndReachedThreshold = onEndReachedThresholdOrDefault(props.onEndReachedThreshold);
+ 		const { contentLength, offset, visibleLength } = this._scrollMetrics;
+@@ -717,7 +737,7 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 				last: Math.min(cellsAroundViewport.last + renderAhead, getItemCount(data) - 1)
+ 			};
+ 		} else {
+-			if (props.initialScrollIndex && !this._scrollMetrics.offset && Math.abs(distanceFromEnd) >= Number.EPSILON) {
++			if (pendingScrollUpdateCount > 0) {
+ 				return cellsAroundViewport.last >= getItemCount(data) ? VirtualizedList._constrainToItemCount(cellsAroundViewport, props) : cellsAroundViewport;
+ 			}
+ 			newCellsAroundViewport = computeWindowedRenderLimits(props, maxToRenderPerBatchOrDefault(props.maxToRenderPerBatch), windowSizeOrDefault(props.windowSize), cellsAroundViewport, this.__getFrameMetricsApprox, this._scrollMetrics);
+@@ -773,13 +793,32 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 	}
+ 	static getDerivedStateFromProps(newProps, prevState) {
+ 		const itemCount = newProps.getItemCount(newProps.data);
+-		if (itemCount === prevState.renderMask.numCells()) {
++		if (itemCount === prevState.renderMask.numCells() && itemCount === prevState.lastItemCount) {
+ 			return prevState;
+ 		}
+-		const constrainedCells = VirtualizedList._constrainToItemCount(prevState.cellsAroundViewport, newProps);
++		let maintainVisibleContentPositionAdjustment = null;
++		const prevFirstVisibleItemKey = prevState.firstVisibleItemKey;
++		const minIndexForVisible = newProps.maintainVisibleContentPosition?.minIndexForVisible ?? 0;
++		const newFirstVisibleItemKey = itemCount > minIndexForVisible ? VirtualizedList._getItemKey(newProps, minIndexForVisible) : null;
++		if (newProps.maintainVisibleContentPosition != null && prevFirstVisibleItemKey != null && newFirstVisibleItemKey != null) {
++			if (newFirstVisibleItemKey !== prevFirstVisibleItemKey) {
++				const hint = itemCount - prevState.renderMask.numCells() + minIndexForVisible;
++				const firstVisibleItemIndex = VirtualizedList._findItemIndexWithKey(newProps, prevFirstVisibleItemKey, hint);
++				maintainVisibleContentPositionAdjustment = firstVisibleItemIndex != null ? firstVisibleItemIndex - minIndexForVisible : null;
++			} else {
++				maintainVisibleContentPositionAdjustment = null;
++			}
++		}
++		const constrainedCells = VirtualizedList._constrainToItemCount(maintainVisibleContentPositionAdjustment != null ? {
++			first: prevState.cellsAroundViewport.first + maintainVisibleContentPositionAdjustment,
++			last: prevState.cellsAroundViewport.last + maintainVisibleContentPositionAdjustment
++		} : prevState.cellsAroundViewport, newProps);
+ 		return {
+ 			cellsAroundViewport: constrainedCells,
+-			renderMask: VirtualizedList._createRenderMask(newProps, constrainedCells)
++			renderMask: VirtualizedList._createRenderMask(newProps, constrainedCells),
++			firstVisibleItemKey: newFirstVisibleItemKey,
++			pendingScrollUpdateCount: maintainVisibleContentPositionAdjustment != null ? prevState.pendingScrollUpdateCount + 1 : prevState.pendingScrollUpdateCount,
++			lastItemCount: itemCount
+ 		};
+ 	}
+ 	_pushCells(cells, stickyHeaderIndices, stickyIndicesFromProps, first, last, inversionStyle) {
+@@ -790,7 +829,7 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 		last = Math.min(end, last);
+ 		for (let ii = first; ii <= last; ii++) {
+ 			const item = getItem(data, ii);
+-			const key = this._keyExtractor(item, ii, this.props);
++			const key = VirtualizedList._keyExtractor(item, ii, this.props);
+ 			this._indicesToKeys.set(ii, key);
+ 			if (stickyIndicesFromProps.has(ii + stickyOffset)) {
+ 				stickyHeaderIndices.push(cells.length);
+@@ -831,7 +870,7 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 		const nestedContext = this.context;
+ 		return !!(nestedContext && !!nestedContext.horizontal === horizontalOrDefault(this.props.horizontal));
+ 	}
+-	_keyExtractor(item, index, props) {
++	static _keyExtractor(item, index, props) {
+ 		if (props.keyExtractor != null) {
+ 			return props.keyExtractor(item, index);
+ 		}
+@@ -887,7 +926,8 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 			_keylessItemComponentName = "";
+ 			const spacerKey = this._getSpacerKey(!horizontal);
+ 			const renderRegions = this.state.renderMask.enumerateRegions();
+-			const lastSpacer = findLastWhere(renderRegions, (r) => r.isSpacer);
++			const lastRegion = renderRegions[renderRegions.length - 1];
++			const lastSpacer = lastRegion?.isSpacer ? lastRegion : null;
+ 			for (const section of renderRegions) {
+ 				if (section.isSpacer) {
+ 					if (this.props.disableVirtualization) {
+@@ -932,7 +972,11 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 			scrollEventThrottle: scrollEventThrottleOrDefault(this.props.scrollEventThrottle),
+ 			invertStickyHeaders: this.props.invertStickyHeaders !== undefined ? this.props.invertStickyHeaders : this.props.inverted,
+ 			stickyHeaderIndices,
+-			style: inversionStyle ? [inversionStyle, this.props.style] : this.props.style
++			style: inversionStyle ? [inversionStyle, this.props.style] : this.props.style,
++			maintainVisibleContentPosition: this.props.maintainVisibleContentPosition != null ? {
++				...this.props.maintainVisibleContentPosition,
++				minIndexForVisible: this.props.maintainVisibleContentPosition.minIndexForVisible + (this.props.ListHeaderComponent ? 1 : 0)
++			} : undefined
+ 		};
+ 		this._hasMore = this.state.cellsAroundViewport.last < itemCount - 1;
+ 		const innerRet = /* @__PURE__ */ jsx(VirtualizedListContextProvider, {
+@@ -956,7 +1000,7 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 			return ret;
+ 		}
+ 	}
+-	componentDidUpdate(prevProps) {
++	componentDidUpdate(prevProps, prevState) {
+ 		const { data, extraData } = this.props;
+ 		if (data !== prevProps.data || extraData !== prevProps.extraData) {
+ 			this._viewabilityTuples.forEach((tuple) => {
+@@ -968,6 +1012,9 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 		if (hiPriInProgress) {
+ 			this._hiPriInProgress = false;
+ 		}
++		if (this.state.cellsAroundViewport.first !== prevState.cellsAroundViewport.first || this.state.cellsAroundViewport.last !== prevState.cellsAroundViewport.last) {
++			this._maybeCallOnEdgeReached();
++		}
+ 	}
+ 	_computeBlankness() {
+ 		this._fillRateHelper.computeBlankness(this.props, this.state.cellsAroundViewport, this._scrollMetrics);
+@@ -1066,7 +1113,10 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 		return !horizontalOrDefault(this.props.horizontal) ? metrics.y : metrics.x;
+ 	}
+ 	_maybeCallOnEdgeReached() {
+-		const { data, getItemCount, onStartReached, onStartReachedThreshold, onEndReached, onEndReachedThreshold, initialScrollIndex } = this.props;
++		const { data, getItemCount, onStartReached, onStartReachedThreshold, onEndReached, onEndReachedThreshold } = this.props;
++		if (this.state.pendingScrollUpdateCount > 0) {
++			return;
++		}
+ 		const { contentLength, visibleLength, offset } = this._scrollMetrics;
+ 		let distanceFromStart = offset;
+ 		let distanceFromEnd = contentLength - visibleLength - offset;
+@@ -1084,13 +1134,11 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 		if (onEndReached && this.state.cellsAroundViewport.last === getItemCount(data) - 1 && isWithinEndThreshold && this._scrollMetrics.contentLength !== this._sentEndForContentLength) {
+ 			this._sentEndForContentLength = this._scrollMetrics.contentLength;
+ 			onEndReached({ distanceFromEnd });
+-		} else if (onStartReached != null && this.state.cellsAroundViewport.first === 0 && isWithinStartThreshold && this._scrollMetrics.contentLength !== this._sentStartForContentLength) {
+-			if (!initialScrollIndex || this._scrollMetrics.timestamp !== 0) {
+-				this._sentStartForContentLength = this._scrollMetrics.contentLength;
+-				onStartReached({ distanceFromStart });
+-			}
++		} else if (onStartReached != null && this.state.cellsAroundViewport.first === 0 && isWithinStartThreshold && this.state.firstVisibleItemKey !== this._sentStartForFirstVisibleItemKey) {
++			this._sentStartForFirstVisibleItemKey = this.state.firstVisibleItemKey;
++			onStartReached({ distanceFromStart });
+ 		} else {
+-			this._sentStartForContentLength = isWithinStartThreshold ? this._sentStartForContentLength : 0;
++			this._sentStartForFirstVisibleItemKey = isWithinStartThreshold ? this._sentStartForFirstVisibleItemKey : null;
+ 			this._sentEndForContentLength = isWithinEndThreshold ? this._sentEndForContentLength : 0;
+ 		}
+ 	}
+@@ -1119,6 +1167,9 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 		}
+ 	}
+ 	_updateViewableItems(props, cellsAroundViewport) {
++		if (this.state.pendingScrollUpdateCount > 0) {
++			return;
++		}
+ 		this._viewabilityTuples.forEach((tuple) => {
+ 			tuple.viewabilityHelper.onUpdate(props, this._scrollMetrics.offset, this._scrollMetrics.visibleLength, this._getFrameMetrics, this._createViewToken, tuple.onViewableItemsChanged, cellsAroundViewport);
+ 		});

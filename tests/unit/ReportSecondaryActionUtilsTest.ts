@@ -301,6 +301,39 @@ describe('getSecondaryAction', () => {
         ).toEqual(result);
     });
 
+    it.each([
+        [CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.TYPE.TEAM, true],
+        [CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.TYPE.SUBMIT, true],
+        [CONST.REPORT.TYPE.BILL, CONST.POLICY.TYPE.CORPORATE, true],
+        [CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.TYPE.PERSONAL, false],
+        [CONST.REPORT.TYPE.IOU, CONST.POLICY.TYPE.TEAM, false],
+    ])('offers REPORT_HISTORY for a %s report on a %s policy: %s', (reportType, policyType, expected) => {
+        // Given a report of that type on a policy of that type
+        const report = createMock<Report>({reportID: REPORT_ID, policyID: POLICY_ID, type: reportType});
+        const policy = createMock<Policy>({id: POLICY_ID, type: policyType});
+
+        // When the More menu actions are computed
+        const result = getSecondaryReportActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            submitterLogin: '',
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+        });
+
+        // Then Report history is offered only on the reports whose Next steps status bar also opens it
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.REPORT_HISTORY)).toBe(expected);
+    });
+
     it('includes DOWNLOAD_RECEIPTS when at least one transaction has a receipt', () => {
         const report = createMock<Report>({});
         const policy = createMock<Policy>({});
