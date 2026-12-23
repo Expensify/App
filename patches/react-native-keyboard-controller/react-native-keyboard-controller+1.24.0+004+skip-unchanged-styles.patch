@@ -1,5 +1,5 @@
 diff --git a/node_modules/react-native-keyboard-controller/src/components/KeyboardAvoidingView/index.tsx b/node_modules/react-native-keyboard-controller/src/components/KeyboardAvoidingView/index.tsx
-index 9520e63747d..17a03f1eb8a 100644
+index 9520e63..9be5126 100644
 --- a/node_modules/react-native-keyboard-controller/src/components/KeyboardAvoidingView/index.tsx
 +++ b/node_modules/react-native-keyboard-controller/src/components/KeyboardAvoidingView/index.tsx
 @@ -1,10 +1,6 @@
@@ -14,16 +14,21 @@ index 9520e63747d..17a03f1eb8a 100644
  
  import { KeyboardControllerNative } from "../../bindings";
  import { useWindowDimensions } from "../../hooks";
-@@ -98,22 +94,18 @@ const KeyboardAvoidingView = forwardRef<
+@@ -98,22 +94,17 @@ const KeyboardAvoidingView = forwardRef<
      const keyboard = useKeyboardAnimation();
      const { height: screenHeight } = useWindowDimensions();
  
 -    const relativeKeyboardHeight = useCallback(() => {
 -      "worklet";
--
++    const { heightWhenOpened, isClosed } = keyboard;
++    const noProgress = useSharedValue(0);
++    const progress =
++      behavior === "translate-with-padding" ? noProgress : keyboard.progress;
+ 
 +    const relativeKeyboardHeight = useDerivedValue(() => {
        const keyboardY =
-         screenHeight - keyboard.heightWhenOpened.value - keyboardVerticalOffset;
+-        screenHeight - keyboard.heightWhenOpened.value - keyboardVerticalOffset;
++        screenHeight - heightWhenOpened.value - keyboardVerticalOffset;
  
        return Math.max(frame.value.y + frame.value.height - keyboardY, 0);
      }, [screenHeight, keyboardVerticalOffset]);
@@ -34,16 +39,11 @@ index 9520e63747d..17a03f1eb8a 100644
 -        return interpolate(value, [0, 1], [0, relativeKeyboardHeight()]);
 -      },
 -      [relativeKeyboardHeight],
-+    const keyboardProgress = useDerivedValue(
-+      () =>
-+        behavior === "translate-with-padding" ? 0 : keyboard.progress.value,
-+      [behavior],
-     );
-+    const { isClosed } = keyboard;
+-    );
  
      const onLayoutWorklet = useCallback(
        (layout: LayoutRectangle) => {
-@@ -168,16 +160,14 @@ const KeyboardAvoidingView = forwardRef<
+@@ -168,16 +159,14 @@ const KeyboardAvoidingView = forwardRef<
          return {};
        }
  
@@ -52,7 +52,7 @@ index 9520e63747d..17a03f1eb8a 100644
 -      );
 -      const translateY = interpolateToRelativeKeyboardHeight(translate.value);
 -      const paddingBottom = interpolateToRelativeKeyboardHeight(padding.value);
-+      const bottom = keyboardProgress.value * relativeKeyboardHeight.value;
++      const bottom = progress.value * relativeKeyboardHeight.value;
 +      const translateY = translate.value * relativeKeyboardHeight.value;
 +      const paddingBottom = padding.value * relativeKeyboardHeight.value;
        const height = frame.value.height - bottom;
@@ -64,7 +64,7 @@ index 9520e63747d..17a03f1eb8a 100644
              return {
                height,
                flex: 0,
-@@ -206,7 +196,7 @@ const KeyboardAvoidingView = forwardRef<
+@@ -206,7 +195,7 @@ const KeyboardAvoidingView = forwardRef<
          default:
            return {};
        }
