@@ -278,7 +278,7 @@ import type {
     Transaction,
     TransactionViolation,
     TransactionViolations,
-    VisibleReportActionsDerivedValue,
+    VisibleReportActions,
 } from '@src/types/onyx';
 import type {DeferredAttachmentEdit} from '@src/types/onyx/DeferredAttachmentEdits';
 import type {Decision} from '@src/types/onyx/OriginalMessage';
@@ -3999,7 +3999,7 @@ type DeleteReportCommentParams = {
     currentEmail: string;
     isOffline: boolean;
     currentUserAccountID: number;
-    visibleReportActionsData?: VisibleReportActionsDerivedValue;
+    visibleReportActionsData?: VisibleReportActions;
 };
 
 /** Deletes a comment from the report, basically sets it as empty string */
@@ -5290,6 +5290,8 @@ type BuildNewReportOptimisticDataParams = {
     rules: OnyxCollection<Rule>;
     personalDetailsByLogins: PersonalDetailsByLogin;
     reportName?: string;
+    /** Hashes of other searches whose results should also get the new report, e.g. a cached one the user is sent to next. */
+    additionalSnapshotHashes?: number[];
 };
 
 function buildNewReportOptimisticData({
@@ -5305,6 +5307,7 @@ function buildNewReportOptimisticData({
     rules,
     personalDetailsByLogins,
     reportName,
+    additionalSnapshotHashes,
 }: BuildNewReportOptimisticDataParams) {
     const {accountID, login, email} = ownerPersonalDetails;
     const timeOfCreation = DateUtils.getDBTime();
@@ -5444,18 +5447,21 @@ function buildNewReportOptimisticData({
     }
 
     const currentSearchQueryJSON = getCurrentSearchQueryJSON();
-    if (currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
+    const reportsSnapshotHashes = [...(currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? [currentSearchQueryJSON.hash] : []), ...(additionalSnapshotHashes ?? [])];
+    for (const snapshotHash of reportsSnapshotHashes) {
         // Initializing as an empty typed object to allow dynamic key assignment resolves TypeScript type inference issue
         const optimisticSnapshotData: SearchResultDataType = {};
         optimisticSnapshotData[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] = optimisticReportData;
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${currentSearchQueryJSON.hash}` as const,
+            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}` as const,
             value: {
                 data: optimisticSnapshotData,
             },
         });
-    } else if (currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.CHAT) {
+    }
+
+    if (currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.CHAT) {
         // Building this object sequentially resolves TypeScript type inference issues
         const optimisticSnapshotData: SearchResultDataType = {};
         if (parentReport) {
@@ -5556,6 +5562,7 @@ type CreateNewReportParams = {
     shouldDismissEmptyReportsConfirmation?: boolean;
     managedCardTransactionID?: string;
     reportName?: string;
+    additionalSnapshotHashes?: number[];
 };
 
 function createNewReport({
@@ -5571,6 +5578,7 @@ function createNewReport({
     shouldDismissEmptyReportsConfirmation,
     managedCardTransactionID,
     reportName,
+    additionalSnapshotHashes,
 }: CreateNewReportParams) {
     const optimisticReportID = generateReportID();
     const reportActionID = rand64();
@@ -5589,6 +5597,7 @@ function createNewReport({
         rules,
         personalDetailsByLogins,
         reportName,
+        additionalSnapshotHashes,
     });
 
     if (shouldDismissEmptyReportsConfirmation) {

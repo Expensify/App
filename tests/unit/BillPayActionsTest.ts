@@ -36,7 +36,7 @@ describe('Bill Pay actions', () => {
         jest.clearAllMocks();
     });
 
-    it('creates a bill with Bill_Create and shows it in full right away', () => {
+    it('creates a bill with CreateBill and shows it in full right away', () => {
         // Given the details of a vendor's invoice for the technical contact of the user's domain
         const billInput = {
             domain: 'receiver.com',
@@ -56,7 +56,7 @@ describe('Bill Pay actions', () => {
         const reportID = createBill(billInput);
         getMicrosecondsSpy.mockRestore();
 
-        // Then Bill_Create gets the invoice details and every client ID for the bill, its actions, its transaction, and its thread
+        // Then CreateBill gets the invoice details and every client ID for the bill, its actions, its transaction, and its thread
         const [, params, onyxData] = getRequiredWriteCall(jest.mocked(write).mock.calls, 0);
         expect(jest.mocked(write).mock.calls.at(0)?.at(0)).toBe(WRITE_COMMANDS.CREATE_BILL);
         const createdReportActionID = 'createdReportActionID' in params ? String(params.createdReportActionID) : '';
@@ -114,7 +114,7 @@ describe('Bill Pay actions', () => {
             isOptimisticReport: true,
         });
 
-        // And the bill's CREATED, expense, and SUBMITTED actions are written with the IDs sent to Bill_Create
+        // And the bill's CREATED, expense, and SUBMITTED actions are written with the IDs sent to CreateBill
         expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', reportActionsKey, Onyx.METHOD.MERGE, true).value).toEqual({
             [createdReportActionID]: expect.objectContaining({
                 reportActionID: createdReportActionID,
@@ -206,7 +206,7 @@ describe('Bill Pay actions', () => {
     });
 
     it('removes the optimistic bill, transaction, thread, and metadata when the creation error is dismissed', async () => {
-        // Given a bill whose optimistic data was applied and whose Bill_Create request failed
+        // Given a bill whose optimistic data was applied and whose CreateBill request failed
         await Onyx.clear();
         const reportID = createBill({
             domain: 'receiver.com',

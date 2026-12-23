@@ -54,7 +54,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
 import Parser from '@libs/Parser';
 import {findPolicyTagAtLevel, getCleanedTagName, getTagLists, getTaxByID, getVendorRuleDisplayValue, hasVendorFeature, resolveCurrentTaxCode} from '@libs/PolicyUtils';
-import {getEnabledTags} from '@libs/TagsOptionsListUtils';
+import {getRuleTagRows} from '@libs/TagUtils';
 import {getTagArrayFromName} from '@libs/TransactionUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
@@ -688,26 +688,24 @@ function ExpenseDefaultRulePageBase({
                       }
                     : undefined,
                 ...(hasTags()
-                    ? policyTags
-                          .filter(({orderWeight, tags}) => !!formTags.at(orderWeight) || getEnabledTags(tags, form?.tag ?? '', orderWeight).length > 0)
-                          .map(({name, orderWeight, tags}) => {
-                              const formTag = formTags.at(orderWeight);
-                              const matchedTag = formTag ? findPolicyTagAtLevel(tags, formTag, formTags.slice(0, orderWeight).join(':')) : undefined;
-                              const isTagAvailable = !!matchedTag && matchedTag.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-                              return {
-                                  key: `tag-${name}-${orderWeight}`,
-                                  description: name,
-                                  title: isTagAvailable && formTag ? getCleanedTagName(formTag) : undefined,
-                                  onPress: () =>
-                                      Navigation.navigate(
-                                          getRuleRoute(
-                                              DYNAMIC_ROUTES.RULES_MERCHANT_TAG_FROM_EXPENSE.getRoute(orderWeight),
-                                              ROUTES.RULES_MERCHANT_TAG.getRoute(policyID, ruleID, orderWeight),
-                                          ),
-                                      ),
-                                  icon: icons.Tag,
-                              };
-                          })
+                    ? getRuleTagRows(policyTags, form?.tag ?? '', translate).map(({name, orderWeight}) => {
+                          const formTag = formTags.at(orderWeight);
+                          const tagList = policyTags.find((list) => list.orderWeight === orderWeight);
+                          // A deleted tag stays on the rule but is hidden, matching the Rules table, so only a level with
+                          // no list at all falls back to the saved value.
+                          const matchedTag = formTag && tagList ? findPolicyTagAtLevel(tagList.tags, formTag, formTags.slice(0, orderWeight).join(':')) : undefined;
+                          const isTagAvailable = !tagList || (!!matchedTag && matchedTag.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+                          return {
+                              key: `tag-${name}-${orderWeight}`,
+                              description: name,
+                              title: isTagAvailable && formTag ? getCleanedTagName(formTag) : undefined,
+                              onPress: () =>
+                                  Navigation.navigate(
+                                      getRuleRoute(DYNAMIC_ROUTES.RULES_MERCHANT_TAG_FROM_EXPENSE.getRoute(orderWeight), ROUTES.RULES_MERCHANT_TAG.getRoute(policyID, ruleID, orderWeight)),
+                                  ),
+                              icon: icons.Tag,
+                          };
+                      })
                     : []),
                 // A default the rule already sets keeps its row for the same reason a condition does, so turning the
                 // feature off leaves a value that is still applied visible rather than saved out of sight.
