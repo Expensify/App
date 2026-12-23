@@ -64,7 +64,8 @@ describe('PendingCardSubmitBlockPrompt', () => {
 
     it('asks the submitter to wait when the affected card is connected, ignoring unrelated broken cards', () => {
         // Given a healthy affected card and an unrelated broken card
-        mockValues = {...mockValues, [ONYXKEYS.CARD_LIST]: {[card.cardID]: card, ['456']: {...card, cardID: 456, lastScrapeResult: 438}}};
+        const unrelatedCardID = 456;
+        mockValues = {...mockValues, [ONYXKEYS.CARD_LIST]: {[card.cardID]: card, [unrelatedCardID]: {...card, cardID: unrelatedCardID, lastScrapeResult: 438}}};
 
         // When opening the blocked submission dialog
         render(<PendingCardSubmitBlockPrompt transactions={[pending]} />);
