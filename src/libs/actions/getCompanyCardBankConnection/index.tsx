@@ -23,7 +23,11 @@ type PersonalCardBankConnection = {
 };
 
 /** The parts of the bank connection window that are read or changed after it opens */
-type BankConnectionWindow = Pick<Window, 'closed' | 'close'> & {location: Pick<Location, 'href'>};
+type BankConnectionWindow = {
+    closed: boolean;
+    close: () => void;
+    location: {href: string};
+};
 
 function getCompanyCardBankConnection(policyID?: string, bankName?: string | null, feed?: CompanyCardFeedWithDomainID) {
     const bankConnection = getObjectKeys(CONST.COMPANY_CARDS.BANKS).find((key) => CONST.COMPANY_CARDS.BANKS[key] === bankName);
