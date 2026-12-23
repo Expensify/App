@@ -8,7 +8,7 @@ import useActionSheetAwareScrollViewRef from './useActionSheetAwareScrollViewRef
 import useActionSheetKeyboardSpacing from './useActionSheetKeyboardSpacing';
 import usePreventScrollOnKeyboardInteraction from './usePreventScrollOnKeyboardInteraction';
 
-function ActionSheetAwareScrollView({style, children, ref, ...restProps}: ActionSheetAwareScrollViewProps) {
+function ActionSheetAwareScrollView({style, children, ref, keyboardDismissMode = 'on-drag', ...restProps}: ActionSheetAwareScrollViewProps) {
     const {onRef, animatedRef} = useActionSheetAwareScrollViewRef(ref);
 
     const spacing = useActionSheetKeyboardSpacing(animatedRef);
@@ -21,6 +21,7 @@ function ActionSheetAwareScrollView({style, children, ref, ...restProps}: Action
     return (
         <Reanimated.ScrollView
             {...restProps}
+            keyboardDismissMode={keyboardDismissMode}
             ref={onRef}
             style={[style, animatedStyle]}
         >
