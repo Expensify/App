@@ -84,7 +84,7 @@ const [user] = useOnyx(`${ONYXKEYS.USER}${userId}`, {
 
 **Flag when ALL of these are true:**
 
-- The `useOnyx` call subscribes to a collection key (`ONYXKEYS.COLLECTION.*`, or a derived key whose value is a collection) **and** passes a `selector`. The selector may be inline or imported from `src/selectors/*`. If it is imported, read its definition before judging its return shape.
+- The `useOnyx` call subscribes to a collection key (`ONYXKEYS.COLLECTION.*`) **and** passes a `selector`. The selector may be inline or imported from `src/selectors/*`. If it is imported, read its definition before judging its return shape.
 - The selector returns an object graph: an array of Onyx records, a keyed object of records, or an object with nested records. A scalar or a flat record of primitives is already correct.
 - **Nothing derived from the selector output escapes as an object or array.** For every usage site of the output, follow it through intermediate calls to what the component finally keeps, and flag only if all of them end in a scalar. Include aliases and re-destructuring.
     - Escapes: the branch ends in JSX, a prop, `useState`, a context value, a ref, or the return value of an exported hook in the file.

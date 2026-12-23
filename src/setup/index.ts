@@ -139,8 +139,7 @@ export default function () {
             ONYXKEYS.RAM_ONLY_WISE_INTRO_READ_BANK_ACCOUNT_ID,
             ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS,
         ],
-        // Derived values are recomputed by every tab, a write counter only means something in the tab that owns it,
-        // and a loading flag or running save left behind by a closed tab would never be cleared in the others.
+        // A write counter only means something in the tab that owns it, and a loading flag or running save left behind by a closed tab would never be cleared in the others.
         // The rest describe what one tab has on screen or has searched for, or what it has selected or filled in for an action it has not saved yet.
         ramOnlyKeysExcludedFromSync: [
             ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED,

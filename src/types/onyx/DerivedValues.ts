@@ -65,8 +65,6 @@ type ReportAttributesDerivedValue = {
 };
 
 /**
-
-/**
  * The errors of a card.
  */
 type CardErrors = {

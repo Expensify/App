@@ -49,8 +49,8 @@ const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
 });
 
 // BAD: Selector extracts a large sub-property without narrowing
-const [reportAttributes] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {
-    selector: (data) => data?.reports,
+const [employeeList] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+    selector: (policy) => policy?.employeeList,
 });
 
 // BAD: Selector filters/maps a collection into an array — deepEqual on every item
@@ -109,8 +109,8 @@ const mappedPolicies = Object.fromEntries(
 );
 
 // GOOD: No selector — access the property directly
-const [reportAttributes] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES);
-const reports = reportAttributes?.reports;
+const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+const employeeList = policy?.employeeList;
 
 // GOOD: No selector — filter and compute Set inline
 const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);

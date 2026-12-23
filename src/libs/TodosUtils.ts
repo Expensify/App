@@ -221,7 +221,7 @@ function reportMatchesTodoBucket(
 
 /**
  * Classifies every expense report into the four to-do buckets (submit/approve/pay/export) and indexes
- * transactions by report ID. Used by the TODOS derived value and the on-demand to-do count hook.
+ * transactions by report ID. Used by the to-do count hooks.
  */
 function createTodosReportsAndTransactions(params: CreateTodosReportsAndTransactionsParams) {
     const {allReports, allTransactions} = params;
