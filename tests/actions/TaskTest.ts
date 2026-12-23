@@ -181,7 +181,7 @@ describe('actions/Task', () => {
             // Store all the necessary data in Onyx
             await act(async () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${taskReportWithNoParent.reportID}`, taskReportWithNoParent);
-                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${taskReport.reportID}`, taskReport);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${taskReport.reportID}`, {...taskReport});
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${taskReportParent.reportID}`, taskReportParent);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${taskReportCancelled.reportID}`, taskReportCancelled);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${taskReportCancelledParent.reportID}`, taskReportCancelledParent);
@@ -265,7 +265,7 @@ describe('actions/Task', () => {
                 beforeAll(async () => {
                     taskReport.parentReportActionID = 'a1';
                     await act(async () => {
-                        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${taskReport.reportID}`, taskReport);
+                        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${taskReport.reportID}`, {...taskReport});
 
                         // Given that the task is assigned to a user who is not the author of the task
                         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${taskReport.parentReportID}`, {
@@ -308,7 +308,7 @@ describe('actions/Task', () => {
                 beforeAll(async () => {
                     taskReport.managerID = taskAssigneeAccountID;
                     await act(async () => {
-                        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${taskReport.reportID}`, taskReport);
+                        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${taskReport.reportID}`, {...taskReport});
                     });
                 });
 
