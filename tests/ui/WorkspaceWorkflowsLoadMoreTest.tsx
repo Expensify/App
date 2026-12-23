@@ -250,7 +250,7 @@ describe('WorkspaceWorkflowsPageRevamp - Approvals Load more', () => {
             employeeList[OWNER_EMAIL] = {...employeeList[OWNER_EMAIL], role: CONST.POLICY.ROLE.AUDITOR};
         } else {
             policy.connections = {
-                [CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: {config: {integration: 'workday', approvalMode: CONST.MERGE.APPROVAL_MODE.MANAGER, groups: [], finalApprover: null}},
+                [CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: {config: {integration: 'workday', approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC, groups: [], finalApprover: null}},
             };
         }
         await act(async () => {

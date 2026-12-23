@@ -967,6 +967,58 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it.each([true, false])('shows the manual approver note with a way back to the HR manager when the approver was set by hand: %s', async (isApproverManual) => {
+        // Given a BambooHR manager-mode workspace where the invited member's approver may have been moved off their HR manager
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                approver: ownerEmail,
+                employeeList: {
+                    [invitedEmail]: {
+                        email: invitedEmail,
+                        role: CONST.POLICY.ROLE.USER,
+                        submitsTo: ownerEmail,
+                        ...(isApproverManual ? {isApproverManual: true, hrApprover: primaryEmail} : {}),
+                    },
+                },
+                connections: {
+                    [CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: {
+                        config: {integration: 'bamboohr', approvalMode: CONST.MERGE.APPROVAL_MODE.MANAGER, finalApprover: ownerEmail, groups: []},
+                    },
+                },
+            });
+        });
+
+        // When an admin opens the member's details
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only a hand-picked approver gets the note and the link back to the HR manager
+        const helpText = TestHelper.translateLocal('workflowsPage.manualApproverHelp', {provider: 'BambooHR'});
+        const linkText = TestHelper.translateLocal('workflowsPage.useProviderManager', {provider: 'BambooHR', managerName: 'Primary User'});
+        if (!isApproverManual) {
+            expect(screen.queryByText(helpText)).not.toBeOnTheScreen();
+            expect(screen.queryByText(linkText)).not.toBeOnTheScreen();
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+            return;
+        }
+        expect(await screen.findByText(helpText)).toBeOnTheScreen();
+
+        // When the admin presses the link
+        fireEvent.press(screen.getByText(linkText), {preventDefault: jest.fn()});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the member submits to their HR manager again and the sync owns their approver
+        const updatedEmployee = (await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`))?.employeeList?.[invitedEmail];
+        expect(updatedEmployee?.submitsTo).toBe(primaryEmail);
+        expect(updatedEmployee?.isApproverManual).toBeUndefined();
+        expect(screen.queryByText(helpText)).not.toBeOnTheScreen();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('should hide the approver row when the workspace hides its Dynamic External Workflow people', async () => {
         // Given a Dynamic External Workflow set to hide people, which takes the approval configuration off screen.
         await act(async () => {
