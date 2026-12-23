@@ -507,7 +507,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
             icon: expensifyIcons.Clock,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.REPORT_HISTORY,
             onSelected: () => {
-                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.REPORT_HISTORY.path, getSidePanelBasePath(moneyRequestReport, isInSidePanel)));
+                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.REPORT_HISTORY.path, getSidePanelBasePath(moneyRequestReport?.reportID, isInSidePanel)));
             },
         },
         ...exportActionEntries,
