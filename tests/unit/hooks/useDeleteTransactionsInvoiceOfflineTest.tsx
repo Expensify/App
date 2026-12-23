@@ -118,7 +118,7 @@ describe('useDeleteTransactions - offline invoice delete', () => {
         const {result} = renderHook(() => useDeleteTransactions({report: invoiceReport, reportActions: [iouAction]}), {wrapper});
 
         await act(async () => {
-            result.current.deleteTransactions([transactionID], {}, {}, undefined, false);
+            result.current.deleteTransactions([transactionID], {}, {});
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -229,7 +229,7 @@ describe('useDeleteTransactions - offline invoice delete', () => {
         const {result} = renderHook(() => useDeleteTransactions({report: invoiceReport, reportActions: [iouAction]}), {wrapper});
 
         await act(async () => {
-            result.current.deleteTransactions([transactionID], {}, {}, undefined, false);
+            result.current.deleteTransactions([transactionID], {}, {});
         });
         await waitForBatchedUpdatesWithAct();
 

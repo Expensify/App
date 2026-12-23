@@ -1495,7 +1495,20 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             let navigateToAfterDelete;
             if (transaction && createIOUAction) {
-                navigateToAfterDelete = deleteMoneyRequest({
+                const iouReportTransactions = await getReportTransactionsFromOnyx(iouReport?.reportID);
+                navigateToAfterDelete = getNavigationUrlOnMoneyRequestDelete({
+                    transactionID: transaction.transactionID,
+                    reportAction: createIOUAction,
+                    transactionThreadReport: thread,
+                    iouReport,
+                    iouReportTransactions,
+                    chatReport,
+                    isChatReportArchived: false,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                    isSingleTransactionView: true,
+                });
+                deleteMoneyRequest({
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -1505,10 +1518,9 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     transactions: {},
                     violations: {},
                     iouReport,
-                    iouReportTransactions: await getReportTransactionsFromOnyx(iouReport?.reportID),
+                    iouReportTransactions,
                     chatReport,
                     transactionThreadReport: thread,
-                    isSingleTransactionView: true,
                     allTransactionViolationsParam: {},
                     currentUserAccountID: TEST_USER_ACCOUNT_ID,
                     currentUserEmail: TEST_USER_LOGIN,
@@ -1555,28 +1567,23 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
         });
 
         it('navigate the user correctly to the chat Report when appropriate', () => {
-            let navigateToAfterDelete;
-            if (transaction && createIOUAction) {
-                // When we delete the expense and we should delete the IOU report
-                navigateToAfterDelete = deleteMoneyRequest({
-                    isArchivedIOUReport: false,
-                    isChatIOUReportArchived: false,
-                    transactionThreadReportActions: undefined,
-                    getCurrencyDecimals: getCurrencyDecimalsLocal,
-                    transactionID: transaction.transactionID,
-                    reportAction: createIOUAction,
-                    transactions: {},
-                    violations: {},
-                    iouReport,
-                    iouReportTransactions: transaction ? [transaction] : [],
-                    chatReport,
-                    transactionThreadReport: thread,
-                    allTransactionViolationsParam: {},
-                    currentUserAccountID: TEST_USER_ACCOUNT_ID,
-                    currentUserEmail: TEST_USER_LOGIN,
-                });
-            }
-            // Then we expect to navigate to the chat report
+            // Given an expense that is the only one on its IOU report, so deleting it deletes the report too
+            const iouReportTransactions = transaction ? [transaction] : [];
+
+            // When we get the route to open after deleting it
+            const navigateToAfterDelete = getNavigationUrlOnMoneyRequestDelete({
+                transactionID: transaction?.transactionID,
+                reportAction: createIOUAction,
+                transactionThreadReport: thread,
+                iouReport,
+                iouReportTransactions,
+                chatReport,
+                isChatReportArchived: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+            });
+
+            // Then we expect to navigate to the chat report, because the IOU report no longer exists
             expect(chatReport?.reportID).not.toBeUndefined();
 
             if (chatReport?.reportID) {

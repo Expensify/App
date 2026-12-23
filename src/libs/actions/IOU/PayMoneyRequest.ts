@@ -1171,7 +1171,6 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
     }
     API.write(apiCommand, {...payMoneyRequestParams, wiseQuoteID}, mergeAdditionalPayOnyxData(requestOnyxData, additionalOnyxData));
     notifyNewAction(!full ? (Navigation.getTopmostReportId() ?? iouReport?.reportID) : iouReport?.reportID, undefined, true);
-    return payMoneyRequestParams.optimisticHoldReportID;
 }
 
 type PayViaABAFunctionParams = {

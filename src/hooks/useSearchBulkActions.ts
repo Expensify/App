@@ -1473,7 +1473,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             // split child triggers updateSplitTransactions (e.g. reverse-split) instead of a
             // bare deleteMoneyRequest.
             if (transactionIDsToDelete.length > 0) {
-                deleteTransactionsFromHook(transactionIDsToDelete, duplicateTransactions, duplicateTransactionViolations, hash, undefined, fullyDeletedGroupKeys);
+                deleteTransactionsFromHook(transactionIDsToDelete, duplicateTransactions, duplicateTransactionViolations, hash, fullyDeletedGroupKeys);
             }
 
             // Whole-report deletions keep their existing path.

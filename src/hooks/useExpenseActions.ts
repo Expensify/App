@@ -602,7 +602,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                 const transactionCount = Object.keys(transactions).length;
 
                 if (transactionCount === 1 && isDeletingOwnExpense && shouldShowEditSplitOnDeleteAction && transaction?.transactionID) {
-                    deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash, false);
+                    deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash);
                     return;
                 }
 
@@ -626,7 +626,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                             throw new Error('Missing data!');
                         }
                         if (shouldOpenSplitExpenseEditFlowOnDelete([transaction.transactionID])) {
-                            deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash, false);
+                            deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash);
                             return;
                         }
                         const goBackRoute = getNavigationUrlOnMoneyRequestDelete({
@@ -656,7 +656,6 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                                     duplicateTransactions,
                                     duplicateTransactionViolations,
                                     isReportInSearch ? currentSearchHash : undefined,
-                                    false,
                                 );
 
                                 if (deleteResult.action === 'redirected') {

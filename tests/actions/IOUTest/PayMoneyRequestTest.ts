@@ -1181,7 +1181,13 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 });
         });
 
+        const getNewExpenseReport = async (paidReport: Pick<Report, 'reportID' | 'chatReportID'>) => {
+            const allReports = await getOnyxValue(ONYXKEYS.COLLECTION.REPORT);
+            return Object.values(allReports ?? {}).find((report) => report?.chatReportID === paidReport.chatReportID && report?.reportID !== paidReport.reportID);
+        };
+
         it('new expense report should be a draft report when paying partially and the approval is disabled', async () => {
+            // Given an expense report on a workspace that doesn't require approval
             const adminAccountID = 1;
             const employeeAccountID = 3;
             const adminEmail = 'admin@test.com';
@@ -1253,7 +1259,8 @@ describe('actions/IOU/PayMoneyRequest', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport);
 
-            const newExpenseReportID = payMoneyRequest({
+            // When only part of the report is paid, which moves the rest to a new report
+            payMoneyRequest({
                 isChatIOUReportArchived: false,
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
@@ -1279,7 +1286,9 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 rules: undefined,
             });
             await waitForBatchedUpdates();
-            const newExpenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${newExpenseReportID}`);
+
+            // Then the new report is a draft, because nobody has to approve it
+            const newExpenseReport = await getNewExpenseReport(expenseReport);
             expect(newExpenseReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.OPEN);
             expect(newExpenseReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.OPEN);
         });
@@ -1393,16 +1402,20 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 });
 
             it('moves the scan-failed expense to a new report when another expense is being paid', async () => {
+                // Given a report with a payable expense and an expense whose scan failed without an amount
                 const validTransaction = buildTransaction('valid1', -3000, false);
                 const scanFailedTransaction = buildTransaction('scanFailed1', 0, true);
                 const expenseReport = await setUpReport([validTransaction, scanFailedTransaction]);
 
-                const newReportID = pay(expenseReport, [validTransaction, scanFailedTransaction]);
+                // When the report is paid
+                pay(expenseReport, [validTransaction, scanFailedTransaction]);
                 await waitForBatchedUpdates();
 
-                expect(newReportID).toBeDefined();
+                // Then only the scan-failed expense moves to a new report, because it has nothing to pay yet
+                const newReport = await getNewExpenseReport(expenseReport);
+                expect(newReport).toBeDefined();
                 const movedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${scanFailedTransaction.transactionID}`);
-                expect(movedTransaction?.reportID).toBe(newReportID);
+                expect(movedTransaction?.reportID).toBe(newReport?.reportID);
                 const paidTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${validTransaction.transactionID}`);
                 expect(paidTransaction?.reportID).toBe(expenseReport.reportID);
 
@@ -1412,26 +1425,32 @@ describe('actions/IOU/PayMoneyRequest', () => {
             });
 
             it('does not create a new report when every expense in the report is scan-failed', async () => {
+                // Given a report whose only expense failed to scan
                 const scanFailedTransaction = buildTransaction('scanFailed1', 0, true);
                 const expenseReport = await setUpReport([scanFailedTransaction]);
 
-                const newReportID = pay(expenseReport, [scanFailedTransaction]);
+                // When the report is paid
+                pay(expenseReport, [scanFailedTransaction]);
                 await waitForBatchedUpdates();
 
-                expect(newReportID).toBeUndefined();
+                // Then the expense stays where it is, because moving it would leave the paid report empty
+                expect(await getNewExpenseReport(expenseReport)).toBeUndefined();
                 const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${scanFailedTransaction.transactionID}`);
                 expect(transaction?.reportID).toBe(expenseReport.reportID);
             });
 
             it('does not move a scan-failed expense that has an amount, so the payment total stays in sync with the backend', async () => {
+                // Given a report with a payable expense and a scan-failed expense that has an amount
                 const validTransaction = buildTransaction('valid1', -3000, false);
                 const scanFailedTransaction = buildTransaction('scanFailed1', -5000, true);
                 const expenseReport = await setUpReport([validTransaction, scanFailedTransaction]);
 
-                const newReportID = pay(expenseReport, [validTransaction, scanFailedTransaction]);
+                // When the report is paid
+                pay(expenseReport, [validTransaction, scanFailedTransaction]);
                 await waitForBatchedUpdates();
 
-                expect(newReportID).toBeUndefined();
+                // Then no new report is created and both amounts are paid
+                expect(await getNewExpenseReport(expenseReport)).toBeUndefined();
                 const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${scanFailedTransaction.transactionID}`);
                 expect(transaction?.reportID).toBe(expenseReport.reportID);
 
