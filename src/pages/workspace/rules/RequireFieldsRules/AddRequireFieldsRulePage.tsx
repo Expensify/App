@@ -37,7 +37,12 @@ function AddRequireFieldsRulePage({route}: AddRequireFieldsRulePageProps) {
     // Opening as a create and switching to an edit once the rules land reseeds the draft from the category, so
     // anything the admin set in between is thrown away.
     if (categoryName && areRulesLoading) {
-        return <FullScreenLoadingIndicator testID="AddRequireFieldsRulePageLoading" />;
+        return (
+            <FullScreenLoadingIndicator
+                testID="AddRequireFieldsRulePageLoading"
+                shouldUseGoBackButton
+            />
+        );
     }
 
     return (
