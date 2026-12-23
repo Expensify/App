@@ -4871,6 +4871,75 @@ describe('SearchUIUtils', () => {
             expect(dateSection.transactionsQueryJSON?.inputQuery).toContain('date<=');
         });
 
+        it.each([
+            [CONST.SEARCH.GROUP_BY.CATEGORY, searchResultsGroupByCategory],
+            [CONST.SEARCH.GROUP_BY.DAY, searchResultsGroupByDay],
+            [CONST.SEARCH.GROUP_BY.WEEK, searchResultsGroupByWeek],
+            [CONST.SEARCH.GROUP_BY.MONTH, searchResultsGroupByMonth],
+            [CONST.SEARCH.GROUP_BY.QUARTER, searchResultsGroupByQuarter],
+            [CONST.SEARCH.GROUP_BY.YEAR, searchResultsGroupByYear],
+        ] as const)('should build the same %s rows without their queries when shouldBuildGroupQueries is false', (groupBy, groupSearchResults) => {
+            // Given a grouped query whose date filter starts and ends in the middle of the weeks at its edges, since week labels are trimmed to it
+            const queryJSON = buildSearchQueryJSON(`type:expense group-by:${groupBy} date>=2025-12-23 date<=2026-01-28`);
+            const params = {
+                dateFnsLocale: undefined,
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                data: groupSearchResults.data,
+                currentAccountID: 2074551,
+                currentUserEmail: '',
+                translate: translateLocal,
+                formatPhoneNumber,
+                bankAccountList: {},
+                approvalRulesByPolicyID: undefined,
+                groupBy,
+                conciergeReportID: undefined,
+                convertToDisplayString,
+                reportAttributes: {},
+                queryJSON,
+            };
+
+            // When the rows are built for the Search list, and for a chart, which opts out of the group queries
+            const [listRows] = SearchUIUtils.getSections(params);
+            const [chartRows] = SearchUIUtils.getSections({...params, shouldBuildGroupQueries: false});
+
+            // Then only the list rows have a query to open, and every label is the same, so the chart loses nothing it shows
+            expect(listRows.length).toBeGreaterThan(0);
+            for (const row of listRows) {
+                expect(row).toHaveProperty('transactionsQueryJSON.hash');
+            }
+            expect(chartRows).toStrictEqual(listRows.map((row) => ({...row, transactionsQueryJSON: undefined})));
+        });
+
+        it('should trim the week labels to the date filter when shouldBuildGroupQueries is false', () => {
+            // Given weeks that start before and end after the query's date filter
+            const queryJSON = buildSearchQueryJSON('type:expense group-by:week date>=2025-12-23 date<=2026-01-28');
+
+            // When a chart builds its rows without the group queries
+            const [result] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data: searchResultsGroupByWeek.data,
+                    currentAccountID: 2074551,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.WEEK,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributes: {},
+                    queryJSON,
+                    shouldBuildGroupQueries: false,
+                }),
+                SearchUIUtils.isTransactionWeekGroupListItemType,
+            );
+
+            // Then the labels still cover only the filtered dates, because the filter is applied apart from the group queries
+            expect(result.map((item) => item.formattedWeek).sort()).toEqual(['Dec 23\u{2009}–\u{2009}27, 2025', 'Jan 25\u{2009}–\u{2009}28, 2026']);
+        });
+
         it('should match a day group using created when modifiedCreated is empty', () => {
             const dayGroup: TransactionDayGroupListItemType = {
                 day: '2026-09-15',

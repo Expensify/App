@@ -781,6 +781,8 @@ type GetSectionsParams = {
     reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
     /** Whether a trip search returns trip rooms, which it only does with the TravelApproval beta */
     shouldReturnTripRooms?: boolean;
+    /** Whether each group gets the query that opens its expenses, true by default. Charts turn it off, since they build that query only for the group the user selects. */
+    shouldBuildGroupQueries?: boolean;
     accountIDToName?: Record<string, string>;
 };
 
@@ -3520,7 +3522,7 @@ function getGroupDateRange(groupBy: SearchGroupBy, group: SearchGroup): SearchDa
 
 /** The transactions search a date group opens, built in one place so a group's cached snapshot matches the search that opens it */
 function getDateGroupTransactionsQueryJSON(queryJSON: SearchQueryJSON | undefined, dateRange: SearchDateRange): SearchQueryJSON | undefined {
-    return queryJSON ? buildDateRangeGroupQuery(queryJSON, dateRange).transactionsQueryJSON : undefined;
+    return queryJSON ? buildDateRangeGroupQuery(queryJSON, dateRange) : undefined;
 }
 
 /** The group for expenses without a category comes back with an empty value, which the search syntax spells as `CATEGORY_EMPTY_VALUE` */
@@ -3736,7 +3738,7 @@ function getActiveGroupSearchHashes(data: OnyxTypes.SearchResults['data'] | unde
     return Array.from(searchHashes);
 }
 
-function buildDateRangeGroupQuery(queryJSON: SearchQueryJSON, dateRange: {start: string; end: string}): {transactionsQueryJSON: SearchQueryJSON | undefined; start: string; end: string} {
+function buildDateRangeGroupQuery(queryJSON: SearchQueryJSON, dateRange: SearchDateRange): SearchQueryJSON | undefined {
     // Narrow the same date the backend buckets the groups by, so a group opens the expenses it counts
     const dateFilterKey = getSearchTimeGroupingDateKey(queryJSON);
     const dateFilters = queryJSON.flatFilters.filter((filter) => filter.key === dateFilterKey);
@@ -3758,8 +3760,7 @@ function buildDateRangeGroupQuery(queryJSON: SearchQueryJSON, dateRange: {start:
         sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
         flatFilters: newFlatFilters,
     };
-    const transactionsQueryJSON = buildSearchQueryJSON(buildSearchQueryString(newQueryJSON));
-    return {transactionsQueryJSON, start, end};
+    return buildSearchQueryJSON(buildSearchQueryString(newQueryJSON));
 }
 
 /**
@@ -4208,23 +4209,16 @@ function getTagSections(data: OnyxTypes.SearchResults['data'], queryJSON: Search
     return [tagSectionsValues, tagSectionsValues.length, hasDeletedTransactionInData(data)];
 }
 
-/** Whether the day, month or quarter groups fall in more than one year */
+/** Whether the month or quarter groups fall in more than one year */
 function doGroupsSpanMultipleYears(data: OnyxTypes.SearchResults['data']): boolean {
     const years = Object.keys(data)
         .filter(isGroupEntry)
         .map((key) => {
             const group = data[key];
-            if ('day' in group) {
-                return getYearOfDate(group.day);
-            }
             return 'year' in group ? group.year : undefined;
         })
         .filter((year) => year !== undefined);
     return new Set(years).size > 1;
-}
-
-function getYearOfDate(date: string): number {
-    return getYear(parse(date, CONST.DATE.FNS_FORMAT_STRING, new Date()));
 }
 
 /**
@@ -4236,8 +4230,7 @@ function getDaySections(
     dateFnsLocale: DateFnsLocale | undefined,
 ): [TransactionDayGroupListItemType[], number, boolean] {
     const daySections: Record<string, TransactionDayGroupListItemType> = {};
-    const shouldShowShortLabelYear = doGroupsSpanMultipleYears(data);
-    const currentYear = new Date().getFullYear();
+    const days: Record<string, {dayGroup: SearchDayGroup; date: Date; dateRange: SearchDateRange}> = {};
     for (const key in data) {
         if (!isGroupEntry(key)) {
             continue;
@@ -4254,15 +4247,20 @@ function getDaySections(
             continue;
         }
 
-        const transactionsQueryJSON = getDateGroupTransactionsQueryJSON(queryJSON, dateRange);
+        days[key] = {dayGroup, dateRange, date: parse(dayGroup.day, CONST.DATE.FNS_FORMAT_STRING, new Date())};
+    }
+
+    const shouldShowShortLabelYear = new Set(Object.values(days).map(({date}) => getYear(date))).size > 1;
+    const currentYear = new Date().getFullYear();
+    for (const [key, {dayGroup, date, dateRange}] of Object.entries(days)) {
         daySections[key] = {
             groupedBy: CONST.SEARCH.GROUP_BY.DAY,
             transactions: [],
-            transactionsQueryJSON,
+            transactionsQueryJSON: getDateGroupTransactionsQueryJSON(queryJSON, dateRange),
             ...dayGroup,
-            formattedDay: DateUtils.formatToReadableString(dayGroup.day, dateFnsLocale),
-            shortFormattedDay: DateUtils.getShortFormattedDayForSearch(dayGroup.day, dateFnsLocale, shouldShowShortLabelYear),
-            lineChartFormattedDay: DateUtils.getShortFormattedDayForSearch(dayGroup.day, dateFnsLocale, getYearOfDate(dayGroup.day) !== currentYear),
+            formattedDay: DateUtils.formatToLongDate(date, dateFnsLocale),
+            shortFormattedDay: DateUtils.getShortFormattedDayForSearch(date, dateFnsLocale, shouldShowShortLabelYear),
+            lineChartFormattedDay: DateUtils.getShortFormattedDayForSearch(date, dateFnsLocale, getYear(date) !== currentYear),
             keyForList: key,
         };
     }
@@ -4318,52 +4316,59 @@ function getMonthSections(
 /**
  * Returns sections for week-grouped search results.
  * Do not use directly, use only via `getSections()` facade.
+ *
+ * Unlike the other builders it can't skip the group queries by leaving out `queryJSON`, since the labels need its date filter.
  */
 function getWeekSections(
     data: OnyxTypes.SearchResults['data'],
     queryJSON: SearchQueryJSON | undefined,
     dateFnsLocale: DateFnsLocale | undefined,
+    shouldBuildGroupQueries: boolean,
 ): [TransactionWeekGroupListItemType[], number, boolean] {
     const weekSections: Record<string, TransactionWeekGroupListItemType> = {};
-    const weeks: Record<string, {weekGroup: SearchWeekGroup; weekStart: string; weekEnd: string; transactionsQueryJSON: SearchQueryJSON | undefined}> = {};
+    const weeks: Record<string, {weekGroup: SearchWeekGroup; weekStart: Date; weekEnd: Date; dateRange: SearchDateRange}> = {};
+    const dateFilterKey = queryJSON && getSearchTimeGroupingDateKey(queryJSON);
+    const dateFilters = queryJSON?.flatFilters.filter((filter) => filter.key === dateFilterKey);
     for (const key in data) {
         if (isGroupEntry(key)) {
             const weekGroup = data[key];
             if (!('week' in weekGroup)) {
                 continue;
             }
-            const rawRange = getWeekGroupDateRange(weekGroup);
-
             // The week's dates are also its label, so a group without a week has nothing to show
-            if (!rawRange) {
+            if (!weekGroup.week) {
                 continue;
             }
-            // The week's label also needs the range trimmed to the date filter, so this calls buildDateRangeGroupQuery instead of getDateGroupTransactionsQueryJSON
-            const dateResult = queryJSON ? buildDateRangeGroupQuery(queryJSON, rawRange) : undefined;
+            const rawStart = parse(weekGroup.week, CONST.DATE.FNS_FORMAT_STRING, new Date());
+            const rawEnd = addDays(rawStart, 6);
+            const rawRange = {start: weekGroup.week, end: format(rawEnd, CONST.DATE.FNS_FORMAT_STRING)};
+            const dateRange = adjustTimeRangeToDateFilters(rawRange, dateFilters);
+
+            // Parsing dates is slow on low-end phones, and only the weeks at the edges of the date filter are trimmed, so the others reuse the dates above
             weeks[key] = {
                 weekGroup,
-                weekStart: dateResult?.start ?? rawRange.start,
-                weekEnd: dateResult?.end ?? rawRange.end,
-                transactionsQueryJSON: dateResult?.transactionsQueryJSON,
+                weekStart: dateRange.start === rawRange.start ? rawStart : parse(dateRange.start, CONST.DATE.FNS_FORMAT_STRING, new Date()),
+                weekEnd: dateRange.end === rawRange.end ? rawEnd : parse(dateRange.end, CONST.DATE.FNS_FORMAT_STRING, new Date()),
+                dateRange,
             };
         }
     }
 
     // Years come from the week as trimmed to the date filter, so a filter starting Jan 1 doesn't count the days before it
-    const shouldShowShortLabelYear = new Set(Object.values(weeks).flatMap(({weekStart, weekEnd}) => [getYearOfDate(weekStart), getYearOfDate(weekEnd)])).size > 1;
+    const shouldShowShortLabelYear = new Set(Object.values(weeks).flatMap(({weekStart, weekEnd}) => [getYear(weekStart), getYear(weekEnd)])).size > 1;
     const currentYear = new Date().getFullYear();
-    for (const [key, {weekGroup, weekStart, weekEnd, transactionsQueryJSON}] of Object.entries(weeks)) {
+    for (const [key, {weekGroup, weekStart, weekEnd, dateRange}] of Object.entries(weeks)) {
         const formattedWeek = DateUtils.getFormattedDateRangeForSearch(weekStart, weekEnd, dateFnsLocale);
         const shortFormattedWeek = DateUtils.getShortFormattedDateRangeForSearch(weekStart, weekEnd, dateFnsLocale, shouldShowShortLabelYear);
 
         weekSections[key] = {
             groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
             transactions: [],
-            transactionsQueryJSON,
+            transactionsQueryJSON: shouldBuildGroupQueries ? getDateGroupTransactionsQueryJSON(queryJSON, dateRange) : undefined,
             ...weekGroup,
             formattedWeek,
             shortFormattedWeek,
-            lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch(weekStart, dateFnsLocale, getYearOfDate(weekStart) !== currentYear),
+            lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch(weekStart, dateFnsLocale, getYear(weekStart) !== currentYear),
             keyForList: key,
         };
     }
@@ -4500,6 +4505,7 @@ function getSections({
     optimisticTransactionID,
     reportAttributes,
     shouldReturnTripRooms = false,
+    shouldBuildGroupQueries = true,
     accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
@@ -4536,37 +4542,39 @@ function getSections({
     }
 
     if (groupBy) {
+        // The builders below only read the query to build each group's own, so leaving it out skips that work
+        const groupQueryJSON = shouldBuildGroupQueries ? queryJSON : undefined;
         // Disabling the default-case lint rule here is actually safer as this forces us to make the switch cases exhaustive
         // eslint-disable-next-line default-case
         switch (groupBy) {
             case CONST.SEARCH.GROUP_BY.FROM:
-                return getMemberSections(data, queryJSON, formatPhoneNumber, translate, onyxPersonalDetailsList);
+                return getMemberSections(data, groupQueryJSON, formatPhoneNumber, translate, onyxPersonalDetailsList);
             case CONST.SEARCH.GROUP_BY.CARD:
-                return getCardSections(data, queryJSON, translate, cardFeeds, customCardNames, cardList, nonPersonalAndWorkspaceCardList);
+                return getCardSections(data, groupQueryJSON, translate, cardFeeds, customCardNames, cardList, nonPersonalAndWorkspaceCardList);
             case CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID:
-                return getWithdrawalIDSections(data, queryJSON);
+                return getWithdrawalIDSections(data, groupQueryJSON);
             case CONST.SEARCH.GROUP_BY.CATEGORY:
-                return getCategorySections(data, queryJSON);
+                return getCategorySections(data, groupQueryJSON);
             case CONST.SEARCH.GROUP_BY.MERCHANT:
-                return getMerchantSections(data, queryJSON, translate);
+                return getMerchantSections(data, groupQueryJSON, translate);
             case CONST.SEARCH.GROUP_BY.TAG:
-                return getTagSections(data, queryJSON, translate);
+                return getTagSections(data, groupQueryJSON, translate);
             case CONST.SEARCH.GROUP_BY.DAY:
-                return getDaySections(data, queryJSON, dateFnsLocale);
+                return getDaySections(data, groupQueryJSON, dateFnsLocale);
             case CONST.SEARCH.GROUP_BY.MONTH:
-                return getMonthSections(data, queryJSON, dateFnsLocale);
+                return getMonthSections(data, groupQueryJSON, dateFnsLocale);
             case CONST.SEARCH.GROUP_BY.WEEK:
-                return getWeekSections(data, queryJSON, dateFnsLocale);
+                return getWeekSections(data, queryJSON, dateFnsLocale, shouldBuildGroupQueries);
             case CONST.SEARCH.GROUP_BY.YEAR:
-                return getYearSections(data, queryJSON);
+                return getYearSections(data, groupQueryJSON);
             case CONST.SEARCH.GROUP_BY.QUARTER:
-                return getQuarterSections(data, queryJSON, dateFnsLocale);
+                return getQuarterSections(data, groupQueryJSON, dateFnsLocale);
             case CONST.SEARCH.GROUP_BY.APPROVER:
-                return getMemberSections(data, queryJSON, formatPhoneNumber, translate, onyxPersonalDetailsList, CONST.SEARCH.GROUP_BY.APPROVER);
+                return getMemberSections(data, groupQueryJSON, formatPhoneNumber, translate, onyxPersonalDetailsList, CONST.SEARCH.GROUP_BY.APPROVER);
             case CONST.SEARCH.GROUP_BY.VIOLATION:
-                return getViolationSections(data, queryJSON, translate);
+                return getViolationSections(data, groupQueryJSON, translate);
             case CONST.SEARCH.GROUP_BY.PAID_BY:
-                return getMemberSections(data, queryJSON, formatPhoneNumber, translate, onyxPersonalDetailsList, CONST.SEARCH.GROUP_BY.PAID_BY);
+                return getMemberSections(data, groupQueryJSON, formatPhoneNumber, translate, onyxPersonalDetailsList, CONST.SEARCH.GROUP_BY.PAID_BY);
             case CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE:
                 return getWorkflowStageSections(data, translate);
             case CONST.SEARCH.GROUP_BY.HANDLED_BY:

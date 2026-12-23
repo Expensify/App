@@ -1554,9 +1554,14 @@ function isDateStringInMonth(dateString: string, year: number, month: number): b
     return datePart >= monthRange.start && datePart <= monthRange.end;
 }
 
+/** Returns a yyyy-MM-dd string as a local date. Parsing is slow on low-end phones, so callers that already hold a `Date` can pass it to skip that work. */
+function toLocalDate(date: string | Date): Date {
+    return typeof date === 'string' ? parse(date, CONST.DATE.FNS_FORMAT_STRING, new Date()) : date;
+}
+
 /** Returns a localized compact date label, e.g. "Sep 15, 26", or "Sep 15" when the year is left out. */
-function getShortFormattedDayForSearch(day: string, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
-    const date = parse(day, CONST.DATE.FNS_FORMAT_STRING, new Date());
+function getShortFormattedDayForSearch(day: string | Date, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
+    const date = toLocalDate(day);
     // Let the locale place and punctuate the compact year rather than imposing the English apostrophe.
     return getDateTimeFormatter(dateFnsLocale, {year: shouldShowYear ? '2-digit' : undefined, month: 'short', day: 'numeric', timeZone: 'UTC'}).format(toUTCWallClockDate(date));
 }
@@ -1595,9 +1600,15 @@ function formatSearchDateRange(start: Date, end: Date, dateFnsLocale: DateFnsLoc
 /**
  * Returns a formatted date range, e.g. Sep 1 – 7, 2025.
  */
-function getFormattedDateRangeForSearch(startDate: string, endDate: string, dateFnsLocale: DateFnsLocale | undefined, shouldShowFullYear = false, shouldOmitCurrentYear = false): string {
-    const start = parse(startDate, 'yyyy-MM-dd', new Date());
-    const end = parse(endDate, 'yyyy-MM-dd', new Date());
+function getFormattedDateRangeForSearch(
+    startDate: string | Date,
+    endDate: string | Date,
+    dateFnsLocale: DateFnsLocale | undefined,
+    shouldShowFullYear = false,
+    shouldOmitCurrentYear = false,
+): string {
+    const start = toLocalDate(startDate);
+    const end = toLocalDate(endDate);
     if (!isValid(start) || !isValid(end)) {
         return '';
     }
@@ -1608,9 +1619,9 @@ function getFormattedDateRangeForSearch(startDate: string, endDate: string, date
 }
 
 /** Returns a localized date range with an optional two-digit year. */
-function getShortFormattedDateRangeForSearch(startDate: string, endDate: string, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
-    const start = parse(startDate, 'yyyy-MM-dd', new Date());
-    const end = parse(endDate, 'yyyy-MM-dd', new Date());
+function getShortFormattedDateRangeForSearch(startDate: string | Date, endDate: string | Date, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
+    const start = toLocalDate(startDate);
+    const end = toLocalDate(endDate);
     if (!isValid(start) || !isValid(end)) {
         return '';
     }
