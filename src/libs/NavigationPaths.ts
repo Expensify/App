@@ -53,11 +53,14 @@ function createAppOnlyNavigationPaths(routeFirstSegments: readonly string[]): Re
     ];
 }
 
+/** A link that validates or unlinks a login. */
+const LOGIN_LINK_NAVIGATION_PATH = new RegExp(String.raw`^\/[uv]\/${SEGMENT}\/${SEGMENT}${OPTIONAL_TRAILING_SLASH}`);
+
 const SHARED_NAVIGATION_PATHS: RegExp[] = [
     /^\/(?:\?|$)/,
     new RegExp(String.raw`^\/(?:inbox|home|settings|travel)${OPTIONAL_TRAILING_SLASH}`),
     new RegExp(String.raw`^\/statements\/${SEGMENT}${OPTIONAL_TRAILING_SLASH}`),
-    new RegExp(String.raw`^\/[uv]\/${SEGMENT}\/${SEGMENT}${OPTIONAL_TRAILING_SLASH}`),
+    LOGIN_LINK_NAVIGATION_PATH,
 ];
 
 /**
@@ -66,4 +69,4 @@ const SHARED_NAVIGATION_PATHS: RegExp[] = [
  */
 const SIGN_OUT_NAVIGATION_PATHS: RegExp[] = [/^\/signout(?:\.php|\/*)(?:\?|$)/i, /^\/authentication\/saml\/logoutCallback(?:\.php)?\/*(?:\?|$)/i];
 
-export {createAppOnlyNavigationPaths, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS};
+export {createAppOnlyNavigationPaths, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS, LOGIN_LINK_NAVIGATION_PATH};

@@ -219,9 +219,10 @@ function getNameFromNetSuiteCustomField(customField: NetSuiteCustomList | NetSui
 }
 
 function isNetSuiteCustomFieldPropertyEditable(customField: NetSuiteCustomList | NetSuiteCustomSegment, fieldName: string) {
-    const fieldsAllowedToEdit = isNetSuiteCustomSegmentRecord(customField) ? [INPUT_IDS.SEGMENT_NAME, INPUT_IDS.INTERNAL_ID, INPUT_IDS.SCRIPT_ID, INPUT_IDS.MAPPING] : [INPUT_IDS.MAPPING];
-    const fieldKey = fieldName as keyof typeof customField;
-    return fieldsAllowedToEdit.includes(fieldKey);
+    const fieldsAllowedToEdit: readonly string[] = isNetSuiteCustomSegmentRecord(customField)
+        ? [INPUT_IDS.SEGMENT_NAME, INPUT_IDS.INTERNAL_ID, INPUT_IDS.SCRIPT_ID, INPUT_IDS.MAPPING]
+        : [INPUT_IDS.MAPPING];
+    return fieldsAllowedToEdit.includes(fieldName);
 }
 
 /**

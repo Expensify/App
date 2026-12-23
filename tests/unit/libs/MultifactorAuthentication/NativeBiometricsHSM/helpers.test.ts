@@ -162,6 +162,15 @@ describe('NativeBiometricsHSM helpers', () => {
             expect(mapSignErrorCodeToReason(NATIVE_BIOMETRICS_HSM_VALUES.ERROR_CODE.SIGNATURE_CREATION_FAILED)).toBe(VALUES.REASON.LOCAL_ERRORS.HSM.SIGNATURE_FAILED);
         });
 
+        it('should return SIGNATURE_FAILED when the Android Keystore refuses to sign after authentication', () => {
+            // Given the two codes the library returns on Android when the Keystore drops the operation or rejects the
+            // authentication after its own retry. Older library versions reported both as SIGNATURE_CREATION_FAILED.
+            // When mapping the error codes
+            // Then both should resolve to HSM.SIGNATURE_FAILED, so these failures keep their reason instead of becoming HSM.UNRECOGNIZED
+            expect(mapSignErrorCodeToReason(NATIVE_BIOMETRICS_HSM_VALUES.ERROR_CODE.SIGNATURE_OPERATION_EXPIRED)).toBe(VALUES.REASON.LOCAL_ERRORS.HSM.SIGNATURE_FAILED);
+            expect(mapSignErrorCodeToReason(NATIVE_BIOMETRICS_HSM_VALUES.ERROR_CODE.KEY_USER_NOT_AUTHENTICATED)).toBe(VALUES.REASON.LOCAL_ERRORS.HSM.SIGNATURE_FAILED);
+        });
+
         it('should return KEY_NOT_FOUND for key not found error code', () => {
             // Given the exact error code for when the signing key does not exist in the keystore
             // When mapping the error code
