@@ -843,6 +843,22 @@ const translations: TranslationDeepObject<typeof en> = {
             weFrozeYourCard:
                 'Wir haben Ihre Karte gesperrt, um weitere Belastungen zu verhindern. Bitte wenden Sie sich an <concierge-link>Concierge</concierge-link>, wenn Sie befürchten, dass Ihre Kartendaten in falsche Hände geraten sind.',
         },
+        unconfirmed: {
+            retrying: 'Neuer Versuch…',
+            title: 'Wir konnten nicht bestätigen, dass es geklappt hat',
+            retrySubtitle: 'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben. Versuche es erneut, um sicherzugehen, dass es erledigt ist.',
+            checkSubtitle:
+                'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben, daher ist es möglicherweise bereits erledigt. Bitte prüfe das, bevor du es erneut versuchst.',
+            decision: {
+                title: 'Wir konnten deine Entscheidung nicht bestätigen',
+                retrySubtitle: 'Die Verbindung wurde beim Senden unterbrochen, daher ist sie möglicherweise bereits gespeichert. Versuche es erneut, um das zu prüfen.',
+            },
+            cardOrder: {
+                title: 'Wir konnten deine Kartenbestellung nicht bestätigen',
+                checkSubtitle:
+                    'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben, daher ist deine Karte möglicherweise bereits unterwegs. Prüfe deine Karte in der Brieftasche, bevor du erneut bestellst.',
+            },
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Nicht unterstütztes Gerät',
             pleaseDownloadMobileApp: `Diese Aktion wird auf deinem Gerät nicht unterstützt. Bitte lade die Expensify-App aus dem <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> oder dem <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> herunter und versuche es erneut.`,
@@ -2881,6 +2897,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: 'Mit Verzögerung ungültig machen',
             leftHandNavCache: 'Cache der linken Navigation',
             clearleftHandNavCache: 'Löschen',
+            xstateInspector: 'XState-Inspektor',
+            openXstateInspector: 'Öffnen',
             softKillTheApp: 'App sanft beenden',
             testBusinessBankAccount: 'USD-Geschäftsbankkonto testen',
             testPersonalBankAccount: 'USD-Privatbankkonto testen',

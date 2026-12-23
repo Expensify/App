@@ -47,6 +47,9 @@ type ConfirmContentProps = {
     /** Cancel button text */
     cancelText?: string;
 
+    confirmButtonTestID?: string;
+    cancelButtonTestID?: string;
+
     /** Modal content text/element */
     prompt?: string | ReactNode;
 
@@ -120,6 +123,8 @@ function ConfirmContent({
     onCancel = () => {},
     confirmText = '',
     cancelText = '',
+    confirmButtonTestID,
+    cancelButtonTestID,
     prompt = '',
     subtitle,
     subtitleStyles,
@@ -297,6 +302,7 @@ function ConfirmContent({
                                 sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CANCEL_BUTTON}
                                 style={[styles.mt4, styles.noSelect]}
                                 onPress={onCancel}
+                                testID={cancelButtonTestID}
                                 size={CONST.BUTTON_SIZE.LARGE}
                             >
                                 <Button.Text>{cancelText || translate('common.no')}</Button.Text>
@@ -306,6 +312,7 @@ function ConfirmContent({
                             variant={confirmButtonVariant}
                             style={shouldReverseStackedButtons ? styles.mt3 : styles.mt4}
                             onPress={onConfirm}
+                            testID={confirmButtonTestID}
                             size={CONST.BUTTON_SIZE.LARGE}
                             accessibilityLabel={confirmText || translate('common.yes')}
                             accessibilityState={{busy: !!isConfirmLoading}}
@@ -321,6 +328,7 @@ function ConfirmContent({
                                 sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CANCEL_BUTTON}
                                 style={[styles.mt3, styles.noSelect]}
                                 onPress={onCancel}
+                                testID={cancelButtonTestID}
                                 size={CONST.BUTTON_SIZE.LARGE}
                             >
                                 <Button.Text>{cancelText || translate('common.no')}</Button.Text>
@@ -334,6 +342,7 @@ function ConfirmContent({
                                 sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CANCEL_BUTTON}
                                 style={[styles.noSelect, styles.flex1]}
                                 onPress={onCancel}
+                                testID={cancelButtonTestID}
                             >
                                 <Button.Text>{cancelText || translate('common.no')}</Button.Text>
                             </Button>
@@ -342,6 +351,7 @@ function ConfirmContent({
                             variant={confirmButtonVariant}
                             style={[styles.flex1]}
                             onPress={onConfirm}
+                            testID={confirmButtonTestID}
                             accessibilityState={{busy: !!isConfirmLoading}}
                             isDisabled={(isOffline && shouldDisableConfirmButtonWhenOffline) || isConfirmDisabled}
                             isLoading={isConfirmLoading}

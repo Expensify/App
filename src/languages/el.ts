@@ -774,6 +774,20 @@ const translations: TranslationDeepObject<typeof en> = {
             weFrozeYourCard:
                 'Παγώσαμε την κάρτα σας για να αποτρέψουμε περαιτέρω χρεώσεις. Επικοινωνήστε με το <concierge-link>Concierge</concierge-link> αν ανησυχείτε ότι τα στοιχεία της κάρτας σας έχουν υποκλαπεί.',
         },
+        unconfirmed: {
+            retrying: 'Νέα προσπάθεια…',
+            title: 'Δεν μπορέσαμε να επιβεβαιώσουμε ότι ολοκληρώθηκε',
+            retrySubtitle: 'Η σύνδεση διακόπηκε πριν λάβουμε απάντηση. Δοκιμάστε ξανά για να βεβαιωθείτε ότι ολοκληρώθηκε.',
+            checkSubtitle: 'Η σύνδεση διακόπηκε πριν λάβουμε απάντηση, οπότε μπορεί να έχει ήδη ολοκληρωθεί. Ελέγξτε πριν δοκιμάσετε ξανά.',
+            decision: {
+                title: 'Δεν μπορέσαμε να επιβεβαιώσουμε την απόφασή σας',
+                retrySubtitle: 'Η σύνδεση διακόπηκε ενώ τη στέλναμε, οπότε μπορεί να έχει ήδη αποθηκευτεί. Δοκιμάστε ξανά για να το ελέγξετε.',
+            },
+            cardOrder: {
+                title: 'Δεν μπορέσαμε να επιβεβαιώσουμε την παραγγελία της κάρτας σας',
+                checkSubtitle: "Η σύνδεση διακόπηκε πριν λάβουμε απάντηση, οπότε η κάρτα σας μπορεί να είναι ήδη καθ' οδόν. Ελέγξτε την κάρτα σας στο Πορτοφόλι πριν παραγγείλετε ξανά.",
+            },
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Μη υποστηριζόμενη συσκευή',
             pleaseDownloadMobileApp: `Αυτή η ενέργεια δεν υποστηρίζεται στη συσκευή σας. Παρακαλούμε κατεβάστε την εφαρμογή Expensify από το <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> ή το <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> και δοκιμάστε ξανά.`,
@@ -2929,6 +2943,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: 'Ακύρωση με καθυστέρηση',
             leftHandNavCache: 'μνήμη προσωρινής αποθήκευσης αριστερού πλαϊνού μενού',
             clearleftHandNavCache: 'Εκκαθάριση',
+            xstateInspector: 'Επιθεωρητής XState',
+            openXstateInspector: 'Άνοιγμα',
             softKillTheApp: 'Κλείσιμο της εφαρμογής (soft kill)',
             testBusinessBankAccount: 'Δοκιμαστικός επαγγελματικός τραπεζικός λογαριασμός USD',
             testPersonalBankAccount: 'Δοκιμαστικός προσωπικός τραπεζικός λογαριασμός σε USD',

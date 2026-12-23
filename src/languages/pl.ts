@@ -852,6 +852,20 @@ const translations: TranslationDeepObject<typeof en> = {
             weFrozeYourCard:
                 'Zamroziliśmy Twoją kartę, aby zapobiec kolejnym obciążeniom. Skontaktuj się z <concierge-link>Concierge</concierge-link>, jeśli obawiasz się, że dane Twojej karty trafiły w niepowołane ręce.',
         },
+        unconfirmed: {
+            retrying: 'Próbujemy ponownie…',
+            title: 'Nie udało się potwierdzić, że operacja się powiodła',
+            retrySubtitle: 'Połączenie zostało przerwane, zanim otrzymaliśmy odpowiedź. Spróbuj ponownie, aby mieć pewność, że wszystko się udało.',
+            checkSubtitle: 'Połączenie zostało przerwane, zanim otrzymaliśmy odpowiedź, więc operacja mogła już się powieść. Sprawdź to, zanim spróbujesz ponownie.',
+            decision: {
+                title: 'Nie udało się potwierdzić Twojej decyzji',
+                retrySubtitle: 'Połączenie zostało przerwane podczas wysyłania, więc decyzja mogła już zostać zapisana. Spróbuj ponownie, aby to sprawdzić.',
+            },
+            cardOrder: {
+                title: 'Nie udało się potwierdzić zamówienia karty',
+                checkSubtitle: 'Połączenie zostało przerwane, zanim otrzymaliśmy odpowiedź, więc Twoja karta może już być w drodze. Sprawdź kartę w Portfelu, zanim zamówisz ją ponownie.',
+            },
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Nieobsługiwane urządzenie',
             pleaseDownloadMobileApp: `Ta akcja nie jest obsługiwana na Twoim urządzeniu. Pobierz aplikację Expensify z <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> lub <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Sklepu Google Play</a> i spróbuj ponownie.`,
@@ -2958,6 +2972,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: 'Unieważnij z opóźnieniem',
             leftHandNavCache: 'Pamięć podręczna lewego panelu nawigacji',
             clearleftHandNavCache: 'Wyczyść',
+            xstateInspector: 'Inspektor XState',
+            openXstateInspector: 'Otwórz',
             softKillTheApp: 'Miękko zamknij aplikację',
             testBusinessBankAccount: 'Przetestuj firmowe konto bankowe w USD',
             testPersonalBankAccount: 'Testowe osobiste konto bankowe w USD',

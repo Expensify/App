@@ -862,6 +862,20 @@ const translations = {
             weFrozeYourCard:
                 "We've frozen your card to prevent further charges. Please reach out to <concierge-link>Concierge</concierge-link> if you're concerned your card has been compromised.",
         },
+        unconfirmed: {
+            retrying: 'Trying again…',
+            title: "We couldn't confirm it went through",
+            retrySubtitle: "The connection dropped before we heard back. Try again to make sure it's done.",
+            checkSubtitle: 'The connection dropped before we heard back, so it may already be done. Please check before trying again.',
+            decision: {
+                title: "We couldn't confirm your decision",
+                retrySubtitle: 'The connection dropped while we were sending it, so it may already be saved. Try again to check.',
+            },
+            cardOrder: {
+                title: "We couldn't confirm your card order",
+                checkSubtitle: 'The connection dropped before we heard back, so your card may already be on its way. Check your card in Wallet before ordering again.',
+            },
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Unsupported device',
             pleaseDownloadMobileApp: `This action is not supported on your device. Please download the Expensify app from the <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> or <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> and try again.`,
@@ -3049,6 +3063,8 @@ const translations = {
             invalidateWithDelay: 'Invalidate with delay',
             leftHandNavCache: 'Left Hand Nav cache',
             clearleftHandNavCache: 'Clear',
+            xstateInspector: 'XState inspector',
+            openXstateInspector: 'Open',
             softKillTheApp: 'Soft kill the app',
             testBusinessBankAccount: 'Test USD business bank account',
             testPersonalBankAccount: 'Test USD personal bank account',

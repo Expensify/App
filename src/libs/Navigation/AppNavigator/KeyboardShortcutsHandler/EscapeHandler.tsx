@@ -5,6 +5,7 @@ import useOnyx from '@hooks/useOnyx';
 import KeyboardShortcut from '@libs/KeyboardShortcut';
 import getActiveTabName from '@libs/Navigation/helpers/getActiveTabName';
 import isSideModalNavigator from '@libs/Navigation/helpers/isSideModalNavigator';
+import {getIsMfaModalVisible} from '@libs/Navigation/helpers/mfaModalVisibility';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import type {NavigationRoute} from '@libs/Navigation/types';
 
@@ -61,6 +62,11 @@ function EscapeHandler() {
                 }
 
                 if (modal?.disableDismissOnEscape) {
+                    return;
+                }
+
+                // The MFA modal handles Escape with its own shortcut.
+                if (getIsMfaModalVisible()) {
                     return;
                 }
 

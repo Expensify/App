@@ -3,7 +3,7 @@ import {fireEvent, render, screen, waitFor} from '@testing-library/react-native'
 
 import AddToWalletButton from '@components/AddToWalletButton/index.native';
 import useIsCardInWallet from '@components/AddToWalletButton/useIsCardInWallet';
-import {useMultifactorAuthentication} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationMainContext';
+import {useMultifactorAuthentication} from '@components/MultifactorAuthentication/Context';
 
 import {getPaymentMethods} from '@libs/actions/PaymentMethods';
 import Navigation from '@libs/Navigation/Navigation';
@@ -37,7 +37,7 @@ jest.mock('@components/ActivityIndicator', () => {
     return () => <Text>Loading wallet</Text>;
 });
 jest.mock('@components/AddToWalletButton/useIsCardInWallet');
-jest.mock('@components/MultifactorAuthentication/Context/MultifactorAuthenticationMainContext');
+jest.mock('@components/MultifactorAuthentication/Context', () => ({useMultifactorAuthentication: jest.fn()}));
 jest.mock('@libs/Wallet/index', () => ({handleAddCardToWallet: jest.fn()}));
 jest.mock('@libs/actions/PaymentMethods', () => ({getPaymentMethods: jest.fn()}));
 jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {navigate: jest.fn()}}));

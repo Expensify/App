@@ -4,6 +4,7 @@ import {act, render} from '@testing-library/react-native';
 import useOnyx from '@hooks/useOnyx';
 
 import EscapeHandler from '@libs/Navigation/AppNavigator/KeyboardShortcutsHandler/EscapeHandler';
+import {setIsMfaModalVisible} from '@libs/Navigation/helpers/mfaModalVisibility';
 import Navigation from '@libs/Navigation/Navigation';
 
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -50,6 +51,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 describe('EscapeHandler', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        setIsMfaModalVisible(false);
         mockGetRHPScreenCountToClose.mockReturnValue(0);
         mockTopRouteName = NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
         jest.mocked(useOnyx).mockReturnValue([undefined, {status: 'loaded'}]);
@@ -93,6 +95,20 @@ describe('EscapeHandler', () => {
 
         // Then both wide RHP screens close to reveal the narrow one, instead of the whole RHP
         expect(Navigation.closeRHPFlow).toHaveBeenCalledWith(2);
+        expect(Navigation.dismissModal).not.toHaveBeenCalled();
+    });
+
+    it('leaves the wide RHP screens open while the MFA modal covers them', () => {
+        // Given wide RHP screens under the MFA modal, which handles Escape with its own shortcut
+        mockGetRHPScreenCountToClose.mockReturnValue(2);
+        setIsMfaModalVisible(true);
+        render(<EscapeHandler />);
+
+        // When Escape is pressed
+        act(() => mockEscapeCallback?.());
+
+        // Then the page that started the MFA flow doesn't close underneath it
+        expect(Navigation.closeRHPFlow).not.toHaveBeenCalled();
         expect(Navigation.dismissModal).not.toHaveBeenCalled();
     });
 });

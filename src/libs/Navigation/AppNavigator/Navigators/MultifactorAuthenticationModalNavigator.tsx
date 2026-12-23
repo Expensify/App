@@ -1,13 +1,14 @@
 import FocusTrapExtraContainersContext from '@components/FocusTrap/FocusTrapExtraContainersContext';
 import {DefaultCancelConfirmModal} from '@components/MultifactorAuthentication/components/Modals';
-import {useMultifactorAuthentication, useMultifactorAuthenticationActions, useMultifactorAuthenticationState} from '@components/MultifactorAuthentication/Context';
+import {useMultifactorAuthenticationInternal} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationInternalApiContext';
 import type {MultifactorAuthenticationModalNavigatorInternalParamList} from '@components/MultifactorAuthentication/mfaNavigation';
-import {handleInitialScreenLayout, MFA_INITIAL_SCREEN, mfaNavigationRef, resetMfaNavigation} from '@components/MultifactorAuthentication/mfaNavigation';
+import {handleInitialScreenLayout, MFA_INITIAL_SCREEN, mfaNavigationRef} from '@components/MultifactorAuthentication/mfaNavigation';
+import suppressNextEscapeKeyup from '@components/MultifactorAuthentication/suppressNextEscapeKeyup';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import RHPResizeHandle from '@components/RHPResizeHandle';
 
+import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useLocalize from '@hooks/useLocalize';
-import useNetwork from '@hooks/useNetwork';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 import useSidePanelState from '@hooks/useSidePanelState';
@@ -16,6 +17,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNavigationBaseTheme from '@libs/Navigation/getNavigationBaseTheme';
+import {setIsMfaModalVisible} from '@libs/Navigation/helpers/mfaModalVisibility';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import Animations from '@libs/Navigation/PlatformStackNavigation/navigationOptions/animation';
@@ -36,16 +38,17 @@ import type {StackCardInterpolationProps} from '@react-navigation/stack';
 import {BaseNavigationContainer, NavigationIndependentTree, StackActions} from '@react-navigation/core';
 import React, {useEffect, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
-import Animated, {useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
+import Animated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 
 import getRHPFrameStyle from './getRHPFrameStyle';
 
-type Phase = 'open' | 'closing' | 'closed';
+const MFA_STATE = CONST.MULTIFACTOR_AUTHENTICATION.MFA_STATE;
 
 const Stack = createPlatformStackNavigator<MultifactorAuthenticationModalNavigatorInternalParamList>();
 
 const loadValidateCodePage = () => require<ReactComponentModule>('../../../../pages/MultifactorAuthentication/ValidateCodePage').default;
-const loadOutcomePage = () => require<ReactComponentModule>('../../../../pages/MultifactorAuthentication/OutcomePage').default;
+const loadOutcomeSuccessPage = () => require<ReactComponentModule>('../../../../pages/MultifactorAuthentication/OutcomeSuccessPage').default;
+const loadOutcomeFailurePage = () => require<ReactComponentModule>('../../../../pages/MultifactorAuthentication/OutcomeFailurePage').default;
 const loadPromptPage = () => require<ReactComponentModule>('../../../../pages/MultifactorAuthentication/PromptPage').default;
 
 // Placeholder rendered as the initial route. onLayout triggers the deferred
@@ -53,6 +56,7 @@ const loadPromptPage = () => require<ReactComponentModule>('../../../../pages/Mu
 function TransparentScreen() {
     return (
         <View
+            testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.INITIAL_SCREEN}
             style={StyleSheet.absoluteFill}
             onLayout={handleInitialScreenLayout}
         />
@@ -89,31 +93,46 @@ function useAwaitSidePanelClose(shouldMount: boolean): boolean {
 }
 
 function MultifactorAuthenticationModalNavigator() {
-    const {isAuthorizationComplete, isCancelConfirmVisible, isModalOpen, scenario} = useMultifactorAuthenticationState();
-    const {requestCancel, hideCancelConfirm, confirmCancel} = useMultifactorAuthentication();
-    const {dispatch} = useMultifactorAuthenticationActions();
+    const {state, requestCancel, dismissCancel, confirmCancel, notifyModalClosed} = useMultifactorAuthenticationInternal();
+    const {isCancelConfirmVisible, isModalHiddenOnSuccess, modalState, scenario} = state;
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
-    const [phase, setPhase] = useState<Phase>(isModalOpen ? 'open' : 'closed');
     const backdropProgress = useSharedValue(0);
     const modalCardStyleInterpolator = useModalCardStyleInterpolator();
-    const {isOffline} = useNetwork();
-
-    // Offline, the flow can't finish and close itself, so keep the modal visible to leave a way out
-    const isModalHidden = !!scenario?.shouldHideModalOnSuccess && isAuthorizationComplete && !isOffline;
     const CancelConfirmModal = scenario?.modals.cancelConfirmation ?? DefaultCancelConfirmModal;
 
-    const isStackReadyToMount = useAwaitSidePanelClose(phase !== 'closed');
+    const isStackReadyToMount = useAwaitSidePanelClose(modalState !== MFA_STATE.CLOSED);
 
-    // 'closing' outlives isModalOpen=false so the slide-out animation can play.
-    if (isModalOpen && phase !== 'open') {
-        setPhase('open');
-    } else if (!isModalOpen && phase === 'open') {
-        setPhase('closing');
-    }
+    const isModalVisible = modalState !== MFA_STATE.CLOSED;
+    useEffect(() => {
+        if (!isModalVisible) {
+            return;
+        }
+        setIsMfaModalVisible(true);
+        return () => setIsMfaModalVisible(false);
+    }, [isModalVisible]);
+
+    // One shortcut for every MFA screen, including the transparent initial screen and the outcome screens.
+    // It owns Escape until the modal is gone, so nothing underneath reacts to it while the modal is on screen.
+    useKeyboardShortcut(
+        CONST.KEYBOARD_SHORTCUTS.ESCAPE,
+        () => {
+            // The confirmation modal dismisses itself on the Escape keyup, and a closing modal has nothing left to cancel.
+            if (modalState !== MFA_STATE.OPEN || isCancelConfirmVisible) {
+                return;
+            }
+            suppressNextEscapeKeyup();
+            requestCancel();
+        },
+        {
+            captureOnInputs: true,
+            shouldBubble: false,
+            isActive: modalState !== MFA_STATE.CLOSED,
+        },
+    );
 
     const navigationThemeBase = getNavigationBaseTheme(theme.colorScheme);
     const navigationTheme = {
@@ -125,24 +144,29 @@ function MultifactorAuthenticationModalNavigator() {
     };
 
     useEffect(() => {
-        if (phase === 'open') {
+        if (modalState === MFA_STATE.OPEN) {
             backdropProgress.set(withTiming(1, {duration: CONST.ANIMATED_TRANSITION}));
             return;
         }
-        if (phase !== 'closing') {
+        if (modalState !== MFA_STATE.CLOSING) {
             return;
         }
         if (mfaNavigationRef.isReady() && mfaNavigationRef.canGoBack()) {
             mfaNavigationRef.dispatch(StackActions.popToTop());
         }
-        backdropProgress.set(withTiming(0, {duration: CONST.ANIMATED_TRANSITION}));
+        // Fade out in lockstep with the screen's slide-out - same duration and easing as the close
+        // spec of Animations.SLIDE_FROM_RIGHT (Animated.timing defaults to inOut(ease)). The navigator
+        // unmounts on transitionEnd, so any fade longer than the slide gets cut mid-animation.
+        backdropProgress.set(withTiming(0, {duration: CONST.MODAL.ANIMATION_TIMING.RHP_DURATION_OUT_WEB, easing: Easing.inOut(Easing.ease)}));
+
+        // MODAL_CLOSED re-enters the closed state, which flips modalState to closed and unmounts this navigator.
+        // If this callback is cancelled (unmount mid-close), the machine's closeFallback timer takes
+        // over: it re-enters closed on its own, wiping the context and the mfaNavigation buffer.
         const handle = Navigation.runAfterUpcomingTransition(() => {
-            resetMfaNavigation();
-            setPhase('closed');
-            dispatch({type: 'RESET'});
+            notifyModalClosed();
         });
         return () => handle.cancel();
-    }, [phase, backdropProgress, dispatch]);
+    }, [modalState, backdropProgress, notifyModalClosed]);
 
     const backdropAnimatedStyle = useAnimatedStyle(() => ({
         opacity: backdropProgress.get() * variables.rhpOverlayOpacity,
@@ -154,7 +178,7 @@ function MultifactorAuthenticationModalNavigator() {
     const slideFromWidthInterpolator = (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: {kind: 'slide-from-width'}});
     const stackContentStyle = styles.singleRHPStackBox(!shouldUseNarrowLayout);
 
-    if (phase === 'closed') {
+    if (modalState === MFA_STATE.CLOSED) {
         return null;
     }
 
@@ -211,11 +235,11 @@ function MultifactorAuthenticationModalNavigator() {
                     />
                     <Stack.Screen
                         name={SCREENS.MULTIFACTOR_AUTHENTICATION.OUTCOME_SUCCESS}
-                        getComponent={loadOutcomePage}
+                        getComponent={loadOutcomeSuccessPage}
                     />
                     <Stack.Screen
                         name={SCREENS.MULTIFACTOR_AUTHENTICATION.OUTCOME_FAILURE}
-                        getComponent={loadOutcomePage}
+                        getComponent={loadOutcomeFailurePage}
                     />
                 </Stack.Navigator>
             </BaseNavigationContainer>
@@ -224,14 +248,15 @@ function MultifactorAuthenticationModalNavigator() {
 
     return (
         <View
-            style={[StyleSheet.absoluteFill, styles.mfaModalNavigatorRoot, isModalHidden && styles.opacity0]}
-            pointerEvents={isModalHidden ? 'none' : 'box-none'}
-            aria-hidden={isModalHidden}
+            style={[StyleSheet.absoluteFill, styles.mfaModalNavigatorRoot, isModalHiddenOnSuccess && styles.opacity0]}
+            pointerEvents={isModalHiddenOnSuccess ? 'none' : 'box-none'}
+            aria-hidden={isModalHiddenOnSuccess}
         >
             {!shouldUseNarrowLayout && (
                 <Animated.View style={[StyleSheet.absoluteFill, styles.overlayBackground, backdropAnimatedStyle]}>
                     <PressableWithoutFeedback
                         sentryLabel={CONST.SENTRY_LABEL.MFA_OVERLAY.BACKDROP}
+                        testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.MODAL_BACKDROP}
                         style={StyleSheet.absoluteFill}
                         onPress={requestCancel}
                         accessibilityLabel={translate('common.close')}
@@ -249,7 +274,9 @@ function MultifactorAuthenticationModalNavigator() {
             <CancelConfirmModal
                 isVisible={isCancelConfirmVisible}
                 onConfirm={confirmCancel}
-                onCancel={hideCancelConfirm}
+                onCancel={dismissCancel}
+                confirmButtonTestID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.CANCEL_DIALOG_CONFIRM_BUTTON}
+                cancelButtonTestID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.CANCEL_DIALOG_DISMISS_BUTTON}
             />
         </View>
     );

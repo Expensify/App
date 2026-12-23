@@ -839,6 +839,20 @@ const translations: TranslationDeepObject<typeof en> = {
             weFrozeYourCard:
                 'Bloqueamos seu cartão para evitar novas cobranças. Entre em contato com o <concierge-link>Concierge</concierge-link> se você suspeitar que os dados do seu cartão foram comprometidos.',
         },
+        unconfirmed: {
+            retrying: 'Tentando novamente…',
+            title: 'Não conseguimos confirmar que foi concluído',
+            retrySubtitle: 'A conexão caiu antes de recebermos uma resposta. Tente novamente para garantir que foi concluído.',
+            checkSubtitle: 'A conexão caiu antes de recebermos uma resposta, então pode ser que já tenha sido concluído. Verifique antes de tentar novamente.',
+            decision: {
+                title: 'Não conseguimos confirmar sua decisão',
+                retrySubtitle: 'A conexão caiu enquanto a enviávamos, então pode ser que ela já tenha sido salva. Tente novamente para verificar.',
+            },
+            cardOrder: {
+                title: 'Não conseguimos confirmar o pedido do seu cartão',
+                checkSubtitle: 'A conexão caiu antes de recebermos uma resposta, então seu cartão pode já estar a caminho. Verifique seu cartão na Carteira antes de pedir novamente.',
+            },
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Dispositivo não compatível',
             pleaseDownloadMobileApp: `Esta ação não é compatível com seu dispositivo. Baixe o app do Expensify na <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> ou na <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> e tente novamente.`,
@@ -2863,6 +2877,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: 'Invalidar com atraso',
             leftHandNavCache: 'Cache da navegação à esquerda',
             clearleftHandNavCache: 'Limpar',
+            xstateInspector: 'Inspetor XState',
+            openXstateInspector: 'Abrir',
             softKillTheApp: 'Encerrar o app suavemente',
             testBusinessBankAccount: 'Testar conta bancária empresarial em USD',
             testPersonalBankAccount: 'Testar conta bancária pessoal em USD',

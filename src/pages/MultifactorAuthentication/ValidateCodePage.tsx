@@ -1,11 +1,9 @@
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import Button from '@components/Button';
-import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import FormHelpMessage from '@components/FormHelpMessage';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
-import {useMultifactorAuthentication, useMultifactorAuthenticationActions, useMultifactorAuthenticationState} from '@components/MultifactorAuthentication/Context';
+import {useMultifactorAuthenticationInternal} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationInternalApiContext';
 import addMFABreadcrumb from '@components/MultifactorAuthentication/observability/breadcrumbs';
-import useMFACancelOnEscape from '@components/MultifactorAuthentication/useMFACancelOnEscape';
 import MultifactorAuthenticationValidateCodeResendButton from '@components/MultifactorAuthentication/ValidateCodeResendButton';
 import type {MultifactorAuthenticationValidateCodeResendButtonHandle} from '@components/MultifactorAuthentication/ValidateCodeResendButton';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -19,20 +17,17 @@ import useOnyx from '@hooks/useOnyx';
 import usePrimaryContactMethod from '@hooks/usePrimaryContactMethod';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import AccountUtils from '@libs/AccountUtils';
 import {getLatestErrorField, getLatestErrorMessage} from '@libs/ErrorUtils';
-import VALUES from '@libs/MultifactorAuthentication/VALUES';
 import {isValidValidateCode} from '@libs/ValidationUtils';
 
 import {clearAccountMessages} from '@userActions/Session';
-import {clearValidateCodeActionError, requestValidateCodeAction} from '@userActions/User';
+import {clearValidateCodeActionError} from '@userActions/User';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -55,10 +50,8 @@ function MultifactorAuthenticationValidateCodePage() {
     const [inputCode, setInputCode] = useState('');
     const [formError, setFormError] = useState<FormError>({});
     const [canShowError, setCanShowError] = useState<boolean>(false);
-    const {requestCancel} = useMultifactorAuthentication();
-
-    const {dispatch} = useMultifactorAuthenticationActions();
-    const {continuableError, isCancelConfirmVisible} = useMultifactorAuthenticationState();
+    const {requestCancel, submitValidateCode, resendValidateCode, notifyValidateCodeChanged, state} = useMultifactorAuthenticationInternal();
+    const {showsInvalidCodeError, isCancelConfirmVisible, isCancelConfirmed, canResendValidateCode, isValidateCodeFormSubmitting, isWaitingForNetwork} = state;
 
     // Refs
     const inputRef = useRef<ValidateCodeInputHandle>(null);
@@ -67,12 +60,11 @@ function MultifactorAuthenticationValidateCodePage() {
 
     // Derived state
     const hasAccountError = !!account && !isEmptyObject(account?.errors);
-    const hasContinuableError = !!continuableError;
-    const isValidateCodeFormSubmitting = AccountUtils.isValidateCodeFormSubmitting(account);
-    const shouldDisableResendCode = isOffline ?? account?.isLoading;
+    const isFormBusy = isValidateCodeFormSubmitting || isCancelConfirmed;
+    const shouldDisableResendCode = isOffline || !canResendValidateCode;
     const validateCodeActionError = getLatestErrorField(validateActionCode, 'actionVerified');
     const hasValidateCodeActionError = !isEmptyObject(validateCodeActionError);
-    const hasError = hasAccountError || hasContinuableError || hasValidateCodeActionError;
+    const hasError = hasAccountError || showsInvalidCodeError || hasValidateCodeActionError;
     const errorMessage = getErrorMessage();
 
     function getErrorMessage() {
@@ -81,24 +73,12 @@ function MultifactorAuthenticationValidateCodePage() {
             return Object.values(validateCodeActionError).at(0);
         }
         // Invalid validate code submitted by the user
-        if (hasContinuableError) {
+        if (showsInvalidCodeError) {
             return translate('validateCodeForm.error.incorrectSecurityCode');
         }
         // Generic account/session error (e.g. stale errors from a previous flow)
         return getLatestErrorMessage(account);
     }
-
-    // Check if this page can handle the continuable error, if not convert to regular error
-    useEffect(() => {
-        if (!continuableError) {
-            return;
-        }
-
-        if (continuableError.reason !== VALUES.REASON.CLIENT_ERRORS.INVALID_VALIDATE_CODE) {
-            // Cannot handle this error - convert to regular error which will stop the flow
-            dispatch({type: 'SET_ERROR', payload: continuableError});
-        }
-    }, [continuableError, dispatch]);
 
     // Auto-blur on error
     useEffect(() => {
@@ -148,9 +128,9 @@ function MultifactorAuthenticationValidateCodePage() {
             clearAccountMessages();
         }
 
-        // Clear continuable error when user starts typing after an error
-        if (continuableError) {
-            dispatch({type: 'CLEAR_CONTINUABLE_ERROR'});
+        // The machine drops the inline invalid-code error once it learns the code changed
+        if (showsInvalidCodeError) {
+            notifyValidateCodeChanged();
         }
     };
 
@@ -159,7 +139,7 @@ function MultifactorAuthenticationValidateCodePage() {
             clearValidateCodeActionError('actionVerified');
         }
         addMFABreadcrumb('Validate code resend requested');
-        requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REGISTER_AUTHENTICATION_KEY});
+        resendValidateCode();
         inputRef.current?.clear();
         setInputCode('');
         setFormError({});
@@ -172,7 +152,7 @@ function MultifactorAuthenticationValidateCodePage() {
      */
     const validateAndSubmitForm = () => {
         // Check if already loading
-        if (account?.isLoading) {
+        if (isFormBusy) {
             return;
         }
 
@@ -202,21 +182,68 @@ function MultifactorAuthenticationValidateCodePage() {
         // Clear errors before submit
         setFormError({});
 
-        // Set validate code in state context - the process function will handle the rest
-        dispatch({type: 'SET_VALIDATE_CODE', payload: inputCode});
+        submitValidateCode(inputCode);
     };
 
-    const interceptFocusTrapEscape = useMFACancelOnEscape();
+    const form = (
+        <>
+            <Text style={[styles.m5, styles.mt3, styles.textNormal]}>{translate('contacts.enterSecurityCode', contactMethod)}</Text>
+            <View style={[styles.mh5]}>
+                <ValidateCodeInput
+                    autoComplete="one-time-code"
+                    testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.VALIDATE_CODE_INPUT}
+                    name="multifactorAuthenticationValidateCode"
+                    value={inputCode}
+                    onChangeText={onCodeInput}
+                    onFulfill={validateAndSubmitForm}
+                    shouldSubmitWhenOffline
+                    errorText={canShowError && formError.inputCode ? translate(formError.inputCode) : ''}
+                    hasError={hasError}
+                    ref={inputRef}
+                    maxLength={CONST.VALIDATE_CODE_LENGTH}
+                />
+                <MultifactorAuthenticationValidateCodeResendButton
+                    ref={resendButtonRef}
+                    shouldDisableResendCode={shouldDisableResendCode}
+                    hasError={hasError}
+                    resendButtonText="validateCodeForm.securityCodeNotReceived"
+                    onResendValidationCode={resendValidationCode}
+                />
+            </View>
+            <View style={[styles.w100, styles.mtAuto]}>
+                {!!errorMessage && (
+                    <FormHelpMessage
+                        style={[styles.mh5]}
+                        message={errorMessage}
+                    />
+                )}
+                <Button
+                    sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.VALIDATE_CODE_VERIFY}
+                    variant={CONST.BUTTON_VARIANT.SUCCESS}
+                    size={CONST.BUTTON_SIZE.LARGE}
+                    testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.VALIDATE_CODE_SUBMIT_BUTTON}
+                    style={[styles.w100, styles.ph5, styles.pb5, styles.mt4]}
+                    onPress={validateAndSubmitForm}
+                    isLoading={isFormBusy}
+                >
+                    <Button.Text>{translate('common.verify')}</Button.Text>
+                </Button>
+            </View>
+        </>
+    );
 
     return (
         <ScreenWrapper
             testID={MultifactorAuthenticationValidateCodePage.displayName}
+            // The offline view already says the device is offline.
+            shouldShowOfflineIndicator={!isWaitingForNetwork}
             focusTrapSettings={{
                 // Turn the trap off while the cancel confirmation modal is up so it can't swallow
                 // the modal's clicks, and back on when it closes. See https://github.com/Expensify/App/issues/93193
                 active: isCancelConfirmVisible ? false : undefined,
                 focusTrapOptions: {
-                    escapeDeactivates: interceptFocusTrapEscape,
+                    // Escape is handled by the MFA modal's own shortcut.
+                    escapeDeactivates: false,
                 },
             }}
         >
@@ -224,47 +251,8 @@ function MultifactorAuthenticationValidateCodePage() {
                 title={translate('multifactorAuthentication.letsVerifyItsYou')}
                 onBackButtonPress={requestCancel}
             />
-            <FullPageOfflineBlockingView>
-                <Text style={[styles.m5, styles.mt3, styles.textNormal]}>{translate('contacts.enterSecurityCode', contactMethod)}</Text>
-                <View style={[styles.mh5]}>
-                    <ValidateCodeInput
-                        autoComplete="one-time-code"
-                        name="multifactorAuthenticationValidateCode"
-                        value={inputCode}
-                        onChangeText={onCodeInput}
-                        onFulfill={validateAndSubmitForm}
-                        errorText={canShowError && formError.inputCode ? translate(formError.inputCode) : ''}
-                        hasError={hasError}
-                        ref={inputRef}
-                        maxLength={CONST.VALIDATE_CODE_LENGTH}
-                    />
-                    <MultifactorAuthenticationValidateCodeResendButton
-                        ref={resendButtonRef}
-                        shouldDisableResendCode={shouldDisableResendCode}
-                        hasError={hasError}
-                        resendButtonText="validateCodeForm.securityCodeNotReceived"
-                        onResendValidationCode={resendValidationCode}
-                    />
-                </View>
-                <View style={[styles.w100, styles.mtAuto]}>
-                    {!!errorMessage && (
-                        <FormHelpMessage
-                            style={[styles.mh5]}
-                            message={errorMessage}
-                        />
-                    )}
-                    <ButtonDisabledWhenOffline
-                        sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.VALIDATE_CODE_VERIFY}
-                        variant={CONST.BUTTON_VARIANT.SUCCESS}
-                        size={CONST.BUTTON_SIZE.LARGE}
-                        style={[styles.w100, styles.ph5, styles.pb5, styles.mt4]}
-                        onPress={validateAndSubmitForm}
-                        isLoading={isValidateCodeFormSubmitting}
-                    >
-                        <Button.Text>{translate('common.verify')}</Button.Text>
-                    </ButtonDisabledWhenOffline>
-                </View>
-            </FullPageOfflineBlockingView>
+            {/* The form works offline. Only a submitted code waiting to be sent swaps it for the offline view. */}
+            {isWaitingForNetwork ? <FullPageOfflineBlockingView>{form}</FullPageOfflineBlockingView> : form}
         </ScreenWrapper>
     );
 }

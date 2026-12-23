@@ -1,6 +1,8 @@
-import useBiometrics from '@components/MultifactorAuthentication/biometrics/useBiometrics';
+import checkDeviceEligibility from '@components/MultifactorAuthentication/biometrics/checkDeviceEligibility';
+import type {AllowedAuthenticationMethods} from '@components/MultifactorAuthentication/biometrics/checkDeviceEligibility';
 import AuthorizeTransaction from '@components/MultifactorAuthentication/config/scenarios/AuthorizeTransaction';
 
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
@@ -59,7 +61,7 @@ type ForcedReviewConfig = {
     getReviewScreenRoute: (transactionID: string) => Route;
 
     /** Devices without any of these can't complete the review */
-    shownOnlyOnDevicesWithOneOf?: Array<ValueOf<typeof CONST.MULTIFACTOR_AUTHENTICATION.TYPE>>;
+    shownOnlyOnDevicesWithOneOf?: AllowedAuthenticationMethods;
 };
 
 const FORCED_REVIEW_CONFIG: Record<ForcedReviewKind, ForcedReviewConfig> = {
@@ -170,6 +172,9 @@ function useNavigateToForcedTransactionReview() {
     const [transactionsPending3DSReview] = useOnyx(ONYXKEYS.TRANSACTIONS_PENDING_3DS_REVIEW);
     const [locallyProcessedFraudTransactionReviews] = useOnyx(ONYXKEYS.LOCALLY_PROCESSED_FRAUD_TRANSACTION_REVIEWS);
     const [transactionsPendingFraudReview] = useOnyx(ONYXKEYS.TRANSACTIONS_PENDING_FRAUD_REVIEW);
+    // The pending check below can't run offline. Coming back online runs the effect again, so a review the user
+    // left offline without deciding comes back.
+    const {isOffline} = useNetwork();
 
     // Drop local answers once the server stops listing their review. The server sends null for an empty queue
     useEffect(() => {
@@ -203,8 +208,6 @@ function useNavigateToForcedTransactionReview() {
         return isMFAFlowScreen(focusedScreen);
     });
 
-    const {deviceVerificationType, doesDeviceSupportAuthenticationMethod} = useBiometrics();
-
     const threeDSTransactionIDToShow = getPending3DSReviewToShow(transactionsPending3DSReview, locallyProcessed3DSTransactionReviews)?.transactionID;
 
     const fraudTransactionIDToShow = getPendingFraudReviewToShow(transactionsPendingFraudReview, locallyProcessedFraudTransactionReviews, now)?.transactionID;
@@ -218,6 +221,13 @@ function useNavigateToForcedTransactionReview() {
 
         // There is nothing to review when no queue has a pending transaction
         if (reviewsToShow.length === 0) {
+            return;
+        }
+
+        if (isOffline) {
+            for (const {kind, transactionID} of reviewsToShow) {
+                addBreadcrumb(FORCED_REVIEW_CONFIG[kind], 'Skipped - offline', {transactionID});
+            }
             return;
         }
 
@@ -240,12 +250,12 @@ function useNavigateToForcedTransactionReview() {
 
         async function canNavigateToReview(config: ForcedReviewConfig, transactionID: string) {
             if (config.shownOnlyOnDevicesWithOneOf) {
-                const doesDeviceSupportAnAllowedAuthenticationMethod = (await doesDeviceSupportAuthenticationMethod()) && config.shownOnlyOnDevicesWithOneOf.includes(deviceVerificationType);
-
                 // Do not navigate the user to the review if we can tell that they won't be able to complete it on this device
-                if (!doesDeviceSupportAnAllowedAuthenticationMethod) {
-                    Log.info(`${config.logPrefix} Ignoring navigation - device does not support an allowed authentication method`, undefined, {transactionID});
-                    addBreadcrumb(config, 'Skipped - device unsupported', {transactionID}, 'warning');
+                const deviceEligibility = await checkDeviceEligibility(config.shownOnlyOnDevicesWithOneOf);
+                if (!deviceEligibility.success) {
+                    const reason = deviceEligibility.error.reason;
+                    Log.info(`${config.logPrefix} Ignoring navigation - device does not support an allowed authentication method`, undefined, {transactionID, reason});
+                    addBreadcrumb(config, 'Skipped - device unsupported', {transactionID, reason}, 'warning');
                     return false;
                 }
             }
@@ -293,7 +303,7 @@ function useNavigateToForcedTransactionReview() {
         return () => {
             cancel = true;
         };
-    }, [threeDSTransactionIDToShow, fraudTransactionIDToShow, deviceVerificationType, isCurrentlyActingOnReview, doesDeviceSupportAuthenticationMethod]);
+    }, [threeDSTransactionIDToShow, fraudTransactionIDToShow, isCurrentlyActingOnReview, isOffline]);
 }
 
 export default useNavigateToForcedTransactionReview;

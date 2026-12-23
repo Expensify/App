@@ -1,4 +1,5 @@
 import type DotLottieAnimation from '@components/LottieAnimations/types';
+import type {AllowedAuthenticationMethods} from '@components/MultifactorAuthentication/biometrics/checkDeviceEligibility';
 import type {CancelConfirmModalProps} from '@components/MultifactorAuthentication/components/Modals/createCancelConfirmModal';
 
 import type {MFAError} from '@libs/MultifactorAuthentication/shared/MFAResult';
@@ -90,7 +91,7 @@ type MultifactorAuthenticationScenarioPureMethod<T extends Record<string, unknow
  */
 type MultifactorAuthenticationScenarioBase<T extends Record<string, unknown> = EmptyObject> = {
     action: MultifactorAuthenticationScenarioPureMethod<T>;
-    allowedAuthenticationMethods: Array<ValueOf<typeof CONST.MULTIFACTOR_AUTHENTICATION.TYPE>>;
+    allowedAuthenticationMethods: AllowedAuthenticationMethods;
 
     /**
      * Whether the scenario does not require any additional parameters except for the native biometrics data.
@@ -111,11 +112,23 @@ type MultifactorAuthenticationScenarioBase<T extends Record<string, unknown> = E
     shouldHideModalOnSuccess?: true;
 
     /**
-     * Called when the user cancels the MFA flow. When provided, cancel() awaits this function
-     * and uses the returned MFAError to navigate to the appropriate failure screen.
-     * When absent, cancel() falls back to the default behavior (SET_ERROR with LOCAL_ERRORS.CANCELED).
+     * Called when the user confirms cancelling the MFA flow. The flow fails with the returned MFAError,
+     * which picks the outcome screen. When absent, the flow fails with LOCAL_ERRORS.CANCELED. Either way
+     * `callback` then runs with `isCancelConfirmed` set, so it can skip what the cancel already did.
      */
     onCancel?: (payload: MultifactorAuthenticationScenarioAdditionalParams<MultifactorAuthenticationScenario> | undefined) => Promise<MFAError>;
+
+    /** Whether running the action twice is safe: again with a fresh challenge, or as a re-sent copy next to a first one that may still be running. */
+    idempotent?: true;
+
+    /** The action waits on the user outside the modal, e.g. in a native wallet sheet, so a long wait doesn't mean a hung request. */
+    actionWaitsOnUser?: true;
+
+    /**
+     * Copy for the screen shown when the app can't tell whether the action went through. `retrySubtitle` shows next to
+     * "Try again" and `checkSubtitle` when no retry is offered. Whatever is left out falls back to the generic copy.
+     */
+    unconfirmedCopy?: {title: TranslationPaths; retrySubtitle?: TranslationPaths; checkSubtitle?: TranslationPaths};
 };
 
 /**

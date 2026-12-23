@@ -759,6 +759,21 @@ const translations: TranslationDeepObject<typeof en> = {
             weFrozeYourCard:
                 'Hemos congelado tu tarjeta para evitar más cargos. Contacta con <concierge-link>Concierge</concierge-link> si te preocupa que los datos de tu tarjeta hayan caído en manos de terceros.',
         },
+        unconfirmed: {
+            retrying: 'Reintentando…',
+            title: 'No pudimos confirmar que se completó',
+            retrySubtitle: 'La conexión se cortó antes de recibir respuesta. Inténtalo de nuevo para asegurarte de que se completó.',
+            checkSubtitle: 'La conexión se cortó antes de recibir respuesta, así que es posible que ya se haya completado. Compruébalo antes de volver a intentarlo.',
+            decision: {
+                title: 'No pudimos confirmar tu decisión',
+                retrySubtitle: 'La conexión se cortó mientras la enviábamos, así que es posible que ya se haya guardado. Inténtalo de nuevo para comprobarlo.',
+            },
+            cardOrder: {
+                title: 'No pudimos confirmar el pedido de tu tarjeta',
+                checkSubtitle:
+                    'La conexión se cortó antes de recibir respuesta, así que es posible que tu tarjeta ya esté en camino. Comprueba tu tarjeta en la Billetera antes de volver a pedirla.',
+            },
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Dispositivo no compatible',
             pleaseDownloadMobileApp: `Esta acción no está soportada en tu dispositivo. Por favor descarga la aplicación de Expensify desde la <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> o <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> e inténtalo de nuevo.`,
@@ -2852,6 +2867,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: 'Invalidar con retraso',
             leftHandNavCache: 'Caché del menú de navegación izquierdo',
             clearleftHandNavCache: 'borrar',
+            xstateInspector: 'Inspector XState',
+            openXstateInspector: 'Abrir',
             softKillTheApp: 'Desactivar la aplicación',
             testBusinessBankAccount: 'Probar cuenta bancaria empresarial en USD',
             testPersonalBankAccount: 'Probar cuenta bancaria personal en USD',

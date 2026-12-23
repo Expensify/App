@@ -51,6 +51,8 @@ type Payload = {
 export default {
     allowedAuthenticationMethods: [CONST.MULTIFACTOR_AUTHENTICATION.TYPE.BIOMETRICS_HSM],
     shouldHideModalOnSuccess: true,
+    // The wallet sheet stays open for as long as the user needs.
+    actionWaitsOnUser: true,
     // Hermes V1 does not suspend at await inside async arrow functions with destructured parameters, so destructure in the body.
     action: async (params, context) => {
         const {card, cardHolderName, cardDescription, isUnifiedPushProvisioningEnabled, signedChallenge, authenticationMethod} = params;
@@ -97,7 +99,7 @@ export default {
     },
     callback: async (isSuccessful, input, payload) => {
         // Dismissing the wallet sheet is a user choice, so no failure screen is shown.
-        if (!isSuccessful && input.message === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.WALLET_PROVISIONING_CANCELED) {
+        if (!isSuccessful && input.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.WALLET_PROVISIONING_CANCELED) {
             return CONST.MULTIFACTOR_AUTHENTICATION.CALLBACK_RESPONSE.SKIP_OUTCOME_SCREEN;
         }
         if (!isSuccessful || !payload || !('card' in payload)) {

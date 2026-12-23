@@ -2,7 +2,7 @@ import {DefaultSuccessScreen} from '@components/MultifactorAuthentication/compon
 import createScreenWithDefaults from '@components/MultifactorAuthentication/components/OutcomeScreen/createScreenWithDefaults';
 import {DefaultClientFailureScreen, DefaultServerFailureScreen} from '@components/MultifactorAuthentication/components/OutcomeScreen/FailureScreen/defaultScreens';
 import type {MultifactorAuthenticationScenarioCustomConfig} from '@components/MultifactorAuthentication/config/types';
-import {useMultifactorAuthenticationState} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationStateContext';
+import {useMultifactorAuthenticationInternal} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationInternalApiContext';
 
 import {changePINForCard} from '@libs/actions/MultifactorAuthentication';
 import Navigation from '@libs/Navigation/Navigation';
@@ -69,8 +69,8 @@ const PINUnblockedSuccessScreen = createScreenWithDefaults(
 );
 
 function ChangePINOutcomeSuccessScreen() {
-    const {payload} = useMultifactorAuthenticationState();
-    const wasPINBlocked = (payload as Payload | undefined)?.wasPINBlocked === true;
+    const {state} = useMultifactorAuthenticationInternal();
+    const wasPINBlocked = !!state.payload && 'wasPINBlocked' in state.payload && state.payload.wasPINBlocked === true;
     return wasPINBlocked ? <PINUnblockedSuccessScreen /> : <ChangePINSuccessScreen />;
 }
 
@@ -83,6 +83,8 @@ ChangePINOutcomeSuccessScreen.displayName = 'ChangePINOutcomeSuccessScreen';
 export default {
     allowedAuthenticationMethods: [CONST.MULTIFACTOR_AUTHENTICATION.TYPE.BIOMETRICS_HSM, CONST.MULTIFACTOR_AUTHENTICATION.TYPE.PASSKEYS],
     action: changePINForCard,
+    // Setting the PIN it already has again is harmless.
+    idempotent: true,
     callback: async () => {
         // ChangePINPage is in the RHP and the outcome screen renders in the sibling MFA modal navigator.
         // Pop it first so closing the modal returns to card details instead of the stale set-PIN screen.

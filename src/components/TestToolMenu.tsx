@@ -11,6 +11,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import xstateInspector from '@libs/XStateInspector';
 
 import variables from '@styles/variables';
 
@@ -24,7 +25,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
-import React from 'react';
+import React, {Suspense} from 'react';
 import {Platform, View} from 'react-native';
 
 import BankAccountTestToolRows from './BankAccountTestToolRows';
@@ -38,6 +39,7 @@ import Switch from './Switch';
 import TestCrash from './TestCrash';
 import TestToolRow from './TestToolRow';
 import Text from './Text';
+import XStateInspectorTestToolRow from './XStateInspectorTestToolRow';
 
 type TestToolMenuProps = {
     serverPageRoute: typeof ROUTES.SETTINGS_TROUBLESHOOT_SERVER | ReturnType<typeof ROUTES.TEST_TOOLS_SERVER.getRoute>;
@@ -266,6 +268,12 @@ function TestToolMenu({serverPageRoute}: TestToolMenuProps) {
                     disabled={!!network?.shouldForceOffline || network?.shouldSimulatePoorConnection}
                 />
             </TestToolRow>
+            {/* This row opens the Stately inspector, which visualizes every XState machine wired to it. It renders only on web dev builds, and Suspense keeps it hidden until the inspector chunk has loaded. */}
+            {!!xstateInspector.ready && (
+                <Suspense fallback={null}>
+                    <XStateInspectorTestToolRow ready={xstateInspector.ready} />
+                </Suspense>
+            )}
             <SoftKillTestToolRow />
             <TestCrash />
         </>

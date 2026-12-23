@@ -69,6 +69,11 @@ const restrictedImportPaths = [
     {name: 'react-native-onyx', importNames: ['useOnyx'], message: "Please use '@hooks/useOnyx' instead."},
     {name: 'react-native-onyx', importNames: ['useOnyxState'], message: "Please use '@hooks/useOnyxState' instead."},
     {name: '@src/utils/findNodeHandle', message: "Do not use 'findNodeHandle' as it is no longer supported on web."},
+    {
+        name: '@xstate/react',
+        importNames: ['useMachine'],
+        message: 'Import `useInspectedMachine` from `@hooks/useInspectedMachine` instead so every machine is wired up to the XState inspector.',
+    },
 ];
 
 const restrictedImportPatterns = [
