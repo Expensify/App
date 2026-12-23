@@ -1234,7 +1234,7 @@ function getSecondaryReportActions({
     const hasExportError = hasExportErrorUtils(reportActions, report);
     const didExportFail = !isExported && hasExportError;
 
-    // Only BillPaymentButton can pay a bill, so Pay stays the primary action on a bill.
+    // Bills are paid from BillPaymentButton or the selection Pay menu via useBillPaymentOptions, so Pay stays the primary action on a bill.
     // Pay is only a secondary action when every expense is held or the export failed, so check those before the full pay check.
     if (
         !isBillReport(report) &&
