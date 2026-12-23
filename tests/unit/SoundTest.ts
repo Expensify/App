@@ -1,9 +1,12 @@
 import {waitFor} from '@testing-library/react-native';
 
+import type * as BrowserModule from '@libs/Browser';
 import Log from '@libs/Log';
 import type * as SoundModule from '@libs/Sound';
 
 import {Howl, Howler} from 'howler';
+
+import createMock from '../utils/createMock';
 
 const {default: playSound, clearSoundAssetsCache, SOUNDS} = jest.requireActual<typeof SoundModule>('@libs/Sound/index.web.ts');
 
@@ -28,6 +31,7 @@ jest.mock('howler', () => ({
     Howler: {usingWebAudio: true},
 }));
 jest.mock('@libs/Log', () => ({alert: jest.fn()}));
+jest.mock('@libs/Browser', () => jest.requireActual<typeof BrowserModule>('@libs/Browser/index.web.ts'));
 
 const mockHowl = jest.mocked(Howl);
 const mockAlert = jest.spyOn(Log, 'alert');
@@ -291,6 +295,181 @@ describe('Sound', () => {
         playSound(SOUNDS.DONE);
         await waitFor(() => {
             expect(mockHowl).toHaveBeenCalledTimes(2);
+        });
+    });
+});
+
+describe('Sound on desktop Chromium', () => {
+    const CHROME_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
+    const SAFARI_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
+    const ANDROID_CHROME_USER_AGENT = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36';
+
+    const mockAudioPlay = jest.fn<Promise<void>, []>();
+    const mockAudio = jest.fn<HTMLAudioElement, [string]>(() => createMock<HTMLAudioElement>({play: mockAudioPlay}));
+    const mockFetch = jest.fn<Promise<Response>, Parameters<typeof fetch>>();
+    const createObjectURL = jest.fn(() => 'blob:sound');
+    const revokeObjectURL = jest.fn();
+    const blob = new Blob(['sound']);
+    const originalAudio = global.Audio;
+    const originalFetch = global.fetch;
+
+    /** Loads a fresh copy of the sound module, because it reads the user agent once, when it loads. */
+    function loadSoundModule(userAgent: string) {
+        jest.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
+        let soundModule: typeof SoundModule | undefined;
+        let alert = mockAlert;
+        jest.isolateModules(() => {
+            soundModule = jest.requireActual<typeof SoundModule>('@libs/Sound/index.web.ts');
+            alert = jest.mocked(jest.requireMock<{alert: typeof Log.alert}>('@libs/Log').alert);
+        });
+        if (!soundModule) {
+            throw new Error('Expected the sound module to load');
+        }
+        return {playSoundFile: soundModule.default, clearCache: soundModule.clearSoundAssetsCache, alert};
+    }
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockHowlInstances.length = 0;
+        mockGetIsMuted.mockReturnValue(false);
+        mockAudioPlay.mockResolvedValue(undefined);
+        Object.defineProperty(global, 'Audio', {configurable: true, value: mockAudio});
+        global.fetch = mockFetch;
+        Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: createObjectURL});
+        Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: revokeObjectURL});
+        setupCacheAPI(jest.fn().mockResolvedValue({blob: () => Promise.resolve(blob)}));
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        Object.defineProperty(global, 'Audio', {configurable: true, value: originalAudio});
+        global.fetch = originalFetch;
+    });
+
+    it('plays through an audio element and loads the file once', async () => {
+        // Given a visible page in desktop Chrome with the sound in the cache
+        const {playSoundFile} = loadSoundModule(CHROME_USER_AGENT);
+
+        // When the same sound plays twice
+        await playSoundFile(SOUNDS.DONE);
+        await playSoundFile(SOUNDS.DONE);
+
+        // Then no Howl is created, because the AudioContext of the first Howl is what freezes the page, and both plays share one blob URL
+        expect(mockAudio.mock.calls).toEqual([['blob:sound'], ['blob:sound']]);
+        expect(mockAudioPlay).toHaveBeenCalledTimes(2);
+        expect(createObjectURL).toHaveBeenCalledTimes(1);
+        expect(mockHowlInstances).toHaveLength(0);
+    });
+
+    it.each([
+        ['Safari', SAFARI_USER_AGENT, false],
+        ['Chrome on Android', ANDROID_CHROME_USER_AGENT, false],
+        ['a hidden tab in desktop Chrome', CHROME_USER_AGENT, true],
+    ])('keeps using Howler in %s', async (_name, userAgent, isHidden) => {
+        // Given a browser where the freeze doesn't happen, or a hidden tab, where Chrome may not load an audio element
+        jest.spyOn(document, 'hidden', 'get').mockReturnValue(isHidden);
+        const {playSoundFile} = loadSoundModule(userAgent);
+
+        // When a sound plays
+        await playSoundFile(SOUNDS.RECEIVE);
+
+        // Then Howler plays it, so a message that arrives in the background is still heard on time
+        expect(mockHowlInstances.at(0)?.play).toHaveBeenCalledTimes(1);
+        expect(mockAudio).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['the cache is empty', () => setupCacheAPI(jest.fn().mockResolvedValue(undefined))],
+        ['the cache cannot be read', () => setupCacheAPI(jest.fn().mockRejectedValue(new Error('read failed')))],
+    ])('downloads the sound and plays it from a blob URL when %s', async (_name, setupCache) => {
+        // Given a sound that the cache can no longer provide after the page has loaded, for example after signing out
+        const {playSoundFile} = loadSoundModule(CHROME_USER_AGENT);
+        setupCache();
+        mockFetch.mockResolvedValue(createMock<Response>({ok: true, blob: () => Promise.resolve(blob)}));
+
+        // When the sound plays
+        await playSoundFile(SOUNDS.SUCCESS);
+
+        // Then the audio element gets a blob URL, because the Content-Security-Policy blocks loading the file by its path
+        expect(mockFetch).toHaveBeenCalledWith('/sounds/success.mp3');
+        expect(createObjectURL).toHaveBeenCalledWith(blob);
+        expect(mockAudio).toHaveBeenCalledWith('blob:sound');
+    });
+
+    it('logs a failed download and tries again on the next play', async () => {
+        // Given an empty cache and a server that fails once
+        setupCacheAPI(jest.fn().mockResolvedValue(undefined));
+        mockFetch.mockResolvedValueOnce(createMock<Response>({ok: false, status: 500}));
+        mockFetch.mockResolvedValueOnce(createMock<Response>({ok: true, blob: () => Promise.resolve(blob)}));
+        const {playSoundFile, alert} = loadSoundModule(CHROME_USER_AGENT);
+
+        // When the sound plays twice
+        await playSoundFile(SOUNDS.DONE);
+        expect(alert).toHaveBeenCalledWith('[sound] Load error:', {message: 'Failed to download the sound, status 500'});
+        await playSoundFile(SOUNDS.DONE);
+
+        // Then only the second play is heard, because a failed load must not mute the sound until the next reload
+        expect(mockAudioPlay).toHaveBeenCalledTimes(1);
+        expect(alert).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['does not log a play the browser refused before any interaction', 'NotAllowedError', 0, 1],
+        ['logs any other failed play and loads the file again', 'NotSupportedError', 1, 2],
+    ])('%s', async (_name, errorName, alertCount, loadCount) => {
+        // Given an audio element that fails to play
+        mockAudioPlay.mockRejectedValueOnce(new DOMException('play failed', errorName));
+        const {playSoundFile, alert} = loadSoundModule(CHROME_USER_AGENT);
+
+        // When the sound plays twice
+        await playSoundFile(SOUNDS.RECEIVE);
+        await playSoundFile(SOUNDS.RECEIVE);
+
+        // Then a refusal is neither logged nor loaded again, because the browser refuses every sound on purpose until the user interacts with the page
+        expect(alert).toHaveBeenCalledTimes(alertCount);
+        expect(createObjectURL).toHaveBeenCalledTimes(loadCount);
+    });
+
+    it('stays silent when sounds are muted while the file is loading', async () => {
+        // Given a sound that is still loading
+        let resolvePendingBlob: (value: Blob) => void = () => {};
+        const pendingBlob = new Promise<Blob>((resolve) => {
+            resolvePendingBlob = resolve;
+        });
+        setupCacheAPI(jest.fn().mockResolvedValue({blob: () => pendingBlob}));
+        const {playSoundFile} = loadSoundModule(CHROME_USER_AGENT);
+        const pendingPlay = playSoundFile(SOUNDS.DONE);
+
+        // When the user mutes sounds before the file has loaded
+        mockGetIsMuted.mockReturnValue(true);
+        resolvePendingBlob(blob);
+        await pendingPlay;
+
+        // Then nothing plays, because the mute setting has to apply right away
+        expect(mockAudio).not.toHaveBeenCalled();
+    });
+
+    it('revokes the blob URL and skips a sound that is still loading when the cache is cleared', async () => {
+        // Given one sound that already played and another one that is still loading
+        let resolvePendingBlob: (value: Blob) => void = () => {};
+        const pendingBlob = new Promise<Blob>((resolve) => {
+            resolvePendingBlob = resolve;
+        });
+        setupCacheAPI(jest.fn((src: string) => Promise.resolve({blob: () => (src.includes('receive') ? pendingBlob : Promise.resolve(blob))})));
+        createObjectURL.mockReturnValueOnce('blob:done').mockReturnValueOnce('blob:receive');
+        const {playSoundFile, clearCache} = loadSoundModule(CHROME_USER_AGENT);
+        await playSoundFile(SOUNDS.DONE);
+        const pendingPlay = playSoundFile(SOUNDS.RECEIVE);
+
+        // When the user signs out, which clears the cache, before the second sound has loaded
+        clearCache();
+        resolvePendingBlob(blob);
+        await pendingPlay;
+
+        // Then the second sound stays silent, and neither blob URL is left behind in memory
+        expect(mockAudioPlay).toHaveBeenCalledTimes(1);
+        await waitFor(() => {
+            expect(revokeObjectURL.mock.calls).toEqual([['blob:done'], ['blob:receive']]);
         });
     });
 });
