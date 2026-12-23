@@ -213,6 +213,8 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                             groupBy={isTopViolations ? CONST.SEARCH.GROUP_BY.FROM : CONST.SEARCH.GROUP_BY.VIOLATION}
                                             state={sectionStates.breakdown}
                                             asOfDate={asOf}
+                                            period={detailsQuery.period}
+                                            periodGroupBy={detailsQuery.periodGroupBy}
                                             violationStage={violationStage}
                                         />
                                     )}

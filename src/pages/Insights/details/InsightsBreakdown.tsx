@@ -1,10 +1,12 @@
 /** "Top submitters" or "Top violations" section of a Compliance ranking chart's Details panel, listing who or what is behind the item's violations. */
 import ChartOfflineState from '@components/Search/ChartOfflineState';
+import type {ChartPeriod} from '@components/Search/comparisonBuckets';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
+import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
 
 import CONST from '@src/CONST';
 import type {InsightsBreakdownGroupBy, InsightsDetailsBreakdown} from '@src/types/onyx';
@@ -25,10 +27,14 @@ type InsightsBreakdownProps = {
     groupBy: InsightsBreakdownGroupBy;
     state: InsightsDetailsSectionState;
     asOfDate: string | undefined;
+
+    /** The period the panel summarizes, which the panels the rows open cover too */
+    period: ChartPeriod;
+    periodGroupBy: InsightsTimeGroupBy;
     violationStage: InsightsViolationStage | undefined;
 };
 
-function InsightsBreakdown({breakdown, groupBy, state, asOfDate, violationStage}: InsightsBreakdownProps) {
+function InsightsBreakdown({breakdown, groupBy, state, asOfDate, period, periodGroupBy, violationStage}: InsightsBreakdownProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const rows = breakdown?.items.slice(0, CONST.INSIGHTS.DETAILS_ROW_LIMIT) ?? [];
@@ -53,6 +59,8 @@ function InsightsBreakdown({breakdown, groupBy, state, asOfDate, violationStage}
                                 item={item}
                                 groupBy={groupBy}
                                 asOfDate={asOfDate}
+                                period={period}
+                                periodGroupBy={periodGroupBy}
                                 violationStage={violationStage}
                             />
                         </View>

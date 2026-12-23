@@ -22,6 +22,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 
 const AS_OF_DATE = '2026-12-21';
+const PERIOD = {start: '2026-10-01', end: '2026-10-31'};
 const SUBMITTERS = [1, 2, 3, 4, 5, 6];
 
 function renderBreakdown(breakdown: InsightsDetailsBreakdown, groupBy: InsightsBreakdownGroupBy) {
@@ -32,6 +33,8 @@ function renderBreakdown(breakdown: InsightsDetailsBreakdown, groupBy: InsightsB
                 groupBy={groupBy}
                 state={INSIGHTS_DETAILS_SECTION_STATE.READY}
                 asOfDate={AS_OF_DATE}
+                period={PERIOD}
+                periodGroupBy={CONST.SEARCH.GROUP_BY.MONTH}
                 violationStage={CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED}
             />
         </ComposeProviders>,
@@ -67,12 +70,15 @@ describe('InsightsBreakdown', () => {
         // When the first submitter is pressed
         fireEvent.press(screen.getByText('Submitter 1'));
 
-        // Then their Violations by submitter panel opens
+        // Then their Violations by submitter panel opens for the same period
         expect(Navigation.navigate).toHaveBeenCalledWith(
             ROUTES.INSIGHTS_DETAILS.getRoute({
                 dashboardID: CONST.INSIGHTS.DASHBOARD.COMPLIANCE,
                 graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER,
                 itemKey: '1',
+                periodStart: PERIOD.start,
+                periodEnd: PERIOD.end,
+                periodGroupBy: CONST.SEARCH.GROUP_BY.MONTH,
                 asOfDate: AS_OF_DATE,
                 violationStage: CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED,
             }),
@@ -91,12 +97,15 @@ describe('InsightsBreakdown', () => {
         // When the violation type is pressed
         fireEvent.press(screen.getByText('Receipt required'));
 
-        // Then the violation's Top violations panel opens
+        // Then the violation's Top violations panel opens for the same period
         expect(Navigation.navigate).toHaveBeenCalledWith(
             ROUTES.INSIGHTS_DETAILS.getRoute({
                 dashboardID: CONST.INSIGHTS.DASHBOARD.COMPLIANCE,
                 graphKey: CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS,
                 itemKey: CONST.VIOLATIONS.RECEIPT_REQUIRED,
+                periodStart: PERIOD.start,
+                periodEnd: PERIOD.end,
+                periodGroupBy: CONST.SEARCH.GROUP_BY.MONTH,
                 asOfDate: AS_OF_DATE,
                 violationStage: CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED,
             }),

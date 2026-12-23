@@ -1,5 +1,6 @@
 /** Row of Breakdown: a submitter or violation type behind the panel's item, with its violations and their share of the item's. */
 import UserAvatar from '@components/Avatar/UserAvatar';
+import type {ChartPeriod} from '@components/Search/comparisonBuckets';
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
@@ -9,6 +10,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {formatPercentOfTotal} from '@libs/PercentageUtils';
 
 import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
+import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
@@ -29,10 +31,12 @@ type InsightsBreakdownRowProps = {
     item: InsightsDetailsBreakdown['items'][number];
     groupBy: InsightsBreakdownGroupBy;
     asOfDate: string | undefined;
+    period: ChartPeriod;
+    periodGroupBy: InsightsTimeGroupBy;
     violationStage: InsightsViolationStage | undefined;
 };
 
-function InsightsBreakdownRow({item, groupBy, asOfDate, violationStage}: InsightsBreakdownRowProps) {
+function InsightsBreakdownRow({item, groupBy, asOfDate, period, periodGroupBy, violationStage}: InsightsBreakdownRowProps) {
     const {translate, numberFormat, preferredLocale, dateFnsLocale} = useLocalize();
 
     const accountID = 'accountID' in item ? item.accountID : undefined;
@@ -48,6 +52,9 @@ function InsightsBreakdownRow({item, groupBy, asOfDate, violationStage}: Insight
                 dashboardID: CONST.INSIGHTS.DASHBOARD.COMPLIANCE,
                 graphKey: GRAPH_KEYS[groupBy],
                 itemKey,
+                periodStart: period.start,
+                periodEnd: period.end,
+                periodGroupBy,
                 asOfDate,
                 violationStage,
             }),
