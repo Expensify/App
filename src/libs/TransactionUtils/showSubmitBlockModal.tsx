@@ -40,7 +40,10 @@ function showSubmitBlockModal(
 ) {
     const isPendingStatement = submitBlockReason === CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CORPORATE_CARD_ON_STATEMENT;
     const prompt = isPendingStatement ? (
-        <PendingCardSubmitBlockPrompt transactions={transactions} />
+        <PendingCardSubmitBlockPrompt
+            transactions={transactions}
+            shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
+        />
     ) : (
         translate(shouldShowMarkAsDoneCopy ? SUBMIT_BLOCK_PROMPTS[submitBlockReason].markAsDone : SUBMIT_BLOCK_PROMPTS[submitBlockReason].submit)
     );

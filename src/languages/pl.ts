@@ -2181,6 +2181,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allExpensesOnHoldDescription: 'Nie możesz przesłać tego raportu, ponieważ wszystkie wydatki są wstrzymane. Usuń wstrzymanie, aby przesłać.',
             allExpensesOnHoldMarkAsDoneDescription: 'Nie możesz oznaczyć tego raportu jako wykonanego, ponieważ wszystkie wydatki są wstrzymane. Usuń wstrzymanie, aby kontynuować.',
             pendingStatementCardExpensesDescription: 'Poczekaj na zaksięgowanie oczekujących transakcji kartą, a następnie ponownie prześlij raport.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Poczekaj na zaksięgowanie oczekujących transakcji kartą, a następnie oznacz raport jako wykonany.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Poproś administratora przestrzeni roboczej o naprawienie połączenia karty, aby oczekujące transakcje mogły zostać zaktualizowane przed oznaczeniem raportu jako wykonanego.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Napraw połączenie karty w sekcji <a href="${companyCardsRoute}">Karty firmowe</a>, aby oczekujące transakcje mogły zostać zaktualizowane przed oznaczeniem raportu jako wykonanego.`,
             pendingStatementCardExpensesAskAdminDescription:
                 'Poproś administratora przestrzeni roboczej o naprawienie połączenia karty, aby oczekujące transakcje mogły zostać zaktualizowane przed ponownym przesłaniem raportu.',
             pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>

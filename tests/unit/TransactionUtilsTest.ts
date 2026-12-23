@@ -1,4 +1,5 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
+import PendingCardSubmitBlockPrompt from '@components/PendingCardSubmitBlockPrompt';
 
 import DateUtils from '@libs/DateUtils';
 import {translate as translateWithLocale} from '@libs/Localize';
@@ -7405,6 +7406,23 @@ describe('isCardTransactionReimbursableEditable', () => {
 
 describe('showSubmitBlockModal', () => {
     const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translateWithLocale(CONST.LOCALES.EN, path, ...parameters);
+
+    it.each([false, true])('forwards the pending statement transactions and mark as done mode (%s) to the prompt', (shouldShowMarkAsDoneCopy) => {
+        // Given a statement blocked by pending corporate card expenses
+        const showConfirmModal = jest.fn();
+        const transactions = [generateTransaction({managedCard: true, status: CONST.TRANSACTION.STATUS.PENDING})];
+
+        // When showing the block modal for the current action
+        showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CORPORATE_CARD_ON_STATEMENT, showConfirmModal, mockTranslate, shouldShowMarkAsDoneCopy, transactions);
+
+        // Then the prompt receives the same action mode as the title and the affected transactions
+        expect(showConfirmModal).toHaveBeenCalledWith({
+            title: mockTranslate(shouldShowMarkAsDoneCopy ? 'iou.error.unableToMarkAsDone' : 'iou.error.unableToSubmitReport'),
+            prompt: expect.objectContaining({type: PendingCardSubmitBlockPrompt, props: {transactions, shouldShowMarkAsDoneCopy}}),
+            confirmText: mockTranslate('common.buttonConfirm'),
+            shouldShowCancelButton: false,
+        });
+    });
 
     it('shows a confirm modal explaining that a report with only held expenses cannot be submitted', () => {
         // Given a report blocked because every expense is held

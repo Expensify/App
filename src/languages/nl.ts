@@ -2089,6 +2089,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allExpensesOnHoldDescription: 'Je kunt dit rapport niet indienen omdat alle uitgaven zijn gepauzeerd. Verwijder de pauzering om het in te dienen.',
             allExpensesOnHoldMarkAsDoneDescription: 'Je kunt dit rapport niet markeren als voltooid omdat alle uitgaven zijn gepauzeerd. Verwijder de pauzering om door te gaan.',
             pendingStatementCardExpensesDescription: 'Wacht tot openstaande kaarttransacties zijn geboekt en dien het rapport daarna opnieuw in.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Wacht tot openstaande kaarttransacties zijn geboekt en markeer het rapport daarna als voltooid.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Vraag een werkruimtebeheerder om de kaartverbinding te herstellen, zodat openstaande transacties kunnen worden bijgewerkt voordat je het rapport als voltooid markeert.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Herstel de kaartverbinding in <a href="${companyCardsRoute}">Bedrijfskaarten</a>, zodat openstaande transacties kunnen worden bijgewerkt voordat je het rapport als voltooid markeert.`,
             pendingStatementCardExpensesAskAdminDescription:
                 'Vraag een werkruimtebeheerder om de kaartverbinding te herstellen, zodat openstaande transacties kunnen worden bijgewerkt voordat je het rapport opnieuw indient.',
             pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>

@@ -2106,6 +2106,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allExpensesOnHoldMarkAsDoneDescription:
                 'Δεν μπορείτε να επισημάνετε αυτήν την αναφορά ως ολοκληρωμένη, επειδή όλες οι δαπάνες είναι σε αναμονή. Αφαιρέστε την αναμονή για να συνεχίσετε.',
             pendingStatementCardExpensesDescription: 'Περιμένετε να οριστικοποιηθούν οι εκκρεμείς συναλλαγές της κάρτας και μετά υποβάλετε ξανά την αναφορά.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Περιμένετε να οριστικοποιηθούν οι εκκρεμείς συναλλαγές της κάρτας και μετά επισημάνετε την αναφορά ως ολοκληρωμένη.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Ζητήστε από έναν διαχειριστή του χώρου εργασίας να διορθώσει τη σύνδεση της κάρτας, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν επισημάνετε την αναφορά ως ολοκληρωμένη.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Διορθώστε τη σύνδεση της κάρτας στις <a href="${companyCardsRoute}">Εταιρικές κάρτες</a>, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν επισημάνετε την αναφορά ως ολοκληρωμένη.`,
             pendingStatementCardExpensesAskAdminDescription:
                 'Ζητήστε από έναν διαχειριστή του χώρου εργασίας να διορθώσει τη σύνδεση της κάρτας, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν υποβάλετε ξανά την αναφορά.',
             pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>

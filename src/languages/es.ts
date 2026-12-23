@@ -2048,6 +2048,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allExpensesOnHoldDescription: 'No puedes enviar este informe porque todos los gastos están retenidos. Elimina la retención para enviarlo.',
             allExpensesOnHoldMarkAsDoneDescription: 'No puedes marcar este informe como listo porque todos los gastos están retenidos. Elimina la retención para continuar.',
             pendingStatementCardExpensesDescription: 'Espera a que se contabilicen las transacciones pendientes de la tarjeta y vuelve a enviar el informe.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Espera a que se contabilicen las transacciones pendientes de la tarjeta y luego marca el informe como listo.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Pide a un administrador del espacio de trabajo que arregle la conexión de la tarjeta para que las transacciones pendientes puedan actualizarse antes de marcar el informe como listo.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Arregla la conexión de la tarjeta en <a href="${companyCardsRoute}">Tarjetas de empresa</a> para que las transacciones pendientes puedan actualizarse antes de marcar el informe como listo.`,
             pendingStatementCardExpensesAskAdminDescription:
                 'Pide a un administrador del espacio de trabajo que arregle la conexión de la tarjeta para que las transacciones pendientes puedan actualizarse antes de volver a enviar el informe.',
             pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>

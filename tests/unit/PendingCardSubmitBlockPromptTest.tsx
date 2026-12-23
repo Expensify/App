@@ -31,10 +31,16 @@ jest.mock('@hooks/useLocalize', () => () => ({
         switch (key) {
             case 'iou.error.pendingStatementCardExpensesDescription':
                 return mockTranslations.iou.error.pendingStatementCardExpensesDescription;
+            case 'iou.error.pendingStatementCardExpensesMarkAsDoneDescription':
+                return mockTranslations.iou.error.pendingStatementCardExpensesMarkAsDoneDescription;
             case 'iou.error.pendingStatementCardExpensesAskAdminDescription':
                 return mockTranslations.iou.error.pendingStatementCardExpensesAskAdminDescription;
+            case 'iou.error.pendingStatementCardExpensesAskAdminMarkAsDoneDescription':
+                return mockTranslations.iou.error.pendingStatementCardExpensesAskAdminMarkAsDoneDescription;
             case 'iou.error.pendingStatementCardExpensesFixConnectionDescription':
                 return mockTranslations.iou.error.pendingStatementCardExpensesFixConnectionDescription(url);
+            case 'iou.error.pendingStatementCardExpensesFixConnectionMarkAsDoneDescription':
+                return mockTranslations.iou.error.pendingStatementCardExpensesFixConnectionMarkAsDoneDescription(url);
             default:
                 throw new Error(`Unexpected translation: ${key}`);
         }
@@ -49,7 +55,7 @@ const card = createMock<Card>({cardID: 123, fundID: '1234', bank, domainName: 'e
 const pending = createMock<Transaction>({transactionID: 'pending', cardID: card.cardID, managedCard: true, status: CONST.TRANSACTION.STATUS.PENDING});
 const policy: Policy = {id: 'WS', name: 'Workspace', role: CONST.POLICY.ROLE.ADMIN, type: CONST.POLICY.TYPE.TEAM, owner: 'admin@test.com', outputCurrency: 'USD'};
 
-describe('PendingCardSubmitBlockPrompt', () => {
+describe.each([false, true])('PendingCardSubmitBlockPrompt (mark as done: %s)', (shouldShowMarkAsDoneCopy) => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockValues = {
@@ -68,10 +74,19 @@ describe('PendingCardSubmitBlockPrompt', () => {
         mockValues = {...mockValues, [ONYXKEYS.CARD_LIST]: {[card.cardID]: card, [unrelatedCardID]: {...card, cardID: unrelatedCardID, lastScrapeResult: 438}}};
 
         // When opening the blocked submission dialog
-        render(<PendingCardSubmitBlockPrompt transactions={[pending]} />);
+        render(
+            <PendingCardSubmitBlockPrompt
+                transactions={[pending]}
+                shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
+            />,
+        );
 
         // Then no unrelated feed is offered for repair
-        expect(screen.getByText(mockTranslations.iou.error.pendingStatementCardExpensesDescription)).toBeTruthy();
+        expect(
+            screen.getByText(
+                shouldShowMarkAsDoneCopy ? mockTranslations.iou.error.pendingStatementCardExpensesMarkAsDoneDescription : mockTranslations.iou.error.pendingStatementCardExpensesDescription,
+            ),
+        ).toBeTruthy();
         expect(RenderHTML).not.toHaveBeenCalled();
     });
 
@@ -84,10 +99,21 @@ describe('PendingCardSubmitBlockPrompt', () => {
         };
 
         // When opening the blocked submission dialog
-        render(<PendingCardSubmitBlockPrompt transactions={[pending]} />);
+        render(
+            <PendingCardSubmitBlockPrompt
+                transactions={[pending]}
+                shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
+            />,
+        );
 
         // Then the guidance has no unusable management link
-        expect(screen.getByText(mockTranslations.iou.error.pendingStatementCardExpensesAskAdminDescription)).toBeTruthy();
+        expect(
+            screen.getByText(
+                shouldShowMarkAsDoneCopy
+                    ? mockTranslations.iou.error.pendingStatementCardExpensesAskAdminMarkAsDoneDescription
+                    : mockTranslations.iou.error.pendingStatementCardExpensesAskAdminDescription,
+            ),
+        ).toBeTruthy();
         expect(RenderHTML).not.toHaveBeenCalled();
     });
 
@@ -98,9 +124,19 @@ describe('PendingCardSubmitBlockPrompt', () => {
             [ONYXKEYS.CARD_LIST]: {[card.cardID]: {...card, lastScrapeResult: 438}},
             [ONYXKEYS.COLLECTION.POLICY]: {[`${ONYXKEYS.COLLECTION.POLICY}WS`]: {...policy, type: CONST.POLICY.TYPE.CORPORATE, role: CONST.POLICY.ROLE.CARD_ADMIN}},
         };
-        render(<PendingCardSubmitBlockPrompt transactions={[pending]} />);
+        render(
+            <PendingCardSubmitBlockPrompt
+                transactions={[pending]}
+                shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
+            />,
+        );
         const props = jest.mocked(RenderHTML).mock.calls.at(-1)?.at(0);
-        expect(props?.html).toContain(`href="https://new.expensify.com/${ROUTES.WORKSPACE_COMPANY_CARDS.getRoute('WS')}"`);
+        const companyCardsURL = `https://new.expensify.com/${ROUTES.WORKSPACE_COMPANY_CARDS.getRoute('WS')}`;
+        expect(props?.html).toBe(
+            shouldShowMarkAsDoneCopy
+                ? mockTranslations.iou.error.pendingStatementCardExpensesFixConnectionMarkAsDoneDescription(companyCardsURL)
+                : mockTranslations.iou.error.pendingStatementCardExpensesFixConnectionDescription(companyCardsURL),
+        );
 
         // When the submitter follows Company cards
         Reflect.apply(props?.onLinkPress ?? (() => {}), undefined, []);
@@ -118,10 +154,21 @@ describe('PendingCardSubmitBlockPrompt', () => {
         mockValues = {...mockValues, [ONYXKEYS.CARD_LIST]: {[card.cardID]: {...card, lastScrapeResult: 438}}, [ONYXKEYS.COLLECTION.POLICY]: {}};
 
         // When opening the blocked submission dialog
-        render(<PendingCardSubmitBlockPrompt transactions={[pending]} />);
+        render(
+            <PendingCardSubmitBlockPrompt
+                transactions={[pending]}
+                shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
+            />,
+        );
 
         // Then the report remains blocked without offering a dead link
-        expect(screen.getByText(mockTranslations.iou.error.pendingStatementCardExpensesAskAdminDescription)).toBeTruthy();
+        expect(
+            screen.getByText(
+                shouldShowMarkAsDoneCopy
+                    ? mockTranslations.iou.error.pendingStatementCardExpensesAskAdminMarkAsDoneDescription
+                    : mockTranslations.iou.error.pendingStatementCardExpensesAskAdminDescription,
+            ),
+        ).toBeTruthy();
         expect(RenderHTML).not.toHaveBeenCalled();
     });
 });

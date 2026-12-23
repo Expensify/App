@@ -25,9 +25,10 @@ import Text from './Text';
 
 type PendingCardSubmitBlockPromptProps = {
     transactions: Transaction[];
+    shouldShowMarkAsDoneCopy?: boolean;
 };
 
-function PendingCardSubmitBlockPrompt({transactions}: PendingCardSubmitBlockPromptProps) {
+function PendingCardSubmitBlockPrompt({transactions, shouldShowMarkAsDoneCopy = false}: PendingCardSubmitBlockPromptProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {environmentURL} = useEnvironment();
@@ -56,11 +57,15 @@ function PendingCardSubmitBlockPrompt({transactions}: PendingCardSubmitBlockProm
     );
 
     if (!guidance) {
-        return <Text>{translate('iou.error.pendingStatementCardExpensesDescription')}</Text>;
+        return <Text>{translate(shouldShowMarkAsDoneCopy ? 'iou.error.pendingStatementCardExpensesMarkAsDoneDescription' : 'iou.error.pendingStatementCardExpensesDescription')}</Text>;
     }
     const {policyID, feed} = guidance;
     if (!policyID || !feed) {
-        return <Text>{translate('iou.error.pendingStatementCardExpensesAskAdminDescription')}</Text>;
+        return (
+            <Text>
+                {translate(shouldShowMarkAsDoneCopy ? 'iou.error.pendingStatementCardExpensesAskAdminMarkAsDoneDescription' : 'iou.error.pendingStatementCardExpensesAskAdminDescription')}
+            </Text>
+        );
     }
 
     const companyCardsRoute = ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policyID);
@@ -74,7 +79,10 @@ function PendingCardSubmitBlockPrompt({transactions}: PendingCardSubmitBlockProm
     return (
         <View style={[styles.renderHTML, styles.flexRow]}>
             <RenderHTML
-                html={translate('iou.error.pendingStatementCardExpensesFixConnectionDescription', `${environmentURL}/${companyCardsRoute}`)}
+                html={translate(
+                    shouldShowMarkAsDoneCopy ? 'iou.error.pendingStatementCardExpensesFixConnectionMarkAsDoneDescription' : 'iou.error.pendingStatementCardExpensesFixConnectionDescription',
+                    `${environmentURL}/${companyCardsRoute}`,
+                )}
                 onLinkPress={openCompanyCards}
             />
         </View>
