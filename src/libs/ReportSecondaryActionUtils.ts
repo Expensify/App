@@ -691,6 +691,11 @@ function isExportAction(currentUserAccountID: number, currentUserLogin: string, 
         return false;
     }
 
+    // Auth rejects QueueReportExport with 406 Invalid State for expense and bill reports below APPROVED state.
+    if ((report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) < CONST.REPORT.STATE_NUM.APPROVED) {
+        return false;
+    }
+
     const isReportApproved = isReportApprovedUtils({report});
     const isReportClosed = isClosedReportUtils(report);
     const isReportSettled = isSettled(report);

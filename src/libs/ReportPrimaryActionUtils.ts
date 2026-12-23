@@ -254,6 +254,11 @@ function isExportAction(report: Report, currentUserLogin: string, policy?: Polic
         return false;
     }
 
+    // Auth rejects QueueReportExport with 406 Invalid State when a bill report is below APPROVED state, such as after canceling a payment with optional approval.
+    if (isBillReport(report) && (report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) < CONST.REPORT.STATE_NUM.APPROVED) {
+        return false;
+    }
+
     if (isExportInProgress(reportActions)) {
         return false;
     }

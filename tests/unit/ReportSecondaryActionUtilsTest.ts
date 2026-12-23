@@ -6682,7 +6682,7 @@ describe('getReportAccountingExportActions', () => {
 
     it.each([
         {name: 'approved', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
-        {name: 'closed', stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED},
+        {name: 'closed', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED},
         {name: 'reimbursed', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
     ])('includes EXPORT_TO_INTEGRATION and MARK_AS_EXPORTED options for a $name bill report when the user can export', ({stateNum, statusNum}) => {
         // Given a finished bill report on a corporate policy with Xero connected and a policy admin
@@ -6717,6 +6717,41 @@ describe('getReportAccountingExportActions', () => {
 
         // Then both connected accounting export actions are offered on the bill report
         expect(result).toEqual([CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION, CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED]);
+    });
+
+    it('includes only MARK_AS_EXPORTED for a bill report in SUBMITTED state with CLOSED status', () => {
+        // Given a bill report left in SUBMITTED state with CLOSED status after canceling a payment on an optional approval policy
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.XERO);
+        jest.mocked(isPreferredExporter).mockReturnValue(false);
+        const report: Report = {
+            reportID: `${REPORT_ID}`,
+            type: CONST.REPORT.TYPE.BILL,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
+        };
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            name: 'Bill policy',
+            type: CONST.POLICY.TYPE.CORPORATE,
+            role: CONST.POLICY.ROLE.ADMIN,
+            owner: ADMIN_EMAIL,
+            outputCurrency: CONST.CURRENCY.USD,
+            connections: {
+                [CONST.POLICY.CONNECTIONS.NAME.XERO]: {
+                    config: {
+                        export: {exporter: ADMIN_EMAIL},
+                        autoSync: {enabled: false},
+                    },
+                },
+            },
+        });
+
+        // When computing accounting export actions for the policy admin
+        const result = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policy);
+
+        // Then only Mark as exported is offered because Auth rejects QueueReportExport below APPROVED state
+        expect(result).toEqual([CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED]);
     });
 
     it('returns no accounting export options for an unapproved bill report', () => {
