@@ -6,6 +6,8 @@ import {useReportActionsListState} from '@pages/inbox/report/ReportActionsListCo
 import useReportActionsPresentation from '@pages/inbox/report/useReportActionsPresentation';
 
 import CONST from '@src/CONST';
+import type * as OnyxTypes from '@src/types/onyx';
+import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import {useEffect} from 'react';
 
@@ -35,6 +37,7 @@ function useReportActionsListData({sortedVisibleReportActions, linkedReportActio
     const shouldCollapseSystemMessages = isExpenseOrBillReport(report) || isIOUReport(report) || isInvoiceReport(report) || isTransactionThread(parentReportAction);
     const {
         displayReportActions,
+        canonicalIndexByReportActionID,
         runsByAnchorReportActionID,
         reportActionIDToDisplayIndex,
         expandedSystemMessageReportActionIDs,
@@ -43,12 +46,12 @@ function useReportActionsListData({sortedVisibleReportActions, linkedReportActio
         focusRequestedReportActionID,
         onExpandedSystemMessageReady,
     } = useReportActionsPresentation({
-        visibleReportActions: shouldCollapseSystemMessages ? renderedVisibleReportActions : [],
+        // Chats collapse nothing. The shared empty list keeps the presentation's maps from being rebuilt on every render.
+        visibleReportActions: shouldCollapseSystemMessages ? renderedVisibleReportActions : getEmptyArray<OnyxTypes.ReportAction>(),
         linkedReportActionID,
         unreadMarkerReportActionID,
     });
     const listData = shouldCollapseSystemMessages ? displayReportActions : renderedVisibleReportActions;
-    const canonicalIndexByReportActionID = new Map(renderedVisibleReportActions.map((action, index) => [action.reportActionID, index]));
     const unreadMarkerListIndex = shouldCollapseSystemMessages
         ? unreadMarkerReportActionIndex
         : renderedVisibleReportActions.findIndex((action) => action.reportActionID === unreadMarkerReportActionID);

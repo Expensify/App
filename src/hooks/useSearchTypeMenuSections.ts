@@ -1,4 +1,11 @@
-import {createTypeMenuSections, omitInsightsPageMenuItems, omitTravelApprovalMenuItems} from '@libs/SearchUIUtils';
+import {
+    createTypeMenuSections,
+    isApproveSuggestedByPolicies,
+    omitAccountingWorkflowsMenuItems,
+    omitFlatNavOnlyMenuItems,
+    omitInsightsPageMenuItems,
+    omitTravelApprovalMenuItems,
+} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -11,14 +18,18 @@ import {defaultExpensifyCardSelector} from '@selectors/Card';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import {useEffect, useState} from 'react';
 
+import useBillSearchVisibility from './useBillSearchVisibility';
 import useCardFeedsForDisplay from './useCardFeedsForDisplay';
 import useCreateEmptyReportConfirmation from './useCreateEmptyReportConfirmation';
 import useHasReportAwaitingApproval from './useHasReportAwaitingApproval';
 import useMappedPolicies from './useMappedPolicies';
 import useNetwork from './useNetwork';
+import useNonPersonalAndWorkspaceCardList from './useNonPersonalAndWorkspaceCardList';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
+import useRejectedAndHeldSearchVisibility from './useRejectedAndHeldSearchVisibility';
 
+// Keeps every field canSendInvoice reads, so the Invoices section agrees with useCanSendInvoice, which reads full policies.
 const policyMapper = (policy: OnyxEntry<Policy>): OnyxEntry<Policy> =>
     policy && {
         id: policy.id,
@@ -44,6 +55,8 @@ const policyMapper = (policy: OnyxEntry<Policy>): OnyxEntry<Policy> =>
         areWorkflowsEnabled: policy.areWorkflowsEnabled,
         areRulesEnabled: policy.areRulesEnabled,
         travelSettings: policy.travelSettings,
+        areInvoicesEnabled: policy.areInvoicesEnabled,
+        archivedDate: policy.archivedDate,
     };
 
 // The draft IDs are only used by an empty state button, which needs a focused screen. An unfocused consumer ignores draft
@@ -59,17 +72,20 @@ const currentUserLoginAndAccountIDSelector = (session: OnyxEntry<Session>) => ({
 /**
  * Get a list of all search groupings, along with their search items.
  *
- * `isScreenFocused` gates the reports-awaiting-approval watch and the draft transaction IDs so an off-screen consumer stops
+ * `isScreenFocused` gates the reports-awaiting-approval watch, the bills watch, and the draft transaction IDs so an off-screen consumer stops
  * recomputing them. It defaults to `true` (always watch) for consumers rendered outside a navigator or where focus can't be tracked
  * reliably, so this hook never depends on a navigation context itself.
  *
- * `shouldStayIdleWhileUnfocused` also stops approval-related writes from re-rendering an unfocused consumer, so the
- * "Needs approval" item may be missing until the screen is focused.
+ * `shouldStayIdleWhileUnfocused` also stops approval and bill report writes from re-rendering an unfocused consumer, so the
+ * "Needs approval" and Bills items may be missing until the screen is focused.
+ *
+ * `shouldWatchApprovalsWhileUnfocused` keeps "Needs approval" correct for an unfocused consumer that depends on it. The
+ * draft transaction IDs still follow `isScreenFocused` alone.
  */
-const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false) => {
-    const [defaultExpensifyCard] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: defaultExpensifyCardSelector});
+const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false, shouldWatchApprovalsWhileUnfocused = false) => {
+    const defaultExpensifyCard = useNonPersonalAndWorkspaceCardList(defaultExpensifyCardSelector);
 
-    const {defaultCardFeed, cardFeedsByPolicy, activeExpensifyCardFeedID} = useCardFeedsForDisplay();
+    const {defaultCardFeed, cardFeedsByPolicy} = useCardFeedsForDisplay();
 
     const {isOffline} = useNetwork();
     const [allPolicies] = useMappedPolicies(policyMapper);
@@ -86,7 +102,12 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
 
     // A report awaiting the current user's approval makes the "Needs approval" suggested search relevant even when they
     // are not part of the policy's approval workflow (e.g. an approver chosen manually on a single report).
-    const hasReportAwaitingApproval = useHasReportAwaitingApproval(isScreenFocused, shouldStayIdleWhileUnfocused);
+    // An approval workflow lists "Needs approval" whatever reports await the user, so off screen only a user outside
+    // every workflow needs the reports watched. Every write to them would otherwise re-render an always mounted consumer.
+    const shouldWatchForApprovals = isScreenFocused || (shouldWatchApprovalsWhileUnfocused && !isApproveSuggestedByPolicies(allPolicies, currentUserLoginAndAccountID?.email));
+    const hasReportAwaitingApproval = useHasReportAwaitingApproval(shouldWatchForApprovals, shouldStayIdleWhileUnfocused);
+    const {shouldShowRejectedSuggestion, shouldShowHeldSuggestion} = useRejectedAndHeldSearchVisibility(isScreenFocused);
+    const {hasBills, hasBillAwaitingApproval} = useBillSearchVisibility(isScreenFocused, shouldStayIdleWhileUnfocused);
     const [pendingReportCreation, setPendingReportCreation] = useState<{policyID: string; policyName?: string; onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void} | null>(
         null,
     );
@@ -118,15 +139,18 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
         currentUserEmail: currentUserLoginAndAccountID?.email,
         currentUserAccountID: currentUserLoginAndAccountID?.accountID,
         cardFeedsByPolicy,
-        defaultCardFeed: defaultCardFeed ?? defaultExpensifyCard,
+        defaultCardFeed,
         policies: allPolicies,
         savedSearches,
         isOffline,
         defaultExpensifyCard,
-        activeExpensifyCardFeedID,
         draftTransactionIDs,
         isTrackIntentUser: isTrackIntentUser ?? false,
         hasReportAwaitingApproval,
+        shouldShowRejectedSuggestion,
+        shouldShowHeldSuggestion,
+        hasBills,
+        hasBillAwaitingApproval,
         policyCategories: allPolicyCategories,
         session: currentUserLoginAndAccountID,
     });
@@ -134,13 +158,19 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
     return typeMenuSections;
 };
 
-const useSearchTypeMenuSectionsForNavigation = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false) => {
-    const typeMenuSections = useSearchTypeMenuSections(isScreenFocused, shouldStayIdleWhileUnfocused);
+const useSearchTypeMenuSectionsForNavigation = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false, shouldWatchApprovalsWhileUnfocused = false) => {
+    const typeMenuSections = useSearchTypeMenuSections(isScreenFocused, shouldStayIdleWhileUnfocused, shouldWatchApprovalsWhileUnfocused);
     const {isBetaEnabled} = usePermissions();
 
     let sections = typeMenuSections;
     if (!isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL)) {
         sections = omitTravelApprovalMenuItems(sections);
+    }
+    if (!isBetaEnabled(CONST.BETAS.FLAT_NAV)) {
+        sections = omitFlatNavOnlyMenuItems(sections);
+    }
+    if (!isBetaEnabled(CONST.BETAS.FLAT_NAV) || !isBetaEnabled(CONST.BETAS.ACCOUNTING_WORKFLOWS)) {
+        sections = omitAccountingWorkflowsMenuItems(sections);
     }
 
     return omitInsightsPageMenuItems(sections);

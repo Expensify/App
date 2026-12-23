@@ -8,6 +8,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type {TooltipAnchorAlignment} from '@src/types/utils/AnchorAlignment';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
 import type {StyleProp, TextStyle, View, ViewStyle} from 'react-native';
@@ -40,7 +41,7 @@ type TooltipStyles = {
 };
 
 type TooltipParams = {
-    tooltip: ComponentRef<typeof View> | HTMLDivElement | null;
+    tooltip: ComponentRef<typeof View> | WebElement<HTMLDivElement> | null;
     windowWidth: number;
     xOffset: number;
     yOffset: number;

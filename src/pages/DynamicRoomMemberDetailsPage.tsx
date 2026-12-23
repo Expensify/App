@@ -1,6 +1,6 @@
 import UserAvatar from '@components/Avatar/UserAvatar';
 import Button from '@components/Button';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -31,7 +31,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {PersonalDetails} from '@src/types/onyx';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -56,14 +55,13 @@ function DynamicRoomMemberDetailsPage({report, route}: DynamicRoomMemberDetailsP
     const accountID = Number(route.params.accountID);
     const [personalDetail] = usePersonalDetail(accountID);
     const member = report?.participants?.[accountID];
-    const details = personalDetail ?? ({} as PersonalDetails);
-    const fallbackIcon = details.fallbackIcon ?? '';
-    const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: details, translate, formatPhoneNumber});
+    const fallbackIcon = personalDetail?.fallbackIcon ?? '';
+    const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: personalDetail, translate, formatPhoneNumber});
     const isSelectedMemberCurrentUser = accountID === currentUserPersonalDetails?.accountID;
     const isSelectedMemberOwner = accountID === report.ownerAccountID;
     // Check the selected member's own role on the policy, not the viewer's, and fail closed when their login is missing.
     // Kept in sync with the members list through the shared helper.
-    const isSelectedMemberProtectedByPolicyRole = isRoomMemberProtectedByPolicyRole(policy, details.login, accountID);
+    const isSelectedMemberProtectedByPolicyRole = isRoomMemberProtectedByPolicyRole(policy, personalDetail?.login, accountID);
     // Select only the derived boolean so this page doesn't re-render on every unrelated change to the parent report.
     const [isSelectedMemberProtectedByParentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`, {
         selector: (parentReport) => isThreadMemberProtectedByParentReport(parentReport, accountID) || isTripRoomTraveler(report, parentReport, accountID),
@@ -100,7 +98,7 @@ function DynamicRoomMemberDetailsPage({report, route}: DynamicRoomMemberDetailsP
 
     return (
         <ScreenWrapper testID="DynamicRoomMemberDetailsPage">
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={displayName}
                 onBackButtonPress={() => Navigation.goBack(backPath)}
             />
@@ -108,12 +106,12 @@ function DynamicRoomMemberDetailsPage({report, route}: DynamicRoomMemberDetailsP
                 <View style={[styles.avatarSectionWrapper, styles.pb0]}>
                     <UserAvatar
                         containerStyles={[styles.mv5, styles.noOutline]}
-                        source={details.avatar}
+                        source={personalDetail?.avatar}
                         accountID={accountID}
                         size={CONST.AVATAR_SIZE.XXXX_LARGE}
                         fallbackIcon={fallbackIcon}
                     />
-                    {!!(details.displayName ?? '') && (
+                    {!!(personalDetail?.displayName ?? '') && (
                         <Text
                             style={[styles.textHeadline, styles.pre, styles.mb6, styles.w100, styles.textAlignCenter]}
                             numberOfLines={1}

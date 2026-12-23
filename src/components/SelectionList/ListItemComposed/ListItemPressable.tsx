@@ -14,6 +14,7 @@ import useSyncFocus from '@hooks/useSyncFocus';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isTextFieldElement} from '@libs/FormElementUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
 
 import variables from '@styles/variables';
@@ -53,6 +54,7 @@ function ListItemPressable<TItem extends ListItem>({
     shouldAllowTextSelection = false,
     accessible,
     accessibilityLabel,
+    accessibilityDescribedBy,
     accessibilityRole = CONST.ROLE.BUTTON,
     shouldUseOptionRole,
     isSelected,
@@ -87,7 +89,9 @@ function ListItemPressable<TItem extends ListItem>({
             event.nativeEvent.shiftKey ||
             event.nativeEvent.metaKey ||
             event.nativeEvent.ctrlKey ||
-            item.isInteractive === false
+            item.isInteractive === false ||
+            // Enter from a text field inside the row can bubble up here, and it belongs to the field (submit or newline)
+            isTextFieldElement(event.target)
         ) {
             return;
         }
@@ -191,6 +195,7 @@ function ListItemPressable<TItem extends ListItem>({
                 role={role}
                 tabIndex={tabIndex}
                 {...accessibleAndAccessibilityLabel}
+                aria-describedby={accessibilityDescribedBy}
                 accessibilityState={accessibilityState}
                 aria-current={ariaCurrent}
                 onMouseLeave={clearHoverAndMouseDownState}

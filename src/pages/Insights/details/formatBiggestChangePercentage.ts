@@ -4,8 +4,7 @@ import {format} from '@libs/NumberFormatUtils';
 import CONST from '@src/CONST';
 import type Locale from '@src/types/onyx/Locale';
 
-/** From this size up, a change shows as a whole number. */
-const WHOLE_NUMBER_MIN_PERCENT = 100;
+import roundInsightsChangePercentage from './roundInsightsChangePercentage';
 
 /** Shown for a drop between -99.95% and -100%, which would otherwise round to -100% */
 const LARGEST_PARTIAL_DROP_PERCENT = -99.9;
@@ -27,13 +26,12 @@ function formatBiggestChangePercentage(total: number, average: number, locale: L
         return undefined;
     }
     const percent = ((total - average) / Math.abs(average)) * 100;
-    const fractionDigits = Math.abs(percent) >= WHOLE_NUMBER_MIN_PERCENT ? 0 : 1;
-    const roundedPercent = Number(percent.toFixed(fractionDigits));
-    if (Math.abs(roundedPercent) >= CONST.INSIGHTS.BIGGEST_CHANGE_MAX_SHOWN_PERCENT) {
+    const roundedPercent = roundInsightsChangePercentage(percent);
+    if (Math.abs(roundedPercent) >= CONST.INSIGHTS.MAX_SHOWN_CHANGE_PERCENT) {
         return undefined;
     }
     const shownPercent = getShownPercent(percent, roundedPercent, total, average);
-    return format(locale, shownPercent / 100, {style: 'percent', maximumFractionDigits: fractionDigits, signDisplay: 'exceptZero'});
+    return format(locale, shownPercent / 100, {style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero'});
 }
 
 export default formatBiggestChangePercentage;

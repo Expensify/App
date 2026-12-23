@@ -1,0 +1,192 @@
+/** Pays a bill from its report header. A bill has no parent chat, so it can't use SettlementButton. */
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
+import useOnyx from '@hooks/useOnyx';
+import usePolicy from '@hooks/usePolicy';
+import useThemeStyles from '@hooks/useThemeStyles';
+import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
+
+import {clearBillPaymentError, payBill} from '@libs/actions/BillPay';
+import type AdditionalPayOnyxData from '@libs/actions/IOU/types/AdditionalPayOnyxData';
+import {getPayableBillBankAccounts} from '@libs/BillUtils';
+import Navigation from '@libs/Navigation/Navigation';
+import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
+import {getBillBankAccountOptions} from '@libs/PaymentUtils';
+import {getReimbursableTotal} from '@libs/ReportUtils';
+import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
+import type {Report} from '@src/types/onyx';
+import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
+
+import type {StyleProp, ViewStyle} from 'react-native';
+import type {OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
+
+import React from 'react';
+import Onyx from 'react-native-onyx';
+
+import type {DropdownOption} from './ButtonWithDropdownMenu/types';
+
+import ButtonWithDropdownMenu from './ButtonWithDropdownMenu';
+import {useDelegateNoAccessActions, useDelegateNoAccessState} from './DelegateNoAccessModalProvider';
+import {useLockedAccountActions, useLockedAccountState} from './LockedAccountModalProvider';
+import OfflineWithFeedback from './OfflineWithFeedback';
+
+type BillPaymentButtonProps = {
+    /** The bill to pay */
+    report: OnyxEntry<Report>;
+
+    isDisabled?: boolean;
+
+    size?: ValueOf<typeof CONST.BUTTON_SIZE>;
+
+    style?: StyleProp<ViewStyle>;
+
+    /** Applied to both OfflineWithFeedback and ButtonWithDropdownMenu so the button fills its cell */
+    wrapperStyle?: StyleProp<ViewStyle>;
+
+    stayNormalOnDisable?: boolean;
+
+    /** Extra Onyx updates for the payment, built when the user pays, such as the updates of the Search row that pays the bill */
+    getAdditionalOnyxData?: () => AdditionalPayOnyxData;
+};
+
+function BillPaymentButton({report, isDisabled = false, size, style, wrapperStyle, stayNormalOnDisable, getAdditionalOnyxData}: BillPaymentButtonProps) {
+    const {translate} = useLocalize();
+    const {isOffline} = useNetwork();
+    const styles = useThemeStyles();
+    const icons = useMemoizedLazyExpensifyIcons(['Bank', 'CheckCircle']);
+    const {convertToDisplayString, getCurrencyDecimals} = useCurrencyListActions();
+    const delegateAccountID = useDelegateAccountID();
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
+    const policy = usePolicy(report?.policyID);
+    const [payableBankAccounts] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: getPayableBillBankAccounts});
+    const {isAccountLocked} = useLockedAccountState();
+    const {showLockedAccountModal} = useLockedAccountActions();
+    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
+    const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
+    const {isUserValidated, verifyAccountAndResume} = useVerifyAccountAndResume((retry?: () => void | Promise<void>) => {
+        retry?.();
+    });
+
+    const pay = async (paymentMethod: PaymentMethodType, bankAccountID?: number) => {
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
+        if (isDelegateAccessRestricted) {
+            showDelegateNoAccessModal();
+            return;
+        }
+
+        // Read these on press, because verification can resume the payment later from an effect.
+        const [introSelected, rules, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed] = await Onyx.multiGet([
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+        ]);
+
+        // As with expense reports, members of a policy whose owner is past due can't pay.
+        if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserAccountID)) {
+            Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
+            return;
+        }
+
+        const payReport = () =>
+            payBill({
+                report,
+                paymentMethodType: paymentMethod,
+                bankAccountID,
+                accountNumber: bankAccountID ? payableBankAccounts?.[bankAccountID]?.accountData?.accountNumber : undefined,
+                getCurrencyDecimals,
+                delegateAccountID,
+                isTrackIntentUser: isTrackOnboardingChoice(introSelected?.choice),
+                rules,
+                additionalOnyxData: getAdditionalOnyxData?.(),
+            });
+
+        // Paying outside Expensify doesn't move money, so only bank payments need a validated account.
+        if (!isUserValidated && paymentMethod !== CONST.IOU.PAYMENT_TYPE.ELSEWHERE) {
+            verifyAccountAndResume(payReport);
+            return;
+        }
+
+        payReport();
+    };
+
+    const markAsPaidOption: DropdownOption<string> = {
+        text: translate('iou.payElsewhere', ''),
+        value: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+        icon: icons.CheckCircle,
+        sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.MARK_AS_PAID,
+        onSelected: () => pay(CONST.IOU.PAYMENT_TYPE.ELSEWHERE),
+    };
+
+    const bankAccountOptions = getBillBankAccountOptions<DropdownOption<string>>({
+        currency: report?.currency,
+        bankAccounts: payableBankAccounts,
+        policyID: report?.policyID,
+        bankIcon: icons.Bank,
+        styles,
+        translate,
+        buildBankAccountOption: ({iconStyles, ...baseOption}, methodID) => ({
+            ...baseOption,
+            additionalIconStyles: iconStyles,
+            value: `${methodID}`,
+            sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.BANK_ACCOUNT,
+            onSelected: () => pay(CONST.IOU.PAYMENT_TYPE.VBBA, methodID),
+        }),
+        buildAddBankAccountOption: (baseOption) => ({
+            ...baseOption,
+            value: CONST.IOU.PAYMENT_TYPE.EXPENSIFY,
+            sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.ADD_BANK_ACCOUNT,
+        }),
+    });
+    const options = [...bankAccountOptions, markAsPaidOption];
+
+    // Search rows use a small button, so the Pay label fits without the amount.
+    const shouldUseShortForm = size === CONST.BUTTON_SIZE.SMALL;
+
+    return (
+        <OfflineWithFeedback
+            errors={report?.errorFields?.reimbursed}
+            pendingAction={report?.pendingFields?.reimbursed}
+            style={wrapperStyle}
+            onClose={() => {
+                if (!report?.reportID) {
+                    return;
+                }
+                clearBillPaymentError(report.reportID);
+            }}
+        >
+            <ButtonWithDropdownMenu
+                customText={shouldUseShortForm ? translate('iou.pay') : translate('iou.settlePayment', convertToDisplayString(Math.abs(getReimbursableTotal(report)), report?.currency))}
+                shouldUseShortForm={shouldUseShortForm}
+                size={size}
+                style={style}
+                wrapperStyle={wrapperStyle}
+                stayNormalOnDisable={stayNormalOnDisable}
+                variant={CONST.BUTTON_VARIANT.SUCCESS}
+                isSplitButton={false}
+                shouldAlwaysShowDropdownMenu
+                isDisabled={isDisabled || !!report?.pendingFields?.reimbursed}
+                isLoading={!isOffline && !!report?.pendingFields?.reimbursed}
+                sentryLabel={CONST.SENTRY_LABEL.REPORT.PAY_BILL_BUTTON}
+                // shouldAlwaysShowDropdownMenu opens the menu on every press, so the button has no action of its own
+                onPress={() => {}}
+                options={options}
+            />
+        </OfflineWithFeedback>
+    );
+}
+
+export default BillPaymentButton;
