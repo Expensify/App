@@ -81,7 +81,6 @@ jest.mock('@hooks/useVerifyAccountAndResume', () => ({
     default: () => ({isUserValidated: false, verifyAccountAndResume: mockVerifyAccountAndResume}),
 }));
 
-jest.mock('@hooks/useOtherFeedsForFeedSelector', () => ({__esModule: true, default: () => []}));
 jest.mock('@hooks/useExpensifyCardFeedsForFeedSelector', () => ({__esModule: true, default: () => ({allFeeds: []})}));
 jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {navigate: jest.fn()}}));
 
@@ -167,6 +166,7 @@ describe('card empty-state benefit composition', () => {
         renderCardPage(
             <WorkspaceCompanyCardPageEmptyState
                 policyID={POLICY_ID}
+                hasOtherFeeds={false}
                 shouldShowGBDisclaimer
             />,
         );
@@ -199,13 +199,23 @@ describe('card empty-state benefit composition', () => {
         ['MagnifyingGlassMoney', 'workspace.moreFeatures.companyCards.feed.features.automaticImport', [CreditCardsNew, HandCard]],
     ] as const)('omits only the benefit with a null %s asset', async (asset, missingKey, remainingIcons) => {
         // Given three visible benefits, so an absent label cannot pass because the page never loaded
-        renderCardPage(<WorkspaceCompanyCardPageEmptyState policyID={POLICY_ID} />);
+        renderCardPage(
+            <WorkspaceCompanyCardPageEmptyState
+                policyID={POLICY_ID}
+                hasOtherFeeds={false}
+            />,
+        );
         await expectCompanyBenefits();
         screen.unmount();
         mockIllustrations[asset] = null;
 
         // When this caller receives a specifically null illustration
-        renderCardPage(<WorkspaceCompanyCardPageEmptyState policyID={POLICY_ID} />);
+        renderCardPage(
+            <WorkspaceCompanyCardPageEmptyState
+                policyID={POLICY_ID}
+                hasOtherFeeds={false}
+            />,
+        );
         await screen.findByRole(CONST.ROLE.BUTTON, {name: translateLocal('workspace.companyCards.addCards')});
 
         // Then only that item is omitted, and the remaining labels retain their artwork and order
@@ -219,7 +229,12 @@ describe('card empty-state benefit composition', () => {
         mockIllustrations[asset] = undefined;
 
         // When the real caller composes its children before that asset is available
-        renderCardPage(<WorkspaceCompanyCardPageEmptyState policyID={POLICY_ID} />);
+        renderCardPage(
+            <WorkspaceCompanyCardPageEmptyState
+                policyID={POLICY_ID}
+                hasOtherFeeds={false}
+            />,
+        );
 
         // Then all three translated labels remain available instead of being lost to a truthiness filter
         await expectCompanyBenefits();

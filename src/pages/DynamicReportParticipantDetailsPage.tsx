@@ -1,6 +1,6 @@
 import UserAvatar from '@components/Avatar/UserAvatar';
 import Button from '@components/Button';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -32,7 +32,6 @@ import type {ParticipantsNavigatorParamList} from '@navigation/types';
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {PersonalDetails} from '@src/types/onyx';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -58,9 +57,8 @@ function DynamicReportParticipantDetails({report, route}: DynamicReportParticipa
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.REPORT_PARTICIPANTS_DETAILS.path);
 
     const member = report?.participants?.[accountID];
-    const details = personalDetail ?? ({} as PersonalDetails);
-    const fallbackIcon = details.fallbackIcon ?? '';
-    const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: details, translate, formatPhoneNumber});
+    const fallbackIcon = personalDetail?.fallbackIcon ?? '';
+    const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: personalDetail, translate, formatPhoneNumber});
     const isCurrentUserAdmin = isGroupChat(report) && isGroupChatAdmin(report, currentUserPersonalDetails?.accountID);
     const isReportArchived = useReportIsArchived(report.reportID);
     const canRemoveMember = isCurrentUserAdmin || canRemoveSupportTicketParticipant(report, isReportArchived, currentUserPersonalDetails?.accountID, accountID);
@@ -97,7 +95,7 @@ function DynamicReportParticipantDetails({report, route}: DynamicReportParticipa
 
     return (
         <ScreenWrapper testID="DynamicReportParticipantDetails">
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={displayName}
                 onBackButtonPress={() => Navigation.goBack(backPath)}
             />
@@ -105,7 +103,7 @@ function DynamicReportParticipantDetails({report, route}: DynamicReportParticipa
                 <View style={[styles.avatarSectionWrapper, styles.pb0]}>
                     <UserAvatar
                         containerStyles={[styles.mv5, styles.noOutline]}
-                        source={details.avatar}
+                        source={personalDetail?.avatar}
                         accountID={accountID}
                         size={CONST.AVATAR_SIZE.XXXX_LARGE}
                         fallbackIcon={fallbackIcon}
