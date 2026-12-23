@@ -44,6 +44,8 @@ type WorkspaceMemberRowData = TableData & {
     approverDisplayName?: string;
     approverLogin?: string;
     approverPendingAction?: OnyxCommon.PendingAction;
+    /** Whether an admin set this member's approver, so their HR integration no longer syncs it. Shown as a badge next to the approver. */
+    isApproverManual?: boolean;
     officeLocationName?: string;
     hasBankAccount?: boolean;
     bankAccountLastFour?: string;

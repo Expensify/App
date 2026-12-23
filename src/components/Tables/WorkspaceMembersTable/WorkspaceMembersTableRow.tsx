@@ -93,7 +93,8 @@ export default function WorkspaceMembersTableRow({
         shouldShowTravelColumn && item.canUseTravel !== undefined
             ? `${translate('workspace.moreFeatures.travel.members.travelAccess')}: ${getTravelMemberAccessName(translate, item.canUseTravel)}`
             : '';
-    const approverLabel = shouldShowApproverColumn && item.approverDisplayName ? `${translate('common.approver')}: ${item.approverDisplayName}` : '';
+    const manualApproverLabel = item.isApproverManual ? ` (${translate('workflowsPage.manualApprover')})` : '';
+    const approverLabel = shouldShowApproverColumn && item.approverDisplayName ? `${translate('common.approver')}: ${item.approverDisplayName}${manualApproverLabel}` : '';
     const accessibilityLabel = [item.name, ownerLabel, item.email, approverLabel, bankAccountAccessibilityLabel, roleLabel, travelLabel].filter(Boolean).join(', ');
     const memberSubtitle = !shouldUseNarrowTableLayout ? item.email : `${roleLabel} • ${item.email}`;
 
@@ -180,6 +181,12 @@ export default function WorkspaceMembersTableRow({
                                         numberOfLines={1}
                                         text={item.approverDisplayName}
                                     />
+                                    {!!item.isApproverManual && (
+                                        <Badge
+                                            text={translate('workflowsPage.manualApprover')}
+                                            badgeStyles={[styles.alignSelfCenter, styles.ml0]}
+                                        />
+                                    )}
                                 </OfflineWithFeedback>
                             )}
                         </View>

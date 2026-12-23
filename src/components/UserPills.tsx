@@ -26,6 +26,9 @@ type UserPillsProps = {
     users: UserPillData[];
     maxVisible?: number;
     isSelectable?: boolean;
+
+    /** Renders an element at the end of a user's pill, such as an icon that marks them. Return nothing to leave the pill plain. */
+    renderPillAccessory?: (user: UserPillData) => React.ReactNode;
 } & (
     | {onShowAllPress?: undefined; showAllSentryLabel?: undefined}
     | {
@@ -38,7 +41,7 @@ type UserPillsProps = {
 
 const DEFAULT_MAX_VISIBLE = 6;
 
-function UserPills({users, maxVisible = DEFAULT_MAX_VISIBLE, onShowAllPress, showAllSentryLabel, isSelectable = false}: UserPillsProps) {
+function UserPills({users, maxVisible = DEFAULT_MAX_VISIBLE, onShowAllPress, showAllSentryLabel, isSelectable = false, renderPillAccessory}: UserPillsProps) {
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
 
@@ -65,7 +68,9 @@ function UserPills({users, maxVisible = DEFAULT_MAX_VISIBLE, onShowAllPress, sho
                         accountID={user.accountID}
                         email={user.email}
                         isSelectable={isSelectable}
-                    />
+                    >
+                        {renderPillAccessory?.(user)}
+                    </UserPill>
                 );
             })}
             {hiddenCount > 0 && (
@@ -94,3 +99,4 @@ function UserPills({users, maxVisible = DEFAULT_MAX_VISIBLE, onShowAllPress, sho
 UserPills.displayName = 'UserPills';
 
 export default UserPills;
+export type {UserPillData};
