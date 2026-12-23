@@ -7,7 +7,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
-import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useExpensifyCardProgramFeeds from '@hooks/useExpensifyCardProgramFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -71,7 +71,7 @@ function DualEntrySettlementStreamAccountPage({
     const selectedAccountID = isBankAccountSetting ? stream?.bankAccountID : stream?.cardAccountID;
 
     // A link to a stream the workspace can't set up is blocked the same way the advanced page hides its section
-    const allCardSettings = useExpensifyCardFeeds(policyID);
+    const allCardSettings = useExpensifyCardProgramFeeds(policyID);
     const isStreamAvailable = !!streamCurrency && isDualEntrySettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream, streamCurrency);
     const feedbackKey = streamKey && accountSetting ? getDualEntrySettlementStreamFeedbackKey(streamKey, accountSetting) : undefined;
 

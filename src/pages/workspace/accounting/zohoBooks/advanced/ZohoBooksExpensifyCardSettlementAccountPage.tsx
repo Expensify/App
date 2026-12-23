@@ -7,7 +7,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
-import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useExpensifyCardProgramFeeds from '@hooks/useExpensifyCardProgramFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -45,7 +45,7 @@ function ZohoBooksExpensifyCardSettlementAccountPage({policy}: WithPolicyConnect
     const settlementsBankAccountID = zohoBooksConfig?.sync?.settlementsBankAccountID;
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_ZOHO_BOOKS_ADVANCED.getRoute(policyID) : undefined;
 
-    const allCardSettings = useExpensifyCardFeeds(policyID);
+    const allCardSettings = useExpensifyCardProgramFeeds(policyID);
     const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
     const syncExpensifyCardSettlements = zohoBooksConfig?.sync?.syncExpensifyCardSettlements ?? true;
     const shouldBeBlocked = !isExpensifyCardsEnabled || !syncExpensifyCardSettlements;

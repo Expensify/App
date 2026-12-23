@@ -6,7 +6,7 @@ import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 
-import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useExpensifyCardProgramFeeds from '@hooks/useExpensifyCardProgramFeeds';
 import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -42,7 +42,7 @@ function DualEntrySettlementStreamSection({policyID, currency}: DualEntrySettlem
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const policy = usePolicy(policyID);
-    const allCardSettings = useExpensifyCardFeeds(policyID);
+    const allCardSettings = useExpensifyCardProgramFeeds(policyID);
     const dualentryConfig = policy?.connections?.dualEntry?.config;
     const streamKey = getDualEntrySettlementStreamKey(currency);
     const stream = dualentryConfig?.sync?.settlementStreams?.[streamKey];

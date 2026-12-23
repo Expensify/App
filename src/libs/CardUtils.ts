@@ -2905,6 +2905,7 @@ export {
     isMatchingCard,
     normalizeCardName,
     hasIssuedExpensifyCard,
+    CARD_PROGRAM_KEYS,
     isExpensifyCardFullySetUp,
     isReconciliationFeedFullySetUp,
     getCardSettings,
