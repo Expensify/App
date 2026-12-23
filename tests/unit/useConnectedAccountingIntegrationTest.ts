@@ -1,5 +1,7 @@
 import {renderHook} from '@testing-library/react-native';
 
+import type * as AccountingUtils from '@libs/AccountingUtils';
+
 import useConnectedAccountingIntegration from '@pages/workspace/accounting/useConnectedAccountingIntegration';
 
 import CONST from '@src/CONST';
@@ -18,12 +20,13 @@ let mockIsConnectionUnverified = false;
 let mockHasAccountingConnection = true;
 let mockSettingsPendingAction: PendingAction | undefined;
 let mockHasSettingsErrors = false;
+let mockIsReconciliationFeedFullySetUp = false;
+let mockAccountingIntegrationData: {onCardReconciliationPagePress?: () => void} | undefined;
 
 jest.mock('@hooks/useCardFeeds', () => () => [undefined]);
 jest.mock('@hooks/useCardsLists', () => () => [undefined]);
 jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: jest.fn()}));
 jest.mock('@hooks/useEnvironment', () => () => ({environment: 'development'}));
-jest.mock('@hooks/useExpensifyCardFeeds', () => () => ({}));
 jest.mock('@hooks/useHasReusablePoliciesConnectedTo', () => () => false);
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@hooks/useLocalize', () => () => ({
@@ -36,9 +39,11 @@ jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
 jest.mock('@hooks/useOnyx', () => () => [undefined]);
 jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => false}));
 jest.mock('@hooks/usePolicyFeatureWriteAccess', () => () => ({canWrite: mockCanWriteAccounting, showReadOnlyModal: jest.fn()}));
+jest.mock('@hooks/useReconciliationCardFeeds', () => () => ({candidates: [], defaultFundID: 0}));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@hooks/useWorkspaceAccountID', () => () => undefined);
 jest.mock('@libs/AccountingUtils', () => ({
+    ...jest.requireActual<typeof AccountingUtils>('@libs/AccountingUtils'),
     getQBORefreshTokenExpiryDate: () => undefined,
     getQBORefreshTokenExpiryStatus: () => undefined,
 }));
@@ -52,7 +57,7 @@ jest.mock('@libs/actions/connections', () => ({
         mockSyncConnection(...args);
     },
 }));
-jest.mock('@libs/CardUtils', () => ({isExpensifyCardFullySetUp: () => false}));
+jest.mock('@libs/CardUtils', () => ({isReconciliationFeedFullySetUp: () => mockIsReconciliationFeedFullySetUp}));
 jest.mock('@libs/DateUtils', () => ({formatToLongDateInUTC: jest.fn()}));
 jest.mock('@libs/Environment/Environment', () => ({
     getEnvironmentURL: () => Promise.resolve(''),
@@ -84,7 +89,7 @@ jest.mock('@pages/workspace/accounting/certinia/utils', () => ({
     isCertiniaFFAConnection: () => false,
 }));
 jest.mock('@pages/workspace/accounting/utils', () => ({
-    getAccountingIntegrationData: () => undefined,
+    getAccountingIntegrationData: () => mockAccountingIntegrationData,
     getAccountingIntegrationDisplayName: () => '',
     getAvailableAccountingIntegrations: () => jest.requireActual<{default: typeof CONST}>('@src/CONST').default.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES,
     getSynchronizationErrorMessage: () => mockSynchronizationError,
@@ -155,6 +160,18 @@ const digitsPolicy: Policy = {
     } as Policy['connections'],
 };
 
+const COUNT_WORKSPACE_NAME = 'Test Business';
+
+const countPolicy: Policy = {
+    ...policy,
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The hook only reads the connected COUNT workspace, so the rest of the connection is left out.
+    connections: {
+        [CONST.POLICY.CONNECTIONS.NAME.COUNT]: {
+            data: {workspace: {id: 'workspace-1', name: COUNT_WORKSPACE_NAME, currency: CONST.CURRENCY.USD, country: 'US'}},
+        },
+    } as Policy['connections'],
+};
+
 function createOdooPolicy(subsidiaries: Array<{id: string; name: string; currency: string}>): Policy {
     return {
         ...policy,
@@ -221,6 +238,8 @@ describe('useConnectedAccountingIntegration', () => {
         mockHasAccountingConnection = true;
         mockSettingsPendingAction = undefined;
         mockHasSettingsErrors = false;
+        mockIsReconciliationFeedFullySetUp = false;
+        mockAccountingIntegrationData = undefined;
     });
 
     describe('Sync now menu item', () => {
@@ -538,21 +557,92 @@ describe('useConnectedAccountingIntegration', () => {
         });
     });
 
+    describe('COUNT connection', () => {
+        beforeEach(() => {
+            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.COUNT;
+        });
+
+        it('should show the Import, Export and Advanced rows', () => {
+            // Given a workspace connected to COUNT, which now has all three settings pages
+
+            // When the connected integration's settings rows are built
+            const titles = getSettingsMenuItemTitles(policy);
+
+            // Then every row shows, so admins can reach the Advanced settings
+            expect(titles).toEqual(['workspace.accounting.import', 'workspace.accounting.export', 'workspace.accounting.advanced']);
+        });
+
+        it('should say Reconnect when the COUNT sign-in has expired', () => {
+            // Given a COUNT connection whose last sync failed to authenticate
+            mockSynchronizationError = 'Authentication failed';
+            mockIsAuthenticationError = true;
+
+            // When the overflow menu is built
+            const text = getCredentialsItemText(policy);
+
+            // Then the item says Reconnect, because the admin signs in to COUNT again instead of typing credentials
+            expect(text).toBe('workspace.accounting.reconnect');
+        });
+
+        it('should offer only Sync now and Disconnect in the three-dot menu while the connection works', () => {
+            // Given a working COUNT connection
+
+            // When the overflow menu is built
+            const {result} = renderHook(() => useConnectedAccountingIntegration(countPolicy));
+            const texts = result.current.overflowMenu.map((item) => item.text);
+
+            // Then the admin can sync or disconnect, and there are no credentials to enter because COUNT signs in with OAuth
+            expect(texts).toEqual(['workspace.accounting.syncNow', 'workspace.accounting.disconnect']);
+        });
+
+        it('should show the connected COUNT workspace in a read-only Workspace row', () => {
+            // Given a workspace connected to COUNT whose sync saved the COUNT workspace the admin signed in to
+
+            // When the connected integration's settings rows are built
+            const entityRow = getEntityRow(countPolicy);
+
+            // Then the row names the COUNT workspace and can't be pressed, because a COUNT sign-in covers exactly one COUNT workspace and there is nothing to switch to
+            expect(entityRow?.title).toBe(COUNT_WORKSPACE_NAME);
+            expect(entityRow?.description).toBe('workspace.count.workspace');
+            expect(entityRow?.onPress).toBeUndefined();
+        });
+
+        it('should leave out the Workspace row until the first sync saves the COUNT workspace', () => {
+            // Given a workspace connected to COUNT whose first sync hasn't saved the COUNT workspace yet
+
+            // When the connected integration's settings rows are built
+            const descriptions = getSettingsMenuItemDescriptions(policy);
+
+            // Then there is no Workspace row, so the card never shows a row with an empty name
+            expect(descriptions).not.toContain('workspace.count.workspace');
+        });
+
+        it('should drop the Workspace row when the last sync failed with an authentication error', () => {
+            // Given a workspace connected to COUNT whose last sync failed because the COUNT access was revoked
+            mockSynchronizationError = 'Authentication failed';
+            mockIsAuthenticationError = true;
+
+            // When the connected integration's settings rows are built
+            const descriptions = getSettingsMenuItemDescriptions(countPolicy);
+
+            // Then the Workspace row is hidden like other connectors' rows, since the admin has to sign in to COUNT again first
+            expect(descriptions).not.toContain('workspace.count.workspace');
+        });
+    });
+
     describe('Odoo connection', () => {
         beforeEach(() => {
             mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.ODOO;
         });
 
-        it('should show the Import row but not the Export and Advanced rows', () => {
-            // Given a workspace connected to Odoo, whose Export and Advanced pages come in later releases
+        it('should show the Import, Export and Advanced rows', () => {
+            // Given a workspace connected to Odoo, which now has all three settings pages
 
             // When the connected integration's settings rows are built
             const titles = getSettingsMenuItemTitles(policy);
 
-            // Then only Import shows, so admins never open a page that doesn't exist yet
-            expect(titles).toContain('workspace.accounting.import');
-            expect(titles).not.toContain('workspace.accounting.export');
-            expect(titles).not.toContain('workspace.accounting.advanced');
+            // Then all three rows show, so admins can reach the auto-sync and settlement settings
+            expect(titles).toEqual(expect.arrayContaining(['workspace.accounting.import', 'workspace.accounting.export', 'workspace.accounting.advanced']));
         });
 
         it('should let the admin open the company picker when Odoo has more than one company', () => {
@@ -577,6 +667,35 @@ describe('useConnectedAccountingIntegration', () => {
             // Then the row shows the company without a picker, since there is nothing else to choose
             expect(companyRow?.title).toBe(ODOO_COMPANY_ONE.name);
             expect(companyRow?.onPress).toBeUndefined();
+        });
+    });
+
+    describe('Card reconciliation row', () => {
+        beforeEach(() => {
+            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.NETSUITE;
+            mockAccountingIntegrationData = {onCardReconciliationPagePress: jest.fn()};
+        });
+
+        it('should show when the feed the Card reconciliation page opens on is fully set up', () => {
+            // Given a NetSuite workspace whose default reconciliation feed has a settlement account
+            mockIsReconciliationFeedFullySetUp = true;
+
+            // When the connected integration's settings rows are built
+            const titles = getSettingsMenuItemTitles(netSuitePolicy);
+
+            // Then the row shows, because the page it opens has a feed to configure
+            expect(titles).toContain('workspace.accounting.cardReconciliation');
+        });
+
+        it('should hide when the Card reconciliation page has no feed it can configure', () => {
+            // Given a NetSuite workspace with no reconciliation feed that is fully set up, such as one linked only to a Travel Billing program
+            mockIsReconciliationFeedFullySetUp = false;
+
+            // When the connected integration's settings rows are built
+            const titles = getSettingsMenuItemTitles(netSuitePolicy);
+
+            // Then the row is hidden, because the page would block itself and show as not found
+            expect(titles).not.toContain('workspace.accounting.cardReconciliation');
         });
     });
 });

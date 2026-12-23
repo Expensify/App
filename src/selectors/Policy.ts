@@ -2,13 +2,14 @@ import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import {hasSynchronizationErrorMessage, isConnectionInProgress, isConnectionUnverified} from '@libs/actions/connections';
 import {getDisplayNameForWorkspace} from '@libs/actions/Policy/Policy';
-import isTeachersUnitePolicyID from '@libs/isTeachersUnitePolicyID';
 import {getConnectedHRProvider} from '@libs/merge/HRUtils';
+import {isMergeConnectionName, isMergeSyncing} from '@libs/merge/MergeUtils';
 import {getConnectedATSProvider} from '@libs/merge/RecruitingUtils';
 import type {PolicyPaymentAttribution} from '@libs/PolicyPaymentUtils';
 import {
-    canCreateExpensesOnPolicy,
+    canCreateReportOnPolicy,
     canEditWorkspaceSettings,
+    canMemberWrite,
     canSendInvoice,
     getActiveAdminWorkspaces,
     getActiveEmployeeWorkspaces,
@@ -24,11 +25,13 @@ import {
     isPendingDeletePolicy,
     isPerDiemEligiblePolicy,
     isPolicyAccessible,
+    canRoleWriteAccounting,
     isPolicyAdmin,
     isArchivedOrPendingDeletePolicy,
     isArchivedPolicy,
     isGroupPolicy,
     isPolicyProvisionedForTravel,
+    isSubmitterAndApprover,
     isTimeTrackingEnabled,
     shouldShowPolicy,
 } from '@libs/PolicyUtils';
@@ -37,7 +40,7 @@ import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Card, FullPolicySnapshot, Policy, PolicyConnectionSyncProgress, PolicyEmployee, PolicyReportField} from '@src/types/onyx';
+import type {Card, FullPolicySnapshot, Policy, PolicyConnectionSyncProgress, PolicyDataLoadingState, PolicyEmployee, PolicyReportField} from '@src/types/onyx';
 import type {PolicyConnectionName, PolicyDetailsForNonMembers} from '@src/types/onyx/Policy';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
@@ -56,7 +59,8 @@ type ReusablePolicyConnectionName =
     | typeof CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE
     | typeof CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS
     | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS
-    | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO;
+    | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO
+    | typeof CONST.POLICY.CONNECTIONS.NAME.COUNT;
 
 const ownerPoliciesSelector = (policies: OnyxCollection<Policy>, currentUserAccountID: number) => getOwnedPaidPolicies(policies, currentUserAccountID);
 
@@ -107,6 +111,9 @@ const createIsInternationalCountrySelector =
             (policy) => !!policy?.isCollectDepositAccountsEnabled && !isArchivedOrPendingDeletePolicy(policy) && !(countryISO in (policy.reimbursement?.countries ?? {})),
         );
 
+/** Whether the user both submits and approves on the workspaces they are in, which decides who gets the "My expenses" search. */
+const createIsSubmitterAndApproverSelector = (currentUserEmail: string | undefined) => (policies: OnyxCollection<Policy>) => isSubmitterAndApprover(policies, currentUserEmail);
+
 /**
  * Creates a selector returning only the IDs of policies eligible as copy-settings targets, so
  * subscribers don't re-render when anything else on the policy collection changes. Targets are
@@ -121,7 +128,17 @@ const createCopySettingsEligibleTargetsSelector =
             .filter((policy): policy is Policy => !!policy && isPaidGroupPolicy(policy) && isPolicyAdmin(policy, currentUserLogin) && !isPendingDeletePolicy(policy))
             .map((policy) => policy.id);
 
-type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'role' | 'ownerAccountID' | 'avatarURL' | 'pendingAction' | 'errors'> & {
+/** IDs of the workspaces whose reimburser is the current user, who can't leave them */
+const createReimburserPolicyIDsSelector =
+    (currentUserLogin: string | undefined) =>
+    (policies: OnyxCollection<Policy>): string[] =>
+        Object.values(policies ?? {})
+            .filter((policy): policy is Policy => !!policy && !!currentUserLogin && policy.achAccount?.reimburser === currentUserLogin)
+            .map((policy) => policy.id);
+
+type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'ownerAccountID' | 'avatarURL' | 'pendingAction' | 'errors'> & {
+    /** The current user's role on this policy */
+    role: string | undefined;
     /** Whether the policy is optimistically pending deletion */
     isPendingDelete: boolean;
 
@@ -191,7 +208,7 @@ const createWorkspaceListPoliciesSelector =
                 id: policy.id,
                 name: policy.name,
                 type: policy.type,
-                role: getPolicyRole(policy, currentUserLogin) as ValueOf<typeof CONST.POLICY.ROLE>,
+                role: getPolicyRole(policy, currentUserLogin),
                 ownerAccountID: policy.ownerAccountID,
                 avatarURL: policy.avatarURL,
                 pendingAction: policy.pendingAction,
@@ -245,18 +262,24 @@ const createTimeSensitiveAdminPoliciesSelector =
                 achAccount: policy.achAccount,
                 policyAccountID: policy.policyAccountID,
             });
+        }
+        for (const policy of getActivePolicies(policies, currentUserLogin)) {
+            if (!canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING)) {
+                continue;
+            }
 
             const policyConnections = policy.connections;
             if (!policyConnections) {
                 continue;
             }
 
-            // Check if there's a sync in progress for this policy using the proper check that handles JOB_DONE and timeout
             const syncProgress = connectionSyncProgress?.[`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policy.id}`];
-            const isSyncInProgress = isConnectionInProgress(syncProgress, policy);
 
             for (const [connectionName] of ObjectUtils.typedEntries(policyConnections)) {
-                if (!hasSynchronizationErrorMessage(policy, connectionName, isSyncInProgress)) {
+                // Merge reports sync status in the connection's lastSync record, while accounting integrations
+                // use the separate sync-progress key with JOB_DONE and timeout handling.
+                const isThisConnectionSyncing = isMergeConnectionName(connectionName) ? isMergeSyncing(policy, connectionName) : isConnectionInProgress(syncProgress, policy, connectionName);
+                if (!hasSynchronizationErrorMessage(policy, connectionName, isThisConnectionSyncing)) {
                     continue;
                 }
                 let integrationName: string = CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName];
@@ -606,7 +629,7 @@ const createFilteredPoliciesInfoSelector =
         let filteredPoliciesCount = 0;
         let firstPolicy: BillingRestrictionPolicy | undefined;
         for (const policy of Object.values(policies ?? {})) {
-            if (!policy || !shouldShowPolicy(policy, false, email) || isTeachersUnitePolicyID(policy.id) || !canCreateExpensesOnPolicy(policy, email)) {
+            if (!canCreateReportOnPolicy(policy, email)) {
                 continue;
             }
             if (filteredPoliciesCount === 0) {
@@ -634,7 +657,7 @@ const homeAndOfficeCommuterExclusionPolicyNameSelector = (policies: OnyxCollecti
     )?.name;
 
 function isAdminPolicyConnectedTo(policy: OnyxEntry<Policy>, connectionName: ReusablePolicyConnectionName): policy is Policy {
-    return !!policy && policy.role === CONST.POLICY.ROLE.ADMIN && !!policy.connections?.[connectionName];
+    return !!policy && canRoleWriteAccounting(policy.role) && !!policy.connections?.[connectionName];
 }
 
 const adminPoliciesConnectedToSageIntacctSelector = (policies: OnyxCollection<Policy>) =>
@@ -667,6 +690,9 @@ const adminPoliciesConnectedToDigitsSelector = (policies: OnyxCollection<Policy>
 const adminPoliciesConnectedToOdooSelector = (policies: OnyxCollection<Policy>) =>
     Object.values(policies ?? {}).filter<Policy>((policy): policy is Policy => isAdminPolicyConnectedTo(policy, CONST.POLICY.CONNECTIONS.NAME.ODOO));
 
+const adminPoliciesConnectedToCountSelector = (policies: OnyxCollection<Policy>) =>
+    Object.values(policies ?? {}).filter<Policy>((policy): policy is Policy => isAdminPolicyConnectedTo(policy, CONST.POLICY.CONNECTIONS.NAME.COUNT));
+
 const reusableConnectionAdminSelectors: Record<ReusablePolicyConnectionName, (policies: OnyxCollection<Policy>) => Policy[]> = {
     [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: adminPoliciesConnectedToNetSuiteSelector,
     [CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]: adminPoliciesConnectedToSageIntacctSelector,
@@ -678,6 +704,7 @@ const reusableConnectionAdminSelectors: Record<ReusablePolicyConnectionName, (po
     [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]: adminPoliciesConnectedToZohoBooksSelector,
     [CONST.POLICY.CONNECTIONS.NAME.DIGITS]: adminPoliciesConnectedToDigitsSelector,
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: adminPoliciesConnectedToOdooSelector,
+    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: adminPoliciesConnectedToCountSelector,
 };
 
 function isReusablePolicyConnection(policy: Policy, connectionName: ReusablePolicyConnectionName, currentPolicyID?: string) {
@@ -703,19 +730,40 @@ const hasReusablePoliciesConnectedToSelector = (policies: OnyxCollection<Policy>
 // cspell:disable-next-line
 const WORKSPACE_TRANSLATIONS = 'Workspace|Espacio de trabajo|Espace de travail|Spazio di lavoro|ワークスペース|Werkruimte|Przestrzeń robocza|Espaço de trabalho|工作区';
 
+// The group workspace name of each locale is hardcoded for the same reason, so group workspaces created in another language keep the numbering.
+// en|es|fr|it|ja|nl|pl|pt-BR|zh-hans|de|el
+// cspell:disable
+const GROUP_WORKSPACE_TRANSLATIONS = [
+    'My Group Workspace',
+    'Mi Espacio de Trabajo en Grupo',
+    'Mon espace de travail de groupe',
+    'Il mio spazio di lavoro di gruppo',
+    'マイ・グループワークスペース',
+    'Mijn groepswerkruimte',
+    'Moja grupa robocza',
+    'Meu espaço de trabalho em grupo',
+    '我的群组工作区',
+    'Mein Gruppen-Arbeitsbereich',
+    'Ο χώρος εργασίας της ομάδας μου',
+];
+// cspell:enable
+const GROUP_WORKSPACE_NAME_PATTERN = GROUP_WORKSPACE_TRANSLATIONS.map(escapeRegExp).join('|');
+
 function lastWorkspaceNumberSelector(policies: OnyxCollection<Policy>, email: string, userDisplayName: string | undefined, localeTranslate: LocalizedTranslate): number | undefined {
     const emailParts = email.split('@');
     if (emailParts.length !== 2) {
         return undefined;
     }
 
-    const displayNameForWorkspace = getDisplayNameForWorkspace(email, userDisplayName, localeTranslate);
+    const displayNameForWorkspace = getDisplayNameForWorkspace(email, userDisplayName);
+    const isGroupWorkspaceName = displayNameForWorkspace === undefined;
     // find default named workspaces and increment the last number
-    const escapedName = escapeRegExp(displayNameForWorkspace);
+    const escapedName = escapeRegExp(displayNameForWorkspace ?? localeTranslate('workspace.new.myGroupWorkspace', {}));
 
-    const domain = emailParts.at(1) ?? '';
-    const isSMSDomain = `@${domain}` === CONST.SMS.DOMAIN;
-    const workspaceRegex = isSMSDomain ? new RegExp(`^${escapedName}\\s*(\\d+)?$`, 'i') : new RegExp(`^(?=.*${escapedName})(?:.*(?:${WORKSPACE_TRANSLATIONS})\\s*(\\d+)?)`, 'i');
+    // A group name matches the current translation too, so a locale missing from the hardcoded list still counts its own names.
+    const workspaceRegex = isGroupWorkspaceName
+        ? new RegExp(`^(?:${escapedName}|${GROUP_WORKSPACE_NAME_PATTERN})\\s*(\\d+)?$`, 'i')
+        : new RegExp(`^(?=.*${escapedName})(?:.*(?:${WORKSPACE_TRANSLATIONS})\\s*(\\d+)?)`, 'i');
 
     const workspaceNumbers = Object.values(policies ?? {})
         .map((policy) => workspaceRegex.exec(policy?.name ?? ''))
@@ -777,6 +825,8 @@ const areInvoicesEnabledSelector = (policy: OnyxEntry<Policy>) => policy?.areInv
 
 const policyDefaultBankAccountIDSelector = (policy: OnyxEntry<Policy>) => policy?.achAccount?.bankAccountID;
 
+const policyGlobalReimbursementFXPreferCompanySelector = (policy: OnyxEntry<Policy>) => !!policy?.globalReimbursementFXPreferCompany;
+
 /** The policy fields that attribute a payment to a bank account (see `getBankAccountLastFourDigits`). */
 const policyPaymentAttributionSelector = (policy: OnyxEntry<Policy>): PolicyPaymentAttribution | undefined =>
     policy ? {achAccount: policy.achAccount, reimburser: policy.reimburser} : undefined;
@@ -812,6 +862,19 @@ const createAdminPoliciesSelector =
         }, {});
     };
 
+const hasLoadedPolicyMembersSelector = (loadingState: OnyxEntry<PolicyDataLoadingState>) => !!loadingState?.hasOnceLoaded;
+
+/** The IDs of the policies whose full member list has loaded, for checks that run across every workspace. */
+const loadedMembersPolicyIDsSelector = (loadingStates: OnyxCollection<PolicyDataLoadingState>): Record<string, true> => {
+    const loadedPolicyIDs: Record<string, true> = {};
+    for (const [key, loadingState] of Object.entries(loadingStates ?? {})) {
+        if (loadingState?.hasOnceLoaded) {
+            loadedPolicyIDs[key.slice(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE.length)] = true;
+        }
+    }
+    return loadedPolicyIDs;
+};
+
 const groupByPolicyAccountIDPoliciesSelector = (policies: OnyxCollection<Policy>) =>
     Object.values(policies ?? {}).reduce((m, policy) => {
         if (policy?.policyAccountID) {
@@ -831,6 +894,7 @@ export {
     createFilteredPoliciesInfoSelector,
     billingRestrictionPolicySelector,
     createWorkspaceListPoliciesSelector,
+    createReimburserPolicyIDsSelector,
     activeAdminPoliciesSelector,
     hasActiveAdminPoliciesSelector,
     productTrainingPolicyFlagsSelector,
@@ -855,15 +919,19 @@ export {
     policyNameSelector,
     fullPolicySnapshotLastModifiedSelector,
     fullPolicySnapshotLastModifiedByPolicyIDSelector,
+    hasLoadedPolicyMembersSelector,
+    loadedMembersPolicyIDsSelector,
     policyRoleSelector,
     policyTypeSelector,
     areInvoicesEnabledSelector,
     policyDefaultBankAccountIDSelector,
+    policyGlobalReimbursementFXPreferCompanySelector,
     policyPaymentAttributionSelector,
     createAdminPoliciesSelector,
     isAdminForPolicyByIDSelector,
     isCollectingDepositAccountsSelector,
     createIsInternationalCountrySelector,
+    createIsSubmitterAndApproverSelector,
     groupByPolicyAccountIDPoliciesSelector,
     createPolicyViolationVisibilitySelector,
 };

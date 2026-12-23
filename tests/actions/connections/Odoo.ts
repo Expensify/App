@@ -2,9 +2,30 @@ import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 
 import CONST from '@src/CONST';
-import {clearOdooErrorField, connectToOdoo, updateOdooEnableNewCategories, updateOdooFieldMapping, updateOdooSubsidiary, updateOdooSyncTaxRates} from '@src/libs/actions/connections/Odoo';
+import {
+    clearOdooErrorField,
+    connectToOdoo,
+    updateOdooAccountingMethod,
+    updateOdooAutoSync,
+    updateOdooBillPaymentJournal,
+    updateOdooCreditCardAccount,
+    updateOdooDefaultVendor,
+    updateOdooEnableNewCategories,
+    updateOdooExportDate,
+    updateOdooExporter,
+    updateOdooFieldMapping,
+    updateOdooSettlementsJournal,
+    updateOdooSubsidiary,
+    updateOdooSyncExpensifyCardSettlements,
+    updateOdooSyncReimbursedReports,
+    updateOdooSyncTaxRates,
+    updateOdooSyncTravelInvoicingSettlements,
+    updateOdooTravelInvoicingPayableAccount,
+    updateOdooTravelInvoicingSettlementsJournal,
+} from '@src/libs/actions/connections/Odoo';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../../utils/getOnyxValue';
@@ -205,6 +226,161 @@ describe('actions/connections/Odoo', () => {
                     },
                 ],
                 failureData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {coding: {fieldMappings: {[analyticPlanID]: null}}, errorFields: {[offlineFeedbackKey]: ANY_VALUE}}}}}}],
+            });
+        });
+    });
+
+    describe('export settings', () => {
+        it.each([
+            {
+                name: 'preferred exporter',
+                update: () => updateOdooExporter(MOCK_POLICY_ID, 'admin@acme.com', 'owner@acme.com'),
+                command: WRITE_COMMANDS.UPDATE_ODOO_EXPORTER,
+                parameters: {policyID: MOCK_POLICY_ID, email: 'admin@acme.com'},
+                settingName: CONST.ODOO_CONFIG.EXPORTER,
+                value: 'admin@acme.com',
+                oldValue: 'owner@acme.com',
+            },
+            {
+                name: 'vendor bill date',
+                update: () => updateOdooExportDate(MOCK_POLICY_ID, CONST.ODOO_EXPORT_DATE.REPORT_SUBMITTED, CONST.ODOO_EXPORT_DATE.LAST_EXPENSE),
+                command: WRITE_COMMANDS.UPDATE_ODOO_EXPORT_DATE,
+                parameters: {policyID: MOCK_POLICY_ID, value: CONST.ODOO_EXPORT_DATE.REPORT_SUBMITTED},
+                settingName: CONST.ODOO_CONFIG.EXPORT_DATE,
+                value: CONST.ODOO_EXPORT_DATE.REPORT_SUBMITTED,
+                oldValue: CONST.ODOO_EXPORT_DATE.LAST_EXPENSE,
+            },
+            {
+                name: 'default company card vendor',
+                update: () => updateOdooDefaultVendor(MOCK_POLICY_ID, '11', '12'),
+                command: WRITE_COMMANDS.UPDATE_ODOO_DEFAULT_VENDOR,
+                parameters: {policyID: MOCK_POLICY_ID, vendorID: '11'},
+                settingName: CONST.ODOO_CONFIG.DEFAULT_VENDOR_ID,
+                value: '11',
+                oldValue: '12',
+            },
+            {
+                name: 'company card account',
+                update: () => updateOdooCreditCardAccount(MOCK_POLICY_ID, '51', '52'),
+                command: WRITE_COMMANDS.UPDATE_ODOO_CREDIT_CARD_ACCOUNT,
+                parameters: {policyID: MOCK_POLICY_ID, creditCardAccountID: '51'},
+                settingName: CONST.ODOO_CONFIG.CREDIT_CARD_ACCOUNT_ID,
+                value: '51',
+                oldValue: '52',
+            },
+            {
+                name: 'export method',
+                update: () => updateOdooAccountingMethod(MOCK_POLICY_ID, COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH, COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL),
+                command: WRITE_COMMANDS.UPDATE_ODOO_ACCOUNTING_METHOD,
+                parameters: {policyID: MOCK_POLICY_ID, accountingMethod: COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH},
+                settingName: CONST.ODOO_CONFIG.ACCOUNTING_METHOD,
+                value: COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH,
+                oldValue: COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL,
+            },
+            {
+                name: 'Consolidated Travel Billing payable account',
+                update: () => updateOdooTravelInvoicingPayableAccount(MOCK_POLICY_ID, '61', '62'),
+                command: WRITE_COMMANDS.UPDATE_ODOO_TRAVEL_INVOICING_PAYABLE_ACCOUNT,
+                parameters: {policyID: MOCK_POLICY_ID, travelBillingPayableAccountID: '61'},
+                settingName: CONST.ODOO_CONFIG.TRAVEL_INVOICING_PAYABLE_ACCOUNT_ID,
+                value: '61',
+                oldValue: '62',
+            },
+        ])('writes the $name under config.export and restores it when the request fails', ({update, command, parameters, settingName, value, oldValue}) => {
+            // Given a policy whose Odoo export setting has an old value
+            // When the admin changes the setting
+            update();
+
+            // Then the command carries the new value, the export page shows it right away under config.export where the backend stores it, and a failure restores the old value with an error
+            expect(writeSpy).toHaveBeenCalledWith(command, parameters, expect.anything());
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {export: {[settingName]: value}, pendingFields: {[settingName]: ANY_VALUE}}}}}}],
+                failureData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {export: {[settingName]: oldValue}, errorFields: {[settingName]: ANY_VALUE}}}}}}],
+            });
+        });
+    });
+
+    describe('updateOdooAutoSync', () => {
+        it('writes the setting under config.autoSync.enabled and restores it when the request fails', () => {
+            // Given a policy whose Odoo auto-sync is on
+            // When the admin turns auto-sync off
+            updateOdooAutoSync(MOCK_POLICY_ID, false, true);
+
+            // Then the command carries the new value, and the toggle reads it from autoSync.enabled like the shared auto-sync check does, so a failure turns it back on with an error
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_ODOO_AUTO_SYNC, {policyID: MOCK_POLICY_ID, enabled: false}, expect.anything());
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {autoSync: {enabled: false}, pendingFields: {[CONST.ODOO_CONFIG.AUTO_SYNC]: ANY_VALUE}}}}}}],
+                failureData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {autoSync: {enabled: true}, errorFields: {[CONST.ODOO_CONFIG.AUTO_SYNC]: ANY_VALUE}}}}}}],
+            });
+        });
+    });
+
+    describe('payment and settlement settings', () => {
+        it.each([
+            {
+                name: 'reimbursed reports sync',
+                update: () => updateOdooSyncReimbursedReports(MOCK_POLICY_ID, false, true),
+                command: WRITE_COMMANDS.UPDATE_ODOO_SYNC_REIMBURSED_REPORTS,
+                parameters: {policyID: MOCK_POLICY_ID, enabled: false},
+                settingName: CONST.ODOO_CONFIG.SYNC_REIMBURSED_REPORTS,
+                value: false,
+                oldValue: true,
+            },
+            {
+                name: 'bill payment journal',
+                update: () => updateOdooBillPaymentJournal(MOCK_POLICY_ID, '7', '8'),
+                command: WRITE_COMMANDS.UPDATE_ODOO_BILL_PAYMENT_JOURNAL,
+                parameters: {policyID: MOCK_POLICY_ID, billPaymentJournalID: '7'},
+                settingName: CONST.ODOO_CONFIG.BILL_PAYMENT_JOURNAL_ID,
+                value: '7',
+                oldValue: '8',
+            },
+            {
+                name: 'Expensify Card settlements sync',
+                update: () => updateOdooSyncExpensifyCardSettlements(MOCK_POLICY_ID, false, true),
+                command: WRITE_COMMANDS.UPDATE_ODOO_SYNC_EXPENSIFY_CARD_SETTLEMENTS,
+                parameters: {policyID: MOCK_POLICY_ID, enabled: false},
+                settingName: CONST.ODOO_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
+                value: false,
+                oldValue: true,
+            },
+            {
+                name: 'Expensify Card settlement journal',
+                update: () => updateOdooSettlementsJournal(MOCK_POLICY_ID, '7', '8'),
+                command: WRITE_COMMANDS.UPDATE_ODOO_SETTLEMENTS_JOURNAL,
+                parameters: {policyID: MOCK_POLICY_ID, settlementsJournalID: '7'},
+                settingName: CONST.ODOO_CONFIG.SETTLEMENTS_JOURNAL_ID,
+                value: '7',
+                oldValue: '8',
+            },
+            {
+                name: 'Consolidated Travel Billing settlements sync',
+                update: () => updateOdooSyncTravelInvoicingSettlements(MOCK_POLICY_ID, false, true),
+                command: WRITE_COMMANDS.UPDATE_ODOO_SYNC_TRAVEL_INVOICING_SETTLEMENTS,
+                parameters: {policyID: MOCK_POLICY_ID, enabled: false},
+                settingName: CONST.ODOO_CONFIG.SYNC_TRAVEL_INVOICING_SETTLEMENTS,
+                value: false,
+                oldValue: true,
+            },
+            {
+                name: 'Consolidated Travel Billing settlement journal',
+                update: () => updateOdooTravelInvoicingSettlementsJournal(MOCK_POLICY_ID, '7', '8'),
+                command: WRITE_COMMANDS.UPDATE_ODOO_TRAVEL_INVOICING_SETTLEMENTS_JOURNAL,
+                parameters: {policyID: MOCK_POLICY_ID, travelBillingSettlementsJournalID: '7'},
+                settingName: CONST.ODOO_CONFIG.TRAVEL_INVOICING_SETTLEMENTS_JOURNAL_ID,
+                value: '7',
+                oldValue: '8',
+            },
+        ])('writes the $name under config.sync and restores it when the request fails', ({update, command, parameters, settingName, value, oldValue}) => {
+            // Given a policy whose Odoo payment or settlement setting has an old value
+            // When the admin changes the setting
+            update();
+
+            // Then the command carries the new value, the Advanced page shows it right away under config.sync where the backend stores it, and a failure restores the old value with an error
+            expect(writeSpy).toHaveBeenCalledWith(command, parameters, expect.anything());
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {sync: {[settingName]: value}, pendingFields: {[settingName]: ANY_VALUE}}}}}}],
+                failureData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {sync: {[settingName]: oldValue}, errorFields: {[settingName]: ANY_VALUE}}}}}}],
             });
         });
     });

@@ -6,6 +6,7 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchSuggestionUtils';
 
 import type CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import type {Report, ReportAction, SearchResults, Transaction, TransactionViolation} from '@src/types/onyx';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type IconAsset from '@src/types/utils/IconAsset';
@@ -32,10 +33,26 @@ import type {
     TransactionViolationGroupListItemType,
     TransactionPaidByGroupListItemType,
     TransactionWorkflowStageGroupListItemType,
+    TransactionHandledByGroupListItemType,
     TransactionWeekGroupListItemType,
     TransactionWithdrawalIDGroupListItemType,
     TransactionYearGroupListItemType,
 } from './SearchList/ListItem/types';
+
+/** A header check that covers a selected transaction through a group other than the one it is stored under */
+type OtherGroupCheck = {
+    /** The group-by count at the header check, lowered if that count falls. A rise past it means a new expense joined. */
+    claimedGroupCount?: number;
+};
+
+/** An expense unchecked out of a group checked while collapsed, as it was when unchecked */
+type UncheckedGroupRow = SelectedTransactionInfo & {
+    /**
+     * The group's count when the expense was unchecked, raised if the count rises while it's still there. Once the expense is deleted or merged, the
+     * group leaves it out until the count falls below this, since the count and total keep it until the group's search runs again.
+     */
+    groupCountWhenUnchecked?: number;
+};
 
 /** Model of the selected transaction */
 type SelectedTransactionInfo = {
@@ -109,6 +126,12 @@ type SelectedTransactionInfo = {
     /** Whether the transaction was selected through its group header */
     isSelectedViaGroup?: boolean;
 
+    /**
+     * Other groups whose header check also covers the transaction, each with the group-by count it was checked at, when one expense can sit in several
+     * groups (as with violations). `groupKey` stays the group the row is stored under, so loading or unchecking another group changes only that group's check.
+     */
+    otherGroupChecks?: Record<string, OtherGroupCheck>;
+
     /** Whether every transaction in the group is selected. Only a fully loaded group earns it, and a partly loaded one can only keep it. */
     isEntireGroupSelected?: boolean;
 
@@ -118,6 +141,12 @@ type SelectedTransactionInfo = {
     /** Set on a group selected under its own key: the totals the server returned for it, keyed by the breakdown each
      * one belongs to. The client cannot derive them, since the group stands for rows it never loaded. */
     groupTotalsByBreakdown?: Partial<Record<SearchFooterTotal, number>>;
+
+    /**
+     * Set on a group checked while collapsed whose expenses were then unchecked one by one under other groups, keyed like their rows, each as it was when
+     * unchecked. The group's entry stands for every other expense in it, so its count and total leave these out.
+     */
+    uncheckedRows?: Record<string, UncheckedGroupRow>;
 
     /** The group's count when the selection last covered all of it, so a rise past it means a new expense joined */
     coveredGroupCount?: number;
@@ -175,6 +204,12 @@ type BulkPaySelectionData = {
 
 type SortOrder = ValueOf<typeof CONST.SEARCH.SORT_ORDER>;
 type SearchColumnType = ValueOf<typeof CONST.SEARCH.TABLE_COLUMNS>;
+
+/** A row child that isn't a data column: the selection checkbox before the columns, or the arrow after them. */
+type SearchTableRowSlot = ValueOf<typeof CONST.SEARCH.TABLE_ROW_SLOTS>;
+
+/** Everything a Search table row lays out in order, so the table can be sized to exactly what its rows render. */
+type SearchTableColumn = SearchColumnType | SearchTableRowSlot;
 type SearchSortBy = SearchColumnType | ValueOf<typeof CONST.SEARCH.SORT_BY_COLUMNS>;
 type ExpenseSearchStatus = ValueOf<typeof CONST.SEARCH.STATUS.EXPENSE>;
 type ExpenseReportSearchStatus = ValueOf<typeof CONST.SEARCH.STATUS.EXPENSE_REPORT>;
@@ -193,6 +228,16 @@ type SearchChartCountDimension = ValueOf<typeof CONST.SEARCH.CHART_COUNT_DIMENSI
 // PieChart is not implemented so we exclude it here to prevent TypeScript errors in `SearchChartView.tsx`.
 type ChartView = Exclude<SearchView, 'table'>;
 type TableColumnSize = ValueOf<typeof CONST.SEARCH.TABLE_COLUMN_SIZES>;
+
+/** A table column's heading: its label or icon, and how it sorts. */
+type SearchColumnConfig = {
+    columnName: SearchColumnType;
+    translationKey: TranslationPaths | undefined;
+    icon?: IconAsset;
+    isColumnSortable: boolean;
+    sortColumnName?: SearchSortBy;
+    canEdit?: boolean;
+};
 type SearchDatePreset = ValueOf<typeof CONST.SEARCH.DATE_PRESETS>;
 type SearchWithdrawalType = ValueOf<typeof CONST.SEARCH.WITHDRAWAL_TYPE>;
 type SearchWithdrawalStatus = Array<ValueOf<typeof CONST.SEARCH.SETTLEMENT_STATUS>>;
@@ -224,7 +269,7 @@ type SearchQueryContextValue = {
     currentSearchQueryJSON: Readonly<SearchQueryJSON> | undefined;
     currentDefaultSearchQueryJSON: SearchQueryJSON | undefined;
     currentDefaultSearchQueryFilterKeys: Set<QueryFilterKey>;
-    suggestedSearches: Record<SearchKey, SearchTypeMenuItem>;
+    suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>;
     shouldResetSearchQuery: boolean;
 };
 
@@ -393,6 +438,7 @@ type SearchDateFilterKeys =
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED
+    | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWN
     | ReportFieldTextKey;
@@ -426,7 +472,16 @@ type SearchFilterKey =
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.LIMIT
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.COMPARE
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL
-    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT;
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS;
+
+/** A filter key the way query text spells it: its user-friendly spelling, `report-field-` plus the name for a report field, or the key itself when it has no user-friendly spelling */
+type SearchQueryTextKey =
+    | UserFriendlyKey
+    | `${typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.REPORT_FIELD}${string}`
+    | SearchFilterKey
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER;
 
 type RawFilterKey = SyntaxFilterKey | ValueOf<typeof CONST.SEARCH.SYNTAX_ROOT_KEYS>;
 
@@ -461,6 +516,9 @@ type SearchQueryAST = {
 
     /** Encoded ancestor path for an exact level-aware tag filter; empty selects independent tags. */
     tagParent?: string;
+
+    /** Violation names left out of each expense's violations, so an expense still matches through its other violations */
+    excludedViolations?: string[];
 };
 
 type SearchQueryJSON = {
@@ -500,7 +558,6 @@ type SearchParams = {
     queryJSON: Readonly<SearchQueryJSON>;
     searchKey: SearchKey | undefined;
     offset: number;
-    prevReportsLength?: number;
     shouldCalculateTotals: boolean;
     isLoading: boolean;
     shouldSaveRecentSearch?: boolean;
@@ -530,7 +587,8 @@ type GroupedItem =
     | TransactionApproverGroupListItemType
     | TransactionViolationGroupListItemType
     | TransactionPaidByGroupListItemType
-    | TransactionWorkflowStageGroupListItemType;
+    | TransactionWorkflowStageGroupListItemType
+    | TransactionHandledByGroupListItemType;
 
 type SearchChartDataRow = {
     /** The point plotted on the chart */
@@ -552,9 +610,13 @@ type SearchFilterCommonProps<T> = {
 };
 
 export type {
+    OtherGroupCheck,
     SelectedTransactionInfo,
+    UncheckedGroupRow,
     SelectedTransactions,
     SearchColumnType,
+    SearchTableColumn,
+    SearchTableRowSlot,
     SearchSortBy,
     SearchDateFilterKeys,
     SearchDateKey,
@@ -588,12 +650,14 @@ export type {
     RawQueryFilter,
     SearchFilterKey,
     UserFriendlyKey,
+    SearchQueryTextKey,
     SearchAutocompleteResult,
     PaymentData,
     BulkPaySelectionData,
     SearchAutocompleteQueryRange,
     SearchParams,
     TableColumnSize,
+    SearchColumnConfig,
     SearchGroupBy,
     SearchView,
     SearchFooterCount,

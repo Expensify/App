@@ -18,7 +18,8 @@ type WithPolicyConnectionsProps = WithPolicyProps & {
 type WithPolicyConnectionsImplProps<TProps extends WithPolicyConnectionsProps> = {
     WrappedComponent: ComponentType<TProps>;
     shouldBlockView: boolean;
-} & TProps;
+    wrappedProps: TProps;
+};
 
 /**
  * Higher-order component that fetches the connections data and populates
@@ -30,10 +31,10 @@ type WithPolicyConnectionsImplProps<TProps extends WithPolicyConnectionsProps> =
  * Only the active policy gets the complete policy data upon app start that includes the connections data.
  * For other policies, the connections data needs to be fetched when it's needed.
  */
-function WithPolicyConnectionsImpl<TProps extends WithPolicyConnectionsProps>({WrappedComponent, shouldBlockView, ...props}: WithPolicyConnectionsImplProps<TProps>) {
-    const {isFetchNeeded: isConnectionDataFetchNeeded, hasBeenFetched: hasConnectionsDataBeenFetched} = usePolicyConnectionsPrefetch(props.policy, true);
+function WithPolicyConnectionsImpl<TProps extends WithPolicyConnectionsProps>({WrappedComponent, shouldBlockView, wrappedProps}: WithPolicyConnectionsImplProps<TProps>) {
+    const {isFetchNeeded: isConnectionDataFetchNeeded, hasBeenFetched: hasConnectionsDataBeenFetched} = usePolicyConnectionsPrefetch(wrappedProps.policy, true);
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const isFetchingData = isConnectionDataFetchNeeded && !!props.policy?.id && !isBoolean(hasConnectionsDataBeenFetched);
+    const isFetchingData = isConnectionDataFetchNeeded && !!wrappedProps.policy?.id && !isBoolean(hasConnectionsDataBeenFetched);
 
     if (isFetchingData && shouldBlockView) {
         return <FullScreenLoadingIndicator shouldUseGoBackButton={shouldUseNarrowLayout} />;
@@ -41,7 +42,7 @@ function WithPolicyConnectionsImpl<TProps extends WithPolicyConnectionsProps>({W
 
     return (
         <WrappedComponent
-            {...(props as unknown as TProps)}
+            {...wrappedProps}
             isConnectionDataFetchNeeded={isConnectionDataFetchNeeded}
         />
     );
@@ -53,7 +54,7 @@ function withPolicyConnections<TProps extends WithPolicyConnectionsProps>(Wrappe
             <WithPolicyConnectionsImpl
                 WrappedComponent={WrappedComponent}
                 shouldBlockView={shouldBlockView}
-                {...props}
+                wrappedProps={props}
             />
         );
     }

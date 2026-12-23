@@ -39,6 +39,8 @@ const mockedCanUseTouchScreen = jest.mocked(canUseTouchScreen);
 const REPORT_ID = '12345';
 const TRANSACTION_ID = '67890';
 const ERROR_TIMESTAMP = '1770000000000000';
+const RECEIPT_ERROR_TIMESTAMP = '1770000000000001';
+const LATER_ERROR_TIMESTAMP = '1770000000000002';
 
 // The exact copy Web-Expensify returns for this case (Web-Expensify/lib/ReportAPI.php). It is English-only,
 // so it must never reach the screen.
@@ -66,6 +68,24 @@ function buildTransaction(overrides: Partial<Transaction> = {}): Transaction {
 /** A transaction the server reported as already moved, which lands under its own `reject` error field. */
 function buildTransactionWithRejectError(): Transaction {
     return buildTransaction({errorFields: {reject: {[ERROR_TIMESTAMP]: SERVER_REJECT_MESSAGE}}});
+}
+
+function buildTransactionWithReceiptAndServerError(serverRejection: string, receiptMessage?: string, laterError?: string): Transaction {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Onyx.merge combines server string errors and client ReceiptError entries on the same errors map at runtime.
+    const mixedErrors = {
+        [ERROR_TIMESTAMP]: serverRejection,
+        [RECEIPT_ERROR_TIMESTAMP]: {
+            error: CONST.IOU.RECEIPT_ERROR,
+            source: 'https://expensify.com/receipt.jpg',
+            filename: 'receipt.jpg',
+            action: CONST.IOU.ACTION_PARAMS.MONEY_REQUEST,
+            retryParams: '{}',
+            ...(receiptMessage !== undefined ? {message: receiptMessage} : {}),
+        },
+        ...(laterError !== undefined ? {[LATER_ERROR_TIMESTAMP]: laterError} : {}),
+    } as unknown as Transaction['errors'];
+
+    return buildTransaction({errors: mixedErrors});
 }
 
 describe('MoneyRequestReportTransactionItem - reject errors', () => {
@@ -160,6 +180,51 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         // Then: Only the dismissible message is shown, so the row's own red line does not repeat it
         expect(screen.getAllByText(translateLocal('iou.error.genericEditFailureMessage'))).toHaveLength(1);
         expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
+    });
+
+    it('should show a scanned expense server rejection error once when ReceiptError carries the same message', async () => {
+        const serverRejection = 'New expenses cannot be added to this report.';
+
+        // Given: A scanned expense rejected by the server, carrying both the server string error and a ReceiptError with that message
+        const transaction = buildTransactionWithReceiptAndServerError(serverRejection, serverRejection);
+
+        // When: The report transaction row renders the failed expense
+        await renderTransactionItem(transaction);
+
+        // Then: Only the dismissible error row shows the message, and TransactionItemRowRBR does not duplicate it
+        expect(screen.getAllByText(serverRejection)).toHaveLength(1);
+        expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
+    });
+
+    it('should not show an older ReceiptError message in the row when a newer message error supersedes it', async () => {
+        const serverRejection = 'New expenses cannot be added to this report.';
+        const laterError = 'Unable to find that request';
+
+        // Given: A failed scanned expense followed by a failed edit that added a newer string error
+        const transaction = buildTransactionWithReceiptAndServerError(serverRejection, serverRejection, laterError);
+
+        // When: The report transaction row renders the transaction errors
+        await renderTransactionItem(transaction);
+
+        // Then: Only the latest message error shows in ErrorMessageRow, and ReceiptError does not re-surface the older rejection in TransactionItemRowRBR
+        expect(screen.getByText(laterError)).toBeOnTheScreen();
+        expect(screen.queryByText(serverRejection)).not.toBeOnTheScreen();
+        expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
+    });
+
+    it('should still show the receipt failure message in the row when ReceiptError has no message', async () => {
+        const serverRejection = 'New expenses cannot be added to this report.';
+
+        // Given: A transaction with a string error and an ordinary ReceiptError without a server message
+        const transaction = buildTransactionWithReceiptAndServerError(serverRejection);
+
+        // When: The report transaction row renders both the message error and the receipt error
+        await renderTransactionItem(transaction);
+
+        // Then: Both the message error row and the row's receipt failure indicator are shown
+        expect(screen.getAllByText(serverRejection)).toHaveLength(1);
+        expect(screen.getByTestId('TransactionItemRowRBR')).toBeOnTheScreen();
+        expect(screen.getByText(translateLocal('iou.error.receiptFailureMessageShort'))).toBeOnTheScreen();
     });
 
     it('should not let the expense be opened while it carries a reject error', async () => {

@@ -110,6 +110,9 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     /** The order `initialSortColumn` is initially sorted in, used as the reset target for sort controls. */
     initialSortOrder: SortOrder;
 
+    /** Whether the current sort column or order is different from the initial sort. */
+    isSortingChanged: boolean;
+
     activeSearchString: string;
 
     /** Methods exposed by the Table component for programmatic control. */
@@ -143,6 +146,8 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     onSearchStringChange?: (searchString: string) => void;
 };
 
+const defaultActiveFilters: Record<string, string[]> = {};
+
 const defaultTableContextValue: TableContextValue<TableData, string> = {
     listRef: React.createRef(),
     measureScrollbarRef: () => {},
@@ -156,17 +161,31 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
     scrollWidth: undefined,
     rowWidth: undefined,
     tableWidth: 0,
-    activeFilters: {},
+    activeFilters: defaultActiveFilters,
     activeSorting: {
         columnKey: undefined,
         order: 'asc',
     },
     initialSortColumn: undefined,
     initialSortOrder: CONST.SEARCH.SORT_ORDER.ASC,
+    isSortingChanged: false,
     activeSearchString: '',
-    tableMethods: {} as TableMethods<string, string>,
+    tableMethods: {
+        updateSorting: () => {},
+        toggleColumnSorting: () => {},
+        getActiveSorting: () => ({...defaultTableContextValue.activeSorting}),
+        updateFilter: () => {},
+        getActiveFilters: () => ({...defaultActiveFilters}),
+        updateSearchString: () => {},
+        getActiveSearchString: () => defaultTableContextValue.activeSearchString,
+        handleSelectAll: () => {},
+        handleMultipleRowSelection: () => {},
+        handleSingleRowSelection: () => {},
+        clearSelection: () => {},
+        highlightItems: () => {},
+    },
     filterConfig: undefined,
-    listProps: {} as SharedListProps<TableData>,
+    listProps: {renderItem: undefined},
     hasActiveFilters: false,
     hasSearchString: false,
     tableListMetadata: {

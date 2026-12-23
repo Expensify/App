@@ -10,9 +10,11 @@ import type {
     DeleteDomainMemberParams,
     DeleteDomainParams,
     DeleteDomainSecurityGroupParams,
+    DenyDomainAccountMergeRequestParams,
     RemoveDomainAdminParams,
     RequestDomainAdminshipParams,
     ResetDomainMemberTwoFactorAuthParams,
+    RevokeDomainMemberSessionsParams,
     SetDefaultDomainSecurityGroupParams,
     SetTechnicalContactEmailParams,
     SetTwoFactorAuthExemptEmailForDomainParams,
@@ -26,7 +28,10 @@ import {getCommandURL} from '@libs/ApiUtils';
 import {USER_AVATARS} from '@libs/Avatars/UserAvatarCatalog';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
+import Growl from '@libs/Growl';
+import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
+import {getIsOffline} from '@libs/NetworkState';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
 import type {PersonalDetailsOnyxUpdate} from '@libs/PersonalDetailsUtils';
 import {getDefaultAvatarName} from '@libs/UserAvatarUtils';
@@ -50,6 +55,7 @@ import Onyx from 'react-native-onyx';
 import type {ScimTokenWithState} from './ScimToken/ScimTokenUtils';
 
 import {ScimTokenState} from './ScimToken/ScimTokenUtils';
+import {finishSigningOutOnAllDevices} from './Session';
 
 /**
  * Fetches a validation code that the user is supposed to put in the domain's DNS records to verify it
@@ -131,7 +137,11 @@ function resetDomainValidationError(accountID: number) {
  * when accessing the domain initial page
  */
 function openDomainPage(domainAccountID: number) {
-    API.read(READ_COMMANDS.OPEN_DOMAIN_PAGE, {domainAccountID});
+    const key = `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoadingMembers: true}}];
+    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoadingMembers: false}}];
+
+    API.read(READ_COMMANDS.OPEN_DOMAIN_PAGE, {domainAccountID}, {optimisticData, successData: finallyData, failureData: finallyData});
 }
 
 /**
@@ -1137,6 +1147,71 @@ function declineDomainAdminshipRequest(domainAccountID: number, accountID: numbe
     };
 
     API.write(WRITE_COMMANDS.DECLINE_DOMAIN_ADMINSHIP_REQUEST, parameters, {optimisticData, successData, failureData});
+}
+
+/** Keeps the request visible until denial succeeds so offline and failed submissions remain retryable. */
+function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: string) {
+    const reviewKey = `${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}` as const;
+    const pendingActionsKey = `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}` as const;
+    const errorsKey = `${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS | typeof ONYXKEYS.COLLECTION.DOMAIN_ERRORS>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: pendingActionsKey,
+            value: {accountMergeRequest: {[mergeRequestID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}},
+        },
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: errorsKey,
+            value: {accountMergeRequestErrors: {[mergeRequestID]: {errors: null}}},
+        },
+    ];
+    // The backend removes the review entry, so success drops it outright and clears our pending action and error.
+    const successData: Array<
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW | typeof ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS | typeof ONYXKEYS.COLLECTION.DOMAIN_ERRORS>
+    > = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: reviewKey,
+            value: {[mergeRequestID]: null},
+        },
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: pendingActionsKey,
+            value: {accountMergeRequest: {[mergeRequestID]: null}, accountMergeRequestDenySuccess: {[mergeRequestID]: true}},
+        },
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: errorsKey,
+            value: {accountMergeRequestErrors: {[mergeRequestID]: null}},
+        },
+    ];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS | typeof ONYXKEYS.COLLECTION.DOMAIN_ERRORS>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: pendingActionsKey,
+            value: {accountMergeRequest: {[mergeRequestID]: {pendingAction: null}}},
+        },
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: errorsKey,
+            value: {accountMergeRequestErrors: {[mergeRequestID]: {errors: getMicroSecondOnyxErrorWithTranslationKey('domain.admins.declineRequestError')}}},
+        },
+    ];
+    const parameters: DenyDomainAccountMergeRequestParams = {domainAccountID, mergeRequestID};
+    return API.write(WRITE_COMMANDS.DENY_DOMAIN_ACCOUNT_MERGE_REQUEST, parameters, {optimisticData, successData, failureData});
+}
+
+function clearDomainAccountMergeRequestError(domainAccountID: number, mergeRequestID: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}`, {accountMergeRequestErrors: {[mergeRequestID]: {errors: null}}});
+    Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {accountMergeRequest: {[mergeRequestID]: null}});
+}
+
+/**
+ * Clears a denied account merge request's confirmation marker once its toast has been shown, so it never resurfaces on a later visit.
+ */
+function clearDomainAccountMergeRequestDenySuccess(domainAccountID: number, mergeRequestID: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {accountMergeRequestDenySuccess: {[mergeRequestID]: null}});
 }
 
 /**
@@ -2151,6 +2226,44 @@ function resetDomainMemberTwoFactorAuth(domainAccountID: number, targetAccountID
     API.write(WRITE_COMMANDS.RESET_DOMAIN_MEMBER_TWO_FACTOR_AUTH, params, {optimisticData, failureData, successData});
 }
 
+/**
+ * Signs a domain member out on all of their devices. The request waits for the server and is never queued, because
+ * replaying it after reconnecting could sign the member out long after the admin gave up on it.
+ *
+ * @returns whether the member was signed out, so the confirmation can stay open with an error and offer a retry
+ */
+async function revokeDomainMemberSessions(domainAccountID: number, accountID: number, translate: LocalizedTranslate): Promise<boolean> {
+    if (getIsOffline()) {
+        return false;
+    }
+
+    try {
+        const params: RevokeDomainMemberSessionsParams = {
+            domainAccountID,
+            accountIDList: String(accountID),
+        };
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Sign-out must wait for the server response and must never enter the persisted write queue.
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.REVOKE_DOMAIN_MEMBER_SESSIONS, params);
+        // These outcome fields aren't on the shared Response type, where a `status` key would clash with the HTTP status other responses use.
+        const outcome: Record<string, unknown> = response ?? {};
+        if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS || outcome.status !== CONST.DOMAIN.REVOKE_MEMBER_SESSIONS_STATUS.COMPLETED) {
+            return false;
+        }
+
+        // An admin who signs out their own account loses this session too, so they follow the self-service sign-out.
+        if (outcome.wasCallerSignedOut === true) {
+            await finishSigningOutOnAllDevices(translate);
+            return true;
+        }
+
+        Growl.success({bodyText: translate('domain.members.signOutAllDevicesSuccess'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+        return true;
+    } catch (error) {
+        Log.hmmm('Unable to sign out domain member on all devices', {error});
+        return false;
+    }
+}
+
 function exportMembersToCSV(domainAccountID: number, onDownloadFailed: () => void, translate: LocalizedTranslate) {
     const finalParameters = enhanceParameters(WRITE_COMMANDS.EXPORT_DOMAIN_MEMBERS_CSV, {
         domainAccountID,
@@ -2765,6 +2878,7 @@ function clearDomainHighlightItems(domainAccountID: number) {
 }
 
 export {
+    revokeDomainMemberSessions,
     getDomainValidationCode,
     validateDomain,
     resetDomainValidationError,
@@ -2793,6 +2907,9 @@ export {
     clearAdminError,
     revokeDomainAdminAccess,
     declineDomainAdminshipRequest,
+    denyDomainAccountMergeRequest,
+    clearDomainAccountMergeRequestError,
+    clearDomainAccountMergeRequestDenySuccess,
     clearAdminshipRequesterError,
     clearStaleAdminshipRequesterErrors,
     resetDomain,

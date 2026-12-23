@@ -2,6 +2,7 @@ import type * as AppImport from '@libs/actions/App';
 
 import * as OnyxUpdates from '@userActions/OnyxUpdates';
 
+import CONST from '@src/CONST';
 import type {OnyxUpdatesFromServer, Response as OnyxResponse} from '@src/types/onyx';
 import createProxyForObject from '@src/utils/createProxyForObject';
 
@@ -44,9 +45,10 @@ const getMissingOnyxUpdates = jest.fn((updateIDFrom: number, updateIDTo: number)
     if (updates.length === 0) {
         for (let i = updateIDFrom + 1; i <= updateIDTo; i++) {
             updates.push({
+                type: CONST.ONYX_UPDATE_TYPES.HTTPS,
                 lastUpdateID: i,
                 previousUpdateID: i - 1,
-            } as OnyxUpdatesFromServer<never>);
+            });
         }
     }
 

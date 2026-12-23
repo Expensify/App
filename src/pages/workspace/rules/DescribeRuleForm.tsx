@@ -15,7 +15,8 @@ import useOnyx from '@hooks/useOnyx';
 import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getDecodedCategoryName} from '@libs/CategoryUtils';
+import {getGeneratedRuleDraft} from '@libs/GeneratedRuleUtils';
+import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
 
 import {
@@ -31,12 +32,11 @@ import {
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/NewRulePromptForm';
-import type {PolicyCategories, PolicyCategory} from '@src/types/onyx';
+import type {PolicyCategory} from '@src/types/onyx';
 import type {GeneratedRuleState, GeneratedRuleType, GeneratedRuleValues} from '@src/types/onyx/GeneratedRule';
 
 import type {ReactNode} from 'react';
-import type {StyleProp, TextInputKeyPressEvent, ViewStyle} from 'react-native';
-import type {OnyxEntry} from 'react-native-onyx';
+import type {NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextInputKeyPressEvent, ViewStyle} from 'react-native';
 
 import {useFocusEffect} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
@@ -98,39 +98,19 @@ type DescribeRuleFormProps = {
     onFinish?: () => void;
 };
 
+type ScrollPosition = {
+    offset: number;
+    visibleHeight: number;
+};
+
 type PendingGeneration = {
     generationID: string;
     prompt: string;
 };
 
-const GENERATED_RULE_TYPES = new Set<string>(Object.values(CONST.GENERATED_RULE.RULE_TYPE));
-
 /** Returns whether a description with this answer can become an agent rule */
 function isAgentRuleFallbackState(state: GeneratedRuleState): boolean {
     return state === CONST.GENERATED_RULE.STATE.UNSUPPORTED || state === CONST.GENERATED_RULE.STATE.MULTIPLE_RULES || state === CONST.GENERATED_RULE.STATE.AGENT_RULE;
-}
-
-/** Replaces the generated categories with the workspace's own spelling of them, and drops any the workspace has no enabled category for */
-function withPolicyCategories(values: GeneratedRuleValues, policyCategories: OnyxEntry<PolicyCategories>): GeneratedRuleValues {
-    const {category, categoriesToMatch, ...rest} = values;
-    // Decode each enabled category once instead of once per generated category. The first match wins, like Array.find.
-    const policyCategoryNameByDecodedName = new Map<string, string>();
-    for (const candidate of Object.values(policyCategories ?? {})) {
-        if (!candidate.enabled) {
-            continue;
-        }
-        const decodedName = getDecodedCategoryName(candidate.name);
-        if (!policyCategoryNameByDecodedName.has(decodedName)) {
-            policyCategoryNameByDecodedName.set(decodedName, candidate.name);
-        }
-    }
-    const findPolicyCategoryName = (categoryName: string) => policyCategoryNameByDecodedName.get(getDecodedCategoryName(categoryName));
-    const policyCategoryName = category ? findPolicyCategoryName(category) : undefined;
-    return {
-        ...rest,
-        ...(policyCategoryName ? {category: policyCategoryName} : {}),
-        ...(categoriesToMatch ? {categoriesToMatch: categoriesToMatch.flatMap((categoryName) => findPolicyCategoryName(categoryName) ?? [])} : {}),
-    };
 }
 
 function DescribeRuleForm({
@@ -159,6 +139,8 @@ function DescribeRuleForm({
     const scrollWithKeyboard = useKeyboardDrivenScroll(scrollViewRef);
     const inputRef = useRef<AnimatedTextInputRef>(null);
     const inputTopOffsetRef = useRef(0);
+    const inputHeightRef = useRef(0);
+    const scrollPositionRef = useRef<ScrollPosition>(undefined);
     const pendingGenerationRef = useRef<PendingGeneration>(undefined);
     const [submittedGenerationID, setSubmittedGenerationID] = useState<string>();
     const [generatedRule] = useOnyx(ONYXKEYS.GENERATED_RULE);
@@ -207,25 +189,18 @@ function DescribeRuleForm({
             clearGeneratedRule();
             return;
         }
-        // Concierge picks the rule type itself. It can answer with a rule type other than `ruleType`, or with a rule type
-        // that this app version does not know.
-        const canApplyRuleType = ruleType ? generatedRuleType === ruleType : GENERATED_RULE_TYPES.has(generatedRuleType ?? '');
-        if (!generatedRuleType || !canApplyRuleType) {
+        const {draft, error} = getGeneratedRuleDraft(generatedRuleType, generatedRuleValues, {policyCategories, ruleType, isCategoryEligible});
+        if (error === CONST.GENERATED_RULE.STATE.UNSUPPORTED) {
             setNewRulePromptError(CONST.GENERATED_RULE.STATE.UNSUPPORTED);
             clearGeneratedRule();
             return;
         }
-        const values = withPolicyCategories(generatedRuleValues ?? {}, policyCategories);
-        const hasCategoryWithRule = [values.category, ...(values.categoriesToMatch ?? [])].some((categoryName) => {
-            const policyCategory = categoryName ? policyCategories?.[categoryName] : undefined;
-            return !!policyCategory && !!isCategoryEligible && !isCategoryEligible(policyCategory, generatedRuleType);
-        });
-        if (hasCategoryWithRule) {
+        if (!draft) {
             setNewRulePromptErrorMessage('workspace.rules.newRule.promptErrors.categoryHasRule');
             clearGeneratedRule();
             return;
         }
-        onRuleGenerated(values, generatedRuleType);
+        onRuleGenerated(draft.values, draft.ruleType);
         finish();
     }, [
         finish,
@@ -313,6 +288,25 @@ function DescribeRuleForm({
         scrollWithKeyboard(inputTopOffsetRef.current);
     };
 
+    // Typing sends no new focus, so the first change after a scroll brings back a box that fits but is partly hidden
+    const scrollToInputAfterScroll = () => {
+        const scrollPosition = scrollPositionRef.current;
+        // Browsers already scroll the caret into view on typing, so a second scroll would make the page jump
+        if (!scrollPosition || getPlatform() === CONST.PLATFORM.WEB) {
+            return;
+        }
+        scrollPositionRef.current = undefined;
+        const inputTop = inputTopOffsetRef.current;
+        const inputBottom = inputTop + inputHeightRef.current;
+        const isInputVisible = inputTop >= scrollPosition.offset && inputBottom <= scrollPosition.offset + scrollPosition.visibleHeight;
+        // A box taller than the screen can't fit, and scrolling to its top would hide the line being typed
+        const canInputFit = inputHeightRef.current <= scrollPosition.visibleHeight;
+        if (isInputVisible || !canInputFit) {
+            return;
+        }
+        scrollWithKeyboard(inputTop, {shouldIgnoreEarlierDrag: true});
+    };
+
     const describeSuggestedRule = (suggestedPrompt: string) => {
         Log.info('[GenerateRule] Tried the suggested description', false, {policyID, generationID: refusal?.generationID, reason: refusal?.reason});
         formRef.current?.resetForm({[INPUT_IDS.PROMPT]: suggestedPrompt});
@@ -328,7 +322,7 @@ function DescribeRuleForm({
             formID={ONYXKEYS.FORMS.NEW_RULE_PROMPT_FORM}
             validate={validate}
             onSubmit={submit}
-            submitButtonText={canCreateAnyway ? translate('workspace.rules.newRule.impossible.createAnyway') : submitButtonText}
+            submitButtonText={canCreateAnyway ? translate('workspace.rules.newRule.createAnyway') : submitButtonText}
             style={style}
             addBottomSafeAreaPadding={addBottomSafeAreaPadding}
             shouldUseScrollView={shouldUseScrollView}
@@ -343,12 +337,16 @@ function DescribeRuleForm({
             // An empty description sends no request, so nothing would stop a loading state that starts on the press.
             shouldShowLoadingImmediatelyOnPress={!canSkipDescription}
             keyboardSubmitBehavior={CONST.KEYBOARD_SUBMIT_BEHAVIOR.SUBMIT_ONLY}
+            onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
+                scrollPositionRef.current = {offset: event.nativeEvent.contentOffset.y, visibleHeight: event.nativeEvent.layoutMeasurement.height};
+            }}
         >
             {children}
             <View
                 style={inputContainerStyle}
                 onLayout={(event) => {
                     inputTopOffsetRef.current = event.nativeEvent.layout.y;
+                    inputHeightRef.current = event.nativeEvent.layout.height;
                 }}
             >
                 <InputWrapper
@@ -364,6 +362,7 @@ function DescribeRuleForm({
                     onKeyPress={submitFormOnModEnter}
                     onFocus={scrollToFocusedInput}
                     onBlur={resetScrollOnKeyboardReopen}
+                    onValueChange={scrollToInputAfterScroll}
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.DESCRIBE_RULE_INPUT}
                     maxLength={CONST.GENERATED_RULE.PROMPT_MAX_LENGTH}
                     multiline

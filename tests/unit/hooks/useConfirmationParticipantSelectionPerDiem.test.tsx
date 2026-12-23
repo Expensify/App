@@ -5,7 +5,6 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useConfirmationParticipantSelection from '@hooks/useConfirmationParticipantSelection';
 
-import {setMoneyRequestCategory} from '@userActions/IOU/MoneyRequest';
 import {resetPerDiemCustomUnit} from '@userActions/IOU/PerDiem';
 
 import CONST from '@src/CONST';
@@ -19,6 +18,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../../utils/collections/policies';
+import getOnyxValue from '../../utils/getOnyxValue';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 const TRANSACTION_ID = 'transaction-1';
@@ -131,7 +131,9 @@ describe('useConfirmationParticipantSelection for per diem', () => {
         // Then the draft moves to the new workspace's per diem unit, which clears the destination and subrates the old
         // workspace's rates were picked from, and the category becomes the new unit's default
         expect(resetPerDiemCustomUnit).toHaveBeenCalledWith(TRANSACTION_ID, DESTINATION_UNIT_ID, DESTINATION_POLICY_ID);
-        expect(setMoneyRequestCategory).toHaveBeenCalledWith(TRANSACTION_ID, DESTINATION_CATEGORY, undefined);
+        // The category is reset by the helper the report picker shares, so it is read from the draft it is written to
+        const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`);
+        expect(draft?.category).toBe(DESTINATION_CATEGORY);
     });
 
     it('keeps the per diem form when the same workspace is picked again', async () => {
