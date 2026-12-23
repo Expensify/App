@@ -67,6 +67,7 @@ import type {MoreMenuCardVisibility} from './moreMenuCardMotion';
 
 import {getMoreMenuCardMotionStyles, startMoreMenuCardEntry} from './moreMenuCardMotion';
 import MoreMenuItemIcon from './MoreMenuItemIcon';
+import useEndPressOnContextMenu from './useEndPressOnContextMenu';
 
 type MoreMenuPopoverProps = {
     isVisible: boolean;
@@ -200,6 +201,11 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
     });
     // A pressed entry looks like a hovered row of the wide layout until the press ends.
     const [pressedItemID, setPressedItemID] = useState<MoreMenuItem['id']>();
+    // The browser's context menu takes a long press over, and a link row it opens on is focused without the keyboard.
+    useEndPressOnContextMenu(isVisible, () => {
+        setPressedItemID(undefined);
+        setFocusedIndex(-1);
+    });
 
     const selectItem = (item: MoreMenuItem) => onItemPicked(() => openItem(item));
 
