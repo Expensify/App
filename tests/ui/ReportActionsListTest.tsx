@@ -434,17 +434,14 @@ describe('ReportActionsList (body)', () => {
         {name: 'closes the keyboard when a chat is dragged', isExpense: false, expected: 'on-drag'},
         {name: 'keeps the keyboard open when an expense is dragged', isExpense: true, expected: 'none'},
     ])('$name', ({isExpense, expected}) => {
-        // Given a chat, or an expense whose fields save what was typed when the keyboard closes
         mockUseNetwork.mockReturnValue({isOffline: false});
         jest.mocked(useIsFinancialReportOrExpenseThread).mockReturnValue(isExpense);
         renderReportActionsList();
         const listProps = getCapturedListProps();
         const {renderScrollComponent} = jest.requireActual<typeof ActionSheetAwareScrollView>('@components/ActionSheetAwareScrollView');
 
-        // When the list renders its scroll view
         render(renderScrollComponent({keyboardDismissMode: listProps?.keyboardDismissMode, testID: 'scroll-view'}));
 
-        // Then only the chat closes the keyboard, so scrolling an expense doesn't save a half-typed amount
         expect(screen.getByTestId('scroll-view')).toHaveProp('keyboardDismissMode', expected);
     });
 

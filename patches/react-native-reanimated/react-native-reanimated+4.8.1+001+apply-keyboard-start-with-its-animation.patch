@@ -2,12 +2,11 @@ diff --git a/node_modules/react-native-reanimated/Common/cpp/reanimated/NativeMo
 index 8089673..c6b14b2 100644
 --- a/node_modules/react-native-reanimated/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
 +++ b/node_modules/react-native-reanimated/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
-@@ -822,6 +822,10 @@
+@@ -822,6 +822,9 @@
      return handleEventAndFlush(eventType, tag, payload, GrandCallbackSource::Event);
    }
  
 +  if (eventType == "onKeyboardMoveStart") {
-+    // iOS animates only the updates made during this event together with the keyboard, so they can't wait for React's commit.
 +    updatesRegistryManager_->unpauseReanimatedCommits();
 +  }
    auto res = handleEvent(eventType, tag, payload, currentTime);
