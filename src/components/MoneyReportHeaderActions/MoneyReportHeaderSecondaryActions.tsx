@@ -71,6 +71,7 @@ import {getSecondaryReportActions} from '@libs/ReportSecondaryActionUtils';
 import {
     canApproveIOU,
     canIOUBePaid as canIOUBePaidAction,
+    getSidePanelBasePath,
     hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils,
     hasViolations as hasViolationsReportUtils,
     isAllowedToApproveExpenseReport,
@@ -86,7 +87,7 @@ import {setSingleExpenseReportView} from '@userActions/ReportLayout';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 import {loginSelector} from '@src/selectors/PersonalDetails';
 import {createMoveExpenseReportNVPSelector} from '@src/selectors/Report';
@@ -506,9 +507,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
             icon: expensifyIcons.Clock,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.REPORT_HISTORY,
             onSelected: () => {
-                // The side panel's report is not the active route, so anchor the history to it, like View details does
-                const basePath = isInSidePanel && moneyRequestReport?.reportID ? ROUTES.REPORT_WITH_ID.getRoute(moneyRequestReport.reportID) : undefined;
-                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.REPORT_HISTORY.path, basePath));
+                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.REPORT_HISTORY.path, getSidePanelBasePath(moneyRequestReport, isInSidePanel)));
             },
         },
         ...exportActionEntries,
