@@ -134,6 +134,8 @@ import type {
     InsightsGraphKey,
     InsightsResponseTagLevels,
     InsightsSearchKey,
+    InsightsSortOrders,
+    InsightsSortOrderSearchKey,
     InsightsViolationStageSearchKey,
 } from './InsightsDashboard';
 import type InsightsDetails from './InsightsDetails';
@@ -369,6 +371,8 @@ export type {
     InsightsGraphKey,
     InsightsResponseTagLevels,
     InsightsSearchKey,
+    InsightsSortOrders,
+    InsightsSortOrderSearchKey,
     InsightsViolationStageSearchKey,
     IntroSelected,
     IssueNewCard,

@@ -1,6 +1,6 @@
 /** Declares the charts each Insights dashboard renders and how they map to backend graph slots and search views. */
 
-import type {GroupedItem, SearchChartCountDimension, SearchChartMetric, SearchGroupBy, SearchView} from '@components/Search/types';
+import type {GroupedItem, SearchChartCountDimension, SearchChartMetric, SearchGroupBy, SearchView, SortOrder} from '@components/Search/types';
 
 import {arePaymentsEnabled} from '@libs/PolicyUtils/payments';
 import {canEditWorkspaceSettings} from '@libs/PolicyUtils/permissions';
@@ -98,11 +98,17 @@ type InsightsChartSpec = {
     graphKey: InsightsGraphKey;
     titleKey: TranslationPaths;
 
+    /** Line under the title naming who the chart ranks, left out by charts whose title already says it */
+    subtitleKey?: TranslationPaths;
+
     /** Title shown when the chart has nothing to plot */
     emptyTitleKey: TranslationPaths;
 
     /** Subtitle shown when the chart has nothing to plot, left out by charts that suggest changing the date or workspace */
     emptyDescriptionKey?: TranslationPaths;
+
+    /** Sentence shown in place of the empty state when rules or an AI agent handled every report of the chart's stage, so it has no member to rank */
+    fullyAutomatedDescriptionKey?: TranslationPaths;
 
     view: SearchView;
 
@@ -118,8 +124,11 @@ type InsightsChartSpec = {
     /** What the chart aggregates by, left out by charts that follow the page's group-by filter */
     groupBy?: SearchGroupBy;
     sortBy?: string;
-    sortOrder?: string;
+    sortOrder?: SortOrder;
     limit?: number;
+
+    /** Lets the user rank the chart the other way round once it has more items than its `limit` shows. The chart's own `sortOrder` is the default. */
+    hasSortOrderControl?: boolean;
     workflowStage?: ValueOf<typeof CONST.SEARCH.WORKFLOW_STAGES>;
 
     /** Narrows the chart's query to expenses that have these */
@@ -151,6 +160,9 @@ type InsightsChartSpec = {
 
     /** Shows the time period in the average's pill, like "$61k monthly avg" instead of "$61k avg" */
     shouldNameAveragePeriod?: boolean;
+
+    /** Writes every duration in hours, or in days when the longest is a day or more, instead of each in its own unit */
+    shouldWriteDurationsInHoursOrDays?: boolean;
 };
 
 /** Sections of a ranking chart's points, which unlike a time chart's also get the item's recent history */
@@ -341,11 +353,14 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 sortBy: CONST.SEARCH.SORT_BY_COLUMNS.AVERAGE_TIME,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 stages: WORKFLOW_STAGES,
+                shouldWriteDurationsInHoursOrDays: true,
             },
             {
                 graphKey: CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT,
                 rankedItems: CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS,
                 titleKey: 'insightsPage.longestToSubmit',
+                subtitleKey: 'common.members',
+                fullyAutomatedDescriptionKey: 'insightsPage.fullyAutomated.submitted',
                 emptyTitleKey: 'insightsPage.chartEmptyState.noSubmittedReports',
                 workflowStage: CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED,
                 view: CONST.SEARCH.VIEW.BAR,
@@ -354,11 +369,15 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 sortBy: CONST.SEARCH.SORT_BY_COLUMNS.AVERAGE_TIME,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
+                hasSortOrderControl: true,
+                shouldWriteDurationsInHoursOrDays: true,
             },
             {
                 graphKey: CONST.INSIGHTS.GRAPH.SLOWEST_TO_APPROVE,
                 rankedItems: CONST.INSIGHTS.RANKED_ITEMS.APPROVERS,
                 titleKey: 'insightsPage.slowestToApprove',
+                subtitleKey: 'common.members',
+                fullyAutomatedDescriptionKey: 'insightsPage.fullyAutomated.approved',
                 emptyTitleKey: 'insightsPage.chartEmptyState.noApprovedReports',
                 workflowStage: CONST.SEARCH.WORKFLOW_STAGES.SUBMITTED_APPROVED,
                 view: CONST.SEARCH.VIEW.BAR,
@@ -368,11 +387,15 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 sortBy: CONST.SEARCH.SORT_BY_COLUMNS.AVERAGE_TIME,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
+                hasSortOrderControl: true,
+                shouldWriteDurationsInHoursOrDays: true,
             },
             {
                 graphKey: CONST.INSIGHTS.GRAPH.MOST_TIME_TO_PAY,
                 rankedItems: CONST.INSIGHTS.RANKED_ITEMS.PAYERS,
                 titleKey: 'insightsPage.mostTimeToPay',
+                subtitleKey: 'common.members',
+                fullyAutomatedDescriptionKey: 'insightsPage.fullyAutomated.paid',
                 emptyTitleKey: 'insightsPage.chartEmptyState.noPaidReports',
                 workflowStage: CONST.SEARCH.WORKFLOW_STAGES.APPROVED_PAID,
                 view: CONST.SEARCH.VIEW.BAR,
@@ -382,6 +405,8 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 sortBy: CONST.SEARCH.SORT_BY_COLUMNS.AVERAGE_TIME,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
+                hasSortOrderControl: true,
+                shouldWriteDurationsInHoursOrDays: true,
             },
         ],
     },
@@ -623,6 +648,14 @@ function applyViolationStage(chart: InsightsChartSpec, stage: InsightsViolationS
     return {...chart, ...VIOLATION_STAGE_FILTERS[stage]};
 }
 
+/** Ranks a chart with a sort order control in the given order. Other charts, or no order, keep the chart as declared. */
+function applySortOrder<TChart extends InsightsChartSpec>(chart: TChart, sortOrder: SortOrder | undefined): TChart {
+    if (!chart.hasSortOrderControl || !sortOrder) {
+        return chart;
+    }
+    return {...chart, sortOrder};
+}
+
 /** Returns the dashboard's chart with the given graph key, pointed at the given violation stage. */
 function getChartSpec(dashboardID: InsightsDashboardID, graphKey: string, stage: InsightsViolationStage | undefined): InsightsChartSpec | undefined {
     const {headlineChart, supportingCharts} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
@@ -642,6 +675,7 @@ function getViolationStage(chart: InsightsChartSpec, violationStages: InsightsVi
 }
 
 export {
+    applySortOrder,
     applyViolationStage,
     getAccessibleDashboards,
     getChartSpec,

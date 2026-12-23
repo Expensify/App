@@ -11683,6 +11683,8 @@ const CONST = {
 
         /** Prefix of the saved filter keys that hold the violation stage a user picked for one graph, followed by the graph key */
         VIOLATION_STAGE_SEARCH_KEY_PREFIX: 'insightsViolationStage_',
+        /** Prefix of the saved filter keys that hold the sort order a user picked on one graph, followed by the graph key */
+        SORT_ORDER_SEARCH_KEY_PREFIX: 'insightsSortOrder_',
 
         /** What a ranking graph that offers Exclude ranks, naming its items in the Exclude panel and the Excluding line */
         RANKED_ITEMS: {

@@ -1556,9 +1556,22 @@ const translations = {
         efficiency: 'Efficiency',
         workflowEfficiency: 'Workflow efficiency',
         averageProcessingTime: 'Average processing time',
-        longestToSubmit: 'Longest to submit',
-        slowestToApprove: 'Slowest to approve',
-        mostTimeToPay: 'Most time to pay',
+        // @context Title of a chart that ranks submitters by how long they take to submit reports. A duration label ("time taken to submit"), not "it's time to submit".
+        longestToSubmit: 'Time to submit',
+        // @context Title of a chart that ranks approvers by how long they take to approve reports. A duration label ("time taken to approve"), not "it's time to approve".
+        slowestToApprove: 'Time to approve',
+        // @context Title of a chart that ranks payers by how long they take to pay reports. A duration label ("time taken to pay"), not "it's time to pay".
+        mostTimeToPay: 'Time to pay',
+        sortOrder: {
+            slowest: 'Slowest',
+            fastest: 'Fastest',
+        },
+        fullyAutomated: {
+            title: 'Fully automated',
+            submitted: 'Every report in this range was submitted by rules or an AI agent.',
+            approved: 'Every report in this range was approved by rules or an AI agent.',
+            paid: 'Every report in this range was paid automatically.',
+        },
         averageDays: 'Average days',
         runningTotal: 'Running total',
         futureExpensesNotShown: (amount: string) => `Not shown: ${amount} in future expenses.`,
@@ -1596,6 +1609,7 @@ const translations = {
             setUp: 'Set up',
             create: 'Create',
             lessThanHours: (formattedHours: string) => `<${formattedHours} hours`,
+            lessThanDays: (formattedDays: string) => `<${formattedDays} days`,
         },
         exclude: {
             title: 'Exclude',
