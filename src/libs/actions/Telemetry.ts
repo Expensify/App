@@ -8,5 +8,5 @@ function setLastMeasuredDatabaseSize(measurement: DatabaseSizeMeasurement): Prom
     return Onyx.set(ONYXKEYS.LAST_MEASURED_DATABASE_SIZE, measurement);
 }
 
-// eslint-disable-next-line import/prefer-default-export
+// eslint-disable-next-line hosted/prefer-default-export
 export {setLastMeasuredDatabaseSize};

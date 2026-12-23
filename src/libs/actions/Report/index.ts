@@ -1221,7 +1221,7 @@ function addActions({
 
     // FullStory can't capture keyboard events, so emit a custom event to track every Concierge message, including Enter-key sends
     if (isConciergeChat) {
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- FullStory schema uses external snake_case keys.
+        // eslint-disable-next-line hosted/naming-convention -- FullStory schema uses external snake_case keys.
         trackFullstoryEvent(CONST.FULLSTORY.EVENT.CONCIERGE_MESSAGE_SENT, {has_attachment: !!file});
     }
 

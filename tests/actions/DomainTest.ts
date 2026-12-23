@@ -165,7 +165,7 @@ describe('actions/Domain', () => {
             const optimisticUpdate = TestHelper.getRequiredOnyxUpdate(onyxData, 'optimisticData', `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, Onyx.METHOD.MERGE, true);
 
             expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.REQUEST_DOMAIN_ADMINSHIP, {domainAccountID}, expect.anything());
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(optimisticUpdate.value).toMatchObject({domain_adminRequesters: {[currentUserAccountID]: 'read'}});
 
             apiWriteSpy.mockRestore();
@@ -181,7 +181,7 @@ describe('actions/Domain', () => {
             const [, , onyxData] = TestHelper.getRequiredWriteCall(apiWriteSpy.mock.calls, 0);
             const failureUpdate = TestHelper.getRequiredOnyxUpdate(onyxData, 'failureData', `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, Onyx.METHOD.MERGE, true);
 
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(failureUpdate.value).toMatchObject({domain_adminRequesters: {[currentUserAccountID]: null}});
 
             apiWriteSpy.mockRestore();
@@ -456,7 +456,7 @@ describe('actions/Domain', () => {
             const highlightUpdate = TestHelper.getRequiredOnyxUpdate(onyxData, 'failureData', `${ONYXKEYS.COLLECTION.DOMAIN_HIGHLIGHT_ITEMS}${domainAccountID}`, Onyx.METHOD.MERGE, true);
 
             expect(domainUpdates).toHaveLength(2);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(combinedDomainValue).toEqual({[permissionKey]: null, domain_adminRequesters: {[accountID]: 'read'}});
             expect(pendingActionUpdate.value).toEqual({admin: {[accountID]: null}});
             // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
@@ -578,7 +578,7 @@ describe('actions/Domain', () => {
             const domainUpdate = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, Onyx.METHOD.MERGE, true);
             const pendingActionUpdate = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, Onyx.METHOD.MERGE, true);
 
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(domainUpdate.value).toEqual({domain_adminRequesters: {[accountID]: null}});
             expect(pendingActionUpdate.value).toEqual({adminshipRequester: {[accountID]: null}});
 
@@ -781,7 +781,7 @@ describe('actions/Domain', () => {
                     successData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             value: {domain_adminRequesters: {[accountID]: null}},
                         }),
                         expect.objectContaining({
@@ -801,7 +801,7 @@ describe('actions/Domain', () => {
             // The request entry is never removed optimistically, so there is nothing to restore on failure
             const requestersUpdate = expect.objectContaining({
                 key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                // eslint-disable-next-line @typescript-eslint/naming-convention, @typescript-eslint/no-unsafe-assignment
+                // eslint-disable-next-line hosted/naming-convention, @typescript-eslint/no-unsafe-assignment
                 value: expect.objectContaining({domain_adminRequesters: expect.anything()}),
             });
             expect(apiWriteSpy).toHaveBeenCalledWith(
@@ -1108,9 +1108,9 @@ describe('actions/Domain', () => {
 
         await Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}` as const, {
             memberErrors: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 [accountID]: {errors: {123: 'error'}},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 [email]: {errors: {456: 'error'}},
             },
         });
@@ -1893,7 +1893,7 @@ describe('actions/Domain', () => {
                     optimisticData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             value: {domain_defaultSecurityGroupID: groupID},
                         }),
                         expect.objectContaining({
@@ -1918,7 +1918,7 @@ describe('actions/Domain', () => {
                     failureData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             value: {domain_defaultSecurityGroupID: previousGroupID},
                         }),
                         expect.objectContaining({
@@ -1952,7 +1952,7 @@ describe('actions/Domain', () => {
                     failureData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             value: {domain_defaultSecurityGroupID: undefined},
                         }),
                         expect.objectContaining({
@@ -2060,14 +2060,14 @@ describe('actions/Domain', () => {
                     optimisticData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             value: expect.objectContaining({domain_defaultSecurityGroupID: FIXED_GROUP_ID}),
                         }),
                     ]),
                     failureData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             value: expect.objectContaining({domain_defaultSecurityGroupID: previousDefaultGroupID}),
                         }),
                     ]),

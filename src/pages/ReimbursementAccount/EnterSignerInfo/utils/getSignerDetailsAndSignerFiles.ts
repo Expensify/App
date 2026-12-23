@@ -51,7 +51,6 @@ function getSignerDetailsAndSignerFilesForSignerInfo(enterSignerInfoFormDraft: O
             continue;
         }
 
-        // eslint-disable-next-line rulesdir/prefer-at
         signerFiles[fieldName] = enterSignerInfoFormDraft?.[fieldName][0];
     }
 

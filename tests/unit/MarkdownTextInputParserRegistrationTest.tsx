@@ -17,7 +17,7 @@ jest.unmock('@expensify/react-native-live-markdown');
 const registeredParserIds = new Set<number>();
 
 // Jest does not run the worklets Babel plugin, so the hash MarkdownTextInput checks for has to be set by hand.
-// eslint-disable-next-line @typescript-eslint/naming-convention
+// eslint-disable-next-line hosted/naming-convention
 const parser: MarkdownTextInputProps['parser'] = Object.assign(() => [], {__workletHash: 1});
 
 function Screen({mode, isInputMounted}: {mode: ActivityProps['mode']; isInputMounted: boolean}) {

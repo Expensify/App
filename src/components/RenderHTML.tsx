@@ -40,12 +40,12 @@ type RenderHTMLProps = {
 
 const DEFAULT_LINK_RENDERERS: CustomTagRendererRecord = {
     // Custom HTML renderer keys must use hyphenated tag names per @native-html/render API
-    /* eslint-disable @typescript-eslint/naming-convention */
+    /* eslint-disable hosted/naming-convention */
     'bullet-item': BulletItemRenderer,
     'concierge-link': ConciergeLinkRenderer,
     'account-manager-link': AccountManagerLinkRenderer,
     'sparkles-icon': SparklesIconRenderer,
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
     ol: OLRenderer,
     ul: ULRenderer,
 };
@@ -73,9 +73,9 @@ function HTMLConfigOverrideProvider({children, isSelectable, onLinkPress, onConc
 
     const renderersProps = {
         a: anchorProps,
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- HTML tag names require hyphens.
+        // eslint-disable-next-line hosted/naming-convention -- HTML tag names require hyphens.
         'concierge-link': conciergeProps,
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- HTML tag names require hyphens.
+        // eslint-disable-next-line hosted/naming-convention -- HTML tag names require hyphens.
         'account-manager-link': accountManagerProps,
     };
     if (onLinkPress) {

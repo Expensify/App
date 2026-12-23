@@ -70,7 +70,7 @@ function WorkspaceCardLabel({title, description, displayValue, valueStyle, value
     const [isVisible, setVisible] = useState(false);
     const {anchorRef, anchorPosition, contentPaddingStyle, outerStyle, innerContainerStyle} = useAnchoredInfoPopover(isVisible);
 
-    // eslint-disable-next-line react/jsx-no-constructed-context-values -- React Compiler memoizes this, no manual useMemo needed
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values -- React Compiler memoizes this, no manual useMemo needed
     const popoverContextValue: WorkspaceCardLabelPopoverContextValue = {closePopover: () => setVisible(false)};
 
     return (

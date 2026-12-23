@@ -89,7 +89,6 @@ async function writeUnrelatedReports(count: number) {
     for (let index = 0; index < count; index++) {
         const reportID = `unrelated${index}`;
         // Each write is flushed alone, the way separate server updates reach the rows.
-        // eslint-disable-next-line no-await-in-loop
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {...createRandomReport(index + 10), reportID});
             await waitForBatchedUpdates();

@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention -- test fixtures use backend-shaped object keys that don't follow camelCase: email addresses for PolicyEmployeeList entries and human-readable names / 'GL Code' for PolicyCategories */
+/* eslint-disable hosted/naming-convention -- test fixtures use backend-shaped object keys that don't follow camelCase: email addresses for PolicyEmployeeList entries and human-readable names / 'GL Code' for PolicyCategories */
 import {act, renderHook, waitFor} from '@testing-library/react-native';
 
 import DateUtils from '@libs/DateUtils';

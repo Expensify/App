@@ -9,7 +9,7 @@ import React from 'react';
 // A key event shaped like what react-native-web hands to `onKeyPress`; the code under test only reads these fields.
 type KeyEventLike = {key: string; shiftKey: boolean; preventDefault: () => void};
 
-/* eslint-disable react/no-unused-prop-types -- this types the props captured from the mock, not a component's declared PropTypes */
+/* eslint-disable hosted/no-unused-prop-types -- this types the props captured from the mock, not a component's declared PropTypes */
 type ForwardedProps = {
     onKeyPress?: (event: KeyEventLike) => void;
     autoGrowHeight?: boolean;
@@ -17,7 +17,7 @@ type ForwardedProps = {
     submitBehavior?: string;
     returnKeyType?: string;
 };
-/* eslint-enable react/no-unused-prop-types */
+/* eslint-enable hosted/no-unused-prop-types */
 
 // Capture the props BaseTextInput forwards to its implementation so we can invoke the resolved `onKeyPress`
 // handler and inspect the grow/submit props, without rendering the real input.

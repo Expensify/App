@@ -429,7 +429,7 @@ describe('Wallet MFA composed providers', () => {
                 state: '',
                 city: 'London',
                 country: 'GB',
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- Match the provisioning API response field.
+                // eslint-disable-next-line hosted/naming-convention -- Match the provisioning API response field.
                 postal_code: 'SW1A',
                 phone: '+441234',
             },

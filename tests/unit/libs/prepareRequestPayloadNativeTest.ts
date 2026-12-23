@@ -201,7 +201,7 @@ describe('prepareRequestPayload (native)', () => {
         const secondAttachment = {source: 'file:///tmp/second.jpg', uri: 'file:///tmp/second.jpg', name: 'second.jpg', type: 'image/jpeg'};
 
         // When the queued request is sent
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- `file_1` is the API parameter name for the second attachment.
+        // eslint-disable-next-line hosted/naming-convention -- `file_1` is the API parameter name for the second attachment.
         const formData = await prepareRequestPayload('AddAttachment', {file: firstAttachment, file_1: secondAttachment}, true);
 
         // Then both attachments are read from disk and sent

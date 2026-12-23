@@ -73,7 +73,7 @@ jest.mock('@userActions/Report', () => ({
 }));
 
 jest.mock('@components/Form/FormProvider', () => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access -- A mock factory can't use out-of-scope imports
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access -- A mock factory can't use out-of-scope imports
     const MockPressable = require('react-native').Pressable;
     return ({children, onSubmit}: {children: ReactNode; onSubmit: (values: Record<string, string>) => void}) => (
         <MockPressable

@@ -5504,7 +5504,7 @@ describe('actions/Policy', () => {
                 lastSelectedExpensifyCardFeed: undefined,
                 reportsToArchive: [expenseChatReport],
                 transactionViolations: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     transactionViolations_3: [
                         {name: 'cashExpenseWithNoReceipt', type: CONST.VIOLATION_TYPES.VIOLATION},
                         {name: 'hold', type: CONST.VIOLATION_TYPES.WARNING},

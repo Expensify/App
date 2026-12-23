@@ -1,6 +1,6 @@
 import type {Api} from '@octokit/plugin-rest-endpoint-methods';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import * as core from '@actions/core';
 import {RequestError} from '@octokit/request-error';
 

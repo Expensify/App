@@ -738,7 +738,7 @@ describe('getUpdateMoneyRequestParams — formula report title', () => {
     it('should recalculate the title from the passed RNVP entry when Onyx has no RNVP for the report', () => {
         // Given the report's RNVP, which marks its title as a formula, is passed in by the caller and isn't in Onyx,
         // so the title can only be recalculated if the passed entry is used
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         const iouReportNameValuePairs = {expensify_text_title: titleField};
 
         // When the expense date changes
@@ -749,7 +749,7 @@ describe('getUpdateMoneyRequestParams — formula report title', () => {
     it('should keep the title when the passed RNVP entry has no formula title, even if Onyx has one', async () => {
         // Given Onyx still holds a formula title for the report, but the caller passes an RNVP entry without one,
         // as happens after the user renames the report manually
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${IOU_REPORT_ID}`, {expensify_text_title: titleField});
         await waitForBatchedUpdates();
         const iouReportNameValuePairs = {};

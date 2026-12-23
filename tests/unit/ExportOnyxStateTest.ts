@@ -195,7 +195,7 @@ describe('maskOnyxState', () => {
         const actionKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}123`;
         const input = {
             [actionKey]: {action: {message: [{text: 'Private text', html: '<p>Private text</p>'}]}},
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- Preserve the persisted title key consumed by the masker.
+            // eslint-disable-next-line hosted/naming-convention -- Preserve the persisted title key consumed by the masker.
             expensify_text_title: {value: 'Private title'},
             reservationList: [{location: 'Private location', children: [{note: 'Private note', date: '2024-01-01'}]}],
         };
@@ -691,7 +691,7 @@ describe('maskOnyxState', () => {
 
     it('should mask emails in keys of objects', () => {
         const input = {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             'user@example.com': 'value',
             session: mockSession,
         };

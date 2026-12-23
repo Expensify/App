@@ -461,7 +461,6 @@ type TableHeaderProps = {
 
 /** The props <Search> gives its table header, read off the element it hands the view, since the mocked list never renders the header. */
 function getTableHeaderProps(viewProps: CommonSearchViewProps | undefined): TableHeaderProps | undefined {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only: <Search> wraps its SearchTableHeader in a single View
     const header = viewProps?.SearchTableHeader as React.ReactElement<{children: React.ReactElement<TableHeaderProps>}> | undefined;
     return header?.props.children.props;
 }

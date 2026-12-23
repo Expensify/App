@@ -53893,17 +53893,17 @@ function isDuplicateCheckResponse(value) {
 function sanitizeJSONStringValues(inputString) {
   function replacer(str2) {
     return {
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "\\": "\\\\",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "	": "\\t",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "\n": "\\n",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "\r": "\\r",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "\f": "\\f",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       '"': '\\"'
     }[str2] ?? "";
   }
@@ -64932,9 +64932,9 @@ var OpenAIUtils = class _OpenAIUtils {
         instructions,
         conversation,
         ...textFormat ? { text: { format: textFormat } } : {},
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         prompt_cache_key: promptCacheKey,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         prompt_cache_retention: "24h"
       }),
       { isRetryable: (err) => _OpenAIUtils.isRetryableError(err) }
@@ -67171,7 +67171,7 @@ function hasHelpWantedLabel(labels) {
 async function hasMergedAppPullRequest(login) {
   const { data } = await GithubUtils_default.octokit.search.issuesAndPullRequests({
     q: `repo:${CONST_default.GITHUB_OWNER}/${CONST_default.APP_REPO} is:pr is:merged author:${login}`,
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub's REST API parameter name
+    // eslint-disable-next-line hosted/naming-convention -- GitHub's REST API parameter name
     per_page: 1
   });
   if (data.incomplete_results && data.total_count === 0) {
@@ -67361,7 +67361,7 @@ async function run() {
         console.log("ProposalPolice\u2122 withdrawing duplicated proposal...");
         await GithubUtils_default.octokit.issues.updateComment({
           ...context2.repo,
-          /* eslint-disable @typescript-eslint/naming-convention */
+          /* eslint-disable hosted/naming-convention */
           comment_id: commentID,
           body: DUPLICATE_CHECK_WITHDRAW_MESSAGE
         });
@@ -67413,7 +67413,7 @@ async function run() {
     console.log("ProposalPolice\u2122 editing issue comment...", commentID);
     await GithubUtils_default.octokit.issues.updateComment({
       ...context2.repo,
-      /* eslint-disable @typescript-eslint/naming-convention */
+      /* eslint-disable hosted/naming-convention */
       comment_id: commentID,
       body: `${buildSubstantiveEditMessage(formattedDate)}
 

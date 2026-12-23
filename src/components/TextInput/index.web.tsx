@@ -89,11 +89,11 @@ function TextInput({ref, ...props}: BaseTextInputProps) {
 
     const isLabeledMultiline = !!props.label?.length && props.multiline;
     const labelAnimationStyle: ViewStyle & Record<'--active-label-translate-y' | '--active-label-scale' | '--label-transition-duration', string> = {
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         '--active-label-translate-y': `${styleConst.ACTIVE_LABEL_TRANSLATE_Y}px`,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         '--active-label-scale': `${styleConst.ACTIVE_LABEL_SCALE}`,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         '--label-transition-duration': `${styleConst.LABEL_ANIMATION_DURATION}ms`,
     };
 

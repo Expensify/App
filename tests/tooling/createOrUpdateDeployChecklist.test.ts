@@ -15,7 +15,7 @@ import path from 'path';
 import createMock from '../utils/createMock';
 import materializeOctokitNamespace from '../utils/materializeOctokitNamespace';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 
 // Must run before `createOrUpdateDeployChecklist` (which imports `fs` internally) is imported below: mock.module
 // patches the shared module registry entry, and existing import bindings are live, but only if the patch happens

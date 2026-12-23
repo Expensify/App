@@ -47,9 +47,9 @@ interface NodeRequire {
 }
 
 // Standalone declarations so these globals are also accessible without `global.` prefix
-// eslint-disable-next-line no-var, no-underscore-dangle, @typescript-eslint/naming-convention
+// eslint-disable-next-line no-var, no-underscore-dangle, hosted/naming-convention
 declare var __moduleInitTimes: Record<number | string, number> | undefined;
-// eslint-disable-next-line no-var, no-underscore-dangle, @typescript-eslint/naming-convention
+// eslint-disable-next-line no-var, no-underscore-dangle, hosted/naming-convention
 declare var __moduleNames: Record<number, string> | undefined;
 
 // Define ArrayBuffer.transfer as its a relatively new API and not yet present in all environments

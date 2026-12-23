@@ -199,7 +199,7 @@ describe('SignUpWelcomeForm', () => {
 
     it('passes the stored marketing attribution to signUpUser', async () => {
         // Given marketing attribution captured from a Google ad
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         const attribution = {utm_source: 'google', gclid: 'testGclid'};
         await setCredentialsLogin(EMAIL_LOGIN);
         await act(async () => {

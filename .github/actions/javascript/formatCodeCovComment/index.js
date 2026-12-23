@@ -26673,7 +26673,7 @@ async function run() {
     await GithubUtils_default.octokit.issues.updateComment({
       owner: CONST_default.GITHUB_OWNER,
       repo: CONST_default.APP_REPO,
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       comment_id: commentId,
       body: formattedBody
     });

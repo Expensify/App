@@ -19,7 +19,7 @@ import {StyleSheet} from 'react-native';
 const TILE_ICON_TEST_ID = 'tile-icon';
 const ROW_TEST_ID = 'menu-row';
 // A plain icon component, because the tile only takes over a single non-string, non-array icon
-// eslint-disable-next-line react/function-component-definition
+// eslint-disable-next-line hosted/function-component-definition
 const ROW_ICON = () => null;
 const ROW_ICON_LABEL = String(ROW_ICON);
 

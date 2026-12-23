@@ -30,7 +30,6 @@ function WisePaymentSummary({reportID, report, rows, placeholderRowCount = 0, er
             {Array.from({length: placeholderRowCount}, (_, index) => (
                 <WisePaymentSummaryRow
                     // Placeholders have no identity, they only hold space
-                    // eslint-disable-next-line react/no-array-index-key
                     key={`placeholder-${index}`}
                     label=" "
                     value=" "

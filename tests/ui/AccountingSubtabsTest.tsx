@@ -69,13 +69,13 @@ jest.mock('@components/Search/SearchContext', () => {
 });
 jest.mock('@components/Search/SearchPageHeader/SearchPageHeaderCommon', () => {
     // The factory is hoisted above the imports, so it loads what it renders itself.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {Text: MockText} = require('react-native');
     return ({accountingSubtabDefinition}: {accountingSubtabDefinition?: {id: string}}) => <MockText>{`title:${accountingSubtabDefinition?.id ?? 'search'}`}</MockText>;
 });
 jest.mock('@components/PopoverMenu', () => {
     // The factory is hoisted above the imports, so it loads what it renders itself.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {Text: MockText} = require('react-native');
     return ({isVisible, headerText, menuItems}: {isVisible: boolean; headerText?: string; menuItems: PopoverMenuItem[]}) =>
         isVisible ? (

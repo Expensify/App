@@ -183,12 +183,12 @@ describe('actions/SendInvoice', () => {
             chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
             type: CONST.REPORT.TYPE.CHAT,
             participants: createMock<Participants>({
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 123: createMock<ReportParticipant>({
                     role: CONST.REPORT.ROLE.MEMBER,
                     notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS,
                 }),
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 456: createMock<ReportParticipant>({
                     role: CONST.REPORT.ROLE.MEMBER,
                     notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS,
@@ -615,12 +615,12 @@ describe('actions/SendInvoice', () => {
                 chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
                 type: CONST.REPORT.TYPE.CHAT,
                 participants: createMock<Participants>({
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     123: createMock<ReportParticipant>({
                         role: CONST.REPORT.ROLE.MEMBER,
                         notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS,
                     }),
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     456: createMock<ReportParticipant>({
                         role: CONST.REPORT.ROLE.MEMBER,
                         notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS,

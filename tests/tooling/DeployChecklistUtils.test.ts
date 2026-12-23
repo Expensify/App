@@ -6,7 +6,7 @@ import {generateDeployChecklistBodyAndAssignees, getDeployChecklist, NoOpenDeplo
 import type {InternalOctokit, ListForRepoMethod, OctokitIssueItem} from '@github/libs/GithubUtils';
 import GithubUtils from '@github/libs/GithubUtils';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {RequestError} from '@octokit/request-error';
 
 import createMock from '../utils/createMock';

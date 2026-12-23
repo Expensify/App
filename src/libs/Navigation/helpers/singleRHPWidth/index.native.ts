@@ -4,5 +4,5 @@ function getSingleRHPWidthStyleValue(width: number, offset: number): DimensionVa
     return width + offset;
 }
 
-// eslint-disable-next-line import/prefer-default-export -- Must stay a named export to match the web variant, which exports more than one value.
+// eslint-disable-next-line hosted/prefer-default-export -- Must stay a named export to match the web variant, which exports more than one value.
 export {getSingleRHPWidthStyleValue};

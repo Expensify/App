@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention -- fixture keys are module paths */
+/* eslint-disable hosted/naming-convention -- fixture keys are module paths */
 import {describe, expect, it} from 'bun:test';
 
 import vm from 'node:vm';

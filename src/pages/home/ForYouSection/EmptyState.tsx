@@ -53,7 +53,6 @@ const ILLUSTRATION_NAMES = EMPTY_STATE_CONFIGS.map((c) => c.illustrationName);
 
 // Selected once at module load so the message stays stable across remounts (e.g. during onboarding modals)
 const RANDOM_INDEX = Math.floor(Math.random() * EMPTY_STATE_CONFIGS.length);
-// eslint-disable-next-line rulesdir/prefer-at -- Using [0] for definite type since .at() returns T | undefined
 const CONFIG = EMPTY_STATE_CONFIGS.at(RANDOM_INDEX) ?? EMPTY_STATE_CONFIGS[0];
 
 function EmptyState() {

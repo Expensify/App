@@ -13,5 +13,5 @@ function mockKYCReviewLinkResponse(mockFetch: MockFetch, url: string, bankAccoun
     }));
 }
 
-// eslint-disable-next-line import/prefer-default-export -- Named export so more Wise test helpers can join this module
+// eslint-disable-next-line hosted/prefer-default-export -- Named export so more Wise test helpers can join this module
 export {mockKYCReviewLinkResponse};

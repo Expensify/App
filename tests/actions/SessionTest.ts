@@ -2965,7 +2965,7 @@ describe('Session', () => {
     });
 
     describe('signUpUser', () => {
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         const googleAdAttribution: MarketingAttribution = {utm_source: 'google', device: 'm', network: 'g', gclid: 'testGclid', wbraid: 'testWbraid'};
         const storedAttribution: StoredMarketingAttribution = {...googleAdAttribution, capturedAt: Date.now()};
 
@@ -3020,7 +3020,7 @@ describe('Session', () => {
         {name: 'beginGoogleSignIn', command: WRITE_COMMANDS.SIGN_IN_WITH_GOOGLE, beginSignIn: SessionUtil.beginGoogleSignIn, tokenParam: 'token'},
         {name: 'beginAppleSignIn', command: WRITE_COMMANDS.SIGN_IN_WITH_APPLE, beginSignIn: SessionUtil.beginAppleSignIn, tokenParam: 'idToken'},
     ])('$name', ({command, beginSignIn, tokenParam}) => {
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         const googleAdAttribution: MarketingAttribution = {utm_source: 'google', gclid: 'testGclid'};
 
         test('sends the captured marketing attribution and clears it on success', async () => {

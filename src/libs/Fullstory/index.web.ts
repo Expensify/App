@@ -141,9 +141,9 @@ const FS: Fullstory = {
             properties: userVars,
             schema: {
                 properties: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention -- FullStory schema uses external snake_case keys.
+                    // eslint-disable-next-line hosted/naming-convention -- FullStory schema uses external snake_case keys.
                     nps_response_date: 'date',
-                    // eslint-disable-next-line @typescript-eslint/naming-convention -- FullStory schema uses external snake_case keys.
+                    // eslint-disable-next-line hosted/naming-convention -- FullStory schema uses external snake_case keys.
                     nudged_date: 'date',
                 },
             },

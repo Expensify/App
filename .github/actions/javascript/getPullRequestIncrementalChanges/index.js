@@ -26994,9 +26994,9 @@ var Git = class _Git {
       const files = await GithubUtils_default.paginate(GithubUtils_default.octokit.pulls.listFiles, {
         owner: CONST_default.GITHUB_OWNER,
         repo: CONST_default.APP_REPO,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         pull_number: context2.payload.pull_request?.number ?? 0,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         per_page: 100
       });
       return files.map((file) => ({
@@ -27127,9 +27127,9 @@ async function run() {
     changedFiles = (await GithubUtils_default.paginate(GithubUtils_default.octokit.pulls.listFiles, {
       owner: CONST_default.GITHUB_OWNER,
       repo: CONST_default.APP_REPO,
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       pull_number: prNumber,
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       per_page: 100
     })).map((file) => file.filename);
     if (filePathsInput) {

@@ -62,7 +62,7 @@ async function deployAdhocCloudflareWorker(prNumber: number, identity: BuildIden
 
 async function main(): Promise<void> {
     // The shared CLI uses kebab-case option names.
-    /* eslint-disable @typescript-eslint/naming-convention */
+    /* eslint-disable hosted/naming-convention */
     const cli = new CLI({
         namedArgs: {
             'pr-number': {description: 'Expensify/App PR number', parse: (value: string) => Number(getTarget(value).name)},
@@ -70,7 +70,7 @@ async function main(): Promise<void> {
             'artifact-directory': {description: 'Downloaded Worker and web artifacts directory'},
         },
     } as const);
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
     const identity = getIdentity(cli.namedArgs.sha, process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT);
     await deployAdhocCloudflareWorker(cli.namedArgs['pr-number'], identity, path.resolve(cli.namedArgs['artifact-directory']));
 }

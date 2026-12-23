@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/PolicyDraft';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 

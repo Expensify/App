@@ -41,7 +41,6 @@ function TooltipAtFullSize({Tooltip}: {Tooltip: React.ComponentType<BaseGenericT
     const animation = useSharedValue(1);
     return (
         <Tooltip
-            // eslint-disable-next-line react/jsx-props-no-spreading -- every case renders the same tooltip, only the platform differs
             {...TOOLTIP_PROPS}
             animation={animation}
         />

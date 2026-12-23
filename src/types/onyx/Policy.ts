@@ -901,7 +901,7 @@ type AccountTypeValues =
 /** NetSuite Financial account (bank account, debit card, etc) */
 type NetSuiteAccount = {
     /** GL code assigned to the financial account */
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     'GL Code'?: string;
 
     /** Name of the account */
@@ -4448,7 +4448,7 @@ type ExpenseRule = {
     /** Object containing information about the tax field id and its external identifier */
     tax: {
         /** Object wrapping the external tax id */
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         field_id_TAX: {
             /** The external id of the tax field. */
             externalID: string;
@@ -4476,7 +4476,7 @@ type CodingRuleFilter = {
 /** Tax configuration for coding rule */
 type CodingRuleTax = {
     /** Object wrapping the tax field - field_id_TAX matches the backend API format */
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     field_id_TAX: {
         /** The external ID of the tax rate */
         externalID: string;

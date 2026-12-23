@@ -31,7 +31,7 @@ type RowProps = {
 function Row({focused = false, shouldRemoveBackground = false}: RowProps) {
     return (
         <LocaleContextProvider>
-            {/* eslint-disable-next-line @typescript-eslint/no-deprecated -- The flat navigation bar's sidebars render rows with the legacy MenuItem, so its pressedStyle is what this tests. */}
+            {/* eslint-disable-next-line hosted/no-deprecated-self-closing-jsx -- The flat navigation bar's sidebars render rows with the legacy MenuItem, so its pressedStyle is what this tests. */}
             <MenuItem
                 title="Members"
                 onPress={() => {}}

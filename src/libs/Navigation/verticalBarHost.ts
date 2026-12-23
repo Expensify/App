@@ -194,9 +194,9 @@ function updateVerticalBar(barNavigation: ScreenNavigation) {
         headerTransparent: isBarShown || undefined,
         headerBackVisible: isBarShown ? false : undefined,
         title: '',
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- React Navigation names the option this way.
+        // eslint-disable-next-line hosted/naming-convention -- React Navigation names the option this way.
         unstable_headerLeftItems: leftItem ? () => [leftItem] : undefined,
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- React Navigation names the option this way.
+        // eslint-disable-next-line hosted/naming-convention -- React Navigation names the option this way.
         unstable_headerRightItems: rightItems ? () => rightItems : undefined,
     });
 }

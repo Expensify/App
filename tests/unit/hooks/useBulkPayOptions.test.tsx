@@ -25,7 +25,7 @@ const expenseReport = {reportID: '100', type: CONST.REPORT.TYPE.EXPENSE, policyI
 const billReport = {reportID: '200', type: CONST.REPORT.TYPE.BILL, policyID: 'billPolicy', currency: CONST.CURRENCY.USD} as Report;
 
 const billBusinessBankAccount: BankAccountList = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Bank account lists are keyed by bankAccountID
+    // eslint-disable-next-line hosted/naming-convention -- Bank account lists are keyed by bankAccountID
     '7992': createMock<BankAccountList[string]>({
         methodID: 7992,
         title: 'Citibank',

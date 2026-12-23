@@ -33,7 +33,7 @@ type ConstantSelectorProps = {
     name: string;
 
     /** inputID used by the Form component */
-    // eslint-disable-next-line react/no-unused-prop-types
+    // eslint-disable-next-line hosted/no-unused-prop-types
     inputID: string;
 
     /** Type of debug form - required to access constant field options for a specific form */

@@ -107,7 +107,7 @@ describe('MenuItem FullStory class', () => {
         // Given a legacy row with a masked title, like the rows of ConfirmationStep
         render(
             <OnyxListItemProvider>
-                {/* eslint-disable-next-line @typescript-eslint/no-deprecated -- Existing screens like ConfirmationStep still render the legacy row, so its masking needs coverage. */}
+                {/* eslint-disable-next-line hosted/no-deprecated-self-closing-jsx -- Existing screens like ConfirmationStep still render the legacy row, so its masking needs coverage. */}
                 <MenuItem
                     shouldShowDescriptionOnTop
                     description={FIELD_NAME}
@@ -167,7 +167,7 @@ describe('MenuItem FullStory class', () => {
         render(
             <LocaleContextProvider>
                 <OnyxListItemProvider>
-                    {/* eslint-disable-next-line @typescript-eslint/no-deprecated -- Existing screens like the profile page still render the legacy row, so its masking needs coverage. */}
+                    {/* eslint-disable-next-line hosted/no-deprecated-self-closing-jsx -- Existing screens like the profile page still render the legacy row, so its masking needs coverage. */}
                     <MenuItem
                         shouldShowDescriptionOnTop
                         description={FIELD_NAME}
@@ -197,7 +197,7 @@ describe('MenuItem FullStory class', () => {
         render(
             <LocaleContextProvider>
                 <OnyxListItemProvider>
-                    {/* eslint-disable-next-line @typescript-eslint/no-deprecated -- Existing screens like the profile page still render the legacy row, so its masking needs coverage. */}
+                    {/* eslint-disable-next-line hosted/no-deprecated-self-closing-jsx -- Existing screens like the profile page still render the legacy row, so its masking needs coverage. */}
                     <MenuItem
                         title={FIELD_VALUE}
                         errorText={errorText}

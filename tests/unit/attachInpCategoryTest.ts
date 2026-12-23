@@ -7,7 +7,7 @@ import type {SpanJSON} from '@sentry/core';
 const INP_CATEGORY = CONST.TELEMETRY.ATTRIBUTE_INP_CATEGORY;
 
 function buildSpan(op: string | undefined, description: string | undefined, data: SpanJSON['data'] = {}): SpanJSON {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Sentry protocol field names
+    // eslint-disable-next-line hosted/naming-convention -- Sentry protocol field names
     return {span_id: 'a', trace_id: 'b', start_timestamp: 0, timestamp: 1, op, description, data};
 }
 

@@ -32,7 +32,7 @@ type DateTimeSelectorProps = {
     name: string;
 
     /** inputID used by the Form component */
-    // eslint-disable-next-line react/no-unused-prop-types
+    // eslint-disable-next-line hosted/no-unused-prop-types
     inputID: string;
 
     /** The ref is required by InputWrapper, even though it's not used in this component yet */

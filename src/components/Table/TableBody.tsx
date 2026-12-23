@@ -450,7 +450,7 @@ function TableBodyList({contentContainerStyle, emptyMessage, onLayout, style, ..
                 const isAccessibilityHidden = isTableSemanticsEnabled && !isAccessibleTableHeader;
                 const headerElement = React.cloneElement(tableHeaderElement, {
                     isStickyListHeader: true,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'aria-hidden': isAccessibilityHidden ? true : undefined,
                     isAccessibilityHidden,
                 });

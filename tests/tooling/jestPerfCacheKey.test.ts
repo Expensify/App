@@ -14,7 +14,7 @@ const PERF_WORKFLOW = '.github/workflows/reassurePerformanceTests.yml';
 const SEED_WORKFLOW = '.github/workflows/seedJestPerfCache.yml';
 
 type Step = {uses?: string; with?: Record<string, unknown>};
-// eslint-disable-next-line @typescript-eslint/naming-convention -- `runs-on` is the YAML key GitHub Actions defines, not a name this repo chooses
+// eslint-disable-next-line hosted/naming-convention -- `runs-on` is the YAML key GitHub Actions defines, not a name this repo chooses
 type Job = {'runs-on'?: string; steps?: Step[]};
 type Workflow = {jobs: Record<string, Job>};
 

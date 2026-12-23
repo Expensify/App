@@ -28,7 +28,7 @@ type ConciergeLinkRendererConfig = {
 
 type ConciergeLinkRenderersProps = RenderersProps & {
     // Custom HTML renderer keys must use hyphenated tag names per @native-html/render API
-    /* eslint-disable @typescript-eslint/naming-convention */
+    /* eslint-disable hosted/naming-convention */
     'concierge-link': ConciergeLinkRendererConfig;
 };
 

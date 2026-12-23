@@ -25,5 +25,5 @@ function getPolicyList(policies: OnyxCollection<Policy>): readonly Policy[] {
     return policyList;
 }
 
-// eslint-disable-next-line import/prefer-default-export -- PolicyUtils/index.ts re-exports its modules with `export *`, which skips default exports.
+// eslint-disable-next-line hosted/prefer-default-export -- PolicyUtils/index.ts re-exports its modules with `export *`, which skips default exports.
 export {getPolicyList};

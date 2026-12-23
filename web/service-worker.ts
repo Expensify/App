@@ -23,7 +23,7 @@ import {NetworkOnly, StaleWhileRevalidate} from 'workbox-strategies';
 declare const self: ServiceWorkerGlobalScope;
 
 // Defined at build time by config/rsbuild/rsbuild.common.ts
-// eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle
+// eslint-disable-next-line hosted/naming-convention, no-underscore-dangle
 declare const __SHARED_PRODUCT_HOST__: string;
 
 const APP_SHELL_URL = '/index.html';

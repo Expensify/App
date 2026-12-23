@@ -10,7 +10,7 @@ import type {ReportAction} from '@src/types/onyx';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import Onyx from 'react-native-onyx';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
 

@@ -1073,9 +1073,9 @@ describe('TagsOptionsListUtils', () => {
     });
 
     describe('getTagListSections GL code display', () => {
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- PolicyTag GL Code field uses backend naming
+        // eslint-disable-next-line hosted/naming-convention -- PolicyTag GL Code field uses backend naming
         const tagsWithGLCode: Record<string, {name: string; enabled: boolean; 'GL Code'?: string}> = {
-            ProjectA: {name: 'Project A', enabled: true, 'GL Code': 'SP4100'}, // eslint-disable-line @typescript-eslint/naming-convention
+            ProjectA: {name: 'Project A', enabled: true, 'GL Code': 'SP4100'}, // eslint-disable-line hosted/naming-convention
             ProjectB: {name: 'Project B', enabled: true},
         };
 
@@ -1287,7 +1287,7 @@ describe('TagsOptionsListUtils', () => {
         });
 
         it('shows GL codes only while the GL code setting is on, for the same tags', () => {
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- PolicyTag GL Code field uses backend naming
+            // eslint-disable-next-line hosted/naming-convention -- PolicyTag GL Code field uses backend naming
             const tagsWithGLCode: PolicyTags = {...tags, Apple: {name: 'Apple', enabled: true, 'GL Code': 'GL-100'}};
             const getAppleGLCode = (shouldShowGLCode: boolean) =>
                 getTagListSections({tags: tagsWithGLCode, localeCompare, translate: translateLocal, shouldShowGLCode})

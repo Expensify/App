@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {beforeEach, describe, expect, it, jest, mock} from 'bun:test';
 
 import * as OpenAIModule from 'openai';
@@ -144,7 +144,6 @@ describe('OpenAIUtils', () => {
 
         it('returns an empty array for a conversation with no items', async () => {
             mockConversationItemsList.mockReturnValueOnce({
-                // eslint-disable-next-line @typescript-eslint/no-empty-function
                 async *[Symbol.asyncIterator]() {},
             });
 

@@ -1768,7 +1768,6 @@ function optionsOrderAndGroupBy<T = SearchOptionData>(
 
         for (let i = 0; i < separators.length; i++) {
             if (separators[i](option)) {
-                // eslint-disable-next-line rulesdir/prefer-at
                 targetHeap = heaps[i];
                 break; // Early exit on first match
             }

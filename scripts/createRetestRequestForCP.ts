@@ -6,7 +6,7 @@ import GithubUtils from '@github/libs/GithubUtils';
 import CLI from 'expensify-common/CLI';
 
 // GitHub REST API request fields are snake_case (per_page, commit_sha, pull_number), which this rule would otherwise flag.
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 
 // GitHub limits issue and pull request commit lists to 100 entries per page.
 const GITHUB_PAGE_SIZE = 100;

@@ -34,7 +34,7 @@ const buildPolicy = (taxes?: Record<string, {name: string; value: string}>): Pol
  * saved before the policy's tax rates had loaded, which is when `buildTaxActionValue` writes no snapshot.
  */
 const buildTaxRule = (savedTaxRate?: {name: string; value: string}): Rule => {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     const taxValue: ExpenseDefaultTaxValue = {field_id_TAX: {externalID: TAX_KEY, ...(savedTaxRate ?? {})}};
 
     return {

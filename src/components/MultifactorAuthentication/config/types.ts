@@ -188,7 +188,7 @@ type MultifactorAuthenticationScenarioParameters = {
         'signedChallenge'
     >;
 } & {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     'REGISTER-BIOMETRICS': RegisterBiometricsParams;
 };
 

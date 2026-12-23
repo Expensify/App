@@ -367,7 +367,6 @@ function ExpandableTransactionGroupListItem(props: ExpandableTransactionGroupLis
     const [isExpanded, setIsExpanded] = useState(false);
     return (
         <TransactionGroupListItem
-            // eslint-disable-next-line react/jsx-props-no-spreading -- the harness only adds the open state the list would own
             {...props}
             isExpanded={isExpanded}
             onToggle={() => setIsExpanded((prev) => !prev)}

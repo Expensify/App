@@ -163,11 +163,11 @@ type Card = OnyxValueWithOfflineFeedback<{
         terminationReason?: ValueOf<typeof CONST.EXPENSIFY_CARD.TERMINATION_REASON>;
 
         /** Card's primary account identifier */
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         expensifyCard_panReferenceID?: string;
 
         /** List of token reference ids */
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         expensifyCard_tokenReferenceIdList?: string[];
 
         /** Date when card becomes valid (YYYY-MM-DD format) */
@@ -251,7 +251,7 @@ type ProvisioningCardData = {
         city: string;
 
         /** Postal code of the city */
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         postal_code: string;
 
         /** Card holder's state of living */

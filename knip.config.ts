@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention -- the keys are file extensions and workspace paths, not identifiers */
+/* eslint-disable hosted/naming-convention -- the keys are file extensions and workspace paths, not identifiers */
 import type {KnipConfig, KnipConfiguration} from 'knip';
 
 // Identity compilers for React Native's platform-suffixed files. They are plain TypeScript already, so nothing is

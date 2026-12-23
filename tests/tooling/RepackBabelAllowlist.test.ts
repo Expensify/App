@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  */
-/* eslint-disable @typescript-eslint/naming-convention -- fixture keys are file and directory paths */
+/* eslint-disable hosted/naming-convention -- fixture keys are file and directory paths */
 import {afterAll, beforeAll, describe, expect, it} from 'bun:test';
 
 import fs from 'node:fs';

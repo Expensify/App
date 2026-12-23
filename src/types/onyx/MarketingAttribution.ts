@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 /**
  * Marketing attribution captured from the landing URL (UTM params, Google Ads device and network, and Google Ads click IDs).
  * Keys match the request parameter names the backend reads during signup so they can be spread

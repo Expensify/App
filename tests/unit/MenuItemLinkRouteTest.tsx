@@ -18,7 +18,7 @@ const TEST_ID = 'linked-menu-item';
 async function renderRow(onPress?: () => void) {
     render(
         <OnyxListItemProvider>
-            {/* eslint-disable-next-line @typescript-eslint/no-deprecated -- The settings sidebar rows still render the legacy MenuItem, so its link handling needs coverage too. */}
+            {/* eslint-disable-next-line hosted/no-deprecated-self-closing-jsx -- The settings sidebar rows still render the legacy MenuItem, so its link handling needs coverage too. */}
             <MenuItem
                 title="Preferences"
                 linkRoute={ROUTES.SETTINGS_PREFERENCES}

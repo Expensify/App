@@ -24539,9 +24539,9 @@ async function getUpdatedDocRoutes(octokit, owner, repo, prNumber) {
   const files = await octokit.paginate(octokit.rest.pulls.listFiles, {
     owner,
     repo,
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     pull_number: prNumber,
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     per_page: 100
   });
   const routes = /* @__PURE__ */ new Set();

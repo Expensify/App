@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention -- report actions are keyed by their numeric reportActionID */
+/* eslint-disable hosted/naming-convention -- report actions are keyed by their numeric reportActionID */
 import type sortedReportActionsConfig from '@libs/actions/OnyxDerived/configs/sortedReportActions';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';

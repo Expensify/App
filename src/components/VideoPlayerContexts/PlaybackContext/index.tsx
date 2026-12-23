@@ -135,7 +135,7 @@ function PlaybackContextProvider({children}: ChildrenProps) {
     }, [currentRouteReportID, currentlyPlayingURL, video, video.resetPlayerData]);
 
     // Because of the React Compiler we don't need to memoize it manually
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const stateValue: PlaybackStateContext = {
         currentlyPlayingURL,
         currentRouteReportID: normalizeReportID(currentRouteReportID),
@@ -149,7 +149,7 @@ function PlaybackContextProvider({children}: ChildrenProps) {
     };
 
     // Because of the React Compiler we don't need to memoize it manually
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const actionsValue: PlaybackActionsContext = {
         updateCurrentURLAndReportID,
         shareVideoPlayerElements,

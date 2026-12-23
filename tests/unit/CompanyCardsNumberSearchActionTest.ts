@@ -1,4 +1,3 @@
-/* eslint-disable rulesdir/no-multiple-api-calls -- the two search invocations here are the subject of an out-of-order regression test, not chained production API calls. */
 import {clearCompanyCardNumberSearch, searchCompanyCardByNumber} from '@libs/actions/CompanyCards';
 import * as API from '@libs/API';
 import {hashText} from '@libs/UserUtils';
