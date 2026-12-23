@@ -48,9 +48,6 @@ type Response<TKey extends OnyxKey> = {
     /** Scoped GetRules snapshot, keyed by `rules_<ruleID>`. */
     rules?: Record<string, Rule>;
 
-    /** Pagination pages for the items in onyxData. They are applied after onyxData, and skipped whenever onyxData is skipped. */
-    paginationOnyxData?: Array<OnyxUpdate<TKey>>;
-
     /** ID of the request that triggered this response */
     requestID?: string;
 
