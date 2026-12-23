@@ -4,6 +4,7 @@
  */
 import useOnyx from '@hooks/useOnyx';
 
+import Log from '@libs/Log';
 import {Scheduler} from '@libs/Scheduler';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -38,12 +39,18 @@ function TabScreensPreload({preloads}: TabScreensPreloadProps) {
                 return;
             }
             idleTask = Scheduler.scheduleWhenIdle(
-                async () => {
-                    await preload();
-                    if (isCancelled) {
-                        return;
-                    }
-                    preloadFrom(index + 1);
+                () => {
+                    preload()
+                        .catch((error: unknown) => {
+                            // A tap still loads the chunk on its own, so a failed preload only costs the head start.
+                            Log.hmmm('[TabScreensPreload] Failed to preload a tab screen', {error});
+                        })
+                        .finally(() => {
+                            if (isCancelled) {
+                                return;
+                            }
+                            preloadFrom(index + 1);
+                        });
                 },
                 {shouldUseFallbackTimer: false},
             );

@@ -113,6 +113,23 @@ describe('TabScreensPreload', () => {
         expect(second.preload).toHaveBeenCalledTimes(1);
     });
 
+    it('moves on to the next chunk when one fails to load', async () => {
+        // Given two chunks where the first one fails
+        await setIsLoadingApp(false);
+        const failing = jest.fn(() => Promise.reject(new Error('chunk failed')));
+        const second = createPendingPreload();
+        render(<TabScreensPreload preloads={[failing, second.preload]} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the first one fails and the browser goes idle again
+        await runIdleTasks();
+        await runIdleTasks();
+
+        // Then the next one still loads, because one bad chunk shouldn't cost the other tabs their head start
+        expect(failing).toHaveBeenCalledTimes(1);
+        expect(second.preload).toHaveBeenCalledTimes(1);
+    });
+
     it('stops after the current chunk when it unmounts', async () => {
         // Given a preload with its first chunk still loading
         await setIsLoadingApp(false);
