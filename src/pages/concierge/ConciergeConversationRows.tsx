@@ -179,6 +179,8 @@ function ConciergeMessageRow({reportActionID, onPress}: ConciergeMessageRowProps
 
     const messageText = getReportActionMessageText(message);
     const generatedTitle = isAddCommentAction(message) ? getOriginalMessage(message)?.conciergeConversationTitle : undefined;
+
+    // Fall back for empty titles so the conversation still has a readable name.
     const title = generatedTitle || getFirstLine(messageText);
 
     return (
