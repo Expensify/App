@@ -234,6 +234,7 @@ import {
     isPayOptional,
     isProcessingReport,
     isSettled,
+    isTransactionCardAdmin,
     isWorkspaceEligibleForReportChange,
     shouldReportShowSubscript,
 } from './ReportUtils';
@@ -8927,6 +8928,8 @@ type DeleteOptionData = {
     // The full list is needed because each report has its own owner.
     personalDetails: OnyxEntry<OnyxTypes.PersonalDetailsList>;
     cardList: OnyxEntry<OnyxTypes.CardList>;
+    nonPersonalAndWorkspaceCards: OnyxEntry<OnyxTypes.CardList>;
+    policiesByAccountID: ReadonlyMap<number, OnyxTypes.Policy>;
     allReportActions: OnyxCollection<OnyxTypes.ReportActions>;
 };
 
@@ -8960,7 +8963,7 @@ function canDeleteSearchReport(
 function canDeleteSearchTransaction(
     transactionID: string,
     selectedTransaction: SelectedTransactionInfo | undefined,
-    {currentSearchResults, currentUserAccountID, rules, personalDetails, cardList, allReportActions}: DeleteOptionData,
+    {currentSearchResults, currentUserAccountID, rules, personalDetails, cardList, nonPersonalAndWorkspaceCards, policiesByAccountID, allReportActions}: DeleteOptionData,
 ) {
     const transaction = currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] ?? selectedTransaction?.transaction;
     if (!transaction) {
@@ -8985,6 +8988,7 @@ function canDeleteSearchTransaction(
         reportOwnerLogin: getLoginByAccountID(parentReport?.ownerAccountID, personalDetails),
         reportManagerLogin: getLoginByAccountID(parentReport?.managerID, personalDetails),
         policy: parentReportPolicy,
+        isCardAdmin: isTransactionCardAdmin(transaction, nonPersonalAndWorkspaceCards, policiesByAccountID),
         cardList,
         isReportLevelDelete: false,
         isReportArchived: isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReportID}`]),
@@ -8993,16 +8997,11 @@ function canDeleteSearchTransaction(
 
 function shouldShowDeleteOption(
     selectedTransactions: Record<string, SelectedTransactionInfo>,
-    currentSearchResults: SearchResults['data'] | undefined,
-    currentUserAccountID: number,
-    rules: OnyxCollection<OnyxTypes.Rule>,
-    personalDetails: OnyxEntry<OnyxTypes.PersonalDetailsList>,
-    cardList: OnyxEntry<OnyxTypes.CardList>,
-    allReportActions: OnyxCollection<OnyxTypes.ReportActions>,
+    deleteOptionData: DeleteOptionData,
     selectedReports: SelectedReports[] = [],
     searchDataType?: SearchDataTypes,
 ) {
-    const deleteOptionData = {currentSearchResults, currentUserAccountID, rules, personalDetails, cardList, allReportActions};
+    const {currentSearchResults} = deleteOptionData;
     if (selectedReports.length && searchDataType !== CONST.SEARCH.DATA_TYPES.EXPENSE) {
         const transactionsByReportID = getTransactionsByReportID(currentSearchResults ?? {});
         return selectedReports.every((selectedReport) =>
