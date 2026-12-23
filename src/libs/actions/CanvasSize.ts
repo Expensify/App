@@ -21,14 +21,16 @@ async function retrieveMaxCanvasArea() {
     // We're limiting the maximum value on mobile web to prevent a crash related to rendering large canvas elements.
     // More information at: https://github.com/jhildenbiddle/canvas-size/issues/13
     try {
-        const {width, height} = await canvasSize.maxArea({
+        const options = {
             max: Browser.isMobile() ? 8192 : undefined,
-            usePromise: true,
+            usePromise: true as const,
             useWorker: true,
-        });
+            onWorkerFallback: (reason: string) => Log.warn('Canvas area probe falling back to the main thread', {reason}),
+        };
+        const {width, height} = await canvasSize.maxArea(options);
         await Onyx.merge(ONYXKEYS.MAX_CANVAS_AREA, width * height);
-    } catch {
-        Log.warn('Unable to determine the maximum canvas area');
+    } catch (error) {
+        Log.warn('Unable to determine the maximum canvas area', {error});
     } finally {
         isRetrievingMaxCanvasArea = false;
     }

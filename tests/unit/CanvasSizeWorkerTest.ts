@@ -1,6 +1,18 @@
+import {retrieveMaxCanvasArea} from '@libs/actions/CanvasSize';
+import Log from '@libs/Log';
+
+import ONYXKEYS from '@src/ONYXKEYS';
+
 import canvasSize from 'canvas-size';
+import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+
+jest.mock('@libs/Log', () => ({warn: jest.fn()}));
+jest.mock('@libs/Browser', () => ({isMobile: () => true}));
+jest.mock('react-native-onyx', () => ({merge: jest.fn()}));
+
+const mockWarn = jest.spyOn(Log, 'warn');
 
 type ProbeResult = {
     width: number;
@@ -12,7 +24,7 @@ type MockWorker = {
     onmessage: ((event: {data: ProbeResult}) => void) | null;
     onerror: ((event: {preventDefault: () => void}) => void) | null;
     onmessageerror: (() => void) | null;
-    postMessage: jest.Mock;
+    postMessage: jest.Mock<void, [unknown]>;
     terminate: jest.Mock;
 };
 
@@ -24,6 +36,7 @@ describe('canvas-size worker lifecycle', () => {
     const originalOffscreenCanvas = Object.getOwnPropertyDescriptor(window, 'OffscreenCanvas');
 
     beforeEach(() => {
+        jest.clearAllMocks();
         workers = [];
         shouldThrowOnPostMessage = false;
         jest.useFakeTimers();
@@ -38,7 +51,7 @@ describe('canvas-size worker lifecycle', () => {
                     onmessage: null,
                     onerror: null,
                     onmessageerror: null,
-                    postMessage: jest.fn(() => {
+                    postMessage: jest.fn<void, [unknown]>(() => {
                         if (!shouldThrowOnPostMessage) {
                             return;
                         }
@@ -126,11 +139,8 @@ describe('canvas-size worker lifecycle', () => {
     it.each(['error', 'messageerror', 'timeout', 'postMessage'] as const)('falls back to DOM canvas after worker %s', async (failure) => {
         // Given a worker failure, PDF viewing must retain the existing DOM canvas fallback.
         shouldThrowOnPostMessage = failure === 'postMessage';
-        const result = canvasSize.maxArea({
-            max: 8192,
-            usePromise: true,
-            useWorker: true,
-        });
+        const result = retrieveMaxCanvasArea();
+        expect(workers.at(0)?.postMessage.mock.calls.at(0)?.[0]).not.toHaveProperty('onWorkerFallback');
 
         // When the worker cannot deliver a result, the original size cap still applies.
         if (failure === 'error') {
@@ -142,10 +152,10 @@ describe('canvas-size worker lifecycle', () => {
         }
 
         // Then the fallback supplies a usable limit and releases the failed worker.
-        await expect(result).resolves.toMatchObject({
-            width: 8192,
-            height: 8192,
-        });
+        await result;
+        expect(Onyx.merge).toHaveBeenCalledWith(ONYXKEYS.MAX_CANVAS_AREA, 8192 * 8192);
+        expect(mockWarn).toHaveBeenCalledTimes(1);
+        expect(mockWarn).toHaveBeenCalledWith('Canvas area probe falling back to the main thread', {reason: failure});
         expect(workers.at(0)?.terminate).toHaveBeenCalledTimes(1);
         expect(jest.getTimerCount()).toBe(0);
     });
@@ -157,14 +167,11 @@ describe('canvas-size worker lifecycle', () => {
         });
 
         // When area detection starts, use the existing canvas path instead.
-        const result = canvasSize.maxArea({
-            max: 8192,
-            usePromise: true,
-            useWorker: true,
-        });
+        await retrieveMaxCanvasArea();
 
         // Then PDF limits are available without leaving a blob URL behind.
-        await expect(result).resolves.toMatchObject({width: 8192, height: 8192});
+        expect(Onyx.merge).toHaveBeenCalledWith(ONYXKEYS.MAX_CANVAS_AREA, 8192 * 8192);
+        expect(mockWarn).toHaveBeenCalledWith('Canvas area probe falling back to the main thread', {reason: 'construction'});
         expect(revokeObjectURL).toHaveBeenCalledWith('blob:canvas-test');
         expect(jest.getTimerCount()).toBe(0);
     });

@@ -38,7 +38,7 @@ describe('retrieveMaxCanvasArea', () => {
         await first;
 
         // Then store the area only after detection and retain the device-specific maximum.
-        expect(mockMaxArea).toHaveBeenCalledWith({
+        expect(mockMaxArea.mock.calls.at(0)?.[0]).toMatchObject({
             max: isMobile ? 8192 : undefined,
             usePromise: true,
             useWorker: true,
@@ -48,7 +48,8 @@ describe('retrieveMaxCanvasArea', () => {
 
     it('allows a later attempt after failure without caching an invalid limit', async () => {
         // Given detection fails, a later PDF mount must be able to retry.
-        mockMaxArea.mockRejectedValueOnce(new Error('No canvas context'));
+        const error = new Error('No canvas context');
+        mockMaxArea.mockRejectedValueOnce(error);
 
         // When the failed attempt settles, it must release the in-flight guard.
         await retrieveMaxCanvasArea();
@@ -60,5 +61,6 @@ describe('retrieveMaxCanvasArea', () => {
         expect(mockMaxArea).toHaveBeenCalledTimes(2);
         expect(Onyx.merge).toHaveBeenCalledWith(ONYXKEYS.MAX_CANVAS_AREA, 4096 * 4096);
         expect(mockWarn).toHaveBeenCalledTimes(1);
+        expect(mockWarn).toHaveBeenCalledWith('Unable to determine the maximum canvas area', {error});
     });
 });

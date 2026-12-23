@@ -121,7 +121,7 @@ function LocalPDFReceiptPreview({children, sourceURL, shouldUseFullHeight, onLoa
                     onLoadError={handleDocumentLoadError}
                     error={() => null}
                 >
-                    {/* Without both APIs, measuring canvas limits early would block the main thread during receipt confirmation. */}
+                    {/* Only the area probe can run in a worker. Without both APIs, defer it until the viewer opens. Width and height still run on the main thread. */}
                     {typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && children}
                     {isReady && (
                         <div style={oversampleStyle.divStyle}>

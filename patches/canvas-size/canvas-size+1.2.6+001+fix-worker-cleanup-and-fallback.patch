@@ -1,6 +1,15 @@
 diff --git a/node_modules/canvas-size/dist/canvas-size.esm.js b/node_modules/canvas-size/dist/canvas-size.esm.js
 --- a/node_modules/canvas-size/dist/canvas-size.esm.js
 +++ b/node_modules/canvas-size/dist/canvas-size.esm.js
+@@ -211,7 +211,7 @@
+     width: [ 4194303, 65535, 32767, 16384, 8192, 4096, 1 ]
+ };
+
+-var _excluded = [ "onError", "onSuccess" ];
++var _excluded = [ "onError", "onSuccess", "onWorkerFallback" ];
+
+ var defaults = {
+     max: null,
 @@ -224,7 +224,8 @@
      onSuccess: Function.prototype
  };
@@ -11,7 +20,7 @@ diff --git a/node_modules/canvas-size/dist/canvas-size.esm.js b/node_modules/can
  
  function createSizesArray(settings) {
      var isArea = settings.width === settings.height;
-@@ -254,29 +255,81 @@
+@@ -254,29 +255,89 @@
  function handleMethod(settings) {
      var hasCanvasSupport = window && "HTMLCanvasElement" in window;
      var hasOffscreenCanvasSupport = window && "OffscreenCanvas" in window;
@@ -31,8 +40,11 @@ diff --git a/node_modules/canvas-size/dist/canvas-size.esm.js b/node_modules/can
 +            worker = null;
 +        }
 +    }
-+    function fallbackToCanvas() {
++    function fallbackToCanvas(reason) {
 +        cleanupWorker();
++        if (settings.onWorkerFallback) {
++            settings.onWorkerFallback(reason);
++        }
 +        // CSP, missing worker contexts, and startup failures must not leave PDF limits unresolved.
 +        try {
 +            canvasTest(workerSettings);
@@ -47,11 +59,11 @@ diff --git a/node_modules/canvas-size/dist/canvas-size.esm.js b/node_modules/can
 +    function startWorker(callbackSettings, reject) {
 +        workerSettings = callbackSettings;
 +        rejectWorker = reject;
-+        workerTimeout = setTimeout(fallbackToCanvas, WORKER_TIMEOUT_MS);
++        workerTimeout = setTimeout(fallbackToCanvas, WORKER_TIMEOUT_MS, "timeout");
 +        try {
 +            worker.postMessage(settingsWithoutCallbacks);
 +        } catch (error) {
-+            fallbackToCanvas();
++            fallbackToCanvas("postMessage");
 +        }
 +    }
      if (!hasCanvasSupport) {
@@ -79,9 +91,11 @@ diff --git a/node_modules/canvas-size/dist/canvas-size.esm.js b/node_modules/can
 +            worker = new Worker(blobURL);
 +            worker.onerror = function(event) {
 +                event.preventDefault();
-+                fallbackToCanvas();
++                fallbackToCanvas("error");
 +            };
-+            worker.onmessageerror = fallbackToCanvas;
++            worker.onmessageerror = function() {
++                fallbackToCanvas("messageerror");
++            };
 +            worker.onmessage = function(e) {
 +                var data = e.data;
 +                var lastSize = settings.sizes[settings.sizes.length - 1];
@@ -97,16 +111,19 @@ diff --git a/node_modules/canvas-size/dist/canvas-size.esm.js b/node_modules/can
 +        } catch (error) {
 +            // Use the existing DOM canvas path if the browser cannot create a worker.
 +            cleanupWorker();
++            if (settings.onWorkerFallback) {
++                settings.onWorkerFallback("construction");
+             }
+-        };
 +        } finally {
 +            if (blobURL) {
 +                URL.revokeObjectURL(blobURL);
-             }
--        };
++            }
 +        }
      }
      if (settings.usePromise) {
          return new Promise((function(resolve, reject) {
-@@ -308,23 +361,14 @@
+@@ -308,23 +369,14 @@
                  }
              });
              if (worker) {
@@ -135,6 +152,15 @@ diff --git a/node_modules/canvas-size/dist/canvas-size.esm.js b/node_modules/can
 diff --git a/node_modules/canvas-size/dist/canvas-size.js b/node_modules/canvas-size/dist/canvas-size.js
 --- a/node_modules/canvas-size/dist/canvas-size.js
 +++ b/node_modules/canvas-size/dist/canvas-size.js
+@@ -197,7 +197,7 @@
+         height: [ 8388607, 65535, 32767, 16384, 8192, 4096, 1 ],
+         width: [ 4194303, 65535, 32767, 16384, 8192, 4096, 1 ]
+     };
+-    var _excluded = [ "onError", "onSuccess" ];
++    var _excluded = [ "onError", "onSuccess", "onWorkerFallback" ];
+     var defaults = {
+         max: null,
+         min: 1,
 @@ -208,7 +208,9 @@
          onError: Function.prototype,
          onSuccess: Function.prototype
@@ -146,7 +172,7 @@ diff --git a/node_modules/canvas-size/dist/canvas-size.js b/node_modules/canvas-
      function createSizesArray(settings) {
          var isArea = settings.width === settings.height;
          var isWidth = settings.height === 1;
-@@ -233,32 +235,85 @@
+@@ -233,32 +235,93 @@
          }
          return sizes;
      }
@@ -170,8 +196,11 @@ diff --git a/node_modules/canvas-size/dist/canvas-size.js b/node_modules/canvas-
 +                worker = null;
 +            }
 +        }
-+        function fallbackToCanvas() {
++        function fallbackToCanvas(reason) {
 +            cleanupWorker();
++            if (settings.onWorkerFallback) {
++                settings.onWorkerFallback(reason);
++            }
 +            // CSP, missing worker contexts, and startup failures must not leave PDF limits unresolved.
 +            try {
 +                canvasTest(workerSettings);
@@ -186,11 +215,11 @@ diff --git a/node_modules/canvas-size/dist/canvas-size.js b/node_modules/canvas-
 +        function startWorker(callbackSettings, reject) {
 +            workerSettings = callbackSettings;
 +            rejectWorker = reject;
-+            workerTimeout = setTimeout(fallbackToCanvas, WORKER_TIMEOUT_MS);
++            workerTimeout = setTimeout(fallbackToCanvas, WORKER_TIMEOUT_MS, "timeout");
 +            try {
 +                worker.postMessage(settingsWithoutCallbacks);
 +            } catch (error) {
-+                fallbackToCanvas();
++                fallbackToCanvas("postMessage");
 +            }
 +        }
          if (!hasCanvasSupport) {
@@ -218,9 +247,11 @@ diff --git a/node_modules/canvas-size/dist/canvas-size.js b/node_modules/canvas-
 +                worker = new Worker(blobURL);
 +                worker.onerror = function(event) {
 +                    event.preventDefault();
-+                    fallbackToCanvas();
++                    fallbackToCanvas("error");
 +                };
-+                worker.onmessageerror = fallbackToCanvas;
++                worker.onmessageerror = function() {
++                    fallbackToCanvas("messageerror");
++                };
 +                worker.onmessage = function(e) {
 +                    var data = e.data;
 +                    var lastSize = settings.sizes[settings.sizes.length - 1];
@@ -236,16 +267,19 @@ diff --git a/node_modules/canvas-size/dist/canvas-size.js b/node_modules/canvas-
 +            } catch (error) {
 +                // Use the existing DOM canvas path if the browser cannot create a worker.
 +                cleanupWorker();
++                if (settings.onWorkerFallback) {
++                    settings.onWorkerFallback("construction");
+                 }
+-            };
 +            } finally {
 +                if (blobURL) {
 +                    URL.revokeObjectURL(blobURL);
-                 }
--            };
++                }
 +            }
          }
          if (settings.usePromise) {
              return new Promise((function(resolve, reject) {
-@@ -290,23 +345,14 @@
+@@ -290,23 +353,14 @@
                      }
                  });
                  if (worker) {

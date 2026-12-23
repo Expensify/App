@@ -11,9 +11,15 @@
 
     The patch keeps callbacks local to each worker, terminates workers after use, and
     releases timers and blob URLs. If the worker cannot start, fails or times out,
-    the measurement falls back to a DOM canvas. Both distribution formats need the fix.
+    the measurement falls back to a DOM canvas and reports the reason to the app.
+    Both distribution formats need the fix.
+
+    Version 2.0.0 fixes the job ID collision but still needs worker cleanup and fallback.
+    It also passes a result object to callbacks instead of the positional width and height
+    used by our existing probes. Patching 1.2.6 keeps that API and avoids a major upgrade
+    that would still require a patch.
     ```
 
-- Upstream PR/issue: No upstream report was found for the callback collisions and worker cleanup in 1.2.6. Remove this patch once an upstream release handles concurrent probes, cleanup and failure recovery.
+- Upstream PR/issue: [canvas-size#17](https://github.com/jhildenbiddle/canvas-size/pull/17) reported the job ID collision. Revisit this patch when upstream also handles worker cleanup and failure recovery.
 - E/App issue: https://github.com/Expensify/App/issues/110111
 - PR introducing patch: https://github.com/Expensify/App/pull/109795
