@@ -156,13 +156,15 @@ function createPolicyTag({
 }: CreatePolicyTagParams) {
     const {policy, tags: policyTags} = policyData;
     const policyID = policy?.id;
-    const policyTag = PolicyUtils.getTagLists(policyTags)?.at(0) ?? ({} as PolicyTagList);
+    const policyTag = PolicyUtils.getTagLists(policyTags)?.at(0);
+    // With no tag list yet, the tag is still written under the key "undefined", as before
+    const policyTagListName = String(policyTag?.name);
     const newTagName = PolicyUtils.escapeTagName(tagName);
     // Restore the required toggle only for the first tag created after the switch-level cleanup.
-    const shouldRestoreRequiresTag = !!policyID && pendingRequiresTagRestore === true && getEnabledPolicyTagsCount(policyTag) === 0;
+    const shouldRestoreRequiresTag = !!policyID && pendingRequiresTagRestore === true && (!policyTag || getEnabledPolicyTagsCount(policyTag) === 0);
     const policyRequiresTagOptimisticData: Partial<Policy> = shouldRestoreRequiresTag ? {requiresTag: true} : {};
     const tagListsOptimisticData = {
-        [policyTag.name]: {
+        [policyTagListName]: {
             ...(shouldRestoreRequiresTag ? {required: true} : {}),
             tags: {
                 [newTagName]: {
@@ -188,7 +190,7 @@ function createPolicyTag({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                 value: {
-                    [policyTag.name]: {
+                    [policyTagListName]: {
                         ...(shouldRestoreRequiresTag ? {required: true} : {}),
                         tags: {
                             [newTagName]: {
@@ -205,8 +207,8 @@ function createPolicyTag({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                 value: {
-                    [policyTag.name]: {
-                        ...(shouldRestoreRequiresTag ? {required: policyTag.required} : {}),
+                    [policyTagListName]: {
+                        ...(shouldRestoreRequiresTag ? {required: policyTag?.required} : {}),
                         tags: {
                             [newTagName]: {
                                 errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.tags.genericFailureMessage'),

@@ -1,5 +1,3 @@
-import useOnyx from '@hooks/useOnyx';
-
 import clearSelectedText from '@libs/clearSelectedText/clearSelectedText';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import Navigation from '@libs/Navigation/Navigation';
@@ -15,6 +13,8 @@ import ROUTES from '@src/ROUTES';
 import type {InsightsDashboardID} from '@src/types/onyx';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
+import Onyx from 'react-native-onyx';
+
 import getInsightsTabRoute from './getInsightsTabRoute';
 
 /**
@@ -24,14 +24,14 @@ import getInsightsTabRoute from './getInsightsTabRoute';
  * @param isInsightsTabOpen - Whether the Insights tab is already on screen, so opening a dashboard is a switch inside the tab and not a tab switch
  */
 function useInsightsTabNavigation(isInsightsSelected: boolean, dashboardID?: InsightsDashboardID, isInsightsTabOpen = false) {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
     const [accessibleDashboards = getEmptyArray<InsightsDashboardID>()] = useAccessibleDashboards();
 
-    return () => {
+    return async () => {
         if (isInsightsSelected) {
             return;
         }
         clearSelectedText();
+        const session = await Onyx.get(ONYXKEYS.SESSION);
         interceptAnonymousUser(() => {
             if (isInsightsTabOpen) {
                 startInsightsDashboardContentLoadSpan();

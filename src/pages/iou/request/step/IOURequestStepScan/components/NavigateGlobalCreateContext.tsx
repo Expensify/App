@@ -13,6 +13,7 @@ import shouldUseDefaultExpensePolicy from '@libs/shouldUseDefaultExpensePolicy';
 import {endSpan} from '@libs/telemetry/activeSpans';
 
 import endScanProcessAndStartConfirmationMountSpan from '@pages/iou/request/step/IOURequestStepScan/utils/endScanProcessAndStartConfirmationMountSpan';
+import type {ScanTransactionKey} from '@pages/iou/request/step/IOURequestStepScan/utils/getScanStepTransactionKey';
 import startScanProcessSpan from '@pages/iou/request/step/IOURequestStepScan/utils/startScanProcessSpan';
 
 import {setMoneyRequestParticipants, setMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
@@ -22,8 +23,8 @@ import CONST from '@src/CONST';
 import type {IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import {navigateGlobalCreateDraftSelector} from '@src/selectors/TransactionDraft';
 import type Report from '@src/types/onyx/Report';
-import type Transaction from '@src/types/onyx/Transaction';
 
 import type {RefObject} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -44,7 +45,7 @@ type ProviderProps = WithCurrentUserPersonalDetailsProps & {
     iouType: IOUType;
     reportID: string;
     transactionID: string;
-    transaction: OnyxEntry<Transaction>;
+    transactionKey: ScanTransactionKey;
     backToReport: string | undefined;
     children: React.ReactNode;
 };
@@ -88,7 +89,8 @@ function NavigateGlobalCreateProvider({children, ...rest}: ProviderProps) {
     );
 }
 
-function NavigateGlobalCreateSubscriber({fnRef, iouType, reportID, transactionID, transaction, backToReport, currentUserPersonalDetails}: SubscriberProps) {
+function NavigateGlobalCreateSubscriber({fnRef, iouType, reportID, transactionID, transactionKey, backToReport, currentUserPersonalDetails}: SubscriberProps) {
+    const [transaction] = useOnyx(transactionKey, {selector: navigateGlobalCreateDraftSelector});
     const defaultExpensePolicy = useDefaultExpensePolicy();
     const personalPolicy = usePersonalPolicy();
     const selfDMReport = useSelfDMReport();
