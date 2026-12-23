@@ -2212,6 +2212,7 @@ const staticStyles = (theme: ThemeColors) =>
         // The liquid glass behind the rows draws the card's surface and its own depth, with the rounder corners of the glass bar.
         moreMenuCardGlass: {
             backgroundColor: 'transparent',
+            borderWidth: 0,
             boxShadow: 'none',
             borderRadius: variables.componentBorderRadiusXLarge,
         },
@@ -3715,7 +3716,7 @@ const staticStyles = (theme: ThemeColors) =>
             height: 22,
             borderRadius: 11,
             position: 'absolute',
-            left: 4,
+            left: 3,
             justifyContent: 'center',
             alignItems: 'center',
             backgroundColor: theme.appBG,
@@ -6581,6 +6582,7 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         travelBillingIcon: {
+            height: variables.componentSizeNormal,
             backgroundColor: colors.productLight700,
             borderRadius: variables.componentBorderRadiusNormal,
         },
@@ -7556,10 +7558,11 @@ const dynamicStyles = (theme: ThemeColors) =>
             } satisfies TextStyle;
         },
 
-        /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. */
-        moreMenuArea: (bottom: number, left: number, right: number) =>
+        /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. The card keeps clear of the status bar. */
+        moreMenuArea: (topInset: number, bottom: number, left: number, right: number) =>
             ({
                 ...StyleSheet.absoluteFill,
+                paddingTop: topInset + variables.moreMenuCardGap,
                 bottom,
                 left,
                 right,
@@ -7577,6 +7580,9 @@ const dynamicStyles = (theme: ThemeColors) =>
                 marginBottom: bottomOffset + variables.moreMenuCardGap,
                 borderRadius: variables.componentBorderRadiusCard,
                 backgroundColor: theme.componentBG,
+                // The dark theme draws the card in the color of the sidebar under it, where the shadow alone doesn't show.
+                borderWidth: variables.hairlineBorderWidth,
+                borderColor: theme.border,
                 boxShadow: theme.shadow,
             }) satisfies ViewStyle,
 

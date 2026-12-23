@@ -553,6 +553,7 @@ type OriginalMessagePolicyChangeLog = {
 
     connectionName?: AllConnectionName;
     categoryName?: string;
+    vendorName?: string;
 
     /** Categories the members can see after a category visibility change, empty when they can see all categories */
     categoryNames?: string[];

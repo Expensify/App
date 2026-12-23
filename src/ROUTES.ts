@@ -2615,10 +2615,24 @@ const ROUTES = {
     SEARCH_ROUTER: 'search-router',
     SEARCH_ROOT: {
         route: 'search',
-        getRoute: ({query, rawQuery, name, searchKey}: {query: SearchQueryString; rawQuery?: SearchQueryString; name?: string; searchKey?: SearchKey}) => {
+        getRoute: ({
+            query,
+            rawQuery,
+            name,
+            searchKey,
+            resolveCardFeed,
+        }: {
+            query: SearchQueryString;
+            rawQuery?: SearchQueryString;
+            name?: string;
+            searchKey?: SearchKey;
+            resolveCardFeed?: 'true';
+        }) => {
             const rawQuerySegment = rawQuery ? `&rawQuery=${encodeURIComponent(rawQuery)}` : '';
             const searchKeySegment = searchKey ? `&searchKey=${encodeURIComponent(searchKey)}` : '';
-            return `search?q=${encodeURIComponent(query)}${name ? `&name=${name}` : ''}${rawQuerySegment}${searchKeySegment}` as const;
+            // A string segment keeps the shared Route union from growing for this optional flag.
+            const resolveCardFeedSegment: string = resolveCardFeed ? '&resolveCardFeed=true' : '';
+            return `search?q=${encodeURIComponent(query)}${name ? `&name=${name}` : ''}${rawQuerySegment}${searchKeySegment}${resolveCardFeedSegment}` as const;
         },
     },
     SEARCH_SAVE: 'search/save',
@@ -6186,6 +6200,30 @@ const ROUTES = {
         route: 'workspaces/:policyID/accounting/count/export/company-card-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/export/company-card-account` as const,
     },
+    POLICY_ACCOUNTING_COUNT_ADVANCED: {
+        route: 'workspaces/:policyID/accounting/count/advanced',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/advanced` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_EXPORT_METHOD: {
+        route: 'workspaces/:policyID/accounting/count/advanced/export-method',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/advanced/export-method` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_BILL_PAYMENT_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/count/advanced/bill-payment-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/advanced/bill-payment-account` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/count/advanced/expensify-card-settlement-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/advanced/expensify-card-settlement-account` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_TRAVEL_BILLING_SETTLEMENT_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/count/advanced/travel-billing-settlement-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/advanced/travel-billing-settlement-account` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_TRAVEL_BILLING_PAYABLE_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/count/advanced/travel-billing-payable-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/advanced/travel-billing-payable-account` as const,
+    },
     POLICY_ACCOUNTING_BUSINESS_CENTRAL_COMPANY_SELECTOR: {
         route: 'workspaces/:policyID/accounting/business-central/company-selector',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/business-central/company-selector` as const,
@@ -6411,6 +6449,14 @@ const ROUTES = {
     DOMAIN_MEMBERS_VERIFIED: {
         route: 'domain/:domainAccountID/members/verified',
         getRoute: (domainAccountID: number) => `domain/${domainAccountID}/members/verified` as const,
+    },
+    DOMAIN_GROUPS_VERIFY: {
+        route: 'domain/:domainAccountID/groups/verify',
+        getRoute: (domainAccountID: number) => `domain/${domainAccountID}/groups/verify` as const,
+    },
+    DOMAIN_GROUPS_VERIFIED: {
+        route: 'domain/:domainAccountID/groups/verified',
+        getRoute: (domainAccountID: number) => `domain/${domainAccountID}/groups/verified` as const,
     },
     DOMAIN_ADMINS: {
         route: 'domain/:domainAccountID/admins',
