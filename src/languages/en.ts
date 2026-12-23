@@ -49,9 +49,6 @@ const translations = {
         billSubmitted: ({receiver}: {receiver: string}) => `sent this bill to ${receiver}`,
         invoiceCreated: ({sender}: {sender: string}) => `created this invoice on behalf of ${sender}`,
         invoiceSubmitted: ({receiver}: {receiver: string}) => `sent this invoice to ${receiver}`,
-        bill: 'Bill',
-        bills: 'Bills',
-        markAsPaid: 'Mark as paid',
         paymentFailed: 'We couldn’t pay this bill. Please try again.',
         createBill: 'Create bill',
         vendorEmail: 'Vendor email',
@@ -90,6 +87,7 @@ const translations = {
             `@${billingOwnerEmail}, could you renew our Expensify subscription early? We'd get up to 2 months free. Claim it here: [subscription page](${subscriptionURL})`,
     },
     common: {
+        discard: 'Discard',
         durationDays: ({count}: {count: number}) => ({
             one: '1 day',
             other: `${count} days`,
@@ -251,6 +249,7 @@ const translations = {
         // @context UI label indicating that an item is archived. Maintain capitalization consistency across similar status labels.
         archived: 'archived',
         contacts: 'Contacts',
+        external: 'External',
         recents: 'Recents',
         close: 'Close',
         comment: 'Comment',
@@ -1833,6 +1832,11 @@ const translations = {
         processingReceipt: 'Processing receipt...',
         receiptCaptured: 'Receipt captured',
         autoCaptureHoldStill: 'Hold still, capturing receipt',
+        autoCapturePointAtReceipt: 'Point the camera at a receipt',
+        autoCaptureMoveCloser: 'Move closer',
+        autoCaptureMoveBack: 'Move back to fit the whole receipt',
+        autoCaptureMoveAway: 'Move the camera away to scan again',
+        autoCaptureHoldSteady: 'Hold steady',
         shutter: 'Take photo',
         gallery: 'Gallery',
         deleteReceipt: 'Delete receipt',
@@ -2523,7 +2527,7 @@ const translations = {
             amountTooLargeError: 'The total amount is too large. Lower the hours or reduce the rate.',
         },
         correctRateError: 'Fix the rate error and try again.',
-        AskToExplain: `. <a href="${CONST.CONCIERGE_EXPLAIN_LINK_PATH}">Explain<sparkles-icon/></a>`,
+        AskToExplain: '. <explain-link>Explain<sparkles-icon/></explain-link>',
         conciergeAutoMatchedVendor: ({vendorName}: {vendorName: string}) => `Concierge matched this expense to <strong>${vendorName}</strong>`,
         conciergeAutoSelectedDistanceRates: ({policyName}: {policyName: string}) => `distance rates updated for the new workspace - ${policyName}`,
         rulesModifiedFields: {
@@ -4371,6 +4375,7 @@ const translations = {
             report: (value: string) => `add to a report named "${value}"`,
         },
         newRule: 'New rule',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `to automatically apply this change to your future ${merchant} expenses.`,
         addRule: {
             title: 'Add rule',
             expenseContains: 'If expense contains:',
@@ -6147,6 +6152,7 @@ const translations = {
             reportTitle: 'Report title',
             reportField: 'Report field',
             taxes: 'Taxes',
+            bill: 'Bill',
             bills: 'Bills',
             invoices: 'Invoices',
             perDiem: 'Per diem',
@@ -8052,6 +8058,44 @@ const translations = {
             noAccountsFound: 'No accounts found',
             noAccountsFoundDescription: 'Please add bank or credit card accounts in COUNT and sync the connection again',
             cardFeedsWithBankFeed: 'Turn on the company card feeds that already have a bank feed in COUNT. Their expenses export as expense receipts, and the rest export as transactions.',
+            autoSyncDescription: 'Sync COUNT and Expensify automatically, every day. Reports sync in realtime.',
+            accountingMethods: {
+                label: 'Export method',
+                description: 'Choose when to export expenses.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Accrual',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Cash',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Out-of-pocket expenses will export when final approved',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Out-of-pocket expenses will export when paid',
+                },
+            },
+            syncReimbursedReports: 'Sync reimbursed reports',
+            syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a bill payment will be generated in this account.',
+            billPaymentAccount: {
+                label: 'Bill payment account',
+                description: "Choose where to pay bills from and we'll create the payment in COUNT.",
+            },
+            billPaymentAccountHasFeed: {
+                label: 'Has a bank feed in COUNT',
+                description: "Turn this on if the bill payment account already has a bank feed in COUNT. Payments then come in through the feed, so we won't create them.",
+            },
+            syncExpensifyCardSettlements: 'Sync Expensify Card settlements',
+            settlementAccount: {
+                label: 'Expensify Card settlement account',
+                description: "Choose your settlement account and we'll create the payment in COUNT.",
+            },
+            syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
+            travelBillingSettlementAccount: {
+                label: 'Consolidated Travel Billing settlement account',
+                description: "Choose your settlement account and we'll create the payment in COUNT.",
+            },
+            travelBillingPayableAccount: {
+                label: 'Consolidated Travel Billing payable account',
+            },
+            noBankAccountsFoundDescription: 'Please add bank accounts in COUNT and sync the connection again',
+            noPayableAccountsFoundDescription: 'Please add credit card or current liability accounts in COUNT and sync the connection again',
         },
         zohoBooks: {
             organization: 'Zoho Books organization',
@@ -9359,7 +9403,7 @@ const translations = {
             }),
             tagVisibilityRequiredModal: {
                 title: 'Members must have at least one tag',
-                description: (tagListName: string) => `Select at least one ${tagListName} tag this member can use.`,
+                description: (tagListName: string) => `Select at least one ${tagListName} this member can use.`,
             },
             changeOfficeLocation: 'Change office location',
             changeWorkArrangement: 'Change work arrangement',
@@ -11637,6 +11681,7 @@ const translations = {
             )})`;
         },
         addCategory: (categoryName: string) => `added the category "${categoryName}"`,
+        addVendor: (vendorName: string) => `added the vendor "${vendorName}"`,
         deleteCategory: (categoryName: string) => `removed the category "${categoryName}"`,
         updateCategory: (categoryName: string, oldValue: boolean) => `${oldValue ? 'disabled' : 'enabled'} the category "${categoryName}"`,
         updateCategoryPayrollCode: (categoryName: string, newValue?: string, oldValue?: string) => {
@@ -14431,6 +14476,12 @@ const translations = {
         markAllAsReadTouchScreen: '<tooltip>Long-press to <strong>mark all as read</strong>.</tooltip>',
         connectionsMoved: 'All your connections in one place',
     },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 expense updated`,
+            other: `${count} expenses updated`,
+        }),
+    },
     discardChangesConfirmation: {
         title: 'Discard changes?',
         body: 'Are you sure you want to discard the changes you made?',
@@ -14880,6 +14931,7 @@ const translations = {
             preferredWorkspaceDescription: (enabled: boolean) => `All new reports and expenses will be created on ${enabled ? 'selected preferred' : 'this'} workspace.`,
             preferredWorkspaceSelectDescription: 'All new expenses and reports will be created on this workspace.',
             noWorkspacesMessage: 'There are no workspaces on this domain. A workspace is required to enable this restriction.',
+            verifyDomainForPreferredWorkspaceMessage: 'Verify your domain to set a preferred workspace.',
             restrictDefaultLoginSelection: 'Restrict default login selection',
             restrictDefaultLoginSelectionDescription: 'Prevent members from changing their login email away from their company domain to avoid policy restrictions.',
             expensifyCardPreferredWorkspaceDisabledMessage:

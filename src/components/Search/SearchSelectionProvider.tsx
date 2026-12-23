@@ -1,4 +1,4 @@
-import {isGroupEntry} from '@libs/SearchUIUtils';
+import {isGroupEntry, isReportSearchType} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -40,7 +40,7 @@ const defaultSelectionState: SelectionState = {
 // Owns selection state + pure setters only; the write actions (toggle/toggleAll) live in SearchWriteActionsProvider.
 function SearchSelectionProvider({children}: SearchSelectionProviderProps) {
     const {currentSearchHash, currentSearchQueryJSON} = useSearchQueryContext();
-    const supportsAllMatchingExclusions = currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE || currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    const supportsAllMatchingExclusions = currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE || isReportSearchType(currentSearchQueryJSON?.type);
 
     const [selectionState, setSelectionState] = useState<SelectionState>(defaultSelectionState);
 

@@ -45,6 +45,15 @@ type OtherGroupCheck = {
     claimedGroupCount?: number;
 };
 
+/** An expense unchecked out of a group checked while collapsed, as it was when unchecked */
+type UncheckedGroupRow = SelectedTransactionInfo & {
+    /**
+     * The group's count when the expense was unchecked, raised if the count rises while it's still there. Once the expense is deleted or merged, the
+     * group leaves it out until the count falls below this, since the count and total keep it until the group's search runs again.
+     */
+    groupCountWhenUnchecked?: number;
+};
+
 /** Model of the selected transaction */
 type SelectedTransactionInfo = {
     /** The transaction itself */
@@ -137,13 +146,7 @@ type SelectedTransactionInfo = {
      * Set on a group checked while collapsed whose expenses were then unchecked one by one under other groups, keyed like their rows, each as it was when
      * unchecked. The group's entry stands for every other expense in it, so its count and total leave these out.
      */
-    uncheckedRows?: Record<string, SelectedTransactionInfo>;
-
-    /**
-     * Set on an expense unchecked out of a group: the group's count then, which holds it. Once the expense is deleted or merged, the group leaves it out
-     * until that count falls, since the count and total keep it until the group's search runs again.
-     */
-    groupCountWhenUnchecked?: number;
+    uncheckedRows?: Record<string, UncheckedGroupRow>;
 
     /** The group's count when the selection last covered all of it, so a rise past it means a new expense joined */
     coveredGroupCount?: number;
@@ -200,8 +203,7 @@ type BulkPaySelectionData = {
 };
 
 type SortOrder = ValueOf<typeof CONST.SEARCH.SORT_ORDER>;
-/** Report fields are columns too, each keyed like its filter since workspaces name their own fields. */
-type SearchColumnType = ValueOf<typeof CONST.SEARCH.TABLE_COLUMNS> | ReportFieldTextKey;
+type SearchColumnType = ValueOf<typeof CONST.SEARCH.TABLE_COLUMNS>;
 
 /** A row child that isn't a data column: the selection checkbox before the columns, or the arrow after them. */
 type SearchTableRowSlot = ValueOf<typeof CONST.SEARCH.TABLE_ROW_SLOTS>;
@@ -231,9 +233,6 @@ type TableColumnSize = ValueOf<typeof CONST.SEARCH.TABLE_COLUMN_SIZES>;
 type SearchColumnConfig = {
     columnName: SearchColumnType;
     translationKey: TranslationPaths | undefined;
-
-    /** Shown instead of a translation, for a column named after something users name themselves, like a report field */
-    label?: string;
     icon?: IconAsset;
     isColumnSortable: boolean;
     sortColumnName?: SearchSortBy;
@@ -261,8 +260,7 @@ type SearchCustomColumnIds =
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.YEAR>
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.QUARTER>
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.APPROVER>
-    | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.VIOLATION>
-    | ReportFieldTextKey;
+    | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.VIOLATION>;
 
 type SearchQueryContextValue = {
     currentSearchHash: number;
@@ -652,6 +650,7 @@ export type {
     LoadNextPageResult,
     OtherGroupCheck,
     SelectedTransactionInfo,
+    UncheckedGroupRow,
     SelectedTransactions,
     SearchColumnType,
     SearchTableColumn,
