@@ -9,6 +9,7 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {OriginalMessageIOU} from '@src/types/onyx/OriginalMessage';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -23,6 +24,24 @@ type WriteSpy = jest.SpiedFunction<typeof API.write>;
 
 async function applyLatestWrite(writeSpy: WriteSpy, data: 'optimisticData' | 'finallyData') {
     await act(() => Onyx.update(writeSpy.mock.calls.at(-1)?.[2]?.[data] ?? []));
+}
+
+function buildPayAction(reportActionID: string, created: string, payment: Partial<OriginalMessageIOU>) {
+    return {
+        reportActionID,
+        actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+        created,
+        originalMessage: {
+            type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+            fee: 129,
+            rate: 0.7743,
+            debitedAmount: 13044,
+            creditedAmount: 10000,
+            currency: CONST.CURRENCY.USD,
+            creditedCurrency: CONST.CURRENCY.GBP,
+            ...payment,
+        },
+    };
 }
 
 async function renderPanel(transferState: string) {
@@ -142,25 +161,29 @@ describe('WiseSandboxPanel', () => {
         expect(writeSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('does not ask for the failure reason again once the report has one', async () => {
-        // Given a bounced sandbox payment whose deposit failed message already says why
+    it.each([
+        ['the current payment has a reason', {entryID: 2, reason: 'WRONG_ACCOUNT_NUMBER'}, 0],
+        ['only an earlier payment has a reason', {entryID: 1, reason: 'WRONG_ACCOUNT_NUMBER'}, 1],
+        ['the reason of the current payment is empty', {entryID: 2, reason: ''}, 1],
+    ])('asks for the failure reason unless %s', async (_label, failedDeposit, requestCount) => {
+        // Given a report paid twice, with a deposit failed message
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
-            action1: {
-                reportActionID: 'action1',
+            action1: buildPayAction('action1', '2026-11-04 10:00:00.000', {entryID: 1}),
+            action2: buildPayAction('action2', '2026-11-05 10:00:00.000', {entryID: 2}),
+            action3: {
+                reportActionID: 'action3',
                 actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEPOSIT_FAILED,
-                created: '2026-11-05 10:00:00.000',
-                originalMessage: {reason: 'WRONG_ACCOUNT_NUMBER'},
+                created: '2026-11-05 11:00:00.000',
+                originalMessage: failedDeposit,
             },
         });
         await renderPanel(CONST.WISE.TRANSFER_STATE.BOUNCED_BACK);
 
-        // When the tester presses the failure reason row, then the refund row
+        // When the tester presses the failure reason row
         fireEvent.press(screen.getByText('iou.wiseSandboxPanel.payoutFailure'), {nativeEvent: {}});
-        fireEvent.press(screen.getByText('iou.wiseSandboxPanel.fundsRefunded'), {nativeEvent: {}});
 
-        // Then only the refund is asked for, since Wise already gave the reason
-        expect(writeSpy).toHaveBeenCalledTimes(1);
-        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_EVENT, {reportID: REPORT_ID, simulationEvent: CONST.WISE.SIMULATION_EVENT.FUNDS_REFUNDED}, expect.anything());
+        // Then Wise is asked only if it has not given the reason of the payment that bounced
+        expect(writeSpy).toHaveBeenCalledTimes(requestCount);
     });
 
     it.each([
@@ -169,21 +192,7 @@ describe('WiseSandboxPanel', () => {
     ])('checks off the steps of a bounced payment Wise %s', async (_label, isWiseReceiptAvailable, checkedStepCount) => {
         // Given a bounced sandbox payment, which has a receipt only if Wise sent the money before the bounce
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
-            action1: {
-                reportActionID: 'action1',
-                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-                created: '2026-11-05 10:00:00.000',
-                originalMessage: {
-                    type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
-                    fee: 129,
-                    rate: 0.7743,
-                    debitedAmount: 13044,
-                    creditedAmount: 10000,
-                    currency: CONST.CURRENCY.USD,
-                    creditedCurrency: CONST.CURRENCY.GBP,
-                    isWiseReceiptAvailable,
-                },
-            },
+            action1: buildPayAction('action1', '2026-11-05 10:00:00.000', {isWiseReceiptAvailable}),
         });
 
         // When the panel shows it

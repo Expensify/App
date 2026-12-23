@@ -7,7 +7,7 @@ import type {CardID} from './Card';
 import type {CompanyCardFeedWithNumber, FeedReimbursable} from './CardFeeds';
 import type {PolicyRuleTaxRate} from './ExpenseRule';
 import type {Attendee} from './IOU';
-import type {OldDotOriginalMessageMap} from './OldDotAction';
+import type {OldDotOriginalMessageMap, ReimbursementDepositFailedOriginalMessage} from './OldDotAction';
 import type {AllConnectionName, CompanyAddress} from './Policy';
 import type {PolicyChangeLogCopyReportActionNames} from './ReportAction';
 import type ReportActionName from './ReportActionName';
@@ -2030,7 +2030,7 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACCOUNT_CHANGED]: never;
     [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED]: OriginalMessageReimbursementDequeued;
     [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DELAYED]: never;
-    [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEPOSIT_FAILED]: never;
+    [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEPOSIT_FAILED]: ReimbursementDepositFailedOriginalMessage;
     [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_HELD]: never;
     [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_REFUNDED]: never;
     [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_RELEASED]: never;

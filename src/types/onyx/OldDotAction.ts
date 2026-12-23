@@ -222,6 +222,9 @@ type OriginalMessageReimbursementDelayed = {
 
 /** Fields Auth sends on a failed Wise deposit */
 type ReimbursementDepositFailedOriginalMessage = {
+    /** ID of the payment entry whose deposit failed. The IOU pay action of the same payment carries the same ID. */
+    entryID?: number;
+
     /**
      * Wise payout `failure_reason_code`, see `CONST.WISE.PAYOUT_FAILURE_REASON`. It can arrive after the action
      * is created, because Auth fills it in when Wise's payout failure webhook lands.
@@ -431,4 +434,4 @@ type OldDotOriginalMessageMap = {
 type OldDotAction = ValueOf<OldDotOriginalMessageMap>;
 
 export default OldDotAction;
-export type {OldDotOriginalMessageMap, OriginalMessageExportedToIntegration};
+export type {OldDotOriginalMessageMap, OriginalMessageExportedToIntegration, ReimbursementDepositFailedOriginalMessage};
