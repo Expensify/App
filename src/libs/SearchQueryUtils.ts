@@ -100,6 +100,7 @@ import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilte
 import {TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
+import {getExcludedViolationsSegment, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue} from './SearchQueryValueUtils';
 import {getTravelPlatformDisplayName, getTravelTypeDisplayName, isTravelPlatformValue, isTravelTypeValue, normalizeTravelPlatformValue, normalizeTravelTypeValue} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
 import {hashText} from './UserUtils';
@@ -234,6 +235,7 @@ const WORKFLOW_FILTER_KEYS = new Set<SearchFilterKey>([
     CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
 ]);
 const SERVER_MATCHED_FILTER_KEYS = new Set<SearchFilterKey>([CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED, CONST.SEARCH.SYNTAX_FILTER_KEYS.HELD]);
 const VIOLATION_HAS_VALUES = [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION] as const;
@@ -345,31 +347,6 @@ const userFriendlyValuesByKey = new Map(Object.entries(CONST.SEARCH.SEARCH_USER_
 /** Converts a value to its user-friendly spelling only for keys that read that spelling back, so a merchant named `drafts` stays `drafts` */
 function getUserFriendlyValueForKey(key: string, value: string): string {
     return userFriendlyValuesByKey.get(key)?.has(value) ? getUserFriendlyValue(value) : value;
-}
-
-/**
- * @private
- * Escapes the characters the parser would otherwise act on, then wraps the value in quotes "" if it contains a space,
- * &nbsp; (no-breaking space) or a comma. Callers pass one value at a time and join them with commas themselves, so a
- * comma inside the value is part of it and has to survive being read back.
- */
-function sanitizeSearchValue(str: string) {
-    const escaped = str.replaceAll(/[\\"“”]/g, '\\$&');
-    if (escaped.includes(' ') || escaped.includes(`\xA0`) || escaped.includes(',')) {
-        return `"${escaped}"`;
-    }
-    return escaped;
-}
-
-/** Escapes a filter's value like `sanitizeSearchValue`, and also wraps any value with a quote in it, which the parser would otherwise read as a delimiter */
-function sanitizeFilterValue(str: string) {
-    const sanitized = sanitizeSearchValue(str);
-    return !sanitized.startsWith('"') && /["“”]/.test(str) ? `"${sanitized}"` : sanitized;
-}
-
-/** Escapes a dependent tag's parent path like `sanitizeFilterValue`, writing an empty path as `""` so the parser still reads it */
-function sanitizeTagParentValue(tagParent: string) {
-    return sanitizeFilterValue(tagParent) || '""';
 }
 
 function getKeywordQueryForSearchInput(keywords: string[]) {
@@ -1008,7 +985,7 @@ function getPositiveHasFilterValues(queryJSON: SearchQueryJSON | undefined): Has
 
 /**
  * Whether the query's results depend on report state that only report actions reveal, so adding a workflow action
- * must refetch it: grouping by approver or violation, an `approver:`, `anyApproval:`, `submitted:`, `approved:` or `declinedUnresolved:` filter,
+ * must refetch it: grouping by approver or violation, an `approver:`, `anyApproval:`, `submitted:`, `approved:`, `declinedUnresolved:` or `exportFailed:` filter,
  * or a `submitted-violation` or `approved-violation` filter. Violation groups count the violations saved when a report is
  * submitted or approved, so those actions change them even with no `has:` filter. Negated filters count too, because
  * submitting or approving a report moves its expenses out of a `-has:submitted-violation` or `-has:approved-violation` search.
@@ -1173,7 +1150,7 @@ function wasViewExplicitlySet(queryJSON?: SearchQueryJSON | Readonly<SearchQuery
 }
 
 function getQueryHashWithoutFilters(query: SearchQueryJSON, exclude: ReadonlySet<SearchFilterKey>) {
-    let orderedQuery = '';
+    let orderedQuery = getExcludedViolationsSegment(query.excludedViolations?.toSorted());
     const flatFilters = query.flatFilters
         .map((filter) => {
             const filterKey = filter.key;
@@ -1217,6 +1194,8 @@ function getQueryHashes(query: SearchQueryJSON) {
     if (query.tagParent !== undefined) {
         orderedQuery += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT}:${JSON.stringify(query.tagParent)}`;
     }
+    const excludedViolationsSegment = getExcludedViolationsSegment(query.excludedViolations?.toSorted());
+    orderedQuery += excludedViolationsSegment ? ` ${excludedViolationsSegment}` : '';
 
     const policyID = getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
     if (policyID.value) {
@@ -1229,6 +1208,9 @@ function getQueryHashes(query: SearchQueryJSON) {
     }
     if (query.tagParent !== undefined) {
         filterSet.add(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT}:${JSON.stringify(query.tagParent)}`);
+    }
+    if (excludedViolationsSegment) {
+        filterSet.add(CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS);
     }
 
     // Certain filters shouldn't affect whether two searchers are similar or not, since they dont
@@ -1425,6 +1407,9 @@ function getCachedSearchQueryJSON(query: SearchQueryString, rawQuery?: SearchQue
             result.tagParent = undefined;
         }
 
+        // The parser returns a single value as a string rather than a list
+        const excludedViolations = result.excludedViolations && [result.excludedViolations].flat().filter((name) => typeof name === 'string' && name.length > 0);
+        result.excludedViolations = excludedViolations?.length ? excludedViolations : undefined;
         // Normalize compare before computing hashes so invalid values don't affect hash
         if (result.compare !== undefined && !Object.values(CONST.SEARCH.COMPARE).includes(result.compare)) {
             result.compare = undefined;
@@ -1520,6 +1505,10 @@ function buildSearchQueryString(queryJSON?: SearchQueryJSON | Readonly<SearchQue
             queryParts.push(`${key}:${sanitizeTagParentValue(queryJSON.tagParent)}`);
             continue;
         }
+        if (key === CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS) {
+            queryParts.push(...[getExcludedViolationsSegment(queryJSON?.excludedViolations)].filter(Boolean));
+            continue;
+        }
         if (key === CONST.SEARCH.SYNTAX_ROOT_KEYS.VIEW && (!isViewExplicitlySet || !queryJSON?.groupBy)) {
             continue;
         }
@@ -1567,6 +1556,7 @@ function buildQueryStringWithResetFilters(currentQueryJSON: SearchQueryJSON, def
         ...currentQueryJSON,
         type: defaultQueryJSON?.type ?? currentQueryJSON.type,
         flatFilters: [...resetFilters, ...keptFilters],
+        excludedViolations: defaultQueryJSON?.excludedViolations,
     };
 
     // The filters UI pairs the violation grouping with a violation has value (see useUpdateFilterQuery), so resetting
@@ -1580,6 +1570,7 @@ function buildQueryStringWithResetFilters(currentQueryJSON: SearchQueryJSON, def
             ...resetQueryJSON,
             flatFilters: resetQueryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY),
             groupBy: undefined,
+            excludedViolations: undefined,
             sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
             sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
             columns: undefined,
@@ -1628,6 +1619,8 @@ function buildQueryStringWithResetDisplay(currentQueryJSON: SearchQueryJSON, sea
         leftPinnedColumns: defaultQueryJSON.leftPinnedColumns,
         rightPinnedColumns: defaultQueryJSON.rightPinnedColumns,
         flatFilters: [...keptFilters, ...defaultGroupCurrencyFilters],
+        // Excluded violation types only leave rows out of the violation grouping, so they go when the reset drops it
+        excludedViolations: defaultQueryJSON.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION ? currentQueryJSON.excludedViolations : undefined,
     });
 }
 
@@ -2022,6 +2015,8 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
     if (compareValue && validCompareModes.includes(compareValue)) {
         filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.COMPARE}:${sanitizeSearchValue(compareValue)}`);
     }
+
+    filtersString.push(getExcludedViolationsSegment(supportedFilterValues.excludedViolations));
 
     return filtersString.filter(Boolean).join(' ').trim();
 }
@@ -2698,6 +2693,8 @@ function buildFilterFormValuesFromQuery(
         filtersForm[FILTER_KEYS.COMPARE] = queryJSON.compare;
     }
 
+    filtersForm[FILTER_KEYS.EXCLUDED_VIOLATIONS] = queryJSON.excludedViolations;
+
     return filtersForm;
 }
 
@@ -3037,7 +3034,7 @@ function buildUserReadableQueryString({
     reportAttributes,
     bankAccountList,
 }: BuildUserReadableQueryStringParams) {
-    const {type, groupBy, view, columns, leftPinnedColumns, rightPinnedColumns, rawFilterList, flatFilters: filters = [], limit, tagLevel, tagParent} = queryJSON;
+    const {type, groupBy, view, columns, leftPinnedColumns, rightPinnedColumns, rawFilterList, flatFilters: filters = [], limit, tagLevel, tagParent, excludedViolations} = queryJSON;
 
     if (rawFilterList && rawFilterList.length > 0) {
         const segments: string[] = [];
@@ -3118,6 +3115,7 @@ function buildUserReadableQueryString({
         }
     }
 
+    title += excludedViolations?.length ? ` ${getExcludedViolationsSegment(excludedViolations)}` : '';
     for (const [key, columnsValue] of [
         [CONST.SEARCH.SYNTAX_ROOT_KEYS.COLUMNS, columns],
         [CONST.SEARCH.SYNTAX_ROOT_KEYS.LEFT_PINNED_COLUMNS, leftPinnedColumns],
@@ -3622,7 +3620,10 @@ function getQueryWithPreservedSort(query: SearchQueryString, previousQuery: Read
 /**
  * Builds an optimistic Snapshot update to ensure offline data for Tasks and Chat messages appears in Search.
  */
-function buildOptimisticSnapshotData(type: SearchDataTypes, data: NullishDeep<SearchResultDataType>): OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT> | undefined {
+function buildOptimisticSnapshotData(
+    type: SearchDataTypes,
+    data: NullishDeep<SearchResultDataType>,
+): Extract<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>, {onyxMethod: typeof Onyx.METHOD.MERGE}> | undefined {
     const searchQuery = buildCannedSearchQuery({type});
     const searchQueryJSON = buildSearchQueryJSON(searchQuery);
     if (!searchQueryJSON) {
@@ -3723,10 +3724,10 @@ function getDateModifierTitle(modifier: ValueOf<typeof CONST.SEARCH.DATE_MODIFIE
 /**
  * Serializes a query object to a JSON string for backend commands (Search, export, CSV).
  * Applies text-field operator normalization (`eq` → `contains`) for `description` so all backend
- * commands use consistent partial-match semantics, while preserving parsed merchant operators.
+ * commands use consistent partial-match semantics, while preserving parsed merchant operators. Excluded violations are sent as `insightsExcludedViolationNames`, the name the backend reads.
  * Do NOT use for saving/persisting query definitions (e.g. saveSearch), where the original operators must be preserved.
  */
-function serializeQueryJSONForBackend<T extends {filters?: ASTNode | null; rawFilterList?: RawQueryFilter[]}>(queryData: T): string {
+function serializeQueryJSONForBackend<T extends {filters?: ASTNode | null; rawFilterList?: RawQueryFilter[]; excludedViolations?: string[]}>(queryData: T): string {
     const normalizedFilters = queryData.filters ? applyContainsOperatorToTextFields(queryData.filters) : queryData.filters;
     const normalizedRawFilterList = queryData.rawFilterList
         ? queryData.rawFilterList.map((filter) => {
@@ -3736,7 +3737,8 @@ function serializeQueryJSONForBackend<T extends {filters?: ASTNode | null; rawFi
               return filter;
           })
         : queryData.rawFilterList;
-    return JSON.stringify({...queryData, filters: normalizedFilters, rawFilterList: normalizedRawFilterList});
+    const {excludedViolations: insightsExcludedViolationNames, ...rest} = queryData;
+    return JSON.stringify({...rest, filters: normalizedFilters, rawFilterList: normalizedRawFilterList, insightsExcludedViolationNames});
 }
 
 function addNegation<T extends string>(filterKey: T, isNegated: boolean): T | `${T}${typeof CONST.SEARCH.NOT_MODIFIER}` {
@@ -3919,6 +3921,7 @@ export {
     buildUserReadableQueryString,
     buildFilterValuesString,
     getDisplayQueryFiltersForKey,
+    getExcludedViolationsSegment,
     getFilterDisplayValue,
     getPolicyNameWithFallback,
     buildQueryStringFromFilterFormValues,
@@ -3937,6 +3940,7 @@ export {
     getQueryWithoutFilters,
     isDefaultExpensesQuery,
     isDefaultExpenseReportsQuery,
+    FOOTER_FILTER_KEYS,
     sortOptionsWithEmptyValue,
     shouldHighlight,
     getAllPolicyValues,

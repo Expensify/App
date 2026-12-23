@@ -10,12 +10,13 @@ import {generateAccountID} from '@libs/UserUtils';
 import CONST from '@src/CONST';
 import type {BankAccount, PersonalDetailsList, Policy, PolicyEmployeeList} from '@src/types/onyx';
 import type PolicyEmployee from '@src/types/onyx/PolicyEmployee';
+import type {CustomFieldType} from '@src/types/onyx/PolicyEmployee';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {isExpensifyTeam, shouldFilterExpensifyTeam} from './expensifyTeam';
-import {canMemberWrite} from './permissions';
+import {canMemberWrite, canRoleWriteAccounting} from './permissions';
 import {getActivePolicies, shouldShowPolicy} from './policy';
 
 type MemberEmailsToAccountIDs = Record<string, number>;
@@ -357,13 +358,13 @@ function filterGuideAndAccountManager<T extends {login?: string | null; alternat
     });
 }
 
-function getAdminEmployees(policy: OnyxEntry<Policy>): PolicyEmployee[] {
+function getAccountingWriterEmployees(policy: OnyxEntry<Policy>): PolicyEmployee[] {
     if (!policy?.employeeList) {
         return [];
     }
     return Object.keys(policy.employeeList)
         .map((email) => ({...policy.employeeList?.[email], email}))
-        .filter((employee) => employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && employee.role === CONST.POLICY.ROLE.ADMIN);
+        .filter((employee) => employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && canRoleWriteAccounting(employee.role));
 }
 
 /**
@@ -373,8 +374,16 @@ function isDeletedPolicyEmployee(policyEmployee: PolicyEmployee, isOffline: bool
     return !isOffline && policyEmployee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && isEmptyObject(policyEmployee.errors);
 }
 
+/**
+ * Returns true when the value is one of the member custom fields. Only the object's own keys count, so a link ending in
+ * a prototype key such as `constructor` isn't mistaken for a custom field.
+ */
+function isCustomFieldType(value: string): value is CustomFieldType {
+    return Object.hasOwn(CONST.CUSTOM_FIELD_KEYS, value);
+}
+
 export {
-    getAdminEmployees,
+    getAccountingWriterEmployees,
     getIneligibleInvitees,
     getExcludedUsers,
     getMemberAccountIDsForWorkspace,
@@ -391,6 +400,7 @@ export {
     getEligibleBankAccountShareRecipientEmails,
     isPolicyMemberWithoutPendingDelete,
     hasActiveExpensifyCard,
+    isCustomFieldType,
 };
 
 export type {MemberEmailsToAccountIDs};

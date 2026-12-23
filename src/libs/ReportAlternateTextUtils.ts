@@ -18,7 +18,7 @@ import type {
     ReportMetadata,
     Rule,
     Transaction,
-    VisibleReportActionsDerivedValue,
+    VisibleReportActions,
     WorkspaceCardsList,
 } from '@src/types/onyx';
 import type {ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
@@ -42,7 +42,8 @@ import Parser from './Parser';
 import {getLoginByAccountID, getPersonalDetailsByID, getPersonalDetailsForAccountIDs, getPersonalDetailsListByIDs, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {getCleanedTagName, hasDynamicExternalWorkflow, isPolicyAdmin} from './PolicyUtils';
 import {
-    getActionableCard3DSTransactionApprovalMessage,
+    getActionableCardTransactionApprovalMessage,
+    isActionableCardTransactionApprovalAction,
     getActionableCardFraudAlertResolutionMessage,
     getActionableMentionWhisperMessage,
     getAgentPromptUpdatedMessage,
@@ -51,6 +52,7 @@ import {
     getAddedCardFeedMessage,
     getAddedConnectionMessage,
     getAddedOfficeLocationMessage,
+    getAddedVendorMessage,
     getApprovalLimitUpdateMessage,
     getAssignedCompanyCardMessage,
     getAutoCategorizeNewExpensesMessage,
@@ -417,15 +419,16 @@ function shouldShowLastActorDisplayName(
 
 function getLatestVisibleMoneyRequestAction(
     reportID: string,
+    currentUserAccountID: number,
     canUserPerformWrite: boolean | undefined,
     sortedReportActions: ReportAction[] = [],
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: VisibleReportActions,
 ): OnyxEntry<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>> {
     return sortedReportActions.find(
         (reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
             isMoneyRequestAction(reportAction) &&
             reportAction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
-            isReportActionVisible(reportAction, reportID, canUserPerformWrite, visibleReportActionsData),
+            isReportActionVisible(reportAction, reportID, canUserPerformWrite, visibleReportActionsData, currentUserAccountID),
     );
 }
 
@@ -464,7 +467,7 @@ type LastActionContext = {
 function resolveLastActionContext(
     report: Report,
     isReportArchived: boolean | undefined,
-    visibleReportActionsData: VisibleReportActionsDerivedValue | undefined,
+    visibleReportActionsData: VisibleReportActions | undefined,
     currentUserAccountID: number,
     oneTransactionThreadReportID: string | undefined,
 ): LastActionContext {
@@ -520,7 +523,7 @@ function getActorDetailsWithActionName(
 function getSplitAndTrackTransactionIDs(
     reportOptions: Array<{item: Report; private_isArchived?: boolean}>,
     sortedActions: Record<string, ReportAction[]> | undefined,
-    visibleReportActionsData: VisibleReportActionsDerivedValue = {},
+    visibleReportActionsData: VisibleReportActions = {},
 ): string[] {
     const transactionIDs: string[] = [];
     for (const {item: report, private_isArchived: isReportArchived} of reportOptions) {
@@ -549,7 +552,7 @@ function getLastActorDisplayNameFromLastVisibleActions(
     privateIsArchived: boolean | undefined,
     translate: LocalizedTranslate,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: VisibleReportActions,
     lastAction?: OnyxEntry<ReportAction>,
     oneTransactionThreadReportID?: string,
 ): string {
@@ -615,7 +618,7 @@ function getLastMessageTextForReport({
     isReportArchived?: boolean;
     policyForMovingExpensesID?: string;
     reportMetadata?: OnyxEntry<ReportMetadata>;
-    visibleReportActionsDataParam?: VisibleReportActionsDerivedValue;
+    visibleReportActionsDataParam?: VisibleReportActions;
     lastAction: OnyxEntry<ReportAction>;
     reportAttributesDerived?: ReportNamesDerivedValue;
     policyTags?: OnyxEntry<PolicyTagLists>;
@@ -721,7 +724,9 @@ function getLastMessageTextForReport({
         const iouReportActions = iouReportID ? sortedActions?.[iouReportID] : undefined;
         const canPerformWrite = canUserPerformWriteAction(report, isReportArchived);
         const lastIOUMoneyReportAction =
-            iouReportID && iouReportActions ? getLatestVisibleMoneyRequestAction(iouReportID, canPerformWrite, iouReportActions, visibleReportActionsForIOUReport) : undefined;
+            iouReportID && iouReportActions
+                ? getLatestVisibleMoneyRequestAction(iouReportID, currentUserAccountID, canPerformWrite, iouReportActions, visibleReportActionsForIOUReport)
+                : undefined;
 
         const derivedReportName = iouReportID ? reportAttributesDerived?.[iouReportID]?.reportName : undefined;
         // The invoice card can show the stored title before the derived name is ready.
@@ -995,6 +1000,9 @@ function getLastMessageTextForReport({
     if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION)) {
         lastMessageTextFromReport = getAddedOfficeLocationMessage(translate, lastReportAction);
     }
+    if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_VENDOR)) {
+        lastMessageTextFromReport = getAddedVendorMessage(translate, lastReportAction);
+    }
     if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION)) {
         lastMessageTextFromReport = getUpdatedOfficeLocationMessage(translate, lastReportAction);
     }
@@ -1110,7 +1118,13 @@ function getLastMessageTextForReport({
         if (scanningTransactions.length > 0) {
             lastMessageTextFromReport = translate('iou.receiptScanning', {count: scanningTransactions.length});
         } else if (report?.transactionCount && report?.transactionCount > 0 && report?.currency) {
-            const latestVisibleMoneyRequestAction = getLatestVisibleMoneyRequestAction(reportID, canUserPerformWrite, sortedActions?.[reportID], visibleReportActionsDataParam);
+            const latestVisibleMoneyRequestAction = getLatestVisibleMoneyRequestAction(
+                reportID,
+                currentUserAccountID,
+                canUserPerformWrite,
+                sortedActions?.[reportID],
+                visibleReportActionsDataParam,
+            );
             if (isExpenseOrBillReport(report) && latestVisibleMoneyRequestAction) {
                 lastMessageTextFromReport = getExpenseReportPreviewText(report, latestVisibleMoneyRequestAction, translate, transactions, convertToDisplayString, accountIDToName);
             } else if (!isExpenseOrBillReport(report)) {
@@ -1342,7 +1356,7 @@ type GetReportAlternateTextParams = {
     privateIsArchived: boolean;
     conciergeReportID: string | undefined;
     reportAttributesDerived?: ReportNamesDerivedValue;
-    visibleReportActionsData?: VisibleReportActionsDerivedValue;
+    visibleReportActionsData?: VisibleReportActions;
     sortedActions?: Record<string, ReportAction[]>;
     oneTransactionThreadReportID?: string;
     lastOriginalAction: OnyxEntry<ReportAction>;
@@ -1483,8 +1497,9 @@ function getReportAlternateText({
     let lastMessageText = Str.removeSMSDomain(lastMessageTextFromReport);
 
     // Specifically for concierge chats and expense reports, which don't meet any of the conditions in the if statement below
-    if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL)) {
-        lastMessageText = getActionableCard3DSTransactionApprovalMessage(translate, lastAction, convertToDisplayString, convertToDisplayStringWithoutCurrency) ?? lastMessageText;
+    if (isActionableCardTransactionApprovalAction(lastAction)) {
+        const approvalMessage = getActionableCardTransactionApprovalMessage(translate, lastAction, convertToDisplayString, convertToDisplayStringWithoutCurrency);
+        lastMessageText = approvalMessage ? Str.htmlDecode(approvalMessage) : lastMessageText;
     } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT) && !!getDelegateSubmitMessage(translate, lastAction, currentUserLogin)) {
         lastMessageText = Parser.htmlToText(getDelegateSubmitMessage(translate, lastAction, currentUserLogin), {accountIDToName});
     }
@@ -1564,9 +1579,9 @@ function getReportAlternateText({
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.TEAM_DOWNGRADE)) {
             alternateText = translate('workspaceActions.downgradedWorkspace');
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED)) {
-            alternateText = Parser.htmlToText(getIntegrationSyncFailedMessage(translate, lastAction, report?.policyID), {accountIDToName});
+            alternateText = Parser.htmlToText(getIntegrationSyncFailedMessage(translate, lastAction), {accountIDToName});
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED)) {
-            alternateText = Parser.htmlToText(getExportFailedMessage(translate, lastAction, report?.policyID));
+            alternateText = getExportFailedMessage(translate, lastAction);
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN)) {
             alternateText = Parser.htmlToText(getCompanyCardConnectionBrokenMessage(translate, lastAction), {accountIDToName});
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN_30_DAYS)) {
