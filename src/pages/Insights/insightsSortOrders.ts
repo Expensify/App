@@ -19,12 +19,18 @@ function isSortOrder(value: string | undefined): value is SortOrder {
     return value === CONST.SEARCH.SORT_ORDER.ASC || value === CONST.SEARCH.SORT_ORDER.DESC;
 }
 
+/** Reads the sort order saved for a chart. A missing or unknown value means the user hasn't picked one. */
+function getSavedSortOrder(searchFilters: OnyxEntry<SearchFilters>, graphKey: InsightsGraphKey): SortOrder | undefined {
+    const sortOrder = getLastSearchQuery(searchFilters, getSortOrderSearchKey(graphKey));
+    return isSortOrder(sortOrder) ? sortOrder : undefined;
+}
+
 /** Reads the sort order saved for each chart with a sort order control, leaving out the charts whose pick is missing, unreadable or the chart's own order. */
 function getSelectedSortOrders(searchFilters: OnyxEntry<SearchFilters>, charts: InsightsChartSpec[]): InsightsSortOrders {
     const sortOrders: InsightsSortOrders = {};
     for (const chart of charts) {
-        const sortOrder = chart.hasSortOrderControl ? getLastSearchQuery(searchFilters, getSortOrderSearchKey(chart.graphKey)) : undefined;
-        if (isSortOrder(sortOrder) && sortOrder !== chart.sortOrder) {
+        const sortOrder = chart.hasSortOrderControl ? getSavedSortOrder(searchFilters, chart.graphKey) : undefined;
+        if (sortOrder && sortOrder !== chart.sortOrder) {
             sortOrders[chart.graphKey] = sortOrder;
         }
     }
@@ -62,4 +68,4 @@ function getShouldShowSortOrderControl(chart: InsightsChartSpec, rankedRowCount:
     return !!chart.hasSortOrderControl && !!chart.sortOrder && (rankedRowCount === undefined ? !!pickedSortOrder : rankedRowCount > (chart.limit ?? 0));
 }
 
-export {countRankedRows, getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey, isSortOrder, shouldListSlowestFirst, getShouldShowSortOrderControl};
+export {countRankedRows, getRankedRowCount, getSavedSortOrder, getSelectedSortOrders, getSortOrderSearchKey, shouldListSlowestFirst, getShouldShowSortOrderControl};

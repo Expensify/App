@@ -25,9 +25,9 @@ import tokenizedSearch from '@libs/tokenizedSearch';
 
 import {applySortOrder, getChartSpec} from '@pages/Insights/dashboardSpecs';
 import {getExclusionsSearchKey} from '@pages/Insights/insightsExclusions';
-import {isSortOrder} from '@pages/Insights/insightsSortOrders';
 import useAccessibleDashboards from '@pages/Insights/useAccessibleDashboards';
 import useInsightsExclusions from '@pages/Insights/useInsightsExclusions';
+import useInsightsSortOrder from '@pages/Insights/useInsightsSortOrder';
 import useInsightsViolationStage from '@pages/Insights/useInsightsViolationStage';
 
 import CONST from '@src/CONST';
@@ -114,10 +114,10 @@ function InsightsExcludePage({route}: InsightsExcludePageProps) {
     const [accessibleDashboards] = useAccessibleDashboards();
     // The panel lists the stage the chart shows, since its rankings and counts differ between stages
     const violationStage = useInsightsViolationStage(route.params.graphKey);
+    // Ranked in the saved order, so the panel reads the snapshot the dashboard requested
+    const sortOrder = useInsightsSortOrder(route.params.graphKey);
     const dashboardID = Object.values(CONST.INSIGHTS.DASHBOARD).find((id) => id === route.params.dashboardID);
     const chartSpec = dashboardID ? getChartSpec(dashboardID, route.params.graphKey, violationStage) : undefined;
-    // Ranked the way the chart was, so the panel lists the items of the snapshot the dashboard requested
-    const sortOrder = isSortOrder(route.params.sortOrder) ? route.params.sortOrder : undefined;
     const chart = chartSpec?.rankedItems ? applySortOrder({...chartSpec, rankedItems: chartSpec.rankedItems}, sortOrder) : undefined;
     // The dashboards are unknown until the workspaces load, so the panel isn't hidden before then
     const isAccessible = !!dashboardID && (!accessibleDashboards || accessibleDashboards.includes(dashboardID));
