@@ -2509,6 +2509,10 @@ function pushTransactionViolationsOnyxData(
     const isVendorOnlyUpdate = isPolicyUpdateEmpty && isCategoriesUpdateEmpty && isTagListsUpdateEmpty && !isVendorsUpdateEmpty;
     const affectedVendorIDs = isVendorOnlyUpdate ? new Set(Object.keys(vendorsUpdate)) : undefined;
 
+    // Fast path: a category-only update cannot change the violations of transactions that use another category.
+    const isCategoryOnlyUpdate = isPolicyUpdateEmpty && !isCategoriesUpdateEmpty && isTagListsUpdateEmpty && isVendorsUpdateEmpty;
+    const affectedCategoryNames = isCategoryOnlyUpdate ? new Set(Object.keys(categoriesUpdate)) : undefined;
+
     for (const {
         transactionsAndViolations: {transactions, violations},
     } of nonInvoiceReportItems) {
@@ -2516,6 +2520,10 @@ function pushTransactionViolationsOnyxData(
             // Fast path: a single-tag toggle only affects transactions holding the toggled tag(s) or one
             // whose tag was just auto-selected. Skip the recompute for every other transaction.
             if (affectedTagNames && !transactionAutoSelections.has(transaction.transactionID) && !(transaction.tag && affectedTagNames.has(transaction.tag))) {
+                continue;
+            }
+
+            if (affectedCategoryNames && !transactionAutoSelections.has(transaction.transactionID) && !(transaction.category && affectedCategoryNames.has(transaction.category))) {
                 continue;
             }
 
@@ -2559,9 +2567,7 @@ function pushTransactionViolationsOnyxData(
                 optimisticViolations.value = [...nonVendorViolations, ...vendorViolations];
             }
 
-            // Skip the write only when Onyx already holds this exact value. A missing entry is not the same as []: Search falls back to its
-            // snapshot when the live entry is missing, so an explicit [] is what clears a stale snapshot violation.
-            if (!isEmptyObject(optimisticViolations) && !deepEqual(existingViolations, optimisticViolations.value)) {
+            if (!isEmptyObject(optimisticViolations)) {
                 onyxData.optimisticData?.push(optimisticViolations);
                 onyxData.failureData?.push({
                     onyxMethod: Onyx.METHOD.SET,
