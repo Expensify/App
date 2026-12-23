@@ -1,5 +1,6 @@
 /** Decides whether a failed receipt upload can be retried and rebuilds its `RequestMoney` call from Onyx. */
 import {isLocalFile} from '@libs/fileDownload/FileUtils';
+import ReceiptStorage from '@libs/ReceiptStorage';
 import {getAllReportActions, isCreatedAction} from '@libs/ReportActionsUtils';
 import {getTransactionDetails, isMoneyRequestReport} from '@libs/ReportUtils';
 import {getIsFromGlobalCreate, isDistanceRequest, isPerDiemRequest, isTimeRequest} from '@libs/TransactionUtils';
@@ -19,11 +20,9 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import type {ReceiptRetryContext, ReceiptRetryDispatchContext} from './types';
 
-import isRetrySupported from './isRetrySupported';
-
 function isRetryableFlow(context: ReceiptRetryContext): boolean {
     const {transaction} = context;
-    if (!isRetrySupported || !transaction) {
+    if (!ReceiptStorage.resolve(context.receiptError.source) || !transaction) {
         return false;
     }
 
@@ -80,7 +79,7 @@ function buildRetryTransactionParams(context: ReceiptRetryContext, receiptFile: 
     if (!transaction || !details) {
         return undefined;
     }
-    const receipt: Receipt = {...receiptFile, source: context.receiptError.source, state: CONST.IOU.RECEIPT_STATE.SCAN_READY};
+    const receipt: Receipt = Object.assign(receiptFile, {source: context.receiptError.source, state: CONST.IOU.RECEIPT_STATE.SCAN_READY});
 
     return {
         amount: details.amount,

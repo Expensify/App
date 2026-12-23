@@ -50,7 +50,7 @@ function SearchPage({route}: SearchPageProps) {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const styles = useThemeStyles();
     const {lastSearchType, currentSearchResults, shouldUseLiveData} = useSearchResultsContext();
-    const {currentSearchKey, currentSearchQueryJSON} = useSearchQueryContext();
+    const {currentSearchKey, currentSearchQueryJSON, pendingCardSearchQueryJSON} = useSearchQueryContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {setLastSearchType} = useSearchResultsActions();
 
@@ -174,7 +174,8 @@ function SearchPage({route}: SearchPageProps) {
     // results area starts from the skeleton rather than showing rows that belong to the query the user just left.
     const shouldHoldLastResolvedSearch =
         !shouldUseLiveData && !isSearchResolvedForCurrentQuery && !!lastResolvedSearch && !hasStaleHoldTimedOut && isQueryARefinement(currentSearchQueryJSON?.inputQuery);
-    const contentQueryJSON = shouldHoldLastResolvedSearch ? lastResolvedSearch.queryJSON : currentSearchQueryJSON;
+    const pageQueryJSON = currentSearchQueryJSON ?? pendingCardSearchQueryJSON;
+    const contentQueryJSON = shouldHoldLastResolvedSearch ? lastResolvedSearch.queryJSON : pageQueryJSON;
     const contentSearchResults = shouldHoldLastResolvedSearch ? lastResolvedSearch.searchResults : searchResults;
 
     const isTravelApprovalEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
@@ -213,7 +214,7 @@ function SearchPage({route}: SearchPageProps) {
                 <Animated.View style={[styles.flex1]}>
                     {shouldUseNarrowLayout ? (
                         <SearchPageNarrow
-                            queryJSON={currentSearchQueryJSON}
+                            queryJSON={pageQueryJSON}
                             searchResults={searchResults}
                             contentQueryJSON={contentQueryJSON}
                             contentSearchResults={contentSearchResults}
@@ -222,11 +223,11 @@ function SearchPage({route}: SearchPageProps) {
                             searchOverlayContent={searchOverlayContent}
                             onSearchContentReady={onContentReady}
                             hasFilterBars={hasFilterBars}
-                            isOverlayActive={isOverlayActive}
+                            isOverlayActive={isOverlayActive && !pendingCardSearchQueryJSON}
                         />
                     ) : (
                         <SearchPageWide
-                            queryJSON={currentSearchQueryJSON}
+                            queryJSON={pageQueryJSON}
                             searchResults={searchResults}
                             contentQueryJSON={contentQueryJSON}
                             contentSearchResults={contentSearchResults}

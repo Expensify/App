@@ -29,6 +29,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/EditAgentRuleForm';
 
+import type {KeyboardEvent} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
 
 import React, {useLayoutEffect, useRef} from 'react';

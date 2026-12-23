@@ -10,7 +10,7 @@ import type {ReportAction} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
 import type {WebElement} from '@src/types/utils/PlatformTypes';
 
-import type {ComponentRef, RefObject} from 'react';
+import type {ComponentRef, KeyboardEvent, RefObject} from 'react';
 import type {BlurEvent, TextInputKeyPressEvent, View} from 'react-native';
 
 import {createContext, useContext} from 'react';

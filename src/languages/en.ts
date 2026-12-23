@@ -49,9 +49,6 @@ const translations = {
         billSubmitted: ({receiver}: {receiver: string}) => `sent this bill to ${receiver}`,
         invoiceCreated: ({sender}: {sender: string}) => `created this invoice on behalf of ${sender}`,
         invoiceSubmitted: ({receiver}: {receiver: string}) => `sent this invoice to ${receiver}`,
-        bill: 'Bill',
-        bills: 'Bills',
-        markAsPaid: 'Mark as paid',
         paymentFailed: 'We couldn’t pay this bill. Please try again.',
         createBill: 'Create bill',
         vendorEmail: 'Vendor email',
@@ -586,6 +583,8 @@ const translations = {
         submitViaPDF: 'Submit via PDF',
         print: 'Print',
         help: 'Help',
+        // @context Screen reader label of a button that collapses a section, a verb.
+        collapse: 'Collapse',
         collapsed: 'Collapsed',
         expand: 'Expand',
         expanded: 'Expanded',
@@ -861,6 +860,13 @@ const translations = {
             yourCardHasBeenFrozen: 'Your card has been frozen',
             weFrozeYourCard:
                 "We've frozen your card to prevent further charges. Please reach out to <concierge-link>Concierge</concierge-link> if you're concerned your card has been compromised.",
+            terminateCard: 'Terminate card',
+            ifYouDoNotReviewWeWillTerminateCard: "If you do not review this transaction, we'll terminate your card, and you'll need to request a replacement.",
+            cardTerminated: 'Card terminated',
+            yourCardHasBeenTerminated: 'Your card has been terminated',
+            weTerminatedYourCard:
+                "We've terminated your card to keep your account safe. You can request a replacement anytime, or <concierge-link>reach out to Concierge</concierge-link> if you think this was fraud.",
+            goToCardDetails: 'Go to card details',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Unsupported device',
@@ -1543,6 +1549,7 @@ const translations = {
         },
         biggestChanges: 'Biggest changes',
         noSpenderData: 'No spender data for this period.',
+        topSubmitters: 'Top submitters',
         noViolationData: 'No violation data for this period.',
         noSubmittersWithHistory: 'No submitters with 3 months of activity.',
         noApproversWithHistory: 'No approvers with 3 months of activity.',
@@ -1557,9 +1564,22 @@ const translations = {
         efficiency: 'Efficiency',
         workflowEfficiency: 'Workflow efficiency',
         averageProcessingTime: 'Average processing time',
-        longestToSubmit: 'Longest to submit',
-        slowestToApprove: 'Slowest to approve',
-        mostTimeToPay: 'Most time to pay',
+        // @context Title of a chart that ranks submitters by how long they take to submit reports. A duration label ("time taken to submit"), not "it's time to submit".
+        longestToSubmit: 'Time to submit',
+        // @context Title of a chart that ranks approvers by how long they take to approve reports. A duration label ("time taken to approve"), not "it's time to approve".
+        slowestToApprove: 'Time to approve',
+        // @context Title of a chart that ranks payers by how long they take to pay reports. A duration label ("time taken to pay"), not "it's time to pay".
+        mostTimeToPay: 'Time to pay',
+        sortOrder: {
+            slowest: 'Slowest',
+            fastest: 'Fastest',
+        },
+        fullyAutomated: {
+            title: 'Fully automated',
+            submitted: 'Every report in this range was submitted by rules or an AI agent.',
+            approved: 'Every report in this range was approved by rules or an AI agent.',
+            paid: 'Every report in this range was paid automatically.',
+        },
         averageDays: 'Average days',
         runningTotal: 'Running total',
         futureExpensesNotShown: (amount: string) => `Not shown: ${amount} in future expenses.`,
@@ -1597,6 +1617,7 @@ const translations = {
             setUp: 'Set up',
             create: 'Create',
             lessThanHours: (formattedHours: string) => `<${formattedHours} hours`,
+            lessThanDays: (formattedDays: string) => `<${formattedDays} days`,
         },
         exclude: {
             title: 'Exclude',
@@ -3691,6 +3712,8 @@ const translations = {
                 title: 'Authorize direct debit',
                 subtitle: 'Our payments partner needs your permission to debit this bank account when you pay global reimbursements. This should only take a minute.',
                 authorizationFailed: "We couldn't confirm that authorization for this bank account. Please try again.",
+                redirectingHeading: 'One more step',
+                redirectingDescription: "Next, you'll authorize our payments partner to debit this bank account when you pay global reimbursements.",
             },
             inReview: {
                 title: 'In review',
@@ -4105,12 +4128,6 @@ const translations = {
         employeePays: 'Employee pays',
         errorMessage: "Currency conversion fee preference couldn't be changed. Please try again or contact support.",
     },
-    workflowsCreateApprovalsPage: {
-        title: 'Confirm',
-        header: 'Add more approvers or confirm',
-        additionalApprover: 'Additional approver',
-        submitButton: 'Add workflow',
-    },
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'Choose workflow',
         chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
@@ -4121,7 +4138,6 @@ const translations = {
         memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} will join this workflow.`,
         memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
         memberChangeDescription: ({member}: {member: string}) => `Changing the first approver moves only ${member} to a different workflow.`,
-        title: 'Edit approval workflow',
         deleteTitle: 'Delete approval workflow',
         deletePrompt: 'Are you sure you want to delete this approval workflow? All members will subsequently follow the default workflow.',
         hiddenRoutesTitle: 'Some reports will be routed differently',
@@ -4150,9 +4166,30 @@ const translations = {
         overSetAmount: 'Only for reports over a set amount',
         reportTotal: 'Report total',
         approvesOverAmount: ({approverName, amount}: {approverName: string; amount: string}) => `${approverName} only approves reports over ${amount}.`,
-        removeApprover: 'Remove approver',
-        next: 'Next',
-        enterAmountError: 'Please enter a valid amount',
+        enterAmountError: 'Enter an amount greater than zero.',
+        addCondition: 'Add condition',
+        editCondition: 'Edit condition',
+        whenShouldStepApprove: 'When should this step approve?',
+        stepApprovesOverAmount: ({amount}: {amount: string}) => `This step only approves reports over ${amount}.`,
+    },
+    workflowsApprovalPanel: {
+        newWorkflow: 'New workflow',
+        editWorkflow: 'Edit workflow',
+        whoIsThisFor: 'Who is this for?',
+        workflowAppliesTo: 'Workflow applies to',
+        searchMembers: 'Search members',
+        simple: 'Simple',
+        advanced: 'Advanced',
+        step: ({stepNumber}: {stepNumber: number}) => `Step ${stepNumber}`,
+        addApprover: 'Add approver',
+        addStep: 'Add step',
+        deleteStep: 'Delete step',
+        removeApprover: ({approverName}: {approverName: string}) => `Remove ${approverName}`,
+        ifReportIsOver: ({amount}: {amount: string}) => `If report is over <strong>${amount}</strong>`,
+        saveWorkflow: 'Save workflow',
+        removeAdvancedSettingsTitle: 'Remove Advanced settings?',
+        removeAdvancedSettingsPrompt: "Saving in Simple removes this workflow's conditions. Steps that only applied to reports over a set amount will apply to every report.",
+        saveAndRemove: 'Save and remove',
     },
     workflowsApprovalForkPage: {
         title: 'Approval fork',
@@ -6155,6 +6192,7 @@ const translations = {
             reportTitle: 'Report title',
             reportField: 'Report field',
             taxes: 'Taxes',
+            bill: 'Bill',
             bills: 'Bills',
             invoices: 'Invoices',
             perDiem: 'Per diem',
@@ -9405,7 +9443,7 @@ const translations = {
             }),
             tagVisibilityRequiredModal: {
                 title: 'Members must have at least one tag',
-                description: (tagListName: string) => `Select at least one ${tagListName} tag this member can use.`,
+                description: (tagListName: string) => `Select at least one ${tagListName} this member can use.`,
             },
             changeOfficeLocation: 'Change office location',
             changeWorkArrangement: 'Change work arrangement',
@@ -13055,9 +13093,11 @@ const translations = {
                     automaticActionTwo: 'accounting settings',
                     manual: (label: string) => `marked this report as manually exported to ${label}.`,
                     automaticActionThree: 'and successfully created a record for',
+                    automaticActionThreeExistingRecord: 'and found the existing record for',
                     reimburseableLink: 'out-of-pocket expenses',
                     nonReimbursableLink: 'company card expenses',
                     travelCardLink: 'travel card expenses',
+                    viewBill: 'View bill',
                     pending: (label: string) => `started exporting this report to ${label}...`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
@@ -13282,6 +13322,8 @@ const translations = {
         chatWelcomeMessage: 'Chat welcome message',
         // @context Screen reader label of the avatar at the top of a chat, which opens that chat's details page. chatName is the chat's name, such as a person, room or workspace.
         chatDetails: (chatName: string) => `${chatName} details`,
+        // @context Screen reader label of the arrow half of a split button that opens more options for the main button. buttonText is the main button's text, such as Submit.
+        moreButtonOptions: (buttonText: string) => `More options for ${buttonText}`,
         navigatesToChat: 'Navigates to a chat',
         newMessageLineIndicator: 'New message line indicator',
         chatMessage: 'Chat message',
@@ -13301,6 +13343,12 @@ const translations = {
         openActionsMenu: 'Open actions menu',
         // @context Screen reader label of the + button in the Ask Concierge box on Home. It must differ from the floating + button's "Open actions menu" on the same screen.
         openConciergeActionsMenu: 'Open Concierge actions menu',
+        // @context Screen reader label of a message input in a chat or in the Ask Concierge box, a noun. Its placeholder is an example prompt, so this names the input instead.
+        message: 'Message',
+        // @context Screen reader label of the input that edits an already sent chat message, so it differs from the main message input.
+        editMessage: 'Edit message',
+        // @context Screen reader label of the red dot that marks an error, such as next to a form error message, a noun.
+        error: 'Error',
         selectAllCategories: 'Select all categories',
         selectAllDistanceRates: 'Select all distance rates',
         selectAllTags: 'Select all tags',

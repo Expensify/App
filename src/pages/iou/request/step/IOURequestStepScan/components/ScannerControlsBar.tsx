@@ -13,6 +13,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDataTransferItem} from '@src/types/utils/PlatformTypes';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ReactNode} from 'react';
@@ -53,7 +54,7 @@ type ScannerControlsBarProps = {
     onAttachmentPickerStatusChange?: (isOpen: boolean) => void;
 
     /** Called when files are selected from the gallery picker */
-    onPicked: (files: FileObject[], items?: DataTransferItem[]) => void;
+    onPicked: (files: FileObject[], items?: WebDataTransferItem[]) => void;
 
     /** Triggers photo capture from the camera */
     capturePhoto: () => void;

@@ -15,17 +15,16 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getPlaidCountry} from '@libs/CardUtils';
+import {getCountryOptions} from '@libs/CountryUtils';
 import searchOptions from '@libs/searchOptions';
 import type {Option} from '@libs/searchOptions';
 import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
-import StringUtils from '@libs/StringUtils';
 
 import Navigation from '@navigation/Navigation';
 
 import {clearAddNewPersonalCardFlow, setAddNewPersonalCardStepAndData} from '@userActions/PersonalCards';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React, {useEffect, useState} from 'react';
@@ -85,17 +84,7 @@ function SelectCountryStep({disableAutoFocus}: {disableAutoFocus?: boolean}) {
         setHasError(false);
     };
 
-    const getCountries = () =>
-        CONST.PLAID_SUPPORT_COUNTRIES.map((countryISO) => {
-            const countryName = translate(`allCountries.${countryISO}` as TranslationPaths);
-            return {
-                value: countryISO,
-                keyForList: countryISO,
-                text: countryName,
-                isSelected: currentCountry === countryISO,
-                searchValue: StringUtils.sanitizeString(`${countryISO}${countryName}`),
-            };
-        }).sort((a, b) => localeCompare(a.text, b.text));
+    const getCountries = () => getCountryOptions(CONST.PLAID_SUPPORT_COUNTRIES, currentCountry, translate).sort((a, b) => localeCompare(a.text, b.text));
 
     const countries = getCountries();
 

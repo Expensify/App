@@ -25,7 +25,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/AddAgentRuleForm';
 
-import type {ReactNode} from 'react';
+import type {KeyboardEvent, ReactNode} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
 
 import React, {useRef} from 'react';
