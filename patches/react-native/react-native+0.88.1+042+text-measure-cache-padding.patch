@@ -1,0 +1,156 @@
+diff --git a/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/TextMeasureCache.h b/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/TextMeasureCache.h
+index 12469ed..11be858 100644
+--- a/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/TextMeasureCache.h
++++ b/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/TextMeasureCache.h
+@@ -115,6 +115,29 @@ using TextMeasureCache = SimpleThreadSafeCache<TextMeasureCacheKey, TextMeasurem
+  */
+ using LineMeasureCache = SimpleThreadSafeCache<LineMeasureCacheKey, LinesMeasurements, kSimpleThreadSafeCacheSizeCap>;
+ 
++// On Android and iOS, the nested-text padding and border-width patches reserve this width
++// around spans that draw a background or border. For such spans, unset reads as 0 and a side's
++// border falls back to `borderWidth`, so equivalent attributes compare and hash the same.
++inline Float getResolvedPaddingLeft(const TextAttributes &attributes)
++{
++  return attributes.paddingLeft.value_or(0.0f);
++}
++
++inline Float getResolvedPaddingRight(const TextAttributes &attributes)
++{
++  return attributes.paddingRight.value_or(0.0f);
++}
++
++inline Float getResolvedBorderLeftWidth(const TextAttributes &attributes)
++{
++  return attributes.borderLeftWidth.value_or(attributes.borderWidth.value_or(0.0f));
++}
++
++inline Float getResolvedBorderRightWidth(const TextAttributes &attributes)
++{
++  return attributes.borderRightWidth.value_or(attributes.borderWidth.value_or(0.0f));
++}
++
+ inline bool areTextAttributesEquivalentLayoutWise(const TextAttributes &lhs, const TextAttributes &rhs)
+ {
+   // Here we check all attributes that affect layout metrics and don't check any
+@@ -140,7 +163,11 @@ inline bool areTextAttributesEquivalentLayoutWise(const TextAttributes &lhs, con
+              rhs.alignment) &&
+       floatEquality(lhs.fontSize, rhs.fontSize) && floatEquality(lhs.fontSizeMultiplier, rhs.fontSizeMultiplier) &&
+       floatEquality(lhs.letterSpacing, rhs.letterSpacing) && floatEquality(lhs.lineHeight, rhs.lineHeight) &&
+-      floatEquality(lhs.maxFontSizeMultiplier, rhs.maxFontSizeMultiplier);
++      floatEquality(lhs.maxFontSizeMultiplier, rhs.maxFontSizeMultiplier) &&
++      floatEquality(getResolvedPaddingLeft(lhs), getResolvedPaddingLeft(rhs)) &&
++      floatEquality(getResolvedPaddingRight(lhs), getResolvedPaddingRight(rhs)) &&
++      floatEquality(getResolvedBorderLeftWidth(lhs), getResolvedBorderLeftWidth(rhs)) &&
++      floatEquality(getResolvedBorderRightWidth(lhs), getResolvedBorderRightWidth(rhs));
+ }
+ 
+ inline size_t textAttributesHashLayoutWise(const TextAttributes &textAttributes)
+@@ -158,7 +185,11 @@ inline size_t textAttributesHashLayoutWise(const TextAttributes &textAttributes)
+       textAttributes.fontSizeMultiplier,
+       textAttributes.maxFontSizeMultiplier,
+       textAttributes.letterSpacing,
+-      textAttributes.lineHeight);
++      textAttributes.lineHeight,
++      getResolvedPaddingLeft(textAttributes),
++      getResolvedPaddingRight(textAttributes),
++      getResolvedBorderLeftWidth(textAttributes),
++      getResolvedBorderRightWidth(textAttributes));
+   facebook::react::hash_combine_optionals(
+       seed,
+       textAttributes.fontWeight,
+diff --git a/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/tests/TextLayoutManagerTest.cpp b/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/tests/TextLayoutManagerTest.cpp
+index ac0593c..a69cd95 100644
+--- a/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/tests/TextLayoutManagerTest.cpp
++++ b/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/tests/TextLayoutManagerTest.cpp
+@@ -198,6 +198,91 @@ TEST(TextLayoutManagerTest, equivalentPopulatedLayoutAttributesHashEqually) {
+       textAttributesHashLayoutWise(lhs), textAttributesHashLayoutWise(rhs));
+ }
+ 
++// On Android and iOS, the nested-text-padding and border-width patches turn
++// horizontal padding and border width into real advance on spans that draw a
++// background or border, so a text that gains them must be measured again.
++TEST(TextLayoutManagerTest, horizontalPaddingAndBorderAffectLayoutCache) {
++  TextAttributes baseline;
++  baseline.fontSize = 16;
++
++  struct TestCase {
++    const char* name;
++    void (*mutate)(TextAttributes&);
++  };
++  const std::array<TestCase, 5> testCases{{
++      {.name = "paddingLeft",
++       .mutate =
++           [](TextAttributes& attributes) { attributes.paddingLeft = 2; }},
++      {.name = "paddingRight",
++       .mutate =
++           [](TextAttributes& attributes) { attributes.paddingRight = 2; }},
++      {.name = "borderLeftWidth",
++       .mutate =
++           [](TextAttributes& attributes) { attributes.borderLeftWidth = 1; }},
++      {.name = "borderRightWidth",
++       .mutate =
++           [](TextAttributes& attributes) { attributes.borderRightWidth = 1; }},
++      {.name = "borderWidth",
++       .mutate =
++           [](TextAttributes& attributes) { attributes.borderWidth = 1; }},
++  }};
++
++  for (const auto& testCase : testCases) {
++    SCOPED_TRACE(testCase.name);
++    auto changed = baseline;
++    testCase.mutate(changed);
++
++    EXPECT_FALSE(areTextAttributesEquivalentLayoutWise(baseline, changed));
++    EXPECT_NE(
++        textAttributesHashLayoutWise(baseline),
++        textAttributesHashLayoutWise(changed));
++  }
++}
++
++// borderWidth shorthand resolves as fallback for borderLeftWidth and
++// borderRightWidth, so equivalent shorthand and per-side widths share a key.
++TEST(TextLayoutManagerTest, borderWidthShorthandMatchesPerSideCacheKey) {
++  TextAttributes shorthand;
++  shorthand.fontSize = 16;
++  shorthand.borderWidth = 2;
++
++  TextAttributes perSide;
++  perSide.fontSize = 16;
++  perSide.borderLeftWidth = 2;
++  perSide.borderRightWidth = 2;
++
++  EXPECT_TRUE(areTextAttributesEquivalentLayoutWise(shorthand, perSide));
++  EXPECT_EQ(
++      textAttributesHashLayoutWise(shorthand),
++      textAttributesHashLayoutWise(perSide));
++
++  shorthand.borderLeftWidth = 1;
++  perSide.borderLeftWidth = 1;
++  EXPECT_TRUE(areTextAttributesEquivalentLayoutWise(shorthand, perSide));
++  EXPECT_EQ(
++      textAttributesHashLayoutWise(shorthand),
++      textAttributesHashLayoutWise(perSide));
++}
++
++// For spans that draw a background or border, unset padding and border widths
++// read as 0 on both platforms, so unset and explicit 0 share a cache key.
++TEST(TextLayoutManagerTest, unsetPaddingAndBorderWidthMatchExplicitZeroCacheKey) {
++  TextAttributes unset;
++  unset.fontSize = 16;
++
++  TextAttributes zero;
++  zero.fontSize = 16;
++  zero.paddingLeft = 0;
++  zero.paddingRight = 0;
++  zero.borderWidth = 0;
++  zero.borderLeftWidth = 0;
++  zero.borderRightWidth = 0;
++
++  EXPECT_TRUE(areTextAttributesEquivalentLayoutWise(unset, zero));
++  EXPECT_EQ(
++      textAttributesHashLayoutWise(unset), textAttributesHashLayoutWise(zero));
++}
++
+ // Measurements are rounded to the pixel grid, so a measurement cached at one
+ // pixel scale factor must not satisfy a lookup at another. Keys that differ
+ // only by pointScaleFactor must compare unequal.

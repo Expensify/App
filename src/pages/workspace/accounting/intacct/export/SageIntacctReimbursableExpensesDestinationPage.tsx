@@ -1,6 +1,5 @@
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
-import type {SelectorType} from '@components/SelectionScreen';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -66,7 +65,7 @@ function SageIntacctReimbursableExpensesDestinationPage({policy}: WithPolicyConn
             displayName="SageIntacctReimbursableExpensesDestinationPage"
             title="workspace.accounting.exportAs"
             data={data}
-            onSelectRow={(selection: SelectorType) => selectDestination(selection as MenuListItem)}
+            onSelectRow={selectDestination}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}

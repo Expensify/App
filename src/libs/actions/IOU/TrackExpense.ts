@@ -254,6 +254,9 @@ type DeleteTrackExpenseParams = {
     currentUserEmail: string;
     policy?: OnyxEntry<OnyxTypes.Policy>;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+
+    /** Delays the write and its optimistic data until it settles. READs started meanwhile wait for the write. */
+    writeBarrier?: WriteReadyBarrier;
 };
 
 type BuildOnyxDataForTrackExpenseParams = {
@@ -3237,6 +3240,7 @@ function deleteTrackExpense({
     currentUserEmail,
     policy,
     getCurrencyDecimals,
+    writeBarrier,
 }: DeleteTrackExpenseParams) {
     if (!chatReportID || !transactionID) {
         return;
@@ -3277,6 +3281,7 @@ function deleteTrackExpense({
             currentUserEmail,
             policy,
             getCurrencyDecimals,
+            writeBarrier,
         });
         return urlToNavigateBack;
     }
@@ -3297,7 +3302,7 @@ function deleteTrackExpense({
     });
 
     // STEP 6: Make the API request
-    API.write(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, {optimisticData, successData, failureData});
+    API.writeWhenReady(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, {optimisticData, successData, failureData}, writeBarrier ?? IMMEDIATE);
     clearPdfByOnyxKey(transactionID);
 
     // STEP 7: Navigate the user depending on which page they are on and which resources were deleted
