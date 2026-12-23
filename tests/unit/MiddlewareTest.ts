@@ -536,6 +536,59 @@ describe('Middleware', () => {
             expect(moveReportFormData.get('optimisticReportID')).toBe(expectedMoveReportParams.optimisticReportID);
         });
 
+        /** Answers OpenReport with a preexisting report, then runs the callback while the next request is still being sent. */
+        async function runBeforeQueueDrains(callback: () => void) {
+            Request.addMiddleware(handleUnusedOptimisticID);
+            fetchMock.mockAPICommand('OpenReport', () => ({
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}7234`, value: {preexistingReportID: '7555'}}],
+            }));
+            fetchMock.mockAPICommand('ReadNewestAction', () => {
+                callback();
+                return {onyxData: []};
+            });
+            SequentialQueue.push({command: 'OpenReport', data: {authToken: 'testToken', reportID: '7234'}, requestIndex: 20});
+            SequentialQueue.push({command: 'ReadNewestAction', data: {authToken: 'testToken', reportID: '9999'}, requestIndex: 21});
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+        }
+
+        function getLastRequestBody() {
+            const body = fetchMock.mock.calls.at(-1)?.[1]?.body;
+            if (!(body instanceof FormData)) {
+                throw new Error('Expected the last request body to be native FormData.');
+            }
+            return body;
+        }
+
+        test('Request added after the preexistingReportID response but before the queue drains', async () => {
+            // Given a queue that is still busy after the server answered that report 7234 is really report 7555
+            // When a request is added with the optimistic ID, which local data keeps until the queue drains
+            await runBeforeQueueDrains(() => {
+                SequentialQueue.push({command: 'AddComment', data: {authToken: 'testToken', reportID: '7234', reportActionID: '5678'}, requestIndex: 22});
+            });
+
+            // Then it is sent with the preexisting ID, because the server returns a 404 for the optimistic one
+            expect(fetchMock).toHaveBeenCalledTimes(3);
+            expect(fetchMock).toHaveBeenLastCalledWith('https://www.expensify.com.dev/api/AddComment?', expect.anything());
+            expect(getLastRequestBody().get('reportID')).toBe('7555');
+        });
+
+        test('Queued request replaced after the preexistingReportID response but before the queue drains', async () => {
+            // Given a queue that is still busy after the server answered that report 7234 is really report 7555
+            // When a queued request is replaced with one built from the optimistic ID
+            await runBeforeQueueDrains(() => {
+                SequentialQueue.push({command: 'AddComment', data: {authToken: 'testToken', reportID: '7234', reportActionID: '5678'}, requestIndex: 22});
+                const replacement = {command: 'AddComment', data: {authToken: 'testToken', reportID: '7234', reportActionID: '5678', reportComment: 'edited'}, requestIndex: 23};
+                SequentialQueue.push({...replacement, checkAndFixConflictingRequest: () => ({conflictAction: {type: 'replace', index: 0, request: replacement}})});
+            });
+
+            // Then the replacement is sent with the preexisting ID too, because it must not bring the optimistic one back
+            expect(fetchMock).toHaveBeenCalledTimes(3);
+            expect(getLastRequestBody().get('reportComment')).toBe('edited');
+            expect(getLastRequestBody().get('reportID')).toBe('7555');
+        });
+
         test('OpenReport to a chat with preexistingReportID and clean up optimistic participant data', async () => {
             const optimisticReportID = '1234';
             const preexistingReportID = '5555';

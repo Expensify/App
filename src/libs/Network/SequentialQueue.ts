@@ -34,6 +34,7 @@ import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import isUnauthorizedSupportalResponse from './isUnauthorizedSupportalResponse';
+import {clearPreexistingReportIDs, replaceOptimisticReportIDs} from './preexistingReportIDs';
 
 let shouldFailAllRequests: boolean;
 const reportsWithProcessedOfflineComments = new Map<string, string>();
@@ -850,7 +851,7 @@ async function handleConflictActions<TKey extends OnyxKey>(conflictAction: Confl
             replaceIndex: conflictAction.index,
             replacementRequest: conflictAction.request?.command ?? newRequest.command,
         });
-        await updatePersistedRequest(conflictAction.index, conflictAction.request ?? (newRequest as AnyRequest));
+        await updatePersistedRequest(conflictAction.index, replaceOptimisticReportIDs(conflictAction.request ?? (newRequest as AnyRequest)));
     } else if (conflictAction.type === 'delete') {
         Log.info('[SequentialQueue] Conflict resolution: DELETE', false, {
             command: newRequest.command,
@@ -884,7 +885,8 @@ async function handleConflictActions<TKey extends OnyxKey>(conflictAction: Confl
     }
 }
 
-async function push<TKey extends OnyxKey>(newRequest: OnyxRequest<TKey>): Promise<void> {
+async function push<TKey extends OnyxKey>(request: OnyxRequest<TKey>): Promise<void> {
+    const newRequest = replaceOptimisticReportIDs(request);
     const currentRequests = getAllPersistedRequests();
     Log.info('[SequentialQueue] push() called', false, {
         command: newRequest.command,
@@ -1018,6 +1020,7 @@ function resetQueue(): void {
     unsubscribePendingNetworkStateChange?.();
     unsubscribePendingNetworkStateChange = undefined;
     pendingNetworkStateChange = undefined;
+    clearPreexistingReportIDs();
 }
 
 export {
