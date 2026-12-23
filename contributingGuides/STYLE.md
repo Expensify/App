@@ -294,9 +294,7 @@ In modules with platform-specific implementations, create `types.ts` to define s
 
 The [`rulesdir/require-platform-contract`](../eslint-plugin-local-rules/require-platform-contract.js) lint rule enforces this in `src`. The contract is `types.ts` for an `index` module, or `<name>.types.ts` for a module named after its file (`useWebCamera.native.ts` uses `useWebCamera.types.ts`).
 
-Every runtime export of a platform file, named ones included, has to use a contract type as is. `Omit<Props, 'onPress'>` or `Props & {extra: string}` don't count, since they let one platform take a different shape.
-
-Modules that export only constants (literals, `as const`, enums, `CONST` values) don't need a contract. If every platform file re-exports the same value from a shared file, like a context provider, import it from that file instead.
+Use contract types as they are. A type built from one, like `Omit<Props, 'onPress'>`, lets one platform take a different shape, so the rule doesn't accept it.
 
 Utility module example
 
