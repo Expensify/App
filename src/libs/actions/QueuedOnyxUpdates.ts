@@ -22,7 +22,7 @@ let flushPromise: Promise<void> | null = null;
 let resolveFlushPromise: (() => void) | undefined;
 let rejectFlushPromise: ((error: unknown) => void) | undefined;
 
-// The flush that already left the queue but is still being written to Onyx.
+// Settles once every flush that left the queue is written to Onyx, whether it succeeded or not. Flushes can finish in a different order than they started.
 let ongoingFlushPromise: Promise<void> | null = null;
 
 // We use `connectWithoutView` because it is not connected to any UI component.
@@ -59,7 +59,7 @@ function getCurrentFlushPromise(): Promise<void> {
     return flushPromise ?? Promise.resolve();
 }
 
-/** Returns the promise of a flush that is still being written to Onyx, or null. Doesn't cover updates that are still queued. */
+/** Returns a promise that settles once all flushes that are still being written to Onyx are done, or null. Doesn't cover updates that are still queued. */
 function getOngoingFlushPromise(): Promise<void> | null {
     return ongoingFlushPromise;
 }
@@ -72,9 +72,6 @@ function flushQueue(): Promise<void> {
     let copyUpdates = [...queuedOnyxUpdates];
     const resolveCurrentFlush = resolveFlushPromise;
     const rejectCurrentFlush = rejectFlushPromise;
-    const currentFlushPromise = flushPromise;
-    // A flush without queued updates must not hide an earlier one that is still being written.
-    ongoingFlushPromise = currentFlushPromise ?? ongoingFlushPromise;
 
     // Clear queue immediately to prevent race conditions with new updates during Onyx processing
     queuedOnyxUpdates = [];
@@ -107,13 +104,8 @@ function flushQueue(): Promise<void> {
     const frameDropOperationID = copyUpdates.length > 0 ? startOperation(CONST.TELEMETRY.FRAME_DROPS.OPERATION_QUEUED_UPDATES) : undefined;
     // WRITE requests gate their lastUpdateID watermark advance on this flush (see OnyxUpdates.apply), so a
     // failure here keeps the watermark back and the next reconnect can refetch and reapply the missed updates.
-    return Onyx.update(copyUpdates)
-        .finally(() => {
-            endOperation(frameDropOperationID);
-            if (ongoingFlushPromise === currentFlushPromise) {
-                ongoingFlushPromise = null;
-            }
-        })
+    const currentFlush = Onyx.update(copyUpdates)
+        .finally(() => endOperation(frameDropOperationID))
         .then(() => resolveCurrentFlush?.())
         .catch((error: unknown) => {
             Log.alert('[OnyxUpdateManagerError] Deferred WRITE Onyx update failed to apply, not advancing lastUpdateID so the client can recover on the next reconnect', {
@@ -122,6 +114,16 @@ function flushQueue(): Promise<void> {
             rejectCurrentFlush?.(error);
             throw error;
         });
+
+    const allFlushes = Promise.allSettled([ongoingFlushPromise, currentFlush]).then(() => {
+        if (ongoingFlushPromise !== allFlushes) {
+            return;
+        }
+        ongoingFlushPromise = null;
+    });
+    ongoingFlushPromise = allFlushes;
+
+    return currentFlush;
 }
 
 /** Includes staged SET and MERGE updates for one key without storing a second copy of the queue. */

@@ -99,7 +99,7 @@ function buildPaginationUpdates<TKey extends OnyxKey>(
     paginationConfig: PaginationConfigMapValue,
     pageItems: ReportActions,
     shouldIncludeQueuedUpdates: boolean,
-): AnyOnyxUpdate[] | undefined {
+): AnyOnyxUpdate[] {
     const {resourceCollectionKey, pageCollectionKey, sortItems, getItemID, type} = paginationConfig;
     const {resourceID, cursorID} = request;
     const resourceKey = `${resourceCollectionKey}${resourceID}` as const;
@@ -110,7 +110,7 @@ function buildPaginationUpdates<TKey extends OnyxKey>(
     if (sortedPageItems.length === 0) {
         // Must have at least 1 action to create a page.
         Log.hmmm(`[Pagination] Did not receive any items in the response to ${request.command}`);
-        return undefined;
+        return [];
     }
 
     const newPage = sortedPageItems.map((item) => getItemID(item));
@@ -175,39 +175,27 @@ function buildPaginationUpdates<TKey extends OnyxKey>(
 
 function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response<TKey> | void>, request: PaginatedRequest<TKey>, paginationConfig: PaginationConfigMapValue) {
     return Promise.all([requestResponse, paginationConfig.readyPromise]).then(([response]) => {
-        if (!response?.onyxData) {
-            return response;
-        }
-
-        const isWriteRequest = request.data?.apiRequestType === CONST.API_REQUEST_TYPE.WRITE;
-        const paginationUpdates = buildPaginationUpdates(request, response, paginationConfig, getPageItems(request, response, paginationConfig), isWriteRequest);
-        if (!paginationUpdates) {
+        // A READ's pages are built once its items are stored (see buildReadPaginationUpdates).
+        if (!response?.onyxData || request.data?.apiRequestType !== CONST.API_REQUEST_TYPE.WRITE) {
             return response;
         }
 
         // Write responses queue all their updates into one flush, where later updates can land long before the items.
         // OpenReport's linked-message check would then see a finished load without the linked action, so writes keep the page in onyxData.
-        if (isWriteRequest) {
-            (response.onyxData as AnyOnyxUpdate[]).push(...paginationUpdates);
-            return response;
-        }
-
-        // A page written in the same batch as its items can land first, and lists then show only the cached items inside its range
-        response.paginationOnyxData = [];
-        (response.paginationOnyxData as AnyOnyxUpdate[]).push(...paginationUpdates);
+        const paginationUpdates = buildPaginationUpdates(request, response, paginationConfig, getPageItems(request, response, paginationConfig), true);
+        (response.onyxData as AnyOnyxUpdate[]).push(...paginationUpdates);
         return response;
     });
 }
 
 /**
- * Rebuilds a READ's pagination updates once its items are stored, because other responses can change the stored or queued pages while the items are written.
+ * Builds a READ's pagination updates. Call it only once its items are stored, because other responses can change the stored or queued pages while the items are written.
  * The flush overwrites the stored pages with the queued ones, so if pages are queued, the new page has to join them through `queuedUpdates`.
- * Returns undefined when the request isn't paginated.
  */
-function rebuildPaginationUpdates<TKey extends OnyxKey>(request: Request<TKey>, response: Response<TKey>): {updates: AnyOnyxUpdate[]; queuedUpdates?: AnyOnyxUpdate[]} | undefined {
+function buildReadPaginationUpdates<TKey extends OnyxKey>(request: PaginatedRequest<TKey>, response: Response<TKey>): {updates: AnyOnyxUpdate[]; queuedUpdates?: AnyOnyxUpdate[]} {
     const paginationConfig = paginationConfigs.get(request.command);
-    if (!paginationConfig || !isPaginatedRequest(request)) {
-        return undefined;
+    if (!paginationConfig) {
+        return {updates: []};
     }
 
     // Items can be gone again, for example after a sign-out, and a page that lists them would hide that they are missing.
@@ -216,7 +204,7 @@ function rebuildPaginationUpdates<TKey extends OnyxKey>(request: Request<TKey>, 
     const pageItems = Object.fromEntries(Object.entries(getPageItems(request, response, paginationConfig)).filter(([id]) => Object.hasOwn(storedItems, id)));
 
     return {
-        updates: buildPaginationUpdates(request, response, paginationConfig, pageItems, false) ?? [],
+        updates: buildPaginationUpdates(request, response, paginationConfig, pageItems, false),
         queuedUpdates: hasQueuedUpdates(`${pageCollectionKey}${request.resourceID}`) ? buildPaginationUpdates(request, response, paginationConfig, pageItems, true) : undefined,
     };
 }
@@ -245,4 +233,4 @@ const Pagination: Middleware = (requestResponse, request) => {
     return processResponse(requestResponse, request, paginationConfig);
 };
 
-export {Pagination, rebuildPaginationUpdates, registerPaginationConfig};
+export {Pagination, buildReadPaginationUpdates, isPaginatedRequest, registerPaginationConfig};

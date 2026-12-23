@@ -6,12 +6,13 @@ import registerReportActionsPagination from '@libs/registerReportActionsPaginati
 
 import CONST from '@src/CONST';
 import * as OnyxUpdates from '@src/libs/actions/OnyxUpdates';
-import {flushQueue} from '@src/libs/actions/QueuedOnyxUpdates';
+import {flushQueue, queueOnyxUpdates} from '@src/libs/actions/QueuedOnyxUpdates';
 import DateUtils from '@src/libs/DateUtils';
 import * as NumberUtils from '@src/libs/NumberUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxUpdatesFromServer} from '@src/types/onyx';
 import type {OnyxServerUpdate} from '@src/types/onyx/OnyxUpdatesFromServer';
+import type {PaginatedRequest} from '@src/types/onyx/Request';
 
 import type {OnyxKey} from 'react-native-onyx';
 
@@ -264,6 +265,30 @@ describe('OnyxUpdatesTest', () => {
             ]);
         });
 
+        it('waits for an earlier flush even when a later flush is written first', async () => {
+            // Given a flush with a WRITE page that is still being written, and a later flush that is already done
+            await applyWrite(110, ['9', '7']);
+            const heldFlush = holdNextUpdate();
+            const flush = flushQueue();
+            await queueOnyxUpdates([{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NETWORK, value: {shouldForceOffline: false}}]);
+            await flushQueue();
+
+            // When a READ stores its actions before the earlier flush is written
+            const readPromise = applyRead();
+            await waitForBatchedUpdates();
+            heldFlush.settle();
+            await Promise.all([flush, readPromise]);
+            heldFlush.restore();
+            await waitForBatchedUpdates();
+
+            // Then the READ builds on the pages of the earlier flush, because one of the two page lists would otherwise overwrite the other
+            expect(await getOnyxValue(pagesKey)).toEqual([
+                ['9', '7'],
+                ['6', '4'],
+                ['3', '1', CONST.PAGINATION_END_ID],
+            ]);
+        });
+
         it('keeps the pages of two READs that wait for the same flush', async () => {
             // Given a staged WRITE page whose flush has started but isn't written yet
             await applyWrite(110, ['9', '7']);
@@ -412,21 +437,25 @@ describe('OnyxUpdatesTest', () => {
         const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
         const loadingKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}` as const;
         const reportActionID = '2';
-        const reportActions = {[reportActionID]: {reportActionID, created: '2026-11-11 10:00:00.000'}};
+        const reportActions = {[reportActionID]: {reportActionID, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, created: '2026-11-11 10:00:00.000'}};
 
+        beforeEach(() => registerReportActionsPagination());
+
+        const paginatedReadRequest: PaginatedRequest<OnyxKey> = {
+            command: READ_COMMANDS.GET_NEWER_ACTIONS,
+            isPaginated: true,
+            resourceID: reportID,
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.READ},
+            finallyData: [{onyxMethod: 'merge', key: loadingKey, value: {isLoadingNewerReportActions: false}}],
+        };
         const paginatedReadResponse = (lastUpdateID: number): OnyxUpdatesFromServer<OnyxKey> => ({
             type: CONST.ONYX_UPDATE_TYPES.HTTPS,
             previousUpdateID: 0,
             lastUpdateID,
-            request: {
-                command: 'GetNewerActions',
-                data: {apiRequestType: CONST.API_REQUEST_TYPE.READ},
-                finallyData: [{onyxMethod: 'merge', key: loadingKey, value: {isLoadingNewerReportActions: false}}],
-            },
+            request: paginatedReadRequest,
             response: {
                 jsonCode: 200,
                 onyxData: [{onyxMethod: 'merge', key: actionsKey, value: reportActions}],
-                paginationOnyxData: [{onyxMethod: 'set', key: pagesKey, value: [[reportActionID, CONST.PAGINATION_END_ID]]}],
             },
         });
 
