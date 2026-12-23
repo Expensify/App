@@ -150,7 +150,7 @@ function AddAgentRuleSuggestionsTab({onSelectSuggestion, onCreateCustomRule}: Ad
                 {hasNoFilteredSuggestions ? (
                     <View style={[styles.renderHTML, styles.flexRow, styles.ph5, styles.pb5]}>
                         {/* The onLinkPress prop of RenderHTML does not handle the Enter key, so the link would not work from the keyboard */}
-                        <AnchorPressOverrideContext.Provider value={onCreateCustomRule}>
+                        <AnchorPressOverrideContext.Provider value={() => onCreateCustomRule}>
                             <RenderHTML html={translate('workspace.rules.agentRules.noMatchingSuggestions')} />
                         </AnchorPressOverrideContext.Provider>
                     </View>

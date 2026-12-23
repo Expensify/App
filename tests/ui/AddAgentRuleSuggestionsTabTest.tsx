@@ -1,5 +1,7 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
+import type AnchorPressOverrideContext from '@components/HTMLEngineProvider/HTMLRenderers/AnchorPressOverrideContext';
+
 import useNetwork from '@hooks/useNetwork';
 import useSuggestedAgentRules from '@hooks/useSuggestedAgentRules';
 
@@ -115,8 +117,8 @@ jest.mock('@components/Pressable', () => {
 jest.mock('@components/RenderHTML', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
     const {Text} = jest.requireActual<{Text: React.ComponentType<{children?: React.ReactNode; onPress?: () => void}>}>('react-native');
-    const {default: PressOverrideContext} = jest.requireActual<{default: React.Context<(() => void) | undefined>}>('@components/HTMLEngineProvider/HTMLRenderers/AnchorPressOverrideContext');
-    return ({html}: {html: string}) => ReactModule.createElement(Text, {onPress: ReactModule.useContext(PressOverrideContext)}, html);
+    const {default: PressOverrideContext} = jest.requireActual<{default: typeof AnchorPressOverrideContext}>('@components/HTMLEngineProvider/HTMLRenderers/AnchorPressOverrideContext');
+    return ({html}: {html: string}) => ReactModule.createElement(Text, {onPress: ReactModule.useContext(PressOverrideContext)?.('')}, html);
 });
 jest.mock('@components/Text', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
