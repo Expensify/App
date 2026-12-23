@@ -142,6 +142,27 @@ describe('WiseSandboxPanel', () => {
         expect(writeSpy).toHaveBeenCalledTimes(1);
     });
 
+    it('does not ask for the failure reason again once the report has one', async () => {
+        // Given a bounced sandbox payment whose deposit failed message already says why
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+            action1: {
+                reportActionID: 'action1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEPOSIT_FAILED,
+                created: '2026-11-05 10:00:00.000',
+                originalMessage: {reason: 'WRONG_ACCOUNT_NUMBER'},
+            },
+        });
+        await renderPanel(CONST.WISE.TRANSFER_STATE.BOUNCED_BACK);
+
+        // When the tester presses the failure reason row, then the refund row
+        fireEvent.press(screen.getByText('iou.wiseSandboxPanel.payoutFailure'), {nativeEvent: {}});
+        fireEvent.press(screen.getByText('iou.wiseSandboxPanel.fundsRefunded'), {nativeEvent: {}});
+
+        // Then only the refund is asked for, since Wise already gave the reason
+        expect(writeSpy).toHaveBeenCalledTimes(1);
+        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_EVENT, {reportID: REPORT_ID, simulationEvent: CONST.WISE.SIMULATION_EVENT.FUNDS_REFUNDED}, expect.anything());
+    });
+
     it.each([
         ['never sent', false, 2],
         ['sent', true, 3],

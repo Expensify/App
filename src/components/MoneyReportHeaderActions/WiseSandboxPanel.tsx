@@ -8,7 +8,7 @@ import ErrorMessageRow from '@components/ErrorMessageRow';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
 import Text from '@components/Text';
-import {isLatestWiseReceiptAvailable} from '@components/WisePaymentSummary/utils/getPaidWisePaymentAmounts';
+import {isLatestWiseDepositFailureReasonKnown, isLatestWiseReceiptAvailable} from '@components/WisePaymentSummary/utils/getPaidWisePaymentAmounts';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -47,6 +47,9 @@ type WiseSandboxEventRowProps = {
 
     /** What the payment has to go through before Wise accepts the event, shown instead of the description while the row is locked */
     lockedReason?: string;
+
+    /** Whether Wise already did what the row asks for */
+    isDone?: boolean;
 };
 
 const {TRANSFER_STATE, SIMULATION_EVENT} = CONST.WISE;
@@ -63,14 +66,14 @@ const PAYMENT_STEPS: Array<{states: string[]; title: TranslationPaths; descripti
 
 const pendingWiseSimulationSelector = (reportMetadata: OnyxEntry<ReportMetadata>) => reportMetadata?.pendingWiseSimulation;
 
-function WiseSandboxEventRow({reportID, event, title, description, sentryLabel, lockedReason}: WiseSandboxEventRowProps) {
+function WiseSandboxEventRow({reportID, event, title, description, sentryLabel, lockedReason, isDone}: WiseSandboxEventRowProps) {
     const [pendingEvent] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`, {selector: pendingWiseSimulationSelector});
 
     return (
         <MenuItem.Root
             onPress={lockedReason ? undefined : () => simulateWiseEvent(reportID, event)}
             sentryLabel={sentryLabel}
-            isDisabled={!!lockedReason || !!pendingEvent}
+            isDisabled={!!lockedReason || !!pendingEvent || isDone}
         >
             <MenuItem.Row>
                 <MenuItem.Content>
@@ -95,6 +98,7 @@ function WiseSandboxPanel({reportID, transferState}: WiseSandboxPanelProps) {
     const [simulationErrors] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: (report) => report?.errorFields?.[CONST.WISE.SIMULATION_ERROR_FIELD]});
     const [pendingEvent] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`, {selector: pendingWiseSimulationSelector});
     const [wasSent] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {selector: isLatestWiseReceiptAvailable});
+    const [isFailureReasonKnown] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {selector: isLatestWiseDepositFailureReasonKnown});
     const currentStepIndex = PAYMENT_STEPS.findIndex((step) => step.states.includes(transferState));
     // Wise can bounce a transfer it never sent, so off the happy path only the receipt says the money left
     const offPathStepCount = wasSent ? PAYMENT_STEPS.length : PAYMENT_STEPS.length - 1;
@@ -233,6 +237,7 @@ function WiseSandboxPanel({reportID, transferState}: WiseSandboxPanelProps) {
                 description={translate('iou.wiseSandboxPanel.payoutFailureDescription')}
                 sentryLabel={CONST.SENTRY_LABEL.WISE_SANDBOX_PANEL.PAYOUT_FAILURE}
                 lockedReason={isBouncedBack ? undefined : translate('iou.wiseSandboxPanel.afterBouncedBack')}
+                isDone={isFailureReasonKnown}
             />
             <WiseSandboxEventRow
                 reportID={reportID}

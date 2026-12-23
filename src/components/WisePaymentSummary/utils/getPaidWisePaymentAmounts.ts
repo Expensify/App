@@ -62,5 +62,23 @@ function getLatestWiseSandboxTransferState(reportActions: OnyxEntry<ReportAction
     return originalMessage.wiseTransferState ?? CONST.WISE.TRANSFER_STATE.INCOMING_PAYMENT_WAITING;
 }
 
+/** Whether the report's latest failed deposit already says why the bank returned it */
+function isLatestWiseDepositFailureReasonKnown(reportActions: OnyxEntry<ReportActions>): boolean {
+    let latest: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEPOSIT_FAILED> | undefined;
+    for (const reportAction of Object.values(reportActions ?? {})) {
+        if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEPOSIT_FAILED) && (!latest || reportAction.created > latest.created)) {
+            latest = reportAction;
+        }
+    }
+    return 'reason' in (getOriginalMessage(latest) ?? {});
+}
+
 export default getPaidWisePaymentAmounts;
-export {getLatestPaidWisePaymentAmounts, getLatestWisePayerAccountID, getLatestWisePaymentPolicyID, getLatestWiseSandboxTransferState, isLatestWiseReceiptAvailable};
+export {
+    getLatestPaidWisePaymentAmounts,
+    getLatestWisePayerAccountID,
+    getLatestWisePaymentPolicyID,
+    getLatestWiseSandboxTransferState,
+    isLatestWiseDepositFailureReasonKnown,
+    isLatestWiseReceiptAvailable,
+};
