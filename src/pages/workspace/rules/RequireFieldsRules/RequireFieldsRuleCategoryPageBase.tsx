@@ -6,12 +6,14 @@ import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyCategoryPickerCategories from '@hooks/usePolicyCategoryPickerCategories';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
+import useRulesPrefetch from '@hooks/useRulesPrefetch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setDraftRequireFieldsRule} from '@libs/actions/User';
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {categoryHasAnyRequireFieldsRule, getEffectiveRequireFieldsRuleForm, getRequireFieldsDisplayedSetting, getRequireFieldsRuleBackToRoute} from '@libs/RequireFieldsRulesUtils';
+import {getCategoryNamesWithRequireFieldRules} from '@libs/RequireFieldRuleUtils';
+import {getEffectiveRequireFieldsRuleForm, getRequireFieldsDisplayedSetting, getRequireFieldsRuleBackToRoute} from '@libs/RequireFieldsRulesUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
@@ -41,20 +43,26 @@ function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFiel
     const {canWrite: canWriteRules} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.RULES);
     const styles = useThemeStyles();
 
+    // This route is deep linkable, so the rules can still be on their way in while the picker decides which
+    // categories to offer.
+    const {areRulesLoading} = useRulesPrefetch(policyID);
+
     const [form] = useOnyx(ONYXKEYS.FORMS.REQUIRE_FIELDS_RULE_FORM);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
 
     const selectedCategoryName = form?.[INPUT_IDS.CATEGORY];
+    const categoryNamesWithRules = getCategoryNamesWithRequireFieldRules(rules, policyID);
 
     const {
         categories,
-        policyCategories,
         areCategoriesEnabled,
         isLoading: arePolicyCategoriesLoading,
     } = usePolicyCategoryPickerCategories({
         policyID,
         // Keep the currently selected / route category available, but don't offer other
         // categories that already have field requirements (avoids silent overwrite).
-        isEligible: (category) => category.name === categoryName || category.name === selectedCategoryName || !categoryHasAnyRequireFieldsRule(category),
+        isEligible: (category) => category.name === categoryName || category.name === selectedCategoryName || !categoryNamesWithRules.has(category.name),
     });
 
     const selectedCategory = selectedCategoryName ? policyCategories?.[selectedCategoryName] : undefined;
@@ -113,7 +121,7 @@ function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFiel
     let content: React.ReactNode;
     if (!areCategoriesEnabled) {
         content = <RuleCategoriesDisabledEmptyState policyID={policyID} />;
-    } else if (arePolicyCategoriesLoading) {
+    } else if (arePolicyCategoriesLoading || areRulesLoading) {
         content = (
             <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
                 <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />

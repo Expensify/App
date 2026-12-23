@@ -10,6 +10,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyData from '@hooks/usePolicyData';
+import useRulesPrefetch from '@hooks/useRulesPrefetch';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -47,11 +48,16 @@ function RulesRequireFieldsTab({policyID, canWriteRules, selectedKeys, onSelecti
     const policyData = usePolicyData(policyID);
     const {convertToDisplayString} = useCurrencyListActions();
     const [policyCategoriesOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const arePolicyCategoriesLoading = !!policy?.areCategoriesEnabled && policyCategoriesOnyx === undefined;
+    // The rows are built from the rules, so the empty state before the first fetch lands would tell the admin the
+    // workspace requires nothing when it may require plenty.
+    const {areRulesLoading} = useRulesPrefetch(policyID);
 
     const requireFieldsTableData = getRequireFieldsTableData({
         policy,
         policyCategories: arePolicyCategoriesLoading ? undefined : policyData.categories,
+        rules,
         translate,
         convertToDisplayString,
         localeCompare,
@@ -88,7 +94,7 @@ function RulesRequireFieldsTab({policyID, canWriteRules, selectedKeys, onSelecti
         ],
     };
 
-    if (arePolicyCategoriesLoading) {
+    if (arePolicyCategoriesLoading || areRulesLoading) {
         return <Table.LoadingState />;
     }
 

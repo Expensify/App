@@ -4,9 +4,11 @@ import ScreenWrapper from '@components/ScreenWrapper';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePolicyData from '@hooks/usePolicyData';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
+import useRulesPrefetch from '@hooks/useRulesPrefetch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getCategoryNameError, getCategoryNameErrorMessage, getDecodedCategoryName} from '@libs/CategoryUtils';
@@ -21,7 +23,7 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import {renamePolicyCategory} from '@userActions/Policy/Category';
 
 import CONST from '@src/CONST';
-import type ONYXKEYS from '@src/ONYXKEYS';
+import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
@@ -36,6 +38,9 @@ type DynamicEditCategoryPageProps =
 function DynamicEditCategoryPage({route}: DynamicEditCategoryPageProps) {
     const {policyID, categoryName: currentCategoryName} = route.params;
     const policyData = usePolicyData(policyID);
+    // A rename has to move the category's requirement rules with it, and this route is deep linkable.
+    useRulesPrefetch(policyID);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const {categories: policyCategories} = policyData;
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -61,7 +66,7 @@ function DynamicEditCategoryPage({route}: DynamicEditCategoryPageProps) {
         const newCategoryName = StringUtils.sanitizeName(values.categoryName);
         // Do not call the API if the edited category name is the same as the current category name
         if (decodedCategoryName !== newCategoryName) {
-            renamePolicyCategory(policyData, {oldName: currentCategoryName, newName: newCategoryName}, isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
+            renamePolicyCategory(policyData, {oldName: currentCategoryName, newName: newCategoryName}, isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion(), rules);
         }
 
         // Ensure Onyx.update is executed before navigation to prevent UI blinking issues, affecting the category name and rate.
