@@ -107,6 +107,7 @@ jest.mock('@src/libs/Navigation/Navigation', () => ({
     dismissToPreviousRHP: jest.fn(),
     dismissToSuperWideRHP: jest.fn(),
     navigateBackToLastSuperWideRHPScreen: jest.fn(),
+    getTopmostSuperWideRHPReportID: jest.fn(),
     goBack: jest.fn(),
     getTopmostReportId: jest.fn(() => '23423423'),
     setNavigationActionToMicrotaskQueue: jest.fn(),
@@ -1340,6 +1341,7 @@ describe('split expense', () => {
             sessionEmail: RORY_EMAIL,
             formatPhoneNumber,
             rules: undefined,
+            policyDraft: undefined,
         });
 
         await waitForBatchedUpdates();
@@ -1418,6 +1420,7 @@ describe('split expense', () => {
             sessionEmail: RORY_EMAIL,
             formatPhoneNumber,
             rules: undefined,
+            policyDraft: undefined,
         });
 
         await waitForBatchedUpdates();
@@ -1440,6 +1443,67 @@ describe('split expense', () => {
         expect(splitTransaction?.modifiedAmount).toBe(transactionBeforeCompleting?.modifiedAmount);
         expect(splitTransaction?.modifiedCurrency).toBe(transactionBeforeCompleting?.modifiedCurrency);
         expect(splitTransaction?.receipt?.state).toBe(CONST.IOU.RECEIPT_STATE.SCAN_READY);
+    });
+    it('creates a submitted expense report when completing a workspace split whose workspace draft has instant submit enabled', async () => {
+        // Given a workspace expense chat whose workspace only exists as a draft with instant submit and approvals
+        const policyID = 'complete_split_policy_draft';
+        const expenseChatReportID = rand64();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseChatReportID}`, {
+            reportID: expenseChatReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            policyID,
+            isOwnPolicyExpenseChat: true,
+            participants: {[RORY_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+        });
+        await waitForBatchedUpdates();
+        const policyDraft = createMock<Policy>({
+            id: policyID,
+            type: CONST.POLICY.TYPE.TEAM,
+            autoReporting: true,
+            autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+        });
+
+        // And a scanned split with that workspace whose amount was filled in by hand
+        const splitTransaction: Transaction = {
+            ...createRandomTransaction(1),
+            reportID: CONST.REPORT.SPLIT_REPORT_ID,
+            modifiedAmount: 100,
+            modifiedCurrency: CONST.CURRENCY.USD,
+            comment: {splits: [{email: RORY_EMAIL}, {email: 'workspace@expensify.com', policyID, chatReportID: expenseChatReportID}]},
+        };
+        const splitAction = createMock<ReportAction>({reportActionID: rand64(), actionName: CONST.REPORT.ACTIONS.TYPE.IOU});
+
+        // When the split is completed without the ASAP submit beta
+        completeSplitBill({
+            personalDetailsByLogins: mockPersonalDetailsByLogins,
+            isVendorMatchingBetaEnabled: false,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            chatReportID: expenseChatReportID,
+            reportAction: splitAction,
+            updatedTransaction: splitTransaction,
+            sessionAccountID: RORY_ACCOUNT_ID,
+            isASAPSubmitBetaEnabled: false,
+            quickAction: undefined,
+            transactionViolations: {},
+            personalDetails: mockPersonalDetails,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            sessionEmail: RORY_EMAIL,
+            formatPhoneNumber,
+            rules: undefined,
+            policyDraft,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the new expense report for the workspace is submitted right away, because instant submit comes from the draft workspace settings
+        const allReports = await getOnyxValue(ONYXKEYS.COLLECTION.REPORT);
+        const expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE && report.policyID === policyID);
+        expect(expenseReport).toMatchObject({
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
     });
 
     it('should calculate proportional convertedAmount for split transactions with foreign currency', async () => {
@@ -1869,6 +1933,7 @@ describe('split expense', () => {
             sessionEmail: RORY_EMAIL,
             formatPhoneNumber,
             rules: undefined,
+            policyDraft: undefined,
         });
 
         await waitForBatchedUpdates();
@@ -13044,6 +13109,7 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
     ): CreateDistanceRequestInformation {
         return {
             existingTransactionDraft: undefined,
+            policyDraft: undefined,
             personalDetailsByLogins: distanceMockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -13304,6 +13370,79 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
 
         // Then the existing chat is used and the optimistic id is ignored
         expect(result.chatReportID).toBe(existingChatReportID);
+    });
+
+    describe('report preview action from the given chat report actions', () => {
+        const DM_CHAT_REPORT_ID = 'distance-dm-chat-1';
+        const IOU_REPORT_ID = 'distance-iou-report-1';
+        const PREVIEW_ACTION_ID = 'distance-report-preview-1';
+        const dmChatReport: Report = {
+            reportID: DM_CHAT_REPORT_ID,
+            type: CONST.REPORT.TYPE.CHAT,
+            iouReportID: IOU_REPORT_ID,
+            participants: {[RORY_ACCOUNT_ID]: RORY_PARTICIPANT, [CARLOS_ACCOUNT_ID]: CARLOS_PARTICIPANT},
+        };
+
+        // The preview action is only given through the params and never written to Onyx, so the deprecated
+        // fallback inside getReportPreviewReportAction cannot be where it comes from.
+        const chatReportPreviewActions: ReportActions = {
+            [PREVIEW_ACTION_ID]: {
+                reportActionID: PREVIEW_ACTION_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                created: '2024-01-02 00:00:00',
+                originalMessage: {linkedReportID: IOU_REPORT_ID},
+            },
+        };
+
+        beforeEach(async () => {
+            // An open IOU report in the 1:1 chat between Rory and Carlos, so the new distance expense is added to it
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${DM_CHAT_REPORT_ID}`, dmChatReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}`, {
+                reportID: IOU_REPORT_ID,
+                type: CONST.REPORT.TYPE.IOU,
+                chatReportID: DM_CHAT_REPORT_ID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                managerID: CARLOS_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                currency: CONST.CURRENCY.USD,
+                total: 0,
+                participants: dmChatReport.participants,
+            });
+            await waitForBatchedUpdates();
+        });
+
+        it('updates the report preview found in parentChatReportPreviewActions when the expense is added to the chat of the report', async () => {
+            // Given a distance request started from the 1:1 chat, whose preview action is given only through parentChatReportPreviewActions
+            const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
+
+            // When it is planned
+            const plan = planDistanceRequest({
+                ...getDefaultDistanceRequestParams(dmChatReport, {amount: 1000}, recentWaypoints),
+                parentChatReportPreviewActions: chatReportPreviewActions,
+            });
+
+            // Then the existing preview is updated instead of a new one being built, so the IOU report keeps a single preview in the chat
+            expect(plan.chatReportID).toBe(DM_CHAT_REPORT_ID);
+            expect(plan.parameters.iouReportID).toBe(IOU_REPORT_ID);
+            expect(plan.parameters.reportPreviewReportActionID).toBe(PREVIEW_ACTION_ID);
+        });
+
+        it('updates the report preview found in participantChatReportPreviewActions when the chat is found by participants', async () => {
+            // Given a distance request from global create, so there is no report and the 1:1 chat is found by its participants,
+            // and the chat's preview action is given only through participantChatReportPreviewActions
+            const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
+
+            // When it is planned
+            const plan = planDistanceRequest({
+                ...getDefaultDistanceRequestParams(undefined, {amount: 1000}, recentWaypoints),
+                participantChatReportPreviewActions: chatReportPreviewActions,
+            });
+
+            // Then the participant's chat is used and its existing preview is updated, since that is the only chat the preview can be in
+            expect(plan.chatReportID).toBe(DM_CHAT_REPORT_ID);
+            expect(plan.parameters.reportPreviewReportActionID).toBe(PREVIEW_ACTION_ID);
+        });
     });
 
     it('plans chatReportID with a null iouReport for a split distance request — the UI can only navigate via chatReportID', async () => {
@@ -13901,6 +14040,49 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
         expect(Object.keys(allTransactions ?? {}).length).toBeGreaterThanOrEqual(1);
         const createdTransaction = Object.values(allTransactions ?? {}).at(0);
         expect(createdTransaction).toBeTruthy();
+    });
+    it('plans a submitted expense report for a split in a workspace chat whose workspace draft has instant submit enabled', async () => {
+        // Given a workspace expense chat whose workspace only exists as a draft with instant submit and approvals
+        const policyID = 'distance_split_policy_draft';
+        const expenseChatReport: Report = {
+            reportID: rand64(),
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            policyID,
+            isOwnPolicyExpenseChat: true,
+            participants: {[RORY_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseChatReport.reportID}`, expenseChatReport);
+        await waitForBatchedUpdates();
+        const policyDraft = createMock<Policy>({
+            id: policyID,
+            type: CONST.POLICY.TYPE.TEAM,
+            autoReporting: true,
+            autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+        });
+
+        // When a distance split is planned in that chat without the ASAP submit beta
+        const plan = planDistanceRequest({
+            ...getDefaultDistanceRequestParams(expenseChatReport, {amount: 1000}),
+            participants: [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL, isPolicyExpenseChat: true, isOwnPolicyExpenseChat: true, policyID}],
+            iouType: CONST.IOU.TYPE.SPLIT,
+            policyDraft,
+        });
+
+        // Then the new expense report is submitted right away, because instant submit comes from the draft workspace settings
+        const expenseReportUpdate = plan.onyxData.optimisticData?.find(
+            (update) =>
+                update.key.startsWith(ONYXKEYS.COLLECTION.REPORT) &&
+                !!update.value &&
+                typeof update.value === 'object' &&
+                'type' in update.value &&
+                update.value.type === CONST.REPORT.TYPE.EXPENSE,
+        );
+        expect(expenseReportUpdate?.value).toMatchObject({
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
     });
 });
 

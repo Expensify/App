@@ -19,6 +19,7 @@ import Onyx from 'react-native-onyx';
 import ParentNavigationSubtitle from '../../src/components/ParentNavigationSubtitle';
 import NAVIGATORS from '../../src/NAVIGATORS';
 import ONYXKEYS from '../../src/ONYXKEYS';
+import ROUTES from '../../src/ROUTES';
 import SCREENS from '../../src/SCREENS';
 import createMock from '../utils/createMock';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -48,6 +49,9 @@ jest.mock('@libs/ReportActionsUtils', () => ({
     getReportAction: jest.fn(() => undefined),
     isReportActionVisible: jest.fn(() => false),
 }));
+
+// Tags the visibility with the report it was read for, so a test can tell which report the component asked for
+jest.mock('@hooks/useVisibleReportActions', () => (reportID?: string) => (reportID ? {[reportID]: {[`visibleIn-${reportID}`]: true}} : undefined));
 
 const mockOpenSidePanel = jest.fn();
 jest.mock('@hooks/useSidePanelActions', () => () => ({openSidePanel: mockOpenSidePanel}));
@@ -365,7 +369,6 @@ describe('ParentNavigationSubtitle', () => {
         const otherReportID = 'other-report';
         const expenseReportID = 'expense-report';
         const parentReportActionID = 'parent-action';
-        const otherReportActionID = 'other-action';
         const subtitleData = {reportName: 'Parent chat', workspaceName: 'Workspace'};
 
         function pressSubtitleLink() {
@@ -412,11 +415,7 @@ describe('ParentNavigationSubtitle', () => {
         });
 
         it('passes only the parent report visibility to isReportActionVisible', async () => {
-            // Given visibility data for the parent report and for an unrelated report
-            await Onyx.set(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {
-                [parentReportID]: {[parentReportActionID]: true},
-                [otherReportID]: {[otherReportActionID]: true},
-            });
+            // Given a subtitle for a parent report
             render(
                 <ParentNavigationSubtitle
                     parentNavigationSubtitleData={subtitleData}
@@ -430,17 +429,12 @@ describe('ParentNavigationSubtitle', () => {
             // When the parent link is pressed
             pressSubtitleLink();
 
-            // Then the visibility check receives only the parent report slice, because the component subscribes through
-            // reportVisibleActionsSelector instead of the whole derived map
-            expect(jest.mocked(isReportActionVisible).mock.calls.at(0)?.at(3)).toEqual({[parentReportID]: {[parentReportActionID]: true}});
+            // Then the visibility check gets only the parent report's visibility, because the hook reads that report alone
+            expect(jest.mocked(isReportActionVisible).mock.calls.at(0)?.at(3)).toEqual({[parentReportID]: {[`visibleIn-${parentReportID}`]: true}});
         });
 
         it('reads the new parent report visibility when parentReportID changes', async () => {
-            // Given visibility data for two reports and a subtitle pointing at the first one
-            await Onyx.set(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {
-                [parentReportID]: {[parentReportActionID]: true},
-                [otherReportID]: {[parentReportActionID]: false},
-            });
+            // Given a subtitle pointing at the first of two reports
             const {rerender} = render(
                 <ParentNavigationSubtitle
                     parentNavigationSubtitleData={subtitleData}
@@ -463,8 +457,8 @@ describe('ParentNavigationSubtitle', () => {
             await waitForBatchedUpdates();
             pressSubtitleLink();
 
-            // Then the visibility check uses the new parent's slice, because the selector is rebuilt for the new parentReportID
-            expect(jest.mocked(isReportActionVisible).mock.calls.at(0)?.at(3)).toEqual({[otherReportID]: {[parentReportActionID]: false}});
+            // Then the visibility check uses the new parent's visibility, because the hook reads the new parentReportID
+            expect(jest.mocked(isReportActionVisible).mock.calls.at(0)?.at(3)).toEqual({[otherReportID]: {[`visibleIn-${otherReportID}`]: true}});
         });
     });
 
@@ -544,6 +538,98 @@ describe('ParentNavigationSubtitle', () => {
             expect(screen.getByTestId('parent-navigation-subtitle-link')).toBeTruthy();
             expect(screen.getByText('From ')).toBeTruthy();
             expect(screen.getByText(` in ${subtitleData.workspaceName}`)).toBeTruthy();
+        });
+    });
+
+    describe('in the Search tab, from a thread opened on top of the expense report', () => {
+        const expenseReportID = 'search-expense-report';
+        const threadReportID = 'search-comment-thread';
+
+        function setSearchRHPStack(previousRouteName: string, previousReportID: string) {
+            mockUseRoute.mockReturnValue(createMock<AnyRoute>({name: SCREENS.RIGHT_MODAL.SEARCH_REPORT, params: {reportID: threadReportID}}));
+            mockUseRootNavigationState.mockImplementation((selector?: (state: unknown) => unknown) => {
+                const mockState = {
+                    routes: [
+                        {name: NAVIGATORS.TAB_NAVIGATOR, key: 'tab-root-key', state: {index: 0, routes: [{name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, key: 'search-fullscreen-key'}]}},
+                        {
+                            name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR,
+                            key: 'rhp-key',
+                            state: {
+                                key: 'rhp-state-key',
+                                index: 1,
+                                routes: [
+                                    {name: previousRouteName, key: 'rhp-expense-key', params: {reportID: previousReportID}},
+                                    {name: SCREENS.RIGHT_MODAL.SEARCH_REPORT, key: 'rhp-thread-key', params: {reportID: threadReportID}},
+                                ],
+                            },
+                        },
+                    ],
+                };
+                return selector ? selector(mockState) : undefined;
+            });
+        }
+
+        async function renderAndPress() {
+            render(
+                <ParentNavigationSubtitle
+                    parentNavigationSubtitleData={{reportName: 'Expense Report', workspaceName: 'Workspace'}}
+                    parentReportID={expenseReportID}
+                    reportID={threadReportID}
+                    openParentReportInCurrentTab
+                />,
+            );
+            await waitForBatchedUpdates();
+            fireEvent(screen.getByTestId('parent-navigation-subtitle-link'), 'press', {
+                preventDefault: jest.fn(),
+                stopPropagation: jest.fn(),
+                nativeEvent: {},
+            });
+        }
+
+        beforeAll(() => {
+            Onyx.init({keys: ONYXKEYS});
+        });
+
+        beforeEach(async () => {
+            await Onyx.clear();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, createMock<Report>({reportID: expenseReportID, type: CONST.REPORT.TYPE.EXPENSE}));
+            await waitForBatchedUpdates();
+        });
+
+        it('goes back to the expense report that Spend > Expenses opened instead of opening it again', async () => {
+            // Given Spend > Expenses opened the one-expense report as SEARCH_REPORT, and a comment thread is on top of it
+            setSearchRHPStack(SCREENS.RIGHT_MODAL.SEARCH_REPORT, expenseReportID);
+
+            // When the "From" link to the expense report is pressed
+            await renderAndPress();
+
+            // Then the existing screen is revealed, so its back button still returns to Spend
+            expect(Navigation.goBack).toHaveBeenCalledTimes(1);
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+        });
+
+        it('goes back to the expense report that Spend > Reports opened', async () => {
+            // Given Spend > Reports opened the expense report as SEARCH_MONEY_REQUEST_REPORT
+            setSearchRHPStack(SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT, expenseReportID);
+
+            // When the "From" link is pressed
+            await renderAndPress();
+
+            // Then it goes back, as before
+            expect(Navigation.goBack).toHaveBeenCalledTimes(1);
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+        });
+
+        it('opens the expense report when the screen below shows another report', async () => {
+            // Given the screen below the thread is a different report
+            setSearchRHPStack(SCREENS.RIGHT_MODAL.SEARCH_REPORT, 'another-report');
+
+            // When the "From" link is pressed
+            await renderAndPress();
+
+            // Then the expense report is opened, as before
+            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID: expenseReportID}));
+            expect(Navigation.goBack).not.toHaveBeenCalled();
         });
     });
 });
