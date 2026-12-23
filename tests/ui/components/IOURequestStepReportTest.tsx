@@ -386,6 +386,7 @@ describe('IOURequestStepReport', () => {
                                     currentSearchViolations: {},
                                     shouldUseLiveData: false,
                                     sortedReportIDs: [],
+                                    nextPageState: {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, liveRowLimit: CONST.SEARCH.RESULTS_PAGE_SIZE},
                                     shouldShowFiltersBarLoading: false,
                                     lastSearchType: undefined,
                                 }}
@@ -507,6 +508,7 @@ describe('IOURequestStepReport', () => {
                                     currentSearchViolations: {},
                                     shouldUseLiveData: false,
                                     sortedReportIDs: [],
+                                    nextPageState: {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, liveRowLimit: CONST.SEARCH.RESULTS_PAGE_SIZE},
                                     shouldShowFiltersBarLoading: false,
                                     lastSearchType: undefined,
                                 }}

@@ -27,6 +27,8 @@ function useSaveSortedReportIDs(type: SearchDataTypes, items: Array<{reportID?: 
 
         setSortedReportIDs(reportIDs);
     }, [type, items, setSortedReportIDs]);
+
+    useEffect(() => () => setSortedReportIDs([]), [setSortedReportIDs]);
 }
 
 export default useSaveSortedReportIDs;

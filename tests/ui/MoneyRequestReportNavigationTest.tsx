@@ -19,7 +19,13 @@ import {createRandomReport} from '../utils/collections/reports';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@components/Search/SearchContext', () => ({
-    useSearchResultsContext: () => ({sortedReportIDs: ['1', '2', '3']}),
+    useSearchQueryContext: () => ({currentSearchHash: undefined}),
+    useSearchResultsContext: () => ({
+        sortedReportIDs: ['1', '2', '3'],
+        nextPageState: {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, liveRowLimit: 50},
+        currentSearchResults: undefined,
+    }),
+    useSearchResultsActions: () => ({loadNextPage: jest.fn()}),
 }));
 
 const queryJSON = buildSearchQueryJSON('type:expense-report');

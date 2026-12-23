@@ -18,6 +18,7 @@ import {useOnyx} from 'react-native-onyx';
 
 import type {SearchResultsActionsValue, SearchResultsContextValue} from './types';
 
+import useSearchNextPage from './hooks/useSearchNextPage';
 import {useSearchQueryContext} from './SearchContext';
 import {EMPTY_TRANSACTIONS_BY_REPORT_ID, SearchResultsActionsContext, SearchResultsContext, SearchShouldUseLiveDataContext} from './SearchContextDefinitions';
 
@@ -80,6 +81,7 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
     }
 
     const [sortedReportIDs, setSortedReportIDsState] = useState<ReadonlyArray<string | undefined>>(CONST.EMPTY_ARRAY);
+    const {nextPageState, loadNextPage} = useSearchNextPage({queryJSON: currentSearchQueryJSON, searchKey: currentSearchKey, searchResults: currentSearchResults, shouldUseLiveData});
     const [shouldShowFiltersBarLoading, setShouldShowFiltersBarLoading] = useState(false);
     const [lastSearchType, setLastSearchType] = useState<string>();
 
@@ -102,12 +104,14 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
         currentSearchViolations,
         shouldUseLiveData,
         sortedReportIDs,
+        nextPageState,
         shouldShowFiltersBarLoading,
         lastSearchType,
     };
 
     const resultsActionsValue: SearchResultsActionsValue = {
         setSortedReportIDs,
+        loadNextPage,
         setShouldShowFiltersBarLoading,
         setLastSearchType,
     };

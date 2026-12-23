@@ -1,36 +1,42 @@
-import {renderHook} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
-import {isNavigableReportID} from '@components/MoneyRequestReportView/MoneyRequestReportNavigation';
-import {useSearchResultsContext} from '@components/Search/SearchContext';
+import MoneyRequestReportNavigation, {isNavigableReportID} from '@components/MoneyRequestReportView/MoneyRequestReportNavigation';
+import type PrevNextButtons from '@components/PrevNextButtons';
+import type {LoadNextPageOptions, LoadNextPageResult, SearchNextPageState} from '@components/Search/types';
 
-import useFilterPendingDeleteReports from '@hooks/useFilterPendingDeleteReports';
+import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 
-import {useState} from 'react';
+import type {ComponentProps} from 'react';
 
-/**
- * These tests verify the source-selection and cache logic of MoneyRequestReportNavigation
- * without rendering the full component tree. They do so by exercising the same logic the
- * component's stable content child runs.
- */
+import React from 'react';
 
-type SearchSectionsResult = {allReports: Array<string | undefined>; isSearchLoading: boolean; lastSearchQuery: undefined};
+const SEARCH_HASH = 123;
+
+const NEXT_PAGE_STATE: SearchNextPageState = {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, liveRowLimit: CONST.SEARCH.RESULTS_PAGE_SIZE};
 
 let mockSortedReportIDs: ReadonlyArray<string | undefined> = CONST.EMPTY_ARRAY;
+let mockNextPageState = NEXT_PAGE_STATE;
+let mockSearchData: Record<string, unknown> = {};
+let mockCurrentSearchHash = SEARCH_HASH;
+const mockLoadNextPage = jest.fn<LoadNextPageResult, [LoadNextPageOptions]>();
 
 jest.mock('@components/Search/SearchContext', () => ({
-    useSearchResultsContext: () => ({sortedReportIDs: mockSortedReportIDs}),
+    useSearchQueryContext: () => ({currentSearchHash: mockCurrentSearchHash}),
+    useSearchResultsContext: () => ({sortedReportIDs: mockSortedReportIDs, nextPageState: mockNextPageState, currentSearchResults: {data: mockSearchData}}),
+    useSearchResultsActions: () => ({loadNextPage: mockLoadNextPage}),
 }));
 
-const mockUseOnyx = jest.fn();
+let mockLastSearchHash: number | undefined = SEARCH_HASH;
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    default: (...args: unknown[]) => mockUseOnyx(...args),
+    default: () => [mockLastSearchHash],
 }));
 
-const mockUseSearchSections = jest.fn<SearchSectionsResult, []>();
+let mockFallbackReports: Array<string | undefined> = [];
+const mockUseSearchSections = jest.fn(() => ({allReports: mockFallbackReports}));
 jest.mock('@hooks/useSearchSections', () => ({
     __esModule: true,
     default: () => mockUseSearchSections(),
@@ -41,44 +47,63 @@ jest.mock('@hooks/useFilterPendingDeleteReports', () => ({
     default: (ids: ReadonlyArray<string | undefined>) => ids.filter(Boolean),
 }));
 
-const isSameReportList = (a: Array<string | undefined>, b: Array<string | undefined> | null): boolean => {
-    if (a === b) {
-        return true;
-    }
-    if (b === null || a.length !== b.length) {
-        return false;
-    }
-    for (let i = 0; i < a.length; i++) {
-        if (a.at(i) !== b.at(i)) {
-            return false;
-        }
-    }
-    return true;
-};
+let mockIsOffline = false;
+jest.mock('@hooks/useNetwork', () => ({
+    __esModule: true,
+    default: () => ({isOffline: mockIsOffline}),
+}));
 
-/**
- * Mirrors the source-selection + lastValidReports cache that lives in the single, stable
- * MoneyRequestReportNavigationContent instance. That component selects the context list or the
- * standalone list (the latter lifted from a child that mounts the heavy useSearchSections
- * subscriptions only on the slow path) as a value, so the cache survives an isSearchLoading toggle
- * instead of being reset by a component-subtree swap.
- */
-function useNavigationSource(reportID: string | undefined) {
-    const {sortedReportIDs} = useSearchResultsContext();
-    const contextReports = useFilterPendingDeleteReports(sortedReportIDs).filter(isNavigableReportID);
-    const {allReports: standaloneReports, isSearchLoading} = mockUseSearchSections();
+jest.mock('@hooks/useLocalize', () => ({
+    __esModule: true,
+    default: () => ({translate: (key: string) => key}),
+}));
 
-    const allReports = contextReports.length > 0 && !isSearchLoading ? contextReports : standaloneReports;
-    const liveCurrentIndex = allReports.indexOf(reportID);
+jest.mock('@hooks/useThemeStyles', () => ({
+    __esModule: true,
+    default: () => ({}),
+}));
 
-    const [lastValidReports, setLastValidReports] = useState<Array<string | undefined> | null>(null);
-    if (liveCurrentIndex !== -1 && !isSameReportList(allReports, lastValidReports)) {
-        setLastValidReports(allReports);
-    }
-    const effectiveAllReports = liveCurrentIndex === -1 && lastValidReports ? lastValidReports : allReports;
+jest.mock('@react-navigation/native', () => ({
+    useIsFocused: () => true,
+}));
 
-    return {source: contextReports.length > 0 && !isSearchLoading ? 'fast' : 'full', allReports, effectiveAllReports};
-}
+jest.mock('@libs/Navigation/helpers/openReportInPlace', () => ({
+    __esModule: true,
+    default: jest.fn(),
+}));
+
+type ButtonsProps = ComponentProps<typeof PrevNextButtons>;
+let mockButtonsProps: ButtonsProps | undefined;
+jest.mock('@components/PrevNextButtons', () => ({
+    __esModule: true,
+    default: (props: ButtonsProps) => {
+        mockButtonsProps = props;
+        return null;
+    },
+}));
+
+let mockCounterProps: {current: number; total: number} | undefined;
+jest.mock('@components/MoneyRequestReportView/MoneyRequestReportNavigationCounter', () => ({
+    __esModule: true,
+    default: (props: {current: number; total: number}) => {
+        mockCounterProps = props;
+        return null;
+    },
+}));
+
+const mockOpenReportInPlace = jest.mocked(openReportInPlace);
+
+const reportIDs = (from: number, to: number) => Array.from({length: to - from + 1}, (_, index) => `${from + index}`);
+
+const renderNavigation = (reportID: string) =>
+    render(
+        <MoneyRequestReportNavigation
+            reportID={reportID}
+            shouldDisplayNarrowVersion={false}
+        />,
+    );
+
+const pressNext = () => act(() => mockButtonsProps?.onNext());
 
 /**
  * Regression guard for https://github.com/Expensify/App/issues/99627: an unreported (self-DM) expense is grouped
@@ -104,62 +129,317 @@ describe('isNavigableReportID', () => {
 
 describe('MoneyRequestReportNavigation', () => {
     beforeEach(() => {
+        jest.clearAllMocks();
         mockSortedReportIDs = CONST.EMPTY_ARRAY;
-        mockUseOnyx.mockReturnValue([undefined]);
-        mockUseSearchSections.mockClear();
-        mockUseSearchSections.mockReturnValue({allReports: [], isSearchLoading: false, lastSearchQuery: undefined});
-    });
-
-    describe('path selection', () => {
-        it('uses fast path (context list) when context has IDs and not loading', () => {
-            mockSortedReportIDs = ['1', '2'];
-            mockUseSearchSections.mockReturnValue({allReports: ['1', '2', '3'], isSearchLoading: false, lastSearchQuery: undefined});
-
-            const {result} = renderHook(() => useNavigationSource('1'));
-
-            expect(result.current.source).toBe('fast');
-            expect(result.current.allReports).toEqual(['1', '2']);
-        });
-
-        it('uses full path (standalone list) when context is empty', () => {
-            mockSortedReportIDs = CONST.EMPTY_ARRAY;
-            mockUseSearchSections.mockReturnValue({allReports: ['1', '2'], isSearchLoading: false, lastSearchQuery: undefined});
-
-            const {result} = renderHook(() => useNavigationSource('1'));
-
-            expect(result.current.source).toBe('full');
-            expect(result.current.allReports).toEqual(['1', '2']);
-        });
-
-        it('uses full path (standalone list) when search is loading (pagination)', () => {
-            mockSortedReportIDs = ['1', '2'];
-            mockUseSearchSections.mockReturnValue({allReports: ['1', '2', '3'], isSearchLoading: true, lastSearchQuery: undefined});
-
-            const {result} = renderHook(() => useNavigationSource('1'));
-
-            expect(result.current.source).toBe('full');
-            expect(result.current.allReports).toEqual(['1', '2', '3']);
+        mockNextPageState = NEXT_PAGE_STATE;
+        mockSearchData = {};
+        mockCurrentSearchHash = SEARCH_HASH;
+        mockLastSearchHash = SEARCH_HASH;
+        mockFallbackReports = [];
+        mockIsOffline = false;
+        mockButtonsProps = undefined;
+        mockCounterProps = undefined;
+        mockLoadNextPage.mockReturnValue({wantedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE, isRequested: true});
+        jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback) => {
+            callback(0);
+            return 0;
         });
     });
 
-    describe('cache survives the isSearchLoading toggle', () => {
-        it('keeps the last list that contained the report after it is filtered out (e.g. after Submit)', () => {
-            // Start on report "1" in a stable fast-path list [1, 2, 3].
-            mockSortedReportIDs = ['1', '2', '3'];
-            mockUseSearchSections.mockReturnValue({allReports: ['1', '2', '3'], isSearchLoading: false, lastSearchQuery: undefined});
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
 
-            const {result, rerender} = renderHook(() => useNavigationSource('1'));
-            expect(result.current.effectiveAllReports).toEqual(['1', '2', '3']);
+    it('pages through the report IDs the Search list published', () => {
+        // Given a Search list that published three reports, with the second one open
+        mockSortedReportIDs = ['1', '2', '3'];
+        renderNavigation('2');
 
-            // Submitting "1" triggers a search refresh: isSearchLoading toggles, then "1" drops out
-            // of the live list. The same content instance re-renders (no unmount), so the cached list
-            // must keep "1" present and the carousel populated.
-            mockSortedReportIDs = ['2', '3'];
-            mockUseSearchSections.mockReturnValue({allReports: ['2', '3'], isSearchLoading: false, lastSearchQuery: undefined});
-            rerender({});
+        // When the user presses Next
+        pressNext();
 
-            expect(result.current.allReports).toEqual(['2', '3']);
-            expect(result.current.effectiveAllReports).toEqual(['1', '2', '3']);
-        });
+        // Then the counter follows the list and the report after the open one opens, because the arrows read the list's own order
+        expect(mockCounterProps).toEqual({current: 2, total: 3});
+        expect(mockOpenReportInPlace).toHaveBeenCalledWith('3');
+    });
+
+    it('hides the arrows when the last search was not an expense report search', () => {
+        // Given a list of reports but a last search of another type
+        mockSortedReportIDs = ['1', '2', '3'];
+        mockLastSearchHash = undefined;
+
+        // When the navigation renders
+        renderNavigation('2');
+
+        // Then no arrows show, because only expense report searches list one report per row
+        expect(mockButtonsProps).toBeUndefined();
+    });
+
+    it('opens the next report on one press when Next has to load a page first', () => {
+        // Given the last loaded report of a search that has more pages
+        mockSortedReportIDs = reportIDs(1, 50);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true};
+        const {rerender} = renderNavigation('50');
+        expect(mockButtonsProps?.isNextButtonDisabled).toBe(false);
+
+        // When the user presses Next and the page the shared search state requested lands
+        pressNext();
+        expect(mockLoadNextPage).toHaveBeenCalledWith({rowCount: 50, skipWaitForWrites: true});
+        expect(mockOpenReportInPlace).not.toHaveBeenCalled();
+        mockSortedReportIDs = reportIDs(1, 100);
+        rerender(
+            <MoneyRequestReportNavigation
+                reportID="50"
+                shouldDisplayNarrowVersion={false}
+            />,
+        );
+
+        // Then report 51 opens without a second press, because the press was held until its page arrived
+        expect(mockOpenReportInPlace).toHaveBeenCalledWith('51');
+        expect(mockLoadNextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('disables Next on the last loaded report while offline', () => {
+        // Given the last loaded report of a search that has more pages
+        mockSortedReportIDs = reportIDs(1, 50);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true};
+
+        // When the device is offline
+        mockIsOffline = true;
+        renderNavigation('50');
+
+        // Then Next is disabled and nothing is requested, because the next page cannot load offline
+        expect(mockButtonsProps?.isNextButtonDisabled).toBe(true);
+        pressNext();
+        expect(mockLoadNextPage).not.toHaveBeenCalled();
+    });
+
+    it('keeps loading pages a refresh dropped until the next report is back', () => {
+        // Given report 100 of 150 loaded reports is open
+        mockSortedReportIDs = reportIDs(1, 150);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true};
+        const {rerender} = renderNavigation('100');
+        const rerenderNavigation = () =>
+            rerender(
+                <MoneyRequestReportNavigation
+                    reportID="100"
+                    shouldDisplayNarrowVersion={false}
+                />,
+            );
+
+        // When Submit refreshes the search from its first page, which leaves 50 reports without the open one, and the user presses Next
+        mockSortedReportIDs = reportIDs(1, 50);
+        rerenderNavigation();
+        expect(mockCounterProps).toEqual({current: 100, total: 150});
+        pressNext();
+        expect(mockLoadNextPage).toHaveBeenCalledTimes(1);
+        mockSortedReportIDs = reportIDs(1, 99);
+        rerenderNavigation();
+
+        // Then the first page that lands does not reach the open report's place, so the next one is requested without another press
+        expect(mockOpenReportInPlace).not.toHaveBeenCalled();
+        expect(mockLoadNextPage).toHaveBeenCalledTimes(2);
+
+        // And once the report after the open one is back it opens
+        mockSortedReportIDs = [...reportIDs(1, 99), ...reportIDs(101, 150)];
+        rerenderNavigation();
+        expect(mockOpenReportInPlace).toHaveBeenCalledWith('101');
+    });
+
+    it('opens the report before the open one when a refresh drops its page', () => {
+        // Given report 80 of 100 loaded reports is open
+        mockSortedReportIDs = reportIDs(1, 100);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
+        const {rerender} = renderNavigation('80');
+
+        // When a refresh from the first page leaves only the first 50 reports and the user presses Previous
+        mockSortedReportIDs = reportIDs(1, 50);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true};
+        rerender(
+            <MoneyRequestReportNavigation
+                reportID="80"
+                shouldDisplayNarrowVersion={false}
+            />,
+        );
+        act(() => mockButtonsProps?.onPrevious());
+
+        // Then report 79 opens and the counter keeps the reports that were loaded, because the list that dropped the page no longer holds them
+        expect(mockOpenReportInPlace).toHaveBeenCalledWith('79');
+        expect(mockCounterProps).toEqual({current: 80, total: 100});
+    });
+
+    it('asks for a failed page only once per press', () => {
+        // Given the last loaded report of a to-do search that has more pages
+        mockSortedReportIDs = reportIDs(1, 50);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true};
+        const {rerender} = renderNavigation('50');
+        const rerenderNavigation = () =>
+            rerender(
+                <MoneyRequestReportNavigation
+                    reportID="50"
+                    shouldDisplayNarrowVersion={false}
+                />,
+            );
+
+        // When the user presses Next and the page request fails
+        pressNext();
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, isLoadingNextPage: true};
+        rerenderNavigation();
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, didLastPageFail: true};
+        rerenderNavigation();
+
+        // Then the page is not asked for again on its own and Next can be pressed to retry, because a failing server would otherwise get a request after every failure
+        expect(mockLoadNextPage).toHaveBeenCalledTimes(1);
+        expect(mockButtonsProps?.isNextButtonDisabled).toBe(false);
+
+        // And a second press asks for it once more, then waits for the next press if it fails again
+        pressNext();
+        expect(mockLoadNextPage).toHaveBeenCalledTimes(2);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, isLoadingNextPage: true};
+        rerenderNavigation();
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, didLastPageFail: true};
+        rerenderNavigation();
+        expect(mockLoadNextPage).toHaveBeenCalledTimes(2);
+        expect(mockOpenReportInPlace).not.toHaveBeenCalled();
+    });
+
+    it('keeps Next disabled after the last result leaves a refreshed search', () => {
+        // Given the last report of a fully loaded search is open
+        mockSortedReportIDs = reportIDs(1, 105);
+        const {rerender} = renderNavigation('105');
+        expect(mockButtonsProps?.isNextButtonDisabled).toBe(true);
+
+        // When Submit refreshes the search from its first page, which reports more pages again
+        mockSortedReportIDs = reportIDs(1, 50);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true};
+        rerender(
+            <MoneyRequestReportNavigation
+                reportID="105"
+                shouldDisplayNarrowVersion={false}
+            />,
+        );
+
+        // Then Next stays disabled and Previous still works, because nothing came after that report before the refresh
+        expect(mockCounterProps).toEqual({current: 105, total: 105});
+        expect(mockButtonsProps?.isNextButtonDisabled).toBe(true);
+        expect(mockButtonsProps?.isPrevButtonDisabled).toBe(false);
+        pressNext();
+        expect(mockLoadNextPage).not.toHaveBeenCalled();
+    });
+
+    it('keeps the last result when a refetch reports more pages before its shorter list is published', () => {
+        // Given the last report of a fully loaded search is open
+        mockSortedReportIDs = reportIDs(1, 94);
+        mockNextPageState = {...NEXT_PAGE_STATE, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
+        const {rerender} = renderNavigation('94');
+        const rerenderNavigation = () =>
+            rerender(
+                <MoneyRequestReportNavigation
+                    reportID="94"
+                    shouldDisplayNarrowVersion={false}
+                />,
+            );
+
+        // When a first page refetch lands, which updates the paging state one render before the list
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true};
+        rerenderNavigation();
+        mockSortedReportIDs = reportIDs(1, 50);
+        rerenderNavigation();
+
+        // Then Next stays disabled, because the report was already known to be the last result
+        expect(mockCounterProps).toEqual({current: 94, total: 94});
+        expect(mockButtonsProps?.isNextButtonDisabled).toBe(true);
+    });
+
+    it('holds the press while the page has landed but its list is not published yet', () => {
+        // Given a press on Next that requested the last page of the search
+        mockSortedReportIDs = reportIDs(1, 50);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true};
+        const {rerender} = renderNavigation('50');
+        const rerenderNavigation = () =>
+            rerender(
+                <MoneyRequestReportNavigation
+                    reportID="50"
+                    shouldDisplayNarrowVersion={false}
+                />,
+            );
+        pressNext();
+
+        // When the page lands and reports no more pages, one render before the list holds its reports
+        mockNextPageState = {...NEXT_PAGE_STATE, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
+        rerenderNavigation();
+        mockSortedReportIDs = reportIDs(1, 94);
+        rerenderNavigation();
+
+        // Then report 51 still opens, because the press is only dropped once the list has caught up with the page
+        expect(mockOpenReportInPlace).toHaveBeenCalledWith('51');
+    });
+
+    it('drops the held press when the search has nothing more to load', () => {
+        // Given a press on Next that is waiting for the next page
+        mockSortedReportIDs = reportIDs(1, 50);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true};
+        const {rerender} = renderNavigation('50');
+        pressNext();
+
+        // When that page lands without any report after the open one
+        mockNextPageState = NEXT_PAGE_STATE;
+        rerender(
+            <MoneyRequestReportNavigation
+                reportID="50"
+                shouldDisplayNarrowVersion={false}
+            />,
+        );
+
+        // Then Next is disabled and a report that shows up later does not open by itself
+        expect(mockButtonsProps?.isNextButtonDisabled).toBe(true);
+        mockSortedReportIDs = reportIDs(1, 51);
+        rerender(
+            <MoneyRequestReportNavigation
+                reportID="50"
+                shouldDisplayNarrowVersion={false}
+            />,
+        );
+        expect(mockOpenReportInPlace).not.toHaveBeenCalled();
+    });
+
+    it('builds the list itself when no Search list is mounted', () => {
+        // Given no Search list has published report IDs, and the open report is in the results of the last search
+        mockFallbackReports = ['1', '2', '3'];
+        mockSearchData = {[`${ONYXKEYS.COLLECTION.REPORT}2`]: {}};
+
+        // When the navigation renders
+        renderNavigation('2');
+        pressNext();
+
+        // Then the arrows page through the list built from the shared search results
+        expect(mockCounterProps).toEqual({current: 2, total: 3});
+        expect(mockOpenReportInPlace).toHaveBeenCalledWith('3');
+    });
+
+    it('does not build its own list while a Search list publishes one', () => {
+        // Given a mounted Search list
+        mockSortedReportIDs = ['1', '2', '3'];
+        mockSearchData = {[`${ONYXKEYS.COLLECTION.REPORT}2`]: {}};
+
+        // When the navigation renders
+        renderNavigation('2');
+
+        // Then the heavier list build stays unmounted, because the list's own order is already shared
+        expect(mockUseSearchSections).not.toHaveBeenCalled();
+    });
+
+    it('does not build its own list for a search other than the current one', () => {
+        // Given the last search a report was opened from is not the search the shared paging state follows
+        mockFallbackReports = ['1', '2', '3'];
+        mockSearchData = {[`${ONYXKEYS.COLLECTION.REPORT}2`]: {}};
+        mockCurrentSearchHash = SEARCH_HASH + 1;
+
+        // When the navigation renders
+        renderNavigation('2');
+
+        // Then no arrows show, because the next page would be requested for another search
+        expect(mockUseSearchSections).not.toHaveBeenCalled();
+        expect(mockButtonsProps).toBeUndefined();
     });
 });
