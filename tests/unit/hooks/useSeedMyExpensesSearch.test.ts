@@ -80,6 +80,30 @@ describe('useSeedMyExpensesSearch', () => {
         expect(Search.seedMyExpensesSearch).not.toHaveBeenCalled();
     });
 
+    it('does not seed when it is disabled, as it is for flat nav which shows a fixed My expenses item', () => {
+        // Given a dual-role user for whom flat nav shows My expenses as a fixed item
+        setupMocks({isDualRole: true});
+
+        // When the hook runs disabled
+        renderHook(() => useSeedMyExpensesSearch(false));
+
+        // Then no saved search is seeded
+        expect(Search.seedMyExpensesSearch).not.toHaveBeenCalled();
+    });
+
+    it('seeds once it is enabled after having been disabled', () => {
+        // Given a dual-role user and a hook that starts disabled
+        setupMocks({isDualRole: true});
+        const {rerender} = renderHook((isEnabled: boolean) => useSeedMyExpensesSearch(isEnabled), {initialProps: false});
+        expect(Search.seedMyExpensesSearch).not.toHaveBeenCalled();
+
+        // When the hook is enabled, as it is when the beta turns off
+        rerender(true);
+
+        // Then the search is seeded
+        expect(Search.seedMyExpensesSearch).toHaveBeenCalledTimes(1);
+    });
+
     it('does not seed twice on re-render', () => {
         setupMocks({isDualRole: true});
         const {rerender} = renderHook(() => useSeedMyExpensesSearch());

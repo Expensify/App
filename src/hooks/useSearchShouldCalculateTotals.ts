@@ -28,6 +28,7 @@ function useSearchShouldCalculateTotals(searchKey: SearchKey | undefined, enable
         shouldCalculateTotals = false;
     } else {
         const eligibleSearchKeys: Partial<SearchKey[]> = [
+            CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES,
             CONST.SEARCH.SEARCH_KEYS.SUBMIT,
             CONST.SEARCH.SEARCH_KEYS.APPROVE,
             CONST.SEARCH.SEARCH_KEYS.PAY,

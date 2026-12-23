@@ -1,0 +1,42 @@
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative-document/Package.swift b/node_modules/@entrust.corporation/idvsdk-reactnative-document/Package.swift
+new file mode 100644
+index 0000000..977a99a
+--- /dev/null
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative-document/Package.swift
+@@ -0,0 +1,23 @@
++// swift-tools-version: 6.0
++
++// Swift Package Manager manifest, used by React Native's SwiftPM autolinking
++// (React Native 0.88 and newer). CocoaPods builds use the podspec instead.
++//
++// This package has no sources: it brings the podspec's vendored_frameworks
++// into the app. The target names are prefixed with "Entrust", because target
++// names have to be unique among all packages of an app and the framework
++// names are common words. The module names are those of the frameworks.
++
++import PackageDescription
++
++let package = Package(
++    name: "RNEntrustIDVDocument",
++    platforms: [.iOS(.v15)],
++    products: [
++        .library(name: "RNEntrustIDVDocument", targets: ["EntrustDocument", "EntrustAnalyticsEventsDocument"]),
++    ],
++    targets: [
++        .binaryTarget(name: "EntrustDocument", path: "Frameworks/Document.xcframework"),
++        .binaryTarget(name: "EntrustAnalyticsEventsDocument", path: "Frameworks/AnalyticsEventsDocument.xcframework"),
++    ]
++)
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative-document/package.json b/node_modules/@entrust.corporation/idvsdk-reactnative-document/package.json
+index 62800de..3f3f8c7 100644
+--- a/node_modules/@entrust.corporation/idvsdk-reactnative-document/package.json
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative-document/package.json
+@@ -33,5 +33,8 @@
+     "@entrust.corporation/idvsdk-reactnative-device-security": "100.13.0",
+     "react": "*",
+     "react-native": "*"
++  },
++  "swiftpmConfig": {
++    "name": "RNEntrustIDVDocument"
+   }
+ }

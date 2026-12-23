@@ -12,7 +12,8 @@ import usePolicy from '@hooks/usePolicy';
 
 import {applyCompanyCardColumnMappings} from '@libs/actions/ImportSpreadsheet';
 import {getCSVFeedType} from '@libs/CardUtils';
-import {findDuplicateColumnLabel, generateColumnNames} from '@libs/importSpreadsheetUtils';
+import {hasInvalidCSVCalendarDate} from '@libs/CSVDateUtils';
+import {findDuplicateColumnLabel, generateColumnNames, isEmptySpreadsheetColumn} from '@libs/importSpreadsheetUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {goBackFromInvalidPolicy} from '@libs/PolicyUtils';
@@ -160,6 +161,20 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
             errors.emptyValues = translate('spreadsheet.emptyMappedField', columnWithEmptyValues.text);
         }
 
+        const dateColumns = new Set<string>([CONST.CSV_IMPORT_COLUMNS.POSTED_DATE, CONST.CSV_IMPORT_COLUMNS.ORIGINAL_TRANSACTION_DATE]);
+        const columnWithInvalidDates = columnRoles.find((role) => {
+            if (!dateColumns.has(role.value)) {
+                return false;
+            }
+            const columnIndex = columns.indexOf(role.value);
+            const columnData = spreadsheet?.data?.at(columnIndex) ?? [];
+            const shouldAllowZeroDate = role.value === CONST.CSV_IMPORT_COLUMNS.ORIGINAL_TRANSACTION_DATE;
+            return columnIndex >= 0 && columnData.some((value, index) => (!containsHeader || index > 0) && !!value?.trim() && hasInvalidCSVCalendarDate(value, shouldAllowZeroDate));
+        });
+        if (columnWithInvalidDates) {
+            errors.invalidDate = translate('common.error.invalidField', columnWithInvalidDates.text);
+        }
+
         return errors;
     };
 
@@ -182,10 +197,12 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
         }
 
         const columnNamesByIndex = Object.values(spreadsheet?.columns ?? {});
-        const columnMappings = columnNames.map((_, index) => columnNamesByIndex.at(index) ?? CONST.CSV_IMPORT_COLUMNS.IGNORE);
+        const allColumnMappings = columnNames.map((_, index) => columnNamesByIndex.at(index) ?? CONST.CSV_IMPORT_COLUMNS.IGNORE);
+        // Sparse workbooks can have thousands of ignored trailing columns. Keep internal gaps so mapped indexes do not move.
+        const columnMappings = allColumnMappings.slice(0, allColumnMappings.findLastIndex((column) => column !== CONST.CSV_IMPORT_COLUMNS.IGNORE) + 1);
 
         // Transform columns-based data to rows-based data.
-        const columns = spreadsheet?.data ?? [];
+        const columns = (spreadsheet?.data ?? []).slice(0, columnMappings.length);
         const rows: string[][] = [];
         if (columns.length > 0) {
             if (!spreadsheet?.containsHeader) {
@@ -244,6 +261,7 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
                 />
                 <ImportSpreadsheetColumns
                     spreadsheetColumns={spreadsheetColumns}
+                    shouldSkipColumn={isEmptySpreadsheetColumn}
                     columnNames={columnNames}
                     importFunction={importTransactions}
                     errors={validationErrors}

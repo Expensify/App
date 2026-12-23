@@ -21,7 +21,7 @@ import type {
     ReportAttributesDerivedValue,
     Transaction,
     TransactionViolation,
-    VisibleReportActionsDerivedValue,
+    VisibleReportActions,
 } from '@src/types/onyx';
 import type {Icon, PendingAction} from '@src/types/onyx/OnyxCommon';
 
@@ -110,7 +110,7 @@ type LazyHydrationContext = {
     policiesCollection: OnyxCollection<Policy>;
     reportAttributesDerived: ReportAttributesDerivedValue['reports'] | undefined;
     policyTags: OnyxCollection<PolicyTagLists>;
-    visibleReportActionsData: VisibleReportActionsDerivedValue;
+    visibleReportActionsData: VisibleReportActions;
     privateIsArchivedMap: PrivateIsArchivedMap;
     conciergeReportID: string | undefined;
     currentUserAccountID: number;
@@ -124,6 +124,7 @@ type LazyHydrationContext = {
     /** Currency formatter used when the option list was built. */
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
+    accountIDToName?: Record<string, string>;
 };
 
 type SearchOption<T> = SearchOptionData & {
@@ -275,6 +276,7 @@ type IsValidReportsConfig = Pick<
     currentUserAccountID: number;
     currentUserLogin: string;
     conciergeReportID: string | undefined;
+    isOffline: boolean;
 };
 
 type GetOptionsConfig = {
@@ -295,7 +297,7 @@ type GetOptionsConfig = {
     includeUserToInvite?: boolean;
     shouldAcceptName?: boolean;
     countryCode?: number;
-    visibleReportActionsData?: VisibleReportActionsDerivedValue;
+    visibleReportActionsData?: VisibleReportActions;
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
     sortedActions?: Record<string, ReportAction[]>;
     transactionThreadIDs?: Record<string, string | undefined>;
@@ -309,6 +311,7 @@ type GetOptionsConfig = {
     activePolicyID?: OnyxEntry<string>;
     /** TODO: Should be required field in the future. Refactor issue: https://github.com/Expensify/App/issues/66407 */
     isOffline?: boolean;
+    accountIDToName?: Record<string, string>;
 } & GetValidReportsConfig;
 
 type GetUserToInviteConfig = {

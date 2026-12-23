@@ -13,6 +13,7 @@ import type {PolicyChangeLogCopyReportActionNames} from './ReportAction';
 import type ReportActionName from './ReportActionName';
 import type {Reservation, TransactionCommentVendor} from './Transaction';
 import type TransactionPending3DSReview from './TransactionPending3DSReview';
+import type TransactionPendingFraudReview from './TransactionPendingFraudReview';
 
 /** Types of join workspace resolutions */
 type JoinWorkspaceResolution = ValueOf<typeof CONST.REPORT.ACTIONABLE_MENTION_JOIN_WORKSPACE_RESOLUTION>;
@@ -355,8 +356,10 @@ type OriginalMessageCreated = {
 
 /** Model of `created report for unapproved transactions` report action */
 type OriginalMessageCreatedReportForUnapprovedTransactions = {
-    /** The original report ID that the held expenses were moved from */
+    /** The original report ID that the expenses were moved from */
     originalID?: string;
+    /** Whether the expenses were moved because only selected expenses were approved */
+    isPartialApproval?: boolean;
 };
 
 /** Model of `closed` report action */
@@ -550,6 +553,7 @@ type OriginalMessagePolicyChangeLog = {
 
     connectionName?: AllConnectionName;
     categoryName?: string;
+    vendorName?: string;
 
     /** Categories the members can see after a category visibility change, empty when they can see all categories */
     categoryNames?: string[];
@@ -1295,6 +1299,9 @@ type UpdateOperationType = {
 
 /** Model of the `deleted transaction` report action */
 type OriginalMessageDeletedTransaction = {
+    /** The deleted transaction. Its IOU action is removed once the delete is confirmed, so this is what still names it. */
+    transactionID?: string;
+
     /** The merchant of the transaction */
     merchant?: string;
 
@@ -1394,6 +1401,21 @@ type OriginalMessageMovedTransaction = {
     fromReportID: string;
     /** Reasoning for the automated move, used by Concierge Explain feature */
     reasoning?: string;
+};
+
+/** Model of MERGED_REPORTS report action */
+type OriginalMessageMergedReports = {
+    /** Reports merged into this report, with their names at merge time because the merge deletes them */
+    sourceReports: Array<{
+        /** ID of a report the merge deleted, so it no longer resolves to a report in Onyx */
+        reportID: string;
+
+        /** Name the report had at merge time, kept here because the merge deletes the report. Empty for a report with no stored name */
+        reportName: string;
+    }>;
+
+    /** Number of expenses the merge moved into this report */
+    movedTransactionCount: number;
 };
 
 /** Model of `moved` report action */
@@ -1654,6 +1676,23 @@ type OriginalMessageIntegrationSyncFailed = {
 };
 
 /**
+ * Original message for EXPORT_FAILED actions.
+ */
+type OriginalMessageExportFailed = {
+    /** The workspace whose reports are failing to export */
+    policyID: string;
+
+    /** How many of the workspace's reports are currently failing to export */
+    failedReportCount: number;
+
+    /** The failed reports to view or re-export, capped server-side */
+    failedReportIDs?: number[];
+
+    /** Whether retries must be started from the individual reports */
+    isManualRetryOnly?: boolean;
+};
+
+/**
  * Original message for broken Concierge company card connection
  */
 type OriginalMessageCompanyCardConnectionBroken = {
@@ -1849,6 +1888,11 @@ type OriginalMessageDelegateSubmit = {
 type OriginalMessageActionableCard3DSTransactionApproval = TransactionPending3DSReview;
 
 /**
+ * Declined transaction data needed to tell the user it awaits their fraud review.
+ */
+type OriginalMessageActionableCardFraudTransactionApproval = TransactionPendingFraudReview;
+
+/**
  * Model of settlement account locked report action
  */
 type OriginalMessageSettlementAccountLocked = {
@@ -1935,6 +1979,7 @@ type OriginalMessageAgentPromptUpdated = {
 type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_ADD_PAYMENT_CARD]: OriginalMessageAddPaymentCard;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL]: OriginalMessageActionableCard3DSTransactionApproval;
+    [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL]: OriginalMessageActionableCardFraudTransactionApproval;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT]: OriginalMessageCardFraudAlert;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST]: OriginalMessageJoinPolicy;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER]: OriginalMessageActionableMentionWhisper;
@@ -1973,6 +2018,7 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED]: OriginalMessageMarkedReimbursed;
     [CONST.REPORT.ACTIONS.TYPE.MERGED_WITH_CASH_TRANSACTION]: never;
     [CONST.REPORT.ACTIONS.TYPE.MERGED_EXPENSE_DELETED]: never;
+    [CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS]: OriginalMessageMergedReports;
     [CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE]: OriginalMessageModifiedExpense;
     [CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_MATCH_VENDOR]: OriginalMessageConciergeAutoMatchVendor;
     [CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE]: OriginalMessageConciergeAutoSelectDistanceRate;
@@ -2033,6 +2079,7 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN]: OriginalPersonalCard;
     [CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN_30_DAYS]: OriginalPersonalCard;
     [CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED]: OriginalMessageIntegrationSyncFailed;
+    [CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED]: OriginalMessageExportFailed;
     [CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION]: OriginalMessageDeletedTransaction;
     [CONST.REPORT.ACTIONS.TYPE.UNDELETED_TRANSACTION]: OriginalMessageUnreportedTransaction;
     [CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED]: OriginalMessageDEWFailed;
@@ -2087,7 +2134,7 @@ export type {
     JoinWorkspaceResolution,
     OriginalMessageModifiedExpense,
     OriginalMessageExportIntegration,
+    OriginalMessageMergedReports,
     OriginalMessageReimbursed,
     OriginalMessageSettlementAccountLocked,
-    ViolationsSnapshot,
 };

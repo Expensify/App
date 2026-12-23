@@ -30,7 +30,7 @@ import {interpolate} from 'react-native-reanimated';
 
 import type {ThemeColors} from './theme/types';
 
-import layoutSpacing, {menuItemHorizontalPadding} from './layoutSpacing';
+import layoutSpacing, {menuItemHorizontalPadding, popoverMenuItemInset} from './layoutSpacing';
 import colors from './theme/colors';
 import {fontFamilyScale, fontScale, lineHeightScale, textVariants} from './typography';
 import addOutlineWidth from './utils/addOutlineWidth';
@@ -134,9 +134,7 @@ type CustomPickerStyle = PickerStyle & {icon?: ViewStyle};
 // on a union of the two is a type error, because their signatures differ.
 type OverlayStylesParams = Pick<Animated.Value, 'interpolate'>;
 
-// React Native 0.88 drops the <T> from AnimatedAddition and AnimatedSubtraction, so no direct
-// spelling compiles on both 0.86 and 0.88. The return types of Animated.add/subtract do.
-type OverlayPositionValue = number | Animated.Value | ReturnType<typeof Animated.add> | ReturnType<typeof Animated.subtract>;
+type OverlayPositionValue = number | Animated.Value | Animated.AnimatedAddition | Animated.AnimatedSubtraction;
 
 /** A strip along the container's top or bottom edge, `height` px tall */
 type OverlayEdgeBand = {edge: 'top' | 'bottom'; height: number};
@@ -326,8 +324,13 @@ const webViewStyles = (theme: ThemeColors) =>
     }) satisfies WebViewStyle;
 
 const compactPopoverMenuItemBaseStyle = {
-    ...spacing.ph5,
+    // The row sits inset from the popover edge with its padding reduced by the same amount, so the content stays in place and only the hover background shrinks.
+    // The width is auto so the margin narrows the row instead of pushing a full-width row past the popover edge.
+    marginHorizontal: popoverMenuItemInset,
+    paddingHorizontal: menuItemHorizontalPadding - popoverMenuItemInset,
     ...spacing.pv1,
+    width: 'auto' as const,
+    borderRadius: variables.componentBorderRadiusNormal,
     minHeight: variables.componentSizeLarge,
     alignItems: 'center' as const,
 };
@@ -822,10 +825,6 @@ const staticStyles = (theme: ThemeColors) =>
             marginHorizontal: -variables.floatingTabBarSelectedOverhang,
         },
 
-        androidNativeTabBarSpacer: {
-            height: variables.androidNativeTabBarHeight,
-        },
-
         // The gap between the floating bar and the bottom edge of the screen.
         floatingTabBarBottomInset: {
             paddingBottom: variables.floatingTabBarBottomInset,
@@ -1012,13 +1011,6 @@ const staticStyles = (theme: ThemeColors) =>
             height: variables.flatNavigationBarSubnavMarkerHeight,
             borderRadius: variables.componentBorderRadiusRounded,
             backgroundColor: theme.success,
-        },
-
-        flatNavigationBarDivider: {
-            height: 1,
-            marginHorizontal: variables.flatNavigationBarRowInset + variables.flatNavigationBarRowPadding,
-            marginVertical: 8,
-            backgroundColor: theme.border,
         },
 
         button: {
@@ -1581,6 +1573,12 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.appBG,
         },
 
+        /** An editor that table edit mode keeps open in every row, before it takes focus */
+        editableCellOpen: {
+            borderColor: theme.border,
+            backgroundColor: theme.appBG,
+        },
+
         /** Suppresses all visual styling on TextInput when rendered inside EditableCell */
         editableCellInputStyle: {
             padding: 0,
@@ -1662,13 +1660,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         permissionView: {
             paddingVertical: variables.permissionViewPaddingVertical,
-            paddingHorizontal: variables.permissionViewPaddingHorizontal,
-            alignItems: 'center',
-            justifyContent: 'center',
-        },
-
-        permissionViewLandscape: {
-            paddingVertical: variables.permissionViewPaddingVerticalLandscape,
             paddingHorizontal: variables.permissionViewPaddingHorizontal,
             alignItems: 'center',
             justifyContent: 'center',
@@ -1919,6 +1910,13 @@ const staticStyles = (theme: ThemeColors) =>
             paddingTop: variables.inputPaddingTop,
             paddingBottom: variables.inputPaddingBottom,
             height: '100%',
+        },
+
+        // In a multi-line input the prefix sits on the first line. A full-height box would centre it in the whole input, and on native
+        // its paddings would leave no room for the text while the input is still one line tall.
+        textInputPrefixWrapperMultiline: {
+            alignItems: 'flex-start',
+            height: 'auto',
         },
 
         textInputSuffixWrapper: {
@@ -2209,6 +2207,13 @@ const staticStyles = (theme: ThemeColors) =>
         floatingActionButtonGlass: {
             backgroundColor: 'transparent',
             boxShadow: 'none',
+        },
+
+        // The liquid glass behind the rows draws the card's surface and its own depth, with the rounder corners of the glass bar.
+        moreMenuCardGlass: {
+            backgroundColor: 'transparent',
+            boxShadow: 'none',
+            borderRadius: variables.componentBorderRadiusXLarge,
         },
 
         floatingButtonGlass: {
@@ -3085,8 +3090,24 @@ const staticStyles = (theme: ThemeColors) =>
             paddingVertical: variables.tableRowPaddingVerticalCompact,
         },
 
+        // Let a stretched selection cell reach through the row's vertical padding, so its checkbox spans the row's full height
+        tableRowSelectionCellPaddingBleed: {
+            marginVertical: -variables.tableRowPaddingVertical,
+        },
+        tableRowSelectionCellPaddingBleedCompact: {
+            marginVertical: -variables.tableRowPaddingVerticalCompact,
+        },
+
         tableRowContentHeight: {
             minHeight: variables.tableRowHeight - variables.tableRowPaddingVertical * 2 - variables.borderTopWidth,
+        },
+
+        // A row with a message below its content gives the row's bottom padding to the message.
+        tableRowContentHeightAboveMessage: {
+            minHeight: variables.tableRowHeight - variables.tableRowPaddingVertical,
+        },
+        tableRowMessagePadding: {
+            paddingBottom: variables.tableRowPaddingVertical,
         },
 
         tableRowContentHeightCompact: {
@@ -3709,6 +3730,31 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.checkBox,
         },
 
+        checkboxBorder: {
+            borderWidth: 1,
+            borderColor: theme.checkboxBorder,
+        },
+
+        // Centered on the indicator and taking no space, so it widens what the pointer can hit without moving anything
+        selectionButtonMinimumHitArea: {
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            width: variables.selectionButtonMinimumHitArea,
+            height: variables.selectionButtonMinimumHitArea,
+            marginTop: -variables.selectionButtonMinimumHitArea / 2,
+            marginLeft: -variables.selectionButtonMinimumHitArea / 2,
+        },
+
+        // The negative margins keep the box where it was, so the padding takes over the row padding and column gap
+        // around it instead of pushing the columns over. The box is centered in the full height of the row.
+        checkboxTableHitArea: {
+            flex: 1,
+            justifyContent: 'center',
+            paddingHorizontal: variables.checkboxTableHitAreaInset,
+            marginHorizontal: -variables.checkboxTableHitAreaInset,
+        },
+
         validateCodeInputContainer: {
             flexDirection: 'row',
             justifyContent: 'space-between',
@@ -4261,6 +4307,11 @@ const staticStyles = (theme: ThemeColors) =>
             paddingRight: 44,
         },
 
+        // Lines a group's column headings up with its rows, which start after the checkbox column and the column gap
+        groupSearchListTableHeaderInset: {
+            paddingLeft: variables.tableCheckboxColumnWidth + variables.searchTableColumnGap,
+        },
+
         narrowSearchRouterInactiveStyle: {
             left: 0,
             right: 0,
@@ -4432,6 +4483,13 @@ const staticStyles = (theme: ThemeColors) =>
         receiptPageCountBadge: {
             ...RECEIPT_PAGE_BADGE_POSITION,
             marginLeft: 0,
+        },
+
+        // Sits in the opposite corner from the page badge, at the same inset.
+        receiptAddPageButton: {
+            position: 'absolute',
+            bottom: RECEIPT_PAGE_BADGE_POSITION.bottom,
+            right: RECEIPT_PAGE_BADGE_POSITION.left,
         },
 
         // The pill grows with its label, so longer translations are never clipped and the buttons' focus outlines stay visible.
@@ -5163,9 +5221,10 @@ const staticStyles = (theme: ThemeColors) =>
             textAlign: 'center',
         },
 
+        // The row is inset from both popover edges, so it is narrower than the popover by twice the inset.
         contextMenuItemPopoverMaxWidth: {
-            minWidth: variables.compactPopoverMenuWidth,
-            maxWidth: variables.compactPopoverMenuWidth,
+            minWidth: variables.compactPopoverMenuWidth - 2 * popoverMenuItemInset,
+            maxWidth: variables.compactPopoverMenuWidth - 2 * popoverMenuItemInset,
         },
 
         formSpaceVertical: {
@@ -5250,13 +5309,6 @@ const staticStyles = (theme: ThemeColors) =>
             width: 200,
             height: 200,
             margin: 'auto',
-        },
-
-        splashScreenHider: {
-            backgroundColor: theme.splashBG,
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 20,
         },
 
         headerEnvBadge: {
@@ -5864,7 +5916,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         menuItemRow: {
             ...flex.flexRow,
-            ...pointerEventsAuto,
             ...spacing.gap3,
         },
 
@@ -6052,6 +6103,14 @@ const staticStyles = (theme: ThemeColors) =>
             height: 180,
         },
 
+        cardScarfOverlay: {
+            top: 0,
+            left: (variables.cardPreviewWidth - variables.cardScarfOverlayWidth) / 2,
+            zIndex: variables.cardScarfOverlayZIndex,
+            width: variables.cardScarfOverlayWidth,
+            height: variables.cardScarfOverlayHeight,
+        },
+
         walletCard: {
             borderRadius: variables.componentBorderRadiusLarge,
             position: 'relative',
@@ -6152,11 +6211,28 @@ const staticStyles = (theme: ThemeColors) =>
             flexShrink: 1,
         },
 
-        // Three 32% tiles plus gaps overflow the 576px row, so wrap at 30% and cap the width instead.
-        // Uses width, not flexBasis, since native Yoga caches a flexBasis percentage across rotations.
+        onboardingAccountingCustomIcon: {
+            width: variables.avatarSizeSmall,
+            height: variables.avatarSizeSmall,
+            borderRadius: variables.avatarSizeSmall / 2,
+            backgroundColor: theme.icon,
+        },
+
+        onboardingAccountingItem: {
+            backgroundColor: theme.cardBG,
+            borderRadius: variables.onboardingAccountingItemBorderRadius,
+            padding: 12,
+            minHeight: 56,
+            flexDirection: 'row',
+            alignItems: 'center',
+            width: '100%',
+        },
+
+        // Leave room for the column gap and keep the final odd item at half width.
         onboardingAccountingItemWide: {
-            width: '30%',
-            maxWidth: '32%',
+            width: '48%',
+            maxWidth: '49%',
+            flexGrow: 1,
         },
 
         onboardingTileNarrow: {
@@ -6505,6 +6581,7 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         travelBillingIcon: {
+            height: variables.componentSizeNormal,
             backgroundColor: colors.productLight700,
             borderRadius: variables.componentBorderRadiusNormal,
         },
@@ -6885,7 +6962,7 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: colors.pink700,
             overflow: 'hidden',
             paddingHorizontal: 0,
-            aspectRatio: 1.7,
+            aspectRatio: variables.multiScanIllustrationAspectRatio,
         },
 
         receiptPreview: toViewStyle({
@@ -6952,6 +7029,10 @@ const staticStyles = (theme: ThemeColors) =>
             zIndex: 10,
         },
         searchDisplayIndicator: {
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderWidth: 0,
+            backgroundColor: theme.sidebar,
             right: -5,
             top: -5,
         },
@@ -6960,6 +7041,18 @@ const staticStyles = (theme: ThemeColors) =>
             width: 10,
             right: -4,
             top: -4,
+        },
+        // Inset the green fill instead of covering it with a border to avoid an antialiased green fringe on iOS.
+        searchDisplayIndicatorDot: {
+            height: 8,
+            width: 8,
+            borderRadius: 4,
+            backgroundColor: theme.success,
+        },
+        searchDisplayIndicatorDotSmall: {
+            height: 6,
+            width: 6,
+            borderRadius: 3,
         },
         navigationTabBarStatusIndicator: {
             borderColor: theme.sidebar,
@@ -7386,6 +7479,15 @@ const dynamicStyles = (theme: ThemeColors) =>
                 height: 0,
             }) satisfies ViewStyle,
 
+        // Lays the debug mode banner over the bottom of the screen, right above the native tab bar.
+        nativeTabBarDebugBanner: (bottom: number, left: number, right: number) =>
+            ({
+                position: 'absolute',
+                right,
+                bottom,
+                left,
+            }) satisfies ViewStyle,
+
         // Covers Material's bar and the gesture inset under it, and casts the shadow up over the screen content.
         androidNativeTabBarShadow: (bottomInset: number) =>
             ({
@@ -7429,9 +7531,13 @@ const dynamicStyles = (theme: ThemeColors) =>
                 minHeight,
             }) satisfies ViewStyle,
 
-        autoGrowHeightHiddenInput: (maxWidth: number, maxHeight?: number) =>
+        // The hidden copy is absolutely positioned. On native, a maxWidth there only clamps its box after the text is laid out against the
+        // wider parent, so long text wrapped into fewer lines than the input and the measured height cut off the last lines. Once the input's
+        // width is known, a fixed width wraps the copy like the input. Until then, or while it is 0, a fixed width would measure one character per line.
+        autoGrowHeightHiddenInput: (width: number | null, maxHeight?: number) =>
             ({
-                maxWidth,
+                maxWidth: width ?? 0,
+                ...(!!width && {width}),
                 maxHeight: maxHeight && maxHeight + 1,
                 overflow: 'hidden',
             }) satisfies TextStyle,
@@ -7450,6 +7556,44 @@ const dynamicStyles = (theme: ThemeColors) =>
                 fontSize: interpolate(scale.get(), [0, ACTIVE_LABEL_SCALE], [0, variables.fontSizeLabel]),
             } satisfies TextStyle;
         },
+
+        /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. The card keeps clear of the status bar. */
+        moreMenuArea: (topInset: number, bottom: number, left: number, right: number) =>
+            ({
+                ...StyleSheet.absoluteFill,
+                paddingTop: topInset + variables.moreMenuCardGap,
+                bottom,
+                left,
+                right,
+                zIndex: variables.moreMenuAreaZIndex,
+                justifyContent: 'flex-end',
+            }) satisfies ViewStyle,
+
+        // The card is as wide as the bar under it, short of the inset a floating bar keeps from the screen's sides where the bar
+        // spans the window. The area the card sits in can already keep out of a side inset, so the card's margins count from
+        // the area's edges.
+        moreMenuCard: (bottomOffset: number, tabBarInset: number, leftInset: number, rightInset: number, areaLeftInset: number, areaRightInset: number) =>
+            ({
+                marginLeft: Math.max(tabBarInset, leftInset, variables.floatingTabBarHorizontalInset) - areaLeftInset,
+                marginRight: Math.max(tabBarInset, rightInset, variables.floatingTabBarHorizontalInset) - areaRightInset,
+                marginBottom: bottomOffset + variables.moreMenuCardGap,
+                borderRadius: variables.componentBorderRadiusCard,
+                backgroundColor: theme.componentBG,
+                boxShadow: theme.shadow,
+            }) satisfies ViewStyle,
+
+        // The More menu card grows out of the More item and shrinks back into it. More ends a horizontal bar on the right and a
+        // vertical bar at the bottom, so the card grows from its bottom left corner only when the vertical bar is on the left.
+        moreMenuCardTransformOrigin: (isMoreItemOnLeft: boolean) =>
+            ({
+                transformOrigin: isMoreItemOnLeft ? 'bottom left' : 'bottom right',
+            }) satisfies ViewStyle,
+
+        // A row's corners sit inside the card's at the card's padding, so they share the card's curve.
+        moreMenuRow: (isGlass: boolean) =>
+            ({
+                borderRadius: (isGlass ? variables.componentBorderRadiusXLarge : variables.componentBorderRadiusCard) - variables.moreMenuCardPadding,
+            }) satisfies ViewStyle,
 
         statusIndicatorColor: (backgroundColor: string = theme.danger) =>
             ({
@@ -8146,7 +8290,13 @@ const plainStyles = (theme: ThemeColors) =>
 
         insightsRankingTableChangeColumn: {
             width: variables.w96,
-            alignItems: 'flex-end',
+            alignItems: 'flex-start',
+        } satisfies ViewStyle,
+
+        insightsDetailsError: {
+            flex: 0,
+            minHeight: variables.insightsDetailsErrorMinHeight,
+            paddingBottom: 0,
         } satisfies ViewStyle,
 
         insightsRankingTableBar: (widthPercent: number) =>

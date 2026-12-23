@@ -13,14 +13,13 @@ import {updateNetSuiteCustomLists, updateNetSuiteCustomSegments} from '@libs/act
 import {clearNetSuiteErrorField, clearNetSuitePendingField, removeNetSuiteCustomFieldByIndex} from '@libs/actions/Policy/Policy';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {getNameFromNetSuiteCustomField, isNetSuiteCustomFieldPropertyEditable, isNetSuiteCustomSegmentRecord} from '@libs/NetSuiteUtils';
+import {getNameFromNetSuiteCustomField, getNetSuiteCustomFieldMappingLabel, isNetSuiteCustomFieldPropertyEditable} from '@libs/NetSuiteUtils';
 import {settingsPendingAction} from '@libs/PolicyUtils';
 
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/NetSuiteCustomFieldForm';
 import type {NetSuiteCustomList, NetSuiteCustomSegment} from '@src/types/onyx/Policy';
@@ -29,7 +28,6 @@ import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 
-type CustomField = NetSuiteCustomList | NetSuiteCustomSegment;
 type ImportCustomFieldsKeys = ValueOf<typeof CONST.NETSUITE_CONFIG.IMPORT_CUSTOM_FIELDS>;
 
 type NetSuiteImportCustomFieldViewProps = WithPolicyConnectionsProps & {
@@ -52,6 +50,8 @@ const ROW_SENTRY_LABELS = {
     [INPUT_IDS.MAPPING]: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.NETSUITE.CUSTOM_FIELD_VIEW_ROW.MAPPING,
 };
 
+const CUSTOM_LIST_FIELDS = [INPUT_IDS.LIST_NAME, INPUT_IDS.TRANSACTION_FIELD_ID, INPUT_IDS.MAPPING];
+
 function NetSuiteImportCustomFieldView({
     policy,
     route: {
@@ -67,37 +67,52 @@ function NetSuiteImportCustomFieldView({
     const allRecords = config?.syncOptions?.[importCustomField] ?? [];
     const icons = useMemoizedLazyExpensifyIcons(['Trashcan']);
 
-    const customField: CustomField | undefined = allRecords[valueIndex];
-    const fieldList =
-        customField && isNetSuiteCustomSegmentRecord(customField) ? CONST.NETSUITE_CONFIG.CUSTOM_SEGMENT_FIELDS : [INPUT_IDS.LIST_NAME, INPUT_IDS.TRANSACTION_FIELD_ID, INPUT_IDS.MAPPING];
+    const customSegments = config?.syncOptions?.customSegments ?? [];
+    const customLists = config?.syncOptions?.customLists ?? [];
+    const customSegment: NetSuiteCustomSegment | undefined = importCustomField === CONST.NETSUITE_CONFIG.IMPORT_CUSTOM_FIELDS.CUSTOM_SEGMENTS ? customSegments[valueIndex] : undefined;
+    const customList: NetSuiteCustomList | undefined = importCustomField === CONST.NETSUITE_CONFIG.IMPORT_CUSTOM_FIELDS.CUSTOM_LISTS ? customLists[valueIndex] : undefined;
+    const customField = customSegment ?? customList;
 
     const removeRecord = () => {
         if (!policyID) {
             return;
         }
-        if (customField) {
-            // We allow multiple custom list records with the same internalID. Hence it is safe to remove by index.
-            const filteredRecords = allRecords.filter((_, index) => index !== Number(valueIndex));
-
-            if (isNetSuiteCustomSegmentRecord(customField)) {
-                updateNetSuiteCustomSegments(
-                    policyID,
-                    filteredRecords as NetSuiteCustomSegment[],
-                    allRecords as NetSuiteCustomSegment[],
-                    `${importCustomField}_${valueIndex}`,
-                    CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-                );
-            } else {
-                updateNetSuiteCustomLists(
-                    policyID,
-                    filteredRecords as NetSuiteCustomList[],
-                    allRecords as NetSuiteCustomList[],
-                    `${importCustomField}_${valueIndex}`,
-                    CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-                );
-            }
+        // We allow multiple custom list records with the same internalID. Hence it is safe to remove by index.
+        if (customSegment) {
+            updateNetSuiteCustomSegments(
+                policyID,
+                customSegments.filter((_, index) => index !== Number(valueIndex)),
+                customSegments,
+                `${importCustomField}_${valueIndex}`,
+                CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            );
+        } else if (customList) {
+            updateNetSuiteCustomLists(
+                policyID,
+                customLists.filter((_, index) => index !== Number(valueIndex)),
+                customLists,
+                `${importCustomField}_${valueIndex}`,
+                CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            );
         }
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_NETSUITE_IMPORT_CUSTOM_FIELD_MAPPING.getRoute(policyID, importCustomField));
+    };
+
+    const renderField = (record: NetSuiteCustomList | NetSuiteCustomSegment, fieldName: keyof typeof ROW_SENTRY_LABELS, name: string, value: string) => {
+        const isEditable = !config?.pendingFields?.[importCustomField] && isNetSuiteCustomFieldPropertyEditable(record, fieldName);
+        return (
+            <MenuItemField
+                sentryLabel={ROW_SENTRY_LABELS[fieldName]}
+                key={fieldName}
+                name={name}
+                value={value}
+                onPress={
+                    isEditable
+                        ? () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_NETSUITE_IMPORT_CUSTOM_FIELD_EDIT.getRoute(policyID, importCustomField, valueIndex, fieldName))
+                        : undefined
+                }
+            />
+        );
     };
 
     return (
@@ -131,26 +146,24 @@ function NetSuiteImportCustomFieldView({
                         clearNetSuitePendingField(policyID, `${importCustomField}_${valueIndex}`);
                     }}
                 >
-                    {fieldList.map((fieldName) => {
-                        const isEditable = !config?.pendingFields?.[importCustomField] && isNetSuiteCustomFieldPropertyEditable(customField, fieldName);
-                        return (
-                            <MenuItemField
-                                sentryLabel={ROW_SENTRY_LABELS[fieldName]}
-                                key={fieldName}
-                                name={translate(`workspace.netsuite.import.importCustomFields.${importCustomField}.fields.${fieldName}` as TranslationPaths)}
-                                value={
-                                    fieldName === 'mapping'
-                                        ? translate(`workspace.netsuite.import.importTypes.${customField[fieldName as keyof CustomField].toUpperCase()}.label` as TranslationPaths)
-                                        : customField[fieldName as keyof CustomField]
-                                }
-                                onPress={
-                                    isEditable
-                                        ? () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_NETSUITE_IMPORT_CUSTOM_FIELD_EDIT.getRoute(policyID, importCustomField, valueIndex, fieldName))
-                                        : undefined
-                                }
-                            />
-                        );
-                    })}
+                    {!!customSegment &&
+                        CONST.NETSUITE_CONFIG.CUSTOM_SEGMENT_FIELDS.map((fieldName) =>
+                            renderField(
+                                customSegment,
+                                fieldName,
+                                translate(`workspace.netsuite.import.importCustomFields.customSegments.fields.${fieldName}`),
+                                fieldName === INPUT_IDS.MAPPING ? getNetSuiteCustomFieldMappingLabel(customSegment.mapping, translate) : customSegment[fieldName],
+                            ),
+                        )}
+                    {!!customList &&
+                        CUSTOM_LIST_FIELDS.map((fieldName) =>
+                            renderField(
+                                customList,
+                                fieldName,
+                                translate(`workspace.netsuite.import.importCustomFields.customLists.fields.${fieldName}`),
+                                fieldName === INPUT_IDS.MAPPING ? getNetSuiteCustomFieldMappingLabel(customList.mapping, translate) : customList[fieldName],
+                            ),
+                        )}
                     <MenuItemAction
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.NETSUITE.REMOVE_CUSTOM_FIELD}
                         icon={icons.Trashcan}
