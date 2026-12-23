@@ -1,5 +1,7 @@
 import {generateThumbnail} from '@pages/iou/request/step/IOURequestStepScan/cropImageToAspectRatio';
 
+const mockManipulate = jest.fn();
+const mockResize = jest.fn();
 const mockRenderAsync = jest.fn();
 const mockSaveAsync = jest.fn();
 const mockContextRelease = jest.fn();
@@ -7,14 +9,20 @@ const mockImageRelease = jest.fn();
 
 jest.mock('expo-image-manipulator', () => ({
     ImageManipulator: {
-        manipulate: () => ({
-            resize: () => ({
-                renderAsync: () => mockRenderAsync() as unknown,
-                release: () => {
-                    mockContextRelease();
+        manipulate: (sourceUri: string) => {
+            mockManipulate(sourceUri);
+            return {
+                resize: (size: unknown) => {
+                    mockResize(size);
+                    return {
+                        renderAsync: () => mockRenderAsync() as unknown,
+                        release: () => {
+                            mockContextRelease();
+                        },
+                    };
                 },
-            }),
-        }),
+            };
+        },
     },
     SaveFormat: {JPEG: 'jpeg'},
 }));
@@ -28,7 +36,7 @@ const THUMBNAIL_URI = 'file:///thumbnail.jpg';
 
 function buildRenderedImage() {
     return {
-        saveAsync: () => mockSaveAsync() as unknown,
+        saveAsync: (options: unknown) => mockSaveAsync(options) as unknown,
         release: () => {
             mockImageRelease();
         },
@@ -97,6 +105,20 @@ describe('generateThumbnail', () => {
 
         expect(failed).toBeUndefined();
         expect(next).toBe(THUMBNAIL_URI);
+    });
+
+    it('resizes and encodes the photo with the native image library', async () => {
+        // Given a full-size camera photo, which native code can shrink off the JavaScript thread
+
+        // When its thumbnail is made on iOS or Android
+        const result = await generateThumbnail('file:///receipt.jpg');
+
+        // Then the native resize still does the work and writes one JPEG file, because the canvas drawing used on web doesn't exist there
+        expect(mockManipulate).toHaveBeenCalledWith('file:///receipt.jpg');
+        expect(mockResize).toHaveBeenCalledWith({width: 512});
+        expect(mockSaveAsync).toHaveBeenCalledTimes(1);
+        expect(mockSaveAsync).toHaveBeenCalledWith({compress: 0.85, format: 'jpeg'});
+        expect(result).toBe(THUMBNAIL_URI);
     });
 
     it('releases the native image memory once the thumbnail is written', async () => {
