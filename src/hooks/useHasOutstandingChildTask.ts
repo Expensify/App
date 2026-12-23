@@ -14,28 +14,32 @@ import useOnyx from './useOnyx';
  * @returns boolean indicating if there are outstanding child tasks
  */
 function useHasOutstandingChildTask(taskReport: OnyxEntry<Report>): boolean {
-    const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${taskReport?.parentReportID}`);
+    const [hasOutstandingChildTask = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${taskReport?.parentReportID}`, {
+        selector: (reportActions) => {
+            if (!taskReport?.parentReportID || !reportActions) {
+                return false;
+            }
 
-    if (!taskReport?.parentReportID || !reportActions) {
-        return false;
-    }
+            return Object.values(reportActions).some((reportAction) => {
+                if (String(reportAction.childReportID) === String(taskReport?.reportID)) {
+                    return false;
+                }
 
-    return Object.values(reportActions).some((reportAction) => {
-        if (String(reportAction.childReportID) === String(taskReport?.reportID)) {
-            return false;
-        }
+                if (
+                    reportAction.childType === CONST.REPORT.TYPE.TASK &&
+                    reportAction?.childStateNum === CONST.REPORT.STATE_NUM.OPEN &&
+                    reportAction?.childStatusNum === CONST.REPORT.STATUS_NUM.OPEN &&
+                    !getReportActionMessage(reportAction)?.isDeletedParentAction
+                ) {
+                    return true;
+                }
 
-        if (
-            reportAction.childType === CONST.REPORT.TYPE.TASK &&
-            reportAction?.childStateNum === CONST.REPORT.STATE_NUM.OPEN &&
-            reportAction?.childStatusNum === CONST.REPORT.STATUS_NUM.OPEN &&
-            !getReportActionMessage(reportAction)?.isDeletedParentAction
-        ) {
-            return true;
-        }
-
-        return false;
+                return false;
+            });
+        },
     });
+
+    return hasOutstandingChildTask;
 }
 
 export default useHasOutstandingChildTask;
