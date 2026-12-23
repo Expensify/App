@@ -7,6 +7,7 @@ import ReportKeyboardAvoidingView from '@pages/inbox/report/ReportKeyboardAvoidi
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import {useIsFocused} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -15,7 +16,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 const REPORT_ID = '1';
 const CHAT_STATE = {shouldShowWelcome: false, shouldCenterWelcomeWithComposer: false, isHistoryExpanded: false, hasUnreadMessageFromOthers: false};
 
-jest.mock('@react-navigation/native', () => ({...jest.requireActual<Record<string, unknown>>('@react-navigation/native'), useIsFocused: () => true}));
+jest.mock('@react-navigation/native', () => ({...jest.requireActual<Record<string, unknown>>('@react-navigation/native'), useIsFocused: jest.fn(() => true)}));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@hooks/useIsFinancialReportOrExpenseThread', () => jest.fn(() => false));
 jest.mock('@hooks/useConciergeAskState', () => jest.fn(() => ({shouldShowWelcome: false})));
@@ -31,6 +32,7 @@ describe('ReportKeyboardAvoidingView', () => {
     afterEach(async () => {
         jest.mocked(useIsFinancialReportOrExpenseThread).mockReturnValue(false);
         jest.mocked(useConciergeAskState).mockReturnValue(CHAT_STATE);
+        jest.mocked(useIsFocused).mockReturnValue(true);
         await act(async () => {
             await Onyx.clear();
         });
@@ -43,6 +45,17 @@ describe('ReportKeyboardAvoidingView', () => {
 
         // Then it moves with the keyboard, so its messages are not laid out again on every frame
         expect(screen.UNSAFE_getByProps({behavior: 'translate-with-padding'})).toBeTruthy();
+    });
+
+    it('ignores the keyboard while another screen covers the report', async () => {
+        // Given a report under another screen, whose keyboard is not for this report
+        jest.mocked(useIsFocused).mockReturnValue(false);
+
+        // When it renders
+        await renderReport();
+
+        // Then it does not follow the keyboard, so a report the user cannot see is not moved
+        expect(screen.UNSAFE_getByProps({behavior: 'translate-with-padding', enabled: false})).toBeTruthy();
     });
 
     it('resizes an expense report', async () => {

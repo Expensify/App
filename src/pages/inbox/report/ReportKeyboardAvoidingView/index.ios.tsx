@@ -15,9 +15,9 @@ import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 
-import type ReportKeyboardAvoidingViewProps from './types';
+import type {ReportKeyboardAvoidingViewProps, ReportScreenWrapperProps} from './types';
 
-const shouldMoveReportWithKeyboard = true;
+const reportScreenWrapperProps: ReportScreenWrapperProps = {shouldEnableKeyboardAvoidingView: false, shouldShowOfflineIndicator: false};
 
 function ReportKeyboardAvoidingView({reportID, children}: ReportKeyboardAvoidingViewProps) {
     const styles = useThemeStyles();
@@ -55,4 +55,4 @@ function ReportKeyboardAvoidingView({reportID, children}: ReportKeyboardAvoiding
 }
 
 export default ReportKeyboardAvoidingView;
-export {shouldMoveReportWithKeyboard};
+export {reportScreenWrapperProps};

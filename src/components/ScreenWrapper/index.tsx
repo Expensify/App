@@ -329,4 +329,4 @@ function ScreenWrapper({
 }
 
 export default withNavigationFallback(ScreenWrapper);
-export type {ScreenWrapperChildrenProps};
+export type {ScreenWrapperChildrenProps, ScreenWrapperProps};
