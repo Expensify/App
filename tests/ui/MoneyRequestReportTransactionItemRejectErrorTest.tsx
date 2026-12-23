@@ -14,7 +14,7 @@ import canUseTouchScreen from '@libs/DeviceCapabilities/canUseTouchScreen';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report} from '@src/types/onyx';
+import type {Report, ReportAction, ReportActions} from '@src/types/onyx';
 import type Transaction from '@src/types/onyx/Transaction';
 
 import {PortalProvider} from '@gorhom/portal';
@@ -23,6 +23,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../utils/collections/transaction';
+import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import {convertToDisplayString, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -294,5 +295,78 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`);
         expect(transaction?.errorFields?.reject).toBeFalsy();
         expect(transaction).toBeTruthy();
+    });
+
+    describe('row label error text', () => {
+        const THREAD_REPORT_ID = '555';
+        const SUBMITTER_ACCOUNT_ID = 1;
+        const APPROVER_ACCOUNT_ID = 2;
+
+        const IOU_ACTION_ID = '1';
+        const THREAD_ACTION_ID = '2';
+
+        async function addExpenseThread(threadActions: ReportActions) {
+            const iouAction = createMock<ReportAction>({
+                reportActionID: IOU_ACTION_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: SUBMITTER_ACCOUNT_ID,
+                childReportID: THREAD_REPORT_ID,
+                created: '2024-01-15 00:00:00.000',
+                // eslint-disable-next-line @typescript-eslint/no-deprecated -- getIOUActionForTransactionID still reads the IOU transaction ID from here
+                originalMessage: {IOUTransactionID: TRANSACTION_ID, IOUReportID: REPORT_ID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, amount: 1000, currency: CONST.CURRENCY.USD},
+            });
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: APPROVER_ACCOUNT_ID, email: 'approver@test.com'});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[IOU_ACTION_ID]: iouAction});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, threadActions);
+            });
+        }
+
+        it('reads the missing merchant the row shows', async () => {
+            // Given: An expense the scan couldn't read a merchant from, so the row shows "Missing merchant" in red
+            // When: Its row renders in the report
+            await renderTransactionItem(buildTransaction({merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT, modifiedMerchant: ''}));
+
+            // Then: The row's name ends with that text, since the name replaces what is inside the row
+            expect(screen.getByLabelText(new RegExp(`${escapeRegExp(`${translateLocal('iou.missingMerchant')}.`)}$`))).toBe(screen.getByHintText('View details'));
+        });
+
+        it('reads an error on the expense thread, like a failed edit', async () => {
+            // Given: An expense whose last edit failed, which leaves the error on its thread and shows it under the row
+            await addExpenseThread({
+                [THREAD_ACTION_ID]: createMock<ReportAction>({
+                    reportActionID: THREAD_ACTION_ID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    created: '2024-01-15 00:00:01.000',
+                    errors: {[ERROR_TIMESTAMP]: 'Edit failed'},
+                }),
+            });
+
+            // When: Its row renders in the report
+            await renderTransactionItem(buildTransaction());
+
+            // Then: The row's name includes that error too
+            expect(screen.getByLabelText(/Edit failed/)).toBe(screen.getByHintText('View details'));
+        });
+
+        it("reads the approver's shorter failed scan text, not the submitter's", async () => {
+            // Given: A failed scan seen by an approver, who didn't create the expense and so can't be told to enter the details
+            await addExpenseThread({});
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${TRANSACTION_ID}`, [
+                    {name: CONST.VIOLATIONS.SMARTSCAN_FAILED, type: CONST.VIOLATION_TYPES.WARNING, showInReview: true},
+                ]);
+            });
+
+            // When: Its row renders in the report
+            await renderTransactionItem(buildTransaction());
+
+            // Then: The row's name reads the same text the row shows the approver
+            const approverText = translateLocal('violations.smartscanFailed', {canEdit: false});
+            const submitterText = translateLocal('violations.smartscanFailed', {canEdit: true});
+            const row = screen.getByHintText('View details');
+            expect(row).toHaveProp('accessibilityLabel', expect.stringContaining(approverText));
+            expect(row).not.toHaveProp('accessibilityLabel', expect.stringContaining(submitterText));
+        });
     });
 });

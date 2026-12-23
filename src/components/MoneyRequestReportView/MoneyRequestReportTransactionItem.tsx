@@ -18,11 +18,13 @@ import useRowHighlightAnimation from '@hooks/useRowHighlightAnimation';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionInlineEdit from '@hooks/useTransactionInlineEdit';
+import useTransactionRBRMessages from '@hooks/useTransactionRBRMessages';
 
 import {getCardDescription} from '@libs/CardUtils';
 import ControlSelection from '@libs/ControlSelection';
 import canUseTouchScreen from '@libs/DeviceCapabilities/canUseTouchScreen';
 import {getLatestErrorMessageField, isReceiptError} from '@libs/ErrorUtils';
+import getTransactionMissingFieldError from '@libs/getTransactionMissingFieldError';
 import getTransactionRowAccessibilityLabel from '@libs/getTransactionRowAccessibilityLabel';
 import {getReportRowCards, getReportRowPolicyCategories, getTransactionRejectErrorKey, getVisibleReportRowViolations, isSelectableReportTransaction} from '@libs/MoneyRequestReportUtils';
 import {hasFlexColumn} from '@libs/SearchUIUtils';
@@ -298,12 +300,13 @@ function MoneyRequestReportTransactionItemBody({
         queueMicrotask(() => setShouldDisableHoverStyle(true));
     }, [wasRecentlyEditingCell]);
 
+    // Same text as the row's own red error text, so the label reads exactly what the row shows
+    const errorHTML = useTransactionRBRMessages(transaction, violations, report, getTransactionMissingFieldError(transaction, report, translate));
     const transactionAccessibilityLabel = getTransactionRowAccessibilityLabel(transaction, report, policy, card, {
         translate,
         dateFnsLocale,
         convertToDisplayString,
-        violations,
-        policyTagLists,
+        errorHTML,
     });
     // Web has no accessibility hint, so "View details" is read at the end of the row's name there
     const {accessibilityLabel: rowAccessibilityLabel, accessibilityHint: rowAccessibilityHint} = getContextMenuAccessibilityProps({
