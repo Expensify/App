@@ -4,9 +4,8 @@ import {MoreMenuActionsContext} from '@components/Navigation/MoreMenu/MoreMenuCo
 import type {MoreMenuActionsContextValue} from '@components/Navigation/MoreMenu/MoreMenuContext';
 import FlatNavSpendTabButton from '@components/Navigation/NavigationTabBar/FlatNavSpendTabButton';
 import {PressableWithFeedback} from '@components/Pressable';
-import {useSearchQueryContext} from '@components/Search/SearchContext';
-import type {SearchQueryContextValue} from '@components/Search/types';
 
+import type {SearchKey} from '@libs/SearchKeyUtils';
 import {navigateToSpendTab} from '@libs/SearchNavigationUtils';
 import type {SpendTabSearch} from '@libs/SearchNavigationUtils';
 
@@ -23,7 +22,6 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@components/Pressable', () => ({PressableWithFeedback: jest.fn(() => null)}));
 jest.mock('@components/Navigation/NavigationTabBar/TabBarItem', () => jest.fn(() => null));
 jest.mock('@components/Search/SearchContext', () => ({
-    useSearchQueryContext: jest.fn(),
     useSearchSelectionActions: () => ({clearSelectedTransactions: jest.fn()}),
 }));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({Receipt: 'receipt', Document: 'document'})}));
@@ -44,17 +42,17 @@ type RenderParams = {
     searchKey?: typeof CONST.SEARCH.SEARCH_KEYS.EXPENSES | typeof CONST.SEARCH.SEARCH_KEYS.REPORTS;
     search?: SpendTabSearch;
     isSearchFocused?: boolean;
-    currentSearchKey?: SearchQueryContextValue['currentSearchKey'];
+    searchKeyOnScreen?: SearchKey;
 };
 
-async function renderButton({searchKey = CONST.SEARCH.SEARCH_KEYS.EXPENSES, search, isSearchFocused = false, currentSearchKey}: RenderParams) {
-    jest.mocked(useSearchQueryContext).mockReturnValue(createMock<SearchQueryContextValue>({currentSearchKey}));
+async function renderButton({searchKey = CONST.SEARCH.SEARCH_KEYS.EXPENSES, search, isSearchFocused = false, searchKeyOnScreen}: RenderParams) {
     render(
         <MoreMenuActionsContext.Provider value={createMock<MoreMenuActionsContextValue>({closeMoreMenu})}>
             <FlatNavSpendTabButton
                 searchKey={searchKey}
                 search={search}
                 isSearchFocused={isSearchFocused}
+                searchKeyOnScreen={searchKeyOnScreen}
                 isSelected={false}
             />
         </MoreMenuActionsContext.Provider>,
@@ -96,7 +94,7 @@ describe('FlatNavSpendTabButton', () => {
 
     it('does nothing but close the More menu on a tap on the search already on screen', async () => {
         // Given the Expenses tab while Search shows the Expenses search
-        await renderButton({isSearchFocused: true, currentSearchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES});
+        await renderButton({isSearchFocused: true, searchKeyOnScreen: CONST.SEARCH.SEARCH_KEYS.EXPENSES});
 
         // When the user taps it
         pressTab();
@@ -108,7 +106,7 @@ describe('FlatNavSpendTabButton', () => {
 
     it('opens its search from another search of the Search page', async () => {
         // Given the Expenses tab while Search shows the Reports search
-        await renderButton({isSearchFocused: true, currentSearchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS});
+        await renderButton({isSearchFocused: true, searchKeyOnScreen: CONST.SEARCH.SEARCH_KEYS.REPORTS});
 
         // When the user taps it
         pressTab();
@@ -117,9 +115,21 @@ describe('FlatNavSpendTabButton', () => {
         expect(navigateToSpendTab).toHaveBeenCalledTimes(1);
     });
 
+    it('opens its search from an empty state page', async () => {
+        // Given the Expenses tab while Search shows the empty Saved page, which is opened over the Expenses search and shows no search
+        await renderButton({isSearchFocused: true, searchKeyOnScreen: undefined});
+
+        // When the user taps it
+        pressTab();
+
+        // Then Search opens on Expenses, because the search the user left for the empty state is no longer on screen
+        expect(closeMoreMenu).toHaveBeenCalledTimes(1);
+        expect(navigateToSpendTab).toHaveBeenCalledWith({searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, searchQuery: 'canned:expenses'}, LAST_EXPENSES_QUERY, expect.any(Function));
+    });
+
     it('opens the search it is given instead of its own', async () => {
         // Given the Reports tab told to open My reports, the search the Reports section remembers
-        await renderButton({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS, search: MY_REPORTS_SEARCH, isSearchFocused: true, currentSearchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS});
+        await renderButton({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS, search: MY_REPORTS_SEARCH, isSearchFocused: true, searchKeyOnScreen: CONST.SEARCH.SEARCH_KEYS.REPORTS});
 
         // When the user taps it
         pressTab();

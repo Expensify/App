@@ -2,8 +2,6 @@
  * The Reports tab of the flat nav bar on narrow web. As on the native bar, it opens the search the user last had open
  * in the Reports section, and all reports while a search of that section is already on screen.
  */
-import {useSearchQueryContext} from '@components/Search/SearchContext';
-
 import useOnyx from '@hooks/useOnyx';
 
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
@@ -27,6 +25,9 @@ type FlatNavReportsTabButtonProps = {
     /** Whether the Search page is the one on screen */
     isSearchFocused: boolean;
 
+    /** The search the Search page shows. Undefined off Search and on an empty state page. */
+    searchKeyOnScreen: SearchKey | undefined;
+
     isSelected: boolean;
 };
 
@@ -40,7 +41,7 @@ type RememberedReportsTabButtonProps = FlatNavReportsTabButtonProps & {
 
 const reportsLastSearchKeySelector = (lastSearchKeyBySection: OnyxEntry<FlatNavLastSearchKeyBySection>) => lastSearchKeyBySection?.[FLAT_NAV.SECTION.REPORTS];
 
-function RememberedReportsTabButton({lastSearchKey, isReportsSectionOnScreen, isSearchFocused, isSelected}: RememberedReportsTabButtonProps) {
+function RememberedReportsTabButton({lastSearchKey, isReportsSectionOnScreen, isSearchFocused, searchKeyOnScreen, isSelected}: RememberedReportsTabButtonProps) {
     const rememberedSearch = useRememberedReportsSearch(lastSearchKey);
 
     return (
@@ -48,18 +49,18 @@ function RememberedReportsTabButton({lastSearchKey, isReportsSectionOnScreen, is
             searchKey={CONST.SEARCH.SEARCH_KEYS.REPORTS}
             search={isReportsSectionOnScreen ? undefined : rememberedSearch}
             isSearchFocused={isSearchFocused}
+            searchKeyOnScreen={searchKeyOnScreen}
             isSelected={isSelected}
         />
     );
 }
 
-function FlatNavReportsTabButton({isSearchFocused, isSelected}: FlatNavReportsTabButtonProps) {
+function FlatNavReportsTabButton({isSearchFocused, searchKeyOnScreen, isSelected}: FlatNavReportsTabButtonProps) {
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [lastSearchKey] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {selector: reportsLastSearchKeySelector});
-    const {currentSearchKey} = useSearchQueryContext();
     // A press while Search shows a search of the Reports section opens all reports rather than the remembered search,
     // as the Reports row of the wide layout does.
-    const isReportsSectionOnScreen = isSearchFocused && getFlatNavSectionIDForSearchKey(currentSearchKey) === FLAT_NAV.SECTION.REPORTS;
+    const isReportsSectionOnScreen = getFlatNavSectionIDForSearchKey(searchKeyOnScreen) === FLAT_NAV.SECTION.REPORTS;
     const isMyReportsRemembered = lastSearchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS;
 
     // All reports and My reports are listed for every user, so only the other searches of the Reports section need the
@@ -70,6 +71,7 @@ function FlatNavReportsTabButton({isSearchFocused, isSelected}: FlatNavReportsTa
                 lastSearchKey={lastSearchKey}
                 isReportsSectionOnScreen={isReportsSectionOnScreen}
                 isSearchFocused={isSearchFocused}
+                searchKeyOnScreen={searchKeyOnScreen}
                 isSelected={isSelected}
             />
         );
@@ -81,6 +83,7 @@ function FlatNavReportsTabButton({isSearchFocused, isSelected}: FlatNavReportsTa
             searchKey={CONST.SEARCH.SEARCH_KEYS.REPORTS}
             search={shouldOpenMyReports ? {searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, searchQuery: buildMyReportsSearchQuery(accountID)} : undefined}
             isSearchFocused={isSearchFocused}
+            searchKeyOnScreen={searchKeyOnScreen}
             isSelected={isSelected}
         />
     );

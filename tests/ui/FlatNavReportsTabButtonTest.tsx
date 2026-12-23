@@ -2,8 +2,6 @@ import {render} from '@testing-library/react-native';
 
 import FlatNavReportsTabButton from '@components/Navigation/NavigationTabBar/FlatNavReportsTabButton';
 import FlatNavSpendTabButton from '@components/Navigation/NavigationTabBar/FlatNavSpendTabButton';
-import {useSearchQueryContext} from '@components/Search/SearchContext';
-import type {SearchQueryContextValue} from '@components/Search/types';
 
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import useFlatNavSectionRows from '@libs/Navigation/FlatNav/useFlatNavSectionRows';
@@ -18,11 +16,9 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
-import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@components/Navigation/NavigationTabBar/FlatNavSpendTabButton', () => jest.fn(() => null));
-jest.mock('@components/Search/SearchContext', () => ({useSearchQueryContext: jest.fn()}));
 // The searches the Reports section lists, which the Spend menu decides
 let mockReportsSectionSearchKeys: Array<keyof ReturnType<typeof getSuggestedSearches>> = [];
 jest.mock('@libs/Navigation/FlatNav/useFlatNavSectionRows', () =>
@@ -44,24 +40,27 @@ const ACCOUNT_ID = 1;
 type RenderParams = {
     lastSearchKey?: SearchKey;
     isSearchFocused?: boolean;
-    currentSearchKey?: SearchKey;
+    searchKeyOnScreen?: SearchKey;
 };
 
 /** Renders the Reports tab and returns the search it tells the tab to open, undefined for the tab's own search, all reports. */
-async function renderButtonAndGetSearch({lastSearchKey, isSearchFocused = false, currentSearchKey}: RenderParams) {
-    jest.mocked(useSearchQueryContext).mockReturnValue(createMock<SearchQueryContextValue>({currentSearchKey}));
+async function renderButtonAndGetSearch({lastSearchKey, isSearchFocused = false, searchKeyOnScreen}: RenderParams) {
     if (lastSearchKey) {
         await Onyx.merge(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: lastSearchKey});
     }
     render(
         <FlatNavReportsTabButton
             isSearchFocused={isSearchFocused}
+            searchKeyOnScreen={searchKeyOnScreen}
             isSelected={false}
         />,
     );
     await waitForBatchedUpdatesWithAct();
     const props = jest.mocked(FlatNavSpendTabButton).mock.lastCall?.[0];
     expect(props?.searchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+    // The tab is told the search on screen too, which makes a tap on it a repeated selection
+    expect(props?.searchKeyOnScreen).toBe(searchKeyOnScreen);
+    expect(props?.isSearchFocused).toBe(isSearchFocused);
     return props?.search;
 }
 
@@ -124,7 +123,7 @@ describe('FlatNavReportsTabButton', () => {
             mockReportsSectionSearchKeys = [CONST.SEARCH.SEARCH_KEYS.APPROVE];
 
             // When the Reports tab renders
-            const search = await renderButtonAndGetSearch({lastSearchKey, isSearchFocused: true, currentSearchKey: lastSearchKey});
+            const search = await renderButtonAndGetSearch({lastSearchKey, isSearchFocused: true, searchKeyOnScreen: lastSearchKey});
 
             // Then the tab opens all reports, which no other item of the section lists, so it stays reachable
             expect(search).toBeUndefined();
@@ -134,9 +133,20 @@ describe('FlatNavReportsTabButton', () => {
     it('opens the remembered search while Search shows a search of another section', async () => {
         // Given My reports remembered while Search shows the Expenses search
         // When the Reports tab renders
-        const search = await renderButtonAndGetSearch({lastSearchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, isSearchFocused: true, currentSearchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES});
+        const search = await renderButtonAndGetSearch({lastSearchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, isSearchFocused: true, searchKeyOnScreen: CONST.SEARCH.SEARCH_KEYS.EXPENSES});
 
         // Then the tab opens My reports, because only a search of the Reports section on screen resets it to all reports
         expect(search?.searchKey).toBe(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+    });
+
+    it.each([CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.APPROVE])('opens the remembered search from an empty state page: %s', async (lastSearchKey) => {
+        // Given a remembered search of the Reports section, which the user left for the empty Saved page, so no search is on screen
+        mockReportsSectionSearchKeys = [CONST.SEARCH.SEARCH_KEYS.APPROVE];
+
+        // When the Reports tab renders
+        const search = await renderButtonAndGetSearch({lastSearchKey, isSearchFocused: true, searchKeyOnScreen: undefined});
+
+        // Then the tab opens the remembered search, because the empty state page shows no search of the Reports section to reset it to all reports
+        expect(search?.searchKey).toBe(lastSearchKey);
     });
 });

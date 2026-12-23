@@ -8,6 +8,8 @@ import type {SearchQueryContextValue} from '@components/Search/types';
 import useCanSendInvoice from '@hooks/useCanSendInvoice';
 
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
+import type {FlatNavSectionID} from '@libs/Navigation/FlatNav/types';
+import useSearchTabEmptyStateSectionID from '@libs/Navigation/FlatNav/useSearchTabEmptyStateSectionID';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 
@@ -21,8 +23,10 @@ import createMock from '../utils/createMock';
 
 jest.mock('@components/Search/SearchContext', () => ({useSearchQueryContext: jest.fn()}));
 jest.mock('@hooks/useCanSendInvoice', () => jest.fn());
+jest.mock('@libs/Navigation/FlatNav/useSearchTabEmptyStateSectionID', () => jest.fn());
 
-function renderFocus(selectedTab: ValueOf<typeof NAVIGATION_TABS>, currentSearchKey?: SearchKey, canSendInvoice = true) {
+function renderFocus(selectedTab: ValueOf<typeof NAVIGATION_TABS>, currentSearchKey?: SearchKey, canSendInvoice = true, emptyStateSectionID?: FlatNavSectionID) {
+    jest.mocked(useSearchTabEmptyStateSectionID).mockReturnValue(emptyStateSectionID);
     jest.mocked(useSearchQueryContext).mockReturnValue(createMock<SearchQueryContextValue>({currentSearchKey}));
     jest.mocked(useCanSendInvoice).mockReturnValue(canSendInvoice);
     return renderHook(() => useFlatNavTabBarFocus(selectedTab)).result.current;
@@ -59,6 +63,24 @@ describe('useFlatNavTabBarFocus', () => {
         const focus = renderFocus(NAVIGATION_TABS.HOME, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
 
         // Then it carries no section, so the section left over does not select an item
+        expect(focus.activeFlatNavSectionID).toBeUndefined();
+    });
+
+    it('gives Saved on the empty Saved page', () => {
+        // Given Search on the empty Saved page, opened over the Expenses search, whose key the Search page keeps
+        // When the focus is read
+        const focus = renderFocus(NAVIGATION_TABS.SEARCH, CONST.SEARCH.SEARCH_KEYS.EXPENSES, true, FLAT_NAV.SECTION.SAVED);
+
+        // Then it carries the Saved section, so the bar selects More with the Saved entry and not Expenses
+        expect(focus.activeFlatNavSectionID).toBe(FLAT_NAV.SECTION.SAVED);
+    });
+
+    it('ignores the empty state while another tab is selected', () => {
+        // Given Home selected while the Search tab keeps the empty Saved page of an earlier visit
+        // When the focus is read
+        const focus = renderFocus(NAVIGATION_TABS.HOME, CONST.SEARCH.SEARCH_KEYS.EXPENSES, true, FLAT_NAV.SECTION.SAVED);
+
+        // Then it carries no section, so the empty state left over does not select More
         expect(focus.activeFlatNavSectionID).toBeUndefined();
     });
 

@@ -10,11 +10,14 @@ import HomeTabButton from '@components/Navigation/NavigationTabBar/HomeTabButton
 import InboxTabButton from '@components/Navigation/NavigationTabBar/InboxTabButton';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import useFlatNavTabBarFocus from '@components/Navigation/NavigationTabBar/useFlatNavTabBarFocus';
+import useSearchKeyOnScreen from '@components/Navigation/NavigationTabBar/useSearchKeyOnScreen';
 
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import type FlatNavTabBarFocus from '@libs/Navigation/FlatNavTabBar/FlatNavTabBarFocus';
 import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
+import type {SearchKey} from '@libs/SearchKeyUtils';
 
+import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
 
@@ -30,6 +33,7 @@ jest.mock('@components/Navigation/NavigationTabBar/FlatNavSpendTabButton', () =>
 jest.mock('@components/Navigation/NavigationTabBar/FlatNavReportsTabButton', () => jest.fn(() => null));
 jest.mock('@components/Navigation/NavigationTabBar/FlatNavMoreTabButton', () => jest.fn(() => null));
 jest.mock('@components/Navigation/NavigationTabBar/useFlatNavTabBarFocus', () => jest.fn());
+jest.mock('@components/Navigation/NavigationTabBar/useSearchKeyOnScreen', () => jest.fn());
 
 const closeMoreMenu = jest.fn();
 
@@ -41,8 +45,9 @@ type SelectedItems = {
     more: boolean | undefined;
 };
 
-function renderItems(selectedTab: ValueOf<typeof NAVIGATION_TABS>, focus: FlatNavTabBarFocus, moreMenuState: MoreMenuState = 'closed') {
+function renderItems(selectedTab: ValueOf<typeof NAVIGATION_TABS>, focus: FlatNavTabBarFocus, moreMenuState: MoreMenuState = 'closed', searchKeyOnScreen?: SearchKey) {
     jest.mocked(useFlatNavTabBarFocus).mockReturnValue(focus);
+    jest.mocked(useSearchKeyOnScreen).mockReturnValue(searchKeyOnScreen);
     render(
         <MoreMenuStateContext.Provider value={{moreMenuState, moreMenuCard: undefined}}>
             <MoreMenuActionsContext.Provider value={createMock<MoreMenuActionsContextValue>({closeMoreMenu})}>
@@ -84,6 +89,35 @@ describe('FlatNavTabBarItems', () => {
         // Then More is selected and shows the Accounting entry, so the bar tells where the user is
         expect(getSelectedItems()).toEqual({home: false, inbox: false, expenses: false, reports: false, more: true});
         expect(jest.mocked(FlatNavMoreTabButton).mock.lastCall?.[0].moreTabItemID).toBe(MORE_MENU.ITEM.ACCOUNTING);
+    });
+
+    it('selects More with the Saved entry on the empty Saved page', () => {
+        // Given Search on the empty Saved page, which shows no search
+        // When the bar renders its items
+        renderItems(NAVIGATION_TABS.SEARCH, {focusedTabRouteName: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, activeFlatNavSectionID: FLAT_NAV.SECTION.SAVED});
+
+        // Then More is selected and shows the Saved entry, so Expenses is free to be tapped
+        expect(getSelectedItems()).toEqual({home: false, inbox: false, expenses: false, reports: false, more: true});
+        expect(jest.mocked(FlatNavMoreTabButton).mock.lastCall?.[0].moreTabItemID).toBe(MORE_MENU.ITEM.SAVED);
+        // And neither spend tab is told of a search on screen, so a tap on either opens its search
+        expect(jest.mocked(FlatNavSpendTabButton).mock.lastCall?.[0].searchKeyOnScreen).toBeUndefined();
+        expect(jest.mocked(FlatNavReportsTabButton).mock.lastCall?.[0].searchKeyOnScreen).toBeUndefined();
+    });
+
+    it('tells the Expenses and Reports tabs the search the Search page shows', () => {
+        // Given Search on My reports
+        // When the bar renders its items
+        renderItems(
+            NAVIGATION_TABS.SEARCH,
+            {focusedTabRouteName: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, activeFlatNavSectionID: FLAT_NAV.SECTION.REPORTS},
+            'closed',
+            CONST.SEARCH.SEARCH_KEYS.MY_REPORTS,
+        );
+
+        // Then the search on screen is read for the Search tab and handed to both tabs, which decide from it what a tap opens
+        expect(useSearchKeyOnScreen).toHaveBeenLastCalledWith(true);
+        expect(jest.mocked(FlatNavSpendTabButton).mock.lastCall?.[0].searchKeyOnScreen).toBe(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+        expect(jest.mocked(FlatNavReportsTabButton).mock.lastCall?.[0].searchKeyOnScreen).toBe(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
     });
 
     it('selects More with the Insights entry on Insights', () => {

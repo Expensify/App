@@ -21,6 +21,7 @@ import HomeTabButton from './HomeTabButton';
 import InboxTabButton from './InboxTabButton';
 import NAVIGATION_TABS from './NAVIGATION_TABS';
 import useFlatNavTabBarFocus from './useFlatNavTabBarFocus';
+import useSearchKeyOnScreen from './useSearchKeyOnScreen';
 
 type FlatNavTabBarItemsProps = {
     selectedTab: ValueOf<typeof NAVIGATION_TABS>;
@@ -33,6 +34,7 @@ function FlatNavTabBarItems({selectedTab}: FlatNavTabBarItemsProps) {
     // While the More menu is up the bar shows More as selected over the screen the user is on.
     const selectedSlot = isMoreItemSelectedByMenu(moreMenuState) ? FLAT_NAV_TAB_BAR_SLOT.MORE : getFlatNavTabBarSlot(focus);
     const isSearchFocused = selectedTab === NAVIGATION_TABS.SEARCH;
+    const searchKeyOnScreen = useSearchKeyOnScreen(isSearchFocused);
 
     return (
         <>
@@ -51,10 +53,12 @@ function FlatNavTabBarItems({selectedTab}: FlatNavTabBarItemsProps) {
             <FlatNavSpendTabButton
                 searchKey={CONST.SEARCH.SEARCH_KEYS.EXPENSES}
                 isSearchFocused={isSearchFocused}
+                searchKeyOnScreen={searchKeyOnScreen}
                 isSelected={selectedSlot === FLAT_NAV_TAB_BAR_SLOT.EXPENSES}
             />
             <FlatNavReportsTabButton
                 isSearchFocused={isSearchFocused}
+                searchKeyOnScreen={searchKeyOnScreen}
                 isSelected={selectedSlot === FLAT_NAV_TAB_BAR_SLOT.REPORTS}
             />
             <FlatNavMoreTabButton
