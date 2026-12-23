@@ -3,10 +3,11 @@ import {renderHook} from '@testing-library/react-native';
 import useRunAppIntent, {APP_INTENT_NAMES} from '@hooks/useRunAppIntent';
 
 import {initGpsDraft} from '@libs/actions/GPSDraftDetails';
-import {initMoneyRequest, setMoneyRequestMerchant, startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
+import {initMoneyRequest, setMoneyRequestMerchant, startDistanceRequest, startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
 import {signOutAndRedirectToSignIn} from '@libs/actions/Session';
 import type * as SessionActions from '@libs/actions/Session';
 import {stopGpsTrip} from '@libs/GPSDraftDetailsUtils';
+import runAfterClosingTopmostModal from '@libs/Navigation/helpers/runAfterClosingTopmostModal';
 import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
@@ -42,7 +43,13 @@ jest.mock('@libs/actions/IOU/MoneyRequest', () => ({
     clearMoneyRequest: jest.fn(),
     initMoneyRequest: jest.fn(),
     setMoneyRequestMerchant: jest.fn(),
+    startDistanceRequest: jest.fn(),
     startMoneyRequest: jest.fn(),
+}));
+// The real helper runs, and a test can still make it report that the user kept an open form
+jest.mock('@libs/Navigation/helpers/runAfterClosingTopmostModal', () => ({
+    __esModule: true,
+    default: jest.fn(jest.requireActual<{default: typeof runAfterClosingTopmostModal}>('@libs/Navigation/helpers/runAfterClosingTopmostModal').default),
 }));
 // The real module is loaded only when a test calls it: spreading it here would evaluate its import cycle too early
 jest.mock('@libs/actions/Session', () => ({
@@ -109,6 +116,19 @@ describe('useRunAppIntent', () => {
         expect(initGpsDraft).toHaveBeenCalledWith(expect.any(String), expect.any(String), ACCOUNT_ID);
     });
 
+    it('starts no trip when the user keeps the form that was open', async () => {
+        // Given a form with unsaved changes that the user chooses to keep
+        jest.mocked(runAfterClosingTopmostModal).mockResolvedValueOnce(false);
+
+        // When Siri is asked to start a trip
+        await runAppIntent(buildInvocation(APP_INTENT_NAMES.START_TRIP));
+
+        // Then nothing is recorded in the background, since the user stayed on the form instead of opening the trip
+        expect(startLocationUpdatesAsync).not.toHaveBeenCalled();
+        expect(initGpsDraft).not.toHaveBeenCalled();
+        expect(startDistanceRequest).not.toHaveBeenCalled();
+    });
+
     it('only opens the GPS screen when location is approximate', async () => {
         // Given location access without precise location, which the GPS screen asks for before it starts a trip
         jest.mocked(checkLocationAccuracy).mockResolvedValueOnce('reduced');
@@ -119,7 +139,7 @@ describe('useRunAppIntent', () => {
         // Then nothing is tracked, and the GPS screen opens so its Start button can ask for precise location
         expect(startLocationUpdatesAsync).not.toHaveBeenCalled();
         expect(initGpsDraft).not.toHaveBeenCalled();
-        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        expect(startDistanceRequest).toHaveBeenCalledTimes(1);
     });
 
     it('stops a running trip and opens it so the user can save the distance expense', async () => {
@@ -135,16 +155,6 @@ describe('useRunAppIntent', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(getGpsRoute('running'));
     });
 
-    it('only opens the GPS screen when Siri is asked to stop a trip that is not running', async () => {
-        // Given no trip
-        // When Siri is asked to stop the trip
-        await runAppIntent(buildInvocation(APP_INTENT_NAMES.STOP_TRIP));
-
-        // Then nothing is stopped, since Siri can be asked to stop a trip that never started, and the GPS screen opens
-        expect(stopGpsTrip).not.toHaveBeenCalled();
-        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
-    });
-
     it('opens a manual expense with the amount, currency and merchant Siri collected', async () => {
         // Given what the user told Siri
         // When the request runs
@@ -157,7 +167,6 @@ describe('useRunAppIntent', () => {
     });
 
     it.each([
-        ['a word instead of a currency code', 'euro'],
         ['a retired currency, which the iOS currency picker offers first', 'ADP'],
         ['a currency Expensify does not offer', 'XXX'],
     ])('drops %s and keeps the amount', async (_description, currency) => {

@@ -1,6 +1,6 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import {clearMoneyRequest, initMoneyRequest, setMoneyRequestMerchant, startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
+import {clearMoneyRequest, initMoneyRequest, setMoneyRequestMerchant, startDistanceRequest, startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
 import {isAnonymousUser, signOutAndRedirectToSignIn} from '@libs/actions/Session';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
@@ -191,27 +191,33 @@ async function logExpense(context: IntentContext, invocation: AppIntentInvocatio
 // Starts tracking right away only when the GPS screen would start it without asking anything. Otherwise it opens the
 // GPS screen, where the Start button walks the user through the prompts. A trip that is running, or stopped but not
 // saved yet, is opened as it is, the way the GPS screen offers to resume it rather than start over.
-async function startTrip({gpsDraftDetails, session, defaultExpensePolicy, personalPolicy}: IntentContext, translate: LocalizedTranslate): Promise<AppIntentResult> {
+async function startTrip({gpsDraftDetails, session, defaultExpensePolicy, personalPolicy, draftTransactionIDs}: IntentContext, translate: LocalizedTranslate): Promise<AppIntentResult> {
     if (gpsDraftDetails?.isTracking || isTripStopped(gpsDraftDetails)) {
         return {outcome: getOutcome(await navigateToGpsScreen(gpsDraftDetails?.reportID))};
     }
 
-    const reportID = generateReportID();
-    if (await hasLocationAccessForTracking()) {
-        try {
-            const unit = DistanceRequestUtils.getRate({
-                transaction: undefined,
-                policy: defaultExpensePolicy,
-                useTransactionDistanceUnit: false,
-                personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
-            }).unit;
-            await startGpsTrip({translate, reportID, unit, accountID: session?.accountID});
-        } catch (error) {
-            Log.warn('[AppIntents] Could not start the GPS trip', {error: getErrorMessage(error)});
+    // Tracking starts only after an open form is closed, so a user who keeps that form is left with no trip recording
+    const didRun = await runAfterClosingTopmostModal(async () => {
+        const reportID = generateReportID();
+        if (await hasLocationAccessForTracking()) {
+            try {
+                const unit = DistanceRequestUtils.getRate({
+                    transaction: undefined,
+                    policy: defaultExpensePolicy,
+                    useTransactionDistanceUnit: false,
+                    personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
+                }).unit;
+                await startGpsTrip({translate, reportID, unit, accountID: session?.accountID});
+            } catch (error) {
+                Log.warn('[AppIntents] Could not start the GPS trip', {error: getErrorMessage(error)});
+            }
         }
-    }
 
-    return {outcome: getOutcome(await navigateToGpsScreen(reportID))};
+        // Clears the expense draft the way Track distance does, so the new trip does not inherit the date and fields of a
+        // GPS expense the user closed without saving
+        startDistanceRequest(CONST.IOU.TYPE.CREATE, reportID, draftTransactionIDs, CONST.IOU.REQUEST_TYPE.DISTANCE_GPS, false, undefined, true);
+    });
+    return {outcome: getOutcome(didRun)};
 }
 
 async function stopTrip({gpsDraftDetails}: IntentContext): Promise<AppIntentResult> {
