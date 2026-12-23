@@ -96,7 +96,7 @@ import {temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {getCleanedTagName, getValidConnectedIntegration} from './PolicyUtils';
 import {getReportName} from './ReportNameUtils';
 import {parseAmountFilterValue, supportsAmountFilterCurrency} from './SearchAmountFilterUtils';
-import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilter, isCustomColumn, isReportFieldColumn} from './SearchColumnsUtils';
+import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
 import {TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
@@ -899,9 +899,14 @@ function getQueryJSONWithoutTripGroupBy(queryJSON: SearchQueryJSON | undefined, 
  * The query the Spend footer's selections produce, built from the query the footer is showing. Only `footerTotal`
  * changes what the backend returns. The other two ride along so the selection is restored with the search.
  */
-/** The count a footer with no selection shows: reports on the Reports search, expenses everywhere else. */
+/** Returns whether the search lists reports, one row per report. Bills use the expense report table. */
+function isReportSearchType(type?: SearchDataTypes): boolean {
+    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.BILL;
+}
+
+/** The count a footer with no selection shows: reports on expense-report and bill searches, expenses everywhere else. */
 function getDefaultFooterCount(type: SearchDataTypes | undefined): SearchFooterCount {
-    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? CONST.SEARCH.FOOTER_COUNT.REPORTS : CONST.SEARCH.FOOTER_COUNT.EXPENSES;
+    return isReportSearchType(type) ? CONST.SEARCH.FOOTER_COUNT.REPORTS : CONST.SEARCH.FOOTER_COUNT.EXPENSES;
 }
 
 function getQueryWithFooterSelection(
@@ -1516,12 +1521,11 @@ function buildSearchQueryString(queryJSON?: SearchQueryJSON | Readonly<SearchQue
         const existingFieldValue = queryJSON?.[key];
         const queryFieldValue = existingFieldValue ?? defaultQueryJSON?.[key];
 
-        // Report field columns are named after their fields, so a column or sort value can hold a comma or a space
         if (queryFieldValue) {
             if (Array.isArray(queryFieldValue)) {
-                queryParts.push(`${key}:${queryFieldValue.map((value) => sanitizeSearchValue(String(value))).join(',')}`);
+                queryParts.push(`${key}:${queryFieldValue.join(',')}`);
             } else {
-                queryParts.push(`${key}:${sanitizeSearchValue(String(queryFieldValue))}`);
+                queryParts.push(`${key}:${queryFieldValue}`);
             }
         }
     }
@@ -1754,7 +1758,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
     const filtersString: string[] = [];
 
     if (options?.sortBy) {
-        filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY}:${sanitizeSearchValue(options.sortBy)}`);
+        filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY}:${options.sortBy}`);
     }
     if (options?.sortOrder) {
         filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER}:${options.sortOrder}`);
@@ -3561,10 +3565,9 @@ function buildFilterQueryWithSortDefaults(
         // The parser already remaps date and group default columns. Only custom columns need a compatibility check.
         const queryWithSortBy = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(filterValues, {sortBy}));
         const isSortByRemapped = queryWithSortBy && queryWithSortBy.sortBy !== sortBy;
-        const sortByTable = filterValues.groupBy ?? filterValues.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE;
-        // Report field columns are named after each workspace's fields, so the fixed column lists in CONST can't hold them.
-        const isCustomSortBySupported =
-            (!!sortBy && isReportFieldColumn(sortBy) && isCustomColumn(sortBy, sortByTable)) || getCustomColumns(sortByTable).some((column) => getSortByForColumn(column) === sortBy);
+        const isCustomSortBySupported = getCustomColumns(filterValues.groupBy ?? filterValues.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE).some(
+            (column) => getSortByForColumn(column) === sortBy,
+        );
 
         // A surviving custom column keeps its chosen direction even when it matches the old grouping's default.
         // Otherwise, parse without sorting to distinguish the old defaults from a user's chosen direction, including chart defaults.
@@ -3914,6 +3917,7 @@ export {
     getDateFilterRange,
     isSearchBeforeViolationsSnapshotStarted,
     isFilterSupported,
+    isReportSearchType,
     buildSearchQueryJSON,
     getSearchQueryError,
     buildSearchQueryString,
@@ -3942,6 +3946,7 @@ export {
     getQueryWithoutFilters,
     isDefaultExpensesQuery,
     isDefaultExpenseReportsQuery,
+    FOOTER_FILTER_KEYS,
     sortOptionsWithEmptyValue,
     shouldHighlight,
     getAllPolicyValues,

@@ -9,7 +9,7 @@ import {getPolicyTagsSelector} from '@hooks/useParticipantsPolicyTags';
 import * as API from '@libs/API';
 import type {MergeDuplicatesParams, ResolveDuplicatesParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {convertAttendeesToArray} from '@libs/AttendeeUtils';
+import {normalizeAttendeesForAPI} from '@libs/AttendeeUtils';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {getExistingTransactionID} from '@libs/IOUUtils';
@@ -722,15 +722,7 @@ function buildDuplicateTransactionParams(
     const isManualDistanceDuplicate = shouldDuplicateAsManualDistance(transaction, shouldDuplicateSelfDMExpense);
     const shouldKeepWaypoints = !isExpenseSplit(transaction) && !isManualDistanceDuplicate;
     const waypoints = shouldKeepWaypoints ? getWaypoints(transaction) : undefined;
-    // The API requires all three fields, even for name-only attendees, and rejects wholly blank placeholders.
-    const attendees = convertAttendeesToArray(transactionDetails?.attendees)
-        .filter((attendee) => !!(attendee.email?.trim() || attendee.displayName?.trim()))
-        .map((attendee) => ({
-            ...attendee,
-            email: attendee.email ?? '',
-            displayName: attendee.displayName ?? '',
-            avatarUrl: attendee.avatarUrl ?? '',
-        }));
+    const attendees = normalizeAttendeesForAPI(transactionDetails?.attendees);
 
     const transactionParams = {
         ...transactionWithoutLinkedAction,
