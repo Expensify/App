@@ -182,6 +182,7 @@ import {
     getReportPreviewReportActionMessage,
     getReportStatusColorStyle,
     getReportStatusTranslation,
+    getReportStatusSortRank,
     getReportSubtitlePrefix,
     getRouteFromLink,
     getTaskAssigneeChatOnyxData,
@@ -11523,6 +11524,37 @@ describe('ReportUtils', () => {
             expect(icons.at(0)?.name).toBe('Email Three');
         });
 
+        it.each([
+            [CONST.REPORT.ACTIONS.TYPE.SUBMITTED, 0, CONST.ACCOUNT_ID.CONCIERGE],
+            [CONST.REPORT.ACTIONS.TYPE.SUBMITTED, passedActorAccountID, passedActorAccountID],
+            [CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED, 0, CONST.ACCOUNT_ID.CONCIERGE],
+        ] as const)('shows the bill processor on a thread replying to a bill %s with processor %s', async (actionName, processor, expectedActorAccountID) => {
+            // Given bill intake saved the submission under the receiver, while the bill's own row credits the processor or Concierge
+            const receiverAccountID = onyxActorAccountID;
+            const createdAction: ReportAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+                reportActionID: '9306',
+                created: '2025-01-20 12:30:02.784',
+                originalMessage: processor ? {processor} : {},
+            };
+            const submittedAction: ReportAction = {
+                actionName,
+                reportActionID: parentReportActionID,
+                actorAccountID: receiverAccountID,
+                created: '2025-01-20 12:30:03.784',
+                message: [{type: 'COMMENT', html: 'submitted', text: 'submitted'}],
+                originalMessage: {amount: 1000, currency: 'USD'},
+            };
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {reportID: parentReportID, type: CONST.REPORT.TYPE.BILL, ownerAccountID: receiverAccountID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {[createdAction.reportActionID]: createdAction, [parentReportActionID]: submittedAction});
+
+            // When the chat list builds the icon of a thread replying to that submission
+            const icons = getIcons({report: chatThread, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails, parentReportAction: submittedAction});
+
+            // Then it shows the same person as the bill's row instead of the receiver
+            expect(icons.at(0)?.id).toBe(expectedActorAccountID);
+        });
+
         it('should build the chat thread avatar from the parent report action passed by the caller', async () => {
             // Given a chat thread whose parent chat is in Onyx but whose parent actions are not loaded there
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {reportID: parentReportID, type: CONST.REPORT.TYPE.CHAT});
@@ -16037,7 +16069,7 @@ describe('ReportUtils', () => {
                     login: currentUserEmail,
                 },
             });
-            expect(isReportOutstanding(report, policy.id, undefined, currentUserEmail, {})).toBe(true);
+            expect(isReportOutstanding(report, policy.id, undefined, undefined, currentUserEmail, {})).toBe(true);
         });
         it('should return false for submitted reports if we specify it', () => {
             const report: Report = {
@@ -16047,7 +16079,7 @@ describe('ReportUtils', () => {
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             };
-            expect(isReportOutstanding(report, policy.id, undefined, undefined, {}, false)).toBe(false);
+            expect(isReportOutstanding(report, policy.id, undefined, undefined, undefined, {}, false)).toBe(false);
         });
         it('should return true for submitted reports if top most report ID is processing', async () => {
             const report: Report = {
@@ -16076,7 +16108,7 @@ describe('ReportUtils', () => {
                 },
             });
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${activeReport.reportID}`, activeReport);
-            expect(isReportOutstanding(report, policy.id, undefined, currentUserEmail, {})).toBe(true);
+            expect(isReportOutstanding(report, policy.id, undefined, undefined, currentUserEmail, {})).toBe(true);
         });
         it('should return false for archived report', async () => {
             const report: Report = {
@@ -16088,7 +16120,7 @@ describe('ReportUtils', () => {
             };
 
             const reportNameValuePair = {private_isArchived: '2024-01-01 00:00:00.000'};
-            expect(isReportOutstanding(report, policy.id, undefined, undefined, reportNameValuePair)).toBe(false);
+            expect(isReportOutstanding(report, policy.id, undefined, undefined, undefined, reportNameValuePair)).toBe(false);
         });
 
         it('should keep returning false for an open bill once bills count as expense reports', () => {
@@ -16105,8 +16137,39 @@ describe('ReportUtils', () => {
 
             // When it's checked if each report is outstanding
             // Then only the expense report is offered as a report to add expenses to, because a bill's expenses come only from the vendor's invoice
-            expect(isReportOutstanding(expenseReport, policy.id, undefined, undefined, {})).toBe(true);
-            expect(isReportOutstanding(bill, policy.id, undefined, undefined, {})).toBe(false);
+            expect(isReportOutstanding(expenseReport, policy.id, undefined, undefined, undefined, {})).toBe(true);
+            expect(isReportOutstanding(bill, policy.id, undefined, undefined, undefined, {})).toBe(false);
+        });
+
+        it('should decide whether the report was forwarded from the reportOwnerLogin the caller passes', async () => {
+            // Given a submitted report held by its first approver, whose owner submits to that approver while another member submits to the owner
+            const ownerEmail = 'outstanding.owner@vikings.net';
+            const approverEmail = 'outstanding.approver@vikings.net';
+            const otherMemberEmail = 'outstanding.other@vikings.net';
+            const approvalPolicyID = 'outstanding-policy';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${approvalPolicyID}`, {
+                ...policy,
+                id: approvalPolicyID,
+                approver: approverEmail,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, submitsTo: approverEmail},
+                    [otherMemberEmail]: {email: otherMemberEmail, submitsTo: ownerEmail},
+                },
+            });
+            const report: Report = {
+                ...createRandomReport(1, undefined),
+                policyID: approvalPolicyID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            };
+
+            // When the owner's login is passed, the report is still awaiting its first approval, so it stays outstanding
+            expect(isReportOutstanding(report, approvalPolicyID, undefined, ownerEmail, approverEmail, {})).toBe(true);
+
+            // Then passing a member who submits elsewhere makes it look forwarded, which proves the passed login is used
+            expect(isReportOutstanding(report, approvalPolicyID, undefined, otherMemberEmail, approverEmail, {})).toBe(false);
         });
     });
 
@@ -16137,7 +16200,7 @@ describe('ReportUtils', () => {
                 [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${archivedReport.reportID}`]: {private_isArchived: '2024-01-01 00:00:00.000'},
             };
 
-            const result = getOutstandingReportsForUser(policy.id, currentUserAccountID, undefined, undefined, reportNameValuePairs, reports);
+            const result = getOutstandingReportsForUser(policy.id, currentUserAccountID, currentUserEmail, undefined, undefined, reportNameValuePairs, reports);
             expect(result).toEqual([activeReport]);
         });
 
@@ -16156,7 +16219,7 @@ describe('ReportUtils', () => {
             getCurrentRouteSpy.mockClear();
 
             // When the current user's outstanding reports are listed
-            const result = getOutstandingReportsForUser(policy.id, currentUserAccountID, undefined, undefined, {}, reports);
+            const result = getOutstandingReportsForUser(policy.id, currentUserAccountID, currentUserEmail, undefined, undefined, {}, reports);
 
             // Then the report is left out before the outstanding check reads the current route, which it does for an open report like this one
             expect(result).toEqual([]);
@@ -21475,18 +21538,16 @@ describe('ReportUtils', () => {
             expect(result).toBe(mockTranslate('common.done'));
         });
 
-        it('should return "Done" for a submitted and closed bill', () => {
-            // Given a bill whose payment was canceled on a policy with approvals turned off, which leaves it submitted and closed
+        it('should return "Done" for state 1, status 2', () => {
+            // Given a report that a canceled payment on a policy with optional approval left Submitted and Closed
             const stateNum = CONST.REPORT.STATE_NUM.SUBMITTED;
             const statusNum = CONST.REPORT.STATUS_NUM.CLOSED;
 
-            // When App translates the report status of the bill and of an expense report in the same state
-            const billStatus = getReportStatusTranslation({stateNum, statusNum, reportType: CONST.REPORT.TYPE.BILL, translate: mockTranslate});
-            const expenseReportStatus = getReportStatusTranslation({stateNum, statusNum, reportType: CONST.REPORT.TYPE.EXPENSE, translate: mockTranslate});
+            // When the status label is built
+            const result = getReportStatusTranslation({stateNum, statusNum, translate: mockTranslate});
 
-            // Then only the bill shows Done, because only bills reach this state
-            expect(billStatus).toBe(mockTranslate('common.done'));
-            expect(expenseReportStatus).toBe('');
+            // Then it reads Done, like Approved and Closed, because both reports are closed and can still be paid
+            expect(result).toBe(mockTranslate('common.done'));
         });
 
         it('should return "Approved" for state 2, status 3', () => {
@@ -21531,19 +21592,57 @@ describe('ReportUtils', () => {
         });
     });
 
+    describe('getReportStatusSortRank', () => {
+        it('ranks a submitted and closed report with Done while leaving other unrecognized statuses blank', () => {
+            // Given a report left submitted and closed by a canceled or bounced payment, and a normal Done report
+            const submittedAndClosed = {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
+            const done = {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
+
+            // When their ranks are resolved, along with a combination no status maps to
+            const doneRank = getReportStatusSortRank(done);
+            const submittedAndClosedRank = getReportStatusSortRank(submittedAndClosed);
+            const unknownRank = getReportStatusSortRank({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
+
+            // Then the submitted and closed report ranks as Done, matching the backend sort, and the unmapped status sorts before Unreported
+            expect(submittedAndClosedRank).toBe(doneRank);
+            expect(unknownRank).toBeLessThan(getReportStatusSortRank({}));
+        });
+
+        it('preserves Deleted precedence over missing report status fields', () => {
+            // Given a deleted expense with no report and one whose old report was Paid
+            const paid = {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
+
+            // When their status ranks are resolved
+            const deletedWithoutReport = getReportStatusSortRank({isDeleted: true});
+            const deletedWithReport = getReportStatusSortRank({...paid, isDeleted: true});
+
+            // Then both Deleted rows share a rank distinct from Unreported and Paid
+            expect(deletedWithoutReport).toBe(deletedWithReport);
+            expect(deletedWithoutReport).not.toBe(getReportStatusSortRank({}));
+            expect(deletedWithReport).not.toBe(getReportStatusSortRank(paid));
+        });
+    });
+
     describe('getReportStatusColorStyle', () => {
-        it('uses the closed badge style for a submitted and closed bill', () => {
-            // Given a bill whose payment was canceled on a policy with approvals turned off
-            const closedStyle = {backgroundColor: 'closed-background', textColor: 'closed-text'};
-            const theme = createMock<ThemeColors>({reportStatusBadge: {closed: closedStyle}});
+        const closedBadge = {backgroundColor: '#c1', textColor: '#c2'};
+        const theme = createMock<ThemeColors>({reportStatusBadge: {closed: closedBadge}});
 
-            // When the status badge style is resolved for the bill and for an expense report in the same state
-            const billStyle = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED, false, CONST.REPORT.TYPE.BILL);
-            const expenseReportStyle = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED, false, CONST.REPORT.TYPE.EXPENSE);
+        it('should use the closed badge for Submitted and Closed and for Approved and Closed', () => {
+            // Given the two closed states that both show the Done label
+            const submittedAndClosed = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED);
+            const approvedAndClosed = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.CLOSED);
 
-            // Then only the bill's badge looks like other closed reports
-            expect(billStyle).toBe(closedStyle);
-            expect(expenseReportStyle).toBeUndefined();
+            // Then both get the closed badge, so the Done label always has the same color
+            expect(submittedAndClosed).toBe(closedBadge);
+            expect(approvedAndClosed).toBe(closedBadge);
+        });
+
+        it('returns no badge style for a status combination with no label', () => {
+            // Given a state and status that no report status maps to
+            const unmappedStyle = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.REIMBURSED);
+
+            // Then there is no badge, matching the blank label
+            expect(unmappedStyle).toBeUndefined();
         });
     });
 
@@ -23408,6 +23507,171 @@ describe('ReportUtils', () => {
         });
     });
 
+    describe('getNextApproverAccountID with approvedAccountIDs', () => {
+        const policyID = 'next-approver-approved-ids';
+        const submitterEmail = 'submitter@test.com';
+        const submitterAccountID = 41;
+        const firstApproverEmail = 'first-approver@test.com';
+        const firstApproverAccountID = 42;
+        const thirdApproverEmail = 'third-approver@test.com';
+        const thirdApproverAccountID = 43;
+        const personalDetailsByLogins: PersonalDetailsByLogin = {
+            [submitterEmail]: {accountID: submitterAccountID, login: submitterEmail},
+            [firstApproverEmail]: {accountID: firstApproverAccountID, login: firstApproverEmail},
+            [currentUserEmail]: {accountID: currentUserAccountID, login: currentUserEmail},
+            [thirdApproverEmail]: {accountID: thirdApproverAccountID, login: thirdApproverEmail},
+        };
+
+        // The report goes from the submitter to the first approver and then to the current user, so the current user
+        // is last in the chain and the first approver is ahead of them
+        const advancedApprovalPolicy: Policy = {
+            ...createRandomPolicy(102),
+            id: policyID,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            employeeList: {
+                [submitterEmail]: {email: submitterEmail, role: CONST.POLICY.ROLE.USER, submitsTo: firstApproverEmail},
+                [firstApproverEmail]: {email: firstApproverEmail, role: CONST.POLICY.ROLE.USER, forwardsTo: currentUserEmail},
+                [currentUserEmail]: {email: currentUserEmail, role: CONST.POLICY.ROLE.ADMIN, forwardsTo: ''},
+            },
+        };
+        const processingReport: Report = {
+            ...createExpenseReport(1),
+            reportID: 'next-approver-approved-ids-report',
+            ownerAccountID: submitterAccountID,
+            managerID: currentUserAccountID,
+            policyID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        };
+
+        beforeEach(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, advancedApprovalPolicy);
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [submitterAccountID]: {accountID: submitterAccountID, login: submitterEmail},
+                [firstApproverAccountID]: {accountID: firstApproverAccountID, login: firstApproverEmail},
+                [currentUserAccountID]: {accountID: currentUserAccountID, login: currentUserEmail},
+                [thirdApproverAccountID]: {accountID: thirdApproverAccountID, login: thirdApproverEmail},
+            });
+            await waitForBatchedUpdates();
+        });
+
+        it('should return the approver ahead of the current user when Auth says they have not approved', () => {
+            // Given a report the current user holds, where Auth says nobody is done with the current approval round,
+            // as happens when a category rule adds an approver ahead of the current user after the report was submitted
+            const report: Report = {...processingReport, approvedAccountIDs: []};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then it's the first approver, because they still have to approve even though they come first in the chain
+            expect(nextApproverAccountID).toBe(firstApproverAccountID);
+        });
+
+        it('should make the current user the final approver when Auth says everyone ahead of them has approved', () => {
+            // Given a report the current user holds, where Auth says the first approver is done with it
+            const report: Report = {...processingReport, approvedAccountIDs: [firstApproverAccountID]};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then there is nobody left, so the current user's approval is the final one
+            expect(nextApproverAccountID).toBeUndefined();
+        });
+
+        it('should keep the approver pending when their account has no personal details', () => {
+            // Given Auth lists an approver whose login the client doesn't know
+            const unknownAccountID = 999;
+            const report: Report = {...processingReport, approvedAccountIDs: [unknownAccountID]};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then the first approver is still next, because an account that can't be matched to the chain must not
+            // make the report look fully approved
+            expect(nextApproverAccountID).toBe(firstApproverAccountID);
+        });
+
+        it('should return the approver after the current user when the current user is in the middle of the chain', async () => {
+            // Given a chain that goes from the first approver to the current user and then to the third approver, where
+            // the backend says the first approver has approved the report.
+            const middlePolicyID = `${policyID}-middle`;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${middlePolicyID}`, {
+                ...advancedApprovalPolicy,
+                id: middlePolicyID,
+                employeeList: {
+                    [submitterEmail]: {email: submitterEmail, role: CONST.POLICY.ROLE.USER, submitsTo: firstApproverEmail},
+                    [firstApproverEmail]: {email: firstApproverEmail, role: CONST.POLICY.ROLE.USER, forwardsTo: currentUserEmail},
+                    [currentUserEmail]: {email: currentUserEmail, role: CONST.POLICY.ROLE.ADMIN, forwardsTo: thirdApproverEmail},
+                    [thirdApproverEmail]: {email: thirdApproverEmail, role: CONST.POLICY.ROLE.USER, forwardsTo: ''},
+                },
+            });
+            await waitForBatchedUpdates();
+            const report: Report = {...processingReport, policyID: middlePolicyID, approvedAccountIDs: [firstApproverAccountID]};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then it's the third approver, the only one left who isn't the current user
+            expect(nextApproverAccountID).toBe(thirdApproverAccountID);
+        });
+
+        it.each([
+            {approvedAccountIDs: [firstApproverAccountID], expectedNextApproverAccountID: thirdApproverAccountID},
+            {approvedAccountIDs: [firstApproverAccountID, thirdApproverAccountID], expectedNextApproverAccountID: undefined},
+        ])('should predict from the list alone when the current user is not in the chain: $approvedAccountIDs', async ({approvedAccountIDs, expectedNextApproverAccountID}) => {
+            // Given a chain of the first and third approvers, and a report the current user holds without being in the
+            // chain, as a vacation delegate does
+            const delegatePolicyID = `${policyID}-delegate`;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${delegatePolicyID}`, {
+                ...advancedApprovalPolicy,
+                id: delegatePolicyID,
+                employeeList: {
+                    [submitterEmail]: {email: submitterEmail, role: CONST.POLICY.ROLE.USER, submitsTo: firstApproverEmail},
+                    [firstApproverEmail]: {email: firstApproverEmail, role: CONST.POLICY.ROLE.USER, forwardsTo: thirdApproverEmail},
+                    [thirdApproverEmail]: {email: thirdApproverEmail, role: CONST.POLICY.ROLE.USER, forwardsTo: ''},
+                    [currentUserEmail]: {email: currentUserEmail, role: CONST.POLICY.ROLE.ADMIN, forwardsTo: ''},
+                },
+            });
+            await waitForBatchedUpdates();
+            const report: Report = {...processingReport, policyID: delegatePolicyID, approvedAccountIDs};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then it's the first approver Auth doesn't list, or nobody once Auth lists the whole chain
+            expect(nextApproverAccountID).toBe(expectedNextApproverAccountID);
+        });
+
+        it('should assume approvers ahead of the current user have approved when Auth sent no list', () => {
+            // Given a report without the list, as sent by an older server
+            const report: Report = {...processingReport, approvedAccountIDs: undefined};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then the current user is treated as the final approver, since they are last in the chain
+            expect(nextApproverAccountID).toBeUndefined();
+        });
+
+        it('should ignore the list on a report that is not waiting on approvals', () => {
+            // Given an open report that still carries a list
+            const report: Report = {
+                ...processingReport,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                approvedAccountIDs: [],
+            };
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then the list is ignored, because it only describes a report that waits on approvals
+            expect(nextApproverAccountID).toBeUndefined();
+        });
+    });
+
     describe('canRejectReportAction', () => {
         const managerAccountID = 1;
         const buildReportToReject = (): Report => ({
@@ -24185,7 +24449,7 @@ describe('ReportUtils', () => {
             (action) => {
                 // Given a cleared chat link and reports from different owners and workflow states
                 // When the action uses the builder's automatic fallback
-                const candidate = getMoneyRequestReportCandidate(undefined, action, olderReport.policyID, currentUserAccountID, undefined, undefined, undefined, reports);
+                const candidate = getMoneyRequestReportCandidate(undefined, action, olderReport.policyID, currentUserAccountID, currentUserEmail, undefined, undefined, undefined, reports);
 
                 // Then only the current member's newest open report is selected
                 expect(candidate).toBe(newerReport);
@@ -24206,7 +24470,17 @@ describe('ReportUtils', () => {
         it('preserves a linked candidate rather than replacing it with the newest report', () => {
             // Given a chat linked to an older report despite a newer report being available
             // When resolving the automatic candidate
-            const candidate = getMoneyRequestReportCandidate(olderReport, CONST.IOU.ACTION.CREATE, olderReport.policyID, currentUserAccountID, undefined, undefined, undefined, reports);
+            const candidate = getMoneyRequestReportCandidate(
+                olderReport,
+                CONST.IOU.ACTION.CREATE,
+                olderReport.policyID,
+                currentUserAccountID,
+                currentUserEmail,
+                undefined,
+                undefined,
+                undefined,
+                reports,
+            );
 
             // Then the linked report takes precedence, matching the builder
             expect(candidate).toBe(olderReport);
@@ -24217,7 +24491,17 @@ describe('ReportUtils', () => {
             const candidate = {...olderReport, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
 
             // When resolving an absent chat candidate and the explicitly chosen default
-            const absentCandidate = getMoneyRequestReportCandidate(undefined, CONST.IOU.ACTION.EDIT, olderReport.policyID, currentUserAccountID, undefined, undefined, undefined, reports);
+            const absentCandidate = getMoneyRequestReportCandidate(
+                undefined,
+                CONST.IOU.ACTION.EDIT,
+                olderReport.policyID,
+                currentUserAccountID,
+                currentUserEmail,
+                undefined,
+                undefined,
+                undefined,
+                reports,
+            );
             const defaultReport = getDefaultMoneyRequestReport(candidate, undefined, false, false, undefined, CONST.IOU.ACTION.EDIT);
 
             // Then editing neither automatically selects a fallback nor runs the builder's checks

@@ -49,7 +49,7 @@ function TaxAmountInputField({transaction, updateParams, policy, taxAmount, curr
     const {translate, preferredLocale} = useLocalize();
     const {getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
     const {updateTaxAmount} = useUpdateTransactionTaxAmount({transactionID: transaction?.transactionID, transaction, updateParams, policy});
-    const {fieldRef, centerField} = useCenterFocusedField();
+    const {fieldRef, centerField, prepareCentering} = useCenterFocusedField();
 
     const decimals = getCurrencyDecimals(currency);
     // The tax amount page caps the tax at what the expense's tax rate works out to, as the create form does. An empty
@@ -68,6 +68,7 @@ function TaxAmountInputField({transaction, updateParams, policy, taxAmount, curr
     return (
         <View
             ref={fieldRef}
+            onTouchStart={prepareCentering}
             style={[styles.mh4, styles.mv2]}
         >
             <AmountFormField
@@ -81,9 +82,9 @@ function TaxAmountInputField({transaction, updateParams, policy, taxAmount, curr
                     ref={inputRef}
                     label={label}
                     prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, currency) ?? ''}
-                    onFocus={() => {
+                    onFocus={(event) => {
                         startEditing();
-                        centerField();
+                        centerField(event);
                     }}
                     onBlur={saveTypedAmount}
                     onSubmitEditing={blurInput}
