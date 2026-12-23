@@ -1,3 +1,4 @@
+import DiscardAnswersFromLeftServer from './DiscardAnswersFromLeftServer';
 import DiscardStaleReadUpdates from './DiscardStaleReadUpdates';
 import DiscardStaleSearchSnapshot from './DiscardStaleSearchSnapshot';
 import FailureTracking from './FailureTracking';
@@ -25,6 +26,7 @@ import StampInsightsResponse from './StampInsightsResponse';
 import SupportalPermission from './SupportalPermission';
 
 export {
+    DiscardAnswersFromLeftServer,
     DiscardStaleReadUpdates,
     DiscardStaleSearchSnapshot,
     ReplaceOptimisticAgentAccountID,

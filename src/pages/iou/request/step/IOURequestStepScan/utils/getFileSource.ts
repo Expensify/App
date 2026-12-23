@@ -5,7 +5,13 @@ import type {FileObject} from '@src/types/utils/Attachment';
  * On native, files have a `uri` property; on web, we create a blob URL.
  */
 function getFileSource(file: FileObject): string {
-    return file.uri ?? URL.createObjectURL(file as Blob);
+    if (typeof file.uri === 'string') {
+        return file.uri;
+    }
+    if (typeof Blob !== 'undefined' && file instanceof Blob) {
+        return URL.createObjectURL(file);
+    }
+    return '';
 }
 
 export default getFileSource;

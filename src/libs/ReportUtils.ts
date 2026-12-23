@@ -30,7 +30,6 @@ import type {
     CardList,
     IntroSelected,
     OnyxInputOrEntry,
-    OutstandingReportsByPolicyIDDerivedValue,
     PersonalDetails,
     PersonalDetailsList,
     Policy,
@@ -54,9 +53,9 @@ import type {
     TransactionViolation,
     TransactionViolations,
     ViolationName,
-    VisibleReportActionsDerivedValue,
+    VisibleReportActions,
+    ReportTransactionsAndViolations,
 } from '@src/types/onyx';
-import type {ReportTransactionsAndViolations} from '@src/types/onyx/DerivedValues';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
 import type {OriginalMessageExportedToIntegration} from '@src/types/onyx/OldDotAction';
 import type Onboarding from '@src/types/onyx/Onboarding';
@@ -64,7 +63,7 @@ import type {ErrorFields, Errors, Icon, PendingAction} from '@src/types/onyx/Ony
 import type {OriginalMessageMergedReports, OriginalMessageModifiedExpense, PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type {CurrentUserPersonalDetails, Status, Timezone} from '@src/types/onyx/PersonalDetails';
 import type {AllConnectionName, ConnectionName} from '@src/types/onyx/Policy';
-import type {NotificationPreference, Participants, Participant as ReportParticipant} from '@src/types/onyx/Report';
+import type {NotificationPreference, OutstandingReportsByPolicyID, Participants, Participant as ReportParticipant} from '@src/types/onyx/Report';
 import type {Message, OldDotReportAction, ReportActions} from '@src/types/onyx/ReportAction';
 import type {PendingChatMember} from '@src/types/onyx/ReportMetadata';
 import type {OnyxData} from '@src/types/onyx/Request';
@@ -105,6 +104,7 @@ import {isIntuitEnterpriseSuiteConnection} from './AccountingUtils';
 import hasCreditBankAccount from './actions/ReimbursementAccount/hasCreditBankAccount';
 import {getAnchorHref, isAttachmentAnchorTag, isOwnAttachmentURL} from './AttachmentAnchorUtils';
 import {convertAttendeesToArray, normalizeAttendees} from './AttendeeUtils';
+import {getBillPayHistoryActorAccountID, isBillPayHistoryAction} from './BillPayReportActionUtils';
 import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {buildOnboardingMessagesWithoutManageTeam} from './buildOnboardingMessages';
 import {isCardWithPotentialFraud} from './CardUtils';
@@ -129,7 +129,7 @@ import {isFullScreenName} from './Navigation/helpers/isNavigatorName';
 import isSearchTopmostFullScreenRoute from './Navigation/helpers/isSearchTopmostFullScreenRoute';
 import linkingPrefixes from './Navigation/linkingConfig/prefixes';
 import Navigation, {navigationRef} from './Navigation/Navigation';
-import {getDBTimeWithSkew, getServerAnchoredDBTime} from './NetworkState';
+import {getDBTimeWithSkew, getIsOffline, getServerAnchoredDBTime} from './NetworkState';
 import {rand64} from './NumberUtils';
 import {getObjectKeys, hasKey, hasOwnKey, isRecord} from './ObjectUtils';
 import {isTrackOnboardingChoice} from './OnboardingUtils';
@@ -264,6 +264,7 @@ import {getGroupChatName, getInvoicePayerName, getInvoiceReportName, getReportNa
 import {isCurrentUserSubmitter as isCurrentUserSubmitterState, isReportManager as isReportManagerState} from './ReportRoles';
 import {getReportTransactions} from './ReportTransactions';
 import {
+    isDoneReportStatus,
     isInvoiceReport as isInvoiceReportState,
     isIOUReport as isIOUReportState,
     isOpenExpenseReport as isOpenExpenseReportState,
@@ -1072,11 +1073,12 @@ type GetPolicyNameBaseParams = {
 
 type GetPolicyNameParams = GetPolicyNameBaseParams & ({returnEmptyIfNotFound: true} | {returnEmptyIfNotFound?: false; unavailableTranslation: string});
 
+type ReportStatus = ValueOf<typeof CONST.SEARCH.STATUS.EXPENSE>;
+
 type GetReportStatusParams = {
     stateNum?: number;
     statusNum?: number;
     isDeleted?: boolean;
-    reportType?: string;
     translate: LocaleContextProps['translate'];
 };
 
@@ -3399,7 +3401,6 @@ function canSubmitAndIsAwaitingForCurrentUser(
     allTransactionViolations: OnyxCollection<TransactionViolations>,
     currentUserEmailParam: string,
     currentUserAccountIDParam: number,
-    iouReportOwnerLogin: string | undefined,
     reportActions?: OnyxEntry<ReportActions> | ReportAction[],
 ): boolean {
     const hasAutoRejectedTransactionsForManager =
@@ -3415,21 +3416,13 @@ function canSubmitAndIsAwaitingForCurrentUser(
             return transactionViolationList.some((violation) => violation.name === CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE);
         });
     const shouldWaitForSubmission = shouldCurrentUserSubmitReport(iouReport, chatReport, policy, reportActions);
+    // Reports waiting on the current user to submit are their own, so their login is the owner login without a personal details lookup.
+    const iouReportOwnerLogin = iouReport?.ownerAccountID === currentUserAccountIDParam ? currentUserEmailParam : undefined;
     // canSubmitReport checks every transaction and its violations, so skip it when the report is not waiting on the current user
     return !!(
         !hasAutoRejectedTransactionsForManager &&
         shouldWaitForSubmission &&
-        canSubmitReport(
-            iouReport,
-            // TODO: Callers are threaded in Parts 8 and 14. Remove this fallback in Part 14 once none of them pass undefined. See https://github.com/Expensify/App/issues/66413.
-            iouReportOwnerLogin ?? getLoginByAccountID(iouReport?.ownerAccountID, getAllPersonalDetails()),
-            policy,
-            transactions,
-            undefined,
-            false,
-            currentUserEmailParam,
-            currentUserAccountIDParam,
-        )
+        canSubmitReport(iouReport, iouReportOwnerLogin, policy, transactions, undefined, false, currentUserEmailParam, currentUserAccountIDParam)
     );
 }
 
@@ -3768,8 +3761,6 @@ function getBadgeFromIOUReport({
         allViolations,
         currentUserLogin,
         currentUserAccountID,
-        // TODO: Pass iouReportOwnerLogin in Part 14. canSubmitAndIsAwaitingForCurrentUser falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-        undefined,
         iouReportActions,
     );
     if (isWaitingSubmitFromCurrentUser) {
@@ -4010,10 +4001,6 @@ function hasOutstandingChildRequest(
                 allTransactionViolations,
                 currentUserEmailParam,
                 currentUserAccountIDParam,
-                // TODO: Resolve the owner login per iouReport in Part 8. This loop visits a different iouReport on every iteration, so a single login param on
-                // hasOutstandingChildRequest cannot serve it and a precomputed map of accountID to login is needed instead.
-                // canSubmitAndIsAwaitingForCurrentUser falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-                undefined,
                 getAllReportActions(iouReportID),
             )
         );
@@ -4755,6 +4742,7 @@ function getIconsForChatThread(
     translate: LocalizedTranslate,
     conciergeReportID: string | undefined,
     parentReportAction: OnyxEntry<ReportAction>,
+    isParentInvoiceLinkedToBill = false,
 ): Icon[] {
     if (!report?.parentReportID || !report?.parentReportActionID) {
         return [];
@@ -4765,7 +4753,13 @@ function getIconsForChatThread(
         return getIconsForParticipants([CONST.ACCOUNT_ID.CONCIERGE], personalDetails);
     }
 
-    const actorAccountID = getReportActionActorAccountID(parentReportAction, report as OnyxEntry<Report>, report as OnyxEntry<Report>);
+    // A thread on a bill's creation or submission shows the processor or Concierge, like the bill's own row.
+    const parentReport = getReportOrDraftReport({reportID: report.parentReportID});
+    const isBillPayHistory = isBillPayHistoryAction(parentReportAction, parentReport, isParentInvoiceLinkedToBill);
+    // Until the parent's creation action loads, the processor is unknown, so the thread keeps the action's own actor.
+    const actorAccountID =
+        (isBillPayHistory ? getBillPayHistoryActorAccountID(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`]) : undefined) ??
+        getReportActionActorAccountID(parentReportAction, report as OnyxEntry<Report>, report as OnyxEntry<Report>);
     const actorDetails = actorAccountID ? personalDetails?.[actorAccountID] : undefined;
     const actorDisplayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: actorDetails, defaultValue: '', shouldFallbackToHidden: false, translate, formatPhoneNumber});
     const actorIcon = {
@@ -5005,6 +4999,8 @@ type GetIconsParams = {
     conciergeReportID?: string;
     /** The thread's parent action, which shapes the expense request and chat thread icons */
     parentReportAction?: OnyxEntry<ReportAction>;
+    /** Whether the thread's parent is an invoice linked to a bill, whose history threads show the bill's processor */
+    isParentInvoiceLinkedToBill?: boolean;
 };
 
 /**
@@ -5025,6 +5021,7 @@ function getIcons({
     pendingDeleteMemberAccountIDs,
     conciergeReportID,
     parentReportAction,
+    isParentInvoiceLinkedToBill = false,
 }: GetIconsParams): Icon[] {
     if (isEmptyObject(report)) {
         return [
@@ -5055,7 +5052,7 @@ function getIcons({
         return getIconsForInvoiceReport(report, personalDetails, policy, invoiceReceiverPolicy, translate);
     }
     if (isChatThread(report)) {
-        return getIconsForChatThread(report, personalDetails, policy, formatPhoneNumber, translate, conciergeReportID, resolvedParentReportAction);
+        return getIconsForChatThread(report, personalDetails, policy, formatPhoneNumber, translate, conciergeReportID, resolvedParentReportAction, isParentInvoiceLinkedToBill);
     }
     if (isTaskReport(report)) {
         return getIconsForTaskReport(report, personalDetails, policy, formatPhoneNumber, translate);
@@ -6535,6 +6532,29 @@ function resolveCanEditMoneyRequest(
     };
 }
 
+/**
+ * Returns the accountID of the first approver in the chain, other than the current user, who isn't in approvedAccountIDs,
+ * the way Auth picks the next receiver of a submitted report. Returns undefined when the current user is the final approver.
+ */
+function getFirstPendingApproverAccountID(
+    approvalChain: string[],
+    approvedAccountIDs: number[],
+    currentUserLogin: string,
+    personalDetailsByLogins: PersonalDetailsByLogin | undefined,
+): number | undefined {
+    const allPersonalDetails = getAllPersonalDetails();
+    const approvedLogins = new Set(approvedAccountIDs.map((accountID) => getLoginByAccountID(accountID, allPersonalDetails)?.toLowerCase()));
+    const normalizedCurrentUserLogin = currentUserLogin.toLowerCase();
+    const nextApproverLogin = approvalChain.find((login) => {
+        const normalizedLogin = login.toLowerCase();
+        return normalizedLogin !== normalizedCurrentUserLogin && !approvedLogins.has(normalizedLogin);
+    });
+    if (!nextApproverLogin) {
+        return undefined;
+    }
+    return getAccountIDsByLogins([nextApproverLogin], personalDetailsByLogins).at(0);
+}
+
 // TODO: currentUserEmail will be required eventually so this becomes a pure function. Subscribe the data via useOnyx and pass it from the component. Refactor issue: https://github.com/Expensify/App/issues/66412
 function getNextApproverAccountID(
     report: OnyxEntry<Report>,
@@ -6570,6 +6590,14 @@ function getNextApproverAccountID(
         return submitToAccountID;
     }
 
+    // The chain can put an approver who hasn't approved yet ahead of the current user, such as a category rule
+    // approver added after the report was submitted. Auth's list of who is done with the report covers that, even
+    // when the report actions showing those approvals aren't loaded.
+    if (isProcessingReport(report) && Array.isArray(report?.approvedAccountIDs)) {
+        return getFirstPendingApproverAccountID(approvalChain, report.approvedAccountIDs, currentUserLogin, personalDetailsByLogins);
+    }
+
+    // Without Auth's list, approvers ahead of the current user in the chain are assumed to have approved already
     const currentUserIndex = approvalChain.indexOf(currentUserLogin);
     const nextApproverEmail = currentUserIndex === -1 ? approvalChain.at(0) : approvalChain.at(currentUserIndex + 1);
 
@@ -6746,7 +6774,7 @@ type CanEditFieldOfMoneyRequestParams = {
     fieldToEdit: EditRequestField;
     isDeleteAction?: boolean;
     isChatReportArchived?: boolean;
-    outstandingReportsByPolicyID?: OutstandingReportsByPolicyIDDerivedValue;
+    outstandingReportsByPolicyID?: OutstandingReportsByPolicyID;
     transaction: OnyxEntry<Transaction>;
     report?: OnyxInputOrEntry<Report>;
     policy?: OnyxEntry<Policy>;
@@ -6938,9 +6966,9 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                 return false;
             }
             const moneyRequestReportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`];
-            // The manager login isn't available here yet, so the first level approval check falls back to the manager login from the global
-            // personal details. It will be passed in once the manager login is threaded through this function's callers.
-            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, moneyRequestReportNameValuePair)) {
+            // The owner and manager logins aren't available here yet, so isAwaitingFirstLevelApproval falls back to the personal details store.
+            // Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
+            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, undefined, moneyRequestReportNameValuePair)) {
                 return false;
             }
 
@@ -6955,9 +6983,10 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                     getOutstandingReportsForUser(
                         moneyRequestReport?.policyID,
                         moneyRequestReport?.ownerAccountID,
+                        // The owner login and personal details aren't available here yet, so isAwaitingFirstLevelApproval falls back to the
+                        // personal details store. Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
+                        undefined,
                         rules,
-                        // The personal details aren't available here yet, so each report's manager login falls back to the global personal
-                        // details. They will be passed in once they're threaded through this function's callers.
                         undefined,
                         reportNameValuePairs,
                         outstandingReportsByPolicyID?.[moneyRequestReport?.policyID ?? CONST.DEFAULT_NUMBER_ID] ?? {},
@@ -6994,9 +7023,10 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                 const reports = getOutstandingReportsForUser(
                     currentPolicy.id,
                     moneyRequestReport?.ownerAccountID,
+                    // The owner login and personal details aren't available here yet, so isAwaitingFirstLevelApproval falls back to the
+                    // personal details store. Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
+                    undefined,
                     rules,
-                    // The personal details aren't available here yet, so each report's manager login falls back to the global personal
-                    // details. They will be passed in once they're threaded through this function's callers.
                     undefined,
                     reportNameValuePairs,
                     outstandingReportsByPolicyID?.[currentPolicy?.id] ?? {},
@@ -9608,7 +9638,7 @@ function buildOptimisticApprovedReportAction(
     currency: string,
     expenseReportID: string,
     currentUserAccountID: number,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
 ): OptimisticApprovedReportAction {
     const originalMessage = {
@@ -9616,7 +9646,6 @@ function buildOptimisticApprovedReportAction(
         currency,
         expenseReportID,
     };
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
 
     return {
         actionName: CONST.REPORT.ACTIONS.TYPE.APPROVED,
@@ -9637,7 +9666,7 @@ function buildOptimisticApprovedReportAction(
         shouldShow: true,
         created: DateUtils.getDBTime(),
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 
@@ -9648,10 +9677,9 @@ function buildOptimisticUnapprovedReportAction(
     amount: number,
     currency: string,
     expenseReportID: string,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
 ): OptimisticUnapprovedReportAction {
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
     return {
         actionName: CONST.REPORT.ACTIONS.TYPE.UNAPPROVED,
         actorAccountID: deprecatedCurrentUserAccountID,
@@ -9675,7 +9703,7 @@ function buildOptimisticUnapprovedReportAction(
         shouldShow: true,
         created: DateUtils.getDBTime(),
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 
@@ -9960,7 +9988,7 @@ function buildOptimisticSubmittedReportAction(
     expenseReportID: string,
     adminAccountID: number | undefined,
     workflow: ValueOf<typeof CONST.POLICY.APPROVAL_MODE> | undefined,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
 ): OptimisticSubmittedReportAction {
     const originalMessage = {
@@ -9969,8 +9997,6 @@ function buildOptimisticSubmittedReportAction(
         expenseReportID,
         workflow,
     };
-
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
 
     return {
         actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
@@ -9992,7 +10018,7 @@ function buildOptimisticSubmittedReportAction(
         shouldShow: true,
         created: DateUtils.getDBTime(),
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 
@@ -10311,7 +10337,7 @@ function updateReportPreview(
 function buildOptimisticTaskReportAction(
     taskReportID: string,
     actionName: typeof CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED | typeof CONST.REPORT.ACTIONS.TYPE.TASK_REOPENED | typeof CONST.REPORT.ACTIONS.TYPE.TASK_CANCELLED,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     message = '',
     actorAccountID = deprecatedCurrentUserAccountID,
     createdOffset = 0,
@@ -10323,9 +10349,9 @@ function buildOptimisticTaskReportAction(
         html: message,
         whisperedTo: [],
     };
-    // Falls back to module-level delegateEmail (from Onyx.connect) for callers not yet migrated; will be removed in https://github.com/Expensify/App/issues/66425
-    const effectiveDelegateEmail = delegateEmailParam ?? delegateEmail;
-    const delegateAccountDetails = effectiveDelegateEmail ? getPersonalDetailByEmail(effectiveDelegateEmail) : undefined;
+    // Onboarding callers that pass undefined still get the copilot from the module-level delegateEmail.
+    // Part 19 of https://github.com/Expensify/App/issues/66425 threads the value to them and removes this fallback.
+    const effectiveDelegateAccountID = delegateAccountID ?? (delegateEmail ? getPersonalDetailByEmail(delegateEmail)?.accountID : undefined);
 
     // Derive the avatar/person from the actor rather than the current user: onboarding tasks are completed as a
     // side effect by Concierge (or the assigned guide), so `actorAccountID` is not always the current user.
@@ -10357,7 +10383,7 @@ function buildOptimisticTaskReportAction(
         created: getDBTimeWithSkew(Date.now() + createdOffset),
         isFirstItem: false,
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID: effectiveDelegateAccountID,
     };
 }
 
@@ -10735,7 +10761,7 @@ function buildOptimisticUnHoldReportAction(delegateAccountID: number | undefined
     };
 }
 
-function buildOptimisticRetractedReportAction(delegateEmailParam: string | undefined, created = DateUtils.getDBTime()): OptimisticRetractedReportAction {
+function buildOptimisticRetractedReportAction(delegateAccountID: number | undefined, created = DateUtils.getDBTime()): OptimisticRetractedReportAction {
     return {
         reportActionID: rand64(),
         actionName: CONST.REPORT.ACTIONS.TYPE.RETRACTED,
@@ -10759,7 +10785,7 @@ function buildOptimisticRetractedReportAction(delegateEmailParam: string | undef
         avatar: getCurrentUserAvatar(),
         created,
         shouldShow: true,
-        delegateAccountID: delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam)?.accountID : undefined,
+        delegateAccountID,
     };
 }
 
@@ -10790,7 +10816,7 @@ function buildOptimisticReopenedReportAction(created = DateUtils.getDBTime()): O
     };
 }
 
-function buildOptimisticEditedTaskFieldReportAction({title, description}: Task, delegateEmailParam: string | undefined): OptimisticEditedTaskReportAction {
+function buildOptimisticEditedTaskFieldReportAction({title, description}: Task, delegateAccountID: number | undefined): OptimisticEditedTaskReportAction {
     // We do not modify title & description in one request, so we need to create a different optimistic action for each field modification
     let field = '';
     let value = '';
@@ -10808,7 +10834,6 @@ function buildOptimisticEditedTaskFieldReportAction({title, description}: Task, 
     } else if (field) {
         changelog = `removed the ${field}`;
     }
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
 
     return {
         reportActionID: rand64(),
@@ -10833,7 +10858,7 @@ function buildOptimisticEditedTaskFieldReportAction({title, description}: Task, 
         avatar: getCurrentUserAvatar(),
         created: DateUtils.getDBTime(),
         shouldShow: false,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 
@@ -10861,11 +10886,9 @@ function buildOptimisticCardAssignedReportAction(assigneeAccountID: number, curr
 function buildOptimisticChangedTaskAssigneeReportAction(
     assigneeAccountID: number,
     currentUserAccountID: number,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
 ): OptimisticEditedTaskReportAction {
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
-
     return {
         reportActionID: rand64(),
         actionName: CONST.REPORT.ACTIONS.TYPE.TASK_EDITED,
@@ -10889,7 +10912,7 @@ function buildOptimisticChangedTaskAssigneeReportAction(
         avatar: getCurrentUserAvatar(),
         created: DateUtils.getDBTime(),
         shouldShow: false,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 
@@ -11755,7 +11778,8 @@ function shouldHideReport(
     report: OnyxEntry<Report>,
     currentReportId: string | undefined,
     isReportArchived: boolean | undefined,
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    currentUserAccountID: number,
+    visibleReportActionsData?: VisibleReportActions,
 ): boolean {
     const currentReport = getReportOrDraftReport({reportID: currentReportId});
     const parentReport = getParentReport(!isEmptyObject(currentReport) ? currentReport : undefined);
@@ -11765,7 +11789,8 @@ function shouldHideReport(
     const isChildReportHasComment =
         !!reportID &&
         Object.values(reportActions ?? {})?.some(
-            (reportAction) => (reportAction?.childVisibleActionCount ?? 0) > 0 && isReportActionVisible(reportAction, reportID, canPerformWrite, visibleReportActionsData),
+            (reportAction) =>
+                (reportAction?.childVisibleActionCount ?? 0) > 0 && isReportActionVisible(reportAction, reportID, canPerformWrite, visibleReportActionsData, currentUserAccountID),
         );
     return parentReport?.reportID !== report?.reportID && !isChildReportHasComment;
 }
@@ -12248,7 +12273,7 @@ type ShouldReportBeInOptionListParams = {
     includeSelfDM?: boolean;
     login?: string;
     currentUserLogin?: string;
-    currentUserAccountID?: number;
+    currentUserAccountID: number;
     includeDomainEmail?: boolean;
     isReportArchived: boolean | undefined;
     hasDraftComment: boolean | undefined;
@@ -12369,22 +12394,14 @@ function reasonForReportToBeInOptionList({
 
     if (
         requiresAttention ??
-        requiresAttentionFromCurrentUser(
-            report,
-            currentUserLogin ?? '',
-            currentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
-            transactionViolations,
-            pendingExpenseActionMetadata,
-            undefined,
-            isReportArchived,
-        )
+        requiresAttentionFromCurrentUser(report, currentUserLogin ?? '', currentUserAccountID, transactionViolations, pendingExpenseActionMetadata, undefined, isReportArchived)
     ) {
         return CONST.REPORT_IN_LHN_REASONS.HAS_GBR;
     }
 
     const isEmptyChat = isEmptyReport(report, isReportArchived, derivedIsEmptyReport);
     // shouldHideReport reads every action in the report, and both checks that use it only apply to empty chats
-    const canHideReport = isEmptyChat && shouldHideReport(report, currentReportId, isReportArchived);
+    const canHideReport = isEmptyChat && shouldHideReport(report, currentReportId, isReportArchived, currentUserAccountID);
 
     // Drafts already return early above, so no draft check needed here
     if (isChatThreadReport && isEmptyChat) {
@@ -12481,7 +12498,7 @@ function shouldReportBeInOptionList(params: ShouldReportBeInOptionListParams) {
 }
 
 /**
- * Stable key for a participant set, used by the `ONE_ON_ONE_CHAT_REPORT_IDS` derived value.
+ * Stable key for a participant set, used by the 1:1 chat lookup (`getOneOnOneChatReportID`).
  *
  * Sorting uses the default comparator to match `getChatByParticipants`, which compares `.sort()`ed number arrays.
  * That sort is lexicographic: [2, 10] becomes [10, 2]. A numeric sort here would stop matching.
@@ -13147,20 +13164,53 @@ function navigateToLinkedReportAction(
     ancestor: Ancestor,
     isInNarrowPaneModal: boolean,
     canUserPerformWrite: boolean | undefined,
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    currentUserAccountID: number,
+    visibleReportActionsData?: VisibleReportActions,
 ) {
     if (isInNarrowPaneModal) {
         const rootState = navigationRef.current?.getRootState();
         const topmostRHP = rootState?.routes.findLast((route) => route.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR);
         const rhpState = topmostRHP?.state;
         const rhpIndex = rhpState?.index ?? (rhpState?.routes.length ? rhpState.routes.length - 1 : -1);
-        const routeBelow = rhpIndex > 0 ? rhpState?.routes.at(rhpIndex - 1) : undefined;
-        const routeBelowParams = routeBelow?.params as {reportID?: string} | undefined;
+        const routesBelow = rhpIndex > 0 ? (rhpState?.routes.slice(0, rhpIndex) ?? []) : [];
 
-        if (routeBelow?.key && routeBelowParams?.reportID === ancestor.report.reportID) {
-            Navigation.setParams({reportActionID: ancestor.reportAction.reportActionID}, routeBelow.key, rhpState?.key);
-            Navigation.goBack();
-            return;
+        // Looked up only when a one-expense report is below, since it reads report actions
+        let displayedAncestorReportID: string | undefined;
+        const getDisplayedAncestorReportID = () => {
+            displayedAncestorReportID ??= getDisplayedReportID(ancestor.report.reportID, getIsOffline());
+            return displayedAncestorReportID;
+        };
+
+        // In nested threads the ancestor's screen can be further down the stack, so the closest one is reused
+        const ancestorRoute = routesBelow.findLast((route) => {
+            const reportIDBelow = (route.params as {reportID?: string} | undefined)?.reportID;
+            if (!reportIDBelow) {
+                return false;
+            }
+            if (reportIDBelow === ancestor.report.reportID) {
+                return true;
+            }
+
+            // A one-expense report shows its transaction thread's comments inline
+            return isOneTransactionReport(getReport(reportIDBelow, deprecatedAllReports)) && reportIDBelow === getDisplayedAncestorReportID();
+        });
+        if (ancestorRoute?.key) {
+            // The link names the thread too, so it still finds the comment after more expenses join the report
+            const isAncestorShownInline = (ancestorRoute.params as {reportID?: string} | undefined)?.reportID !== ancestor.report.reportID;
+            Navigation.setParams(
+                {reportActionID: ancestor.reportAction.reportActionID, transactionThreadReportID: isAncestorShownInline ? ancestor.report.reportID : undefined},
+                ancestorRoute.key,
+                rhpState?.key,
+            );
+
+            // goBack keeps its transition handling, so it's used when the screen is right below
+            if (ancestorRoute.key === routesBelow.at(-1)?.key) {
+                Navigation.goBack();
+                return;
+            }
+            if (Navigation.popToRHPRoute(ancestorRoute.key)) {
+                return;
+            }
         }
 
         Navigation.navigate(
@@ -13177,7 +13227,7 @@ function navigateToLinkedReportAction(
     Navigation.goBack(ROUTES.REPORT_WITH_ID.getRoute(ancestor.report.reportID));
 
     const reportID = ancestor.report.reportID;
-    const isVisibleAction = !!reportID && isReportActionVisible(ancestor.reportAction, reportID, canUserPerformWrite, visibleReportActionsData);
+    const isVisibleAction = !!reportID && isReportActionVisible(ancestor.reportAction, reportID, canUserPerformWrite, visibleReportActionsData, currentUserAccountID);
 
     if (isVisibleAction) {
         // Pop the chat report screen before navigating to the linked report action.
@@ -14402,16 +14452,15 @@ function canLeaveChat(
 /**
  * Check if a report is forwarded or not
  */
-function isForwardedReport(report: OnyxEntry<Report>, rules: OnyxCollection<Rule>, reportManagerLogin: string | undefined): boolean {
-    // TODO: Pass reportOwnerLogin in Part 9, once isForwardedReport takes it first.
-    // isAwaitingFirstLevelApproval falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-    return isProcessingReport(report) && !isAwaitingFirstLevelApproval(report, rules, undefined, reportManagerLogin);
+function isForwardedReport(report: OnyxEntry<Report>, rules: OnyxCollection<Rule>, reportOwnerLogin: string | undefined, reportManagerLogin: string | undefined): boolean {
+    return isProcessingReport(report) && !isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, reportManagerLogin);
 }
 
 function isReportOutstanding(
     iouReport: OnyxInputOrEntry<Report>,
     policyID: string | undefined,
     rules: OnyxCollection<Rule>,
+    reportOwnerLogin: string | undefined,
     reportManagerLogin: string | undefined,
     reportNameValuePair: OnyxInputOrEntry<ReportNameValuePairs>,
     allowSubmitted = true,
@@ -14425,7 +14474,7 @@ function isReportOutstanding(
         iouReport?.stateNum === undefined ||
         iouReport?.statusNum === undefined ||
         iouReport?.policyID !== policyID ||
-        isForwardedReport(iouReport, rules, reportManagerLogin)
+        isForwardedReport(iouReport, rules, reportOwnerLogin, reportManagerLogin)
     ) {
         return false;
     }
@@ -14457,6 +14506,7 @@ function getOwnerReportsManagerIDs(reports: OnyxCollection<Report>, ownerAccount
 function getOutstandingReportsForUser(
     policyID: string | undefined,
     reportOwnerAccountID: number | undefined,
+    reportOwnerLogin: string | undefined,
     rules: OnyxCollection<Rule>,
     personalDetails: OnyxEntry<PersonalDetailsList>,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
@@ -14475,6 +14525,7 @@ function getOutstandingReportsForUser(
                 report,
                 policyID,
                 rules,
+                reportOwnerLogin,
                 getLoginByAccountID(report?.managerID, personalDetails),
                 reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`],
                 allowSubmitted,
@@ -14500,12 +14551,15 @@ function getOutstandingReportsForUser(
 function getNewestOutstandingReportForUser(
     policyID: string | undefined,
     reportOwnerAccountID: number | undefined,
+    reportOwnerLogin: string | undefined,
     rules: OnyxCollection<Rule>,
     personalDetails: OnyxEntry<PersonalDetailsList>,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
     reports: OnyxCollection<Report> = deprecatedAllReports,
 ): OnyxInputValue<Report> {
-    const openReports = getOutstandingReportsForUser(policyID, reportOwnerAccountID, rules, personalDetails, reportNameValuePairs, reports, false).filter(isOpenExpenseReport);
+    const openReports = getOutstandingReportsForUser(policyID, reportOwnerAccountID, reportOwnerLogin, rules, personalDetails, reportNameValuePairs, reports, false).filter(
+        isOpenExpenseReport,
+    );
 
     return openReports.reduce<OnyxInputValue<Report>>((newest, report) => ((report?.created ?? '') > (newest?.created ?? '') ? (report ?? null) : newest), openReports.at(0) ?? null);
 }
@@ -14526,13 +14580,14 @@ function isSavedThroughMoneyRequestBuilder(action: IOUAction): boolean {
  * @param chatIOUReport - The report the workspace chat's iouReportID points at
  * @param policyID - The workspace the expense is created in
  * @param reportOwnerAccountID - The member the expense is created for
- * @param outstandingReportsForPolicy - The policy's outstanding reports, from the OUTSTANDING_REPORTS_BY_POLICY_ID derived value
+ * @param outstandingReportsForPolicy - The policy's outstanding reports, from outstandingReportsByPolicyIDSelector
  */
 function getMoneyRequestReportCandidate(
     chatIOUReport: OnyxInputOrEntry<Report>,
     action: IOUAction,
     policyID: string | undefined,
     reportOwnerAccountID: number | undefined,
+    reportOwnerLogin: string | undefined,
     rules: OnyxCollection<Rule>,
     personalDetails: OnyxEntry<PersonalDetailsList>,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
@@ -14541,7 +14596,7 @@ function getMoneyRequestReportCandidate(
     if (chatIOUReport || !isSavedThroughMoneyRequestBuilder(action)) {
         return chatIOUReport;
     }
-    return getNewestOutstandingReportForUser(policyID, reportOwnerAccountID, rules, personalDetails, reportNameValuePairs, outstandingReportsForPolicy ?? {});
+    return getNewestOutstandingReportForUser(policyID, reportOwnerAccountID, reportOwnerLogin, rules, personalDetails, reportNameValuePairs, outstandingReportsForPolicy ?? {});
 }
 
 /**
@@ -14571,7 +14626,7 @@ function getDefaultMoneyRequestReport(
  * Whether the member is the approver of any of the policy's reports that are waiting for their approval.
  * An approver assigned through "Change approver" is only stored in the report's `managerID`, so they are not covered by `isPolicyApprover`.
  * @param accountID - The accountID of the member to check
- * @param outstandingReportsForPolicy - The policy's outstanding reports, from the OUTSTANDING_REPORTS_BY_POLICY_ID derived value
+ * @param outstandingReportsForPolicy - The policy's outstanding reports, from outstandingReportsByPolicyIDSelector
  * @param privateIsArchivedMap - The archived state of every report, from usePrivateIsArchivedMap
  */
 function isApproverOfOutstandingPolicyReports(
@@ -15560,12 +15615,10 @@ function getReportLastVisibleActionCreated(report: OnyxEntry<Pick<Report, 'lastV
     return reportLastVisibleActionCreated > threadLastVisibleActionCreated ? reportLastVisibleActionCreated : threadLastVisibleActionCreated;
 }
 
-function getSourceIDFromReportAction(reportAction: OnyxEntry<ReportAction>): string {
+function getAttachmentSourceURLFromReportAction(reportAction: OnyxEntry<ReportAction>): string | undefined {
     const message = Array.isArray(reportAction?.message) ? (reportAction?.message?.at(-1) ?? null) : (reportAction?.message ?? null);
     const html = message?.html ?? '';
-    const {sourceURL} = getAttachmentDetails(html, reportAction?.reportActionID);
-    const sourceID = (sourceURL?.match(CONST.REGEX.ATTACHMENT.ATTACHMENT_SOURCE_ID) ?? [])[1];
-    return sourceID;
+    return getAttachmentDetails(html, reportAction?.reportActionID).sourceURL ?? undefined;
 }
 
 /** Every icon getIntegrationIcon can return, so a caller that shows any integration loads them all */
@@ -16451,14 +16504,14 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
 }
 
 /**
- * Returns the translated, human-readable status of the report based on its state and status values.
+ * Returns the report's lifecycle status, shared by the display label and the sort rank.
  * The status is determined by the stateNum and statusNum of the report.
  * The mapping is as follows:
  * ========================================
  * State  |  Status  |  What to display?  |
  * 0	  |  0	     |  Draft             |
  * 1	  |  1	     |  Outstanding       |
- * 1	  |  2	     |  Done (bills only) |
+ * 1	  |  2	     |  Done              |
  * 2	  |  2	     |  Done              |
  * 2	  |  3	     |  Approved          |
  * 2	  |  4	     |  Paid              |
@@ -16467,35 +16520,68 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
  * ========================================
  */
 
-function getReportStatusTranslation({stateNum, statusNum, isDeleted, reportType, translate}: GetReportStatusParams): string {
+function getReportStatus({stateNum, statusNum, isDeleted}: Omit<GetReportStatusParams, 'translate'>): ReportStatus | undefined {
     if (isDeleted) {
-        return translate('iou.deleted');
+        return CONST.SEARCH.STATUS.EXPENSE.DELETED;
     }
     if (stateNum === undefined || statusNum === undefined) {
-        return translate('common.unreported');
+        return CONST.SEARCH.STATUS.EXPENSE.UNREPORTED;
     }
 
     if (stateNum === CONST.REPORT.STATE_NUM.OPEN && statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
-        return translate('common.draft');
+        return CONST.SEARCH.STATUS.EXPENSE.DRAFTS;
     }
     if (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED) {
-        return translate('common.outstanding');
+        return CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING;
     }
-    if ((stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED) || isSubmittedAndClosedBill(reportType, stateNum, statusNum)) {
-        return translate('common.done');
+    if (isDoneReportStatus(stateNum, statusNum)) {
+        return CONST.SEARCH.STATUS.EXPENSE.DONE;
     }
     if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
-        return translate('iou.approved');
+        return CONST.SEARCH.STATUS.EXPENSE.APPROVED;
     }
     if (
         (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
         (stateNum === CONST.REPORT.STATE_NUM.BILLING && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
         (stateNum === CONST.REPORT.STATE_NUM.AUTOREIMBURSED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED)
     ) {
-        return translate('iou.settledExpensify');
+        return CONST.SEARCH.STATUS.EXPENSE.PAID;
     }
 
-    return '';
+    return undefined;
+}
+
+const REPORT_STATUS_TRANSLATION_KEY = {
+    [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED]: 'common.unreported',
+    [CONST.SEARCH.STATUS.EXPENSE.DRAFTS]: 'common.draft',
+    [CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING]: 'common.outstanding',
+    [CONST.SEARCH.STATUS.EXPENSE.APPROVED]: 'iou.approved',
+    [CONST.SEARCH.STATUS.EXPENSE.PAID]: 'iou.settledExpensify',
+    [CONST.SEARCH.STATUS.EXPENSE.DONE]: 'common.done',
+    [CONST.SEARCH.STATUS.EXPENSE.DELETED]: 'iou.deleted',
+} as const satisfies Record<ReportStatus, TranslationPaths>;
+
+// Keep the lifecycle order in sync with the backend Search status sort, so loaded rows and later pages agree.
+const REPORT_STATUS_SORT_RANK: Record<ReportStatus, number> = {
+    [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED]: 0,
+    [CONST.SEARCH.STATUS.EXPENSE.DRAFTS]: 1,
+    [CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING]: 2,
+    [CONST.SEARCH.STATUS.EXPENSE.APPROVED]: 3,
+    [CONST.SEARCH.STATUS.EXPENSE.PAID]: 4,
+    [CONST.SEARCH.STATUS.EXPENSE.DONE]: 5,
+    [CONST.SEARCH.STATUS.EXPENSE.DELETED]: 6,
+};
+
+/** Returns the translated status, or an empty string for unrecognized state/status combinations. */
+function getReportStatusTranslation({translate, ...params}: GetReportStatusParams): string {
+    const status = getReportStatus(params);
+    return status ? translate(REPORT_STATUS_TRANSLATION_KEY[status]) : '';
+}
+
+/** All Paid states share a rank. Unrecognized statuses get -1 so they sort before every known status. */
+function getReportStatusSortRank(params: Omit<GetReportStatusParams, 'translate'>): number {
+    const status = getReportStatus(params);
+    return status ? REPORT_STATUS_SORT_RANK[status] : -1;
 }
 
 /**
@@ -16520,46 +16606,20 @@ function getReportStatusTooltipTranslation({stateNum, statusNum, isDeleted, tran
     return '';
 }
 
-/** Canceling the payment of a bill on a policy with approvals turned off leaves the bill submitted and closed. */
-function isSubmittedAndClosedBill(reportType: string | undefined, stateNum: number | undefined, statusNum: number | undefined): boolean {
-    return reportType === CONST.REPORT.TYPE.BILL && stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED;
-}
+const REPORT_STATUS_BADGE_STYLE = {
+    [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED]: 'unreported',
+    [CONST.SEARCH.STATUS.EXPENSE.DRAFTS]: 'draft',
+    [CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING]: 'outstanding',
+    [CONST.SEARCH.STATUS.EXPENSE.APPROVED]: 'approved',
+    [CONST.SEARCH.STATUS.EXPENSE.PAID]: 'paid',
+    [CONST.SEARCH.STATUS.EXPENSE.DONE]: 'closed',
+    [CONST.SEARCH.STATUS.EXPENSE.DELETED]: 'deleted',
+} as const satisfies Record<ReportStatus, keyof ThemeColors['reportStatusBadge']>;
 
-function getReportStatusColorStyle(
-    theme: ThemeColors,
-    stateNum?: number,
-    statusNum?: number,
-    isDeleted?: boolean,
-    reportType?: string,
-): {backgroundColor?: ColorValue; textColor?: ColorValue} | undefined {
-    if (isDeleted) {
-        return theme.reportStatusBadge.deleted;
-    }
-    if (stateNum === undefined || statusNum === undefined) {
-        return theme.reportStatusBadge.unreported;
-    }
-
-    if (stateNum === CONST.REPORT.STATE_NUM.OPEN && statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
-        return theme.reportStatusBadge.draft;
-    }
-    if (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED) {
-        return theme.reportStatusBadge.outstanding;
-    }
-    if ((stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED) || isSubmittedAndClosedBill(reportType, stateNum, statusNum)) {
-        return theme.reportStatusBadge.closed;
-    }
-    if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
-        return theme.reportStatusBadge.approved;
-    }
-    if (
-        (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
-        (stateNum === CONST.REPORT.STATE_NUM.BILLING && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
-        (stateNum === CONST.REPORT.STATE_NUM.AUTOREIMBURSED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED)
-    ) {
-        return theme.reportStatusBadge.paid;
-    }
-
-    return undefined;
+/** Returns the badge colors for the report status, using the same mapping as its label so a badge never shows without text or the other way around. */
+function getReportStatusColorStyle(theme: ThemeColors, stateNum?: number, statusNum?: number, isDeleted?: boolean): {backgroundColor?: ColorValue; textColor?: ColorValue} | undefined {
+    const status = getReportStatus({stateNum, statusNum, isDeleted});
+    return status ? theme.reportStatusBadge[REPORT_STATUS_BADGE_STYLE[status]] : undefined;
 }
 
 function getStatusBadgeBackgroundColor(theme: ThemeColors, stateNum?: number, statusNum?: number, isDeleted?: boolean, isSelected?: boolean): ColorValue | undefined {
@@ -17335,7 +17395,7 @@ export {
     getReportLastMessage,
     getReportLastVisibleActionCreated,
     getMostRecentlyVisitedReport,
-    getSourceIDFromReportAction,
+    getAttachmentSourceURLFromReportAction,
     getIntegrationNameFromExportMessage,
     getApprovalChain,
     isIndividualInvoiceRoom,
@@ -17402,6 +17462,7 @@ export {
     isWorkspaceThread,
     isMoneyRequestReportEligibleForMerge,
     getReportStatusTranslation,
+    getReportStatusSortRank,
     getReportStatusTooltipTranslation,
     getReportStatusColorStyle,
     getStatusBadgeBackgroundColor,

@@ -45,6 +45,8 @@ function MergeFinalApproverPageBase({policyID, config}: MergeFinalApproverPageBa
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyID={policyID}
             featureName={config.featureName}
+            policyFeature={CONST.POLICY.POLICY_FEATURE.ACCOUNTING}
+            policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
             shouldBeBlocked={!!policy && !config.isConnected(policy)}
         >
             <ScreenWrapper

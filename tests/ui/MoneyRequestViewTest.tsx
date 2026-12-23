@@ -62,6 +62,8 @@ jest.mock('@react-navigation/native', () => ({
     })),
     useIsFocused: jest.fn(() => true),
     useFocusEffect: jest.fn(),
+    // Inline field inputs guard against leaving with an unsaved edit, which needs a navigator these tests don't render
+    usePreventRemove: jest.fn(),
     useRoute: jest.fn(() => ({key: '', name: '', params: {reportID: '1'}})),
 }));
 
@@ -99,8 +101,11 @@ jest.mock('@hooks/useCurrencyList', () => ({
 
 TestHelper.setupGlobalFetchMock();
 
-/** Matches the accessibility label a compound field row builds from its name, followed by its value when it has one */
-const fieldLabel = (name: string) => new RegExp(`^${escapeRegExp(name)}(,|$)`);
+/**
+ * Matches the accessibility label a compound field row builds from its name, followed by its value when it has one.
+ * A row with an error is announced as needing review instead, e.g. `common.category. common.yourReviewIsRequired`.
+ */
+const fieldLabel = (name: string) => new RegExp(`^${escapeRegExp(name)}(,|\\. |$)`);
 
 /** Matches the Amount row, whose name also carries the expense type, e.g. `iou.amount • iou.cash • Iou.reimbursable` */
 const amountLabel = /^iou\.amount/;
@@ -523,6 +528,99 @@ describe('MoneyRequestView edit fields', () => {
             expect(screen.getByLabelText(fieldLabel('common.category')).props.accessibilityState).toMatchObject({expanded: false});
         });
         expect(screen.getByLabelText(fieldLabel('Location')).props.accessibilityState).toMatchObject({expanded: false});
+    });
+
+    describe.each([
+        {reportStatus: 'approved', statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+        {reportStatus: 'paid', statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
+    ])('category visibility on $reportStatus expenses', ({statusNum}) => {
+        const setupCategoryExpense = async (policyOverrides: PartialDeep<Policy> = {}, category = '', hasEnabledCategories = true) => {
+            const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+            const categoryPolicy = {
+                role: CONST.POLICY.ROLE.USER,
+                owner: 'admin@test.com',
+                areCategoriesEnabled: true,
+                requiresCategory: false,
+                autoCategorizeNewExpenses: false,
+                ...policyOverrides,
+            };
+            await setupTestData();
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, categoryPolicy);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {
+                    managerID: 999,
+                    stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                    statusNum,
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {category});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, {
+                    Travel: {name: 'Travel', enabled: hasEnabledCategories},
+                });
+            });
+            return {threadReport, categoryPolicy};
+        };
+
+        it('hides an empty optional category for an employee who cannot edit', async () => {
+            // Given enabled category options on a finalized expense that the employee can no longer code.
+            const {threadReport, categoryPolicy} = await setupCategoryExpense();
+
+            // When the employee opens the expense, without forcing the entire view into readonly mode.
+            renderMoneyRequestView(threadReport, categoryPolicy);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then an empty selector is omitted rather than inviting an unavailable edit.
+            expect(screen.getByLabelText(amountLabel)).toBeOnTheScreen();
+            expect(screen.queryByLabelText(fieldLabel('common.category'))).not.toBeOnTheScreen();
+        });
+
+        it('keeps a saved category visible even when it is no longer enabled', async () => {
+            // Given a historical category that the employee cannot edit or select again.
+            const {threadReport, categoryPolicy} = await setupCategoryExpense({}, 'Travel', false);
+
+            // When the finalized expense is opened.
+            renderMoneyRequestView(threadReport, categoryPolicy);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then hiding empty selectors does not hide the saved category.
+            expectReadOnlyRow(fieldLabel('common.category'));
+            expect(screen.getByLabelText('common.category, Travel')).toBeOnTheScreen();
+        });
+
+        it.each([false, true])('keeps a missing-category error visible with enabled options: %p', async (hasEnabledCategories) => {
+            // Given a required but empty category with a server violation, independent of option availability.
+            const {threadReport, categoryPolicy} = await setupCategoryExpense({requiresCategory: true}, '', hasEnabledCategories);
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, [
+                    {name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true},
+                ]);
+            });
+
+            // When the employee opens the finalized expense without coding permission.
+            renderMoneyRequestView(threadReport, categoryPolicy);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the row still surfaces the error without granting editing access.
+            expectReadOnlyRow(fieldLabel('common.category'));
+            expect(screen.getByText('violations.missingCategory.')).toBeOnTheScreen();
+        });
+
+        it.each(['admin', 'manager'] as const)('keeps an empty category editable for the %s', async (viewer) => {
+            // Given a workspace admin or report manager who retains coding permission after finalization.
+            const {threadReport, categoryPolicy} = await setupCategoryExpense({role: viewer === 'admin' ? CONST.POLICY.ROLE.ADMIN : CONST.POLICY.ROLE.USER});
+            if (viewer === 'manager') {
+                await act(async () => {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {managerID: currentUserAccountID});
+                });
+            }
+
+            // When that viewer opens the expense.
+            renderMoneyRequestView(threadReport, categoryPolicy);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the empty selector remains available because this viewer can still act on it.
+            expect(screen.getByRole('button', {name: fieldLabel('common.category')})).toBeOnTheScreen();
+            expect(screen.getByLabelText(fieldLabel('common.category')).props.accessibilityState).toMatchObject({expanded: false});
+        });
     });
 
     it.each([false, true])('omits a tag list without tags while preserving an enabled sibling: %p', async (hasEnabledSibling) => {
@@ -1367,6 +1465,75 @@ describe('MoneyRequestView edit fields', () => {
         });
     });
 
+    it('hides the vendor row on a non-reimbursable self-DM expense even when the fallback workspace has QBO vendor matching', async () => {
+        // Given a non-reimbursable self-DM (tracked) expense and a fallback workspace with QBO vendor matching enabled
+        const selfDMReportID = 'self_dm_mrv_vendor';
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: selfDMReportID,
+            parentReportActionID,
+        };
+
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, {
+                reportID: selfDMReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                ownerAccountID: 1,
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${selfDMReportID}`, {
+                [parentReportActionID]: {
+                    ...LHNTestUtils.getFakeReportAction(),
+                    reportActionID: parentReportActionID,
+                    reportID: selfDMReportID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    actorAccountID: 1,
+                    originalMessage: {
+                        type: CONST.IOU.REPORT_ACTION_TYPE.TRACK,
+                        IOUTransactionID: transactionID,
+                        amount: 5000,
+                        currency: CONST.CURRENCY.USD,
+                    },
+                },
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                reimbursable: false,
+            });
+            await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, policyID);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+                connections: {
+                    [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                        config: {
+                            nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD,
+                            canCreateVendors: true,
+                        },
+                        data: {vendors: [{id: 'v-1', name: 'Acme Co', currency: CONST.CURRENCY.USD, email: 'acme@example.com'}]},
+                    },
+                },
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the self-DM expense renders in MoneyRequestView
+        render(
+            <ComposeProviders components={[OnyxListItemProvider]}>
+                <ScreenWrapperStatusContext.Provider value={SCREEN_WRAPPER_STATUS}>
+                    <MoneyRequestView
+                        transactionThreadReport={threadReport}
+                        parentReportID={selfDMReportID}
+                        expensePolicy={undefined}
+                    />
+                </ScreenWrapperStatusContext.Provider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the Vendor field is hidden because self-DM expenses do not belong to a workspace
+        expect(screen.queryByLabelText(fieldLabel('common.vendor'))).not.toBeOnTheScreen();
+    });
+
     it('shows the vendor row on Sage Intacct without the vendorMatching beta because Intacct (R2) is generally available', async () => {
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
@@ -1436,7 +1603,7 @@ describe('MoneyRequestView edit fields', () => {
     it.each([
         {isBetaEnabled: false, reimbursable: false, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: true},
         {isBetaEnabled: true, reimbursable: false, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: true},
-        {isBetaEnabled: false, reimbursable: true, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: true},
+        {isBetaEnabled: false, reimbursable: true, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: false},
         {isBetaEnabled: false, reimbursable: false, reportType: CONST.REPORT.TYPE.INVOICE, readonly: false, shouldShowVendor: false},
         {isBetaEnabled: false, reimbursable: false, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: true, shouldShowVendor: true},
     ])('preserves Campfire vendor field eligibility for %j', async ({isBetaEnabled, reimbursable, reportType, readonly, shouldShowVendor}) => {
@@ -1841,6 +2008,40 @@ describe('MoneyRequestView edit fields', () => {
             });
             expect(screen.queryByLabelText(fieldLabel(commuterDistanceDescription))).not.toBeOnTheScreen();
         });
+    });
+
+    it('shows the odometer readings under the Distance field of an odometer expense', async () => {
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+
+        // Given an odometer expense, whose readings are only in the merchant that the distance fields replace
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER,
+                merchant: '10.00 mi @ $0.67 / mi (odometer start: 148470, odometer end: 148480)',
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, quantity: 10, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                    odometerStart: 148470,
+                    odometerEnd: 148480,
+                },
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the expense is rendered
+        renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the readings show under the Distance field, which `translate` mocks as the key
+        await waitFor(() => {
+            expect(screen.getByLabelText(fieldLabel('common.distance'))).toBeOnTheScreen();
+        });
+        expect(screen.getByText('distance.odometer.startAndEndReadings')).toBeOnTheScreen();
     });
 
     describe('reservation nights hint under the Category field', () => {
