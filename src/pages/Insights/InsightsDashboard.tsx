@@ -40,9 +40,10 @@ import type {AIInsight, InsightsDashboard as InsightsDashboardRecord, InsightsDa
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import viewRef from '@src/types/utils/viewRef';
 
+import type {ComponentRef} from 'react';
 import type {OnyxCollection} from 'react-native-onyx';
 
-import React, {useRef, useState} from 'react';
+import React, {useLayoutEffect, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, FadeOut, LinearTransition} from 'react-native-reanimated';
 
@@ -224,6 +225,11 @@ function InsightsDashboardContent({
     const layoutTransition = !isReducedMotionEnabled && previousAIRowContentKey !== aiRowContentKey ? INSIGHTS_ROW_LAYOUT_TRANSITION : undefined;
     const icons = useMemoizedLazyExpensifyIcons(['OfflineCloud']);
     const triggerScrollEvent = useScrollEventEmitter();
+    const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+    // Switching tabs doesn't remount the ScrollView, so it keeps the old scroll offset. Reset it on dashboardID change; a `key` would replay the fade animation.
+    useLayoutEffect(() => {
+        scrollViewRef.current?.scrollTo({y: 0, animated: false});
+    }, [dashboardID]);
     const shouldShowStandInView = state === INSIGHTS_DASHBOARD_STATE.NO_EXPENSES || state === INSIGHTS_DASHBOARD_STATE.EMPTY || state === INSIGHTS_DASHBOARD_STATE.UPSELL;
     const scrollProps = useTabRootScrollProps(shouldShowStandInView ? [styles.flexGrow1, styles.flexShrink0] : [styles.flexGrow1, !shouldUseNarrowLayout && pageGutter, styles.pb5], {
         hasBottomSafeAreaPadding: true,
@@ -310,6 +316,7 @@ function InsightsDashboardContent({
         return (
             <TabRootScrollViewMarker>
                 <ScrollView
+                    ref={scrollViewRef}
                     {...scrollProps}
                     addBottomSafeAreaPadding
                 >
@@ -434,6 +441,7 @@ function InsightsDashboardContent({
     return (
         <TabRootScrollViewMarker>
             <ScrollView
+                ref={scrollViewRef}
                 style={styles.insightsDashboardScrollView}
                 onScroll={triggerScrollEvent}
                 scrollEventThrottle={CONST.TIMING.MIN_SMOOTH_SCROLL_EVENT_THROTTLE}
