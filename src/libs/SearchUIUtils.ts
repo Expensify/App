@@ -150,6 +150,7 @@ import isSearchTopmostFullScreenRoute from './Navigation/helpers/isSearchTopmost
 import Navigation from './Navigation/Navigation';
 import {getObjectKeys, hasKey} from './ObjectUtils';
 import Parser from './Parser';
+import {getAllSnapshotPersonalDetails, getSnapshotPersonalDetail} from './PersonalDetailsCollection';
 import {getLoginByAccountID, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {isMapOrGPSRequired} from './PolicyDistanceRatesUtils';
 import {
@@ -1527,8 +1528,8 @@ function getIOUReportName(
     data: OnyxTypes.SearchResults['data'],
     reportItem: TransactionReportGroupListItemType,
 ) {
-    const payerPersonalDetails = reportItem.managerID ? data.personalDetailsList?.[reportItem.managerID] : emptyPersonalDetails;
-    // For cases where the data personal detail for manager ID do not exist in search data.personalDetailsList
+    const payerPersonalDetails = reportItem.managerID ? getSnapshotPersonalDetail(data, reportItem.managerID) : emptyPersonalDetails;
+    // For cases where the data personal detail for manager ID do not exist in the search snapshot
     // we fallback to the display name of the personal detail data from onyx.
     const payerName =
         payerPersonalDetails?.displayName ??
@@ -2106,8 +2107,9 @@ function getTransactionsSections({
         hasDeletedTransaction,
     } = classifyAndPreprocess(data);
 
-    const personalDetailsMap = new Map(Object.entries(data.personalDetailsList ?? {}));
-    const mergedPersonalDetails = mergePersonalDetailsLists(onyxPersonalDetailsList, data.personalDetailsList);
+    const snapshotPersonalDetails = getAllSnapshotPersonalDetails(data);
+    const personalDetailsMap = new Map(Object.entries(snapshotPersonalDetails ?? {}));
+    const mergedPersonalDetails = mergePersonalDetailsLists(onyxPersonalDetailsList, snapshotPersonalDetails);
 
     const transactionsSections: TransactionListItemType[] = [];
 
@@ -2149,7 +2151,7 @@ function getTransactionsSections({
             const cardHolderAccountID = transactionItem.cardID ? cardList?.[transactionItem.cardID]?.accountID : undefined;
             const fromAccountID = cardHolderAccountID ?? reportAction?.actorAccountID ?? report?.ownerAccountID;
             const from = fromAccountID ? (personalDetailsMap.get(fromAccountID.toString()) ?? onyxPersonalDetailsList?.[fromAccountID] ?? emptyPersonalDetails) : emptyPersonalDetails;
-            const to = getToFieldValueForTransaction(transactionItem, report, data.personalDetailsList, reportAction);
+            const to = getToFieldValueForTransaction(transactionItem, report, snapshotPersonalDetails, reportAction);
             const isIOUReport = report?.type === CONST.REPORT.TYPE.IOU;
 
             const {formattedFrom, formattedTo, formattedTotal, formattedMerchant, date, posted} = getTransactionItemCommonFormattedProperties(
@@ -2557,7 +2559,7 @@ function getActions(
         return allActions.length > 0 ? allActions : [CONST.SEARCH.ACTION_TYPES.DONE];
     }
 
-    const ownerLogin = getLoginByAccountID(report.ownerAccountID, data.personalDetailsList);
+    const ownerLogin = getSnapshotPersonalDetail(data, report.ownerAccountID)?.login;
 
     // canApproveIOU covers expense reports only, so bills use the bill check that the report header uses.
     const canApprove = isBillReport(report)
@@ -2679,7 +2681,7 @@ function getTripSections(data: OnyxTypes.SearchResults['data'], formatPhoneNumbe
         .filter((trip) => trip?.chatType === CONST.REPORT.CHAT_TYPE.TRIP_ROOM)
         .map((trip) => {
             // Trip rooms have no owner, so the traveler comes from travelerAccountID
-            const traveler = data.personalDetailsList?.[trip.travelerAccountID ?? CONST.DEFAULT_NUMBER_ID] ?? emptyPersonalDetails;
+            const traveler = getSnapshotPersonalDetail(data, trip.travelerAccountID) ?? emptyPersonalDetails;
             // Opening the room overwrites the snapshot's report total with the room's own 0, so read the fare the backend computes it from
             const totalFare = data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${trip.reportID}`]?.tripData?.payload?.tripPaymentInfo?.totalFare;
 
@@ -2715,6 +2717,7 @@ function getTaskSections(
 ): [TaskListItemType[], number] {
     const {shouldShowYearCreated} = shouldShowYear(data);
     const currentQueryJSON = queryJSON ?? getCurrentSearchQueryJSON();
+    const personalDetails = getAllSnapshotPersonalDetails(data);
     const tasks = Object.keys(data)
         .filter(isReportEntry)
         // Ensure that the reports that were passed are tasks, and not some other
@@ -2722,7 +2725,6 @@ function getTaskSections(
         .filter((key) => data[key].type === CONST.REPORT.TYPE.TASK)
         .map((key) => {
             const taskItem = data[key];
-            const personalDetails = data.personalDetailsList;
             // Task rows carry their creator's accountID, a field the report type does not declare
             const accountID = 'accountID' in taskItem && typeof taskItem.accountID === 'number' ? taskItem.accountID : CONST.DEFAULT_NUMBER_ID;
             const managerID = taskItem.managerID ?? CONST.DEFAULT_NUMBER_ID;
@@ -2963,7 +2965,7 @@ function getReportActionsSections(
             for (const reportAction of reportActions) {
                 // Always use the container reportID so "In <chat name>" rows open the parent chat, not a child task/thread report.
                 const reportID = reportIDFromKey;
-                const from = reportAction.accountID ? (data.personalDetailsList?.[reportAction.accountID] ?? emptyPersonalDetails) : emptyPersonalDetails;
+                const from = reportAction.accountID ? (getSnapshotPersonalDetail(data, reportAction.accountID) ?? emptyPersonalDetails) : emptyPersonalDetails;
                 const report =
                     getReportOrDraftReport({reportID}) ??
                     getReportOrDraftReport({reportID: reportAction.reportID}) ??
@@ -3233,7 +3235,7 @@ function getReportSections({
     const reportIDToTransactions: Record<string, TransactionReportGroupListItemType> = {};
 
     const orderedKeys: string[] = [...reportKeys, ...transactionKeys];
-    const mergedPersonalDetails = mergePersonalDetailsLists(onyxPersonalDetailsList, data.personalDetailsList);
+    const mergedPersonalDetails = mergePersonalDetailsLists(onyxPersonalDetailsList, getAllSnapshotPersonalDetails(data));
 
     for (const key of orderedKeys) {
         // The bill receiver pays the vendor's invoice through its linked bill, so that invoice gets no row and the bill shows once.
@@ -3462,7 +3464,7 @@ function getReportSections({
                 // A bill comes from its vendor, not from the policy that owns it, so From keeps the bill sender.
                 const sectionReport = data?.[reportKey];
                 const fromAccountID = sectionReport?.billSenderAccountID ?? sectionReport?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
-                reportSection.from = data?.personalDetailsList?.[fromAccountID] ?? emptyPersonalDetails;
+                reportSection.from = getSnapshotPersonalDetail(data, fromAccountID) ?? emptyPersonalDetails;
                 reportSection.isAllScanning = hadTransactions ? !!reportSection.isAllScanning && isScanning(transaction) : isScanning(transaction);
             }
         }
@@ -3783,7 +3785,7 @@ function getMemberSections(
                 continue;
             }
 
-            const personalDetails = data.personalDetailsList?.[memberGroup.accountID] ?? onyxPersonalDetailsList?.[memberGroup.accountID] ?? emptyPersonalDetails;
+            const personalDetails = getSnapshotPersonalDetail(data, memberGroup.accountID) ?? onyxPersonalDetailsList?.[memberGroup.accountID] ?? emptyPersonalDetails;
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, groupBy, memberGroup);
             const formattedName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: personalDetails, translate, formatPhoneNumber});
             const section = {
@@ -3976,7 +3978,7 @@ function getCardSections(
             if (!('cardID' in cardGroup) || !cardGroup.cardID) {
                 continue;
             }
-            const personalDetails = data.personalDetailsList?.[cardGroup.accountID] ?? emptyPersonalDetails;
+            const personalDetails = getSnapshotPersonalDetail(data, cardGroup.accountID) ?? emptyPersonalDetails;
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.CARD, cardGroup);
 
             const card = cardList?.[cardGroup.cardID];
@@ -8296,6 +8298,7 @@ function getColumnsToShow({
     }
 
     const {moneyRequestReportActionsByTransactionID} = Array.isArray(data) ? {} : createReportActionsLookupMaps(data);
+    const snapshotPersonalDetails = Array.isArray(data) ? undefined : getAllSnapshotPersonalDetails(data);
     const updateColumns = (transaction: SearchTransaction) => {
         const transactionWithSearchFields = transaction as OnyxTypes.Transaction & {policy?: OnyxTypes.Policy; report?: OnyxTypes.Report};
         const transactionReport = transactionWithSearchFields.report ?? (Array.isArray(data) ? undefined : data[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`]);
@@ -8400,7 +8403,7 @@ function getColumnsToShow({
                 }
 
                 const reportAction = moneyRequestReportActionsByTransactionID?.get(transaction.transactionID);
-                const toFieldValue = getToFieldValueForTransaction(transaction, transactionReport, data.personalDetailsList, reportAction);
+                const toFieldValue = getToFieldValueForTransaction(transaction, transactionReport, snapshotPersonalDetails, reportAction);
                 if (toFieldValue.accountID) {
                     columns[CONST.SEARCH.TABLE_COLUMNS.TO] = true;
                 }
@@ -8437,7 +8440,7 @@ function getColumnsToShow({
                 columns[CONST.SEARCH.TABLE_COLUMNS.TAG] = true;
             }
 
-            const toFieldValue = getToFieldValueForTransaction(transaction, transactionReport, data.personalDetailsList, reportAction);
+            const toFieldValue = getToFieldValueForTransaction(transaction, transactionReport, snapshotPersonalDetails, reportAction);
             if (!shouldUseStrictDefaultExpenseColumns && toFieldValue.accountID && toFieldValue.accountID !== currentAccountID && !columns[CONST.SEARCH.TABLE_COLUMNS.TO]) {
                 columns[CONST.SEARCH.TABLE_COLUMNS.TO] = !!transactionReport && !isOpenReport(transactionReport);
             }

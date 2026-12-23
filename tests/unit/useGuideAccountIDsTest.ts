@@ -8,6 +8,7 @@ import type {PersonalDetailsList} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
+import {mergePersonalDetailsList, setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const GUIDE_ACCOUNT_ID = 8;
@@ -23,7 +24,7 @@ describe('useGuideAccountIDs', () => {
     beforeEach(async () => {
         await act(async () => {
             await Onyx.clear();
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await setPersonalDetailsList({
                 [GUIDE_ACCOUNT_ID]: {accountID: GUIDE_ACCOUNT_ID, login: GUIDE_LOGIN},
                 [MEMBER_ACCOUNT_ID]: {accountID: MEMBER_ACCOUNT_ID, login: 'member@example.com', displayName: 'Member'},
             });
@@ -40,7 +41,7 @@ describe('useGuideAccountIDs', () => {
 
         // When a member who is not a guide is renamed
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed member'}});
+            await mergePersonalDetailsList({[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed member'}});
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -56,7 +57,7 @@ describe('useGuideAccountIDs', () => {
 
         // When another guide is added to the personal details
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[NEW_GUIDE_ACCOUNT_ID]: {accountID: NEW_GUIDE_ACCOUNT_ID, login: `new.guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
+            await mergePersonalDetailsList({[NEW_GUIDE_ACCOUNT_ID]: {accountID: NEW_GUIDE_ACCOUNT_ID, login: `new.guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
         });
         await waitForBatchedUpdatesWithAct();
 

@@ -49,6 +49,7 @@ import {Linking, StyleSheet} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import {mergePersonalDetailsList, setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatchedUpdates';
@@ -140,7 +141,7 @@ describe('ReportActionItem', () => {
         wrapOnyxWithWaitForBatchedUpdates(Onyx);
         setHasRadio(true);
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.PERSONAL_DETAILS_LIST}`, {
+            await mergePersonalDetailsList({
                 [ACTOR_ACCOUNT_ID]: {
                     accountID: ACTOR_ACCOUNT_ID,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/default-avatar_9.png',
@@ -215,7 +216,7 @@ describe('ReportActionItem', () => {
             await act(async () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`, bill);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${bill.reportID}`, {[createdAction.reportActionID]: createdAction, [action.reportActionID]: action});
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                await mergePersonalDetailsList({
                     [ACTOR_ACCOUNT_ID]: {accountID: ACTOR_ACCOUNT_ID, displayName: 'Receiver'},
                     [senderAccountID]: {accountID: senderAccountID, displayName: 'Sender'},
                     [processorAccountID]: {accountID: processorAccountID, displayName: 'Tom Jones', login: 'tom@example.com'},
@@ -264,7 +265,7 @@ describe('ReportActionItem', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoice.reportID}`, invoice);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${invoice.reportID}`, {billID: 9878});
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${invoice.reportID}`, {[createdAction.reportActionID]: createdAction, [action.reportActionID]: action});
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                await mergePersonalDetailsList({
                     [ACTOR_ACCOUNT_ID]: {accountID: ACTOR_ACCOUNT_ID, displayName: 'Receiver'},
                     [senderAccountID]: {accountID: senderAccountID, displayName: 'Sender'},
                     [processorAccountID]: {accountID: processorAccountID, displayName: 'Tom Jones', login: 'tom@example.com'},
@@ -311,7 +312,7 @@ describe('ReportActionItem', () => {
                     [createdAction.reportActionID]: createdAction,
                     [submittedAction.reportActionID]: submittedAction,
                 });
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                await setPersonalDetailsList({
                     [ACTOR_ACCOUNT_ID]: {accountID: ACTOR_ACCOUNT_ID},
                     [senderAccountID]: {accountID: senderAccountID},
                     [CONST.ACCOUNT_ID.CONCIERGE]: {accountID: CONST.ACCOUNT_ID.CONCIERGE, displayName: 'Concierge', login: CONST.EMAIL.CONCIERGE},
@@ -337,7 +338,7 @@ describe('ReportActionItem', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoice.reportID}`, invoice);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${invoice.reportID}`, {billID: 9883});
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${invoice.reportID}`, {[action.reportActionID]: action});
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                await mergePersonalDetailsList({
                     [ACTOR_ACCOUNT_ID]: {accountID: ACTOR_ACCOUNT_ID, displayName: 'Original receiver'},
                     [currentManagerAccountID]: {accountID: currentManagerAccountID, displayName: 'Current manager'},
                     [CONST.ACCOUNT_ID.CONCIERGE]: {accountID: CONST.ACCOUNT_ID.CONCIERGE, displayName: 'Concierge', login: CONST.EMAIL.CONCIERGE},
@@ -361,7 +362,7 @@ describe('ReportActionItem', () => {
             await act(async () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoice.reportID}`, invoice);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${invoice.reportID}`, {[action.reportActionID]: action});
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[senderAccountID]: {accountID: senderAccountID, displayName: 'Sender'}});
+                await mergePersonalDetailsList({[senderAccountID]: {accountID: senderAccountID, displayName: 'Sender'}});
             });
 
             // When NewDot renders the invoice submission.
@@ -404,7 +405,7 @@ describe('ReportActionItem', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`, bill);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${bill.reportID}`, {[createdAction.reportActionID]: createdAction});
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                await mergePersonalDetailsList({
                     [ACTOR_ACCOUNT_ID]: {accountID: ACTOR_ACCOUNT_ID, displayName: 'Receiver'},
                     [senderAccountID]: {accountID: senderAccountID, displayName: 'Sender'},
                     [CONST.ACCOUNT_ID.CONCIERGE]: {accountID: CONST.ACCOUNT_ID.CONCIERGE, displayName: 'Concierge', login: CONST.EMAIL.CONCIERGE},
@@ -451,7 +452,7 @@ describe('ReportActionItem', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${invoice.reportID}`, {billID: 9886});
                 await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${invoice.reportID}`, {[createdAction.reportActionID]: createdAction});
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                await mergePersonalDetailsList({
                     [ACTOR_ACCOUNT_ID]: {accountID: ACTOR_ACCOUNT_ID, displayName: 'Receiver'},
                     [senderAccountID]: {accountID: senderAccountID, displayName: 'Sender'},
                     [CONST.ACCOUNT_ID.CONCIERGE]: {accountID: CONST.ACCOUNT_ID.CONCIERGE, displayName: 'Concierge', login: CONST.EMAIL.CONCIERGE},
@@ -3215,7 +3216,7 @@ describe('ReportActionItem', () => {
             // Given a new chat with Concierge, whose welcome avatar opens the chat's details. The chat is named after its
             // participant, so Concierge is a participant with its personal details.
             await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.PERSONAL_DETAILS_LIST}`, {
+                await mergePersonalDetailsList({
                     [CONST.ACCOUNT_ID.CONCIERGE]: {accountID: CONST.ACCOUNT_ID.CONCIERGE, displayName: 'Concierge', login: CONST.EMAIL.CONCIERGE},
                 });
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}testReport`, {

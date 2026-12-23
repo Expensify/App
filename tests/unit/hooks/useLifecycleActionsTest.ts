@@ -15,6 +15,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../../utils/createMock';
+import {withPersonalDetails} from '../../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const ACCOUNT_ID = 12345;
@@ -144,7 +145,7 @@ describe('useLifecycleActions', () => {
         await Onyx.multiSet({
             [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const]: {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, managerID: ACCOUNT_ID},
             [ONYXKEYS.ACCOUNT]: {delegatedAccess: {delegate: STORED_DELEGATE_EMAIL}},
-            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[STORED_DELEGATE_ACCOUNT_ID]: {accountID: STORED_DELEGATE_ACCOUNT_ID, login: STORED_DELEGATE_EMAIL}},
+            ...withPersonalDetails({[STORED_DELEGATE_ACCOUNT_ID]: {accountID: STORED_DELEGATE_ACCOUNT_ID, login: STORED_DELEGATE_EMAIL}}),
         });
         await waitForBatchedUpdates();
         const {result} = renderHook(() =>

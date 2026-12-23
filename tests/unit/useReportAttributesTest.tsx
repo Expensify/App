@@ -16,6 +16,7 @@ import type {PropsWithChildren} from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import {mergePersonalDetailsList, withPersonalDetails} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const CURRENT_USER_ACCOUNT_ID = 1;
@@ -75,10 +76,10 @@ const transaction = {transactionID: TRANSACTION_ID, reportID: EXPENSE_REPORT_ID,
 async function seedAccount() {
     await Onyx.multiSet({
         [ONYXKEYS.SESSION]: {accountID: CURRENT_USER_ACCOUNT_ID, email: 'user1@test.com'},
-        [ONYXKEYS.PERSONAL_DETAILS_LIST]: {
+        ...withPersonalDetails({
             [CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'user1@test.com', displayName: 'User One'},
             [OTHER_ACCOUNT_ID]: {accountID: OTHER_ACCOUNT_ID, login: 'user2@test.com', displayName: 'User Two'},
-        },
+        }),
         [`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}` as const]: policy,
         [`${ONYXKEYS.COLLECTION.REPORT}${WORKSPACE_CHAT_ID}` as const]: workspaceChat,
         [`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}` as const]: expenseReport,
@@ -113,7 +114,7 @@ describe('useReportAttributes', () => {
         expect(initialAttributes?.[DM_ID]?.reportName).toBe('User Two');
 
         // When a personal detail changes in a field no report name reads
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[OTHER_ACCOUNT_ID]: {avatar: 'https://example.com/avatar.png'}});
+        await mergePersonalDetailsList({[OTHER_ACCOUNT_ID]: {avatar: 'https://example.com/avatar.png'}});
         await waitForBatchedUpdatesWithAct();
 
         // Then consumers get the same map back, so they don't re-render
@@ -185,7 +186,7 @@ describe('useReportAttributes', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the live report changes
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[OTHER_ACCOUNT_ID]: {displayName: 'Renamed Person'}});
+        await mergePersonalDetailsList({[OTHER_ACCOUNT_ID]: {displayName: 'Renamed Person'}});
         await waitForBatchedUpdatesWithAct();
 
         // Then the name follows the live data, as the derived value always did

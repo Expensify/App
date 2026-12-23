@@ -322,7 +322,6 @@
 "../../src/components/ZeroWidthView/index.tsx"	"no-restricted-syntax"	2
 "../../src/CONFIG.ts"	"import/no-named-as-default"	1
 "../../src/CONST/runtimeConfigured.ts"	"import/no-named-as-default"	1
-"../../src/CONST/runtimeConfigured.ts"	"rulesdir/no-direct-personal-details-list"	1
 "../../src/DeepLinkHandler.tsx"	"no-restricted-syntax"	1
 "../../src/Expensify.tsx"	"no-restricted-syntax"	1
 "../../src/Expensify.tsx"	"react-hooks/refs"	1
@@ -387,7 +386,6 @@
 "../../src/libs/actions/connections/SageIntacct.ts"	"no-restricted-syntax"	2
 "../../src/libs/actions/connections/Xero.ts"	"no-restricted-syntax"	2
 "../../src/libs/actions/Delegate.ts"	"no-restricted-syntax"	4
-"../../src/libs/actions/Delegate.ts"	"rulesdir/no-direct-personal-details-list"	1
 "../../src/libs/actions/Domain.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/ExitSurvey.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/getCompanyCardBankConnection/index.tsx"	"no-restricted-imports"	1
@@ -443,7 +441,6 @@
 "../../src/libs/actions/Policy/Member.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/libs/actions/Policy/Member.ts"	"no-restricted-imports"	1
 "../../src/libs/actions/Policy/Member.ts"	"no-restricted-syntax"	7
-"../../src/libs/actions/Policy/Member.ts"	"rulesdir/no-direct-personal-details-list"	1
 "../../src/libs/actions/Policy/Member.ts"	"rulesdir/no-onyx-connect"	1
 "../../src/libs/actions/Policy/PerDiem.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/Policy/Plan.ts"	"no-restricted-syntax"	1
@@ -527,7 +524,6 @@
 "../../src/libs/MergeTransactionUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	5
 "../../src/libs/Middleware/HandleUnusedOptimisticID.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/Middleware/HandleUnusedOptimisticID.ts"	"no-restricted-syntax"	1
-"../../src/libs/Middleware/HandleUnusedOptimisticID.ts"	"rulesdir/no-direct-personal-details-list"	1
 "../../src/libs/Middleware/Reauthentication.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/Middleware/RecordFullReconnectTime.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/Middleware/SaveResponseInOnyx.ts"	"no-restricted-syntax"	1
@@ -598,7 +594,6 @@
 "../../src/libs/ShortcutManager/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/SidebarUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/StatusBar/types.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/libs/telemetry/TelemetrySynchronizer.ts"	"rulesdir/no-direct-personal-details-list"	1
 "../../src/libs/TransactionUtils/duplicates.ts"	"unicorn/prefer-array-flat-map"	1
 "../../src/libs/TransactionUtils/index.ts"	"import/no-cycle"	2
 "../../src/libs/Violations/ViolationsUtils.ts"	"import/no-cycle"	2

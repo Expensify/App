@@ -6,6 +6,7 @@ import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 
 import type {InsightsDetailsParamList} from '@libs/Navigation/types';
+import {getSnapshotPersonalDetail} from '@libs/PersonalDetailsCollection';
 
 import type {InsightsChartSpec, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import INSIGHTS_DASHBOARD_SPECS, {getChartSpec} from '@pages/Insights/dashboardSpecs';
@@ -60,7 +61,7 @@ function useInsightsDetailsItem(params: InsightsDetailsParamList[typeof SCREENS.
     const excludedItemKeys = useInsightsExclusions(chartSpec?.rankedItems ? chartSpec.graphKey : undefined);
     const chartQueryJSON = dashboardID && chartSpec ? buildChartSnapshotQueryJSON(dashboardID, chartSpec, filters, undefined, excludedItemKeys) : undefined;
     const [chartMember] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${chartQueryJSON?.hash}`, {
-        selector: (snapshot) => (memberAccountID === undefined ? undefined : snapshot?.data?.personalDetailsList?.[memberAccountID]),
+        selector: (snapshot) => (snapshot?.data ? getSnapshotPersonalDetail(snapshot.data, memberAccountID) : undefined),
     });
 
     // The item's color on the chart. A comparison draws the donut as bars, which are colored by a different ranking

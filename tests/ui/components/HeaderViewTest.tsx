@@ -33,6 +33,7 @@ import Onyx from 'react-native-onyx';
 
 import {createRandomReport, createRegularChat} from '../../utils/collections/reports';
 import createMock from '../../utils/createMock';
+import {mergePersonalDetailsList, setPersonalDetailsList, withPersonalDetails} from '../../utils/PersonalDetailsTestUtils';
 import {translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
@@ -107,12 +108,12 @@ describe('HeaderView', () => {
             await Onyx.multiSet(
                 createMock<KeyValueMapping>({
                     [reportKey]: report,
-                    [ONYXKEYS.PERSONAL_DETAILS_LIST]: {
+                    ...withPersonalDetails({
                         [accountID]: {
                             accountID,
                             displayName,
                         },
-                    },
+                    }),
                 }),
             );
         });
@@ -137,7 +138,7 @@ describe('HeaderView', () => {
         // When the invoice receiver display name is updated
         displayName = 'test edit';
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await mergePersonalDetailsList({
                 [accountID]: {
                     displayName,
                 },
@@ -174,7 +175,7 @@ describe('HeaderView', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chronosReport.reportID}`, chronosReport);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReport.reportID}`, threadReport);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chronosReport.reportID}`, {[parentAction.reportActionID]: parentAction});
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await setPersonalDetailsList({
                 [CONST.ACCOUNT_ID.CHRONOS]: {accountID: CONST.ACCOUNT_ID.CHRONOS, displayName: 'Chronos'},
             });
             await Onyx.set(ONYXKEYS.NVP_CHRONOS_TIME_TRACKING, {startTime: isTimerRunning ? '2026-12-14 10:00:00' : ''});
@@ -537,7 +538,7 @@ describe('HeaderView', () => {
         await act(async () => {
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await mergePersonalDetailsList(personalDetailsList);
             await Onyx.merge(ONYXKEYS.ACCOUNT, {accountManagerAccountID, accountManagerCalendarLink});
         });
 
@@ -555,7 +556,7 @@ describe('HeaderView', () => {
         const report = createRegularChat(501, [currentUserAccountID]);
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await mergePersonalDetailsList(personalDetailsList);
             await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, report.reportID);
             await Onyx.merge(ONYXKEYS.ACCOUNT, {accountManagerAccountID, accountManagerCalendarLink});
         });
@@ -574,7 +575,7 @@ describe('HeaderView', () => {
         const report = createRegularChat(501, [currentUserAccountID]);
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await mergePersonalDetailsList(personalDetailsList);
             await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, report.reportID);
         });
 
@@ -599,7 +600,7 @@ describe('HeaderView', () => {
         await act(async () => {
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await mergePersonalDetailsList(personalDetailsList);
             await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, isConciergeChat ? report.reportID : '503');
             await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {chatReportID: report.reportID});
             await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {companySize: CONST.ONBOARDING_COMPANY_SIZE.MICRO_SMALL});
@@ -627,7 +628,7 @@ describe('HeaderView', () => {
         const report = createRegularChat(501, [currentUserAccountID]);
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await mergePersonalDetailsList(personalDetailsList);
             await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, report.reportID);
         });
         renderHeader(report.reportID);
@@ -645,7 +646,7 @@ describe('HeaderView', () => {
         const report = createRegularChat(501, [currentUserAccountID]);
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await mergePersonalDetailsList(personalDetailsList);
             await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, report.reportID);
         });
         mockUseNetwork.mockReturnValue({isOffline: true});
@@ -665,7 +666,7 @@ describe('HeaderView', () => {
         await act(async () => {
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await mergePersonalDetailsList(personalDetailsList);
         });
 
         // When the chat header renders
@@ -682,7 +683,7 @@ describe('HeaderView', () => {
         await act(async () => {
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await mergePersonalDetailsList(personalDetailsList);
             await Onyx.merge(ONYXKEYS.ACCOUNT, {accountManagerAccountID});
         });
 
@@ -699,7 +700,7 @@ describe('HeaderView', () => {
         await act(async () => {
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await mergePersonalDetailsList(personalDetailsList);
             await Onyx.merge(ONYXKEYS.ACCOUNT, {accountManagerAccountID, accountManagerCalendarLink});
         });
 
@@ -716,7 +717,7 @@ describe('HeaderView', () => {
         await act(async () => {
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await mergePersonalDetailsList(personalDetailsList);
         });
         renderHeader(report.reportID);
         await waitForBatchedUpdatesWithAct();
@@ -724,7 +725,7 @@ describe('HeaderView', () => {
 
         // When the details of someone who isn't in the chat are updated
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountManagerAccountID]: {displayName: 'Renamed Account Manager'}});
+            await mergePersonalDetailsList({[accountManagerAccountID]: {displayName: 'Renamed Account Manager'}});
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -738,7 +739,7 @@ describe('HeaderView', () => {
         await act(async () => {
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await mergePersonalDetailsList(personalDetailsList);
         });
         renderHeader(report.reportID);
         await waitForBatchedUpdatesWithAct();
@@ -747,7 +748,7 @@ describe('HeaderView', () => {
 
         // When that participant is renamed
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[otherAccountID]: {displayName: 'Renamed Participant'}});
+            await mergePersonalDetailsList({[otherAccountID]: {displayName: 'Renamed Participant'}});
         });
         await waitForBatchedUpdatesWithAct();
 

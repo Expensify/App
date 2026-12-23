@@ -18,6 +18,7 @@ import {createNavigationContainerRef, NavigationContainer} from '@react-navigati
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import {buildPersonalDetails} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -93,7 +94,7 @@ describe('ProductMarketingWindow across navigation', () => {
             await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
             // An old first sign-in so the account-age gate is satisfied and the window can show.
             await Onyx.set(ONYXKEYS.NVP_PRIVATE_FIRST_SIGN_IN_DATE, '2026-01-01 00:00:00');
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await setPersonalDetailsList({
                 [USER_ACCOUNT_ID]: buildPersonalDetails(USER_EMAIL, USER_ACCOUNT_ID, 'User'),
             });
             await Onyx.merge(ONYXKEYS.SESSION, {email: USER_EMAIL, accountID: USER_ACCOUNT_ID});

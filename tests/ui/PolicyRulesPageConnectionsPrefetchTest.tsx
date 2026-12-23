@@ -20,6 +20,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import {buildPersonalDetails} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -125,7 +126,7 @@ describe('PolicyRulesPageRevamp connection data', () => {
             await Onyx.set(ONYXKEYS.HAS_LOADED_APP, true);
             await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy());
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[USER_ACCOUNT_ID]: buildPersonalDetails(USER_EMAIL, USER_ACCOUNT_ID, 'Admin')});
+            await setPersonalDetailsList({[USER_ACCOUNT_ID]: buildPersonalDetails(USER_EMAIL, USER_ACCOUNT_ID, 'Admin')});
             await Onyx.merge(ONYXKEYS.SESSION, {email: USER_EMAIL, accountID: USER_ACCOUNT_ID});
             await waitForBatchedUpdatesWithAct();
         });
@@ -150,7 +151,7 @@ describe('PolicyRulesPageRevamp connection data', () => {
             await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy());
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {connections: {[CONST.POLICY.CONNECTIONS.NAME.XERO]: {config: {isConfigured: true}}}});
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[USER_ACCOUNT_ID]: buildPersonalDetails(USER_EMAIL, USER_ACCOUNT_ID, 'Admin')});
+            await setPersonalDetailsList({[USER_ACCOUNT_ID]: buildPersonalDetails(USER_EMAIL, USER_ACCOUNT_ID, 'Admin')});
             await Onyx.merge(ONYXKEYS.SESSION, {email: USER_EMAIL, accountID: USER_ACCOUNT_ID});
             await waitForBatchedUpdatesWithAct();
         });
@@ -175,7 +176,7 @@ describe('PolicyRulesPageRevamp connection data', () => {
             await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy());
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {connections: {[CONST.POLICY.CONNECTIONS.NAME.GUSTO]: {config: {}}}});
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[USER_ACCOUNT_ID]: buildPersonalDetails(USER_EMAIL, USER_ACCOUNT_ID, 'Admin')});
+            await setPersonalDetailsList({[USER_ACCOUNT_ID]: buildPersonalDetails(USER_EMAIL, USER_ACCOUNT_ID, 'Admin')});
             await Onyx.merge(ONYXKEYS.SESSION, {email: USER_EMAIL, accountID: USER_ACCOUNT_ID});
             await waitForBatchedUpdatesWithAct();
         });
@@ -204,7 +205,7 @@ describe('PolicyRulesPageRevamp connection data', () => {
                 role: CONST.POLICY.ROLE.USER,
                 employeeList: {[USER_EMAIL]: {email: USER_EMAIL, role: CONST.POLICY.ROLE.USER}},
             });
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[USER_ACCOUNT_ID]: buildPersonalDetails(USER_EMAIL, USER_ACCOUNT_ID, 'Member')});
+            await setPersonalDetailsList({[USER_ACCOUNT_ID]: buildPersonalDetails(USER_EMAIL, USER_ACCOUNT_ID, 'Member')});
             await Onyx.merge(ONYXKEYS.SESSION, {email: USER_EMAIL, accountID: USER_ACCOUNT_ID});
             await waitForBatchedUpdatesWithAct();
         });

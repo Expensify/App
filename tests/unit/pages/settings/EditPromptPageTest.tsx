@@ -25,6 +25,7 @@ import {Platform, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../../../utils/createMock';
+import {withPersonalDetails} from '../../../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
 
 let mockSubmit: (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_AGENT_PROMPT_FORM>) => void;
@@ -230,7 +231,7 @@ describe('EditPromptPage', () => {
         await Onyx.multiSet({
             // This tab holds the real agent's record and server details, so it can save
             [`${ONYXKEYS.COLLECTION.AGENT}${realAccountID}` as const]: {prompt: 'Saved prompt'},
-            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[realAccountID]: {accountID: realAccountID, displayName: 'Saved name', login: 'agent+13001@expensify.ai'}},
+            ...withPersonalDetails({[realAccountID]: {accountID: realAccountID, displayName: 'Saved name', login: 'agent+13001@expensify.ai'}}),
             [ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING]: mappingExistsOnMount ? {[optimisticAccountID]: realAccountID} : {},
         });
         mockUseOnyx.mockImplementation(jest.requireActual<{default: typeof useOnyx}>('@hooks/useOnyx').default);
@@ -282,7 +283,7 @@ describe('EditPromptPage', () => {
         // so a save could write into a record this tab doesn't hold
         await Onyx.multiSet({
             [`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}` as const]: {prompt: 'Pending prompt', fallbackDisplayName: 'Pending name'},
-            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[realAccountID]: {accountID: realAccountID, displayName: 'Created name', login: 'agent+15001@expensify.ai'}},
+            ...withPersonalDetails({[realAccountID]: {accountID: realAccountID, displayName: 'Created name', login: 'agent+15001@expensify.ai'}}),
             [ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING]: {[optimisticAccountID]: realAccountID},
         });
         mockUseOnyx.mockImplementation(jest.requireActual<{default: typeof useOnyx}>('@hooks/useOnyx').default);

@@ -16,6 +16,7 @@ import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 import {measureAsyncFunction, measureRenders} from 'reassure';
 
+import {mergePersonalDetailsList, setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const ROW_COUNT = 50;
@@ -83,13 +84,13 @@ function SearchRowsWithAttendees({attendeesByRow = rows}: {attendeesByRow?: Atte
 }
 
 async function seed(personalDetailsList: PersonalDetailsList) {
-    await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+    await setPersonalDetailsList(personalDetailsList);
     await waitForBatchedUpdates();
 }
 
 async function renameUnrelatedUser(label: string) {
     for (let index = 0; index < WRITES_PER_SCENARIO; index++) {
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[UNRELATED_ACCOUNT_ID]: {displayName: `Unrelated ${label}-${index}`}});
+        await mergePersonalDetailsList({[UNRELATED_ACCOUNT_ID]: {displayName: `Unrelated ${label}-${index}`}});
         await waitForBatchedUpdates();
     }
 }
@@ -136,7 +137,7 @@ describe('AttendeesCell on personal details writes', () => {
             // When the first account is closed and reopened in turn, so the login resolves to the other account and back
             for (let index = 0; index < WRITES_PER_SCENARIO; index++) {
                 isFirstAccountClosed = !isFirstAccountClosed;
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[SHARED_ATTENDEE_ACCOUNT_ID]: {isClosed: isFirstAccountClosed}});
+                await mergePersonalDetailsList({[SHARED_ATTENDEE_ACCOUNT_ID]: {isClosed: isFirstAccountClosed}});
                 await waitForBatchedUpdates();
             }
         };

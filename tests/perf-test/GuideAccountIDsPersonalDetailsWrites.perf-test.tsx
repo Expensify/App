@@ -18,6 +18,7 @@ import {measureAsyncFunction, measureRenders} from 'reassure';
 
 import createMock from '../utils/createMock';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
+import {mergePersonalDetailsList, withPersonalDetails} from '../utils/PersonalDetailsTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatchedUpdates';
@@ -133,7 +134,7 @@ function GuideConsumers() {
 
 async function seed(personalDetails: PersonalDetailsList) {
     await Onyx.multiSet({
-        [ONYXKEYS.PERSONAL_DETAILS_LIST]: personalDetails,
+        ...withPersonalDetails(personalDetails),
         [ONYXKEYS.BETAS]: [CONST.BETAS.DEFAULT_ROOMS],
         [ONYXKEYS.NVP_PRIORITY_MODE]: CONST.PRIORITY_MODE.GSD,
         [ONYXKEYS.IS_LOADING_REPORT_DATA]: false,
@@ -177,7 +178,7 @@ describe('Guide accountIDs consumers on personal details writes', () => {
 
             // When that user is renamed repeatedly, which leaves the set of guides unchanged
             for (let index = 0; index < WRITES_PER_SCENARIO; index++) {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[UNRELATED_ACCOUNT_ID]: {displayName: `Unrelated ${run}-${index}`}});
+                await mergePersonalDetailsList({[UNRELATED_ACCOUNT_ID]: {displayName: `Unrelated ${run}-${index}`}});
                 await waitForBatchedUpdates();
             }
             run++;
@@ -197,7 +198,7 @@ describe('Guide accountIDs consumers on personal details writes', () => {
 
             // When a non-guide user is renamed repeatedly, which leaves the set of guides unchanged
             for (let index = 0; index < WRITES_PER_SCENARIO; index++) {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[UNRELATED_ACCOUNT_ID]: {displayName: `Unrelated isolated ${run}-${index}`}});
+                await mergePersonalDetailsList({[UNRELATED_ACCOUNT_ID]: {displayName: `Unrelated isolated ${run}-${index}`}});
                 await waitForBatchedUpdates();
             }
             run++;
@@ -217,7 +218,7 @@ describe('Guide accountIDs consumers on personal details writes', () => {
 
             // When a non-guide user is renamed repeatedly, so every write re-scans the whole list for guides
             for (let index = 0; index < WRITES_PER_SCENARIO; index++) {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[UNRELATED_ACCOUNT_ID]: {displayName: `Unrelated ${run}-${index}`}});
+                await mergePersonalDetailsList({[UNRELATED_ACCOUNT_ID]: {displayName: `Unrelated ${run}-${index}`}});
                 await waitForBatchedUpdates();
             }
             run++;
@@ -238,7 +239,7 @@ describe('Guide accountIDs consumers on personal details writes', () => {
             // When a new guide appears on every write, so the set of guides really changes and the LHN must re-scan
             for (let index = 0; index < WRITES_PER_SCENARIO; index++) {
                 const accountID = nextGuideAccountID++;
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountID]: {accountID, login: `guide${accountID}@${CONST.EMAIL.GUIDES_DOMAIN}`}});
+                await mergePersonalDetailsList({[accountID]: {accountID, login: `guide${accountID}@${CONST.EMAIL.GUIDES_DOMAIN}`}});
                 await waitForBatchedUpdates();
             }
         };
@@ -257,7 +258,7 @@ describe('Guide accountIDs consumers on personal details writes', () => {
         let run = 0;
         const writeRenames = async () => {
             for (let index = 0; index < WRITES_PER_SCENARIO; index++) {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[UNRELATED_ACCOUNT_ID]: {displayName: `Unrelated timed ${run}-${index}`}});
+                await mergePersonalDetailsList({[UNRELATED_ACCOUNT_ID]: {displayName: `Unrelated timed ${run}-${index}`}});
                 await waitForBatchedUpdates();
             }
             run++;

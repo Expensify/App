@@ -20,6 +20,7 @@ import Onyx from 'react-native-onyx';
 import {measureAsyncFunction, measureRenders} from 'reassure';
 
 import createMockScreenNavigation from '../utils/createMockScreenNavigation';
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -197,7 +198,7 @@ function buildReports(label: string): Record<string, Report> {
 
 async function seed() {
     await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: ACCOUNT_LOGIN});
-    await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+    await setPersonalDetailsList({
         [ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: ACCOUNT_LOGIN, displayName: 'Me'},
         [RECIPIENT_ACCOUNT_ID]: {accountID: RECIPIENT_ACCOUNT_ID, login: RECIPIENT_LOGIN, displayName: 'Recipient'},
     });

@@ -19,6 +19,7 @@ import React from 'react';
 import {DeviceEventEmitter} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+import {mergePersonalDetailsList, setPersonalDetailsList, withPersonalDetails} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 // Mock dependencies
@@ -105,7 +106,7 @@ describe('useSidebarOrderedReports', () => {
                 [ONYXKEYS.COLLECTION.TRANSACTION]: {},
                 [ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS]: {},
                 [ONYXKEYS.BETAS]: [],
-                [ONYXKEYS.PERSONAL_DETAILS_LIST]: {},
+                ...withPersonalDetails({}),
             } satisfies OnyxMultiSetInput);
         });
 
@@ -390,7 +391,7 @@ describe('useSidebarOrderedReports', () => {
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, displayedReports['1']);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, domainRoomReport);
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {});
+            await setPersonalDetailsList({});
         });
 
         renderHook(() => useSidebarOrderedReports(), {
@@ -403,7 +404,7 @@ describe('useSidebarOrderedReports', () => {
 
         // The guide's personal details arriving is what turns the selected guide accountIDs from empty into a populated list.
         await act(async () => {
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[guideAccountID]: {accountID: Number(guideAccountID), login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
+            await setPersonalDetailsList({[guideAccountID]: {accountID: Number(guideAccountID), login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
         });
 
         await waitForBatchedUpdatesWithAct();
@@ -435,7 +436,7 @@ describe('useSidebarOrderedReports', () => {
             });
             // A second report that is not displayed, so a full re-scan would name more than one report key
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, {reportID: '2', reportName: 'Chat B', type: CONST.REPORT.TYPE.CHAT});
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[participantAccountID]: {accountID: Number(participantAccountID), login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
+            await setPersonalDetailsList({[participantAccountID]: {accountID: Number(participantAccountID), login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
         });
 
         renderHook(() => useSidebarOrderedReports(), {
@@ -449,7 +450,7 @@ describe('useSidebarOrderedReports', () => {
         // An unrelated personal-details change (a new avatar) selects a fresh but deep-equal array.
         // That must not look like guide hydration and force a full LHN re-scan.
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[participantAccountID]: {avatar: 'https://example.com/avatar.png'}});
+            await mergePersonalDetailsList({[participantAccountID]: {avatar: 'https://example.com/avatar.png'}});
         });
 
         await waitForBatchedUpdatesWithAct();
@@ -1234,7 +1235,7 @@ describe('useSidebarOrderedReports', () => {
         const displayedReports = createMockReports({report9: {}});
         mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'test@example.com'}});
+            await mergePersonalDetailsList({[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'test@example.com'}});
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}9`, displayedReports['9']);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}10`, createMockReports({report10: {}})['10']);
         });
@@ -1244,7 +1245,7 @@ describe('useSidebarOrderedReports', () => {
 
         // When only the login changes, which no single report records
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ACCOUNT_ID]: {login: 'new@example.com'}});
+            await mergePersonalDetailsList({[CURRENT_USER_ACCOUNT_ID]: {login: 'new@example.com'}});
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -1259,7 +1260,7 @@ describe('useSidebarOrderedReports', () => {
         const displayedReports = createMockReports({report11: {}});
         mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await mergePersonalDetailsList({
                 [CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'test@example.com'},
                 [OTHER_ACCOUNT_ID]: {accountID: OTHER_ACCOUNT_ID, login: 'test@example.com'},
             });

@@ -2,6 +2,7 @@ import CONST from '@src/CONST';
 
 import Log from './Log';
 import MoveFilesOutOfDocuments from './migrations/MoveFilesOutOfDocuments';
+import MovePersonalDetailsListToCollection from './migrations/MovePersonalDetailsListToCollection';
 import MoveSearchQueryByHashToSnapshots from './migrations/MoveSearchQueryByHashToSnapshots';
 import RemoveNonArrayFrequentlyUsedEmojis from './migrations/RemoveNonArrayFrequentlyUsedEmojis';
 import RemoveNonPersonalAndWorkspaceCardList from './migrations/RemoveNonPersonalAndWorkspaceCardList';
@@ -41,6 +42,7 @@ export default function () {
             RemoveReportAttributesDerivedValue,
             RemoveVisibleReportActionsDerivedValue,
             RemoveNonPersonalAndWorkspaceCardList,
+            MovePersonalDetailsListToCollection,
             RemoveOneOnOneChatReportIDsDerivedValue,
             RemovePersonalAndWorkspaceCardListDerivedValue,
             RemoveSpendDataSignatureDerivedValue,

@@ -24,6 +24,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import {buildPersonalDetails} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -50,7 +51,7 @@ describe('Rule tag rows', () => {
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
             await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, POLICY_ID);
             await Onyx.set(ONYXKEYS.SESSION, {email: 'admin@example.com', accountID: 1});
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ADMIN_ACCOUNT_ID]: buildPersonalDetails('admin@example.com', ADMIN_ACCOUNT_ID, 'admin')});
+            await setPersonalDetailsList({[ADMIN_ACCOUNT_ID]: buildPersonalDetails('admin@example.com', ADMIN_ACCOUNT_ID, 'admin')});
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
                 ...createRandomPolicy(0),
                 id: POLICY_ID,

@@ -22,6 +22,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../../../utils/createMock';
+import {withPersonalDetails} from '../../../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
 
 const mockBackPath = createDynamicRoute(DYNAMIC_ROUTES.AGENT_EDIT.getRoute(14001), ROUTES.SETTINGS_AGENTS);
@@ -90,7 +91,7 @@ it.each([false, true])('saves a preset to the resolved agent when mapping exists
     const realAccountID = 14001;
     await Onyx.multiSet({
         // This tab holds the real agent's record and server details, so it can save
-        [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[realAccountID]: {accountID: realAccountID, avatar: 'https://example.com/current.png', login: 'agent+14001@expensify.ai'}},
+        ...withPersonalDetails({[realAccountID]: {accountID: realAccountID, avatar: 'https://example.com/current.png', login: 'agent+14001@expensify.ai'}}),
         [`${ONYXKEYS.COLLECTION.AGENT}${realAccountID}` as const]: {prompt: 'Saved prompt'},
         [ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING]: mappingExistsOnMount ? {[optimisticAccountID]: realAccountID} : {},
     });
@@ -135,7 +136,7 @@ it('does not save an avatar while the new agent is still settling in this tab', 
     const realAccountID = 14002;
     await Onyx.multiSet({
         [`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}` as const]: {prompt: 'Pending prompt', fallbackDisplayName: 'Pending name'},
-        [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[realAccountID]: {accountID: realAccountID, avatar: 'https://example.com/current.png', login: 'agent+14002@expensify.ai'}},
+        ...withPersonalDetails({[realAccountID]: {accountID: realAccountID, avatar: 'https://example.com/current.png', login: 'agent+14002@expensify.ai'}}),
         [ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING]: {[optimisticAccountID]: realAccountID},
     });
     render(

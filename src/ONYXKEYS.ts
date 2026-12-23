@@ -139,7 +139,7 @@ const ONYXKEYS = {
     // keep edit message focus state
     INPUT_FOCUSED: 'inputFocused',
 
-    /** Contains all the personalDetails the user has access to, keyed by accountID */
+    /** Legacy single-key form of COLLECTION.PERSONAL_DETAILS. Only the migration reads it from storage; Search snapshots still use its name */
     PERSONAL_DETAILS_LIST: 'personalDetailsList',
 
     /** Contains all the private personal details of the user */
@@ -715,6 +715,9 @@ const ONYXKEYS = {
     // Whether the MoveFilesOutOfDocuments migration has rewritten attachment record paths, so later launches skip the collection scan
     ATTACHMENT_RECORD_PATHS_MIGRATED: 'attachmentRecordPathsMigrated',
 
+    // Whether MovePersonalDetailsListToCollection has run, so later launches don't copy the list the server still sends
+    PERSONAL_DETAILS_LIST_MIGRATED: 'personalDetailsListMigrated',
+
     /** Edit mode of the Spend expense table and its unsaved edits */
     EXPENSE_TABLE_EDIT: 'expenseTableEdit',
 
@@ -1113,6 +1116,8 @@ const ONYXKEYS = {
         DOWNLOAD: 'download_',
         EXPORT_DOWNLOAD: 'nvp_exportDownload_',
         BULK_ACTION: 'nvp_bulkAction_',
+        /** Personal details of one person the user has access to, keyed by accountID */
+        PERSONAL_DETAILS: 'personalDetails_',
         POLICY: 'policy_',
         POLICY_DRAFTS: 'policyDrafts_',
         POLICY_JOIN_MEMBER: 'policyJoinMember_',
@@ -1870,6 +1875,7 @@ type OnyxCollectionValuesMapping = {
     [ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_LOADING_STATE]: OnyxTypes.CompanyCardsLoadingState;
     [ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE]: OnyxTypes.CompanyCardsPageLoadingState;
     [ONYXKEYS.COLLECTION.RAM_ONLY_PERSONAL_DETAILS_LOADING_STATE]: OnyxTypes.PersonalDetailsLoadingState;
+    [ONYXKEYS.COLLECTION.PERSONAL_DETAILS]: OnyxTypes.PersonalDetails;
     [ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARD_NUMBER_SEARCH]: OnyxTypes.CompanyCardNumberSearch;
     [ONYXKEYS.COLLECTION.RAM_ONLY_RECEIPT_TRANSLATION_STATE]: OnyxTypes.ReceiptTranslationState;
     [ONYXKEYS.COLLECTION.RAM_ONLY_EXPENSIFY_CARD_LOADING_STATE]: OnyxTypes.ExpensifyCardLoadingState;
@@ -2273,6 +2279,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING]: OnyxTypes.DismissedProductTraining;
     [ONYXKEYS.NVP_SUBMIT_MIGRATION_MODAL_SHOWN]: boolean;
     [ONYXKEYS.ATTACHMENT_RECORD_PATHS_MIGRATED]: boolean;
+    [ONYXKEYS.PERSONAL_DETAILS_LIST_MIGRATED]: boolean;
     [ONYXKEYS.CORPAY_ONBOARDING_FIELDS]: OnyxTypes.CorpayOnboardingFields;
     [ONYXKEYS.LAST_FULL_RECONNECT_TIME]: string;
     [ONYXKEYS.TRAVEL_PROVISIONING]: OnyxTypes.TravelProvisioning;

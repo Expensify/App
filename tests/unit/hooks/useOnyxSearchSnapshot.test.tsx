@@ -358,3 +358,41 @@ describe('useOnyx Search snapshot with the results provider', () => {
         expect(screen.getByText(SNAPSHOT_REPORT.reportName ?? '')).toBeOnTheScreen();
     });
 });
+
+describe('useOnyx Search snapshot personal details formats', () => {
+    const ALICE_ID = 1;
+    const BOB_ID = 2;
+    const ALICE_KEY = `${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${ALICE_ID}` as const;
+    const BOB_KEY = `${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${BOB_ID}` as const;
+    const LEGACY_ALICE = {accountID: ALICE_ID, login: 'alice@example.com', displayName: 'Legacy Alice'};
+    const COLLECTION_ALICE = {accountID: ALICE_ID, login: 'alice@example.com', displayName: 'Alice'};
+    const BOB = {accountID: BOB_ID, login: 'bob@example.com'};
+
+    beforeEach(() => Onyx.clear());
+
+    it('reads the collection from a snapshot that only has the legacy list', async () => {
+        // Given a snapshot written in the legacy format
+        await Onyx.merge(SNAPSHOT_KEY, {data: {[ONYXKEYS.PERSONAL_DETAILS_LIST]: {[ALICE_ID]: LEGACY_ALICE, [BOB_ID]: BOB}}});
+
+        // When the collection and one member are read on a Search screen
+        const {result} = renderHook(() => [useOnyx(ONYXKEYS.COLLECTION.PERSONAL_DETAILS)[0], useOnyx(BOB_KEY)[0]] as const, {wrapper: SearchScreen});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both come from the legacy list, so Search rows still show names
+        expect(result.current[0]).toEqual({[ALICE_KEY]: LEGACY_ALICE, [BOB_KEY]: BOB});
+        expect(result.current[1]).toEqual(BOB);
+    });
+
+    it('prefers collection members over the legacy list', async () => {
+        // Given a snapshot with both formats, where only the legacy list has Bob
+        await Onyx.merge(SNAPSHOT_KEY, {data: {[ONYXKEYS.PERSONAL_DETAILS_LIST]: {[ALICE_ID]: LEGACY_ALICE, [BOB_ID]: BOB}, [ALICE_KEY]: COLLECTION_ALICE}});
+
+        // When the collection and Alice are read on a Search screen
+        const {result} = renderHook(() => [useOnyx(ONYXKEYS.COLLECTION.PERSONAL_DETAILS)[0], useOnyx(ALICE_KEY)[0]] as const, {wrapper: SearchScreen});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Alice comes from the collection and Bob is still filled in from the legacy list
+        expect(result.current[0]).toEqual({[ALICE_KEY]: COLLECTION_ALICE, [BOB_KEY]: BOB});
+        expect(result.current[1]).toEqual(COLLECTION_ALICE);
+    });
+});

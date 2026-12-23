@@ -131,6 +131,10 @@ const ONYX_KEY_EXPORT_RULES: Record<string, ExportRule> = {
         allowList: ['accountID', 'timezone', 'status', 'pronouns'],
         maskList: ['firstName', 'lastName', 'displayName', 'avatar', 'login'],
     },
+    [ONYXKEYS.COLLECTION.PERSONAL_DETAILS]: {
+        allowList: ['accountID', 'timezone', 'status', 'pronouns'],
+        maskList: ['firstName', 'lastName', 'displayName', 'avatar', 'login'],
+    },
     [ONYXKEYS.COLLECTION.REPORT]: {
         allowList: [
             'reportID',
@@ -408,6 +412,7 @@ const safeOnyxKeys = new Set<string>([
     ONYXKEYS.ONBOARDING_PURPOSE_SELECTED,
     ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION,
     ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING,
+    ONYXKEYS.PERSONAL_DETAILS_LIST_MIGRATED,
     ONYXKEYS.PERSONAL_POLICY_ID,
     ONYXKEYS.PLAID_CURRENT_EVENT,
     ONYXKEYS.POLICY_OWNERSHIP_CHANGE_CHECKS,

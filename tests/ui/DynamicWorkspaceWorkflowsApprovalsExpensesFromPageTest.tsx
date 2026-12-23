@@ -34,6 +34,7 @@ import type * as MockUseConfirmModalUtil from '../utils/mockUseConfirmModal';
 import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import {getShowConfirmModalOption, MockModalActions, mockShowConfirmModal, resetMockConfirmModal, resolveShowConfirmModal} from '../utils/mockUseConfirmModal';
+import {mergePersonalDetailsList, setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -218,7 +219,7 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage', () => {
             await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy());
             await Onyx.merge(ONYXKEYS.SESSION, {email: ADMIN_EMAIL, accountID: 1});
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ADMIN_ACCOUNT_ID]: {accountID: ADMIN_ACCOUNT_ID, login: ADMIN_EMAIL}});
+            await setPersonalDetailsList({[ADMIN_ACCOUNT_ID]: {accountID: ADMIN_ACCOUNT_ID, login: ADMIN_EMAIL}});
         });
         await waitForBatchedUpdatesWithAct();
     });
@@ -249,7 +250,7 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage', () => {
                 employeeList: Object.fromEntries(STAFF_EMAILS.map((email) => [email, {email}])),
             });
             if (staffRole === 'viewer') {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ADMIN_ACCOUNT_ID]: {login: STAFF_EMAILS[0]}});
+                await mergePersonalDetailsList({[ADMIN_ACCOUNT_ID]: {login: STAFF_EMAILS[0]}});
             }
         });
 
@@ -488,7 +489,7 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage', () => {
         // When the admin selects the invitee and personal details update
         await selectMember(INVITEE_EMAIL);
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[INVITEE_ACCOUNT_ID]: {accountID: INVITEE_ACCOUNT_ID, login: INVITEE_EMAIL, displayName: 'Updated name'}});
+            await mergePersonalDetailsList({[INVITEE_ACCOUNT_ID]: {accountID: INVITEE_ACCOUNT_ID, login: INVITEE_EMAIL, displayName: 'Updated name'}});
         });
 
         // Then tentative invitees survive without changing either shared draft

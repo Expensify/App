@@ -18,6 +18,7 @@ import Onyx from 'react-native-onyx';
 import {measureAsyncFunction, measureRenders} from 'reassure';
 
 import * as LHNTestUtils from '../utils/LHNTestUtils';
+import {withPersonalDetails} from '../utils/PersonalDetailsTestUtils';
 import {getFakeReportAction} from '../utils/ReportTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -111,7 +112,7 @@ function SearchConsumer() {
 
 async function seed(reportActions: Record<string, ReportActions>) {
     await Onyx.multiSet({
-        [ONYXKEYS.PERSONAL_DETAILS_LIST]: LHNTestUtils.fakePersonalDetails,
+        ...withPersonalDetails(LHNTestUtils.fakePersonalDetails),
         [ONYXKEYS.IS_LOADING_REPORT_DATA]: false,
         ...Object.fromEntries(rowReports.map((report) => [`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report])),
         ...reportActions,

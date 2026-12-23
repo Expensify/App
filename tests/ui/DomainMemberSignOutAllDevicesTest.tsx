@@ -32,6 +32,7 @@ import {findFocusedRoute} from '@react-navigation/core';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/API');
@@ -113,7 +114,7 @@ function renderPage(accountID = MEMBER_ACCOUNT_ID) {
 
 async function setUpDomain({currentUserAccountID = ADMIN_ACCOUNT_ID, isValidated = true} = {}) {
     await Onyx.set(ONYXKEYS.SESSION, {accountID: currentUserAccountID, email: `user${currentUserAccountID}@acme.example`});
-    await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+    await setPersonalDetailsList({
         [ADMIN_ACCOUNT_ID]: {accountID: ADMIN_ACCOUNT_ID, login: 'admin@acme.example'},
         [MEMBER_ACCOUNT_ID]: {accountID: MEMBER_ACCOUNT_ID, login: 'alex@acme.example'},
         [OTHER_MEMBER_ACCOUNT_ID]: {accountID: OTHER_MEMBER_ACCOUNT_ID, login: 'casey@acme.example'},

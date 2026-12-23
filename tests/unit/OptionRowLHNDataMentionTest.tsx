@@ -18,6 +18,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import * as LHNTestUtils from '../utils/LHNTestUtils';
+import {setPersonalDetailsList, withPersonalDetails} from '../utils/PersonalDetailsTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatchedUpdates';
@@ -131,7 +132,7 @@ describe('OptionRowLHNData mentions', () => {
         wrapOnyxWithWaitForBatchedUpdates(Onyx);
         await TestHelper.signInWithTestUser(CURRENT_USER_ACCOUNT_ID, 'email1@test.com', undefined, undefined, 'One');
         await Onyx.multiSet({
-            [ONYXKEYS.PERSONAL_DETAILS_LIST]: LHNTestUtils.fakePersonalDetails,
+            ...withPersonalDetails(LHNTestUtils.fakePersonalDetails),
             [ONYXKEYS.NVP_PRIORITY_MODE]: CONST.PRIORITY_MODE.DEFAULT,
         });
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${dmChat.reportID}`, dmChat);
@@ -177,7 +178,7 @@ describe('OptionRowLHNData mentions', () => {
             parentReportID,
             parentReportActionID: submitted.reportActionID,
         };
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await setPersonalDetailsList({
             [CURRENT_USER_ACCOUNT_ID]: LHNTestUtils.fakePersonalDetails[CURRENT_USER_ACCOUNT_ID],
             [PAYEE_ACCOUNT_ID]: LHNTestUtils.fakePersonalDetails[PAYEE_ACCOUNT_ID],
             [MENTIONED_ACCOUNT_ID]: {...LHNTestUtils.fakePersonalDetails[MENTIONED_ACCOUNT_ID], avatar: 'https://example.com/processor.png'},

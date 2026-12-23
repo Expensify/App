@@ -7,6 +7,7 @@ import type {Report, ReportAction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
+import {mergePersonalDetailsList, setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import readReportAttributes from '../utils/readReportAttributes';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -49,7 +50,7 @@ describe('Bill Pay thread titles in the derived report names', () => {
         resetReportAttributesCache();
         await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
         await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ID, email: 'me@example.com'});
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ID]: {accountID: CURRENT_USER_ID, login: 'me@example.com', displayName: 'Me'}});
+        await setPersonalDetailsList({[CURRENT_USER_ID]: {accountID: CURRENT_USER_ID, login: 'me@example.com', displayName: 'Me'}});
         await waitForBatchedUpdates();
     });
 
@@ -75,7 +76,7 @@ describe('Bill Pay thread titles in the derived report names', () => {
         expect(await threadName()).toBe('sent this bill to receiver@example.com');
 
         // When the receiver's display name loads
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[RECEIVER_ID]: {accountID: RECEIVER_ID, login: 'receiver@example.com', displayName: 'Receiver Person'}});
+        await mergePersonalDetailsList({[RECEIVER_ID]: {accountID: RECEIVER_ID, login: 'receiver@example.com', displayName: 'Receiver Person'}});
 
         // Then the title uses the name, like the bill's history row
         expect(await threadName()).toBe('sent this bill to Receiver Person');
@@ -103,7 +104,7 @@ describe('Bill Pay thread titles in the derived report names', () => {
         expect(await threadName()).toBe('sent this invoice to receiver@example.com');
 
         // When the receiver's display name loads
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[RECEIVER_ID]: {accountID: RECEIVER_ID, login: 'receiver@example.com', displayName: 'Receiver Person'}});
+        await mergePersonalDetailsList({[RECEIVER_ID]: {accountID: RECEIVER_ID, login: 'receiver@example.com', displayName: 'Receiver Person'}});
 
         // Then the title uses the name
         expect(await threadName()).toBe('sent this invoice to Receiver Person');
@@ -111,7 +112,7 @@ describe('Bill Pay thread titles in the derived report names', () => {
 
     it('shows an HTML encoded receiver name as plain text', async () => {
         // Given a bill receiver whose display name arrives HTML encoded
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[RECEIVER_ID]: {accountID: RECEIVER_ID, login: 'receiver@example.com', displayName: 'Smith &amp; Jones'}});
+        await mergePersonalDetailsList({[RECEIVER_ID]: {accountID: RECEIVER_ID, login: 'receiver@example.com', displayName: 'Smith &amp; Jones'}});
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_ID}`, {reportID: PARENT_ID, type: CONST.REPORT.TYPE.BILL, ownerAccountID: RECEIVER_ID});
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_ID}`, {[submitted.reportActionID]: submitted});
 

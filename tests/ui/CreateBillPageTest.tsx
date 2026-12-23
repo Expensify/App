@@ -20,6 +20,7 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const RECEIVER_ACCOUNT_ID = 170;
@@ -51,7 +52,7 @@ describe('CreateBillPage', () => {
             archivedDate: undefined,
         });
         await Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN}99`, createMock<Domain>({accountID: 99, email: '+@receiver.com', validated: true, technicalContactEmail: RECEIVER_EMAIL}));
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await setPersonalDetailsList({
             [RECEIVER_ACCOUNT_ID]: {
                 accountID: RECEIVER_ACCOUNT_ID,
                 login: RECEIVER_EMAIL,

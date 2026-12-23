@@ -15,6 +15,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../../utils/createMock';
+import {setPersonalDetailsList} from '../../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 const CURRENT_USER_ACCOUNT_ID = 1;
@@ -142,7 +143,7 @@ describe('useReceiptTranslation', () => {
 
     it('shows Translate to the approver the workspace routes a draft report to', async () => {
         // Given a draft report that names someone else as approver, while the workspace routes it to the current user
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[EMPLOYEE_ACCOUNT_ID]: {accountID: EMPLOYEE_ACCOUNT_ID, login: EMPLOYEE_EMAIL}});
+        await setPersonalDetailsList({[EMPLOYEE_ACCOUNT_ID]: {accountID: EMPLOYEE_ACCOUNT_ID, login: EMPLOYEE_EMAIL}});
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
             id: POLICY_ID,
             type: CONST.POLICY.TYPE.CORPORATE,

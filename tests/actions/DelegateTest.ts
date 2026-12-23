@@ -30,6 +30,7 @@ import type {DelegatedAccess} from '@src/types/onyx/Account';
 import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../utils/getOnyxValue';
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import {setupGlobalFetchMock, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -536,7 +537,7 @@ describe('actions/Delegate', () => {
         const agentAccountID = 3;
 
         beforeEach(async () => {
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[agentAccountID]: {accountID: agentAccountID, login: agentEmail, isCustomAgent: true}});
+            await setPersonalDetailsList({[agentAccountID]: {accountID: agentAccountID, login: agentEmail, isCustomAgent: true}});
             jest.spyOn(navigationRef, 'isReady').mockReturnValue(true);
             jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({
                 jsonCode: CONST.JSON_CODE.SUCCESS,
@@ -594,6 +595,64 @@ describe('actions/Delegate', () => {
             // Then the app lands on the Settings tab like any other copilot switch
             expect(resetRootSpy).toHaveBeenCalledTimes(1);
             expect(getLandingTabName(resetRootSpy.mock.calls.at(0)?.at(0))).toBe(NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR);
+        });
+    });
+
+    describe('personal details during a switch', () => {
+        const ownerAccountID = 1;
+        const delegatorAccountID = 2;
+        const contactAccountID = 3;
+        const ownerKey = `${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${ownerAccountID}` as const;
+        const delegatorKey = `${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${delegatorAccountID}` as const;
+        const contactKey = `${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${contactAccountID}` as const;
+        const owner = {accountID: ownerAccountID, login: 'owner@test.com', displayName: 'Owner'};
+        const delegator = {accountID: delegatorAccountID, login: 'delegator@test.com', displayName: 'Delegator'};
+        const contact = {accountID: contactAccountID, login: 'contact@test.com', displayName: 'Contact'};
+
+        beforeEach(async () => {
+            await setPersonalDetailsList({[ownerAccountID]: owner, [delegatorAccountID]: delegator, [contactAccountID]: contact});
+            jest.spyOn(navigationRef, 'resetRoot').mockImplementation(() => {});
+            jest.spyOn(API, 'writeWithNoDuplicatesOpenAppConflictAction').mockResolvedValue(undefined);
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({
+                jsonCode: CONST.JSON_CODE.SUCCESS,
+                restrictedToken: 'restrictedToken',
+                encryptedAuthToken: 'encrypted',
+                accountID: delegatorAccountID,
+                email: delegator.login,
+            });
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('keeps only the two accounts involved when connecting as a delegate', async () => {
+            // Given an owner who has a contact the delegator may not know
+            // When the owner switches to the delegator's account
+            await connect({
+                email: delegator.login,
+                delegatedAccess: undefined,
+                credentials: {},
+                session: {accountID: ownerAccountID, email: owner.login},
+                activePolicyID: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then both accounts keep their name and avatar while the account loads, and the owner's contact doesn't leak into it
+            expect(await getOnyxValue(ownerKey)).toEqual(owner);
+            expect(await getOnyxValue(delegatorKey)).toEqual(delegator);
+            expect(await getOnyxValue(contactKey)).toBeUndefined();
+        });
+
+        it('keeps only the restored account when switching back', async () => {
+            // Given an owner connected to the delegator's account, which has its own contact
+            // When the owner's session is restored
+            await restoreDelegateSession({authToken: 'token', encryptedAuthToken: 'encrypted', accountID: ownerAccountID, email: owner.login});
+            await waitForBatchedUpdates();
+
+            // Then the owner keeps their name and avatar, and the delegator's contact doesn't leak into the owner's account
+            expect(await getOnyxValue(ownerKey)).toEqual(owner);
+            expect(await getOnyxValue(contactKey)).toBeUndefined();
         });
     });
     /* eslint-enable rulesdir/no-multiple-api-calls */

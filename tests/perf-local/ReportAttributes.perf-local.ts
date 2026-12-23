@@ -140,11 +140,10 @@ function buildAccount(reportCount: number): {data: AccountData; firstDMReportID:
         data[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] = actions;
     }
 
-    const personalDetailsList: Record<string, PersonalDetails> = {};
     for (let accountID = 1; accountID <= PERSONAL_DETAILS_COUNT + 1; accountID++) {
-        personalDetailsList[accountID] = {accountID, login: `user${accountID}@test.com`, displayName: `User ${accountID}`};
+        const personalDetails: PersonalDetails = {accountID, login: `user${accountID}@test.com`, displayName: `User ${accountID}`};
+        data[`${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${accountID}`] = personalDetails;
     }
-    data[ONYXKEYS.PERSONAL_DETAILS_LIST] = personalDetailsList;
 
     return {data, firstDMReportID};
 }

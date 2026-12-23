@@ -16,12 +16,13 @@ import EditNamePage from '@pages/settings/Agents/Fields/DynamicEditNamePage';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {PersonalDetailsList} from '@src/types/onyx';
+import type {PersonalDetails} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../../../utils/createMock';
+import {setPersonalDetailsList, withPersonalDetails} from '../../../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
 
 let mockSubmit: (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_AGENT_NAME_FORM>) => void;
@@ -103,11 +104,11 @@ jest.mock('@components/Form/InputWrapper', () => {
 
 const mockUseOnyx = jest.mocked(useOnyx);
 
-// Runs the selector a component passed to useOnyx over a given personal details list
-function selectFromPersonalDetails(selector: unknown, personalDetails: PersonalDetailsList) {
+// Runs the selector a component passed to useOnyx over a given personal detail
+function selectFromPersonalDetails(selector: unknown, personalDetail: PersonalDetails) {
     // jest erases the generic type info, so the selector needs a narrowing assertion back to its real signature.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    return (selector as (personalDetailsList: PersonalDetailsList) => NonNullable<unknown> | undefined)(personalDetails);
+    return (selector as (value: PersonalDetails) => NonNullable<unknown> | undefined)(personalDetail);
 }
 
 const TEST_ACCOUNT_ID = 12345;
@@ -140,8 +141,8 @@ describe('EditNamePage', () => {
 
     it('renders agent name as default value in InputWrapper', () => {
         mockUseOnyx.mockImplementation((key, options) => {
-            if (key === ONYXKEYS.PERSONAL_DETAILS_LIST && options?.selector) {
-                return [selectFromPersonalDetails(options.selector, {[TEST_ACCOUNT_ID]: {accountID: TEST_ACCOUNT_ID, displayName: 'Old Name'}}), {status: 'loaded'}];
+            if (key === `${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${TEST_ACCOUNT_ID}` && options?.selector) {
+                return [selectFromPersonalDetails(options.selector, {accountID: TEST_ACCOUNT_ID, displayName: 'Old Name'}), {status: 'loaded'}];
             }
             return [undefined, {status: 'loaded'}];
         });
@@ -159,7 +160,7 @@ describe('EditNamePage', () => {
         // Given a completed agent opens with the string ID produced by the dynamic route parser
         const realAccountID = 13002;
         await Onyx.clear();
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[realAccountID]: {accountID: realAccountID, displayName: 'Created name'}});
+        await setPersonalDetailsList({[realAccountID]: {accountID: realAccountID, displayName: 'Created name'}});
         mockUseOnyx.mockImplementation(jest.requireActual<{default: typeof useOnyx}>('@hooks/useOnyx').default);
         render(
             <EditNamePage
@@ -190,7 +191,7 @@ describe('EditNamePage', () => {
         await Onyx.clear();
         await Onyx.multiSet({
             // This tab holds the real agent's record and server details, so it can save
-            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[realAccountID]: {accountID: realAccountID, displayName: 'Saved name', login: 'agent+13001@expensify.ai'}},
+            ...withPersonalDetails({[realAccountID]: {accountID: realAccountID, displayName: 'Saved name', login: 'agent+13001@expensify.ai'}}),
             [`${ONYXKEYS.COLLECTION.AGENT}${realAccountID}` as const]: {prompt: 'Saved prompt'},
             [ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING]: mappingExistsOnMount ? {[optimisticAccountID]: realAccountID} : {},
         });
@@ -229,7 +230,7 @@ describe('EditNamePage', () => {
         // so a save could write into a record this tab doesn't hold
         await Onyx.multiSet({
             [`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}` as const]: {prompt: 'Pending prompt', fallbackDisplayName: 'Pending name'},
-            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[realAccountID]: {accountID: realAccountID, displayName: 'Created name', login: 'agent+15001@expensify.ai'}},
+            ...withPersonalDetails({[realAccountID]: {accountID: realAccountID, displayName: 'Created name', login: 'agent+15001@expensify.ai'}}),
             [ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING]: {[optimisticAccountID]: realAccountID},
         });
         mockUseOnyx.mockImplementation(jest.requireActual<{default: typeof useOnyx}>('@hooks/useOnyx').default);

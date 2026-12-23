@@ -24,6 +24,7 @@ import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
+import {mergePersonalDetailsList, setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import {buildPersonalDetails} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -120,7 +121,7 @@ describe('DomainMembersPage', () => {
                 [SECURITY_GROUP_KEY]: {name: 'Employees', shared: {[MEMBER_ACCOUNT_ID]: 'read', [MEMBER_WITHOUT_DETAILS_ACCOUNT_ID]: 'read'}},
                 [OTHER_SECURITY_GROUP_KEY]: {name: 'Contractors', shared: {[OTHER_MEMBER_ACCOUNT_ID]: 'read'}},
             });
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await setPersonalDetailsList({
                 [MEMBER_ACCOUNT_ID]: buildPersonalDetails(MEMBER_LOGIN, MEMBER_ACCOUNT_ID, 'Member'),
                 [OTHER_MEMBER_ACCOUNT_ID]: buildPersonalDetails(`other@${DOMAIN_NAME}`, OTHER_MEMBER_ACCOUNT_ID, 'Other'),
                 [OUTSIDER_ACCOUNT_ID]: buildPersonalDetails('outsider@elsewhere.com', OUTSIDER_ACCOUNT_ID, 'Outsider'),
@@ -162,7 +163,7 @@ describe('DomainMembersPage', () => {
 
         // When a domain member's display name changes
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed Member'}});
+            await mergePersonalDetailsList({[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed Member'}});
             await waitForBatchedUpdatesWithAct();
         });
 
