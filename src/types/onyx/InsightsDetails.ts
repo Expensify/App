@@ -1,5 +1,7 @@
 import type CONST from '@src/CONST';
 
+import type {ValueOf} from 'type-fest';
+
 import type {Errors} from './OnyxCommon';
 
 /** Summary of the period and the item's average over the previous periods */
@@ -25,21 +27,54 @@ type InsightsDetailsSummary = {
     averagePeriodCount: number;
 };
 
-/** One period of an item's recent spend or violations, identified by fields that depend on the panel's period */
+/** Summary of an Efficiency item's time in the period and its average over the previous periods */
+type InsightsEfficiencyDetailsSummary = {
+    /** Average time the period's reports took, in seconds, or null when no report finished the stage */
+    averageDuration: number | null;
+
+    /** Reports behind the time. For an approver, the approval steps they completed. */
+    count: number;
+
+    /** Average time per complete period before the summarized one, in seconds, or null when there's no history to average */
+    average: number | null;
+
+    /** Number of complete periods the average covers, up to a year's worth */
+    averagePeriodCount: number;
+};
+
+/** Fields naming one period of an item's history, which depend on the panel's period */
+type InsightsDetailsHistoryPeriodKey = {year: number; month: number} | {year: number; quarter: number} | {year: number} | {week: string} | {day: string};
+
+/** One period of an item's recent spend or violations */
 type InsightsDetailsHistoryPeriod = {
     /** Spend in the period, in the group currency's smallest unit. On Compliance, the number of violations instead. */
     total: number;
 
     /** Expenses in the period. On Compliance, the expenses with at least one violation. */
     count: number;
-} & ({year: number; month: number} | {year: number; quarter: number} | {year: number} | {week: string} | {day: string});
+} & InsightsDetailsHistoryPeriodKey;
+
+/** One period of an Efficiency item's recent times */
+type InsightsEfficiencyHistoryPeriod = {
+    /** Average time the period's reports took, in seconds, or null when no report finished the stage */
+    averageDuration: number | null;
+
+    count: number;
+} & InsightsDetailsHistoryPeriodKey;
 
 /** The field each Biggest changes item is named by, for each grouping */
 type InsightsBiggestChangeItemByGroupBy = Record<typeof CONST.SEARCH.GROUP_BY.CATEGORY, {category: string}> &
     Record<typeof CONST.SEARCH.GROUP_BY.MERCHANT, {merchant: string}> &
     Record<typeof CONST.SEARCH.GROUP_BY.FROM, {accountID: number}> &
     Record<typeof CONST.SEARCH.GROUP_BY.APPROVER, {accountID: number}> &
-    Record<typeof CONST.SEARCH.GROUP_BY.VIOLATION, {violation: string}>;
+    Record<typeof CONST.SEARCH.GROUP_BY.VIOLATION, {violation: string}> &
+    Record<typeof CONST.INSIGHTS.EFFICIENCY_BIGGEST_CHANGES_GROUP_BY.STAGES, {workflowStage: ValueOf<typeof CONST.SEARCH.WORKFLOW_STAGES>}> &
+    Record<
+        | typeof CONST.INSIGHTS.EFFICIENCY_BIGGEST_CHANGES_GROUP_BY.SUBMITTERS
+        | typeof CONST.INSIGHTS.EFFICIENCY_BIGGEST_CHANGES_GROUP_BY.APPROVERS
+        | typeof CONST.INSIGHTS.EFFICIENCY_BIGGEST_CHANGES_GROUP_BY.PAYERS,
+        {accountID: number}
+    >;
 
 /** What the Biggest changes section groups the period's spend or violations by */
 type InsightsBiggestChangesGroupBy = keyof InsightsBiggestChangeItemByGroupBy;
@@ -55,16 +90,19 @@ type InsightsDetailsBiggestChange<TGroupBy extends InsightsBiggestChangesGroupBy
     /** Missing on Compliance */
     currency?: string;
 
-    /** The item's spend per period before the summarized one, or its violations on Compliance */
+    /** Average time the item's reports took in the period, in seconds. Only Efficiency returns it. */
+    averageDuration?: number | null;
+
+    /** The item's spend per period before the summarized one, its violations on Compliance, or its time on Efficiency */
     average: number;
 } & InsightsBiggestChangeItemByGroupBy[TGroupBy];
 
 /** Data of one Insights Details panel */
 type InsightsDetails = {
-    summary?: InsightsDetailsSummary;
+    summary?: InsightsDetailsSummary | InsightsEfficiencyDetailsSummary;
 
-    /** The item's spend or violations in the summarized period and the ones before it, newest first */
-    recentHistory?: InsightsDetailsHistoryPeriod[];
+    /** The item's spend, violations or times in the summarized period and the ones before it, newest first */
+    recentHistory?: Array<InsightsDetailsHistoryPeriod | InsightsEfficiencyHistoryPeriod>;
 
     /** Items with the largest change from their own average, largest first, keyed by grouping */
     biggestChanges?: {[TGroupBy in InsightsBiggestChangesGroupBy]?: Array<InsightsDetailsBiggestChange<TGroupBy>>};

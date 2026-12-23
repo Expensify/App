@@ -20,10 +20,12 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import type {InsightsDashboardID} from '@src/types/onyx';
 
+import type {ValueOf} from 'type-fest';
+
 import type {InsightsDetailsItem} from './insightsDetailsItem';
 
 import getInsightsItemColor from './getInsightsItemColor';
-import {resolveInsightsDetailsItem} from './insightsDetailsItem';
+import {getWorkflowStage, resolveInsightsDetailsItem} from './insightsDetailsItem';
 
 type InsightsDetailsItemData = {
     dashboardID: InsightsDashboardID | undefined;
@@ -33,6 +35,9 @@ type InsightsDetailsItemData = {
     item: InsightsDetailsItem | undefined;
     itemColor: string;
     violationStage: InsightsViolationStage | undefined;
+
+    /** The stage an Efficiency item's time covers: the clicked stage, or the stage a person's chart times */
+    workflowStage: ValueOf<typeof CONST.SEARCH.WORKFLOW_STAGES> | undefined;
 };
 
 function useInsightsDetailsItem(params: InsightsDetailsParamList[typeof SCREENS.INSIGHTS_DETAILS]): InsightsDetailsItemData {
@@ -54,7 +59,7 @@ function useInsightsDetailsItem(params: InsightsDetailsParamList[typeof SCREENS.
         : chartSpec && translate(chartSpec.titleKey);
 
     // A member's name, from the chart's snapshot or else the stored personal details
-    const isMemberItem = chartSpec?.groupBy === CONST.SEARCH.GROUP_BY.FROM || chartSpec?.groupBy === CONST.SEARCH.GROUP_BY.APPROVER;
+    const isMemberItem = chartSpec?.groupBy === CONST.SEARCH.GROUP_BY.FROM || chartSpec?.groupBy === CONST.SEARCH.GROUP_BY.APPROVER || chartSpec?.groupBy === CONST.SEARCH.GROUP_BY.PAID_BY;
     const memberAccountID = isMemberItem ? Number(itemKey) : undefined;
     const [storedMember] = usePersonalDetail(memberAccountID);
     const excludedItemKeys = useInsightsExclusions(chartSpec?.rankedItems ? chartSpec.graphKey : undefined);
@@ -66,7 +71,7 @@ function useInsightsDetailsItem(params: InsightsDetailsParamList[typeof SCREENS.
     // The item's color on the chart. A comparison draws the donut as bars, which are colored by a different ranking
     const shownView = filters.compare && chartSpec?.view === CONST.SEARCH.VIEW.PIE ? CONST.SEARCH.VIEW.BAR : chartSpec?.view;
     const [itemColor = VictoryTheme.colors.default] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${chartQueryJSON?.hash}`, {
-        selector: (snapshot) => getInsightsItemColor(snapshot?.data, chartSpec?.groupBy, shownView, chartSpec?.limit, itemKey),
+        selector: (snapshot) => getInsightsItemColor(snapshot?.data, chartSpec?.groupBy, shownView, chartSpec?.limit, itemKey, chartSpec?.metric),
     });
 
     // The item's title, and the search filter that narrows the chart's query to it
@@ -84,7 +89,9 @@ function useInsightsDetailsItem(params: InsightsDetailsParamList[typeof SCREENS.
           })
         : undefined;
 
-    return {dashboardID, chartSpec, chartTitle, filters, item, itemColor, violationStage};
+    const workflowStage = chartSpec?.groupBy === CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE ? getWorkflowStage(itemKey) : chartSpec?.workflowStage;
+
+    return {dashboardID, chartSpec, chartTitle, filters, item, itemColor, violationStage, workflowStage};
 }
 
 export default useInsightsDetailsItem;

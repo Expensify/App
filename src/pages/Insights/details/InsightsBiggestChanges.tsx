@@ -1,4 +1,4 @@
-/** Biggest changes section of the Details panel, listing the items whose spend or violations in the period moved furthest from their own average. */
+/** Biggest changes section of the Details panel, listing the items whose spend, violations or time in the period moved furthest from their own average. */
 import ChartErrorState from '@components/Search/ChartErrorState';
 import ChartOfflineState from '@components/Search/ChartOfflineState';
 import type {ChartPeriod} from '@components/Search/comparisonBuckets';
@@ -8,6 +8,7 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
+import {getChartSpec} from '@pages/Insights/dashboardSpecs';
 import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
 
 import CONST from '@src/CONST';
@@ -57,6 +58,18 @@ type InsightsBiggestChangesProps = {
  * submitters and approvers only once they have three prior active months to compare against
  */
 function getEmptyMessage(dashboardID: InsightsDashboardID, groupBy: InsightsBiggestChangesGroupBy): TranslationPaths {
+    if (dashboardID === CONST.INSIGHTS.DASHBOARD.EFFICIENCY) {
+        switch (groupBy) {
+            case CONST.INSIGHTS.EFFICIENCY_BIGGEST_CHANGES_GROUP_BY.SUBMITTERS:
+                return 'insightsPage.efficiencyDetails.noSubmitterData';
+            case CONST.INSIGHTS.EFFICIENCY_BIGGEST_CHANGES_GROUP_BY.APPROVERS:
+                return 'insightsPage.efficiencyDetails.noApproverData';
+            case CONST.INSIGHTS.EFFICIENCY_BIGGEST_CHANGES_GROUP_BY.PAYERS:
+                return 'insightsPage.efficiencyDetails.noPayerData';
+            default:
+                return 'insightsPage.efficiencyDetails.noStageData';
+        }
+    }
     if (dashboardID !== CONST.INSIGHTS.DASHBOARD.COMPLIANCE) {
         return 'insightsPage.noSpenderData';
     }
@@ -86,6 +99,10 @@ function InsightsBiggestChanges({
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const rows = changes?.slice(0, CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT) ?? [];
+    const itemChartSpec = getChartSpec(dashboardID, groupByOption.graphKey, undefined);
+    const itemGroupBy = itemChartSpec?.groupBy;
+    const getStageColor = (change: InsightsDetailsBiggestChange) =>
+        'workflowStage' in change ? itemChartSpec?.stages?.find(({workflowStage}) => workflowStage === change.workflowStage)?.color : undefined;
 
     const comparison = summary ? getInsightsAverageComparison(summary) : undefined;
     const isEmptyWithoutSpend = state === INSIGHTS_DETAILS_SECTION_STATE.READY && rows.length === 0 && summary?.count === 0 && summary.average === 0;
@@ -124,6 +141,7 @@ function InsightsBiggestChanges({
                     </Text>
                 )}
                 {state === INSIGHTS_DETAILS_SECTION_STATE.READY &&
+                    !!itemGroupBy &&
                     rows.map((change, index) => (
                         <View
                             key={getBiggestChangeItemKey(change)}
@@ -133,6 +151,8 @@ function InsightsBiggestChanges({
                                 dashboardID={dashboardID}
                                 change={change}
                                 groupByOption={groupByOption}
+                                itemGroupBy={itemGroupBy}
+                                stageColor={getStageColor(change)}
                                 asOfDate={asOfDate}
                                 period={period}
                                 periodGroupBy={periodGroupBy}

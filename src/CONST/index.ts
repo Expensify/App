@@ -11700,6 +11700,13 @@ const CONST = {
             TOP_EXPENSES: 'topExpenses',
         },
         BIGGEST_CHANGES_LIMIT: 5,
+        /** What the Workflow efficiency panel's Biggest changes groups the period's reports by */
+        EFFICIENCY_BIGGEST_CHANGES_GROUP_BY: {
+            STAGES: 'stages',
+            SUBMITTERS: 'submitters',
+            APPROVERS: 'approvers',
+            PAYERS: 'payers',
+        },
         /** Changes from an average this large or larger are too big to read as a percentage, matching the AI insight cards */
         MAX_SHOWN_CHANGE_PERCENT: 1000,
         /** Minimum share of the headline total that future-dated spend needs for the future expenses note to show */

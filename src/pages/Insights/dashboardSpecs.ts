@@ -160,6 +160,9 @@ const RANKING_DETAILS_SECTIONS: InsightsDetailsSection[] = [
     CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES,
 ];
 
+/** Sections of a workflow stage's or a person's point on Efficiency */
+const EFFICIENCY_RANKING_DETAILS_SECTIONS: InsightsDetailsSection[] = [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY];
+
 // Leaves out Top expenses, since Flagged expenses are loaded by their own Search request
 const COMPLIANCE_RANKING_DETAILS_SECTIONS: InsightsDetailsSection[] = [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY];
 
@@ -305,7 +308,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
         queryType: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
         countDimension: CONST.SEARCH.CHART_COUNT_DIMENSION.REPORT,
         supportsDrillIn: false,
-        hasDetailsPanel: false,
+        hasDetailsPanel: true,
         headlineChart: {
             graphKey: CONST.INSIGHTS.GRAPH.WORKFLOW_EFFICIENCY,
             titleKey: 'insightsPage.workflowEfficiency',
@@ -313,6 +316,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             view: CONST.SEARCH.VIEW.BAR,
             metric: CONST.SEARCH.CHART_METRIC.DURATION,
             stages: WORKFLOW_STAGES,
+            detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY, CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES],
         },
         supportingCharts: [
             {
@@ -340,6 +344,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 metric: CONST.SEARCH.CHART_METRIC.DURATION,
                 sortBy: CONST.SEARCH.SORT_BY_COLUMNS.AVERAGE_TIME,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+                detailsSections: EFFICIENCY_RANKING_DETAILS_SECTIONS,
                 stages: WORKFLOW_STAGES,
             },
             {
@@ -353,6 +358,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 metric: CONST.SEARCH.CHART_METRIC.DURATION,
                 sortBy: CONST.SEARCH.SORT_BY_COLUMNS.AVERAGE_TIME,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+                detailsSections: EFFICIENCY_RANKING_DETAILS_SECTIONS,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
             },
             {
@@ -367,6 +373,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 isPolicyEligible: areApprovalsEnabled,
                 sortBy: CONST.SEARCH.SORT_BY_COLUMNS.AVERAGE_TIME,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+                detailsSections: EFFICIENCY_RANKING_DETAILS_SECTIONS,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
             },
             {
@@ -381,6 +388,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 isPolicyEligible: arePaymentsEnabled,
                 sortBy: CONST.SEARCH.SORT_BY_COLUMNS.AVERAGE_TIME,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+                detailsSections: EFFICIENCY_RANKING_DETAILS_SECTIONS,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
             },
         ],

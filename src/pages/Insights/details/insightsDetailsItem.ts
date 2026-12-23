@@ -14,6 +14,7 @@ import type {InsightsDetailsBiggestChange, PersonalDetails} from '@src/types/ony
 
 import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import {getMonth, getQuarter, getYear, parseISO} from 'date-fns';
 
@@ -60,14 +61,23 @@ type RankingGroup = {
     merchant?: string;
     category?: string;
     violation?: string;
+    workflowStage?: ValueOf<typeof CONST.SEARCH.WORKFLOW_STAGES>;
 };
+
+/** Returns the workflow stage an item key names, or undefined when it names none */
+function getWorkflowStage(itemKey: string): ValueOf<typeof CONST.SEARCH.WORKFLOW_STAGES> | undefined {
+    return Object.values(CONST.SEARCH.WORKFLOW_STAGES).find((stage) => stage === itemKey);
+}
 
 /** Returns the key the Details panel's URL names a ranking graph's group by, or undefined for a group that isn't ranked by a single value. */
 function getRankingItemKey(groupBy: SearchGroupBy, group: RankingGroup): string | undefined {
     switch (groupBy) {
         case CONST.SEARCH.GROUP_BY.FROM:
         case CONST.SEARCH.GROUP_BY.APPROVER:
+        case CONST.SEARCH.GROUP_BY.PAID_BY:
             return group.accountID === undefined || group.accountID === null ? undefined : String(group.accountID);
+        case CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE:
+            return group.workflowStage;
         case CONST.SEARCH.GROUP_BY.MERCHANT:
             return group.merchant;
         case CONST.SEARCH.GROUP_BY.CATEGORY:
@@ -86,6 +96,9 @@ function getBiggestChangeItemKey(change: InsightsDetailsBiggestChange): string {
     }
     if ('violation' in change) {
         return change.violation;
+    }
+    if ('workflowStage' in change) {
+        return change.workflowStage;
     }
     return 'merchant' in change ? change.merchant : change.category;
 }
@@ -150,12 +163,21 @@ function resolveInsightsDetailsItem({
 }: ResolveInsightsDetailsItemParams): InsightsDetailsItem | undefined {
     switch (groupBy) {
         case CONST.SEARCH.GROUP_BY.FROM:
-        case CONST.SEARCH.GROUP_BY.APPROVER: {
+        case CONST.SEARCH.GROUP_BY.APPROVER:
+        case CONST.SEARCH.GROUP_BY.PAID_BY: {
             const name = member?.displayName ?? member?.login;
             if (!name) {
                 return undefined;
             }
-            return {title: name, filterQuery: `${groupBy}:${itemKey}`};
+            const filterKey = groupBy === CONST.SEARCH.GROUP_BY.PAID_BY ? CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_BY : groupBy;
+            return {title: name, filterQuery: `${filterKey}:${itemKey}`};
+        }
+        case CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE: {
+            const workflowStage = getWorkflowStage(itemKey);
+            if (!workflowStage) {
+                return undefined;
+            }
+            return {title: translate(`search.workflowStages.${workflowStage}`), filterQuery: ''};
         }
         case CONST.SEARCH.GROUP_BY.VIOLATION:
             if (!itemKey) {
@@ -188,5 +210,5 @@ function resolveInsightsDetailsItem({
     }
 }
 
-export {getBiggestChangeItemKey, getInsightsDetailsItemParams, getPeriodTitle, getRankingItemKey, resolveInsightsDetailsItem};
+export {getBiggestChangeItemKey, getInsightsDetailsItemParams, getPeriodTitle, getRankingItemKey, getWorkflowStage, resolveInsightsDetailsItem};
 export type {InsightsDetailsItem, RankingGroup};

@@ -14,6 +14,9 @@ type RecentHistoryRow = {
     /** Spend in the period, in the group currency's smallest unit */
     total: number;
 
+    /** Expenses or reports in the period */
+    count: number;
+
     /** Bar length, as a percentage of the track */
     widthPercent: number;
 
@@ -58,6 +61,7 @@ function buildRecentHistoryRows(allHistory: InsightsDetailsHistoryPeriod[], aver
         rows: history.map((period, index) => ({
             start: getHistoryPeriodStart(period),
             total: period.total,
+            count: period.count,
             widthPercent: getWidthPercent(period.total),
             isInProgress: isNewestInProgress && index === 0,
         })),

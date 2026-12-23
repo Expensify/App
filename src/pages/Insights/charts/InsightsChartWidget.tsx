@@ -531,7 +531,7 @@ function InsightsChartCard({
                                     metric={chart.metric}
                                     countDimension={countDimension}
                                     isLoading={isLoading}
-                                    shouldDrillDownOnPress={supportsDrillIn && (!!openDetails || !!queryJSONForSearch)}
+                                    shouldDrillDownOnPress={!!openDetails || (supportsDrillIn && !!queryJSONForSearch)}
                                     drillDownQueryJSON={queryJSONForSearch}
                                     comparison={comparison}
                                     shouldShowRunningTotal={shouldShowRunningTotal}
