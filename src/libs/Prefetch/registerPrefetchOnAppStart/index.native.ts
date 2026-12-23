@@ -76,10 +76,10 @@ function removeAppVersionFromPrefetchBody(body: RequestInit['body']): RequestIni
 }
 
 /**
- * Nitro maps the refreshed token without checking its format, and Auth can switch it between hex and JWT when the beta flips. So the header mapping is
- * registered for every token: the server prefers the body parameter and ignores a Bearer header that isn't a JWT.
+ * The refreshed token goes where the saved request carries its token: the Authorization header for a JWT, otherwise the body. Nitro can't check
+ * its format, so if Auth switches between hex and JWT, that prefetch gets a 407 and HttpUtils sends the request again.
  */
-function registerPrefetchTokenRefresh(): void {
+function registerPrefetchTokenRefresh(isAuthTokenInHeader: boolean): void {
     const credentials = getCredentials();
 
     clearTokenRefresh(NITRO_FETCH_TARGET);
@@ -99,8 +99,9 @@ function registerPrefetchTokenRefresh(): void {
         },
         body: buildAuthenticateBody(credentials),
         responseType: 'json',
-        mappings: [{jsonPath: CONST.HTTP_HEADER_NAMES.AUTH_TOKEN, header: CONST.HTTP_HEADER_NAMES.AUTHORIZATION, valueTemplate: 'Bearer {{value}}'}],
-        formDataMappings: [{jsonPath: CONST.HTTP_HEADER_NAMES.AUTH_TOKEN, field: CONST.HTTP_HEADER_NAMES.AUTH_TOKEN}],
+        ...(isAuthTokenInHeader
+            ? {mappings: [{jsonPath: CONST.HTTP_HEADER_NAMES.AUTH_TOKEN, header: CONST.HTTP_HEADER_NAMES.AUTHORIZATION, valueTemplate: 'Bearer {{value}}'}]}
+            : {formDataMappings: [{jsonPath: CONST.HTTP_HEADER_NAMES.AUTH_TOKEN, field: CONST.HTTP_HEADER_NAMES.AUTH_TOKEN}]}),
         onFailure: 'useStoredHeaders',
     });
 
@@ -112,7 +113,7 @@ const registerPrefetchOnAppStart: RegisterPrefetchOnAppStart = ({prefetchKey, fe
         return;
     }
 
-    registerPrefetchTokenRefresh();
+    registerPrefetchTokenRefresh(new Headers(fetchParams.headers).has(CONST.HTTP_HEADER_NAMES.AUTHORIZATION));
     prefetchOnAppStart(url, {...fetchParams, body: removeAppVersionFromPrefetchBody(fetchParams.body)}).catch((error) => {
         Log.warn(`[NitroFetch] prefetchOnAppStart failed for ${command}`, {error, fetchParams, url});
     });

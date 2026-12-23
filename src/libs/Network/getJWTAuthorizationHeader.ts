@@ -1,6 +1,6 @@
 /**
  * Builds the `Authorization: Bearer` header for API requests whose authToken is a JWT, so Cloudflare can validate it at the edge.
- * Legacy hex tokens, which Auth issues to accounts outside its JWT beta, get no header. The body keeps sending `authToken` either way.
+ * Legacy hex tokens, which Auth issues to accounts outside its JWT beta, get no header. They keep `authToken` in the body.
  */
 import getQAAccessToken from '@libs/CloudflareAccess/getQAAccessToken';
 

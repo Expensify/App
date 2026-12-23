@@ -175,12 +175,36 @@ describe('HttpUtils', () => {
         expect(mockAlertUser).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+        ['an HTTP 407', {ok: false, status: CONST.JSON_CODE.NOT_AUTHENTICATED, json: () => Promise.reject(new Error('No body'))}],
+        ['a jsonCode 407', {ok: true, status: 200, json: () => Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED})}],
+    ])('retries a prefetched request that got %s without the prefetchKey', async (_description, failure) => {
+        // Given a startup prefetch whose saved token is no longer valid, and a fresh request that the server accepts
+        mockPreparePrefetchRequest.mockReturnValueOnce({prefetchKey: RECONNECT_APP_PREFETCH_KEY, prefetchHeaders: {prefetchKey: RECONNECT_APP_PREFETCH_KEY}});
+        const responses = [
+            {...failure, headers: {get: (name: string) => (name === 'nitroPrefetched' ? 'true' : null)}},
+            {ok: true, status: 200, headers: {get: () => null}, json: () => Promise.resolve({jsonCode: CONST.JSON_CODE.SUCCESS})},
+        ];
+        const requestHeaders: Array<HeadersInit | undefined> = [];
+        global.fetch = jest.fn().mockImplementation((_url: string, init: RequestInit) => {
+            requestHeaders.push(init.headers);
+            return Promise.resolve(responses.shift());
+        });
+
+        // When ReconnectApp is sent and gets the cached failure
+        const response = await HttpUtils.xhr(WRITE_COMMANDS.RECONNECT_APP, {});
+
+        // Then it is sent again without the prefetchKey, so nitro-fetch can't replay the failure
+        expect(requestHeaders).toEqual([{prefetchKey: RECONNECT_APP_PREFETCH_KEY}, undefined]);
+        expect(response).toMatchObject({jsonCode: CONST.JSON_CODE.SUCCESS});
+    });
+
     describe.each(PLATFORM_PAYLOAD_MODULES)('on %s', (_platform, payloadModule) => {
         beforeEach(() => {
             mockPrepareRequestPayloadModule = payloadModule;
         });
 
-        it('sends a JWT authToken in the Authorization header as well as the body', async () => {
+        it('sends a JWT authToken in the Authorization header and leaves it out of the body', async () => {
             // Given an account on Auth's JWT beta
             const sentRequests: SentRequest[] = [];
             mockSuccessfulFetch(sentRequests);
@@ -188,9 +212,9 @@ describe('HttpUtils', () => {
             // When a request is sent with its JWT
             await HttpUtils.xhr(WRITE_COMMANDS.ADD_COMMENT, {authToken: JWT_AUTH_TOKEN});
 
-            // Then Cloudflare can validate the token from the header, and the server keeps reading it from the body
+            // Then Cloudflare can validate the token from the header, and the server reads it from there too
             expect(sentRequests.at(0)?.headers).toEqual({Authorization: `Bearer ${JWT_AUTH_TOKEN}`});
-            expect(getSentAuthToken(sentRequests.at(0)?.body)).toBe(JWT_AUTH_TOKEN);
+            expect(getSentAuthToken(sentRequests.at(0)?.body)).toBeNull();
         });
 
         it('keeps a hex authToken in the body and sends no Authorization header', async () => {
@@ -206,7 +230,7 @@ describe('HttpUtils', () => {
             expect(getSentAuthToken(sentRequests.at(0)?.body)).toBe(HEX_AUTH_TOKEN);
         });
 
-        it('sends the JWT LogOut passes in the header and the body instead of the session one', async () => {
+        it('sends the JWT LogOut passes in the header instead of the session one', async () => {
             // Given a session JWT, and LogOut sending a different token, as the 2FA flows also do
             await Onyx.merge(ONYXKEYS.SESSION, {authToken: JWT_AUTH_TOKEN});
             await waitForBatchedUpdates();
@@ -217,9 +241,9 @@ describe('HttpUtils', () => {
             // When the request goes through the same parameter enhancement as Request.ts
             await HttpUtils.xhr(command, enhanceParameters(command, {authToken: OVERRIDE_JWT_AUTH_TOKEN}));
 
-            // Then the header and the body carry the caller's token, so the edge and the server see the session the caller meant
+            // Then the header carries the caller's token, so the server signs out the session the caller meant
             expect(sentRequests.at(0)?.headers).toEqual({Authorization: `Bearer ${OVERRIDE_JWT_AUTH_TOKEN}`});
-            expect(getSentAuthToken(sentRequests.at(0)?.body)).toBe(OVERRIDE_JWT_AUTH_TOKEN);
+            expect(getSentAuthToken(sentRequests.at(0)?.body)).toBeNull();
         });
 
         it('keeps a JWT in the body when the request carries the QA server Cloudflare Access bearer', async () => {
@@ -250,7 +274,7 @@ describe('HttpUtils', () => {
         // When ReconnectApp is sent and retried
         await HttpUtils.xhr(WRITE_COMMANDS.RECONNECT_APP, {authToken: JWT_AUTH_TOKEN});
 
-        // Then the retry still carries the header, because it reuses the same authToken
+        // Then the retry still carries the header, because its body has no authToken to fall back on
         expect(requestHeaders).toEqual([{Authorization: `Bearer ${JWT_AUTH_TOKEN}`, prefetchKey: RECONNECT_APP_PREFETCH_KEY}, {Authorization: `Bearer ${JWT_AUTH_TOKEN}`}]);
     });
 
