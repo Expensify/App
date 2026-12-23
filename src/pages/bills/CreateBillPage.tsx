@@ -107,6 +107,7 @@ function CreateBillPage() {
                     onSubmit={submit}
                     submitButtonText={translate('billPay.createBill')}
                     enabledWhenOffline
+                    shouldUseStrictHtmlTagValidation
                 >
                     <View style={styles.mhn5}>
                         <Text style={[styles.ph5, styles.pv1, styles.textLabelSupporting]}>{translate('common.to')}</Text>

@@ -157,18 +157,45 @@ describe('CreateBillPage', () => {
         }
     });
 
-    it('creates a bill and navigates when a valid merchant is entered', async () => {
+    it('rejects a merchant with HTML tags without creating a bill', async () => {
         const createBillSpy = jest.spyOn(BillPay, 'createBill').mockReturnValue('bill-report-1');
         const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
 
         try {
-            // Given the Create bill page with valid amount, vendor email, and ordinary merchant
+            // Given the Create bill page with valid amount and vendor email and a merchant containing HTML tags
             renderCreateBillPage();
             await waitForBatchedUpdatesWithAct();
 
             fireEvent.changeText(screen.getByLabelText('Amount'), '25');
             fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
-            fireEvent.changeText(screen.getByLabelText('Merchant'), 'Acme Supplies');
+            fireEvent.changeText(screen.getByLabelText('Merchant'), '<✓>');
+
+            // When the user submits the form
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the merchant field shows the invalid character error and submission is blocked
+            expect(screen.getByText('Invalid character')).toBeOnTheScreen();
+            expect(createBillSpy).not.toHaveBeenCalled();
+            expect(dismissModalSpy).not.toHaveBeenCalled();
+        } finally {
+            createBillSpy.mockRestore();
+            dismissModalSpy.mockRestore();
+        }
+    });
+
+    it('creates a bill and navigates when a valid merchant is entered', async () => {
+        const createBillSpy = jest.spyOn(BillPay, 'createBill').mockReturnValue('bill-report-1');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+
+        try {
+            // Given the Create bill page with valid amount, vendor email, and an ordinary merchant surrounded by whitespace
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            fireEvent.changeText(screen.getByLabelText('Merchant'), '  Acme Supplies  ');
 
             // When the user submits the form
             fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
