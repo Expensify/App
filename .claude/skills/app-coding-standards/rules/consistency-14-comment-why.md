@@ -1,13 +1,13 @@
 ---
 ruleId: CONSISTENCY-14
-title: Explain code with names, types and tests, not comments
+title: Explain code with names and hard checks (types, tests, lint), not comments
 ---
 
-## [CONSISTENCY-14] Explain code with names, types and tests, not comments
+## [CONSISTENCY-14] Explain code with names and hard checks (types, tests, lint), not comments
 
 ### Reasoning
 
-Nothing checks a comment. When the code changes, the comment goes out of date, and an edit that ignores it still passes CI. A clear name shows what the code does, and a type, test or lint rule fails when someone breaks what the comment only warned about.
+Nothing checks a comment. When the code changes, the comment goes out of date, and an edit that ignores it still passes CI. A clear name shows what the code does, and a hard check (a type, test or lint rule) fails when someone breaks what the comment only warned about.
 
 ### Incorrect
 
@@ -31,7 +31,7 @@ Flag ONLY when ALL of these are true:
 
 - The changed code adds a comment, or rewrites one so it explains something new
 - The comment explains what the code does or why it is there
-- You can name the replacement: a rename or extraction, a narrower type, a test that fails without the code, or deleting the comment because the code already says it
+- You can name the replacement: a rename or extraction, a hard check (a narrower type, a test that fails without the code, a lint rule), or deleting the comment because the code already says it
 
 Name that replacement in the review comment. When several comments need the same fix, post it once and list the other places. Never ask the author to add or expand a comment.
 

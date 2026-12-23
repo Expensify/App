@@ -39,7 +39,7 @@ For a comprehensive guide on standards and best practices for both PR authors an
 
 ## Good code patterns to require
 
-1. Check that code explains itself through names, types and tests instead of comments. Use [JSDoc](https://github.com/Expensify/App/blob/main/contributingGuides/STYLE.md#jsdocs) on a declaration only for facts its name and type cannot express.
+1. Check that code explains itself through names and hard checks (types, tests, lint) instead of comments. Use [JSDoc](https://github.com/Expensify/App/blob/main/contributingGuides/STYLE.md#jsdocs) on a declaration only for facts its name and type cannot express.
 2. All copy / text shown to users in the product should be stored in the `src/languages/*` files for localization.
 3. Platform-specific files should follow the proper naming convention (see [Platform-Specific File Extensions](https://github.com/expensify/app#platform-specific-file-extensions))
     - Example: `MyComponent/index.android.js`
