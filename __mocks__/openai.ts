@@ -6,7 +6,7 @@ const mockCreate = jest.fn(({messages}: ChatCompletionCreateParamsNonStreaming) 
         choices: [
             {
                 message: {
-                    content: `[ChatGPT] ${text as string}`,
+                    content: `[ChatGPT] ${typeof text === 'string' ? text : JSON.stringify(text)}`,
                 },
             },
         ],

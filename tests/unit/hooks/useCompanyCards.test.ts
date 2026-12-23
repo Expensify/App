@@ -106,8 +106,8 @@ jest.mock('@hooks/useCardsList', () => ({
     default: jest.fn(),
 }));
 
-const mockUseCardFeedsHook = (feedData: ReturnType<typeof useCardFeeds>[0], metadata: ReturnType<typeof useCardFeeds>[1] = {status: 'loaded'}) => {
-    jest.mocked(useCardFeeds).mockReturnValue([feedData, metadata, undefined, {}, 0]);
+const mockUseCardFeedsHook = (feedData: ReturnType<typeof useCardFeeds>[0]) => {
+    jest.mocked(useCardFeeds).mockReturnValue([feedData, undefined, {}, 0]);
 };
 
 const mockUseCardsListHook = (cardsList: ReturnType<typeof useCardsList>[0], metadata: ReturnType<typeof useCardsList>[1] = {status: 'loaded'}) => {

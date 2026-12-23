@@ -157,6 +157,7 @@ function LHNOptionsList({
                 <FlashList
                     ref={flashListRef}
                     contentInsetAdjustmentBehavior={tabRootScrollProps.contentInsetAdjustmentBehavior}
+                    scrollIndicatorInsets={tabRootScrollProps.scrollIndicatorInsets}
                     indicatorStyle="white"
                     keyboardShouldPersistTaps="always"
                     CellRendererComponent={OptionRowRendererComponent}

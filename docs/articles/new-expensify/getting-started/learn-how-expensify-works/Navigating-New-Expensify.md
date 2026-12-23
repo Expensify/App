@@ -154,6 +154,8 @@ Use **Account** for personal settings and billing.
 
 Workspace admins on a paid plan may have dedicated support contacts assigned to their account, such as an account manager, partner manager, or account executive. These contacts appear directly on the **Help** page so you can quickly start a conversation with them.
 
+Select **Account > Help > Talk to a human** for human support. If you have an assigned account manager, you can contact them directly instead.
+
 On web, select **Account > Help** in the navigation tabs on the left.
 
 On mobile, select your profile icon, then select **Help**.
@@ -303,11 +305,11 @@ Assigned support contacts only appear if:
 - You are a workspace admin on a paid plan
 - A support contact has been assigned to your account
 
-If no contacts are assigned, these options will not appear on the **Help** page.
+If no contacts are assigned, these options will not appear on the **Help** page. You can still select **Account > Help > Talk to a human** for human support.
 
 ## Why don't I see the Book a call button?
 
-You'll only see the **Book a call** button if you have an assigned support contact (account manager, partner manager, or guide) who has a scheduling link configured. If no support contact is assigned or none has a scheduling link set up, the button won't appear. In your **Concierge** chat, the header shows **Talk to a human** instead.
+The direct-contact **Book a call** button appears only if you have an assigned support contact (account manager, partner manager, or guide) who has a scheduling link configured. If no support contact is assigned or none has a scheduling link set up, that button won't appear. In your **Concierge** chat, the header shows **Talk to a human** instead. Separately, admins on paid workspaces can use **Book a Call** on an open human support ticket without an assigned account manager.
 
 ## Are there keyboard shortcuts for opening reports or workspaces?
 
