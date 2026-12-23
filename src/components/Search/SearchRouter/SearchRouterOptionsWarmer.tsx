@@ -2,7 +2,9 @@ import useAllVisibleReportActions from '@hooks/useAllVisibleReportActions';
 import useFilteredOptions from '@hooks/useFilteredOptions';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
-import useReportAttributes from '@hooks/useReportAttributes';
+import useReportAttention from '@hooks/useReportAttention';
+import {useAllReportNames} from '@hooks/useReportNames';
+import {useReportStatuses} from '@hooks/useReportStatus';
 import useSortedReportActionsData from '@hooks/useSortedReportActionsData';
 
 import {Scheduler} from '@libs/Scheduler';
@@ -36,7 +38,9 @@ function SearchRouterOptionsWarmer({onDone}: SearchRouterOptionsWarmerProps) {
     const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [personalDetails] = useAllPersonalDetails();
-    const reportAttributes = useReportAttributes();
+    const reportNames = useAllReportNames();
+    const reportAttention = useReportAttention();
+    const reportStatuses = useReportStatuses();
     const sortedReportActionsData = useSortedReportActionsData();
     const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
     const visibleReportActionsData = useAllVisibleReportActions();
@@ -44,7 +48,7 @@ function SearchRouterOptionsWarmer({onDone}: SearchRouterOptionsWarmerProps) {
     const churnVersionRef = useRef(0);
     useEffect(() => {
         churnVersionRef.current += 1;
-    }, [reports, policies, personalDetails, reportAttributes, sortedReportActionsData, allPolicyTags, visibleReportActionsData]);
+    }, [reports, policies, personalDetails, reportNames, reportAttention, reportStatuses, sortedReportActionsData, allPolicyTags, visibleReportActionsData]);
 
     useEffect(() => {
         let attempts = 0;

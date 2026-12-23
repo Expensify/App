@@ -7,8 +7,8 @@ import SidebarUtils from '@libs/SidebarUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, ReportAction, ReportAttributesDerivedValue, Transaction} from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
+import type {Policy, Report, ReportAction, ReportAttentionDerivedValue, Transaction} from '@src/types/onyx';
+import type {ReportAttention} from '@src/types/onyx/DerivedValues';
 import type {ACHAccount} from '@src/types/onyx/Policy';
 
 import type * as ReportTransactionsAndViolationsSelectors from '@selectors/ReportTransactionsAndViolations';
@@ -772,10 +772,10 @@ describe('useTodoCounts', () => {
 
         /** Runs the same pipeline the Inbox uses and returns the report IDs its To-do tab would render. */
         const getTodoTabReportIDs = () => {
-            const reportAttributes: ReportAttributesDerivedValue['reports'] = Object.fromEntries(
+            const reportAttention: ReportAttentionDerivedValue = Object.fromEntries(
                 chatReports.map((chatReport) => [
                     chatReport.reportID,
-                    createMock<ReportAttributes>({
+                    createMock<ReportAttention>({
                         requiresAttention: requiresAttentionFromCurrentUser(chatReport, CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, undefined, undefined),
                     }),
                 ]),
@@ -793,7 +793,7 @@ describe('useTodoCounts', () => {
                 currentUserLogin: CURRENT_USER_EMAIL,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 reportNameValuePairs: {},
-                reportAttributes,
+                reportAttention,
                 guideAccountIDs: [],
                 conciergeReportID: undefined,
                 session: undefined,

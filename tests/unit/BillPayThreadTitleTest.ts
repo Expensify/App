@@ -1,4 +1,7 @@
-import {resetReportAttributesCache} from '@libs/ReportAttributesCache';
+import {resetReportAttentionCache} from '@libs/ReportAttributes/ReportAttentionCache';
+import {resetReportEmptinessCache} from '@libs/ReportAttributes/ReportEmptinessCache';
+import {resetReportNamesCache} from '@libs/ReportAttributes/ReportNamesCache';
+import {resetReportStatusCache} from '@libs/ReportAttributes/ReportStatusCache';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -46,7 +49,10 @@ describe('Bill Pay thread titles in the derived report names', () => {
 
     beforeEach(async () => {
         await Onyx.clear();
-        resetReportAttributesCache();
+        resetReportNamesCache();
+        resetReportEmptinessCache();
+        resetReportAttentionCache();
+        resetReportStatusCache();
         await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
         await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ID, email: 'me@example.com'});
         await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ID]: {accountID: CURRENT_USER_ID, login: 'me@example.com', displayName: 'Me'}});

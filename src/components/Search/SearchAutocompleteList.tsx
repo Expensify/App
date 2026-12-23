@@ -22,7 +22,9 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePersonalAndWorkspaceCardList from '@hooks/usePersonalAndWorkspaceCardList';
-import useReportAttributes from '@hooks/useReportAttributes';
+import useReportAttention from '@hooks/useReportAttention';
+import useReportEmptiness from '@hooks/useReportEmptiness';
+import {useAllReportNames} from '@hooks/useReportNames';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSortedReportActionsData from '@hooks/useSortedReportActionsData';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -225,7 +227,9 @@ function SearchAutocompleteList({
     const isDefaultRoomsBetaEnabled = !!isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS);
     const isTravelApprovalBetaEnabled = !!isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
     const feedKeysWithCards = useFeedKeysWithAssignedCards();
-    const reportAttributes = useReportAttributes();
+    const reportNames = useAllReportNames();
+    const reportEmptiness = useReportEmptiness();
+    const reportAttention = useReportAttention();
     const [draftComments] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT);
     const [recentSearches] = useOnyx(ONYXKEYS.RECENT_SEARCHES);
     const [countryCode] = useOnyx(ONYXKEYS.COUNTRY_CODE);
@@ -325,7 +329,9 @@ function SearchAutocompleteList({
                   currentUserEmail,
                   policyCollection: policies,
                   personalDetails,
-                  reportAttributesDerived: reportAttributes,
+                  reportNames,
+                  reportEmptiness,
+                  reportAttention,
                   sortedActions,
                   transactionThreadIDs,
                   lastActions,
@@ -381,7 +387,9 @@ function SearchAutocompleteList({
             currentUserEmail,
             policyCollection: policies,
             personalDetails,
-            reportAttributesDerived: reportAttributes,
+            reportNames,
+            reportEmptiness,
+            reportAttention,
             sortedActions,
             splitAndTrackTransactions,
             lastActions,
@@ -474,7 +482,9 @@ function SearchAutocompleteList({
         loginList,
         policies,
         visibleReportActionsData,
-        reportAttributesDerived: reportAttributes,
+        reportNames,
+        reportEmptiness,
+        reportAttention,
         currentUserAccountID,
         currentUserEmail,
         personalDetails,
@@ -505,7 +515,7 @@ function SearchAutocompleteList({
                       translate,
                       formatPhoneNumber,
                       feedKeysWithCards,
-                      reportAttributes,
+                      reportNames,
                       bankAccountList,
                   })
                 : query,

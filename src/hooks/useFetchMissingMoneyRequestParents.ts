@@ -1,5 +1,6 @@
 import {openReport, readNewestAction} from '@libs/actions/Report';
 import {isMoneyRequestAction} from '@libs/ReportActionTypeGuards';
+import {getReportAttention} from '@libs/ReportAttributes/ReportAttentionCache';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -13,7 +14,7 @@ import {useEffect, useRef} from 'react';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
-import {useReportAttributesSelector} from './useReportAttributes';
+import useOnyxState from './useOnyxState';
 
 /** Loads expense reports that Focus mode OpenApp leaves out when their transaction thread has an unread comment. */
 
@@ -61,15 +62,19 @@ function useFetchMissingMoneyRequestParents() {
     const [missingParents] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: missingParentsSelector});
     const [threadsReadThroughParent] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: threadsReadThroughParentSelector});
     // Reading the parent only covers its one transaction thread, never other reply threads under it
-    const oneTransactionThreadsReadThroughParent = useReportAttributesSelector((reportAttributes) => {
-        const threadIDs: Record<string, string> = {};
-        for (const [threadReportID, parentReportID] of Object.entries(threadsReadThroughParent ?? {})) {
-            if (reportAttributes.reports[parentReportID]?.oneTransactionThreadReportID === threadReportID) {
-                threadIDs[parentReportID] = threadReportID;
+    const oneTransactionThreadsReadThroughParent = useOnyxState(
+        (state) => {
+            const reportAttention = getReportAttention(state);
+            const threadIDs: Record<string, string> = {};
+            for (const [threadReportID, parentReportID] of Object.entries(threadsReadThroughParent ?? {})) {
+                if (reportAttention[parentReportID]?.oneTransactionThreadReportID === threadReportID) {
+                    threadIDs[parentReportID] = threadReportID;
+                }
             }
-        }
-        return threadIDs;
-    });
+            return threadIDs;
+        },
+        {shouldUseLiveData: true},
+    );
     // Only transaction threads, a regular comment thread's parent isn't dropped this way
     const [moneyRequestParents] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {
         selector: (allReportActions) =>

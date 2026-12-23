@@ -506,7 +506,6 @@
 "../../src/libs/Clipboard/index.web.ts"	"no-restricted-syntax"	1
 "../../src/libs/ComposerFocusManager.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/ComposerUtils/index.ts"	"no-restricted-syntax"	1
-"../../src/libs/computeReportAttributes.ts"	"rulesdir/no-direct-personal-details-list"	2
 "../../src/libs/DateUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/Environment/Environment.ts"	"import/no-named-as-default"	1
 "../../src/libs/Environment/getEnvironment/index.native.ts"	"import/no-named-as-default"	1

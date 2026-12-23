@@ -2193,7 +2193,7 @@ type OnyxValuesMapping = {
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
     [ONYXKEYS.LEGACY_REPORT_TRANSACTIONS_AND_VIOLATIONS]: OnyxTypes.ReportTransactionsAndViolationsByReportID;
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
-    [ONYXKEYS.LEGACY_REPORT_ATTRIBUTES]: OnyxTypes.ReportAttributesDerivedValue;
+    [ONYXKEYS.LEGACY_REPORT_ATTRIBUTES]: {reports: Record<string, OnyxTypes.ReportName>; locale: string | null};
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
     [ONYXKEYS.LEGACY_ONE_ON_ONE_CHAT_REPORT_IDS]: {reportIDs: Record<string, string>; accountID?: number};
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere

@@ -10,7 +10,9 @@ import useFilteredOptions from '@hooks/useFilteredOptions';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
-import useReportAttributes from '@hooks/useReportAttributes';
+import useReportAttention from '@hooks/useReportAttention';
+import useReportEmptiness from '@hooks/useReportEmptiness';
+import {useAllReportNames} from '@hooks/useReportNames';
 import useSortedReportActionsData from '@hooks/useSortedReportActionsData';
 import useTransactionsByID from '@hooks/useTransactionsByID';
 
@@ -218,7 +220,9 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const {isBetaEnabled} = usePermissions();
     const accountIDToName = useAccountIDToNameMap();
-    const reportAttributesDerived = useReportAttributes();
+    const reportNames = useAllReportNames();
+    const reportEmptiness = useReportEmptiness();
+    const reportAttention = useReportAttention();
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
     const [selectedOptions, setSelectedOptions] = useState<Array<SelectedOption<TSelected>>>(() => [...(initialSelected ?? [])]);
     const [maxResults, setMaxResults] = useState(maxResultsPerPage);
@@ -343,7 +347,9 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                     currentUserAccountID,
                     currentUserEmail,
                     personalDetails,
-                    reportAttributesDerived,
+                    reportNames,
+                    reportEmptiness,
+                    reportAttention,
                     allPolicyTags,
                     sortedActions,
                     transactionThreadIDs,
@@ -387,7 +393,9 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         recentAttendees,
                         includeRecentReports: !shouldAllowNameOnlyOptions,
                         countryCode,
-                        reportAttributesDerived,
+                        reportNames,
+                        reportEmptiness,
+                        reportAttention,
                         allPolicyTags,
                         sortedActions,
                         transactionThreadIDs,
@@ -434,7 +442,9 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         includeUserToInvite,
                         personalDetails,
                         countryCode,
-                        reportAttributesDerived,
+                        reportNames,
+                        reportEmptiness,
+                        reportAttention,
                         allPolicyTags,
                         visibleReportActionsData,
                         sortedActions,
@@ -480,7 +490,9 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         shouldAcceptName: true,
                         personalDetails,
                         countryCode,
-                        reportAttributesDerived,
+                        reportNames,
+                        reportEmptiness,
+                        reportAttention,
                         allPolicyTags,
                         sortedActions,
                         transactionThreadIDs,

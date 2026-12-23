@@ -229,6 +229,8 @@ const buildOptionList = () =>
         personalDetails,
         reports,
         undefined,
+        undefined,
+        undefined,
         EMPTY_PRIVATE_IS_ARCHIVED_MAP,
         allPolicies,
         {

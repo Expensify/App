@@ -20,8 +20,10 @@ import useOpenReport from '@hooks/useOpenReport';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
-import useReportAttributes from '@hooks/useReportAttributes';
+import useReportAttention from '@hooks/useReportAttention';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import {useAllReportNames} from '@hooks/useReportNames';
+import {useReportStatuses} from '@hooks/useReportStatus';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -103,7 +105,9 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
     const [personalDetails] = useAllPersonalDetails();
     const [transactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`);
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const reportAttributesDerived = useReportAttributes();
+    const reportNames = useAllReportNames();
+    const reportAttention = useReportAttention();
+    const reportStatuses = useReportStatuses();
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
     const [policyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${report?.policyID}`);
     const privateIsArchived = useReportIsArchived(reportID);
@@ -142,7 +146,9 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
                   },
                   session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
                   rules,
-                  reportAttributesDerived,
+                  reportNames,
+                  reportAttention,
+                  reportStatuses,
               ),
           ]
         : participantAccountIDs.map((accountID) =>

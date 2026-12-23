@@ -3,7 +3,7 @@ import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import useFeedKeysWithAssignedCards from '@hooks/useFeedKeysWithAssignedCards';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import useReportAttributes from '@hooks/useReportAttributes';
+import {useAllReportNames} from '@hooks/useReportNames';
 
 import {mergeCardListWithWorkspaceFeeds} from '@libs/CardUtils';
 import {getAllTaxRates} from '@libs/PolicyUtils';
@@ -30,7 +30,7 @@ function useResolvedSavedSearchTitles(savedSearches: OnyxEntry<SaveSearch>, enab
     const shouldResolveTitles = enabled && hasUnnamedSavedSearchSelector(savedSearches);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST, {selector: shouldResolveTitles ? undefined : selectNoCardList});
     const [workspaceCardList] = useOnyx(ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST, {selector: shouldResolveTitles ? undefined : selectNoWorkspaceCardsLists});
-    const reportAttributes = useReportAttributes(shouldResolveTitles);
+    const reportNames = useAllReportNames(shouldResolveTitles);
     const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
@@ -49,7 +49,7 @@ function useResolvedSavedSearchTitles(savedSearches: OnyxEntry<SaveSearch>, enab
         translate,
         formatPhoneNumber,
         feedKeysWithCards,
-        reportAttributes,
+        reportNames,
         bankAccountList,
         enabled,
     });

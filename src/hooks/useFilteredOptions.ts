@@ -18,7 +18,9 @@ import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
 import {useAllPersonalDetails} from './usePersonalDetails';
 import usePrivateIsArchivedMap from './usePrivateIsArchivedMap';
-import useReportAttributes from './useReportAttributes';
+import useReportAttention from './useReportAttention';
+import {useAllReportNames} from './useReportNames';
+import {useReportStatuses} from './useReportStatus';
 import useSortedReportActionsData from './useSortedReportActionsData';
 
 type UseFilteredOptionsConfig = {
@@ -103,7 +105,9 @@ function useFilteredOptions(config: UseFilteredOptionsConfig): UseFilteredOption
     const [pendingDeleteMemberAccountIDsByReportID] = useOnyx(ONYXKEYS.COLLECTION.REPORT_METADATA, {selector: pendingDeleteMemberAccountIDsByReportIDSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const reportAttributesDerived = useReportAttributes();
+    const reportNames = useAllReportNames(enabled);
+    const reportAttention = useReportAttention(enabled);
+    const reportStatuses = useReportStatuses(enabled);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
 
     // Option building is locale-dependent, so a consumer that stays mounted through a language switch recomputes.
@@ -132,7 +136,9 @@ function useFilteredOptions(config: UseFilteredOptionsConfig): UseFilteredOption
             ? createFilteredOptionList(
                   allPersonalDetails,
                   allReports,
-                  reportAttributesDerived,
+                  reportNames,
+                  reportAttention,
+                  reportStatuses,
                   privateIsArchivedMap,
                   allPolicies,
                   {

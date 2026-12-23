@@ -18,7 +18,10 @@ import type {
     Report,
     ReportAction,
     ReportActions,
-    ReportAttributesDerivedValue,
+    ReportAttentionDerivedValue,
+    ReportEmptinessDerivedValue,
+    ReportNamesDerivedValue,
+    ReportStatusDerivedValue,
     Transaction,
     TransactionViolation,
     VisibleReportActions,
@@ -108,7 +111,9 @@ type SearchOptionData = Pick<
 type LazyHydrationContext = {
     personalDetails: OnyxEntry<PersonalDetailsList>;
     policiesCollection: OnyxCollection<Policy>;
-    reportAttributesDerived: ReportAttributesDerivedValue['reports'] | undefined;
+    reportNames: ReportNamesDerivedValue | undefined;
+    reportAttention: ReportAttentionDerivedValue | undefined;
+    reportStatuses: ReportStatusDerivedValue | undefined;
     policyTags: OnyxCollection<PolicyTagLists>;
     visibleReportActionsData: VisibleReportActions;
     privateIsArchivedMap: PrivateIsArchivedMap;
@@ -298,7 +303,9 @@ type GetOptionsConfig = {
     shouldAcceptName?: boolean;
     countryCode?: number;
     visibleReportActionsData?: VisibleReportActions;
-    reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
+    reportNames?: ReportNamesDerivedValue;
+    reportEmptiness?: ReportEmptinessDerivedValue;
+    reportAttention?: ReportAttentionDerivedValue;
     sortedActions?: Record<string, ReportAction[]>;
     transactionThreadIDs?: Record<string, string | undefined>;
     lastActions: Record<string, ReportAction> | undefined;

@@ -5,13 +5,14 @@ import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useGuideAccountIDs from '@hooks/useGuideAccountIDs';
+import useIsReportEmpty from '@hooks/useIsReportEmpty';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
-import {useDerivedIsEmptyReport, useReportAttributesByID} from '@hooks/useReportAttributes';
+import {useReportAttentionByID} from '@hooks/useReportAttention';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -76,7 +77,7 @@ function DebugReportPage({
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [pendingExpenseActionMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`, {selector: pendingExpenseActionSelector});
     const {isOffline} = useNetwork();
-    const reportAttributes = useReportAttributesByID(reportID);
+    const reportAttention = useReportAttentionByID(reportID);
     const [draftComment] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`);
     const [priorityMode] = useOnyx(ONYXKEYS.NVP_PRIORITY_MODE);
     const {isBetaEnabled} = usePermissions();
@@ -96,7 +97,7 @@ function DebugReportPage({
     const isReportArchived = useReportIsArchived(reportID);
     const guideAccountIDs = useGuideAccountIDs();
     const hasGuidesEmails = hasExpensifyGuidesEmails(Object.keys(report?.participants ?? {}).map(Number), guideAccountIDs);
-    const derivedIsEmptyReport = useDerivedIsEmptyReport(reportID);
+    const derivedIsEmptyReport = useIsReportEmpty(reportID);
 
     let metadata: Metadata[];
     if (!report) {
@@ -115,7 +116,7 @@ function DebugReportPage({
                 transactions,
                 transactionViolations,
                 hasViolations,
-                reportErrors: reportAttributes?.reportErrors ?? {},
+                reportErrors: reportAttention?.reportErrors ?? {},
                 isOffline,
                 currentUserAccountID,
                 policy,

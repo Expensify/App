@@ -89,7 +89,10 @@ import type {
     PolicyTagLists,
     Report,
     ReportAction,
-    ReportAttributesDerivedValue,
+    ReportAttentionDerivedValue,
+    ReportEmptinessDerivedValue,
+    ReportNamesDerivedValue,
+    ReportStatusDerivedValue,
     Rule,
     Transaction,
     VisibleReportActions,
@@ -231,7 +234,7 @@ type GetAlternateTextConfig = {
     invoiceReceiverPolicy?: OnyxEntry<Policy>;
     visibleReportActionsData?: VisibleReportActions;
     translate?: LocalizedTranslate;
-    reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
+    reportNames?: ReportNamesDerivedValue;
     policyTags?: OnyxEntry<PolicyTagLists>;
     conciergeReportID: string | undefined;
     transactionThreadIDs?: Record<string, string | undefined>;
@@ -274,7 +277,7 @@ function getAlternateText(
         convertToDisplayString,
         convertToDisplayStringWithoutCurrency,
         dateFnsLocale,
-        reportAttributesDerived,
+        reportNames,
         policyTags,
         conciergeReportID,
         transactionThreadIDs,
@@ -325,7 +328,7 @@ function getAlternateText(
                 // both derive from the same NVP, so the option's archived flag is the equivalent input.
                 privateIsArchived: !!isReportArchived,
                 conciergeReportID,
-                reportAttributesDerived,
+                reportAttributesDerived: reportNames,
                 visibleReportActionsData,
                 // The LHN passes no `sortedActions`, so its preview reads the parent-only actions. The derived value
                 // combines one-transaction reports with their thread and drops the IOU action the report preview needs.
@@ -402,7 +405,9 @@ type CreateOptionParams = {
     rules: OnyxCollection<Rule>;
     policy?: OnyxEntry<Policy>;
     config?: PreviewConfig;
-    reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
+    reportNames?: ReportNamesDerivedValue;
+    reportAttention?: ReportAttentionDerivedValue;
+    reportStatuses?: ReportStatusDerivedValue;
     policyTags?: OnyxEntry<PolicyTagLists>;
     visibleReportActionsData?: VisibleReportActions;
     translate?: LocalizedTranslate;
@@ -455,7 +460,9 @@ function createOption({
     rules,
     policy,
     config,
-    reportAttributesDerived,
+    reportNames,
+    reportAttention,
+    reportStatuses,
     policyTags,
     visibleReportActionsData = {},
     translate,
@@ -539,9 +546,8 @@ function createOption({
         result.keyForList = String(report.reportID);
 
         // Type/category flags already set in initialization above, but update brickRoadIndicator
-        const reportAttribute = reportAttributesDerived?.[report.reportID];
-        result.allReportErrors = getEffectiveReportErrors(reportAttribute);
-        result.brickRoadIndicator = !isEmptyObject(result.allReportErrors) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : (reportAttribute?.brickRoadStatus ?? '');
+        result.allReportErrors = getEffectiveReportErrors(reportAttention?.[report.reportID]);
+        result.brickRoadIndicator = !isEmptyObject(result.allReportErrors) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : (reportStatuses?.[report.reportID]?.brickRoadStatus ?? '');
 
         hasMultipleParticipants = personalDetailList.length > 1 || result.isChatRoom || result.isPolicyExpenseChat || reportUtilsIsGroupChat(report);
         const approverLookup = personalDetailsByLogin ? {personalDetailsByLogin, rules} : undefined;
@@ -563,7 +569,7 @@ function createOption({
                           translate: translateFn,
                           convertToDisplayString,
                           convertToDisplayStringWithoutCurrency,
-                          reportAttributesDerived,
+                          reportNames,
                           policyTags,
                           conciergeReportID,
                           transactionThreadIDs,
@@ -578,7 +584,7 @@ function createOption({
                   );
 
         const computedReportName =
-            getReportName(report, report?.reportID ? reportAttributesDerived?.[report.reportID]?.reportName : undefined) ||
+            getReportName(report, report?.reportID ? reportNames?.[report.reportID]?.reportName : undefined) ||
             (result.isSelfDM
                 ? getDisplayNameForParticipant({
                       accountID: report.ownerAccountID,
@@ -633,7 +639,7 @@ type GetReportOptionParams = {
     policy: OnyxEntry<Policy>;
     personalDetails: OnyxEntry<PersonalDetailsList>;
     conciergeReportID: string | undefined;
-    reportAttributesDerived: ReportAttributesDerivedValue['reports'] | undefined;
+    reportNames: ReportNamesDerivedValue | undefined;
     reportDraft: OnyxEntry<Report>;
     currentUserAccountID: number;
     localize: {
@@ -656,7 +662,7 @@ function getReportOption({
     policy,
     personalDetails,
     conciergeReportID,
-    reportAttributesDerived,
+    reportNames,
     reportDraft,
     currentUserAccountID,
     localize,
@@ -684,7 +690,7 @@ function getReportOption({
             showChatPreviewLine: false,
             forcePolicyNamePreview: false,
         },
-        reportAttributesDerived,
+        reportNames,
         policyTags: reportPolicyTags,
         visibleReportActionsData: {},
         conciergeReportID,
@@ -705,7 +711,7 @@ function getReportOption({
 
     // Update text because createOption returns workspace name only if report is owned by the user
     if (option.isInvoiceRoom) {
-        option.text = getReportName(report, report?.reportID ? reportAttributesDerived?.[report.reportID]?.reportName : undefined);
+        option.text = getReportName(report, report?.reportID ? reportNames?.[report.reportID]?.reportName : undefined);
     } else if (!option.isSelfDM) {
         option.text = getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
     }
@@ -727,7 +733,9 @@ type GetReportDisplayOptionParams = {
     conciergeReportID: string | undefined;
     translate: LocalizedTranslate;
     currentUserAccountID: number;
-    reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
+    reportNames?: ReportNamesDerivedValue;
+    reportAttention?: ReportAttentionDerivedValue;
+    reportStatuses?: ReportStatusDerivedValue;
     policyTags?: OnyxEntry<PolicyTagLists>;
     visibleReportActionsData?: VisibleReportActions;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
@@ -750,7 +758,9 @@ function getReportDisplayOption({
     convertToDisplayString,
     dateFnsLocale,
     currentUserAccountID,
-    reportAttributesDerived,
+    reportNames,
+    reportAttention,
+    reportStatuses,
     policyTags,
     visibleReportActionsData = {},
     formatPhoneNumber,
@@ -774,7 +784,9 @@ function getReportDisplayOption({
             showChatPreviewLine: false,
             forcePolicyNamePreview: false,
         },
-        reportAttributesDerived,
+        reportNames,
+        reportAttention,
+        reportStatuses,
         policyTags,
         visibleReportActionsData,
         // `sortedActions` is only read to build the report preview last message. These options are static (`showChatPreviewLine: false`) and their
@@ -796,7 +808,7 @@ function getReportDisplayOption({
     if (option.isSelfDM) {
         option.alternateText = translate('reportActionsView.yourSpace');
     } else if (option.isInvoiceRoom) {
-        option.text = getReportName(report, report?.reportID ? reportAttributesDerived?.[report.reportID]?.reportName : undefined);
+        option.text = getReportName(report, report?.reportID ? reportNames?.[report.reportID]?.reportName : undefined);
         option.alternateText = translate('workspace.common.invoices');
     } else if (unknownUserDetails) {
         option.text = unknownUserDetails.text ?? unknownUserDetails.login;
@@ -831,7 +843,9 @@ function getPolicyExpenseReportOption(
     },
     currentUserAccountID: number,
     rules: OnyxCollection<Rule>,
-    reportAttributesDerived?: ReportAttributesDerivedValue['reports'],
+    reportNames?: ReportNamesDerivedValue,
+    reportAttention?: ReportAttentionDerivedValue,
+    reportStatuses?: ReportStatusDerivedValue,
     policyTags?: OnyxEntry<PolicyTagLists>,
     visibleReportActionsData: VisibleReportActions = {},
 ): SearchOptionData {
@@ -863,7 +877,9 @@ function getPolicyExpenseReportOption(
         },
         // Passing transactionThreadIDs as undefined is intentional, it is only read to build the chat preview line, which `showChatPreviewLine: false` disables.
         transactionThreadIDs: undefined,
-        reportAttributesDerived,
+        reportNames,
+        reportAttention,
+        reportStatuses,
         policyTags,
         visibleReportActionsData,
         currentUserAccountID,
@@ -1018,7 +1034,9 @@ function processReport(
     conciergeReportID: string | undefined,
     dateFnsLocale: DateFnsLocale | undefined,
     {
-        reportAttributesDerived,
+        reportNames,
+        reportAttention,
+        reportStatuses,
         policyTags,
         visibleReportActionsData = {},
         isTrackIntentUser,
@@ -1035,7 +1053,9 @@ function processReport(
         currentUserAccountID: number;
         pendingDeleteMemberAccountIDs?: string[];
         convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-        reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
+        reportNames?: ReportNamesDerivedValue;
+        reportAttention?: ReportAttentionDerivedValue;
+        reportStatuses?: ReportStatusDerivedValue;
         policyTags?: OnyxEntry<PolicyTagLists>;
         visibleReportActionsData?: VisibleReportActions;
         isTrackIntentUser?: boolean;
@@ -1085,7 +1105,9 @@ function processReport(
                 rules,
                 policy,
                 conciergeReportID,
-                reportAttributesDerived,
+                reportNames,
+                reportAttention,
+                reportStatuses,
                 policyTags,
                 visibleReportActionsData,
                 isTrackIntentUser,
@@ -1184,7 +1206,9 @@ function buildFullOption(
     const {
         personalDetails,
         policiesCollection,
-        reportAttributesDerived,
+        reportNames,
+        reportAttention,
+        reportStatuses,
         policyTags,
         visibleReportActionsData,
         privateIsArchivedMap,
@@ -1215,7 +1239,9 @@ function buildFullOption(
             rules,
             conciergeReportID,
             config: {showPersonalDetails: true},
-            reportAttributesDerived,
+            reportNames,
+            reportAttention,
+            reportStatuses,
             policyTags: reportPolicyTags,
             visibleReportActionsData,
             currentUserAccountID,
@@ -1292,7 +1318,9 @@ function hydrateContactOption(option: PersonalDetailOptionOrShell): HydratedPers
 function createFilteredOptionList(
     personalDetails: OnyxEntry<PersonalDetailsList>,
     reports: OnyxCollection<Report>,
-    reportAttributesDerived: ReportAttributesDerivedValue['reports'] | undefined,
+    reportNames: ReportNamesDerivedValue | undefined,
+    reportAttention: ReportAttentionDerivedValue | undefined,
+    reportStatuses: ReportStatusDerivedValue | undefined,
     privateIsArchivedMap: PrivateIsArchivedMap,
     policiesCollection: OnyxCollection<Policy>,
     options: {
@@ -1366,7 +1394,9 @@ function createFilteredOptionList(
     const cacheInputs = [
         personalDetails,
         reports,
-        reportAttributesDerived,
+        reportNames,
+        reportAttention,
+        reportStatuses,
         privateIsArchivedMap,
         policiesCollection,
         policyTags,
@@ -1458,7 +1488,9 @@ function createFilteredOptionList(
             options.dateFnsLocale,
             {
                 convertToDisplayString: options.convertToDisplayString,
-                reportAttributesDerived,
+                reportNames,
+                reportAttention,
+                reportStatuses,
                 policyTags: reportPolicyTags,
                 visibleReportActionsData,
                 isTrackIntentUser,
@@ -1502,7 +1534,9 @@ function createFilteredOptionList(
               {
                   personalDetails,
                   policiesCollection,
-                  reportAttributesDerived,
+                  reportNames,
+                  reportAttention,
+                  reportStatuses,
                   policyTags,
                   visibleReportActionsData,
                   privateIsArchivedMap,
@@ -1557,7 +1591,9 @@ type CreateOptionFromReportParams = {
     currentUserAccountID: number;
     currentUserLogin?: string;
     conciergeReportID: string | undefined;
-    reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
+    reportNames?: ReportNamesDerivedValue;
+    reportAttention?: ReportAttentionDerivedValue;
+    reportStatuses?: ReportStatusDerivedValue;
     config?: PreviewConfig;
     policyTags?: OnyxEntry<PolicyTagLists>;
     visibleReportActionsData?: VisibleReportActions;
@@ -1583,7 +1619,9 @@ function createOptionFromReport({
     currentUserAccountID,
     currentUserLogin,
     conciergeReportID,
-    reportAttributesDerived,
+    reportNames,
+    reportAttention,
+    reportStatuses,
     config,
     policyTags,
     visibleReportActionsData = {},
@@ -1611,7 +1649,9 @@ function createOptionFromReport({
             policy,
             conciergeReportID,
             config,
-            reportAttributesDerived,
+            reportNames,
+            reportAttention,
+            reportStatuses,
             policyTags,
             visibleReportActionsData,
             sortedActions,
@@ -2097,9 +2137,9 @@ function isValidReport(
         derivedIsEmptyReport,
         transactionViolations,
         requiresAttention: derivedRequiresAttention,
-        // `requiresAttention` comes from reportAttributes, which already applies the pending-DEW-approve check with the
-        // real metadata, so every caller has to pass `reportAttributesDerived` for that check to hold here. The metadata
-        // below is only read before reportAttributes has computed this report.
+        // `requiresAttention` comes from the report attention, which already applies the pending-DEW-approve check with the
+        // real metadata, so every caller has to pass `reportAttention` for that check to hold here. The metadata
+        // below is only read before the report attention has computed this report.
         pendingExpenseActionMetadata: undefined,
         isOffline,
     });
@@ -2294,7 +2334,8 @@ function prepareReportOptionsForDisplay(
     sortedActions: Record<string, ReportAction[]> | undefined,
     rules: OnyxCollection<Rule>,
     visibleReportActionsData: VisibleReportActions = EMPTY_VISIBLE_REPORT_ACTIONS,
-    reportAttributesDerived?: ReportAttributesDerivedValue['reports'],
+    reportNames?: ReportNamesDerivedValue,
+    reportEmptiness?: ReportEmptinessDerivedValue,
     policyTags?: OnyxCollection<PolicyTagLists>,
     isTrackIntentUser?: boolean,
     accountIDToName?: Record<string, string>,
@@ -2336,7 +2377,8 @@ function prepareReportOptionsForDisplay(
         policiesCollection,
         personalDetails,
         visibleReportActionsData,
-        reportAttributesDerived,
+        reportNames,
+        reportEmptiness,
         policyTags,
         sortedActions,
         transactionThreadIDs,
@@ -2392,7 +2434,7 @@ function prepareReportOptionsForDisplay(
                     translate,
                     convertToDisplayString,
                     convertToDisplayStringWithoutCurrency,
-                    reportAttributesDerived,
+                    reportNames,
                     policyTags: reportPolicyTags,
                     conciergeReportID,
                     transactionThreadIDs,
@@ -2421,7 +2463,7 @@ function prepareReportOptionsForDisplay(
             const oneTransactionThreadReport = oneTransactionThreadReportID ? getReportByID(oneTransactionThreadReportID) : undefined;
 
             // isUnread() gates on isEmptyReport, so an empty chat is not shown in bold here.
-            isOptionUnread = isUnread(report, oneTransactionThreadReport, option.private_isArchived, reportAttributesDerived?.[report.reportID]?.isEmpty);
+            isOptionUnread = isUnread(report, oneTransactionThreadReport, option.private_isArchived, reportEmptiness?.[report.reportID]);
         }
 
         let lastIOUCreationDate;
@@ -2504,7 +2546,9 @@ function getValidOptions(
         allPolicyTags,
         countryCode = CONST.DEFAULT_COUNTRY_CODE,
         visibleReportActionsData = EMPTY_VISIBLE_REPORT_ACTIONS,
-        reportAttributesDerived,
+        reportNames,
+        reportEmptiness,
+        reportAttention,
         sortedActions,
         transactionThreadIDs,
         lastActions,
@@ -2616,8 +2660,8 @@ function getValidOptions(
                 chatReport,
                 // TODO: Pass guideAccountIDs in Phase B. hasExpensifyGuidesEmails falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
                 isDefaultRoom(report.item) ? hasExpensifyGuidesEmails(Object.keys(report.item?.participants ?? {}).map(Number), undefined) : false,
-                report.reportID ? reportAttributesDerived?.[report.reportID]?.isEmpty : undefined,
-                report.reportID ? reportAttributesDerived?.[report.reportID]?.requiresAttention : undefined,
+                report.reportID ? reportEmptiness?.[report.reportID] : undefined,
+                report.reportID ? reportAttention?.[report.reportID]?.requiresAttention : undefined,
             );
         };
 
@@ -2658,7 +2702,8 @@ function getValidOptions(
                 sortedActions,
                 rules,
                 visibleReportActionsData,
-                reportAttributesDerived,
+                reportNames,
+                reportEmptiness,
                 allPolicyTags,
                 isTrackIntentUser,
                 accountIDToName,
@@ -2694,7 +2739,8 @@ function getValidOptions(
             sortedActions,
             rules,
             visibleReportActionsData,
-            reportAttributesDerived,
+            reportNames,
+            reportEmptiness,
             allPolicyTags,
             isTrackIntentUser,
             accountIDToName,
@@ -2726,7 +2772,8 @@ function getValidOptions(
             sortedActions,
             rules,
             visibleReportActionsData,
-            reportAttributesDerived,
+            reportNames,
+            reportEmptiness,
             allPolicyTags,
             isTrackIntentUser,
             accountIDToName,
@@ -2894,7 +2941,9 @@ type SearchOptionsConfig = {
     currentUserAccountID: number;
     currentUserEmail: string;
     personalDetails?: OnyxEntry<PersonalDetailsList>;
-    reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
+    reportNames?: ReportNamesDerivedValue;
+    reportEmptiness?: ReportEmptinessDerivedValue;
+    reportAttention?: ReportAttentionDerivedValue;
     allPolicyTags?: OnyxCollection<PolicyTagLists>;
     sortedActions: Record<string, ReportAction[]> | undefined;
     transactionThreadIDs?: Record<string, string | undefined>;
@@ -2937,7 +2986,9 @@ function getSearchOptions({
     policyCollection,
     currentUserAccountID,
     currentUserEmail,
-    reportAttributesDerived,
+    reportNames,
+    reportEmptiness,
+    reportAttention,
     personalDetails,
     allPolicyTags,
     sortedActions,
@@ -2992,7 +3043,9 @@ function getSearchOptions({
             personalDetails,
             countryCode,
             visibleReportActionsData,
-            reportAttributesDerived,
+            reportNames,
+            reportEmptiness,
+            reportAttention,
             allPolicyTags,
             sortedActions,
             transactionThreadIDs,
@@ -3143,7 +3196,9 @@ type SelectedOptionDetailsParams = {
     getReportByID: (reportID: string | undefined) => OnyxEntry<Report>;
     rules: OnyxCollection<Rule>;
     personalDetails: OnyxEntry<PersonalDetailsList>;
-    reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
+    reportNames?: ReportNamesDerivedValue;
+    reportAttention?: ReportAttentionDerivedValue;
+    reportStatuses?: ReportStatusDerivedValue;
 };
 
 /**
@@ -3186,7 +3241,9 @@ function getSelectedOptionWithDetails(participant: Participant | SearchOptionDat
         getReportByID,
         rules,
         personalDetails,
-        reportAttributesDerived,
+        reportNames,
+        reportAttention,
+        reportStatuses,
     } = params;
     const isReportPolicyExpenseChat = participant.isPolicyExpenseChat ?? false;
     if (isReportPolicyExpenseChat) {
@@ -3202,7 +3259,9 @@ function getSelectedOptionWithDetails(participant: Participant | SearchOptionDat
             {translate, dateFnsLocale, convertToDisplayString, formatPhoneNumber},
             currentUserAccountID,
             rules,
-            reportAttributesDerived,
+            reportNames,
+            reportAttention,
+            reportStatuses,
         );
     }
     return getParticipantsOption(participant, personalDetails, translate, formatPhoneNumber);
@@ -3231,7 +3290,9 @@ function formatSectionsFromSearchTerm(
     personalDetails: OnyxEntry<PersonalDetailsList> = {},
     shouldGetOptionDetails = false,
     filteredWorkspaceChats: SearchOptionData[] = [],
-    reportAttributesDerived?: ReportAttributesDerivedValue['reports'],
+    reportNames?: ReportNamesDerivedValue,
+    reportAttention?: ReportAttentionDerivedValue,
+    reportStatuses?: ReportStatusDerivedValue,
 ): SectionForSearchTerm {
     const options = getSelectedOptionsForSearchTerm(
         searchTerm,
@@ -3251,7 +3312,9 @@ function formatSectionsFromSearchTerm(
         getReportByID,
         rules,
         personalDetails,
-        reportAttributesDerived,
+        reportNames,
+        reportAttention,
+        reportStatuses,
     };
     return {
         section: {

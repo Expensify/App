@@ -2,7 +2,7 @@ import markAllMessagesAsRead from '@libs/actions/Report/MarkAllMessageAsRead';
 import {isAnonymousUser} from '@libs/actions/Session';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAttributesDerivedValue, Session} from '@src/types/onyx';
+import type {ReportEmptinessDerivedValue, Session} from '@src/types/onyx';
 
 import type {ReportNameValuePairsArchivedState} from '@selectors/ReportNameValuePairs';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -14,7 +14,7 @@ function useMarkAllMessagesAsRead() {
     return async (
         reportNameValuePairs: OnyxCollection<ReportNameValuePairsArchivedState>,
         reportIDs: string[] | undefined,
-        reportAttributesDerived: ReportAttributesDerivedValue['reports'] | undefined,
+        reportEmptiness: ReportEmptinessDerivedValue | undefined,
         session: OnyxEntry<Session>,
     ) => {
         // Anonymous users can't mark anything as read, so skip reading the collections for them
@@ -24,7 +24,7 @@ function useMarkAllMessagesAsRead() {
 
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect used only by handlers, never read a snapshot
         const [allReports, allReportActions] = await Onyx.multiGet([ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.COLLECTION.REPORT_ACTIONS]);
-        markAllMessagesAsRead(reportNameValuePairs, reportIDs, reportAttributesDerived, session, allReports, allReportActions);
+        markAllMessagesAsRead(reportNameValuePairs, reportIDs, reportEmptiness, session, allReports, allReportActions);
     };
 }
 

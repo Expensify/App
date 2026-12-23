@@ -2064,7 +2064,7 @@ describe('SearchQueryUtils', () => {
                 autoCompleteWithSpace: false,
                 translate: translateLocal,
                 formatPhoneNumber,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             expect(result).toBe('type:expense date:this-month group-by:from tag:travel');
@@ -2084,7 +2084,7 @@ describe('SearchQueryUtils', () => {
                 autoCompleteWithSpace: false,
                 translate: translateLocal,
                 formatPhoneNumber,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
             return buildSearchQueryJSON(searchBoxQuery);
         }
@@ -2182,7 +2182,7 @@ describe('SearchQueryUtils', () => {
                 autoCompleteWithSpace: false,
                 translate: translateLocal,
                 formatPhoneNumber,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
             const searchedQueryJSON = buildSearchQueryJSON(result);
 
@@ -2223,7 +2223,7 @@ describe('SearchQueryUtils', () => {
                 autoCompleteWithSpace: false,
                 translate: translateLocal,
                 formatPhoneNumber,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             expect(result).toBe('type:expense status:all merchant*:Uber');
@@ -2255,7 +2255,7 @@ describe('SearchQueryUtils', () => {
                 autoCompleteWithSpace: false,
                 translate: translateLocal,
                 formatPhoneNumber,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             // Then each value shows the name from the filter list, so "car" reads as "Car rental"
@@ -2293,7 +2293,7 @@ describe('SearchQueryUtils', () => {
                 autoCompleteWithSpace: false,
                 translate: translateLocal,
                 formatPhoneNumber,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             expect(result).toBe('workspace:"Team Space" type:expense merchant*:Starbucks');
@@ -2333,7 +2333,7 @@ describe('SearchQueryUtils', () => {
                 autoCompleteWithSpace: false,
                 translate: translateLocal,
                 formatPhoneNumber,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             expect(result).toContain('footer-count:reports');
@@ -2360,7 +2360,7 @@ describe('SearchQueryUtils', () => {
                 autoCompleteWithSpace: false,
                 translate: translateLocal,
                 formatPhoneNumber,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             expect(result).toContain('limit:25');
@@ -2385,7 +2385,7 @@ describe('SearchQueryUtils', () => {
                 autoCompleteWithSpace: false,
                 translate: translateLocal,
                 formatPhoneNumber,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             expect(result).not.toContain('limit:');
@@ -2410,7 +2410,7 @@ describe('SearchQueryUtils', () => {
                 autoCompleteWithSpace: false,
                 translate: translateLocal,
                 formatPhoneNumber,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             expect(result).toContain('limit:50');
@@ -6013,7 +6013,7 @@ describe('SearchQueryUtils', () => {
             });
 
             // The result depends on getReportName internal logic, but
-            // what matters is that reportAttributes is passed through
+            // what matters is that reportNames is passed through
             expect(typeof result).toBe('string');
             expect(result.length).toBeGreaterThan(0);
         });
@@ -6035,7 +6035,7 @@ describe('SearchQueryUtils', () => {
             expect(result).toBe('nonexistent-report-id');
         });
 
-        it('should handle amount filter correctly regardless of reportAttributes', () => {
+        it('should handle amount filter correctly regardless of reportNames', () => {
             const result = getFilterDisplayValue({
                 filterName: CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT,
                 filterValue: '150000',
@@ -6052,7 +6052,7 @@ describe('SearchQueryUtils', () => {
             expect(result).toBe('1500');
         });
 
-        it('should handle exported_to filter correctly regardless of reportAttributes', () => {
+        it('should handle exported_to filter correctly regardless of reportNames', () => {
             const result = getFilterDisplayValue({
                 filterName: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO,
                 filterValue: CONST.REPORT.EXPORT_OPTIONS.REPORT_LEVEL_EXPORT,
@@ -6512,7 +6512,7 @@ describe('SearchQueryUtils', () => {
                 autoCompleteWithSpace: false,
                 translate: translateLocal,
                 formatPhoneNumber,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             expect(result).toContain('in:');
@@ -6546,7 +6546,7 @@ describe('SearchQueryUtils', () => {
                 autoCompleteWithSpace: false,
                 translate: translateLocal,
                 formatPhoneNumber,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             expect(result).toContain('from:"Jane Doe"');
@@ -6579,7 +6579,7 @@ describe('SearchQueryUtils', () => {
                 autoCompleteWithSpace: false,
                 translate: translateLocal,
                 formatPhoneNumber,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             expect(result).toContain(`from:${CONST.SEARCH.ME}`);
@@ -6604,7 +6604,7 @@ describe('SearchQueryUtils', () => {
                 autoCompleteWithSpace: true,
                 translate: translateLocal,
                 formatPhoneNumber,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             expect(result.endsWith(' ')).toBe(true);

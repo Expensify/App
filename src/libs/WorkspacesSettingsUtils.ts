@@ -4,7 +4,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
-import type {Policy, ReportAttributesDerivedValue} from '@src/types/onyx';
+import type {Policy, ReportStatusDerivedValue} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -14,13 +14,13 @@ import {canRoleCreateExpenses, canRoleWriteMembers, canUnarchivePolicy, getConne
 type BrickRoad = ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS> | undefined;
 
 /**
- * @returns BrickRoad for the given reportID using reportAttributes
+ * @returns BrickRoad for the given reportID using reportStatuses
  */
-const getBrickRoadForPolicy = (reportID: string, reportAttributes: ReportAttributesDerivedValue['reports'] | undefined): BrickRoad => {
-    return reportAttributes?.[reportID]?.brickRoadStatus;
+const getBrickRoadForPolicy = (reportID: string, reportStatuses: ReportStatusDerivedValue | undefined): BrickRoad => {
+    return reportStatuses?.[reportID]?.brickRoadStatus;
 };
 
-function getChatTabBrickRoadReportID(orderedReportIDs: string[], reportAttributes: ReportAttributesDerivedValue['reports'] | undefined): string | undefined {
+function getChatTabBrickRoadReportID(orderedReportIDs: string[], reportStatuses: ReportStatusDerivedValue | undefined): string | undefined {
     if (!orderedReportIDs.length) {
         return undefined;
     }
@@ -28,7 +28,7 @@ function getChatTabBrickRoadReportID(orderedReportIDs: string[], reportAttribute
     let reportIDWithGBR: string | undefined;
 
     for (const reportID of orderedReportIDs) {
-        const brickRoad = getBrickRoadForPolicy(reportID, reportAttributes);
+        const brickRoad = getBrickRoadForPolicy(reportID, reportStatuses);
         if (brickRoad === CONST.BRICK_ROAD_INDICATOR_STATUS.INFO) {
             reportIDWithGBR = reportID;
         }
@@ -40,9 +40,9 @@ function getChatTabBrickRoadReportID(orderedReportIDs: string[], reportAttribute
     return reportIDWithGBR;
 }
 
-function getChatTabBrickRoad(orderedReportIDs: string[], reportAttributes: ReportAttributesDerivedValue['reports'] | undefined): BrickRoad | undefined {
-    const reportID = getChatTabBrickRoadReportID(orderedReportIDs, reportAttributes);
-    return reportID ? getBrickRoadForPolicy(reportID, reportAttributes) : undefined;
+function getChatTabBrickRoad(orderedReportIDs: string[], reportStatuses: ReportStatusDerivedValue | undefined): BrickRoad | undefined {
+    const reportID = getChatTabBrickRoadReportID(orderedReportIDs, reportStatuses);
+    return reportID ? getBrickRoadForPolicy(reportID, reportStatuses) : undefined;
 }
 
 /**

@@ -5,7 +5,7 @@ import type {OptionData} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ParticipantsPolicyTags, PersonalDetailsList, Policy, Report} from '@src/types/onyx';
-import type {ReportAttributesDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Participant} from '@src/types/onyx/IOU';
 
 /**
@@ -29,7 +29,7 @@ type UseMoneyRequestParticipantsPolicyTagsParams = {
     personalDetails: OnyxEntry<PersonalDetailsList>;
     conciergeReportID: string | undefined;
     isArchived: boolean | undefined;
-    reportAttributesDerived: ReportAttributesDerivedValue['reports'] | undefined;
+    reportNames: ReportNamesDerivedValue | undefined;
     reportDraft: OnyxEntry<Report> | undefined;
     translate: LocaleContextProps['translate'];
 };
@@ -46,7 +46,7 @@ function useMoneyRequestParticipantsPolicyTags({
     personalDetails,
     conciergeReportID,
     isArchived,
-    reportAttributesDerived,
+    reportNames,
     reportDraft,
     translate,
     dateFnsLocale,
@@ -62,7 +62,7 @@ function useMoneyRequestParticipantsPolicyTags({
         conciergeReportID,
         privateIsArchived: isArchived,
         rules,
-        reportAttributesDerived,
+        reportNames,
         reportDraft,
         translate,
         convertToDisplayString,

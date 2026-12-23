@@ -47,7 +47,7 @@ describe('useMoneyRequestParticipantsPolicyTags', () => {
         const report = {reportID: '1', policyID: 'policy1'};
         const policy = {...createRandomPolicy(1), id: 'policy1'};
         const personalDetails = {};
-        const reportAttributesDerived = {};
+        const reportNames = {};
         const reportDraft = undefined;
 
         const {result} = renderHook(() =>
@@ -59,7 +59,7 @@ describe('useMoneyRequestParticipantsPolicyTags', () => {
                 personalDetails,
                 conciergeReportID: 'concierge1',
                 isArchived: false,
-                reportAttributesDerived,
+                reportNames,
                 reportDraft,
                 translate,
             }),
@@ -75,7 +75,7 @@ describe('useMoneyRequestParticipantsPolicyTags', () => {
             conciergeReportID: 'concierge1',
             privateIsArchived: false,
             rules: {},
-            reportAttributesDerived,
+            reportNames,
             reportDraft,
             translate,
             convertToDisplayString: mockConvertToDisplayString,
@@ -119,7 +119,7 @@ describe('useMoneyRequestParticipantsPolicyTags', () => {
                 personalDetails: {},
                 conciergeReportID: undefined,
                 isArchived: false,
-                reportAttributesDerived: {},
+                reportNames: {},
                 reportDraft: undefined,
                 translate,
             }),
@@ -142,7 +142,7 @@ describe('useMoneyRequestParticipantsPolicyTags', () => {
                 personalDetails: {},
                 conciergeReportID: undefined,
                 isArchived: false,
-                reportAttributesDerived: {},
+                reportNames: {},
                 reportDraft: undefined,
                 translate,
             }),

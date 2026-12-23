@@ -62,7 +62,18 @@ import type {CurrencyList} from './Currency';
 import type CustomStatusDraft from './CustomStatusDraft';
 import type DatabaseSizeMeasurement from './DatabaseSizeMeasurement';
 import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
-import type {SpendDataSignatureDerivedValue, ApprovalRulesByPolicyIDDerivedValue, ReportAttributesDerivedValue, SortedReportActionsDerivedValue} from './DerivedValues';
+import type {
+    SpendDataSignatureDerivedValue,
+    ApprovalRulesByPolicyIDDerivedValue,
+    ReportAttention,
+    ReportAttentionDerivedValue,
+    ReportEmptinessDerivedValue,
+    ReportName,
+    ReportNamesDerivedValue,
+    ReportStatus,
+    ReportStatusDerivedValue,
+    SortedReportActionsDerivedValue,
+} from './DerivedValues';
 import type DeviceBiometrics from './DeviceBiometrics';
 import type DismissedProductTraining from './DismissedProductTraining';
 import type DismissedReferralBanners from './DismissedReferralBanners';
@@ -583,7 +594,13 @@ export type {
     SidePanelContext,
     InsightsScope,
     LastPaymentMethodType,
-    ReportAttributesDerivedValue,
+    ReportAttention,
+    ReportAttentionDerivedValue,
+    ReportEmptinessDerivedValue,
+    ReportName,
+    ReportNamesDerivedValue,
+    ReportStatus,
+    ReportStatusDerivedValue,
     LastSearchParams,
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActions,

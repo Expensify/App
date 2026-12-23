@@ -334,10 +334,10 @@ function getMoneyRequestReportName({
 /**
  * Returns the computed report name when available, falling back to the raw report object.
  *
- * **Always prefer passing `derivedReportName`**, the name from the report attributes (`useReportAttributes`),
- * i.e. `reportAttributes?.[reportID]?.reportName`. Prefer `useReportName` over reading the whole
- * attributes Record just to read one name.
- * The fallback to `report.reportName` exists only for edge-cases where the attributes are not computed yet.
+ * **Always prefer passing `derivedReportName`**, the name from the report names (`useReportName`),
+ * i.e. `reportNames?.[reportID]?.reportName`. Prefer `useReportName` over reading the whole
+ * names map just to read one name.
+ * The fallback to `report.reportName` exists only for edge-cases where the name is not computed yet.
  * Do NOT compute any part of the name here. Adjust `computeReportName` (internal, in `src/libs/computeReportName.ts`) if any change to report name are required.
  *
  * @param derivedReportName the computed name for this report from the report attributes.

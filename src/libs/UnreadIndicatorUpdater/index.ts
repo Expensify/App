@@ -4,14 +4,15 @@ import {getReportNotificationPreference, hasExpensifyGuidesEmails, isArchivedRep
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, ReportActions, ReportAttributesDerivedValue, ReportNameValuePairs} from '@src/types/onyx';
+import type {Report, ReportActions, ReportAttentionDerivedValue, ReportEmptinessDerivedValue, ReportNameValuePairs} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 type UnreadIndicatorData = {
     reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
     reportActions?: OnyxCollection<ReportActions>;
-    reportAttributes?: ReportAttributesDerivedValue['reports'];
+    reportEmptiness?: ReportEmptinessDerivedValue;
+    reportAttention?: ReportAttentionDerivedValue;
     currentUserLogin?: string;
     currentUserAccountID?: number;
     conciergeReportID?: string;
@@ -51,7 +52,15 @@ function getUnreadReportIDsForUnreadIndicator(
     reports: OnyxCollection<Report>,
     currentReportID: string | undefined,
     hasDraftComment: boolean | undefined,
-    {reportNameValuePairs, reportActions, reportAttributes, currentUserLogin = '', currentUserAccountID = CONST.DEFAULT_NUMBER_ID, conciergeReportID}: UnreadIndicatorData = {},
+    {
+        reportNameValuePairs,
+        reportActions,
+        reportEmptiness,
+        reportAttention,
+        currentUserLogin = '',
+        currentUserAccountID = CONST.DEFAULT_NUMBER_ID,
+        conciergeReportID,
+    }: UnreadIndicatorData = {},
 ): string[] {
     // Read the in-memory offline state directly since this is an imperative one-shot computation (reactivity is not needed here).
     const isOffline = getIsOffline();
@@ -98,8 +107,8 @@ function getUnreadReportIDsForUnreadIndicator(
         const oneTransactionThreadReportID = getCachedOneTransactionThreadReportID(report, chatReport, reportActions?.[`${reportActionsKey}${report?.reportID}`], isOffline);
         const oneTransactionThreadReport = reports?.[`${reportKey}${oneTransactionThreadReportID}`];
 
-        const derivedIsEmptyReport = report?.reportID ? reportAttributes?.[report.reportID]?.isEmpty : undefined;
-        const requiresAttention = report?.reportID ? reportAttributes?.[report.reportID]?.requiresAttention : undefined;
+        const derivedIsEmptyReport = report?.reportID ? reportEmptiness?.[report.reportID] : undefined;
+        const requiresAttention = report?.reportID ? reportAttention?.[report.reportID]?.requiresAttention : undefined;
 
         if (!isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport)) {
             return false;
@@ -123,7 +132,7 @@ function getUnreadReportIDsForUnreadIndicator(
             hasGuidesEmails: isDefaultRoom(report) ? hasExpensifyGuidesEmails(Object.keys(report?.participants ?? {}).map(Number), undefined) : false,
             conciergeReportID,
             requiresAttention,
-            // The metadata is only read when `requiresAttention` is missing, which here means reportAttributes has not
+            // The metadata is only read when `requiresAttention` is missing, which here means the report attention has not
             // computed this report yet. Subscribing to the whole metadata collection to cover that moment would cost
             // this module another Onyx connection for a count that corrects itself on the next recompute.
             pendingExpenseActionMetadata: undefined,

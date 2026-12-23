@@ -14,7 +14,7 @@ import getDeviceOrientationAwareImageSize from '@libs/cropOrRotateImage/getDevic
 import {containsOnlyEmojisInDraft} from '@libs/EmojiUtils';
 import {getExtensionFromMimeType, splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 import getLandscapeTextInputRefProxy from '@libs/getLandscapeTextInputRefProxy';
-import {getLastComputedReportAttributes} from '@libs/ReportAttributesCache';
+import {getLastComputedReportNames} from '@libs/ReportAttributes/ReportNamesCache';
 import {buildReportIDToNameMapFromReportNames, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
 import {recordTyping} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
@@ -177,7 +177,7 @@ function Composer({
                     return transformPastedHTML(html, plainText);
                 }
                 // Room names come from the report attributes. COLLECTION.REPORT is a Search snapshot key, and the inline editor can render under Search.
-                return transformPastedHTML(html, plainText, buildReportIDToNameMapFromReportNames(getLastComputedReportAttributes().reports, reportIDs));
+                return transformPastedHTML(html, plainText, buildReportIDToNameMapFromReportNames(getLastComputedReportNames(), reportIDs));
             }}
             onClear={onClear}
             disableFullscreenUI

@@ -62,7 +62,7 @@ function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON> | undefined
         approvalRulesByPolicyID,
         conciergeReportID,
         convertToDisplayString,
-        reportAttributes: undefined,
+        reportNames: undefined,
         // accountIDToName is only needed for task/report sections; insights only queries expenses.
         accountIDToName: undefined,
         queryJSON,

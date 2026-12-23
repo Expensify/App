@@ -42,7 +42,8 @@ import type {
     PolicyVendors,
     Report,
     ReportAction,
-    ReportAttributesDerivedValue,
+    ReportAttention,
+    ReportAttentionDerivedValue,
     ReportMetadata,
     ReportNameValuePairs,
     ReportViolationName,
@@ -5607,7 +5608,7 @@ function getReasonAndReportActionThatRequiresAttention({
         };
     }
 
-    // Prefer the policies collection callers already have on hand (e.g. reportAttributes.ts's own OnyxDerived
+    // Prefer the policies collection callers already have on hand (e.g. the report attributes parts' own
     // dependency) over the deprecated allPolicies module cache, which is populated by its own independently-timed
     // Onyx.connect and can still be stale/missing a policy that's already present in the caller's own snapshot.
     const resolvePolicy = (policyID: string | undefined) => (policiesParam ? policiesParam[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`] : getPolicy(policyID));
@@ -11503,8 +11504,8 @@ function buildOptimisticMoneyRequestEntities({
 /**
  * Check if the report is empty, meaning it has no visible messages (i.e. only a "created" report action).
  *
- * @param derivedIsEmptyReport Always prefer passing this flag for this report from the report attributes (`useDerivedIsEmptyReport`), i.e.
- *                             `reportAttributes?.[reportID]?.isEmpty`.
+ * @param derivedIsEmptyReport Always prefer passing this flag for this report from the report emptiness (`useIsReportEmpty`), i.e.
+ *                             `reportEmptiness?.[reportID]`.
  */
 function isEmptyReport(report: OnyxEntry<Report>, isReportArchived: boolean | undefined, derivedIsEmptyReport: boolean | undefined): boolean {
     if (!report) {
@@ -12220,16 +12221,11 @@ function getReceiptUploadErrorReason(
 }
 
 /**
- * Returns the report's effective errors for LHN/option-list consumers that key off `reportErrors`.
- * When the child's RBR-worthy state is being propagated up to an accessible parent workspace chat,
- * the per-report pass in `reportAttributes.ts` suppresses the child's `brickRoadStatus`. Mirror that
- * here so consumers that read `reportErrors` directly (`shouldDisplayReportInLHN`, OptionsListUtils
- * `brickRoadIndicator`) don't promote the child's errors into a duplicate RBR — the parent chat row
- * carries the indicator instead.
+ * Returns the report's errors that show on the report itself. When the parent workspace chat shows them instead (the user
+ * can see that chat), the report shows none, so the LHN and the option lists don't show a duplicate red dot on it.
  */
-function getEffectiveReportErrors(attributes: ReportAttributesDerivedValue['reports'][string] | undefined): Errors {
-    const isPropagatingToAccessibleParent = !!attributes?.needsParentChatErrorPropagation && !attributes?.brickRoadStatus;
-    return isPropagatingToAccessibleParent ? {} : (attributes?.reportErrors ?? {});
+function getEffectiveReportErrors(attention: ReportAttention | undefined): Errors {
+    return attention?.areErrorsShownOnParentChat ? {} : (attention?.reportErrors ?? {});
 }
 
 function hasReportErrorsOtherThanFailedReceipt(
@@ -12239,9 +12235,9 @@ function hasReportErrorsOtherThanFailedReceipt(
     transactionViolations: OnyxCollection<TransactionViolation[]>,
     transactions: OnyxCollection<Transaction>,
     isOffline: boolean,
-    reportAttributes?: ReportAttributesDerivedValue['reports'],
+    reportAttention?: ReportAttentionDerivedValue,
 ) {
-    const allReportErrors = getEffectiveReportErrors(reportAttributes?.[report?.reportID]);
+    const allReportErrors = getEffectiveReportErrors(reportAttention?.[report?.reportID]);
     const transactionReportActions = getAllReportActions(report.reportID);
     const oneTransactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, transactionReportActions, isOffline);
     let doesTransactionThreadReportHasViolations = false;
@@ -16054,7 +16050,7 @@ function getChatListItemReportName(
 
 /**
  * Generates report attributes for a report
- * This function should be called only in reportAttributes.ts
+ * This function should be called only in ReportAttentionCache.ts
  * DO NOT USE THIS FUNCTION ANYWHERE ELSE
  */
 function generateReportAttributes({

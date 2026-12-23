@@ -1,12 +1,17 @@
 /* eslint-disable @typescript-eslint/naming-convention */
-import {act} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
+import useOnyxState from '@hooks/useOnyxState';
 import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';
 
 import {getMovedReportID} from '@libs/ModifiedExpenseMessage';
 import {clearFilteredOptionListCache, createFilteredOptionList, getSearchOptions} from '@libs/OptionsListUtils';
 import {getLastVisibleActionIncludingTransactionThread, getOriginalMessage, isInviteOrRemovedAction} from '@libs/ReportActionsUtils';
 import {getExpensifyCardFromReportAction} from '@libs/ReportAlternateTextUtils';
+import {getReportAttention} from '@libs/ReportAttributes/ReportAttentionCache';
+import {getReportEmptiness} from '@libs/ReportAttributes/ReportEmptinessCache';
+import {getReportNames} from '@libs/ReportAttributes/ReportNamesCache';
+import {getReportStatuses} from '@libs/ReportAttributes/ReportStatusCache';
 import {canUserPerformWriteAction} from '@libs/ReportUtils';
 import SidebarUtils from '@libs/SidebarUtils';
 
@@ -23,9 +28,28 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import getOnyxValue from '../utils/getOnyxValue';
-import readReportAttributes from '../utils/readReportAttributes';
+import materializeReportMap from '../utils/materializeReportMap';
 import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, localeCompare, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+/** Reads every report attributes part the way components get them, computing each entry while the reader is mounted. */
+async function readReportParts() {
+    const {result, unmount} = renderHook(() =>
+        useOnyxState(
+            (state) => ({
+                reportNames: materializeReportMap(getReportNames(state), state),
+                reportEmptiness: {...getReportEmptiness(state)},
+                reportAttention: {...getReportAttention(state)},
+                reportStatuses: materializeReportMap(getReportStatuses(state), state),
+            }),
+            {shouldUseLiveData: true},
+        ),
+    );
+    await waitForBatchedUpdatesWithAct();
+    const reportParts = result.current;
+    unmount();
+    return reportParts;
+}
 
 const CURRENT_USER_LOGIN = 'test@example.com';
 const CURRENT_USER_ACCOUNT_ID = 5;
@@ -325,8 +349,7 @@ async function computeBothSurfaces({
     }
 
     const sortedData = await getOnyxValue(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS);
-    const reportAttributesValue = await readReportAttributes();
-    const reportAttributesDerived = reportAttributesValue?.reports;
+    const {reportNames, reportEmptiness, reportAttention, reportStatuses} = await readReportParts();
 
     const canWrite = canUserPerformWriteAction(report, isReportArchived);
     const oneTransactionThreadReportID = sortedData?.transactionThreadIDs?.[report.reportID];
@@ -352,7 +375,9 @@ async function computeBothSurfaces({
     const lhnOption = SidebarUtils.getOptionData({
         lastOriginalAction: sortedData?.lastActions?.[report.reportID],
         report,
-        reportAttributes: reportAttributesDerived?.[report.reportID],
+        reportAttention: reportAttention[report.reportID],
+        reportStatus: reportStatuses[report.reportID],
+        isReportEmpty: reportEmptiness[report.reportID],
         oneTransactionThreadReport: oneTransactionThreadReportID ? reportsById[oneTransactionThreadReportID] : undefined,
         reportNameValuePairs: isReportArchived ? {private_isArchived: '2024-01-02 00:00:00.000'} : {},
         personalDetails: PERSONAL_DETAILS,
@@ -374,7 +399,7 @@ async function computeBothSurfaces({
         movedToReport: movedToReportID ? reportsById[movedToReportID] : undefined,
         currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         visibleReportActionsData: undefined,
-        reportAttributesDerived,
+        reportAttributesDerived: reportNames,
         policyTags,
         currentUserLogin: CURRENT_USER_LOGIN,
         isTrackIntentUser,
@@ -395,7 +420,9 @@ async function computeBothSurfaces({
     const optionList = createFilteredOptionList(
         PERSONAL_DETAILS,
         reportsCollection,
-        reportAttributesDerived,
+        reportNames,
+        reportAttention,
+        reportStatuses,
         privateIsArchivedMap,
         policiesCollection,
         {
@@ -430,7 +457,9 @@ async function computeBothSurfaces({
         currentUserEmail: CURRENT_USER_LOGIN,
         currentUserLogin: CURRENT_USER_LOGIN,
         personalDetails: PERSONAL_DETAILS,
-        reportAttributesDerived,
+        reportNames,
+        reportEmptiness,
+        reportAttention,
         sortedActions: sortedData?.sortedActions,
         transactionThreadIDs: sortedData?.transactionThreadIDs,
         lastActions: sortedData?.lastActions,

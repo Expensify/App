@@ -14,7 +14,9 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
-import useReportAttributes from '@hooks/useReportAttributes';
+import useReportAttention from '@hooks/useReportAttention';
+import useReportEmptiness from '@hooks/useReportEmptiness';
+import {useAllReportNames} from '@hooks/useReportNames';
 import useScreenWrapperTransitionStatus from '@hooks/useScreenWrapperTransitionStatus';
 import useSortedReportActionsData from '@hooks/useSortedReportActionsData';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -58,7 +60,9 @@ function ShareTab() {
     const {activePolicyID} = useActivePolicyContext();
     const [draftComments] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT);
     const visibleReportActionsData = useAllVisibleReportActions();
-    const reportAttributesDerived = useReportAttributes();
+    const reportNames = useAllReportNames();
+    const reportEmptiness = useReportEmptiness();
+    const reportAttention = useReportAttention();
     const sortedReportActionsData = useSortedReportActionsData();
     const sortedActions = sortedReportActionsData?.sortedActions;
     const lastActions = sortedReportActionsData?.lastActions;
@@ -94,7 +98,9 @@ function ShareTab() {
               convertToDisplayStringWithoutCurrency,
               options: listOptions ?? {reports: [], personalDetails: []},
               draftComments,
-              reportAttributesDerived,
+              reportNames,
+              reportEmptiness,
+              reportAttention,
               isDefaultRoomsBetaEnabled: isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS),
               isUsedInChatFinder: false,
               includeReadOnly: false,

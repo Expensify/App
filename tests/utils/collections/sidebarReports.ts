@@ -2,7 +2,7 @@ import type {ReportsToDisplayInLHN} from '@hooks/useSidebarOrderedReports';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, ReportAttributesDerivedValue, ReportNameValuePairs} from '@src/types/onyx';
+import type {Report, ReportAttentionDerivedValue, ReportEmptinessDerivedValue, ReportNamesDerivedValue, ReportNameValuePairs} from '@src/types/onyx';
 
 import type {ValueOf} from 'react-native-gesture-handler/lib/typescript/typeUtils';
 import type {OnyxCollection} from 'react-native-onyx';
@@ -79,7 +79,9 @@ function createSidebarReportsCollection(
 function createSidebarTestData(): {
     reports: ReportsToDisplayInLHN;
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
-    reportAttributes: ReportAttributesDerivedValue['reports'];
+    reportNames: ReportNamesDerivedValue;
+    reportAttention: ReportAttentionDerivedValue;
+    reportEmptiness: ReportEmptinessDerivedValue;
 } {
     const reports = createSidebarReportsCollection([
         {
@@ -115,21 +117,30 @@ function createSidebarTestData(): {
         },
     };
 
-    const reportAttributes = {
+    const reportNames: ReportNamesDerivedValue = {
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- reportIDs are used as object keys
+        '0': {reportName: 'Test Report'},
+    };
+    const reportAttention: ReportAttentionDerivedValue = {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         '0': {
             requiresAttention: false,
-            reportName: 'Test Report',
-            isEmpty: false,
-            brickRoadStatus: undefined,
-            reportErrors: {} as Record<string, string | null>,
+            reportErrors: {},
+            areErrorsShownOnParentChat: false,
+            hasViolationsToDisplayInLHN: false,
         },
+    };
+    const reportEmptiness: ReportEmptinessDerivedValue = {
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- reportIDs are used as object keys
+        '0': false,
     };
 
     return {
         reports,
         reportNameValuePairs,
-        reportAttributes,
+        reportNames,
+        reportAttention,
+        reportEmptiness,
     };
 }
 

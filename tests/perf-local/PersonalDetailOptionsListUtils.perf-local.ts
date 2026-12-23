@@ -49,7 +49,7 @@ for (let i = 0; i < REPORTS_COUNT; i++) {
     accountIDToReportIDMap[i] = reports[`${ONYXKEYS.COLLECTION.REPORT}${i}`].reportID;
 }
 
-const options = createOptionList(REPORTS_COUNT + 1, personalDetails, accountIDToReportIDMap, reports, undefined, {}, formatPhoneNumber, translateLocal);
+const options = createOptionList(REPORTS_COUNT + 1, personalDetails, accountIDToReportIDMap, reports, undefined, undefined, {}, formatPhoneNumber, translateLocal);
 
 const selectedOptions = options.options.map((option, index) => ({
     ...option,

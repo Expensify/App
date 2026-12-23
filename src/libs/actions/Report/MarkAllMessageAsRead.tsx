@@ -8,7 +8,7 @@ import {isArchivedReport, isUnread} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, ReportActions, ReportAttributesDerivedValue, Session as SessionType} from '@src/types/onyx';
+import type {Report, ReportActions, ReportEmptinessDerivedValue, Session as SessionType} from '@src/types/onyx';
 
 import type {ReportNameValuePairsArchivedState} from '@selectors/ReportNameValuePairs';
 import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -39,7 +39,7 @@ function getReadUpToTime(report: Report, oneTransactionThreadReport: OnyxEntry<R
 function markAllMessagesAsRead(
     reportNameValuePairs: OnyxCollection<ReportNameValuePairsArchivedState>,
     reportIDs: string[] | undefined,
-    reportAttributesDerived: ReportAttributesDerivedValue['reports'] | undefined,
+    reportEmptiness: ReportEmptinessDerivedValue | undefined,
     session: OnyxEntry<SessionType>,
     allReports: OnyxCollection<Report>,
     allReportActions: OnyxCollection<ReportActions>,
@@ -73,7 +73,7 @@ function markAllMessagesAsRead(
         const oneTransactionThreadReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${oneTransactionThreadReportID}`];
         const isReportArchived = isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]);
         const readUpToTime = getReadUpToTime(report, oneTransactionThreadReport);
-        if (!isUnread(report, oneTransactionThreadReport, isReportArchived, reportAttributesDerived?.[report.reportID]?.isEmpty)) {
+        if (!isUnread(report, oneTransactionThreadReport, isReportArchived, reportEmptiness?.[report.reportID])) {
             // Already read, e.g. the chat that is open right now. Nothing to write, but its "New" line can still be
             // showing, so pass the time it's read up to without adding a new client time.
             if (readUpToTime) {

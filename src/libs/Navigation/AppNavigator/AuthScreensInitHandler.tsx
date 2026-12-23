@@ -13,7 +13,7 @@ import useOneTransactionThreadReportID from '@hooks/useOneTransactionThreadRepor
 import useOnyx from '@hooks/useOnyx';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import useReconcileHighContrastIntent from '@hooks/useReconcileHighContrastIntent';
-import useReportAttributes from '@hooks/useReportAttributes';
+import {useAllReportNames} from '@hooks/useReportNames';
 import useRequestsKeptOnSAMLSignOut from '@hooks/useRequestsKeptOnSAMLSignOut';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
@@ -51,7 +51,7 @@ import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {ReportAttributesDerivedValue} from '@src/types/onyx';
+import type {ReportNamesDerivedValue} from '@src/types/onyx';
 
 import {CommonActions} from '@react-navigation/native';
 import {isActingAsDelegateSelector} from '@selectors/Account';
@@ -70,7 +70,7 @@ function initializePusher(
     currentUserEmail: string | undefined,
     getTopmostOneTransactionThreadReportID: () => string | undefined,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
-    getReportAttributes: () => ReportAttributesDerivedValue['reports'] | undefined,
+    getReportNames: () => ReportNamesDerivedValue | undefined,
 ) {
     // No fallback: CONFIG.PUSHER.APP_KEY defaults to the production key, so falling back would open a QA socket
     // against production Pusher and every channel auth, signed with QA's secret, would be rejected quietly.
@@ -87,7 +87,7 @@ function initializePusher(
         appKey,
         cluster: CONFIG.PUSHER.CLUSTER,
     }).then(() => {
-        User.subscribeToUserEvents(currentUserAccountID ?? CONST.DEFAULT_NUMBER_ID, currentUserEmail ?? '', getTopmostOneTransactionThreadReportID, formatPhoneNumber, getReportAttributes);
+        User.subscribeToUserEvents(currentUserAccountID ?? CONST.DEFAULT_NUMBER_ID, currentUserEmail ?? '', getTopmostOneTransactionThreadReportID, formatPhoneNumber, getReportNames);
     });
 }
 
@@ -133,10 +133,10 @@ function AuthScreensInitHandler() {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
 
-    const reportAttributes = useReportAttributes();
+    const reportNames = useAllReportNames();
     // We use a ref so the Pusher callback (registered once on mount) always reads the latest value without re-subscribing.
-    const reportAttributesRef = useRef(reportAttributes);
-    reportAttributesRef.current = reportAttributes;
+    const reportNamesRef = useRef(reportNames);
+    reportNamesRef.current = reportNames;
 
     useReconcileHighContrastIntent();
     useRequestsKeptOnSAMLSignOut();
@@ -167,7 +167,7 @@ function AuthScreensInitHandler() {
                 currentEmail,
                 () => topmostOneTransactionThreadReportIDRef.current,
                 formatPhoneNumber,
-                () => reportAttributesRef.current,
+                () => reportNamesRef.current,
             );
         });
 
@@ -187,7 +187,7 @@ function AuthScreensInitHandler() {
             session?.email,
             () => topmostOneTransactionThreadReportIDRef.current,
             formatPhoneNumber,
-            () => reportAttributesRef.current,
+            () => reportNamesRef.current,
         );
         // eslint-disable-next-line react-hooks/exhaustive-deps -- This handler should only be re-registered when the session changes.
     }, [session?.accountID, session?.email]);
@@ -229,7 +229,7 @@ function AuthScreensInitHandler() {
             session?.email,
             () => topmostOneTransactionThreadReportIDRef.current,
             formatPhoneNumber,
-            () => reportAttributesRef.current,
+            () => reportNamesRef.current,
         ).finally(() => {
             endSpan(CONST.TELEMETRY.SPAN_NAVIGATION.PUSHER_INIT);
         });

@@ -1,5 +1,5 @@
 import useOnyx from '@hooks/useOnyx';
-import useReportAttributes from '@hooks/useReportAttributes';
+import useReportAttention from '@hooks/useReportAttention';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -30,7 +30,7 @@ type LHNTooltipRowContextProviderProps = LHNTooltipContextProviderProps & {
 function LHNTooltipRowContextProvider({data, isScreenFocused, children}: LHNTooltipRowContextProviderProps) {
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [onboarding] = useOnyx(ONYXKEYS.NVP_ONBOARDING);
-    const reportAttributes = useReportAttributes();
+    const reportAttention = useReportAttention();
     const {hideProductTrainingTooltip} = useLHNRowProductTrainingTooltip();
     const isScreenFocusedRef = useRef(isScreenFocused);
     const hideProductTrainingTooltipRef = useRef(hideProductTrainingTooltip);
@@ -41,11 +41,11 @@ function LHNTooltipRowContextProvider({data, isScreenFocused, children}: LHNTool
     });
 
     const firstReportIDWithGBRorRBR = data.find((reportID) => {
-        const attrs = reportAttributes?.[reportID];
-        if (!isEmptyObject(attrs?.reportErrors)) {
+        const attention = reportAttention?.[reportID];
+        if (!isEmptyObject(attention?.reportErrors)) {
             return true;
         }
-        return attrs?.requiresAttention;
+        return attention?.requiresAttention;
     });
 
     const value = {

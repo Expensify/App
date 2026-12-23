@@ -28,7 +28,7 @@ import {getDatePresets, getHasOptionAvailability, getHasOptions} from '@libs/Sea
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardFeeds, CardList, PersonalDetailsList, Policy, VisibleReportActions} from '@src/types/onyx';
-import type {ReportAttributesDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {ReportAttentionDerivedValue, ReportEmptinessDerivedValue, ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Icon} from '@src/types/onyx/OnyxCommon';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
@@ -71,7 +71,9 @@ type UseAutocompleteSuggestionsParams = {
     loginList: OnyxEntry<Record<string, unknown>>;
     policies: NonNullable<OnyxCollection<Policy>>;
     visibleReportActionsData?: VisibleReportActions;
-    reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
+    reportNames?: ReportNamesDerivedValue;
+    reportEmptiness?: ReportEmptinessDerivedValue;
+    reportAttention?: ReportAttentionDerivedValue;
     currentUserAccountID: number;
     currentUserEmail: string;
     personalDetails: OnyxEntry<PersonalDetailsList>;
@@ -160,7 +162,9 @@ function useAutocompleteSuggestions({
     loginList,
     policies,
     visibleReportActionsData,
-    reportAttributesDerived,
+    reportNames,
+    reportEmptiness,
+    reportAttention,
     currentUserAccountID,
     currentUserEmail,
     personalDetails,
@@ -336,7 +340,9 @@ function useAutocompleteSuggestions({
                 currentUserAccountID,
                 currentUserEmail,
                 personalDetails,
-                reportAttributesDerived,
+                reportNames,
+                reportEmptiness,
+                reportAttention,
                 currentUserLogin: currentUserEmail,
                 sortedActions,
                 transactionThreadIDs,
@@ -395,7 +401,9 @@ function useAutocompleteSuggestions({
                 currentUserAccountID,
                 currentUserEmail,
                 personalDetails,
-                reportAttributesDerived,
+                reportNames,
+                reportEmptiness,
+                reportAttention,
                 currentUserLogin: currentUserEmail,
                 sortedActions,
                 transactionThreadIDs,

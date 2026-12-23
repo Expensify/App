@@ -1,8 +1,8 @@
 import useMarkAllMessagesAsRead from '@hooks/useMarkAllMessagesAsRead';
 import useOnyx from '@hooks/useOnyx';
-import useReportAttributes from '@hooks/useReportAttributes';
 
 import KeyboardShortcut from '@libs/KeyboardShortcut';
+import {getLastComputedReportEmptiness} from '@libs/ReportAttributes/ReportEmptinessCache';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -13,11 +13,10 @@ import {useEffect, useEffectEvent} from 'react';
 
 function MarkAllMessagesAsReadHandler() {
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: reportNameValuePairsArchivedSelector});
-    const reportAttributesDerived = useReportAttributes();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const markAllMessagesAsRead = useMarkAllMessagesAsRead();
     const onMarkAllMessagesAsRead = useEffectEvent(() => {
-        markAllMessagesAsRead(reportNameValuePairs, undefined, reportAttributesDerived, session);
+        markAllMessagesAsRead(reportNameValuePairs, undefined, getLastComputedReportEmptiness(), session);
     });
 
     useEffect(() => {

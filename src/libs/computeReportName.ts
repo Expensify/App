@@ -1,5 +1,5 @@
 /**
- * Only computeReportAttributes may import this outside tests.
+ * Only ReportNamesCache may import this outside tests.
  * It lives outside ReportNameUtils because it uses ModifiedExpenseMessage, which imports ReportNameUtils.
  */
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
@@ -9,7 +9,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {isLinkedToBillSelector} from '@src/selectors/ReportNameValuePairs';
-import type {PersonalDetailsList, Policy, PolicyTagLists, Report, ReportAction, ReportActions, ReportAttributesDerivedValue, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
+import type {PersonalDetailsList, Policy, PolicyTagLists, Report, ReportAction, ReportActions, ReportNamesDerivedValue, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
@@ -205,7 +205,7 @@ type ComputeReportName = {
     currentUserLogin: string;
     translate: LocalizedTranslate;
     conciergeReportID: string | undefined;
-    reportAttributes?: ReportAttributesDerivedValue['reports'];
+    reportNames?: ReportNamesDerivedValue;
     reportTransactions: Record<string, Transaction[]>;
     isTrackIntentUser: boolean | undefined;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
@@ -258,7 +258,7 @@ function computeReportNameBasedOnReportAction({
     reportPolicy,
     parentReport,
     personalDetailsList,
-    reportAttributes,
+    reportNames,
     isTrackIntentUser,
     currentUserAccountID,
     convertToDisplayString,
@@ -273,7 +273,7 @@ function computeReportNameBasedOnReportAction({
     reportPolicy: Policy | undefined;
     parentReport: Report | undefined;
     personalDetailsList: OnyxEntry<PersonalDetailsList>;
-    reportAttributes: ReportAttributesDerivedValue['reports'] | undefined;
+    reportNames: ReportNamesDerivedValue | undefined;
     isTrackIntentUser: boolean | undefined;
     currentUserAccountID: number;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
@@ -444,14 +444,14 @@ function computeReportNameBasedOnReportAction({
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.UNREPORTED_TRANSACTION)) {
         const {fromReportID} = parseMovedTransactionReportIDs(parentReportAction);
-        const reportName = fromReportID ? reportAttributes?.[fromReportID]?.reportName : undefined;
+        const reportName = fromReportID ? reportNames?.[fromReportID]?.reportName : undefined;
         return Parser.htmlToText(getUnreportedTransactionMessage({translate, fromReportID, derivedReportName: reportName}));
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.MOVED_TRANSACTION)) {
         const {fromReportID, toReportID, displayReportID} = parseMovedTransactionReportIDs(parentReportAction);
         return Parser.htmlToText(
-            getMovedTransactionMessage({translate, fromReportID, toReportID, derivedReportName: displayReportID ? reportAttributes?.[displayReportID]?.reportName : undefined}),
+            getMovedTransactionMessage({translate, fromReportID, toReportID, derivedReportName: displayReportID ? reportNames?.[displayReportID]?.reportName : undefined}),
         );
     }
 
@@ -965,7 +965,7 @@ function computeReportName({
     translate,
     allPolicyTags,
     conciergeReportID,
-    reportAttributes,
+    reportNames,
     reportTransactions,
     isTrackIntentUser,
     convertToDisplayString,
@@ -1001,7 +1001,7 @@ function computeReportName({
         reportPolicy,
         parentReport,
         personalDetailsList,
-        reportAttributes,
+        reportNames,
         isTrackIntentUser,
         currentUserAccountID: currentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
         convertToDisplayString,
@@ -1034,7 +1034,7 @@ function computeReportName({
             currentUserLogin,
             translate,
             conciergeReportID,
-            reportAttributes,
+            reportNames,
             reportTransactions,
             isTrackIntentUser,
             convertToDisplayString,

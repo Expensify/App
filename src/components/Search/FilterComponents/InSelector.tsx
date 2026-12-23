@@ -15,7 +15,10 @@ import useInitialValue from '@hooks/useInitialValue';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
-import useReportAttributes from '@hooks/useReportAttributes';
+import useReportAttention from '@hooks/useReportAttention';
+import useReportEmptiness from '@hooks/useReportEmptiness';
+import {useAllReportNames} from '@hooks/useReportNames';
+import {useReportStatuses} from '@hooks/useReportStatus';
 import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useSortedReportActionsData from '@hooks/useSortedReportActionsData';
 
@@ -88,7 +91,10 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
     const currentUserEmail = currentUserPersonalDetails.email ?? '';
 
     const [isSearchingForReports] = useOnyx(ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_REPORTS);
-    const reportAttributesDerived = useReportAttributes();
+    const reportNames = useAllReportNames();
+    const reportEmptiness = useReportEmptiness();
+    const reportAttention = useReportAttention();
+    const reportStatuses = useReportStatuses();
     const cleanSearchTerm = searchTerm.trim().toLowerCase();
     const [draftComments] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT);
     const privateIsArchivedMap = usePrivateIsArchivedMap();
@@ -119,7 +125,9 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                     currentUserAccountID,
                     currentUserLogin: currentUserEmail,
                     conciergeReportID,
-                    reportAttributesDerived,
+                    reportNames,
+                    reportAttention,
+                    reportStatuses,
                     isTrackIntentUser,
                     pendingDeleteMemberAccountIDs: pendingDeleteMemberAccountIDsByReportID?.[id],
                     formatPhoneNumber,
@@ -147,7 +155,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                 isReportArchived,
                 personalDetails,
                 policy,
-                reportAttributesDerived,
+                reportNames,
                 policyTags: reportPolicyTags,
                 lastActions,
                 conciergeReportID,
@@ -192,7 +200,9 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                   lastActions,
                   currentUserLogin: currentUserEmail,
                   conciergeReportID,
-                  reportAttributesDerived,
+                  reportNames,
+                  reportEmptiness,
+                  reportAttention,
                   isTrackIntentUser,
                   translate,
                   getReportByID,

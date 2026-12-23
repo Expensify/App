@@ -26,7 +26,10 @@ import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import usePrevious from './usePrevious';
-import useReportAttributes from './useReportAttributes';
+import useReportAttention from './useReportAttention';
+import useReportEmptiness from './useReportEmptiness';
+import {useAllReportNames} from './useReportNames';
+import {useReportStatuses} from './useReportStatus';
 import useResponsiveLayout from './useResponsiveLayout';
 import useStableArrayReference from './useStableArrayReference';
 
@@ -153,14 +156,24 @@ function SidebarOrderedReportsContextProvider({
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const [isReportAttributesComputeDeferred] = useOnyx(ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED);
-    const reportAttributes = useReportAttributes();
-    const prevReportAttributes = usePrevious(reportAttributes);
-    const reportAttributesUpdates = useMemo(() => getReportAttributesUpdates(reportAttributes, prevReportAttributes), [reportAttributes, prevReportAttributes]);
+    const reportAttention = useReportAttention();
+    const prevReportAttention = usePrevious(reportAttention);
+    const reportEmptiness = useReportEmptiness();
+    const prevReportEmptiness = usePrevious(reportEmptiness);
+    const reportNames = useAllReportNames();
+    const reportStatuses = useReportStatuses();
+    const reportAttributesUpdates = useMemo(() => {
+        const updatedReportIDs = new Set([
+            ...(getReportAttributesUpdates(reportAttention, prevReportAttention) ?? []),
+            ...(getReportAttributesUpdates(reportEmptiness, prevReportEmptiness) ?? []),
+        ]);
+        return updatedReportIDs.size > 0 ? Array.from(updatedReportIDs) : undefined;
+    }, [reportAttention, prevReportAttention, reportEmptiness, prevReportEmptiness]);
     const oneTransactionThreadUpdates = useMemo(() => {
         const threadReportIDs = new Set<string>();
         for (const reportID of reportAttributesUpdates ?? []) {
-            const previousThreadReportID = prevReportAttributes?.[reportID]?.oneTransactionThreadReportID;
-            const threadReportID = reportAttributes?.[reportID]?.oneTransactionThreadReportID;
+            const previousThreadReportID = prevReportAttention?.[reportID]?.oneTransactionThreadReportID;
+            const threadReportID = reportAttention?.[reportID]?.oneTransactionThreadReportID;
             if (previousThreadReportID === threadReportID) {
                 continue;
             }
@@ -171,15 +184,7 @@ function SidebarOrderedReportsContextProvider({
             }
         }
         return threadReportIDs.size > 0 ? Array.from(threadReportIDs) : undefined;
-    }, [reportAttributesUpdates, reportAttributes, prevReportAttributes]);
-    // REPORT_ATTRIBUTES is rewritten with a new object whenever a recompute processes a report, even if nothing changed, so
-    // the LHN reads a reference that only advances when the value diff above reports a change (kept in state during render)
-    const [rememberedReportAttributes, setRememberedReportAttributes] = useState(reportAttributes);
-    const hasReportAttributesContentChanged = reportAttributesUpdates !== undefined || reportAttributes === undefined || rememberedReportAttributes === undefined;
-    const lhnReportAttributes = hasReportAttributesContentChanged ? reportAttributes : rememberedReportAttributes;
-    if (hasReportAttributesContentChanged && rememberedReportAttributes !== reportAttributes) {
-        setRememberedReportAttributes(reportAttributes);
-    }
+    }, [reportAttributesUpdates, reportAttention, prevReportAttention]);
     const [currentReportsToDisplay, setCurrentReportsToDisplay] = useState<ReportsToDisplayInLHN>({});
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {isOffline} = useNetwork();
@@ -293,7 +298,7 @@ function SidebarOrderedReportsContextProvider({
         // unread state also depends on the thread. So when the thread changes (e.g. a new comment), recheck its parent too.
         for (const key of Array.from(reportsToUpdate)) {
             const parentReportID = chatReports?.[key]?.parentReportID;
-            if (!parentReportID || lhnReportAttributes?.[parentReportID]?.oneTransactionThreadReportID !== chatReports?.[key]?.reportID) {
+            if (!parentReportID || reportAttention?.[parentReportID]?.oneTransactionThreadReportID !== chatReports?.[key]?.reportID) {
                 continue;
             }
             reportsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`);
@@ -326,7 +331,7 @@ function SidebarOrderedReportsContextProvider({
         chatReports,
         transactions,
         prevTransactions,
-        lhnReportAttributes,
+        reportAttention,
         isDefaultRoomsBetaEnabled,
         isBillPayBetaEnabled,
         priorityMode,
@@ -381,7 +386,8 @@ function SidebarOrderedReportsContextProvider({
                 isBillPayBetaEnabled,
                 transactionViolations,
                 reportNameValuePairs,
-                reportAttributes: lhnReportAttributes,
+                reportAttention,
+                reportEmptiness,
                 draftComments: reportsDrafts,
                 transactions,
                 isOffline,
@@ -407,7 +413,8 @@ function SidebarOrderedReportsContextProvider({
                 currentUserLogin: currentUserLogin ?? '',
                 currentUserAccountID: accountID,
                 reportNameValuePairs,
-                reportAttributes: lhnReportAttributes,
+                reportAttention,
+                reportEmptiness,
                 conciergeReportID,
                 guideAccountIDs,
                 session,
@@ -426,7 +433,8 @@ function SidebarOrderedReportsContextProvider({
         isBillPayBetaEnabled,
         transactionViolations,
         reportNameValuePairs,
-        lhnReportAttributes,
+        reportAttention,
+        reportEmptiness,
         reportsDrafts,
         isOffline,
         clearCacheDummyCounter,
@@ -468,8 +476,8 @@ function SidebarOrderedReportsContextProvider({
     }
 
     const getOrderedReportIDs = useCallback(
-        () => SidebarUtils.sortReportsToDisplayInLHN(reportsToDisplayInLHN, priorityMode, localeCompare, hasDraftByReportID, archivedReportIDs, lhnReportAttributes),
-        [reportsToDisplayInLHN, priorityMode, localeCompare, hasDraftByReportID, archivedReportIDs, lhnReportAttributes],
+        () => SidebarUtils.sortReportsToDisplayInLHN(reportsToDisplayInLHN, priorityMode, localeCompare, hasDraftByReportID, archivedReportIDs, reportNames),
+        [reportsToDisplayInLHN, priorityMode, localeCompare, hasDraftByReportID, archivedReportIDs, reportNames],
     );
 
     const orderedReportIDs = useMemo(() => getOrderedReportIDs(), [getOrderedReportIDs]);
@@ -591,7 +599,7 @@ function SidebarOrderedReportsContextProvider({
                 orderedReportIDs: updatedReportIDs,
                 isReportListPending,
                 currentReportID: derivedCurrentReportID,
-                chatTabBrickRoad: getChatTabBrickRoad(updatedReportIDs, lhnReportAttributes),
+                chatTabBrickRoad: getChatTabBrickRoad(updatedReportIDs, reportStatuses),
                 activeTab,
                 inboxTabCounts,
                 hasStaleUnreadReport,
@@ -603,7 +611,7 @@ function SidebarOrderedReportsContextProvider({
             orderedReportIDs,
             isReportListPending,
             currentReportID: derivedCurrentReportID,
-            chatTabBrickRoad: getChatTabBrickRoad(orderedReportIDs, lhnReportAttributes),
+            chatTabBrickRoad: getChatTabBrickRoad(orderedReportIDs, reportStatuses),
             activeTab,
             inboxTabCounts,
             hasStaleUnreadReport,
@@ -614,7 +622,7 @@ function SidebarOrderedReportsContextProvider({
         filteredReportIDs,
         derivedCurrentReportID,
         shouldUseNarrowLayout,
-        lhnReportAttributes,
+        reportStatuses,
         activeTab,
         inboxTabCounts,
         hasStaleUnreadReport,

@@ -57,7 +57,7 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetails, Policy, Report, ReportAction, ReportNameValuePairs, Transaction} from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
+import type {ReportAttentionDerivedValue, ReportEmptinessDerivedValue, ReportNamesDerivedValue, ReportStatusDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Participant} from '@src/types/onyx/IOU';
 import type Login from '@src/types/onyx/Login';
 import type {OriginalMessageReimbursed} from '@src/types/onyx/OriginalMessage';
@@ -745,13 +745,20 @@ describe('OptionsListUtils', () => {
 
     let OPTIONS: OptionList;
 
+    type MockReportParts = {
+        reportNames: ReportNamesDerivedValue;
+        reportEmptiness: ReportEmptinessDerivedValue;
+        reportAttention: ReportAttentionDerivedValue;
+        reportStatuses: ReportStatusDerivedValue;
+    };
+
     /**
-     * Creates mock reportAttributesDerived data for tests.
+     * Creates mock report names, emptiness, attention and statuses for tests.
      * For CHAT type reports, builds name from participants (excluding current user) to simulate
-     * the real reportAttributesDerived computation that happens on the server.
+     * the real report name computation that happens on the server.
      */
-    const createMockReportAttributesDerived = (reports: OnyxCollection<Report>, personalDetails: PersonalDetailsList, currentUserAccountID: number): Record<string, ReportAttributes> => {
-        const derived: Record<string, ReportAttributes> = {};
+    const createMockReportParts = (reports: OnyxCollection<Report>, personalDetails: PersonalDetailsList, currentUserAccountID: number): MockReportParts => {
+        const parts: MockReportParts = {reportNames: {}, reportEmptiness: {}, reportAttention: {}, reportStatuses: {}};
         const reportValues = Object.values(reports ?? {});
         for (const report of reportValues) {
             if (!report?.reportID) {
@@ -783,29 +790,31 @@ describe('OptionsListUtils', () => {
                 }
             }
 
-            derived[report.reportID] = {
-                reportName: name,
-                isEmpty: false,
-                brickRoadStatus: undefined,
+            parts.reportNames[report.reportID] = {reportName: name};
+            parts.reportEmptiness[report.reportID] = false;
+            parts.reportAttention[report.reportID] = {
                 requiresAttention: false,
                 reportErrors: {},
+                areErrorsShownOnParentChat: false,
+                hasViolationsToDisplayInLHN: false,
             };
+            parts.reportStatuses[report.reportID] = {brickRoadStatus: undefined, needsParentChatErrorPropagation: false};
         }
-        return derived;
+        return parts;
     };
 
-    const MOCK_REPORT_ATTRIBUTES_DERIVED_RAW = createMockReportAttributesDerived(REPORTS, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID);
-    const MOCK_REPORT_ATTRIBUTES_DERIVED: Record<string, ReportAttributes> = {
-        ...MOCK_REPORT_ATTRIBUTES_DERIVED_RAW,
-        '10': {
-            ...MOCK_REPORT_ATTRIBUTES_DERIVED_RAW['10'],
-            reportName: `${MOCK_REPORT_ATTRIBUTES_DERIVED_RAW['10']?.reportName || ''} (Archived)`,
+    const MOCK_REPORT_PARTS_RAW = createMockReportParts(REPORTS, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID);
+    const MOCK_REPORT_PARTS: MockReportParts = {
+        ...MOCK_REPORT_PARTS_RAW,
+        reportNames: {
+            ...MOCK_REPORT_PARTS_RAW.reportNames,
+            '10': {reportName: `${MOCK_REPORT_PARTS_RAW.reportNames['10']?.reportName || ''} (Archived)`},
         },
     };
-    const MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CONCIERGE = createMockReportAttributesDerived(REPORTS_WITH_CONCIERGE, PERSONAL_DETAILS_WITH_CONCIERGE, CURRENT_USER_ACCOUNT_ID);
-    const MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CHRONOS = createMockReportAttributesDerived(REPORTS_WITH_CHRONOS, PERSONAL_DETAILS_WITH_CHRONOS, CURRENT_USER_ACCOUNT_ID);
-    const MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_RECEIPTS = createMockReportAttributesDerived(REPORTS_WITH_RECEIPTS, PERSONAL_DETAILS_WITH_RECEIPTS, CURRENT_USER_ACCOUNT_ID);
-    const MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_WORKSPACE_ROOM = createMockReportAttributesDerived(REPORTS_WITH_WORKSPACE_ROOMS, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID);
+    const MOCK_REPORT_PARTS_WITH_CONCIERGE = createMockReportParts(REPORTS_WITH_CONCIERGE, PERSONAL_DETAILS_WITH_CONCIERGE, CURRENT_USER_ACCOUNT_ID);
+    const MOCK_REPORT_PARTS_WITH_CHRONOS = createMockReportParts(REPORTS_WITH_CHRONOS, PERSONAL_DETAILS_WITH_CHRONOS, CURRENT_USER_ACCOUNT_ID);
+    const MOCK_REPORT_PARTS_WITH_RECEIPTS = createMockReportParts(REPORTS_WITH_RECEIPTS, PERSONAL_DETAILS_WITH_RECEIPTS, CURRENT_USER_ACCOUNT_ID);
+    const MOCK_REPORT_PARTS_WITH_WORKSPACE_ROOM = createMockReportParts(REPORTS_WITH_WORKSPACE_ROOMS, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID);
     let OPTIONS_WITH_CONCIERGE: OptionList;
     let OPTIONS_WITH_CHRONOS: OptionList;
     let OPTIONS_WITH_RECEIPTS: OptionList;
@@ -840,7 +849,9 @@ describe('OptionsListUtils', () => {
         OPTIONS = createFilteredOptionList(
             PERSONAL_DETAILS,
             REPORTS,
-            MOCK_REPORT_ATTRIBUTES_DERIVED,
+            MOCK_REPORT_PARTS.reportNames,
+            MOCK_REPORT_PARTS.reportAttention,
+            MOCK_REPORT_PARTS.reportStatuses,
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             allPolicies,
             {
@@ -857,7 +868,9 @@ describe('OptionsListUtils', () => {
         OPTIONS_WITH_CONCIERGE = createFilteredOptionList(
             PERSONAL_DETAILS_WITH_CONCIERGE,
             REPORTS_WITH_CONCIERGE,
-            MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CONCIERGE,
+            MOCK_REPORT_PARTS_WITH_CONCIERGE.reportNames,
+            MOCK_REPORT_PARTS_WITH_CONCIERGE.reportAttention,
+            MOCK_REPORT_PARTS_WITH_CONCIERGE.reportStatuses,
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
             {
@@ -874,7 +887,9 @@ describe('OptionsListUtils', () => {
         OPTIONS_WITH_CHRONOS = createFilteredOptionList(
             PERSONAL_DETAILS_WITH_CHRONOS,
             REPORTS_WITH_CHRONOS,
-            MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CHRONOS,
+            MOCK_REPORT_PARTS_WITH_CHRONOS.reportNames,
+            MOCK_REPORT_PARTS_WITH_CHRONOS.reportAttention,
+            MOCK_REPORT_PARTS_WITH_CHRONOS.reportStatuses,
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
             {
@@ -891,7 +906,9 @@ describe('OptionsListUtils', () => {
         OPTIONS_WITH_RECEIPTS = createFilteredOptionList(
             PERSONAL_DETAILS_WITH_RECEIPTS,
             REPORTS_WITH_RECEIPTS,
-            MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_RECEIPTS,
+            MOCK_REPORT_PARTS_WITH_RECEIPTS.reportNames,
+            MOCK_REPORT_PARTS_WITH_RECEIPTS.reportAttention,
+            MOCK_REPORT_PARTS_WITH_RECEIPTS.reportStatuses,
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
             {
@@ -908,7 +925,9 @@ describe('OptionsListUtils', () => {
         OPTIONS_WITH_WORKSPACE_ROOM = createFilteredOptionList(
             PERSONAL_DETAILS,
             REPORTS_WITH_WORKSPACE_ROOMS,
-            MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_WORKSPACE_ROOM,
+            MOCK_REPORT_PARTS_WITH_WORKSPACE_ROOM.reportNames,
+            MOCK_REPORT_PARTS_WITH_WORKSPACE_ROOM.reportAttention,
+            MOCK_REPORT_PARTS_WITH_WORKSPACE_ROOM.reportStatuses,
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
             {
@@ -957,7 +976,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
                 isDefaultRoomsBetaEnabled: true,
@@ -1000,10 +1019,13 @@ describe('OptionsListUtils', () => {
                     policyName: POLICY.name,
                 },
             };
+            const mockReportParts = createMockReportParts(memberWorkspaceChat, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID);
             const optionsWithMemberWorkspaceChat = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 memberWorkspaceChat,
-                createMockReportAttributesDerived(memberWorkspaceChat, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID),
+                mockReportParts.reportNames,
+                mockReportParts.reportAttention,
+                mockReportParts.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
@@ -1028,7 +1050,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: optionsWithMemberWorkspaceChat,
-                reportAttributesDerived: createMockReportAttributesDerived(memberWorkspaceChat, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID),
+                ...mockReportParts,
                 draftComments: {},
                 loginList,
                 isDefaultRoomsBetaEnabled: true,
@@ -1249,7 +1271,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_CONCIERGE,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CONCIERGE,
+                ...MOCK_REPORT_PARTS_WITH_CONCIERGE,
                 draftComments: {},
                 loginList,
                 isDefaultRoomsBetaEnabled: true,
@@ -1281,7 +1303,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_CONCIERGE,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CONCIERGE,
+                ...MOCK_REPORT_PARTS_WITH_CONCIERGE,
                 draftComments: {},
                 loginList,
                 isDefaultRoomsBetaEnabled: true,
@@ -1315,7 +1337,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_CONCIERGE,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CONCIERGE,
+                ...MOCK_REPORT_PARTS_WITH_CONCIERGE,
                 draftComments: {},
                 loginList,
                 isDefaultRoomsBetaEnabled: true,
@@ -1591,10 +1613,13 @@ describe('OptionsListUtils', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${waitingReport.reportID}`, waitingReport);
             await waitForBatchedUpdates();
             const reports = {[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`]: chatReport};
+            const mockReportParts = createMockReportParts(reports, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID);
             const optionList = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 reports,
-                createMockReportAttributesDerived(reports, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID),
+                mockReportParts.reportNames,
+                mockReportParts.reportAttention,
+                mockReportParts.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
@@ -1683,10 +1708,13 @@ describe('OptionsListUtils', () => {
                 const policies: OnyxCollection<Policy> = {
                     [`${ONYXKEYS.COLLECTION.POLICY}${approveOnlyPolicyID}`]: policy,
                 };
+                const mockReportParts = createMockReportParts(workspaceChatReports, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID);
                 const optionList = createFilteredOptionList(
                     PERSONAL_DETAILS,
                     workspaceChatReports,
-                    createMockReportAttributesDerived(workspaceChatReports, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID),
+                    mockReportParts.reportNames,
+                    mockReportParts.reportAttention,
+                    mockReportParts.reportStatuses,
                     EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                     policies,
                     {
@@ -1774,6 +1802,8 @@ describe('OptionsListUtils', () => {
             const optionList = createFilteredOptionList(
                 personalDetails,
                 {},
+                undefined,
+                undefined,
                 undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
@@ -2391,6 +2421,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 REPORTS_WITH_SELF_DM,
                 undefined,
+                undefined,
+                undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
@@ -2449,7 +2481,9 @@ describe('OptionsListUtils', () => {
             const lazyList = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
-                MOCK_REPORT_ATTRIBUTES_DERIVED,
+                MOCK_REPORT_PARTS.reportNames,
+                MOCK_REPORT_PARTS.reportAttention,
+                MOCK_REPORT_PARTS.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
@@ -2760,7 +2794,9 @@ describe('OptionsListUtils', () => {
             const lazyList = createFilteredOptionList(
                 {},
                 REPORTS,
-                MOCK_REPORT_ATTRIBUTES_DERIVED,
+                MOCK_REPORT_PARTS.reportNames,
+                MOCK_REPORT_PARTS.reportAttention,
+                MOCK_REPORT_PARTS.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
@@ -2893,7 +2929,9 @@ describe('OptionsListUtils', () => {
             const firstLazyList = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
-                MOCK_REPORT_ATTRIBUTES_DERIVED,
+                MOCK_REPORT_PARTS.reportNames,
+                MOCK_REPORT_PARTS.reportAttention,
+                MOCK_REPORT_PARTS.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
@@ -2909,7 +2947,9 @@ describe('OptionsListUtils', () => {
             const cachedLazyList = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
-                MOCK_REPORT_ATTRIBUTES_DERIVED,
+                MOCK_REPORT_PARTS.reportNames,
+                MOCK_REPORT_PARTS.reportAttention,
+                MOCK_REPORT_PARTS.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
@@ -3010,7 +3050,9 @@ describe('OptionsListUtils', () => {
             const warmed = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
-                MOCK_REPORT_ATTRIBUTES_DERIVED,
+                MOCK_REPORT_PARTS.reportNames,
+                MOCK_REPORT_PARTS.reportAttention,
+                MOCK_REPORT_PARTS.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {lastActions: undefined, ...options, formatPhoneNumber},
@@ -3019,7 +3061,9 @@ describe('OptionsListUtils', () => {
             const opened = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
-                MOCK_REPORT_ATTRIBUTES_DERIVED,
+                MOCK_REPORT_PARTS.reportNames,
+                MOCK_REPORT_PARTS.reportAttention,
+                MOCK_REPORT_PARTS.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {lastActions: undefined, ...options, formatPhoneNumber},
@@ -3035,7 +3079,9 @@ describe('OptionsListUtils', () => {
                 createFilteredOptionList(
                     PERSONAL_DETAILS,
                     REPORTS,
-                    MOCK_REPORT_ATTRIBUTES_DERIVED,
+                    MOCK_REPORT_PARTS.reportNames,
+                    MOCK_REPORT_PARTS.reportAttention,
+                    MOCK_REPORT_PARTS.reportStatuses,
                     EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                     allPolicies,
                     {lastActions: undefined, ...options, isSearching: true, formatPhoneNumber},
@@ -3049,17 +3095,22 @@ describe('OptionsListUtils', () => {
             const {lazyList: baseList} = buildOptionLists();
             const dmReportID = baseList.personalDetails.find((option) => option.reportID)?.reportID;
             expect(dmReportID).toBeTruthy();
-            const attributesWithError: Record<string, ReportAttributes> = {
-                ...MOCK_REPORT_ATTRIBUTES_DERIVED,
-                [String(dmReportID)]: {
-                    ...MOCK_REPORT_ATTRIBUTES_DERIVED[String(dmReportID)],
-                    brickRoadStatus: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
+            const attributesWithError: MockReportParts = {
+                ...MOCK_REPORT_PARTS,
+                reportStatuses: {
+                    ...MOCK_REPORT_PARTS.reportStatuses,
+                    [String(dmReportID)]: {
+                        ...MOCK_REPORT_PARTS.reportStatuses[String(dmReportID)],
+                        brickRoadStatus: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
+                    },
                 },
             };
             const lazyList = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
-                attributesWithError,
+                attributesWithError.reportNames,
+                attributesWithError.reportAttention,
+                attributesWithError.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
@@ -3235,14 +3286,13 @@ describe('OptionsListUtils', () => {
         const PARITY_REPORTS: OnyxCollection<Report> = {[PARITY_REPORT_ID]: PARITY_REPORT};
 
         // Non-default hydration inputs. Each one drives a different field of the built option, asserted below.
-        const PARITY_ATTRIBUTES: Record<string, ReportAttributes> = {
-            [PARITY_REPORT_ID]: {
-                reportName: 'Parity Contact',
-                isEmpty: false,
-                brickRoadStatus: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
-                requiresAttention: true,
-                reportErrors: {},
+        const PARITY_ATTRIBUTES: MockReportParts = {
+            reportNames: {[PARITY_REPORT_ID]: {reportName: 'Parity Contact'}},
+            reportEmptiness: {[PARITY_REPORT_ID]: false},
+            reportAttention: {
+                [PARITY_REPORT_ID]: {requiresAttention: true, reportErrors: {}, areErrorsShownOnParentChat: false, hasViolationsToDisplayInLHN: false},
             },
+            reportStatuses: {[PARITY_REPORT_ID]: {brickRoadStatus: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR, needsParentChatErrorPropagation: false}},
         };
         const PARITY_ARCHIVED_MAP: PrivateIsArchivedMap = {
             [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${PARITY_REPORT_ID}`]: true,
@@ -3253,7 +3303,9 @@ describe('OptionsListUtils', () => {
             const list = createFilteredOptionList(
                 PARITY_PERSONAL_DETAILS,
                 PARITY_REPORTS,
-                PARITY_ATTRIBUTES,
+                PARITY_ATTRIBUTES.reportNames,
+                PARITY_ATTRIBUTES.reportAttention,
+                PARITY_ATTRIBUTES.reportStatuses,
                 PARITY_ARCHIVED_MAP,
                 allPolicies,
                 {
@@ -3304,7 +3356,7 @@ describe('OptionsListUtils', () => {
                     rules: undefined,
                     conciergeReportID: undefined,
                     config: {showPersonalDetails: true},
-                    reportAttributesDerived: PARITY_ATTRIBUTES,
+                    ...PARITY_ATTRIBUTES,
                     policyTags: undefined,
                     visibleReportActionsData: {},
                     formatPhoneNumber,
@@ -3315,8 +3367,8 @@ describe('OptionsListUtils', () => {
             expect(hydrated).toEqual(expected);
         });
 
-        it('should carry the brick road status from reportAttributesDerived into the built option', () => {
-            // Given reportAttributesDerived marking the mapped DM with an error brick road
+        it('should carry the brick road status from reportStatuses into the built option', () => {
+            // Given reportStatuses marking the mapped DM with an error brick road
             const shell = buildParityShell();
             if (!shell) {
                 return;
@@ -3343,7 +3395,9 @@ describe('OptionsListUtils', () => {
             const list = createFilteredOptionList(
                 PARITY_PERSONAL_DETAILS,
                 PARITY_REPORTS,
-                PARITY_ATTRIBUTES,
+                PARITY_ATTRIBUTES.reportNames,
+                PARITY_ATTRIBUTES.reportAttention,
+                PARITY_ATTRIBUTES.reportStatuses,
                 PARITY_ARCHIVED_MAP,
                 allPolicies,
                 {
@@ -3381,7 +3435,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 conciergeReportID: PARITY_REPORT_ID,
                 config: {showPersonalDetails: true},
-                reportAttributesDerived: PARITY_ATTRIBUTES,
+                ...PARITY_ATTRIBUTES,
                 policyTags: undefined,
                 visibleReportActionsData: {},
                 formatPhoneNumber,
@@ -3403,7 +3457,9 @@ describe('OptionsListUtils', () => {
             const first = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
-                MOCK_REPORT_ATTRIBUTES_DERIVED,
+                MOCK_REPORT_PARTS.reportNames,
+                MOCK_REPORT_PARTS.reportAttention,
+                MOCK_REPORT_PARTS.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
@@ -3419,7 +3475,9 @@ describe('OptionsListUtils', () => {
             const second = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
-                MOCK_REPORT_ATTRIBUTES_DERIVED,
+                MOCK_REPORT_PARTS.reportNames,
+                MOCK_REPORT_PARTS.reportAttention,
+                MOCK_REPORT_PARTS.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
@@ -3490,7 +3548,9 @@ describe('OptionsListUtils', () => {
             const list = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
-                MOCK_REPORT_ATTRIBUTES_DERIVED,
+                MOCK_REPORT_PARTS.reportNames,
+                MOCK_REPORT_PARTS.reportAttention,
+                MOCK_REPORT_PARTS.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
@@ -3540,7 +3600,9 @@ describe('OptionsListUtils', () => {
             const list = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
-                MOCK_REPORT_ATTRIBUTES_DERIVED,
+                MOCK_REPORT_PARTS.reportNames,
+                MOCK_REPORT_PARTS.reportAttention,
+                MOCK_REPORT_PARTS.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
@@ -4250,7 +4312,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
                 isDefaultRoomsBetaEnabled: true,
@@ -4299,7 +4361,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
                 isDefaultRoomsBetaEnabled: true,
@@ -4356,7 +4418,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
                 isDefaultRoomsBetaEnabled: true,
@@ -4403,7 +4465,9 @@ describe('OptionsListUtils', () => {
             const OPTIONS_WITH_ARCHIVED = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
-                MOCK_REPORT_ATTRIBUTES_DERIVED,
+                MOCK_REPORT_PARTS.reportNames,
+                MOCK_REPORT_PARTS.reportAttention,
+                MOCK_REPORT_PARTS.reportStatuses,
                 archivedMap,
                 undefined,
                 {
@@ -4427,7 +4491,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_ARCHIVED,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
                 isDefaultRoomsBetaEnabled: true,
@@ -4472,6 +4536,8 @@ describe('OptionsListUtils', () => {
             const OPTIONS_WITH_PERIODS = createFilteredOptionList(
                 PERSONAL_DETAILS_WITH_PERIODS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
@@ -4596,7 +4662,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
                 isDefaultRoomsBetaEnabled: true,
@@ -4637,11 +4703,13 @@ describe('OptionsListUtils', () => {
         it('should prioritize options with matching display name over chat rooms', () => {
             const searchText = 'spider';
             // Given a set of options with chat rooms
-            const MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CHAT_ROOM = createMockReportAttributesDerived(REPORTS_WITH_CHAT_ROOM, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID);
+            const MOCK_REPORT_PARTS_WITH_CHAT_ROOM = createMockReportParts(REPORTS_WITH_CHAT_ROOM, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID);
             const OPTIONS_WITH_CHAT_ROOMS = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS_WITH_CHAT_ROOM,
-                MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CHAT_ROOM,
+                MOCK_REPORT_PARTS_WITH_CHAT_ROOM.reportNames,
+                MOCK_REPORT_PARTS_WITH_CHAT_ROOM.reportAttention,
+                MOCK_REPORT_PARTS_WITH_CHAT_ROOM.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
@@ -4715,7 +4783,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -4766,7 +4834,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
 
@@ -4862,7 +4930,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
 
@@ -4911,7 +4979,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
 
@@ -4985,7 +5053,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
                 isDefaultRoomsBetaEnabled: true,
@@ -5305,6 +5373,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 REPORTS_WITH_GROUP_CHAT,
                 undefined,
+                undefined,
+                undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
@@ -5376,6 +5446,8 @@ describe('OptionsListUtils', () => {
             const OPTIONS_WITH_GROUP_CHAT = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS_WITH_GROUP_CHAT,
+                undefined,
+                undefined,
                 undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
@@ -5449,6 +5521,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 REPORTS_WITH_GROUP_CHAT,
                 undefined,
+                undefined,
+                undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
@@ -5521,6 +5595,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 REPORTS_WITH_GROUP_CHAT,
                 undefined,
+                undefined,
+                undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
@@ -5587,6 +5663,8 @@ describe('OptionsListUtils', () => {
             const OPTIONS_WITH_GROUP_CHAT_NO_PARTICIPANTS = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS_WITH_GROUP_CHAT_NO_PARTICIPANTS,
+                undefined,
+                undefined,
                 undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
@@ -6279,7 +6357,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -6327,7 +6405,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -6372,6 +6450,8 @@ describe('OptionsListUtils', () => {
                     const OPTIONS_WITH_PERIODS = createFilteredOptionList(
                         PERSONAL_DETAILS_WITH_PERIODS,
                         REPORTS,
+                        undefined,
+                        undefined,
                         undefined,
                         EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                         undefined,
@@ -6445,7 +6525,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
                 isDefaultRoomsBetaEnabled: true,
@@ -6489,6 +6569,8 @@ describe('OptionsListUtils', () => {
             const OPTIONS_WITH_SELF_DM = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS_WITH_SELF_DM,
+                undefined,
+                undefined,
                 undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
@@ -6554,6 +6636,8 @@ describe('OptionsListUtils', () => {
             const optionsWithSelfDM = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS_WITH_SELF_DM,
+                undefined,
+                undefined,
                 undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
@@ -6623,7 +6707,7 @@ describe('OptionsListUtils', () => {
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
                 options: OPTIONS,
-                reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
+                ...MOCK_REPORT_PARTS,
                 draftComments: {},
                 loginList,
                 isDefaultRoomsBetaEnabled: true,
@@ -6727,6 +6811,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 REPORTS,
                 undefined,
+                undefined,
+                undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
@@ -6752,6 +6838,8 @@ describe('OptionsListUtils', () => {
             const newReports = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
@@ -6852,6 +6940,8 @@ describe('OptionsListUtils', () => {
             const reports = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 archivedMap,
                 undefined,
@@ -7454,6 +7544,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 {[reportID]: report},
                 undefined,
+                undefined,
+                undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
@@ -7519,7 +7611,9 @@ describe('OptionsListUtils', () => {
                 lastOriginalAction: undefined,
                 rules: undefined,
                 report,
-                reportAttributes: undefined,
+                reportAttention: undefined,
+                reportStatus: undefined,
+                isReportEmpty: undefined,
                 oneTransactionThreadReport: undefined,
                 reportNameValuePairs: {},
                 personalDetails: PERSONAL_DETAILS,
@@ -7583,7 +7677,9 @@ describe('OptionsListUtils', () => {
                     lastOriginalAction: undefined,
                     rules: undefined,
                     report,
-                    reportAttributes: undefined,
+                    reportAttention: undefined,
+                    reportStatus: undefined,
+                    isReportEmpty: undefined,
                     oneTransactionThreadReport: undefined,
                     reportNameValuePairs: {},
                     personalDetails: PERSONAL_DETAILS,
@@ -7790,6 +7886,8 @@ describe('OptionsListUtils', () => {
                     PERSONAL_DETAILS,
                     {[reportID]: report},
                     undefined,
+                    undefined,
+                    undefined,
                     EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                     undefined,
                     {
@@ -7848,6 +7946,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 REPORTS,
                 undefined,
+                undefined,
+                undefined,
                 privateIsArchivedMap,
                 undefined,
                 {
@@ -7877,6 +7977,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 emptyMap,
                 undefined,
@@ -7909,6 +8011,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 privateIsArchivedMap,
                 undefined,
@@ -7947,6 +8051,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 REPORTS,
                 undefined,
+                undefined,
+                undefined,
                 privateIsArchivedMap,
                 undefined,
                 {
@@ -7980,6 +8086,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 emptyMap,
                 undefined,
@@ -8016,6 +8124,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 privateIsArchivedMap,
                 undefined,
@@ -8058,6 +8168,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 privateIsArchivedMap,
                 undefined,
@@ -9633,7 +9745,7 @@ describe('OptionsListUtils', () => {
                 policy,
                 personalDetails: {},
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -9675,7 +9787,7 @@ describe('OptionsListUtils', () => {
                 policy: undefined,
                 personalDetails: selfPersonalDetails,
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: ownerAccountID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -9707,7 +9819,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: {},
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: report,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -9760,7 +9872,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails,
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -9801,7 +9913,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: {},
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -9854,7 +9966,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: {},
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -9907,7 +10019,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: {},
                 conciergeReportID: undefined,
-                reportAttributesDerived: {},
+                reportNames: {},
                 reportDraft: draftReport,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -9938,7 +10050,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: {},
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -9966,7 +10078,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: {},
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: draftReport,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -9998,7 +10110,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: {},
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -10216,7 +10328,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: {},
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -10249,7 +10361,7 @@ describe('OptionsListUtils', () => {
                 policy: undefined,
                 personalDetails: {},
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -10261,7 +10373,7 @@ describe('OptionsListUtils', () => {
             expect(option.text).toBeDefined();
         });
 
-        it('should handle reportAttributesDerived parameter', async () => {
+        it('should handle reportNames parameter', async () => {
             const reportID = '108';
             const report: Report = {
                 reportID,
@@ -10276,14 +10388,14 @@ describe('OptionsListUtils', () => {
                 reportID,
             };
 
-            // Test that the function works with reportAttributesDerived parameter (optional)
+            // Test that the function works with reportNames parameter (optional)
             const option = getReportOption({
                 participant,
                 privateIsArchived: undefined,
                 policy: POLICY,
                 personalDetails: {},
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -10331,7 +10443,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: testPersonalDetails,
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -10405,7 +10517,7 @@ describe('OptionsListUtils', () => {
                 policy,
                 personalDetails: testPersonalDetails,
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -10442,7 +10554,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: {},
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -10476,7 +10588,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: undefined,
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -10538,7 +10650,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: testPersonalDetails,
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -10572,7 +10684,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: {},
                 conciergeReportID,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -10603,7 +10715,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: {},
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -10652,7 +10764,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: testPersonalDetails,
                 conciergeReportID,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -10684,7 +10796,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: {},
                 conciergeReportID: differentConciergeReportID,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -10697,7 +10809,7 @@ describe('OptionsListUtils', () => {
                 policy: POLICY,
                 personalDetails: {},
                 conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
+                reportNames: undefined,
                 reportDraft: undefined,
                 currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
@@ -12811,6 +12923,8 @@ describe('OptionsListUtils', () => {
                 {},
                 reportsToCollection(reports),
                 undefined,
+                undefined,
+                undefined,
                 {},
                 undefined,
                 {
@@ -12835,6 +12949,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 {},
                 reportsToCollection(reports),
+                undefined,
+                undefined,
                 undefined,
                 {},
                 undefined,
@@ -12867,6 +12983,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 {},
                 reportsToCollection(reports),
+                undefined,
+                undefined,
                 undefined,
                 {},
                 undefined,
@@ -12901,6 +13019,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 {},
                 reportsToCollection(reports),
+                undefined,
+                undefined,
                 undefined,
                 {},
                 undefined,
@@ -12937,6 +13057,8 @@ describe('OptionsListUtils', () => {
             const optionList = createFilteredOptionList(
                 {},
                 reportsToCollection(reports),
+                undefined,
+                undefined,
                 undefined,
                 {},
                 policies,
@@ -12994,6 +13116,8 @@ describe('OptionsListUtils', () => {
                 {},
                 reportsToCollection(reports),
                 undefined,
+                undefined,
+                undefined,
                 privateIsArchivedMap,
                 undefined,
                 {
@@ -13018,6 +13142,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 {},
                 reportsToCollection(reports),
+                undefined,
+                undefined,
                 undefined,
                 {},
                 undefined,
@@ -13045,6 +13171,8 @@ describe('OptionsListUtils', () => {
                 {},
                 reportsToCollection(reports),
                 undefined,
+                undefined,
+                undefined,
                 {},
                 undefined,
                 {
@@ -13066,6 +13194,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 {},
                 undefined,
@@ -13135,6 +13265,8 @@ describe('OptionsListUtils', () => {
                 {},
                 Object.fromEntries(reportsWithDates.map((report) => [report.reportID, report])),
                 undefined,
+                undefined,
+                undefined,
                 {},
                 undefined,
                 {
@@ -13157,6 +13289,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 {},
                 undefined,
@@ -13182,6 +13316,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 REPORTS,
                 undefined,
+                undefined,
+                undefined,
                 {},
                 undefined,
                 {
@@ -13205,6 +13341,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 {},
                 undefined,
+                undefined,
+                undefined,
                 {},
                 undefined,
                 {
@@ -13225,6 +13363,8 @@ describe('OptionsListUtils', () => {
         it('should handle undefined reports collection', () => {
             const result = createFilteredOptionList(
                 PERSONAL_DETAILS,
+                undefined,
+                undefined,
                 undefined,
                 undefined,
                 {},
@@ -13272,6 +13412,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 reportsCollection,
                 undefined,
+                undefined,
+                undefined,
                 privateIsArchivedMap,
                 undefined,
                 {
@@ -13293,6 +13435,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 {},
                 undefined,
@@ -13317,6 +13461,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 REPORTS,
                 undefined,
+                undefined,
+                undefined,
                 {},
                 {},
                 {
@@ -13340,6 +13486,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 {},
                 undefined,
@@ -13366,6 +13514,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 REPORTS,
                 undefined,
+                undefined,
+                undefined,
                 {},
                 undefined,
                 {
@@ -13388,6 +13538,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 {},
                 undefined,
@@ -13412,6 +13564,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 REPORTS,
                 undefined,
+                undefined,
+                undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
@@ -13433,6 +13587,8 @@ describe('OptionsListUtils', () => {
             const second = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
@@ -13463,6 +13619,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 REPORTS,
                 undefined,
+                undefined,
+                undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
@@ -13478,6 +13636,8 @@ describe('OptionsListUtils', () => {
             const second = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
@@ -13506,6 +13666,8 @@ describe('OptionsListUtils', () => {
                 PERSONAL_DETAILS,
                 REPORTS,
                 undefined,
+                undefined,
+                undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
@@ -13531,6 +13693,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
@@ -13632,6 +13796,8 @@ describe('OptionsListUtils', () => {
             const result = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 REPORTS,
+                undefined,
+                undefined,
                 undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
@@ -14623,7 +14789,9 @@ describe('OptionsListUtils', () => {
             const optionList = createFilteredOptionList(
                 PERSONAL_DETAILS,
                 reports,
-                MOCK_REPORT_ATTRIBUTES_DERIVED,
+                MOCK_REPORT_PARTS.reportNames,
+                MOCK_REPORT_PARTS.reportAttention,
+                MOCK_REPORT_PARTS.reportStatuses,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {

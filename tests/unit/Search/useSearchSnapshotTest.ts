@@ -47,9 +47,9 @@ jest.mock('@hooks/useActionLoadingReportIDs', () => ({
     __esModule: true,
     default: () => mockActionLoadingSet,
 }));
-jest.mock('@hooks/useReportAttributes', () => ({
-    __esModule: true,
-    default: () => undefined,
+jest.mock('@hooks/useReportNames', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@hooks/useReportNames'),
+    useAllReportNames: () => undefined,
 }));
 jest.mock('@hooks/usePolicyForMovingExpenses', () => ({
     __esModule: true,

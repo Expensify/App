@@ -186,6 +186,8 @@ const mockedOptions = createFilteredOptionList(
     mockedPersonalDetails,
     mockedReports,
     undefined,
+    undefined,
+    undefined,
     EMPTY_PRIVATE_IS_ARCHIVED_MAP,
     undefined,
     {
@@ -520,7 +522,7 @@ describe('SearchAutocompleteList', () => {
         await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@test.com'});
         await flushAllUpdates();
 
-        // The row label is the derived report name, so the options have to be built from the derived attributes
+        // The row label is the derived report name, so the options have to be built from the derived report names
         const reportAttributes = await readReportAttributes();
         expect(reportAttributes?.reports?.[threadReportID]?.reportName).toBeTruthy();
         mockUseFilteredOptions.mockReturnValue({
@@ -528,6 +530,8 @@ describe('SearchAutocompleteList', () => {
                 mockedPersonalDetails,
                 {[`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`]: threadReport},
                 reportAttributes?.reports,
+                undefined,
+                undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
@@ -625,6 +629,8 @@ describe('SearchAutocompleteList', () => {
                 mockedPersonalDetails,
                 {[`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`]: threadReport},
                 reportAttributes?.reports,
+                undefined,
+                undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {

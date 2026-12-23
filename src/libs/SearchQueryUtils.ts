@@ -2732,7 +2732,7 @@ type GetFilterDisplayValueParams = {
     currentUserAccountID: number;
     translate: LocalizedTranslate;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
-    reportAttributes?: OnyxTypes.ReportAttributesDerivedValue['reports'];
+    reportNames?: OnyxTypes.ReportNamesDerivedValue;
     feedKeysWithCards?: FeedKeysWithAssignedCards;
     bankAccountList?: OnyxTypes.BankAccountList;
 };
@@ -2751,7 +2751,7 @@ function getFilterDisplayValue({
     currentUserAccountID,
     translate,
     formatPhoneNumber,
-    reportAttributes,
+    reportNames,
     feedKeysWithCards,
     bankAccountList,
 }: GetFilterDisplayValueParams) {
@@ -2794,7 +2794,7 @@ function getFilterDisplayValue({
     }
     if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.IN) {
         const filterReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${filterValue}`];
-        return getReportName(filterReport, filterReport?.reportID ? reportAttributes?.[filterReport.reportID]?.reportName : undefined) || filterValue;
+        return getReportName(filterReport, filterReport?.reportID ? reportNames?.[filterReport.reportID]?.reportName : undefined) || filterValue;
     }
     if (
         filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT ||
@@ -2847,7 +2847,7 @@ function getDisplayQueryFiltersForKey(
     currentUserAccountID: number,
     translate: LocalizedTranslate,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
-    reportAttributes?: OnyxTypes.ReportAttributesDerivedValue['reports'],
+    reportNames?: OnyxTypes.ReportNamesDerivedValue,
     feedKeysWithCards?: FeedKeysWithAssignedCards,
     bankAccountList?: OnyxTypes.BankAccountList,
 ) {
@@ -2908,7 +2908,7 @@ function getDisplayQueryFiltersForKey(
                 currentUserAccountID,
                 translate,
                 formatPhoneNumber,
-                reportAttributes,
+                reportNames,
                 feedKeysWithCards,
                 bankAccountList,
             }),
@@ -2928,7 +2928,7 @@ function getDisplayQueryFiltersForKey(
             currentUserAccountID,
             translate,
             formatPhoneNumber,
-            reportAttributes,
+            reportNames,
             feedKeysWithCards,
             bankAccountList,
         }),
@@ -3014,7 +3014,7 @@ type BuildUserReadableQueryStringParams = {
     translate: LocalizedTranslate;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     feedKeysWithCards?: FeedKeysWithAssignedCards;
-    reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
+    reportNames: OnyxTypes.ReportNamesDerivedValue | undefined;
     bankAccountList?: OnyxTypes.BankAccountList;
 };
 
@@ -3031,7 +3031,7 @@ function buildUserReadableQueryString({
     translate,
     formatPhoneNumber,
     feedKeysWithCards,
-    reportAttributes,
+    reportNames,
     bankAccountList,
 }: BuildUserReadableQueryStringParams) {
     const {type, groupBy, view, columns, leftPinnedColumns, rightPinnedColumns, rawFilterList, flatFilters: filters = [], limit, tagLevel, tagParent, excludedViolations} = queryJSON;
@@ -3077,7 +3077,7 @@ function buildUserReadableQueryString({
                 currentUserAccountID,
                 translate,
                 formatPhoneNumber,
-                reportAttributes,
+                reportNames,
                 feedKeysWithCards,
                 bankAccountList,
             );
@@ -3141,7 +3141,7 @@ function buildUserReadableQueryString({
             currentUserAccountID,
             translate,
             formatPhoneNumber,
-            reportAttributes,
+            reportNames,
             feedKeysWithCards,
             bankAccountList,
         );

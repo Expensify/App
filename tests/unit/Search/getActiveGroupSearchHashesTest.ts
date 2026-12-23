@@ -82,7 +82,7 @@ describe('getActiveGroupSearchHashes', () => {
             queryJSON,
             conciergeReportID: undefined,
             convertToDisplayString,
-            reportAttributes: {},
+            reportNames: {},
         });
         const section = sections.at(0);
         const sectionHash = section && 'transactionsQueryJSON' in section ? section.transactionsQueryJSON?.hash : undefined;
@@ -123,7 +123,7 @@ describe('getActiveGroupSearchHashes', () => {
             queryJSON,
             conciergeReportID: undefined,
             convertToDisplayString,
-            reportAttributes: {},
+            reportNames: {},
         });
         const section = sections.at(0);
         const sectionHash = section && 'transactionsQueryJSON' in section ? section.transactionsQueryJSON?.hash : undefined;
@@ -157,7 +157,7 @@ describe('getActiveGroupSearchHashes', () => {
             queryJSON,
             conciergeReportID: undefined,
             convertToDisplayString,
-            reportAttributes: {},
+            reportNames: {},
         });
         const section = sections.at(0);
 
@@ -190,7 +190,7 @@ describe('getActiveGroupSearchHashes', () => {
             queryJSON,
             conciergeReportID: undefined,
             convertToDisplayString,
-            reportAttributes: {},
+            reportNames: {},
         });
         const section = sections.at(0);
 

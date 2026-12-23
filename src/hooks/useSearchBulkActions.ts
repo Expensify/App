@@ -82,7 +82,7 @@ import {canPayOffline} from '@libs/PaymentUtils';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {canAccessPolicyBankAccount} from '@libs/PolicyPaymentUtils';
 import {canCreateReportOnPolicy, canPayViaABA, getConnectedIntegration, hasDynamicExternalWorkflow, isAdminOfCardEnabledPolicy, isSubmitPolicy} from '@libs/PolicyUtils';
-import {getLastComputedReportAttributes} from '@libs/ReportAttributesCache';
+import {getLastComputedReportNames} from '@libs/ReportAttributes/ReportNamesCache';
 import {getReportName} from '@libs/ReportNameUtils';
 import {getReportAccountingExportActions, isMergeActionForSelectedTransactions} from '@libs/ReportSecondaryActionUtils';
 import {
@@ -1607,7 +1607,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
                 ONYXKEYS.COLLECTION.POLICY_TAGS,
             ]);
-            const showBankPaySkippedReports = () => bankPaySkippedReports.showSkippedReports(getLastComputedReportAttributes());
+            const showBankPaySkippedReports = () => bankPaySkippedReports.showSkippedReports(getLastComputedReportNames());
             const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
             const isSelfTourViewed = hasSeenTourSelector(onboarding);
             const activeRoute = Navigation.getActiveRoute();
@@ -1942,7 +1942,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         },
                         pendingReportNames,
                         skippedReportNames: [...reportNamesNeedingGlobalReimbursements.values()],
-                        nothingOwedReportNames: bankPaySkippedReports.getSkippedReportNames(getLastComputedReportAttributes()),
+                        nothingOwedReportNames: bankPaySkippedReports.getSkippedReportNames(getLastComputedReportNames()),
                         hasPaidReports: hasPaidInvoices || (!shouldWaitForResponses && expensePayments.length > 0),
                     });
                 }

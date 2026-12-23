@@ -21,7 +21,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import type {IntroSelected, PersonalDetailsList, Policy, RecentWaypoint, Report, Transaction} from '@src/types/onyx';
-import type {ReportAttributesDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {WaypointCollection} from '@src/types/onyx/Transaction';
@@ -54,8 +54,8 @@ type UseDistanceNavigationParams = {
     /** Route param: the transactionID being acted upon. */
     transactionID: string;
 
-    /** Derived report attributes used by the navigation utility for participant resolution. */
-    reportAttributesDerived: ReportAttributesDerivedValue['reports'] | undefined;
+    /** Report names used by the navigation utility for participant resolution. */
+    reportNames: ReportNamesDerivedValue | undefined;
 
     /** All personal details — used to resolve participants when there is no policy. */
     personalDetails: OnyxEntry<PersonalDetailsList>;
@@ -123,7 +123,7 @@ function useDistanceNavigation({
     transaction,
     reportID,
     transactionID,
-    reportAttributesDerived,
+    reportNames,
     personalDetails,
     waypoints,
     currentUserLogin,
@@ -181,7 +181,7 @@ function useDistanceNavigation({
         personalDetails,
         conciergeReportID,
         isArchived,
-        reportAttributesDerived,
+        reportNames,
         reportDraft,
         translate,
     });

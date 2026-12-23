@@ -6,8 +6,7 @@ import {openReport, readNewestAction} from '@libs/actions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, ReportAction} from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
+import type {Report, ReportAction, ReportAttention} from '@src/types/onyx';
 
 import type {ValueOf} from 'type-fest';
 
@@ -21,10 +20,10 @@ const EXPENSE_REPORT_ID = '200';
 const THREAD_REPORT_ID = '300';
 const IOU_ACTION_ID = '400';
 
-type MockReportAttributes = {reports: Record<string, Partial<ReportAttributes>>};
+type MockReportAttention = Record<string, Partial<ReportAttention>>;
 
 let mockIsOffline = false;
-let mockReportAttributes: MockReportAttributes = {reports: {}};
+let mockReportAttention: MockReportAttention = {};
 
 jest.mock('@libs/actions/Report', () => ({
     openReport: jest.fn(),
@@ -33,8 +32,8 @@ jest.mock('@libs/actions/Report', () => ({
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: CURRENT_USER_ACCOUNT_ID}));
 jest.mock('@hooks/useNetwork', () => () => ({isOffline: mockIsOffline}));
-jest.mock('@hooks/useReportAttributes', () => ({
-    useReportAttributesSelector: <TOutput>(selector: (attributes: MockReportAttributes) => TOutput) => selector(mockReportAttributes),
+jest.mock('@libs/ReportAttributes/ReportAttentionCache', () => ({
+    getReportAttention: () => mockReportAttention,
 }));
 
 /** The transaction thread OpenApp returns after a cache clear: it has the new comment, its expense report is left out. */
@@ -68,7 +67,7 @@ async function seedColdStart({
 }
 
 function setOneTransactionThread(threadReportID: string) {
-    mockReportAttributes = {reports: {[EXPENSE_REPORT_ID]: {oneTransactionThreadReportID: threadReportID}}};
+    mockReportAttention = {[EXPENSE_REPORT_ID]: {oneTransactionThreadReportID: threadReportID}};
 }
 
 async function renderFetchMissingParents() {
@@ -87,7 +86,7 @@ describe('useFetchMissingMoneyRequestParents', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockIsOffline = false;
-        mockReportAttributes = {reports: {}};
+        mockReportAttention = {};
         await Onyx.clear();
         await waitForBatchedUpdates();
     });

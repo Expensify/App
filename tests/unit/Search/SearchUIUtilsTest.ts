@@ -2536,7 +2536,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
             const transaction = sections.filter(SearchUIUtils.isTransactionListItemType).find((item) => item.transactionID === transactionID3);
 
@@ -3220,7 +3220,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
             const transaction = sections.filter(SearchUIUtils.isTransactionListItemType).find((item) => item.transactionID === transactionID);
             expect(transaction?.action).toStrictEqual(CONST.SEARCH.ACTION_TYPES.VIEW);
@@ -3240,7 +3240,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
             const reportSection = sections.filter(SearchUIUtils.isTransactionReportGroupListItemType).find((item) => item.reportID === reportID);
             expect(reportSection?.action).toStrictEqual(CONST.SEARCH.ACTION_TYPES.VIEW);
@@ -3261,7 +3261,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
             const reportSection = sections.filter(SearchUIUtils.isTransactionReportGroupListItemType).find((item) => item.reportID === reportID);
             expect(reportSection?.action).toStrictEqual(CONST.SEARCH.ACTION_TYPES.SUBMIT);
@@ -3282,7 +3282,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributes: {},
+                reportNames: {},
             });
             expect(filteredReportActions).toStrictEqual(reportActionListItems);
             expect(allReportActionsLength).toBe(6);
@@ -3329,7 +3329,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributes: {},
+                reportNames: {},
             });
 
             // Then neither action is listed or reaches the visibility check, because the action type alone already leaves them out
@@ -3374,7 +3374,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 });
                 return sections
                     .filter(SearchUIUtils.isReportActionListItemType)
@@ -3429,7 +3429,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributes: {},
+                reportNames: {},
             });
 
             // Then only the PAY action is listed, because the snapshot is used to find the sibling of the MARKED_REIMBURSED action
@@ -3454,7 +3454,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 })[0],
             ).toEqual(transactionsListItems);
         });
@@ -3498,7 +3498,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 });
 
             it('should leave out comments on a bill and previews that link to a bill', () => {
@@ -3575,7 +3575,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionListItemType,
             )[0];
@@ -3616,7 +3616,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionGroupListItemType,
             )[0];
@@ -3654,7 +3654,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             )[0];
@@ -3707,7 +3707,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionListItemType,
             )[0];
@@ -3752,7 +3752,7 @@ describe('SearchUIUtils', () => {
                     queryJSON,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionListItemType,
             )[0];
@@ -3782,7 +3782,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 })[0],
             ).toStrictEqual(transactionReportGroupListItems);
         });
@@ -3812,7 +3812,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             )[0];
@@ -3842,7 +3842,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             )[0];
@@ -3875,7 +3875,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             )[0];
@@ -3919,7 +3919,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -3941,7 +3941,7 @@ describe('SearchUIUtils', () => {
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -3987,7 +3987,7 @@ describe('SearchUIUtils', () => {
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -4035,7 +4035,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -4057,7 +4057,7 @@ describe('SearchUIUtils', () => {
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -4096,7 +4096,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -4119,7 +4119,7 @@ describe('SearchUIUtils', () => {
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -4166,7 +4166,7 @@ describe('SearchUIUtils', () => {
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -4217,7 +4217,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributes: {},
+                reportNames: {},
             })[0];
             const resultReportFirst = SearchUIUtils.getSections({
                 dateFnsLocale: undefined,
@@ -4231,7 +4231,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributes: {},
+                reportNames: {},
             })[0];
 
             expect(resultTransactionFirst).toBeDefined();
@@ -4259,7 +4259,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.FROM,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 })[0],
             ).toStrictEqual(transactionMemberGroupListItems);
         });
@@ -4280,7 +4280,7 @@ describe('SearchUIUtils', () => {
                 groupBy: CONST.SEARCH.GROUP_BY.FROM,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             expect(result.length).toBeGreaterThan(0);
@@ -4310,7 +4310,7 @@ describe('SearchUIUtils', () => {
                     cardFeeds: mockCardFeeds,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 })[0],
             ).toStrictEqual(transactionCardGroupListItems);
         });
@@ -4438,7 +4438,7 @@ describe('SearchUIUtils', () => {
                     nonPersonalAndWorkspaceCardList,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: undefined,
+                    reportNames: undefined,
                 }),
                 (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
             );
@@ -4500,7 +4500,7 @@ describe('SearchUIUtils', () => {
                     cardList,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: undefined,
+                    reportNames: undefined,
                 }),
                 (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
             );
@@ -4529,7 +4529,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 })[0],
             ).toStrictEqual(transactionWithdrawalIDGroupListItems);
         });
@@ -4559,7 +4559,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionGroupListItemType,
             );
@@ -4582,7 +4582,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 })[0],
             ).toStrictEqual(transactionCategoryGroupListItems);
         });
@@ -4618,7 +4618,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionCategoryGroupListItemType,
             );
@@ -4655,7 +4655,7 @@ describe('SearchUIUtils', () => {
                 groupBy,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributes: {},
+                reportNames: {},
             });
 
             // Then only the group of the right shape gets a section, because the other one cannot be labelled or opened
@@ -4697,7 +4697,7 @@ describe('SearchUIUtils', () => {
                 groupBy: CONST.SEARCH.GROUP_BY.DAY,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributes: {},
+                reportNames: {},
                 queryJSON: {...parsedQuery},
             });
             expect(sections).toHaveLength(1);
@@ -4760,7 +4760,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                     queryJSON: {...parsedQuery},
                 }),
                 SearchUIUtils.isTransactionCategoryGroupListItemType,
@@ -4800,7 +4800,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.APPROVER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                     queryJSON: {...parsedQuery},
                 }),
                 SearchUIUtils.isTransactionApproverGroupListItemType,
@@ -4851,7 +4851,7 @@ describe('SearchUIUtils', () => {
                 groupBy,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributes: {},
+                reportNames: {},
                 queryJSON: {...parsedQuery},
             });
 
@@ -4939,7 +4939,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 })[0],
             ).toStrictEqual(transactionMonthGroupListItems);
         });
@@ -4977,7 +4977,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionMonthGroupListItemType,
             );
@@ -5010,7 +5010,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionMonthGroupListItemType,
             );
@@ -5042,7 +5042,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionQuarterGroupListItemType,
             );
@@ -5074,7 +5074,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionMonthGroupListItemType,
             );
@@ -5107,7 +5107,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionWeekGroupListItemType,
             );
@@ -5143,7 +5143,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                     queryJSON: parsedQuery,
                 }),
                 SearchUIUtils.isTransactionWeekGroupListItemType,
@@ -5168,7 +5168,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionMonthGroupListItemType,
             );
@@ -5279,7 +5279,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.YEAR,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 })[0],
             ).toStrictEqual(transactionYearGroupListItems);
         });
@@ -5315,7 +5315,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.YEAR,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionYearGroupListItemType,
             );
@@ -5340,7 +5340,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.YEAR,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionYearGroupListItemType,
             );
@@ -5767,7 +5767,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 })[0],
             ).toStrictEqual(transactionQuarterGroupListItems);
         });
@@ -5805,7 +5805,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionQuarterGroupListItemType,
             );
@@ -5830,7 +5830,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionQuarterGroupListItemType,
             );
@@ -5902,7 +5902,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 })[0],
             ).toStrictEqual(transactionWeekGroupListItems);
         });
@@ -5938,7 +5938,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionWeekGroupListItemType,
             );
@@ -5972,7 +5972,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionWeekGroupListItemType,
             );
@@ -6031,7 +6031,7 @@ describe('SearchUIUtils', () => {
                     },
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionCategoryGroupListItemType,
             );
@@ -6081,7 +6081,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionCategoryGroupListItemType,
             );
@@ -6129,7 +6129,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionCategoryGroupListItemType,
             );
@@ -6166,7 +6166,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionCategoryGroupListItemType,
             );
@@ -6208,7 +6208,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionCategoryGroupListItemType,
             );
@@ -6238,7 +6238,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 })[0],
             ).toStrictEqual(transactionMerchantGroupListItems);
         });
@@ -6275,7 +6275,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6327,7 +6327,7 @@ describe('SearchUIUtils', () => {
                     },
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6382,7 +6382,7 @@ describe('SearchUIUtils', () => {
                     },
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6436,7 +6436,7 @@ describe('SearchUIUtils', () => {
                     },
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6490,7 +6490,7 @@ describe('SearchUIUtils', () => {
                     },
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6565,7 +6565,7 @@ describe('SearchUIUtils', () => {
                     },
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6616,7 +6616,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6665,7 +6665,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6692,7 +6692,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 })[0],
             ).toStrictEqual(transactionTagGroupListItems);
         });
@@ -6721,7 +6721,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                     dateFnsLocale: undefined,
                 }),
                 SearchUIUtils.isTransactionTagGroupListItemType,
@@ -6762,7 +6762,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionTagGroupListItemType,
             );
@@ -6804,7 +6804,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionTagGroupListItemType,
             );
@@ -6839,7 +6839,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionTagGroupListItemType,
             );
@@ -6911,7 +6911,7 @@ describe('SearchUIUtils', () => {
                     },
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionTagGroupListItemType,
             );
@@ -6974,7 +6974,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTaskListItemType,
             );
@@ -7047,7 +7047,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: '999',
                 convertToDisplayString,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             expect(result).toHaveLength(1);
@@ -7091,7 +7091,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributes: undefined,
+                reportNames: undefined,
             });
 
             expect(result).toHaveLength(1);
@@ -7116,7 +7116,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTaskListItemType,
             );
@@ -7189,7 +7189,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTaskListItemType,
             );
@@ -7249,7 +7249,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTaskListItemType,
             );
@@ -7308,7 +7308,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTaskListItemType,
             );
@@ -7369,7 +7369,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTaskListItemType,
             );
@@ -7431,7 +7431,7 @@ describe('SearchUIUtils', () => {
                         approvalRulesByPolicyID: undefined,
                         conciergeReportID: '999',
                         convertToDisplayString,
-                        reportAttributes: {},
+                        reportNames: {},
                         queryJSON: buildSearchQueryJSON(query),
                     }),
                     SearchUIUtils.isTaskListItemType,
@@ -7567,7 +7567,7 @@ describe('SearchUIUtils', () => {
                         approvalRulesByPolicyID: undefined,
                         conciergeReportID: '999',
                         convertToDisplayString,
-                        reportAttributes: {},
+                        reportNames: {},
                         queryJSON: buildSearchQueryJSON(query),
                     }),
                     SearchUIUtils.isTaskListItemType,
@@ -7651,7 +7651,7 @@ describe('SearchUIUtils', () => {
                         approvalRulesByPolicyID: undefined,
                         conciergeReportID: undefined,
                         convertToDisplayString,
-                        reportAttributes: {},
+                        reportNames: {},
                     }),
                     SearchUIUtils.isTransactionReportGroupListItemType,
                 )[0];
@@ -7771,7 +7771,7 @@ describe('SearchUIUtils', () => {
                         approvalRulesByPolicyID: undefined,
                         conciergeReportID: undefined,
                         convertToDisplayString,
-                        reportAttributes: {},
+                        reportNames: {},
                     }),
                     SearchUIUtils.isTransactionReportGroupListItemType,
                 )[0];
@@ -7939,7 +7939,7 @@ describe('SearchUIUtils', () => {
                         conciergeReportID: undefined,
                         ...options,
                         convertToDisplayString,
-                        reportAttributes: {},
+                        reportNames: {},
                     }),
                     SearchUIUtils.isTransactionListItemType,
                 );
@@ -8593,7 +8593,7 @@ describe('SearchUIUtils', () => {
                         conciergeReportID: undefined,
                         ...options,
                         convertToDisplayString,
-                        reportAttributes: {},
+                        reportNames: {},
                     }),
                     SearchUIUtils.isTransactionReportGroupListItemType,
                 );
@@ -9864,7 +9864,7 @@ describe('SearchUIUtils', () => {
                     queryJSON: buildSearchQueryJSON('type:expense groupBy:merchant'),
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -10687,7 +10687,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                     approvalRulesByPolicyID: undefined,
                 }),
                 SearchUIUtils.isTransactionGroupListItemType,
@@ -11196,7 +11196,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributes: {},
+                    reportNames: {},
                 }),
                 SearchUIUtils.isTransactionTagGroupListItemType,
             );
@@ -19295,7 +19295,7 @@ describe('Trip search', () => {
             approvalRulesByPolicyID: undefined,
             conciergeReportID: undefined,
             convertToDisplayString,
-            reportAttributes: undefined,
+            reportNames: undefined,
             shouldReturnTripRooms,
         });
 
