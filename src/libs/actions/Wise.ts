@@ -208,15 +208,15 @@ function setOptimisticWiseOnboardingInReview(bankAccountID: number) {
 function simulateWiseEvent(reportID: string, simulationEvent: SimulateWiseEventParams['simulationEvent']) {
     const parameters: SimulateWiseEventParams = {reportID, simulationEvent};
     const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT> = {
+    const metadataKey = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}` as const;
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_METADATA> = {
         optimisticData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: reportKey,
-                value: {errorFields: {[CONST.WISE.SIMULATION_ERROR_FIELD]: null}},
-            },
+            {onyxMethod: Onyx.METHOD.MERGE, key: metadataKey, value: {pendingWiseSimulation: simulationEvent}},
+            {onyxMethod: Onyx.METHOD.MERGE, key: reportKey, value: {errorFields: {[CONST.WISE.SIMULATION_ERROR_FIELD]: null}}},
         ],
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: metadataKey, value: {pendingWiseSimulation: null}}],
         failureData: [
+            {onyxMethod: Onyx.METHOD.MERGE, key: metadataKey, value: {pendingWiseSimulation: null}},
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: reportKey,
@@ -245,9 +245,17 @@ function simulateWiseOnboardingEvent(bankAccountID: number, simulationEvent: Sim
                 key: ONYXKEYS.BANK_ACCOUNT_LIST,
                 value: {
                     [bankAccountID]: {
+                        pendingWiseSimulation: simulationEvent,
                         errorFields: {[CONST.WISE.SIMULATION_ERROR_FIELD]: null},
                     },
                 },
+            },
+        ],
+        successData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.BANK_ACCOUNT_LIST,
+                value: {[bankAccountID]: {pendingWiseSimulation: null}},
             },
         ],
         failureData: [
@@ -256,6 +264,7 @@ function simulateWiseOnboardingEvent(bankAccountID: number, simulationEvent: Sim
                 key: ONYXKEYS.BANK_ACCOUNT_LIST,
                 value: {
                     [bankAccountID]: {
+                        pendingWiseSimulation: null,
                         errorFields: {
                             [CONST.WISE.SIMULATION_ERROR_FIELD]: getMicroSecondOnyxErrorWithTranslationKey('iou.wiseSandboxPanel.simulationError'),
                         },

@@ -109,6 +109,28 @@ describe('WiseOnboardingStatusPage', () => {
         expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_ONBOARDING_EVENT, {bankAccountID: BANK_ACCOUNT_ID, simulationEvent}, expect.anything());
     });
 
+    it('takes no other press on the test tool card until the server answers', async () => {
+        // Given a tester on an onboarding that waits on more info, where the card has two buttons
+        const writeSpy = spyOnWrite();
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED);
+
+        // When the tester presses one, then presses both again while the server hasn't answered
+        fireEvent.press(screen.getByText('walletPage.wiseOnboarding.sandbox.skipHostedPage'));
+        await act(() => Onyx.update(writeSpy.mock.calls.at(-1)?.[2]?.optimisticData ?? []));
+        fireEvent.press(screen.getByText('walletPage.wiseOnboarding.sandbox.skipHostedPage'));
+        fireEvent.press(screen.getByText('common.approve'));
+
+        // Then Wise is asked only once
+        expect(writeSpy).toHaveBeenCalledTimes(1);
+
+        // When the server answers
+        await act(() => Onyx.update(writeSpy.mock.calls.at(-1)?.[2]?.successData ?? []));
+        fireEvent.press(screen.getByText('common.approve'));
+
+        // Then the card takes presses again
+        expect(writeSpy).toHaveBeenCalledTimes(2);
+    });
+
     it('shows the tester why the onboarding did not move when Wise refuses the event', async () => {
         // Given a tester on an onboarding Wise is reviewing
         const writeSpy = spyOnWrite();

@@ -1,6 +1,7 @@
 /**
  * The Wise sandbox test tool: shows testers where a sandbox payment is and lets them play Wise's part from there. Never shown on production.
  */
+import ActivityIndicator from '@components/ActivityIndicator';
 import Badge from '@components/Badge';
 import Button from '@components/Button';
 import ErrorMessageRow from '@components/ErrorMessageRow';
@@ -21,8 +22,10 @@ import {simulateWiseEvent} from '@userActions/Wise';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {ReportMetadata} from '@src/types/onyx';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
+import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import React from 'react';
@@ -58,18 +61,27 @@ const PAYMENT_STEPS: Array<{states: string[]; title: TranslationPaths; descripti
     {states: [TRANSFER_STATE.OUTGOING_PAYMENT_SENT], title: 'iou.wiseSandboxPanel.sentStep', description: 'iou.wiseSandboxPanel.sentStepDescription'},
 ];
 
+const pendingWiseSimulationSelector = (reportMetadata: OnyxEntry<ReportMetadata>) => reportMetadata?.pendingWiseSimulation;
+
 function WiseSandboxEventRow({reportID, event, title, description, sentryLabel, lockedReason}: WiseSandboxEventRowProps) {
+    const [pendingEvent] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`, {selector: pendingWiseSimulationSelector});
+
     return (
         <MenuItem.Root
             onPress={lockedReason ? undefined : () => simulateWiseEvent(reportID, event)}
             sentryLabel={sentryLabel}
-            isDisabled={!!lockedReason}
+            isDisabled={!!lockedReason || !!pendingEvent}
         >
             <MenuItem.Row>
                 <MenuItem.Content>
                     <MenuItem.Title>{title}</MenuItem.Title>
                     <MenuItem.Description>{lockedReason ?? description}</MenuItem.Description>
                 </MenuItem.Content>
+                {pendingEvent === event && (
+                    <MenuItem.Trailing>
+                        <ActivityIndicator />
+                    </MenuItem.Trailing>
+                )}
             </MenuItem.Row>
         </MenuItem.Root>
     );
@@ -81,6 +93,7 @@ function WiseSandboxPanel({reportID, transferState}: WiseSandboxPanelProps) {
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark']);
     const [simulationErrors] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: (report) => report?.errorFields?.[CONST.WISE.SIMULATION_ERROR_FIELD]});
+    const [pendingEvent] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`, {selector: pendingWiseSimulationSelector});
     const [wasSent] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {selector: isLatestWiseReceiptAvailable});
     const currentStepIndex = PAYMENT_STEPS.findIndex((step) => step.states.includes(transferState));
     // Wise can bounce a transfer it never sent, so off the happy path only the receipt says the money left
@@ -190,6 +203,8 @@ function WiseSandboxPanel({reportID, transferState}: WiseSandboxPanelProps) {
                                         size={CONST.BUTTON_SIZE.SMALL}
                                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                                         sentryLabel={CONST.SENTRY_LABEL.WISE_SANDBOX_PANEL.MARK_SENT}
+                                        isLoading={pendingEvent === SIMULATION_EVENT.OUTGOING_PAYMENT_SENT}
+                                        isDisabled={!!pendingEvent}
                                         onPress={() => simulateWiseEvent(reportID, SIMULATION_EVENT.OUTGOING_PAYMENT_SENT)}
                                     >
                                         <Button.Text>{translate('iou.wiseSandboxPanel.markSent')}</Button.Text>

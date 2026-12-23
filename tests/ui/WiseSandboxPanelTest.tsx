@@ -1,5 +1,6 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import ActivityIndicator from '@components/ActivityIndicator';
 import Icon from '@components/Icon';
 import WiseSandboxPanel from '@components/MoneyReportHeaderActions/WiseSandboxPanel';
 
@@ -19,6 +20,10 @@ const REPORT_ID = '4242';
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 
 type WriteSpy = jest.SpiedFunction<typeof API.write>;
+
+async function applyLatestWrite(writeSpy: WriteSpy, data: 'optimisticData' | 'successData') {
+    await act(() => Onyx.update(writeSpy.mock.calls.at(-1)?.[2]?.[data] ?? []));
+}
 
 async function renderPanel(transferState: string) {
     render(
@@ -99,6 +104,42 @@ describe('WiseSandboxPanel', () => {
 
         // Then the server asks the sandbox to bounce the payment, the only failure Wise accepts after sending
         expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_EVENT, {reportID: REPORT_ID, simulationEvent: CONST.WISE.SIMULATION_EVENT.BOUNCED_BACK}, expect.anything());
+    });
+
+    it('loads the pressed row and takes no other press until the server answers', async () => {
+        // Given a sandbox payment Wise hasn't collected yet
+        await renderPanel(CONST.WISE.TRANSFER_STATE.INCOMING_PAYMENT_WAITING);
+
+        // When the tester presses a row, then presses it again and another one while the server hasn't answered
+        fireEvent.press(screen.getByText('iou.wiseSandboxPanel.startProcessing'), {nativeEvent: {}});
+        await applyLatestWrite(writeSpy, 'optimisticData');
+        fireEvent.press(screen.getByText('iou.wiseSandboxPanel.startProcessing'), {nativeEvent: {}});
+        fireEvent.press(screen.getByText('iou.wiseSandboxPanel.directDebitSettled'), {nativeEvent: {}});
+
+        // Then the tester sees it is working, and Wise is asked only once
+        expect(screen.UNSAFE_getAllByType(ActivityIndicator)).toHaveLength(1);
+        expect(writeSpy).toHaveBeenCalledTimes(1);
+
+        // When the server answers
+        await applyLatestWrite(writeSpy, 'successData');
+
+        // Then the spinner is gone and the panel takes presses again
+        expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+        fireEvent.press(screen.getByText('iou.wiseSandboxPanel.directDebitSettled'), {nativeEvent: {}});
+        expect(writeSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks for Mark sent only once while the server has not answered', async () => {
+        // Given a sandbox payment whose funds Wise converted
+        await renderPanel(CONST.WISE.TRANSFER_STATE.FUNDS_CONVERTED);
+
+        // When the tester presses Mark sent twice before the server answers
+        fireEvent.press(screen.getByText('iou.wiseSandboxPanel.markSent'));
+        await applyLatestWrite(writeSpy, 'optimisticData');
+        fireEvent.press(screen.getByText('iou.wiseSandboxPanel.markSent'));
+
+        // Then Wise is asked only once
+        expect(writeSpy).toHaveBeenCalledTimes(1);
     });
 
     it.each([

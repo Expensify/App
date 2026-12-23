@@ -133,6 +133,9 @@ type BankAccount = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** Errors keyed by the field they belong to */
         errorFields?: OnyxCommon.ErrorFields;
+
+        /** Wise sandbox only: the onboarding simulation the server hasn't answered yet */
+        pendingWiseSimulation?: ValueOf<typeof CONST.WISE.SIMULATION_ONBOARDING_EVENT>;
     },
     typeof CONST.WISE.PAYMENT_INSTRUMENT_FIELD
 >;

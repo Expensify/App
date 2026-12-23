@@ -1,7 +1,6 @@
 /**
  * The status page content while Wise reviews the business.
  */
-import Button from '@components/Button';
 import ConfirmationPage from '@components/ConfirmationPage';
 import FixedFooter from '@components/FixedFooter';
 
@@ -11,13 +10,12 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@navigation/Navigation';
 
-import {simulateWiseOnboardingEvent} from '@userActions/Wise';
-
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 
 import React from 'react';
 
+import WiseSandboxTestToolButton from './WiseSandboxTestToolButton';
 import WiseSandboxTestToolCard from './WiseSandboxTestToolCard';
 
 type InReviewContentProps = {
@@ -38,13 +36,13 @@ function InReviewContent({bankAccountID, onDone}: InReviewContentProps) {
                 <ConfirmationPage.Description style={styles.textSupporting}>{translate('walletPage.wiseOnboarding.inReview.description')}</ConfirmationPage.Description>
             </ConfirmationPage.Content>
             <WiseSandboxTestToolCard bankAccountID={bankAccountID}>
-                <Button
-                    size={CONST.BUTTON_SIZE.SMALL}
+                <WiseSandboxTestToolButton
+                    bankAccountID={bankAccountID}
+                    simulationEvent={CONST.WISE.SIMULATION_ONBOARDING_EVENT.APPROVE}
                     sentryLabel={CONST.SENTRY_LABEL.WISE_ONBOARDING_IN_REVIEW.SANDBOX_APPROVE}
-                    onPress={() => simulateWiseOnboardingEvent(bankAccountID, CONST.WISE.SIMULATION_ONBOARDING_EVENT.APPROVE)}
                 >
-                    <Button.Text>{translate('common.approve')}</Button.Text>
-                </Button>
+                    {translate('common.approve')}
+                </WiseSandboxTestToolButton>
             </WiseSandboxTestToolCard>
             <FixedFooter>
                 <ConfirmationPage.SecondaryButton
