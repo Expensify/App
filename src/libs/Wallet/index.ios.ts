@@ -17,15 +17,16 @@ function checkIfWalletIsAvailable(): Promise<boolean> {
 }
 
 async function handleAddCardToWallet(card: Card, cardHolderName: string, cardDescription: string, {authentication, signal}: AddCardToWalletOptions = {}): Promise<TokenizationStatus> {
-    const data = {
+    const data: IOSCardData = {
         network: CONST.COMPANY_CARDS.CARD_TYPE.VISA,
-        lastDigits: card.lastFourPAN,
+        lastDigits: card.lastFourPAN ?? '',
         cardDescription,
         cardHolderName,
-    } as IOSCardData;
+    };
 
     if (!authentication) {
-        return addCardToAppleWallet(data, (nonce, nonceSignature, certificates) => issuerEncryptPayloadCallback(nonce, nonceSignature, certificates, card.cardID));
+        const result = await addCardToAppleWallet(data, (nonce, nonceSignature, certificates) => issuerEncryptPayloadCallback(nonce, nonceSignature, certificates, card.cardID));
+        return result.status;
     }
 
     if (signal?.aborted) {
@@ -35,10 +36,10 @@ async function handleAddCardToWallet(card: Card, cardHolderName: string, cardDes
     let didRequestProvisioning = false;
     let provisioningFailure: unknown;
     try {
-        const status = await addCardToAppleWallet(data, async (nonce, nonceSignature, certificates) => {
+        const {status} = await addCardToAppleWallet(data, async (nonce, nonceSignature, certificates) => {
             try {
                 // Apple's Try Again callback must not replay a consumed signed challenge.
-                // Wallet 0.1.22 has no public abort API. Rejection cannot dismiss its sheet.
+                // Rejecting it closes the sheet, so the user starts over with a fresh authentication.
                 if (didRequestProvisioning || signal?.aborted) {
                     throw new Error('Wallet attempt requires fresh authentication');
                 }

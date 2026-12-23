@@ -1,14 +1,22 @@
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
+import type WindowSafeAreaInsetsProps from './types';
+import type {ScreenSafeAreaInsetsProps} from './types';
+
 /** Only a foldable iPhone gives its screens a safe area the window doesn't have (its vertical bar), so elsewhere the window's insets are the screen's. */
-function ScreenSafeAreaInsets({children}: ChildrenProps) {
+function ScreenSafeAreaInsets({children}: ScreenSafeAreaInsetsProps) {
     return children;
 }
 
 /** Elsewhere the screen's insets are already the window's, so a modal keeps them. */
-function WindowSafeAreaInsets({children}: ChildrenProps) {
+function WindowSafeAreaInsets({children}: WindowSafeAreaInsetsProps) {
+    return children;
+}
+
+/** Elsewhere a screen presented as a modal has the same insets as the screens under it. */
+function NavigationStackSideSafeAreaInsets({children}: ChildrenProps) {
     return children;
 }
 
 export default ScreenSafeAreaInsets;
-export {WindowSafeAreaInsets};
+export {WindowSafeAreaInsets, NavigationStackSideSafeAreaInsets};

@@ -1,4 +1,4 @@
-import {isGroupEntry} from '@libs/SearchUIUtils';
+import {isGroupEntry, isReportSearchType} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -40,7 +40,7 @@ const defaultSelectionState: SelectionState = {
 // Owns selection state + pure setters only; the write actions (toggle/toggleAll) live in SearchWriteActionsProvider.
 function SearchSelectionProvider({children}: SearchSelectionProviderProps) {
     const {currentSearchHash, currentSearchQueryJSON} = useSearchQueryContext();
-    const supportsAllMatchingExclusions = currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE || currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    const supportsAllMatchingExclusions = currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE || isReportSearchType(currentSearchQueryJSON?.type);
 
     const [selectionState, setSelectionState] = useState<SelectionState>(defaultSelectionState);
 
@@ -92,18 +92,11 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
     let latestSelectionState = defaultSelectionState;
     // Starts at the current hash rather than undefined, because a child's layout effect runs before the sync below and may already clear against it.
     let latestSearchHash = initialSearchHash;
-    let isTransactionIDListEmpty = true;
 
     const setSelectedTransactions: SearchSelectionActionsValue['setSelectedTransactions'] = (transactionIDs, data) => {
         if (transactionIDs instanceof Array) {
-            if (!transactionIDs.length && isTransactionIDListEmpty) {
-                return;
-            }
-            isTransactionIDListEmpty = false;
-            setSelectionState((prevState) => ({
-                ...prevState,
-                selectedTransactionIDs: transactionIDs,
-            }));
+            // An empty list written over an empty one would still re-render every selection consumer.
+            setSelectionState((prevState) => (!transactionIDs.length && !prevState.selectedTransactionIDs.length ? prevState : {...prevState, selectedTransactionIDs: transactionIDs}));
             return;
         }
 

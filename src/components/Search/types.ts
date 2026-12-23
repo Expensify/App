@@ -33,6 +33,7 @@ import type {
     TransactionViolationGroupListItemType,
     TransactionPaidByGroupListItemType,
     TransactionWorkflowStageGroupListItemType,
+    TransactionHandledByGroupListItemType,
     TransactionWeekGroupListItemType,
     TransactionWithdrawalIDGroupListItemType,
     TransactionYearGroupListItemType,
@@ -42,6 +43,15 @@ import type {
 type OtherGroupCheck = {
     /** The group-by count at the header check, lowered if that count falls. A rise past it means a new expense joined. */
     claimedGroupCount?: number;
+};
+
+/** An expense unchecked out of a group checked while collapsed, as it was when unchecked */
+type UncheckedGroupRow = SelectedTransactionInfo & {
+    /**
+     * The group's count when the expense was unchecked, raised if the count rises while it's still there. Once the expense is deleted or merged, the
+     * group leaves it out until the count falls below this, since the count and total keep it until the group's search runs again.
+     */
+    groupCountWhenUnchecked?: number;
 };
 
 /** Model of the selected transaction */
@@ -131,6 +141,12 @@ type SelectedTransactionInfo = {
     /** Set on a group selected under its own key: the totals the server returned for it, keyed by the breakdown each
      * one belongs to. The client cannot derive them, since the group stands for rows it never loaded. */
     groupTotalsByBreakdown?: Partial<Record<SearchFooterTotal, number>>;
+
+    /**
+     * Set on a group checked while collapsed whose expenses were then unchecked one by one under other groups, keyed like their rows, each as it was when
+     * unchecked. The group's entry stands for every other expense in it, so its count and total leave these out.
+     */
+    uncheckedRows?: Record<string, UncheckedGroupRow>;
 
     /** The group's count when the selection last covered all of it, so a rise past it means a new expense joined */
     coveredGroupCount?: number;
@@ -253,7 +269,7 @@ type SearchQueryContextValue = {
     currentSearchQueryJSON: Readonly<SearchQueryJSON> | undefined;
     currentDefaultSearchQueryJSON: SearchQueryJSON | undefined;
     currentDefaultSearchQueryFilterKeys: Set<QueryFilterKey>;
-    suggestedSearches: Record<SearchKey, SearchTypeMenuItem>;
+    suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>;
     shouldResetSearchQuery: boolean;
 };
 
@@ -422,6 +438,7 @@ type SearchDateFilterKeys =
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED
+    | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWN
     | ReportFieldTextKey;
@@ -455,7 +472,16 @@ type SearchFilterKey =
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.LIMIT
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.COMPARE
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL
-    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT;
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS;
+
+/** A filter key the way query text spells it: its user-friendly spelling, `report-field-` plus the name for a report field, or the key itself when it has no user-friendly spelling */
+type SearchQueryTextKey =
+    | UserFriendlyKey
+    | `${typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.REPORT_FIELD}${string}`
+    | SearchFilterKey
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER;
 
 type RawFilterKey = SyntaxFilterKey | ValueOf<typeof CONST.SEARCH.SYNTAX_ROOT_KEYS>;
 
@@ -490,6 +516,9 @@ type SearchQueryAST = {
 
     /** Encoded ancestor path for an exact level-aware tag filter; empty selects independent tags. */
     tagParent?: string;
+
+    /** Violation names left out of each expense's violations, so an expense still matches through its other violations */
+    excludedViolations?: string[];
 };
 
 type SearchQueryJSON = {
@@ -529,7 +558,6 @@ type SearchParams = {
     queryJSON: Readonly<SearchQueryJSON>;
     searchKey: SearchKey | undefined;
     offset: number;
-    prevReportsLength?: number;
     shouldCalculateTotals: boolean;
     isLoading: boolean;
     shouldSaveRecentSearch?: boolean;
@@ -559,7 +587,8 @@ type GroupedItem =
     | TransactionApproverGroupListItemType
     | TransactionViolationGroupListItemType
     | TransactionPaidByGroupListItemType
-    | TransactionWorkflowStageGroupListItemType;
+    | TransactionWorkflowStageGroupListItemType
+    | TransactionHandledByGroupListItemType;
 
 type SearchChartDataRow = {
     /** The point plotted on the chart */
@@ -583,6 +612,7 @@ type SearchFilterCommonProps<T> = {
 export type {
     OtherGroupCheck,
     SelectedTransactionInfo,
+    UncheckedGroupRow,
     SelectedTransactions,
     SearchColumnType,
     SearchTableColumn,
@@ -620,6 +650,7 @@ export type {
     RawQueryFilter,
     SearchFilterKey,
     UserFriendlyKey,
+    SearchQueryTextKey,
     SearchAutocompleteResult,
     PaymentData,
     BulkPaySelectionData,

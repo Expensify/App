@@ -2,7 +2,7 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import ChartTooltipPortalHost from '@components/Charts/components/ChartTooltipPortalHost';
 import CollapsibleHeaderOnKeyboardGroup from '@components/CollapsibleHeaderOnKeyboard/Group';
 import CollapsibleHeaderOnKeyboardGroupMember from '@components/CollapsibleHeaderOnKeyboard/GroupMember';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {useHorizontalSafeAreaClipBleed} from '@components/HorizontalSafeArea/useHorizontalSafeAreaReach';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import useTabBarCoveredHeight from '@components/Navigation/TabBarBottomContent/useTabBarCoveredHeight';
@@ -69,6 +69,7 @@ import {scheduleOnRN} from 'react-native-worklets';
 import type {ScrollAwayHeaderContainerHandle} from './ScrollAwayHeaderContainer/types';
 
 import ScrollAwayHeaderContainer from './ScrollAwayHeaderContainer';
+import SearchHeaderReveal from './SearchHeaderReveal';
 import {SearchActionsBarSwitch, SearchFiltersBarSwitch, SearchPageInputSwitch, SearchTypeMenuSwitch} from './Switches';
 
 const TOO_CLOSE_TO_BOTTOM_DISTANCE = 10;
@@ -142,6 +143,7 @@ function SearchPageNarrow({
 
     const scrollOffset = useSharedValue(0);
     const topBarOffset = useSharedValue<number>(StyleUtils.searchHeaderDefaultOffset);
+    const isPreviousListShown = useSharedValue(false);
 
     // Distance the header may travel before it is fully off screen. Only used while the header floats above the list;
     // where it scrolls away with the list area there is nothing to animate.
@@ -170,6 +172,12 @@ function SearchPageNarrow({
         {
             onScroll: (event) => {
                 scheduleOnRN(triggerScrollEvent);
+                // The previous list keeps flinging under the new results, and its offsets do not describe the list
+                // about to show. Its offset is still tracked, as the user can go back to it before the new results lay out.
+                if (isPreviousListShown.get()) {
+                    scrollOffset.set(event.contentOffset.y);
+                    return;
+                }
                 const {contentOffset, layoutMeasurement, contentSize} = event;
                 const currentOffset = contentOffset.y;
                 if (shouldScrollMainHeader) {
@@ -322,6 +330,15 @@ function SearchPageNarrow({
         />
     );
 
+    const searchHeaderReveal = (
+        <SearchHeaderReveal
+            topBarOffset={topBarOffset}
+            scrollOffset={scrollOffset}
+            isPreviousListShown={isPreviousListShown}
+            animationDuration={ANIMATION_DURATION_IN_MS}
+        />
+    );
+
     const searchHeaderContent = (
         <PulsingView
             shouldPulse={!isHeaderInteractive}
@@ -356,7 +373,7 @@ function SearchPageNarrow({
 
     const selectionModeHeader = (
         <>
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('common.selectMultiple')}
                 onBackButtonPress={() => {
                     topBarOffset.set(StyleUtils.searchHeaderDefaultOffset);
@@ -431,6 +448,7 @@ function SearchPageNarrow({
                                             hash={contentQueryJSON.hash}
                                             shouldWaitForResults={isInteractive && !shouldShowStaticLoadingSkeleton}
                                         >
+                                            {searchHeaderReveal}
                                             {isInteractive &&
                                                 (shouldShowStaticLoadingSkeleton ? (
                                                     <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
@@ -478,6 +496,7 @@ function SearchPageNarrow({
                                                 entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
                                                 style={StyleSheet.absoluteFill}
                                             >
+                                                {searchHeaderReveal}
                                                 {shouldShowLoadingSkeleton ? (
                                                     <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
                                                 ) : (

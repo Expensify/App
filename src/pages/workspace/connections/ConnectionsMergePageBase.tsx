@@ -52,11 +52,6 @@ type ConnectionsMergePageBaseContentProps = {
     cards: MergeProviderCardDescriptor[];
 };
 
-type ConnectionsMergePageBaseProps = ConnectionsMergePageBaseContentProps & {
-    /** Whether to block access to the page, e.g. when the category is still behind a beta. */
-    shouldBeBlocked?: boolean;
-};
-
 function ConnectionsMergePageBaseContent({policyID, category, cards}: ConnectionsMergePageBaseContentProps) {
     const {translate} = useLocalize();
     const policy = usePolicy(policyID);
@@ -67,7 +62,7 @@ function ConnectionsMergePageBaseContent({policyID, category, cards}: Connection
     // At most one provider of a category can be connected to a workspace at a time.
     const connectedCard = cards.find((card) => card.isConnected);
 
-    const {canWrite: canWriteMoreFeatures, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
+    const {canWrite: canWriteMoreFeatures, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
 
     const handleReconnect = (card: MergeProviderCardDescriptor) => {
         if (!card.setupLink) {
@@ -123,7 +118,7 @@ function ConnectionsMergePageBaseContent({policyID, category, cards}: Connection
     );
 }
 
-function ConnectionsMergePageBase({policyID, category, cards, shouldBeBlocked}: ConnectionsMergePageBaseProps) {
+function ConnectionsMergePageBase({policyID, category, cards}: ConnectionsMergePageBaseContentProps) {
     const {featureName, openPage} = PAGE_CONFIG[category];
     const styles = useThemeStyles();
 
@@ -145,8 +140,8 @@ function ConnectionsMergePageBase({policyID, category, cards, shouldBeBlocked}: 
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyID={policyID}
             featureName={featureName}
-            policyFeature={CONST.POLICY.POLICY_FEATURE.MORE_FEATURES}
-            shouldBeBlocked={(shouldBeBlocked ?? false) || (!isConnected && !isFetchingConnections)}
+            policyFeature={CONST.POLICY.POLICY_FEATURE.ACCOUNTING}
+            shouldBeBlocked={!isConnected && !isFetchingConnections}
             fullPageNotFoundViewProps={{onBackButtonPress: () => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID))}}
         >
             {isFetchingConnections ? (

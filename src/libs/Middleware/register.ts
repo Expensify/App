@@ -1,6 +1,8 @@
 import {addMiddleware} from '@libs/Request';
 
 import {
+    DiscardAnswersFromLeftServer,
+    DiscardStaleReadUpdates,
     DiscardStaleSearchSnapshot,
     MembersNeedCategoryError,
     FailureTracking,
@@ -49,6 +51,10 @@ function registerMiddlewares() {
     // ReceiptTelemetry - Logs the sent and server result steps of the receipt trail. Right after Logging so each replayed attempt is logged too.
     addMiddleware(ReceiptTelemetry);
 
+    // DiscardAnswersFromLeftServer - Drops answers to requests sent to a server whose database is separate from the active server's.
+    // Must run before Reauthentication, which would otherwise handle the old server's jsonCode 407 against the new server's state.
+    addMiddleware(DiscardAnswersFromLeftServer);
+
     // Duplicates API calls (tagged with mockRequest=true) when the server sends load-test parameters via the X-Load-Test response header.
     addMiddleware(LoadTest);
 
@@ -96,6 +102,9 @@ function registerMiddlewares() {
 
     // DiscardStaleSearchSnapshot - Drops snapshots explicitly invalidated before inline edits. Must run before SaveResponseInOnyx.
     addMiddleware(DiscardStaleSearchSnapshot);
+
+    // DiscardStaleReadUpdates - Drops READ updates for keys that a WRITE changed while the READ was in flight. Must run before SaveResponseInOnyx.
+    addMiddleware(DiscardStaleReadUpdates);
 
     // Reconcile bulk-edit actions before successData can reinsert an action Auth skipped.
     addMiddleware(ReconcileBulkEditReportAction);

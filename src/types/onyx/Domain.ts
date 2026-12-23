@@ -18,6 +18,9 @@ type Domain = OnyxCommon.OnyxValueWithOfflineFeedback<{
     /** Validation code for the domain */
     validateCode?: string;
 
+    /** Email of the domain's technical contact, who receives the bills created for the domain. Auth sends it only to admins of a paid policy, and only for validated domains. */
+    technicalContactEmail?: string;
+
     isValidationPending?: boolean;
     hasValidationSucceeded?: boolean;
 
@@ -26,6 +29,9 @@ type Domain = OnyxCommon.OnyxValueWithOfflineFeedback<{
 
     /** Whether validation code is currently being fetched */
     isValidateCodeLoading?: boolean;
+
+    /** Whether the domain members page data (members and merge-request account details) is currently being fetched */
+    isLoadingMembers?: boolean;
 
     /** Errors that occurred when fetching validation code */
     validateCodeError?: OnyxCommon.Errors;

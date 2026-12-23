@@ -93,6 +93,22 @@ namespace margelo::nitro::utils::bridge::swift {
     };
   }
   
+  // pragma MARK: std::function<void(const CleanedReceipt& /* result */)>
+  Func_void_CleanedReceipt create_Func_void_CleanedReceipt(void* NON_NULL swiftClosureWrapper) noexcept {
+    auto swiftClosure = ExpensifyNitroUtils::Func_void_CleanedReceipt::fromUnsafe(swiftClosureWrapper);
+    return [swiftClosure = std::move(swiftClosure)](const CleanedReceipt& result) mutable -> void {
+      swiftClosure.call(result);
+    };
+  }
+  
+  // pragma MARK: std::function<void(const std::optional<SavedReceipt>& /* result */)>
+  Func_void_std__optional_SavedReceipt_ create_Func_void_std__optional_SavedReceipt_(void* NON_NULL swiftClosureWrapper) noexcept {
+    auto swiftClosure = ExpensifyNitroUtils::Func_void_std__optional_SavedReceipt_::fromUnsafe(swiftClosureWrapper);
+    return [swiftClosure = std::move(swiftClosure)](const std::optional<SavedReceipt>& result) mutable -> void {
+      swiftClosure.call(result);
+    };
+  }
+  
   // pragma MARK: std::shared_ptr<HybridDocumentDetectorModuleSpec>
   std::shared_ptr<HybridDocumentDetectorModuleSpec> create_std__shared_ptr_HybridDocumentDetectorModuleSpec_(void* NON_NULL swiftUnsafePointer) noexcept {
     ExpensifyNitroUtils::HybridDocumentDetectorModuleSpec_cxx swiftPart = ExpensifyNitroUtils::HybridDocumentDetectorModuleSpec_cxx::fromUnsafe(swiftUnsafePointer);

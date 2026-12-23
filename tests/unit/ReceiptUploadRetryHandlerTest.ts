@@ -22,6 +22,7 @@ import Onyx from 'react-native-onyx';
 import createMock from '../utils/createMock';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
+jest.mock('@libs/ReceiptStorage', () => ({__esModule: true, default: {resolve: (source: unknown) => source}}));
 jest.mock('@libs/ReceiptUploadRetryHandler/resolveReceiptFile', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@userActions/IOU/Receipt', () => ({...jest.requireActual<Record<string, unknown>>('@userActions/IOU/Receipt'), replaceReceipt: jest.fn()}));
 jest.mock('@userActions/IOU/TrackExpense', () => ({...jest.requireActual<Record<string, unknown>>('@userActions/IOU/TrackExpense'), requestMoney: jest.fn(), trackExpense: jest.fn()}));
@@ -139,6 +140,19 @@ describe('buildRetryPayload', () => {
         expect(payload?.optimisticTransactionID).toBe(TRANSACTION_ID);
     });
 
+    it('sends the receipt file itself, so a web retry still uploads the image', () => {
+        // Given a failed RequestMoney and the receipt resolved as a web File, which loses its bytes when spread into a plain object
+        const file = new File(['receipt-bytes'], 'receipt.jpg', {type: 'image/jpeg'});
+
+        // When the retry payload is rebuilt
+        const payload = buildRetryPayload(buildContext(buildFailedTransaction()), file);
+
+        // Then the receipt is that same File, stamped with the failed source and the scan-ready state
+        expect(payload?.transactionParams.receipt).toBe(file);
+        expect(payload?.transactionParams.receipt?.source).toBe('file:///receipts/receipt.jpg');
+        expect(payload?.transactionParams.receipt?.state).toBe(CONST.IOU.RECEIPT_STATE.SCAN_READY);
+    });
+
     it('offers a retry for a failed expense as the create path really leaves it, with no participants and a manual request type', () => {
         // Given a failed expense with no participants and a manual request type, the way the requestMoney failure leaves it
         const context = buildContext(buildFailedTransaction());
@@ -160,6 +174,18 @@ describe('buildRetryPayload', () => {
 
         // Then requestMoney gets that same report, which it uses when the retry has to set up a workspace and its onboarding tasks
         expect(payload?.conciergeChat).toBe(conciergeChat);
+    });
+
+    it('passes the current user details from the context to the retried expense', () => {
+        // Given a failed RequestMoney whose context carries current user details with a display name and avatar
+        const currentUserPersonalDetails = {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_EMAIL, displayName: 'Retry User', avatar: 'https://example.com/retry-user.png'};
+        const context = {...buildContext(buildFailedTransaction()), currentUserPersonalDetails};
+
+        // When the retry payload is rebuilt
+        const payload = buildRetryPayload(context, receiptFile);
+
+        // Then the retried expense carries those same current user details
+        expect(payload?.currentUserPersonalDetails).toEqual(currentUserPersonalDetails);
     });
 
     it('reuses the IOU report action and transaction thread, so the retry does not add a second expense to the report', () => {

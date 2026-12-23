@@ -11,6 +11,7 @@ import {KYCWallContext} from '@components/KYCWall/KYCWallContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TermsOfServiceLabel from '@components/TermsOfServiceLabel';
 
+import useABADepositAccountCheck from '@hooks/useABADepositAccountCheck';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
@@ -28,6 +29,7 @@ import {
     clearWiseBankAccountForm,
     createWiseBankAccount,
     getWiseBankAccountFields,
+    saveWiseNameCheckedAnswers,
 } from '@userActions/BankAccounts';
 import {clearSensitiveAnswers} from '@userActions/DynamicForm';
 import {clearDraftValues, clearErrors, replaceDraftValues, setDraftValues} from '@userActions/FormActions';
@@ -37,7 +39,7 @@ import CONST, {COUNTRIES_US_BANK_FLOW} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
-import type {PersonalBankAccount} from '@src/types/onyx';
+import type {DynamicFormSensitiveAnswers, PersonalBankAccount} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -60,6 +62,21 @@ type WiseDepositAccountContentProps = {
 };
 
 const onSuccessFallbackRouteSelector = (personalBankAccount: OnyxEntry<PersonalBankAccount>) => personalBankAccount?.onSuccessFallbackRoute;
+
+const sensitiveAnswersSelector = (sensitiveAnswersByForm: OnyxEntry<DynamicFormSensitiveAnswers>) => sensitiveAnswersByForm?.[ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM];
+
+/** Whether the serialized answers the bank checked match the current ones in every answer but one */
+function hasSameOtherAnswers(checkedAnswers: string | undefined, currentAnswerEntries: Array<[string, unknown]>, inputID: string) {
+    if (!checkedAnswers || !inputID) {
+        return false;
+    }
+    const checkedAnswerEntries: unknown = JSON.parse(checkedAnswers);
+    if (!Array.isArray(checkedAnswerEntries)) {
+        return false;
+    }
+    const isOtherAnswer = (entry: unknown) => Array.isArray(entry) && entry.at(0) !== inputID;
+    return JSON.stringify(checkedAnswerEntries.filter(isOtherAnswer)) === JSON.stringify(currentAnswerEntries.filter(isOtherAnswer));
+}
 
 /** The schema's currency field, which also picks the kind of account Wise asks for */
 const CURRENCY_INPUT_ID = 'currency';
@@ -89,12 +106,14 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
     const [wiseBankAccountFields] = useOnyx(ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS);
     const [draftValues] = useOnyx(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM_DRAFT);
     const [formState] = useOnyx(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM);
+    const [sensitiveAnswers] = useOnyx(ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS, {selector: sensitiveAnswersSelector});
     const [country] = useOnyx(ONYXKEYS.COUNTRY);
     const [isUserValidated] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isUserValidatedSelector});
     const [onSuccessFallbackRoute] = useOnyx(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {selector: onSuccessFallbackRouteSelector});
     const kycWallRef = useContext(KYCWallContext);
     const storedCountry = wiseBankAccountFields?.country ?? country ?? '';
     const [selectedCountry, setSelectedCountry] = useState(COUNTRIES.includes(storedCountry) ? storedCountry : '');
+    const {isCheckingABAWorkspace, navigateToABAFormIfNeeded} = useABADepositAccountCheck(selectedCountry);
     // The terms tick is kept on this screen only, not in the draft, so a new visit to the flow asks for it again
     const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
     const [shouldShowTermsError, setShouldShowTermsError] = useState(false);
@@ -108,6 +127,26 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
     const payoutType = wiseBankAccountFields?.payoutType;
     const formCurrency = wiseBankAccountFields?.currency;
     const schema = wiseBankAccountFields?.schema;
+    // Empty answers and key order are ignored so that saving a page without changing it compares equal
+    const currentAnswerEntries = Object.entries({...draftValues, ...sensitiveAnswers})
+        .filter(([, answer]) => answer !== '' && answer !== undefined && answer !== null)
+        .sort(([firstKey], [secondKey]) => (firstKey < secondKey ? -1 : 1));
+    const currentAnswers = JSON.stringify(currentAnswerEntries);
+    const checkedVerificationOfPayee = formState?.verificationOfPayee;
+    // The bank checked one set of answers, so its result stops applying as soon as any of them differs
+    const verificationOfPayee = wiseBankAccountFields?.nameCheckedAnswers === currentAnswers ? checkedVerificationOfPayee : undefined;
+    const nameCheckMessage = checkedVerificationOfPayee
+        ? {
+              inputID: checkedVerificationOfPayee.field,
+              message: checkedVerificationOfPayee.nameOnAccount
+                  ? translate('addPersonalBankAccount.nameCheckMismatch', checkedVerificationOfPayee.nameOnAccount)
+                  : translate('addPersonalBankAccount.nameCheckUnmatched'),
+              forwardedFSClass: checkedVerificationOfPayee.nameOnAccount ? CONST.FULLSTORY.CLASS.MASK : undefined,
+          }
+        : undefined;
+    const nameCheckError = verificationOfPayee ? nameCheckMessage : undefined;
+    // The name the bank holds stays true while the user fixes the flagged answer, so its page keeps showing it until another answer changes
+    const nameCheckHint = nameCheckMessage && hasSameOtherAnswers(wiseBankAccountFields?.nameCheckedAnswers, currentAnswerEntries, nameCheckMessage.inputID) ? nameCheckMessage : undefined;
 
     // The currency and payout type selects start on what the server picked. A value the server just sent replaces the user's pick, while a screen
     // that opens on a later page only fills what the draft is missing, so a pick kept after a failed refresh survives the next page.
@@ -203,6 +242,9 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
     };
 
     const confirmCountry = () => {
+        if (navigateToABAFormIfNeeded()) {
+            return;
+        }
         if (COUNTRIES_US_BANK_FLOW.includes(selectedCountry)) {
             navigateToUSBankAccountFlow(isUserValidated);
             return;
@@ -266,7 +308,8 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
             setShouldShowTermsError(true);
             return;
         }
-        createWiseBankAccount(selectedCountry, getAnswerCurrency(answers), answers);
+        saveWiseNameCheckedAnswers(currentAnswers);
+        createWiseBankAccount(selectedCountry, getAnswerCurrency(answers), answers, !!verificationOfPayee?.canConfirm);
     };
 
     const toggleTerms = (isChecked?: boolean) => {
@@ -305,6 +348,8 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
                 onSubmit={submitForm}
                 isSubmitting={!!formState?.isLoading}
                 submitError={getLatestErrorMessage(formState)}
+                submitFieldError={nameCheckError}
+                fieldHint={nameCheckHint}
                 isRefreshingRequirements={!!wiseBankAccountFields.isLoading}
                 refreshError={errorMessage}
                 onRetryRefresh={retryRefresh}
@@ -342,6 +387,7 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
                 countries={COUNTRIES}
                 onCountrySelected={setSelectedCountry}
                 onConfirm={confirmCountry}
+                isLoading={isCheckingABAWorkspace}
             />
         </ScreenWrapper>
     );
