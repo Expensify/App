@@ -26,8 +26,11 @@ type WebComposerRef = Pick<ComponentRef<typeof TextInput>, 'clear' | 'blur' | 'f
 
 type ComposerRef = ComponentRef<typeof TextInput> | WebComposerRef;
 
-type ComposerProps = Omit<TextInputProps, 'onClear' | 'onSelectionChange'> &
+type ComposerProps = Omit<TextInputProps, 'onClear' | 'onClick' | 'onSelectionChange'> &
     ForwardedFSClassProps & {
+        /** Called when the composer is clicked. React Native and react-native-web pass different events, so the handler takes none. */
+        onClick?: () => void;
+
         /** Indicate whether input is multiline */
         multiline?: boolean;
 

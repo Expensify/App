@@ -13,6 +13,7 @@ import useOnyx from '@hooks/useOnyx';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import {getFlatNavSectionIDForSearchKey} from '@libs/Navigation/FlatNav/FlatNavUtils';
+import {findSearchTabRoute, getSearchTabSearchKey} from '@libs/Navigation/FlatNav/searchTabRouteUtils';
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
 import {getSpendTabSearch, navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
 import type {SpendTabSearch} from '@libs/SearchNavigationUtils';
@@ -28,15 +29,15 @@ import type {FlatNavLastSearchKeyBySection} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {accountIDSelector, authTokenTypeSelector} from '@selectors/Session';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useContext, useEffect, useRef, useState} from 'react';
 import {Image} from 'react-native';
 
+import type {MoreMenuState} from './MoreMenuStateContext';
 import type {NativeTabLayoutProps} from './NativeTabLayout';
 
-import {findSearchTabRoute, getSearchTabSearchKey} from './nativeTabItemUtils';
+import MoreMenuStateContext from './MoreMenuStateContext';
 import RememberedReportsTabPressListener from './RememberedReportsTabPressListener';
-
-type MoreMenuState = 'closed' | 'open' | 'closing';
+import {addCreateMenuOpenListener} from './useNativeTabBarCreateMenuState';
 
 const reportsLastSearchKeySelector = (lastSearchKeyBySection: OnyxEntry<FlatNavLastSearchKeyBySection>) => lastSearchKeyBySection?.[FLAT_NAV.SECTION.REPORTS];
 
@@ -56,7 +57,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     const rememberedReportsSearchKey = reportsLastSearchKey !== CONST.SEARCH.SEARCH_KEYS.REPORTS && !isMyReportsRemembered ? reportsLastSearchKey : undefined;
     const {clearSelectedTransactions} = useSearchSelectionActions();
     // The menu is mounted only while it is open or closing, so its data is not read the rest of the time.
-    const [moreMenuState, setMoreMenuState] = useState<MoreMenuState>('closed');
+    const [moreMenuState, setMoreMenuState] = useContext(MoreMenuStateContext);
     // Each opening gets values of its own, whose entry the menu runs as it mounts. A menu opened again while it animates
     // out is drawn afresh and plays its entrance again, and the end of the stopped exit, which native reports later, lands
     // on the values of the old menu.
@@ -139,19 +140,30 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
 
     // The exit starts before the state changes: a bar press renders the tab it opens at the end of the press, together
     // with this state, and the native driver starts the exit on the UI thread without waiting for that render.
-    const closeMoreMenu = () => {
+    const exitMoreMenu = (closingState: Extract<MoreMenuState, 'closing' | 'closingAfterPick'>, openPickedItem?: () => Promise<void> | void) => {
         if (moreMenuState !== 'open') {
+            openPickedItem?.();
             return;
         }
+        // This can run after the menu was opened again, so it unmounts only the menu this exit closed.
+        const unmountClosedMoreMenu = () => setMoreMenuState((previousState) => (previousState === closingState ? 'closed' : previousState));
+        let pickedItemOpening: Promise<void> | void;
         startMoreMenuCardExit(moreMenuVisibility, ({finished}) => {
             if (!finished) {
                 return;
             }
-            // The end of a finished exit can arrive after the menu was opened again, so it unmounts only a closing menu.
-            setMoreMenuState((previousState) => (previousState === 'closing' ? 'closed' : previousState));
+            if (!pickedItemOpening) {
+                unmountClosedMoreMenu();
+                return;
+            }
+            // An entry that opens after a lookup can navigate after the exit has ended. The menu keeps the More item
+            // selected until then, or the selection would go back to the tab under the menu and return.
+            pickedItemOpening.finally(unmountClosedMoreMenu);
         });
-        setMoreMenuState('closing');
+        setMoreMenuState(closingState);
+        pickedItemOpening = openPickedItem?.();
     };
+    const closeMoreMenu = () => exitMoreMenu('closing');
 
     // The menu leaves the bar in view, so a tap on any other item closes it while the item does what it always does, and a
     // tap on More closes it as well.
@@ -223,6 +235,10 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     // goes to that screen rather than to the hidden menu.
     useEffect(() => moreNavigation?.getParent()?.addListener('blur', closeMoreMenu), [moreNavigation, closeMoreMenu]);
 
+    // The create button of a vertical bar sits outside the area whose press closes the menu, so the menu closes when the
+    // create menu opens instead.
+    useEffect(() => addCreateMenuOpenListener(closeMoreMenu), [closeMoreMenu]);
+
     // Both selection states of an icon are drawn at one width, so either tells how wide the bar draws the item.
     const getTabBarItemIconWidths = () =>
         state.routes.flatMap((tabRoute) => {
@@ -246,6 +262,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
                     key={moreMenuOpeningCount}
                     isVisible={moreMenuState === 'open'}
                     onClose={closeMoreMenu}
+                    onItemPicked={(openItem) => exitMoreMenu('closingAfterPick', openItem)}
                     visibility={moreMenuVisibility}
                     focusedTabRouteName={moreMenuFocusedTabRouteName}
                     tabBarItemIconWidths={getTabBarItemIconWidths()}

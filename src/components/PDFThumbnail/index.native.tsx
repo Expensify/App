@@ -1,7 +1,13 @@
 import LoadingIndicator from '@components/LoadingIndicator';
 
+import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
+
+import ONYXKEYS from '@src/ONYXKEYS';
+
+import {authTokenSelector} from '@selectors/Session';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 import Pdf from 'react-native-pdf';
@@ -14,6 +20,7 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, fitPolicy = 0, o
     const styles = useThemeStyles();
     const sizeStyles = [styles.w100, styles.h100];
     const [failedToLoad, setFailedToLoad] = useState(false);
+    const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
 
     return (
         <View style={[style, styles.overflowHidden]}>
@@ -24,7 +31,7 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, fitPolicy = 0, o
                         trustAllCerts={false}
                         renderActivityIndicator={() => <LoadingIndicator />}
                         singlePage
-                        source={{uri: previewSourceURL}}
+                        source={{uri: previewSourceURL, headers: getAPIAuthorizationHeader(previewSourceURL, authToken)}}
                         style={sizeStyles}
                         onError={(error) => {
                             if ('message' in error && typeof error.message === 'string' && error.message.match(/password/i) && onPassword) {
@@ -52,4 +59,16 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, fitPolicy = 0, o
 
 PDFThumbnail.displayName = 'PDFThumbnail';
 
+// Match the web batch validator so useFilesValidation can use the same component on both platforms.
+// Native has no PDF.js worker to share. Remounting clears the previous receipt's error state.
+function PDFBatchValidation(props: PDFThumbnailProps) {
+    return (
+        <PDFThumbnail
+            key={props.previewSourceURL}
+            {...props}
+        />
+    );
+}
+
+export {PDFBatchValidation};
 export default PDFThumbnail;

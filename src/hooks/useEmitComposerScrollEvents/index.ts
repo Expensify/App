@@ -3,9 +3,7 @@ import CONST from '@src/CONST';
 import {useRef} from 'react';
 import {DeviceEventEmitter} from 'react-native';
 
-type UseEmitComposerScrollEventsOptions = {
-    enabled?: boolean;
-};
+import type UseEmitComposerScrollEvents from './types';
 
 /**
  * This is used to trigger scroll behavior in the composer on web. On native, this is a no-op.
@@ -13,7 +11,7 @@ type UseEmitComposerScrollEventsOptions = {
  * we need to emit the scroll events inside the scroll handler of the specific implementation.
  * @returns A function that can be used to emit the scroll events.
  */
-function useEmitComposerScrollEvents(options?: UseEmitComposerScrollEventsOptions) {
+const useEmitComposerScrollEvents: UseEmitComposerScrollEvents = (options) => {
     const {enabled = true} = options ?? {};
 
     const lastScrollEvent = useRef<number | null>(null);
@@ -89,6 +87,6 @@ function useEmitComposerScrollEvents(options?: UseEmitComposerScrollEventsOption
     };
 
     return emitComposerScrollEvents;
-}
+};
 
 export default useEmitComposerScrollEvents;
