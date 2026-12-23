@@ -8,6 +8,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import TransactionItemRow from '@components/TransactionItemRow';
 
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
+import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useSyncFocus from '@hooks/useSyncFocus';
@@ -69,6 +70,7 @@ function TransactionListItemWide<TItem extends ListItem>({
     const {isSelected} = useRowSelection(item.keyForList, transactionItem.selectionGroupKey);
 
     const {isEditingCell, wasRecentlyEditingCell} = useEditingCellState();
+    const {isActive: isTableEditActive} = useExpenseTableEditMode();
     const [shouldDisableHoverStyle, setShouldDisableHoverStyle] = useState(false);
 
     // When a popover is opened during inline editing, onHoverOut never fires after editing ends, leaving the hover style stuck.
@@ -113,7 +115,8 @@ function TransactionListItemWide<TItem extends ListItem>({
             return;
         }
         // react-native-web fires onPress on Space for role="button" elements; suppress it while a cell is being edited.
-        if (isEditingCell) {
+        // In table edit mode every row is a form, so a row press never opens the expense.
+        if (isEditingCell || isTableEditActive) {
             return;
         }
         // A deleted transaction has no report to open, so a row press toggles its selection instead of dead-ending in navigation.
@@ -131,7 +134,8 @@ function TransactionListItemWide<TItem extends ListItem>({
         const isCopyableTarget = markMouseDownOnCopyableText(e?.target);
 
         // Skip preventDefault when editing so the browser naturally blurs the input (triggering save/cancel).
-        if (!isEditingCell && !isCopyableTarget) {
+        // In table edit mode the press may land on an editor, which needs the mousedown to take focus.
+        if (!isEditingCell && !isTableEditActive && !isCopyableTarget) {
             e?.preventDefault();
         }
     };
@@ -226,7 +230,8 @@ function TransactionListItemWide<TItem extends ListItem>({
                             columns={columns}
                             isActionLoading={isLoading ?? isActionLoading}
                             isSelected={isSelected}
-                            isDisabled={!!isDisabled}
+                            // Edit mode turns rows into forms, so selecting them or running their actions waits until it ends.
+                            isDisabled={!!isDisabled || isTableEditActive}
                             shouldDisableActionPointerEvents={shouldDisableActionPointerEvents}
                             dateColumnSize={dateColumnSize}
                             submittedColumnSize={submittedColumnSize}
@@ -252,12 +257,14 @@ function TransactionListItemWide<TItem extends ListItem>({
                             onEditCategory={onEditCategory}
                             onEditAmount={onEditAmount}
                             onEditTag={onEditTag}
-                            canEditDate={canEditDate}
+                            // In edit mode Merchant and Description draft their edits, and the other editable cells turn read-only instead of writing behind the drafts.
+                            canEditDate={canEditDate && !isTableEditActive}
                             canEditMerchant={canEditMerchant}
                             canEditDescription={canEditDescription}
-                            canEditCategory={canEditCategory}
-                            canEditAmount={canEditAmount}
-                            canEditTag={canEditTag}
+                            canEditCategory={canEditCategory && !isTableEditActive}
+                            canEditAmount={canEditAmount && !isTableEditActive}
+                            canEditTag={canEditTag && !isTableEditActive}
+                            draftTransactionID={isTableEditActive ? transactionItem.transactionID : undefined}
                         />
                     </PinnedGroupBackgroundContext.Provider>
                 )}

@@ -116,15 +116,15 @@ function getDefaultMileageRate(policy: OnyxInputOrEntry<Policy>): MileageRate | 
         return aIndex - bIndex;
     });
 
-    const distanceRate = mileageRates.at(0) ?? ({} as MileageRate);
+    const distanceRate = mileageRates.at(0);
 
     return {
-        customUnitRateID: distanceRate.customUnitRateID,
-        rate: distanceRate.rate,
-        currency: distanceRate.currency,
+        customUnitRateID: distanceRate?.customUnitRateID,
+        rate: distanceRate?.rate,
+        currency: distanceRate?.currency,
         unit: distanceUnit.attributes.unit,
-        name: distanceRate.name,
-        index: distanceRate.index,
+        name: distanceRate?.name,
+        index: distanceRate?.index,
     };
 }
 

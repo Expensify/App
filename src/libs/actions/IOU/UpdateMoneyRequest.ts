@@ -468,6 +468,8 @@ function updateMoneyRequestBillable({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
+        currentUserAccountID: currentUserAccountIDParam,
     });
 }
 
@@ -560,6 +562,8 @@ function updateMoneyRequestReimbursable({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
+        currentUserAccountID: currentUserAccountIDParam,
     });
 }
 
@@ -1035,6 +1039,8 @@ function updateMoneyRequestTag({
         transaction,
         parentReport,
         editedTagLevels,
+        currentUserLogin: currentUserEmailParam,
+        currentUserAccountID: currentUserAccountIDParam,
     });
 }
 
@@ -1208,6 +1214,8 @@ function updateMoneyRequestTaxRate({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
+        currentUserAccountID: currentUserAccountIDParam,
     });
 }
 
@@ -1586,6 +1594,8 @@ function updateMoneyRequestCategory({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
+        currentUserAccountID: currentUserAccountIDParam,
     });
 }
 
@@ -1701,6 +1711,8 @@ function updateMoneyRequestDescription({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
+        currentUserAccountID: currentUserAccountIDParam,
     });
 }
 
@@ -2514,7 +2526,8 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
     }
 
     if (Array.isArray(apiParams?.attendees)) {
-        apiParams.attendees = JSON.stringify(apiParams?.attendees);
+        // The API requires the email key even for external guests who have no email.
+        apiParams.attendees = JSON.stringify(apiParams.attendees.map((attendee) => ({...attendee, email: attendee.email ?? ''})));
     }
 
     // Clear out the error fields and loading states on success. Keep `routes`: the BE never returns it,
