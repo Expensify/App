@@ -19,9 +19,11 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {authTokenSelector} from '@src/selectors/Session';
 
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type ValidateCodeModalProps = {
     /** Code to display. */
@@ -34,9 +36,11 @@ function ValidateCodeModal({code, accountID}: ValidateCodeModalProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['ValidateCode']);
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [preferredLocale] = useOnyx(ONYXKEYS.NVP_PREFERRED_LOCALE);
-    const signInHere = () => signInWithValidateCode(accountID, code, preferredLocale, session);
+    const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
+    const signInHere = async () => {
+        const [session, preferredLocale] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.NVP_PREFERRED_LOCALE]);
+        signInWithValidateCode(accountID, code, preferredLocale, session);
+    };
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isValidCode = isValidValidateCode(code);
@@ -67,7 +71,7 @@ function ValidateCodeModal({code, accountID}: ValidateCodeModalProps) {
                     <View style={[styles.mt2, styles.mb2]}>
                         <Text style={styles.textAlignCenter}>
                             {translate('validateCodeModal.description')}
-                            {!session?.authToken && (
+                            {!authToken && (
                                 <>
                                     {translate('validateCodeModal.or')}{' '}
                                     <TextLink
