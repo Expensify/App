@@ -3377,7 +3377,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
                                 nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD,
                             },
                             data: {
-                                vendors: [{id: 'v1', name: 'Acme Supplies', currency: 'USD'}],
+                                vendors: [{id: 'v1', name: 'Acme Supplies', currency: 'USD', email: ''}],
                             },
                         },
                     },
