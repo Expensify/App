@@ -95,9 +95,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const shouldShowSummary = !!detailsQuery;
     const shouldShowRecentHistory = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY);
     const shouldShowBiggestChanges = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES);
-    // Top submitters at approval would open panels that count violations at submission
-    const isTopViolationsAtApproval = isTopViolations && violationStage === CONST.INSIGHTS.VIOLATION_STAGE.APPROVED;
-    const shouldShowBreakdown = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BREAKDOWN) && !isTopViolationsAtApproval;
+    const shouldShowBreakdown = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BREAKDOWN);
     const shouldShowTopExpenses = !!topExpensesQueryJSON && (!isTopSpenders || !!detailsQuery);
 
     const shownSections = [
