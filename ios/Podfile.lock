@@ -2167,7 +2167,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-netinfo (11.4.1):
+  - react-native-netinfo (12.1.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4280,7 +4280,7 @@ SPEC CHECKSUMS:
   react-native-image-picker: d0f7a66456b149d286f0a2053f098a259c582dcb
   react-native-key-command: 942197a2739c5a4c6584e99a20ec384f6f47df92
   react-native-keyboard-controller: dd21c5674298a000d060e70909cb6984404bc582
-  react-native-netinfo: 054cbd987a44f46869a44984c9ac925026cd8eeb
+  react-native-netinfo: 435e8ed6900eed1b1e705dbfe81a1c7b983da84c
   react-native-pager-view: faf53d79edd117d1638167d5188f17faa2f2fd8c
   react-native-pdf: e7b3c8433e34d6aedbe6bb768801cf0082463007
   react-native-plaid-link-sdk: 267e3ac3419b4a6be3ebf3e647ea01e905914e40
