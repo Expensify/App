@@ -27,6 +27,7 @@ import {getYear, parseISO} from 'date-fns';
 import React from 'react';
 
 import InsightsBiggestChanges from './InsightsBiggestChanges';
+import InsightsBreakdown from './InsightsBreakdown';
 import InsightsComplianceSummary from './InsightsComplianceSummary';
 import InsightsDetailsSectionError from './InsightsDetailsSectionError';
 import {getInsightsDetailsSectionStates, INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
@@ -94,21 +95,26 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const shouldShowSummary = !!detailsQuery;
     const shouldShowRecentHistory = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY);
     const shouldShowBiggestChanges = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES);
+    const shouldShowBreakdown = !!detailsQuery && !!chartSpec?.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BREAKDOWN);
     const shouldShowTopExpenses = !!topExpensesQueryJSON && (!isTopSpenders || !!detailsQuery);
 
     const shownSections = [
         shouldShowSummary ? CONST.INSIGHTS.DETAILS_SECTION.SUMMARY : undefined,
         shouldShowRecentHistory ? CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY : undefined,
         shouldShowBiggestChanges ? CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES : undefined,
+        shouldShowBreakdown ? CONST.INSIGHTS.DETAILS_SECTION.BREAKDOWN : undefined,
         shouldShowTopExpenses ? CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES : undefined,
     ].filter((section) => section !== undefined);
     const sectionStates = getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState: topExpenses.state, shownSections});
     // The Edit rule row works offline, so Top violations keep their sections to show it
     const shouldShowFullPageOffline = sectionStates.isEverySectionOffline && !isTopViolations;
-    // Summary and Recent history share one error state, shown in place of the GetInsightsDetails sections
+    // Summary, Recent history and Breakdown share one error state, shown in place of the GetInsightsDetails sections
     // Errors of Biggest changes' own request stay in its card, and Top expenses loaded by Search stay on screen
     const detailsStates = shownSections
-        .filter((section) => section === CONST.INSIGHTS.DETAILS_SECTION.SUMMARY || section === CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY)
+        .filter(
+            (section) =>
+                section === CONST.INSIGHTS.DETAILS_SECTION.SUMMARY || section === CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY || section === CONST.INSIGHTS.DETAILS_SECTION.BREAKDOWN,
+        )
         .map((section) => sectionStates[section]);
     const isDetailsStale = detailsStates.some((state) => state === INSIGHTS_DETAILS_SECTION_STATE.STALE);
     const hasDetailsFailed = isDetailsStale || detailsStates.some((state) => state === INSIGHTS_DETAILS_SECTION_STATE.ERROR);
@@ -199,6 +205,17 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                             itemTitle={item.title}
                                             viewAllQuery={!item.shouldHideViewAll && recentHistoryViewAllQueryJSON ? buildSearchQueryString(recentHistoryViewAllQueryJSON) : undefined}
                                             currentYear={getYear(parseISO(getInsightsLastDay(asOf)))}
+                                        />
+                                    )}
+                                    {shouldShowBreakdown && (
+                                        <InsightsBreakdown
+                                            breakdown={details?.breakdown}
+                                            groupBy={isTopViolations ? CONST.SEARCH.GROUP_BY.FROM : CONST.SEARCH.GROUP_BY.VIOLATION}
+                                            state={sectionStates.breakdown}
+                                            asOfDate={asOf}
+                                            period={periodStart && periodEnd ? {start: periodStart, end: periodEnd} : undefined}
+                                            periodGroupBy={periodGroupBy}
+                                            violationStage={violationStage}
                                         />
                                     )}
                                     {shouldShowBiggestChanges && (

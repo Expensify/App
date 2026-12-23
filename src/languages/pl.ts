@@ -1463,7 +1463,7 @@ const translations: TranslationDeepObject<typeof en> = {
         writingYourInsights: 'Spisywanie twoich spostrzeżeń',
         violationStage: {
             label: 'Naruszenia',
-            [CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED]: 'Wysyłający',
+            [CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED]: 'Zgłaszający',
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Zatwierdzający',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
@@ -1605,6 +1605,7 @@ const translations: TranslationDeepObject<typeof en> = {
             approved: 'Każdy raport w tym zakresie został zatwierdzony przez reguły lub agenta AI.',
             paid: 'Każdy raport w tym zakresie został opłacony automatycznie.',
         },
+        topSubmitters: 'Najważniejsi zgłaszający',
         noViolationData: 'Brak danych o naruszeniach w tym okresie.',
         noSubmittersWithHistory: 'Brak zgłaszających z 3 miesiącami aktywności.',
         noApproversWithHistory: 'Brak zatwierdzających z 3 miesiącami aktywności.',

@@ -1513,6 +1513,7 @@ const translations: TranslationDeepObject<typeof en> = {
             approved: 'この範囲内のすべてのレポートは、ルールまたは AI エージェントによって承認されました。',
             paid: 'この範囲内のすべてのレポートは自動的に支払われました。',
         },
+        topSubmitters: '上位の提出者',
         noViolationData: 'この期間の違反データはありません。',
         noSubmittersWithHistory: '3か月分のアクティビティがある申請者はいません。',
         noApproversWithHistory: '3か月分のアクティビティがある承認者はいません。',

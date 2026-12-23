@@ -1060,6 +1060,7 @@ const SENTRY_LABEL = {
         DETAILS_RECENT_HISTORY_VIEW_ALL: 'Insights-DetailsRecentHistoryViewAll',
         DETAILS_BIGGEST_CHANGES_GROUP_BY: 'Insights-DetailsBiggestChangesGroupBy',
         DETAILS_BIGGEST_CHANGE: 'Insights-DetailsBiggestChange',
+        DETAILS_BREAKDOWN_ITEM: 'Insights-DetailsBreakdownItem',
         FUTURE_EXPENSES_VIEW: 'Insights-FutureExpensesView',
     },
     EXPENSE_RULES: {

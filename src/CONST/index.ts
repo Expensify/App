@@ -11701,10 +11701,12 @@ const CONST = {
         DETAILS_SECTION: {
             SUMMARY: 'summary',
             RECENT_HISTORY: 'recentHistory',
+            BREAKDOWN: 'breakdown',
             BIGGEST_CHANGES: 'biggestChanges',
             TOP_EXPENSES: 'topExpenses',
         },
-        BIGGEST_CHANGES_LIMIT: 5,
+        /** Most rows a Details panel list shows, in Biggest changes and Breakdown */
+        DETAILS_ROW_LIMIT: 5,
         /** Changes from an average this large or larger are too big to read as a percentage, matching the AI insight cards */
         MAX_SHOWN_CHANGE_PERCENT: 1000,
         /** Minimum share of the headline total that future-dated spend needs for the future expenses note to show */

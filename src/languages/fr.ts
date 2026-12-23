@@ -1530,6 +1530,7 @@ const translations: TranslationDeepObject<typeof en> = {
             approved: 'Chaque note de frais de cette plage a été approuvée par des règles ou par un agent IA.',
             paid: 'Chaque note de frais de cette plage a été payée automatiquement.',
         },
+        topSubmitters: 'Principaux déclarants',
         noViolationData: 'Aucune donnée d’infraction pour cette période.',
         noSubmittersWithHistory: 'Aucun déclarant avec 3 mois d’activité.',
         noApproversWithHistory: 'Aucun approbateur avec 3 mois d’activité.',

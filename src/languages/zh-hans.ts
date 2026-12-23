@@ -1477,6 +1477,7 @@ const translations: TranslationDeepObject<typeof en> = {
             approved: '此范围内的每份报表都已由规则或 AI 代理批准。',
             paid: '此范围内的每份报表都已自动支付。',
         },
+        topSubmitters: '主要提交人',
         noViolationData: '本期内无违规数据。',
         noSubmittersWithHistory: '没有活跃满 3 个月的提交人。',
         noApproversWithHistory: '没有活跃满 3 个月的审批人。',

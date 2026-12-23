@@ -1528,6 +1528,7 @@ const translations: TranslationDeepObject<typeof en> = {
             approved: 'Jeder Bericht in diesem Bereich wurde durch Regeln oder eine KI-Agentin genehmigt.',
             paid: 'Jeder Bericht in diesem Bereich wurde automatisch bezahlt.',
         },
+        topSubmitters: 'Top-Einreichende',
         noViolationData: 'Keine Verstoßdaten für diesen Zeitraum.',
         noSubmittersWithHistory: 'Keine Einreichenden mit 3 Monaten Aktivität.',
         noApproversWithHistory: 'Keine Genehmiger mit 3 Monaten Aktivität.',

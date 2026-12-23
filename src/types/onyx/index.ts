@@ -139,7 +139,14 @@ import type {
     InsightsViolationStageSearchKey,
 } from './InsightsDashboard';
 import type InsightsDetails from './InsightsDetails';
-import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
+import type {
+    InsightsBiggestChangesGroupBy,
+    InsightsBreakdownGroupBy,
+    InsightsDetailsBiggestChange,
+    InsightsDetailsBreakdown,
+    InsightsDetailsHistoryPeriod,
+    InsightsDetailsSummary,
+} from './InsightsDetails';
 import type IntroSelected from './IntroSelected';
 import type InvitedEmailsToAccountIDs from './InvitedEmailsToAccountIDs';
 import type JoinablePolicies from './JoinablePolicies';
@@ -361,8 +368,10 @@ export type {
     InsightsDashboard,
     InsightsDashboardID,
     InsightsBiggestChangesGroupBy,
+    InsightsBreakdownGroupBy,
     InsightsDetails,
     InsightsDetailsBiggestChange,
+    InsightsDetailsBreakdown,
     InsightsDetailsHistoryPeriod,
     InsightsDetailsSummary,
     InsightsExclusions,

@@ -1,4 +1,4 @@
-/** Loading skeleton of the Biggest changes section's rows */
+/** Loading skeleton of the rows of Biggest changes or Breakdown */
 import Skeleton from '@components/Skeleton';
 import SkeletonTextLine from '@components/Skeletons/SkeletonTextLine';
 
@@ -19,19 +19,19 @@ const AMOUNT_WIDTH = 80;
 const CHANGE_WIDTH = 72;
 const PERCENTAGE_WIDTH = 40;
 
-function InsightsBiggestChangesSkeleton() {
+function InsightsDetailsRowsSkeleton() {
     const styles = useThemeStyles();
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
 
-    return Array.from({length: CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT}, (_, index) => (
+    return Array.from({length: CONST.INSIGHTS.DETAILS_ROW_LIMIT}, (_, index) => (
         <View
             key={index}
-            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph4, styles.pv3, index < CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT - 1 && styles.borderBottom]}
+            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph4, styles.pv3, index < CONST.INSIGHTS.DETAILS_ROW_LIMIT - 1 && styles.borderBottom]}
         >
             <View
                 style={[
-                    StyleUtils.getWidthAndHeightStyle(variables.insightsBiggestChangeIconFrameWidth, variables.insightsBiggestChangeIconFrameHeight),
+                    StyleUtils.getWidthAndHeightStyle(variables.insightsDetailsRowIconFrameWidth, variables.insightsDetailsRowIconFrameHeight),
                     styles.alignItemsCenter,
                     styles.justifyContentCenter,
                 ]}
@@ -74,4 +74,4 @@ function InsightsBiggestChangesSkeleton() {
     ));
 }
 
-export default InsightsBiggestChangesSkeleton;
+export default InsightsDetailsRowsSkeleton;

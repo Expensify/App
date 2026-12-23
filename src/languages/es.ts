@@ -1516,6 +1516,7 @@ const translations: TranslationDeepObject<typeof en> = {
             approved: 'Todos los informes de este intervalo fueron aprobados por reglas o por un agente de IA.',
             paid: 'Todos los informes de este intervalo se pagaron automáticamente.',
         },
+        topSubmitters: 'Principales remitentes',
         noViolationData: 'No hay datos de infracciones para este periodo.',
         noSubmittersWithHistory: 'No hay remitentes con 3 meses de actividad.',
         noApproversWithHistory: 'No hay aprobadores con 3 meses de actividad.',

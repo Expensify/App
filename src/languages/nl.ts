@@ -1524,6 +1524,7 @@ const translations: TranslationDeepObject<typeof en> = {
             approved: 'Elk rapport in dit bereik is goedgekeurd door regels of een AI-agent.',
             paid: 'Elk rapport in dit bereik is automatisch betaald.',
         },
+        topSubmitters: 'Topindieners',
         noViolationData: 'Geen overtredingsgegevens voor deze periode.',
         noSubmittersWithHistory: 'Geen indieners met 3 maanden activiteit.',
         noApproversWithHistory: 'Geen fiatteurs met 3 maanden activiteit.',
