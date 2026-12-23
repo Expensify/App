@@ -13,6 +13,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
+import {hasHeldExpensesFromTransactions} from '@libs/ReportUtils';
 import {filterRulesForPolicy} from '@libs/RuleUtils';
 
 import {approveMoneyRequest} from '@userActions/IOU/ReportWorkflow';
@@ -51,7 +52,7 @@ function useConfirmApproveReportAction(actionButtonData: ReturnType<typeof useRe
         } else if (isAccountLocked) {
             showLockedAccountModal();
         } else {
-            confirmApproveReportViolations(() => {
+            const approveReport = () => {
                 approveMoneyRequest({
                     personalDetailsByLogins: getPersonalDetailsByLogin(),
                     getCurrencyDecimals,
@@ -74,7 +75,9 @@ function useConfirmApproveReportAction(actionButtonData: ReturnType<typeof useRe
                     allTransactionViolations,
                     isChatReportArchived,
                 });
-            }, full);
+            };
+            // Only reports with held expenses are approved from a menu, which has to close before the modal can open.
+            confirmApproveReportViolations(approveReport, full, {shouldDeferForPopoverDismiss: hasHeldExpensesFromTransactions(transactions)});
         }
     };
 }

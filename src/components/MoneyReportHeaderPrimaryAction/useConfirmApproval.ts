@@ -97,7 +97,7 @@ function useConfirmApproval(
         }
         // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
         const autoReportedRejectedExpenseViolations = autoReportedRejectedExpenseViolationsSelector(allViolations);
-        confirmApproveReportViolations(() => {
+        const approveReport = () => {
             if (shouldAnimateApproval && !isSubmitPolicy(policy)) {
                 startApprovedAnimation();
             }
@@ -124,7 +124,8 @@ function useConfirmApproval(
                 additionalOnyxData: getAdditionalOnyxData?.(),
                 isChatReportArchived,
             });
-        }, full);
+        };
+        confirmApproveReportViolations(approveReport, full, {shouldDeferForPopoverDismiss: !!menuHidden});
     };
 
     // When there are held expenses the partial/full choice is surfaced up front via the settlement button's approve

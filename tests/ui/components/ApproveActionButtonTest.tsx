@@ -8,6 +8,7 @@ import useOnyx from '@hooks/useOnyx';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
 import {hasHeldExpensesFromTransactions} from '@libs/ReportUtils';
+import showConfirmModalAfterMoreMenuDismiss from '@libs/showConfirmModalAfterMoreMenuDismiss';
 
 import {approveMoneyRequest} from '@userActions/IOU/ReportWorkflow';
 
@@ -129,7 +130,7 @@ jest.mock('@hooks/useConfirmModal', () => ({
 // Keep modal presentation synchronous here; transition timing has separate coverage.
 jest.mock('@libs/showConfirmModalAfterMoreMenuDismiss', () => ({
     __esModule: true,
-    default: (showConfirmModal: ShowConfirmModal, options: Parameters<ShowConfirmModal>[0]) => showConfirmModal(options),
+    default: jest.fn((showConfirmModal: ShowConfirmModal, options: Parameters<ShowConfirmModal>[0]) => showConfirmModal(options)),
 }));
 
 const mockedUseOnyx = jest.mocked(useOnyx);
@@ -236,6 +237,31 @@ describe('ApproveActionButton', () => {
 
         expect(mockShowDelegateNoAccessModal).toHaveBeenCalled();
         expect(mockedApproveMoneyRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['opens the violation modal directly from the plain Approve button', false, 0],
+        ['waits for the approve menu to close before the violation modal opens when the report has held expenses', true, 1],
+    ])('%s', (_case, hasHeldExpenses, expectedMenuWaits) => {
+        // Given a report with a visible warning, whose Approve button only opens a menu when it has held expenses
+        const transaction = createMock<Transaction>({transactionID: '1', reportID: TEST_IOU_REPORT_ID, merchant: 'Merchant', amount: 1000, currency: 'USD'});
+        mockedUseTransactionsAndViolationsForReport.mockReturnValue({
+            transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: transaction},
+            violations: {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1`]: [{name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: CONST.VIOLATION_TYPES.WARNING}],
+            },
+            isLoaded: true,
+        });
+        mockedHasHeldExpenses.mockReturnValue(hasHeldExpenses);
+        render(<ApproveActionButton />);
+
+        // When approval is requested
+        act(() => mockApprovalButtonProps.current?.onApprove(true));
+
+        // Then the modal opens once
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        // And only a menu makes it wait
+        expect(showConfirmModalAfterMoreMenuDismiss).toHaveBeenCalledTimes(expectedMenuWaits);
     });
 
     it.each([ModalActions.CLOSE, ModalActions.CONFIRM])('waits for the violation modal and handles %s without bypassing confirmation', async (action) => {

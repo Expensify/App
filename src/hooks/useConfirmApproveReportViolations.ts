@@ -19,6 +19,11 @@ type UseConfirmApproveReportViolationsParams = {
     violationsCollection?: OnyxCollection<TransactionViolations>;
 };
 
+type ConfirmApproveReportViolationsOptions = {
+    /** Pass false when a plain button starts the approval, because no menu has to close before the modal can open */
+    shouldDeferForPopoverDismiss?: boolean;
+};
+
 function useConfirmApproveReportViolations({report, policy, transactions: transactionsOverride, violationsCollection: violationsOverride}: UseConfirmApproveReportViolationsParams) {
     const {showConfirmModal} = useConfirmModal();
     const {translate, dateFnsLocale} = useLocalize();
@@ -26,7 +31,7 @@ function useConfirmApproveReportViolations({report, policy, transactions: transa
     const {accountID, email} = useCurrentUserPersonalDetails();
     const {transactions: ownedTransactions, violations: ownedViolations} = useTransactionsAndViolationsForReport(transactionsOverride ? undefined : report?.reportID);
 
-    return (onProceed: () => void, full = true) => {
+    return (onProceed: () => void, full = true, options?: ConfirmApproveReportViolationsOptions) => {
         const summary = getReportApproveViolationSummary(
             transactionsOverride ?? Object.values(ownedTransactions),
             violationsOverride ?? ownedViolations,
@@ -36,7 +41,15 @@ function useConfirmApproveReportViolations({report, policy, transactions: transa
             accountID,
             full,
         );
-        confirmApproveViolationsThenProceed({summary, showConfirmModal, translate, dateFnsLocale, convertToDisplayString, onProceed});
+        confirmApproveViolationsThenProceed({
+            summary,
+            showConfirmModal,
+            translate,
+            dateFnsLocale,
+            convertToDisplayString,
+            shouldDeferForPopoverDismiss: options?.shouldDeferForPopoverDismiss,
+            onProceed,
+        });
     };
 }
 
