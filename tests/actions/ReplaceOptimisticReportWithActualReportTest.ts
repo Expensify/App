@@ -167,6 +167,53 @@ describe('replaceOptimisticReportWithActualReport', () => {
         expect(await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)).toBe(selfDMReportID);
     });
 
+    it.each([
+        ['was deleted', undefined],
+        ['is only a leftover without chat data', {pendingFields: {}}],
+    ])("should point the stored self-DM ID at the user's self-DM when the stored report %s", async (_description, storedReport) => {
+        // Given a stored self-DM ID left over from an optimistic self-DM
+        const staleSelfDMReportID = '1';
+        const selfDMReportID = '2';
+        await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, staleSelfDMReportID);
+        if (storedReport) {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${staleSelfDMReportID}`, storedReport);
+        }
+
+        // When the user's real self-DM is in Onyx
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, {...createRandomReport(2, CONST.REPORT.CHAT_TYPE.SELF_DM), reportID: selfDMReportID, ownerAccountID: 1});
+        await waitForBatchedUpdates();
+
+        // Then the stored ID is the real one, because everything that adds to the self-DM trusts the stored ID
+        expect(await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)).toBe(selfDMReportID);
+    });
+
+    it("should leave the stored self-DM ID alone when only another user's self-DM is in Onyx", async () => {
+        // Given a stored self-DM ID whose report is not loaded
+        const selfDMReportID = '3';
+        await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReportID);
+
+        // When a self-DM owned by someone else is added
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, {...createRandomReport(2, CONST.REPORT.CHAT_TYPE.SELF_DM), ownerAccountID: 2});
+        await waitForBatchedUpdates();
+
+        // Then the ID is unchanged, because the user's expenses must not go to someone else's chat
+        expect(await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)).toBe(selfDMReportID);
+    });
+
+    it('should leave the stored self-DM ID alone while its optimistic self-DM is pending', async () => {
+        // Given the user's self-DM and an optimistic self-DM that the server has not answered yet
+        const optimisticSelfDMReportID = '1';
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${optimisticSelfDMReportID}`, {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.SELF_DM), ownerAccountID: 1});
+        await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, optimisticSelfDMReportID);
+
+        // When the real self-DM arrives
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, {...createRandomReport(2, CONST.REPORT.CHAT_TYPE.SELF_DM), ownerAccountID: 1});
+        await waitForBatchedUpdates();
+
+        // Then the ID is unchanged, because the pending expenses are still shown in the optimistic self-DM
+        expect(await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)).toBe(optimisticSelfDMReportID);
+    });
+
     it('should clean up stale optimistic IOU report and its report preview', async () => {
         // Given an optimistic IOU report with parent report info
         const parentReportID = '10';

@@ -1,6 +1,6 @@
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
-import {isMoneyRequest, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
+import {isMoneyRequest, isMoneyRequestReport, isOneTransactionReport, isSelfDM, isThread} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -312,7 +312,19 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
     });
 }
 
-// Reports are observed only to detect preexistingReportID and run replacement; no UI subscribes, so connectWithoutView() is used.
+/** Points the stored self-DM ID at the user's self-DM when the stored one has no chat behind it, which is what a deleted optimistic self-DM leaves. */
+function repairStoredSelfDMReportID(reports: NonNullable<OnyxCollection<Report>>) {
+    if (!storedSelfDMReportID || !sessionAccountID || isSelfDM(reports[`${ONYXKEYS.COLLECTION.REPORT}${storedSelfDMReportID}`])) {
+        return;
+    }
+    const selfDMReport = Object.values(reports).find((report) => isSelfDM(report) && !isThread(report) && report?.ownerAccountID === sessionAccountID);
+    if (!selfDMReport || selfDMReport.reportID === storedSelfDMReportID) {
+        return;
+    }
+    Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReport.reportID);
+}
+
+// Reports are observed only to replace optimistic reports and repair the self-DM ID; no UI subscribes, so connectWithoutView() is used.
 Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.REPORT,
     callback: (value: OnyxCollection<Report>) => {
@@ -333,6 +345,8 @@ Onyx.connectWithoutView({
                 sessionAccountID ?? CONST.DEFAULT_NUMBER_ID,
             );
         }
+
+        repairStoredSelfDMReportID(value);
     },
 });
 
