@@ -21,6 +21,7 @@ type ApprovalSummary = ReturnType<typeof getReportApproveViolationSummary>;
 
 const translate = createMock<LocaleContextProps['translate']>(jest.fn((...args: [string, ...unknown[]]) => args[0]));
 const dateFnsLocale = createMock<LocaleContextProps['dateFnsLocale']>({});
+const showConfirmModal = jest.fn();
 
 function createSummary(hasViolations = false): ApprovalSummary {
     const otherViolations: ApprovalSummary['otherViolations'] = new Map();
@@ -38,8 +39,8 @@ function createSummary(hasViolations = false): ApprovalSummary {
     };
 }
 
-function confirmApproval(summary: ApprovalSummary, onProceed: () => void) {
-    confirmApproveViolationsThenProceed({summary, onProceed, showConfirmModal: jest.fn(), translate, dateFnsLocale, convertToDisplayString: jest.fn()});
+function confirmApproval(summary: ApprovalSummary, onProceed: () => void, shouldDeferForPopoverDismiss?: boolean) {
+    confirmApproveViolationsThenProceed({summary, onProceed, showConfirmModal, shouldDeferForPopoverDismiss, translate, dateFnsLocale, convertToDisplayString: jest.fn()});
 }
 
 describe('confirmApproveViolationsThenProceed', () => {
@@ -100,5 +101,21 @@ describe('confirmApproveViolationsThenProceed', () => {
 
         // Then no approval side effects run
         expect(onProceed).not.toHaveBeenCalled();
+    });
+
+    it('opens the warning without waiting for a menu when a plain button starts the approval', async () => {
+        // Given a report with a policy violation and an approver who confirms the warning
+        const onProceed = jest.fn();
+        showConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+
+        // When a plain button requests approval, so there is no menu to close
+        confirmApproval(createSummary(true), onProceed, false);
+        await Promise.resolve();
+
+        // Then the warning opens directly
+        expect(showConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: 'iou.confirmApproveReportViolations.title'}));
+        expect(showConfirmModalAfterMoreMenuDismiss).not.toHaveBeenCalled();
+        // And approval still proceeds once it is confirmed
+        expect(onProceed).toHaveBeenCalledTimes(1);
     });
 });

@@ -6,6 +6,7 @@ import useConfirmApproval from '@components/MoneyReportHeaderPrimaryAction/useCo
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
 import {toIndexMap} from '@libs/RuleUtils';
+import showConfirmModalAfterMoreMenuDismiss from '@libs/showConfirmModalAfterMoreMenuDismiss';
 
 import {approveMoneyRequest} from '@userActions/IOU/ReportWorkflow';
 
@@ -91,7 +92,7 @@ jest.mock('@hooks/useConfirmModal', () => ({__esModule: true, default: () => ({s
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({translate: (key: string) => key})}));
 jest.mock('@libs/showConfirmModalAfterMoreMenuDismiss', () => ({
     __esModule: true,
-    default: (showConfirmModal: (options: unknown) => Promise<unknown>, options: unknown) => showConfirmModal(options),
+    default: jest.fn((showConfirmModal: (options: unknown) => Promise<unknown>, options: unknown) => showConfirmModal(options)),
 }));
 
 function mockLiveTransactions(transactions: Transaction[]) {
@@ -228,6 +229,32 @@ describe('useConfirmApproval', () => {
 
         // Then only an explicit confirmation approves the report
         expect(mockedApproveMoneyRequest).toHaveBeenCalledTimes(action === ModalActions.CONFIRM ? 1 : 0);
+    });
+
+    it.each([
+        ['opens the warning directly when the plain Approve button is pressed', undefined, 0],
+        ['waits for the approve menu to close before the warning opens when a menu option is picked', Promise.resolve(), 1],
+    ])('%s', async (_case, menuHidden, expectedMenuWaits) => {
+        // Given a report with a violation that asks for confirmation
+        const violationKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unheldTransaction.transactionID}` as const;
+        const {result} = renderHook(() =>
+            useConfirmApproval(REPORT_ID, () => {}, false, {
+                fallbackReport: snapshotReport,
+                fallbackTransactions: [unheldTransaction],
+                fallbackViolations: {[violationKey]: [{name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: CONST.VIOLATION_TYPES.WARNING}]},
+            }),
+        );
+        await act(waitForBatchedUpdates);
+
+        // When approval is requested, with a hide promise only if it comes from a menu
+        await act(async () => {
+            await result.current.approveExpenseReport(true, menuHidden);
+        });
+
+        // Then the warning opens once
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        // And only a menu makes it wait
+        expect(showConfirmModalAfterMoreMenuDismiss).toHaveBeenCalledTimes(expectedMenuWaits);
     });
 
     it('prefers a live empty violation array over an old snapshot warning', async () => {
