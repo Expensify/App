@@ -28,7 +28,9 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {createBill} from '@libs/actions/BillPay';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
+import {getErrorMessage} from '@libs/ErrorUtils';
 import {getFileValidationErrorText} from '@libs/fileDownload/FileUtils';
+import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import validateAttachmentFile from '@libs/validateAttachmentFile';
 import {isValidDate, isValidEmailWithTLD} from '@libs/ValidationUtils';
@@ -75,15 +77,23 @@ function CreateBillPage() {
     const [defaultDate] = useState(() => format(new Date(), CONST.DATE.FNS_FORMAT_STRING));
     const [attachment, setAttachment] = useState<FileObject | undefined>(undefined);
     const [attachmentError, setAttachmentError] = useState('');
+    const [isValidatingAttachment, setIsValidatingAttachment] = useState(false);
     const attachmentRef = useRef<FileObject | undefined>(undefined);
     const selectionRequestIDRef = useRef(0);
+    const isValidatingAttachmentRef = useRef(false);
 
     useEffect(() => {
         return () => {
             selectionRequestIDRef.current += 1;
+            isValidatingAttachmentRef.current = false;
             revokeBlobURI(attachmentRef.current?.uri);
         };
     }, []);
+
+    const setAttachmentValidationPending = (isPending: boolean) => {
+        isValidatingAttachmentRef.current = isPending;
+        setIsValidatingAttachment(isPending);
+    };
 
     const attachPDF = async (files: FileObject[]) => {
         const pickedFile = files.at(0);
@@ -94,18 +104,34 @@ function CreateBillPage() {
         const requestID = ++selectionRequestIDRef.current;
 
         if (!Str.isPDF(pickedFile.name ?? '')) {
+            setAttachmentValidationPending(false);
             revokeBlobURI(pickedFile.uri);
             setAttachmentError(getFileValidationErrorText(translate, {error: CONST.FILE_VALIDATION_ERRORS.WRONG_FILE_TYPE}, {isValidatingReceipt: true}).reason);
             return;
         }
 
-        // Pass true for isValidatingReceipts so bill PDFs enforce the receipt size limits.
-        const result = await validateAttachmentFile(pickedFile, undefined, true);
+        setAttachmentValidationPending(true);
+        let result: Awaited<ReturnType<typeof validateAttachmentFile>>;
+        try {
+            // Pass true for isValidatingReceipts so bill PDFs enforce the receipt size limits.
+            result = await validateAttachmentFile(pickedFile, undefined, true);
+        } catch (error) {
+            Log.warn('[CreateBillPage] Failed to validate PDF attachment', {error: getErrorMessage(error)});
+            revokeBlobURI(pickedFile.uri);
+            if (requestID === selectionRequestIDRef.current) {
+                setAttachmentValidationPending(false);
+                setAttachmentError(getFileValidationErrorText(translate, {error: CONST.FILE_VALIDATION_ERRORS.FILE_INVALID}, {isValidatingReceipt: true}).reason);
+            }
+            return;
+        }
+
         if (requestID !== selectionRequestIDRef.current) {
             // On web, validateAttachmentFile revokes pickedFile.uri and creates result.file.uri only when valid.
             revokeBlobURI(result.isValid ? result.file.uri : pickedFile.uri);
             return;
         }
+
+        setAttachmentValidationPending(false);
 
         if (!result.isValid) {
             revokeBlobURI(pickedFile.uri);
@@ -121,6 +147,7 @@ function CreateBillPage() {
 
     const removeAttachment = () => {
         selectionRequestIDRef.current += 1;
+        setAttachmentValidationPending(false);
         revokeBlobURI(attachmentRef.current?.uri);
         attachmentRef.current = undefined;
         setAttachment(undefined);
@@ -155,6 +182,10 @@ function CreateBillPage() {
     };
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.CREATE_BILL_FORM>) => {
+        // FormProvider only disables the submit button, so submitting from a text input or before the next render still calls onSubmit.
+        if (isValidatingAttachmentRef.current) {
+            return;
+        }
         const reportID = createBill({
             // Classic sends the bill to the bill intake of the user's own email domain.
             domain: Str.extractEmailDomain(email ?? '').toLowerCase(),
@@ -187,6 +218,7 @@ function CreateBillPage() {
                     validate={validate}
                     onSubmit={submit}
                     submitButtonText={translate('billPay.createBill')}
+                    isSubmitDisabled={isValidatingAttachment}
                     enabledWhenOffline
                 >
                     <View style={styles.mhn5}>

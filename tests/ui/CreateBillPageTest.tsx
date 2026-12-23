@@ -328,7 +328,7 @@ describe('CreateBillPage', () => {
         mockPickedFiles = [
             {
                 name: 'bad.txt',
-                type: 'text/plain',
+                type: CONST.SHARE_FILE_MIMETYPE.TEXT,
                 size: 1024,
                 uri: 'file:///tmp/bad.txt',
             },
@@ -419,5 +419,179 @@ describe('CreateBillPage', () => {
                 Reflect.deleteProperty(URL, 'revokeObjectURL');
             }
         }
+    });
+
+    it('blocks submission while PDF validation is pending and submits once validation settles', async () => {
+        // Given the Create bill page filled out with valid required fields and a pending PDF validation
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+        let resolveValidation!: (result: Awaited<ReturnType<typeof validateAttachmentFile>>) => void;
+        const pendingValidation = new Promise<Awaited<ReturnType<typeof validateAttachmentFile>>>((resolve) => {
+            resolveValidation = resolve;
+        });
+
+        const pendingPDF: FileObject = {
+            name: 'pending-invoice.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///tmp/pending-invoice.pdf',
+        };
+        jest.mocked(validateAttachmentFile).mockImplementationOnce(() => pendingValidation);
+
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+        fillRequiredBillFields();
+
+        // When the user picks a PDF and tries to submit before validation finishes
+        mockPickedFiles = [pendingPDF];
+        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        await waitForBatchedUpdatesWithAct();
+
+        const submitButton = screen.getByRole('button', {name: 'Create bill'});
+        expect(submitButton).toBeDisabled();
+        fireEvent.press(submitButton);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then createBill does not run and the modal stays open
+        expect(createBill).not.toHaveBeenCalled();
+        expect(dismissModalSpy).not.toHaveBeenCalled();
+
+        // When validation resolves with the valid PDF and the user submits
+        resolveValidation({isValid: true, file: pendingPDF});
+        await waitFor(() => {
+            expect(screen.getByText('pending-invoice.pdf')).toBeOnTheScreen();
+            expect(screen.getByRole('button', {name: 'Create bill'})).toBeEnabled();
+        });
+
+        fireEvent.press(screen.getByRole('button', {name: 'Create bill'}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then createBill runs with the validated PDF and dismisses the modal
+        expect(createBill).toHaveBeenCalledWith(expect.objectContaining({file: pendingPDF}));
+        expect(dismissModalSpy).toHaveBeenCalledWith({reportID: '999'});
+        dismissModalSpy.mockRestore();
+    });
+
+    it('blocks keyboard submission from a text input while PDF validation is pending', async () => {
+        // Given the Create bill page filled out with valid required fields and a pending PDF validation
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+        let resolveValidation!: (result: Awaited<ReturnType<typeof validateAttachmentFile>>) => void;
+        const pendingValidation = new Promise<Awaited<ReturnType<typeof validateAttachmentFile>>>((resolve) => {
+            resolveValidation = resolve;
+        });
+
+        const pendingPDF: FileObject = {
+            name: 'pending-keyboard.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///tmp/pending-keyboard.pdf',
+        };
+        jest.mocked(validateAttachmentFile).mockImplementationOnce(() => pendingValidation);
+
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+        fillRequiredBillFields();
+
+        // When the user picks a PDF and presses Enter in a text input before validation finishes
+        mockPickedFiles = [pendingPDF];
+        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        await waitForBatchedUpdatesWithAct();
+
+        fireEvent(screen.getByLabelText('Merchant'), 'submitEditing');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then createBill does not run and the modal stays open
+        expect(createBill).not.toHaveBeenCalled();
+        expect(dismissModalSpy).not.toHaveBeenCalled();
+
+        // Clean up the pending promise before the test finishes
+        resolveValidation({isValid: true, file: pendingPDF});
+        await waitFor(() => {
+            expect(screen.getByText('pending-keyboard.pdf')).toBeOnTheScreen();
+        });
+        dismissModalSpy.mockRestore();
+    });
+
+    it('re-enables submission when pending validation is superseded by removal, a non-PDF, or a validation failure', async () => {
+        // Given the Create bill page with an attached PDF and a pending replacement validation
+        const initialPDF: FileObject = {
+            name: 'initial.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///tmp/initial.pdf',
+        };
+        const replacementPDF: FileObject = {
+            name: 'replacement.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 2048,
+            uri: 'file:///tmp/replacement.pdf',
+        };
+        let resolvePendingReplacement!: (result: Awaited<ReturnType<typeof validateAttachmentFile>>) => void;
+        const pendingReplacement = new Promise<Awaited<ReturnType<typeof validateAttachmentFile>>>((resolve) => {
+            resolvePendingReplacement = resolve;
+        });
+
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        mockPickedFiles = [initialPDF];
+        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        await waitFor(() => {
+            expect(screen.getByText('initial.pdf')).toBeOnTheScreen();
+        });
+
+        // When the user starts replacing the PDF and removes the attachment before validation resolves
+        jest.mocked(validateAttachmentFile).mockImplementationOnce(() => pendingReplacement);
+        mockPickedFiles = [replacementPDF];
+        fireEvent.press(screen.getByRole('button', {name: 'Replace PDF'}));
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole('button', {name: 'Create bill'})).toBeDisabled();
+
+        fireEvent.press(screen.getByRole('button', {name: 'Remove'}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then submission is re-enabled and the stale validation does not reattach the file
+        expect(screen.getByRole('button', {name: 'Create bill'})).toBeEnabled();
+        resolvePendingReplacement({isValid: true, file: replacementPDF});
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.queryByText('replacement.pdf')).not.toBeOnTheScreen();
+
+        // When a new PDF validation is pending and the user picks a non-PDF file instead
+        let resolvePendingForNonPDF!: (result: Awaited<ReturnType<typeof validateAttachmentFile>>) => void;
+        const pendingForNonPDF = new Promise<Awaited<ReturnType<typeof validateAttachmentFile>>>((resolve) => {
+            resolvePendingForNonPDF = resolve;
+        });
+        jest.mocked(validateAttachmentFile).mockImplementationOnce(() => pendingForNonPDF);
+        mockPickedFiles = [replacementPDF];
+        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole('button', {name: 'Create bill'})).toBeDisabled();
+
+        mockPickedFiles = [
+            {
+                name: 'not-a-pdf.png',
+                type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PNG,
+                size: 1024,
+                uri: 'file:///tmp/not-a-pdf.png',
+            },
+        ];
+        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the file type error shows and submission is re-enabled
+        expect(screen.getByText('This file type is not allowed. Please try a different file type.')).toBeOnTheScreen();
+        expect(screen.getByRole('button', {name: 'Create bill'})).toBeEnabled();
+        resolvePendingForNonPDF({isValid: true, file: replacementPDF});
+        await waitForBatchedUpdatesWithAct();
+
+        // When validateAttachmentFile rejects unexpectedly
+        jest.mocked(validateAttachmentFile).mockRejectedValueOnce(new Error('Disk read failed'));
+        mockPickedFiles = [replacementPDF];
+        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        await waitFor(() => {
+            expect(screen.getByText('An error occurred while selecting an attachment. Please try again.')).toBeOnTheScreen();
+        });
+
+        // Then the button does not stay disabled
+        expect(screen.getByRole('button', {name: 'Create bill'})).toBeEnabled();
     });
 });
