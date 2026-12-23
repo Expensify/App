@@ -83,7 +83,7 @@ import InsightsDashboardVisibilityTracker from './InsightsDashboardVisibilityTra
 import {getExclusionsByGraph} from './insightsExclusions';
 import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
 import {applyHandledByStage, getHandledByStage} from './insightsHandledByStage';
-import buildInsightsJsonQuery from './insightsQueries';
+import buildInsightsJsonQuery, {buildOtherSortOrderQueryJSON} from './insightsQueries';
 import {getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey, shouldListSlowestFirst, getShouldShowSortOrderControl} from './insightsSortOrders';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
@@ -598,10 +598,15 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
               chart: applySortOrder(applyHandledByStage(applyViolationStage(chart, violationStages[chart.graphKey]), handledByStages[chart.graphKey]), sortOrders?.[chart.graphKey]),
               queryJSON: undefined,
           }));
+    // Both orders hold as many items, so offline the cached one decides whether the selector shows
+    const otherSortOrderQueries = visibleChartQueries.map(({chart, queryJSON}) =>
+        queryJSON ? buildOtherSortOrderQueryJSON(dashboardID, chart, filters, exclusions?.[chart.graphKey]) : undefined,
+    );
     const snapshots = useMultipleSnapshots(
-        visibleChartQueries.flatMap(({queryJSON, previousPeriodQueryJSON, averageQueryJSON}) =>
-            [queryJSON, previousPeriodQueryJSON, averageQueryJSON].flatMap((chartQueryJSON) => (chartQueryJSON ? [String(chartQueryJSON.hash)] : [])),
-        ),
+        visibleChartQueries
+            .flatMap(({queryJSON, previousPeriodQueryJSON, averageQueryJSON}) => [queryJSON, previousPeriodQueryJSON, averageQueryJSON])
+            .concat(otherSortOrderQueries)
+            .flatMap((chartQueryJSON) => (chartQueryJSON ? [String(chartQueryJSON.hash)] : [])),
     );
     const {options: tagLevelOptions, knownTagLevels} = useInsightsTagLevelOptions({
         respondedTagLevels: hasLatestResponse ? responseTagLevels.tagLevels : undefined,
@@ -622,7 +627,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // A cached chart can appear before its summary arrives. Don't keep the skeleton up offline or after a failed request.
     const shouldWaitForSummary = canWaitForDashboard && !isCurrentDashboardLoaded;
     const insightsResponseID = dashboard?.insightsResponseID;
-    const charts = visibleChartQueries.map((chartQuery): InsightsDashboardChart => {
+    const charts = visibleChartQueries.map((chartQuery, index): InsightsDashboardChart => {
         const currentGraph = dashboard?.graphs?.[chartQuery.chart.graphKey];
         const graph = isCurrentDashboardLoaded ? currentGraph : getReusableAverageGraph(chartQuery.chart);
         const snapshot = chartQuery.queryJSON ? snapshots[chartQuery.queryJSON.hash] : undefined;
@@ -630,7 +635,9 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         // A different dashboard query or Search can refresh shared rows without updating this dashboard record.
         const headlineSummary = insightsResponseID && snapshot?.insightsResponseID === insightsResponseID ? currentGraph?.headlineSummary : undefined;
         const {chart, queryJSON, previousPeriodQueryJSON} = chartQuery;
-        const rankedRowCount = getRankedRowCount(snapshot, queryJSON);
+        const otherSortOrderQueryJSON = otherSortOrderQueries.at(index);
+        const rankedRowCount =
+            getRankedRowCount(snapshot, queryJSON) ?? getRankedRowCount(otherSortOrderQueryJSON ? snapshots[otherSortOrderQueryJSON.hash] : undefined, otherSortOrderQueryJSON);
         return {
             ...chartQuery,
             ...(shouldListSlowestFirst(chart, rankedRowCount) && {

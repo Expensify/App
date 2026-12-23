@@ -341,6 +341,20 @@ function buildChartQuery(
     };
 }
 
+/** Builds a chart's snapshot query in the sort order not picked. Undefined for charts without a sort order control. */
+function buildOtherSortOrderQueryJSON(
+    dashboard: InsightsDashboardID,
+    chart: InsightsChartSpec,
+    filters: InsightsFilters,
+    excludedItemKeys: string[] = [],
+): Readonly<SearchQueryJSON> | undefined {
+    if (!chart.hasSortOrderControl) {
+        return undefined;
+    }
+    const otherSortOrder = chart.sortOrder === CONST.SEARCH.SORT_ORDER.ASC ? CONST.SEARCH.SORT_ORDER.DESC : CONST.SEARCH.SORT_ORDER.ASC;
+    return buildChartSnapshotQueryJSON(dashboard, applySortOrder(chart, otherSortOrder), filters, undefined, excludedItemKeys);
+}
+
 /** Builds the GetInsights payload for the given charts, naming each graph's snapshots by its chart's query hashes. */
 function buildInsightsPayload(
     dashboard: InsightsDashboardID,
@@ -476,6 +490,7 @@ export {
     buildFutureExpensesQueryString,
     buildHomeInsightsJsonQuery,
     buildInsightsQueryString,
+    buildOtherSortOrderQueryJSON,
     buildRecentHistoryQueryString,
     buildTopExpensesQueryJSON,
     scopeInsightsDrillDownQuery,

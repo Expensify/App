@@ -12,6 +12,7 @@ import buildInsightsJsonQuery, {
     applyInsightsFilters,
     buildFutureExpensesQueryString,
     buildInsightsQueryString,
+    buildOtherSortOrderQueryJSON,
     buildRecentHistoryQueryString,
     buildTopExpensesQueryJSON,
     scopeInsightsDrillDownQuery,
@@ -246,6 +247,46 @@ describe('insightsQueries', () => {
             // When the chart checks whether the snapshot answers its query
             // Then it does, since the chart's hash and sort match what the backend writes, so the chart doesn't fall back to loading until successData lands
             expect(isSearchDataLoaded(snapshot, queryJSON)).toBe(true);
+        });
+
+        it('builds the order not picked as the query that order is cached under', () => {
+            // Given Longest to submit in both sort orders
+            const findLongestToSubmit = (query: InsightsQuery | undefined) => query?.supportingCharts.find(({chart}) => chart.graphKey === CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT);
+            const slowestFirst = findLongestToSubmit(buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, FILTERS, EFFICIENCY_SPEC.supportingCharts));
+            const fastestFirst = findLongestToSubmit(
+                buildInsightsJsonQuery(
+                    CONST.INSIGHTS.DASHBOARD.EFFICIENCY,
+                    FILTERS,
+                    EFFICIENCY_SPEC.supportingCharts,
+                    {},
+                    {},
+                    {},
+                    {
+                        [CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT]: CONST.SEARCH.SORT_ORDER.ASC,
+                    },
+                ),
+            );
+            if (!slowestFirst || !fastestFirst) {
+                throw new Error('Longest to submit is missing from the Efficiency dashboard');
+            }
+
+            // When each one's other order query is built
+            const slowestFirstOther = buildOtherSortOrderQueryJSON(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, slowestFirst.chart, FILTERS);
+            const fastestFirstOther = buildOtherSortOrderQueryJSON(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, fastestFirst.chart, FILTERS);
+
+            // Then it matches the other one's query
+            expect(slowestFirstOther?.hash).toBe(fastestFirst.queryJSON?.hash);
+            expect(fastestFirstOther?.hash).toBe(slowestFirst.queryJSON?.hash);
+            expect(slowestFirst.queryJSON?.hash).not.toBe(fastestFirst.queryJSON?.hash);
+        });
+
+        it('builds no query for the order not picked on a chart without a sort order control', () => {
+            // Given a Spend chart, which has no sort order control
+            const chart = SPEND_SPEC.headlineChart;
+
+            // When its other order query is built
+            // Then none is built
+            expect(buildOtherSortOrderQueryJSON(CONST.INSIGHTS.DASHBOARD.SPEND, chart, FILTERS)).toBeUndefined();
         });
 
         it('keeps each Compliance action range bounded and workspace filters outside the OR', () => {
