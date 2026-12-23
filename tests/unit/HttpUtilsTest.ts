@@ -41,7 +41,6 @@ jest.mock('@libs/prepareRequestPayload', () => ({
 const RECONNECT_APP_PREFETCH_KEY = `${WRITE_COMMANDS.RECONNECT_APP}:1`;
 const JWT_AUTH_TOKEN = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg';
 const OVERRIDE_JWT_AUTH_TOKEN = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIyIn0.b3ZlcnJpZGU';
-const HEX_AUTH_TOKEN = '0123456789ABCDEF0123456789ABCDEF';
 
 type SentRequest = {headers: HeadersInit | undefined; body: BodyInit | null | undefined};
 
@@ -205,7 +204,7 @@ describe('HttpUtils', () => {
         });
 
         it('sends a JWT authToken in the Authorization header and leaves it out of the body', async () => {
-            // Given an account on Auth's JWT beta
+            // Given a session with a JWT
             const sentRequests: SentRequest[] = [];
             mockSuccessfulFetch(sentRequests);
 
@@ -215,19 +214,6 @@ describe('HttpUtils', () => {
             // Then Cloudflare can validate the token from the header, and the server reads it from there too
             expect(sentRequests.at(0)?.headers).toEqual({Authorization: `Bearer ${JWT_AUTH_TOKEN}`});
             expect(getSentAuthToken(sentRequests.at(0)?.body)).toBeNull();
-        });
-
-        it('keeps a hex authToken in the body and sends no Authorization header', async () => {
-            // Given an account that is not on Auth's JWT beta
-            const sentRequests: SentRequest[] = [];
-            mockSuccessfulFetch(sentRequests);
-
-            // When a request is sent with its hex token
-            await HttpUtils.xhr(WRITE_COMMANDS.ADD_COMMENT, {authToken: HEX_AUTH_TOKEN});
-
-            // Then the body carries it as before, because only a JWT can be validated as a Bearer token
-            expect(sentRequests.at(0)?.headers).toBeUndefined();
-            expect(getSentAuthToken(sentRequests.at(0)?.body)).toBe(HEX_AUTH_TOKEN);
         });
 
         it('sends the JWT LogOut passes in the header instead of the session one', async () => {
@@ -262,7 +248,7 @@ describe('HttpUtils', () => {
     });
 
     it('keeps the Authorization header when it retries a prefetched 426', async () => {
-        // Given a prefetched ReconnectApp that got a 426, sent by an account on Auth's JWT beta
+        // Given a prefetched ReconnectApp that got a 426, sent with a JWT
         mockPreparePrefetchRequest.mockReturnValueOnce({prefetchKey: RECONNECT_APP_PREFETCH_KEY, prefetchHeaders: {prefetchKey: RECONNECT_APP_PREFETCH_KEY}});
         const responses = [mockUpdateRequiredResponse(true), {ok: true, status: 200, headers: {get: () => null}, json: () => Promise.resolve({jsonCode: CONST.JSON_CODE.SUCCESS})}];
         const requestHeaders: Array<HeadersInit | undefined> = [];

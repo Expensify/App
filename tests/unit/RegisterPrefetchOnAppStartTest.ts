@@ -10,7 +10,6 @@ jest.mock('@libs/Network/NetworkStore', () => ({
 const URL = 'https://www.expensify.com.dev/api/ReconnectApp?';
 const PREFETCH_KEY = 'ReconnectApp:1';
 const JWT_AUTH_TOKEN = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl';
-const HEX_AUTH_TOKEN = '0123456789ABCDEF0123456789ABCDEF';
 
 type ReactNativeFormDataPart = {fieldName: string; string: string};
 
@@ -82,8 +81,8 @@ describe('registerPrefetchOnAppStart', () => {
     });
 
     it('refreshes a token sent in the body only in the body', () => {
-        // Given a ReconnectApp that carries a hex token in its body, because it can't go in the Authorization header
-        const body = createReactNativeFormData([{fieldName: 'authToken', string: HEX_AUTH_TOKEN}]);
+        // Given a ReconnectApp that carries its token in the body, because the QA server's Cloudflare Access bearer takes the Authorization header
+        const body = createReactNativeFormData([{fieldName: 'authToken', string: JWT_AUTH_TOKEN}]);
 
         // When the request is registered for the next app start
         registerPrefetchOnAppStart({prefetchKey: PREFETCH_KEY, command: 'ReconnectApp', url: URL, fetchParams: {method: 'POST', body}});

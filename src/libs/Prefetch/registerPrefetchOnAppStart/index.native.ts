@@ -76,8 +76,8 @@ function removeAppVersionFromPrefetchBody(body: RequestInit['body']): RequestIni
 }
 
 /**
- * The refreshed token goes where the saved request carries its token: the Authorization header for a JWT, otherwise the body. Nitro can't check
- * its format, so if Auth switches between hex and JWT, that prefetch gets a 407 and HttpUtils sends the request again.
+ * The refreshed token goes where the saved request carries its token: the Authorization header, or the body when the header
+ * is taken by the QA server's Cloudflare Access bearer.
  */
 function registerPrefetchTokenRefresh(isAuthTokenInHeader: boolean): void {
     const credentials = getCredentials();

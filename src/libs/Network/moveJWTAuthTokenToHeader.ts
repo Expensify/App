@@ -1,5 +1,5 @@
 /**
- * Decides how an API request sends its authToken. A JWT goes in the `Authorization: Bearer` header instead of the body, so Cloudflare
+ * Decides how an API request sends its authToken. It goes in the `Authorization: Bearer` header instead of the body, so Cloudflare
  * can validate it at the edge. It stays in the body when it can't use the header, see getJWTAuthorizationHeader.
  */
 import getJWTAuthorizationHeader from './getJWTAuthorizationHeader';
