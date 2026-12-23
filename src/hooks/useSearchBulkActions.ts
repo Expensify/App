@@ -2833,14 +2833,14 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     }
                 }
 
-                const snapshotTransactionsByReportID = getTransactionsByReportID(searchResults?.data ?? {});
+                const allTransactionsByReportID = getTransactionsByReportID(allTransactions ?? {});
                 const blockedReportIDs = new Set<string>();
                 for (const [reportID, reportTransactions] of transactionsByReportID) {
                     const isCardStatementReport = isCardStatementReportSelector(searchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]);
                     // Submitting selected expenses submits their reports, including expenses outside the Search results.
                     const completeReportTransactions = getReportApprovalWarningData(
                         reportID,
-                        snapshotTransactionsByReportID.get(reportID) ?? reportTransactions,
+                        allTransactionsByReportID.get(reportID) ?? reportTransactions,
                         Object.values(allReportsTransactionsAndViolations?.[reportID]?.transactions ?? {}),
                         undefined,
                         undefined,
