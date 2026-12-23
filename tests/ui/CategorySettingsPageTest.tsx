@@ -214,6 +214,33 @@ describe('CategorySettingsPage inline fields', () => {
         expect(screen.getByText(TestHelper.translateLocal('common.error.characterLimitExceedCounter', tooLongCode.length, CONST.MAX_LENGTH_256))).toBeOnTheScreen();
     });
 
+    it('shows an error instead of saving a GL code that holds an HTML tag', async () => {
+        // Given the settings of a category on a Control workspace
+        const setPolicyCategoryGLCode = jest.spyOn(CategoryActions, 'setPolicyCategoryGLCode').mockImplementation(jest.fn());
+        await openCategorySettings();
+
+        // When a GL code wrapped in an HTML tag is typed and the input is left
+        await typeAndLeave(glCodeLabel, '<b>7288</b>');
+
+        // Then it is not saved and the field reports the invalid character, the way the GL code page's form did
+        expect(setPolicyCategoryGLCode).not.toHaveBeenCalled();
+        expect(screen.getByText(TestHelper.translateLocal('common.error.invalidCharacter'))).toBeOnTheScreen();
+    });
+
+    it('does not rename the category to a name that only differs from another one by an invisible character', async () => {
+        // Given a workspace that already has a Travel category
+        const renamePolicyCategory = jest.spyOn(CategoryActions, 'renamePolicyCategory').mockImplementation(jest.fn());
+        await openCategorySettings();
+
+        // When the Meals category is renamed to Travel followed by a zero-width space, as a pasted name can be
+        await typeAndLeave(nameLabel, `${TRAVEL}​`);
+
+        // Then the invisible character is dropped before the check, so the name is caught as a duplicate instead of
+        // saving a second category that looks the same
+        expect(renamePolicyCategory).not.toHaveBeenCalled();
+        expect(screen.getByText(TestHelper.translateLocal('workspace.categories.existingCategoryError'))).toBeOnTheScreen();
+    });
+
     it('shows Visible to as a dropdown field, locked while the category is disabled', async () => {
         // Given an enabled category on a Control workspace
         const {policy} = await openCategorySettings();

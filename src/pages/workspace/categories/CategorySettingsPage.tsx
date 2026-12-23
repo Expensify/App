@@ -45,6 +45,7 @@ import {
     getMembersWithoutVisibleCategories,
     isCategoryVisibleToMember,
 } from '@libs/CategoryUtils';
+import ComposerFocusManager from '@libs/ComposerFocusManager';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {getLatestErrorMessageField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -84,7 +85,7 @@ import {authTokenTypeSelector} from '@src/selectors/Session';
 
 import {useIsFocused} from '@react-navigation/native';
 import React, {useEffect} from 'react';
-import {View} from 'react-native';
+import {Keyboard, View} from 'react-native';
 
 import CategoryApproverDropdown from './CategoryApproverDropdown';
 import CategoryVisibleToDropdown from './CategoryVisibleToDropdown';
@@ -281,6 +282,13 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
 
     const getCodeErrorText = (code: string) => (code.length > CONST.MAX_LENGTH_256 ? translate('common.error.characterLimitExceedCounter', code.length, CONST.MAX_LENGTH_256) : undefined);
 
+    // Blurring saves the input being typed in before a list opens. Otherwise its keyboard stays over the list and comes
+    // back once the list closes.
+    const saveFocusedInput = () => {
+        ComposerFocusManager.blurActiveInput();
+        Keyboard.dismiss();
+    };
+
     const saveDescriptionHint = (hint: string) => {
         setWorkspaceCategoryDescriptionHint(policyID, policyCategory.name, getParsedComment(hint), policyCategories, getReviewWorkspaceSettingsTaskCompletion());
     };
@@ -309,6 +317,8 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                 <ScrollView
                     contentContainerStyle={[styles.flexGrow1]}
                     addBottomSafeAreaPadding
+                    // Without this, the first tap outside a focused input only closes the keyboard.
+                    keyboardShouldPersistTaps="handled"
                 >
                     <OfflineWithFeedback
                         errors={getLatestErrorMessageField(policyCategory)}
@@ -359,7 +369,10 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                         // The server rejects visibility changes on a disabled category, so the field is locked until it's enabled again.
                                         isInteractive={canWriteCategories && policyCategory.enabled}
                                         shouldOpenInDropdown
-                                        onOpen={startOpenVisibleToSpan}
+                                        onOpen={() => {
+                                            saveFocusedInput();
+                                            startOpenVisibleToSpan();
+                                        }}
                                         onPress={() => Navigation.navigate(buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_VISIBLE_TO.path))}
                                         listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                                         renderDropdown={(dropdownProps) => (
@@ -425,6 +438,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                         value={approverText}
                                         isInteractive={canWriteCategories && !approverDisabled}
                                         shouldOpenInDropdown
+                                        onOpen={saveFocusedInput}
                                         onPress={() => Navigation.navigate(buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_APPROVER.path))}
                                         listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                                         renderDropdown={(dropdownProps) => (

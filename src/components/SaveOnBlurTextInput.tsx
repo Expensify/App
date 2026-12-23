@@ -3,7 +3,11 @@
  * when the input loses focus, and an edit the caller refuses stays in the input with its error until it is fixed.
  */
 import useInlineEditDiscardPrompt from '@hooks/useInlineEditDiscardPrompt';
+import useLocalize from '@hooks/useLocalize';
 import useMirroredInputValue from '@hooks/useMirroredInputValue';
+
+import containsHtmlTag from '@libs/containsHtmlTag';
+import StringUtils from '@libs/StringUtils';
 
 import React, {useRef, useState} from 'react';
 
@@ -29,12 +33,17 @@ type SaveOnBlurTextInputProps = Omit<BaseTextInputProps, 'value' | 'defaultValue
 const trimValue = (typedValue: string) => typedValue.trim();
 
 function SaveOnBlurTextInput({value, onSave, getValueToSave = trimValue, getErrorMessage, ...textInputProps}: SaveOnBlurTextInputProps) {
+    const {translate} = useLocalize();
     const [inputError, setInputError] = useState('');
     const {inputValue, setInputValue, isEdited, startEditing, finishEditing, discardEditing} = useMirroredInputValue(value, () => setInputError(''));
     const inputRef = useRef<BaseTextInputRef>(null);
 
+    // A form strips invisible characters before it validates and saves, so a pasted zero-width character cannot pass
+    // for a different value. The field's own page was a form, and the input keeps doing the same.
+    const getCleanValueToSave = (typedValue: string) => getValueToSave(StringUtils.removeInvisibleCharacters(typedValue));
+
     const {shouldKeepEditOnBlur} = useInlineEditDiscardPrompt({
-        hasUnsavedEdit: isEdited && getValueToSave(inputValue) !== value,
+        hasUnsavedEdit: isEdited && getCleanValueToSave(inputValue) !== value,
         discardEdit: () => {
             discardEditing();
             setInputError('');
@@ -57,8 +66,9 @@ function SaveOnBlurTextInput({value, onSave, getValueToSave = trimValue, getErro
             setInputError('');
             return;
         }
-        const newValue = getValueToSave(typedValue);
-        const errorMessage = getErrorMessage?.(newValue);
+        const newValue = getCleanValueToSave(typedValue);
+        // A form rejects HTML tags ahead of the field's own validation, so the input does too.
+        const errorMessage = containsHtmlTag(newValue) ? translate('common.error.invalidCharacter') : getErrorMessage?.(newValue);
         if (errorMessage) {
             setInputError(errorMessage);
             return;
