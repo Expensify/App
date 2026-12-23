@@ -1,6 +1,9 @@
 import {act, render} from '@testing-library/react-native';
 
+import FormContext from '@components/Form/FormContext';
+import type {RegisterInput} from '@components/Form/FormContext';
 import type {FormProviderProps} from '@components/Form/FormProvider';
+import type * as FormProviderModule from '@components/Form/FormProvider';
 import type {InputComponentBaseProps} from '@components/Form/types';
 
 import useOnyx from '@hooks/useOnyx';
@@ -15,30 +18,66 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReimbursementAccountForm} from '@src/types/form';
 import type {CorpayFields, CorpayFormField} from '@src/types/onyx/CorpayFields';
 
+import type {GestureResponderEvent} from 'react-native';
+
 import React, {useState} from 'react';
 
 import createMock from '../../../utils/createMock';
 
 type CapturedInput = InputComponentBaseProps<'string'> & {optionsList?: Record<string, string>; disabled?: boolean};
 const mockInputs: Record<string, CapturedInput> = {};
+const mockRegisteredInputs: Record<string, ReturnType<RegisterInput>> = {};
+let mockUseRealForm = false;
 let mockFormProps: FormProviderProps<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM> | undefined;
+const mockCaptureRegisteredInput = jest.fn((inputID: string, props: ReturnType<RegisterInput>) => {
+    mockRegisteredInputs[inputID] = props;
+});
+
+function MockRegisteredInput(props: InputComponentBaseProps<'string'>) {
+    const {registerInput} = React.useContext(FormContext);
+    mockCaptureRegisteredInput(
+        props.inputID,
+        registerInput(props.inputID, false, {
+            ...props,
+            onValueChange: (value, key) => {
+                if (typeof value !== 'string') {
+                    return;
+                }
+                props.onValueChange?.(value, key);
+            },
+        }),
+    );
+    return null;
+}
 
 jest.mock('@components/Form/FormProvider', () =>
     jest.fn((props: FormProviderProps<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>) => {
         mockFormProps = props;
+        if (mockUseRealForm) {
+            const ActualFormProvider = jest.requireActual<typeof FormProviderModule>('@components/Form/FormProvider').default;
+            return <ActualFormProvider {...props} />;
+        }
         return typeof props.children === 'function' ? null : props.children;
     }),
 );
 jest.mock('@components/Form/InputWrapper', () =>
     jest.fn((props: CapturedInput) => {
         mockInputs[props.inputID] = props;
-        return null;
+        return mockUseRealForm ? <MockRegisteredInput {...props} /> : null;
     }),
 );
 jest.mock('@components/AddressSearch', () => jest.fn(() => null));
 jest.mock('@components/PushRowWithModal', () => jest.fn(() => null));
 jest.mock('@components/TextInput', () => jest.fn(() => null));
 jest.mock('@components/Text', () => 'Text');
+jest.mock(
+    '@components/Form/FormWrapper',
+    () =>
+        ({children}: {children: React.ReactNode}) =>
+            children,
+);
+jest.mock('@hooks/useIsFocusedRef', () => () => ({current: true}));
+jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
 jest.mock('@hooks/useThemeStyles', () => jest.fn(() => ({})));
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('@hooks/useOnyx', () => jest.fn());
@@ -87,6 +126,7 @@ function HolderForm({fields = buildFields(), isEditing = false}: HolderFormProps
 describe('Corpay account holder details', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockUseRealForm = false;
         jest.mocked(useOnyx).mockReturnValue([mockDraft, {status: 'loaded'}]);
     });
 
@@ -220,6 +260,61 @@ describe('Corpay account holder details', () => {
         expect(mockInputs.accountHolderRegion.disabled).toBe(true);
         expect(mockFormProps?.isSubmitDisabled).toBe(true);
         expect(mockFormProps?.isLoading).toBe(true);
+        expect(mockFormProps?.validationKey).toBeUndefined();
+    });
+
+    it('does not apply previous postal rules while replacement rules are loading', () => {
+        // Given a Canadian postal code while US holder rules are being replaced
+        const screen = render(<HolderForm fields={buildFields('US', true)} />);
+        const translate = jest.fn(() => '');
+
+        // When validation runs before the Canadian rules arrive
+        const loadingErrors = mockFormProps?.validate?.(mockDraft, translate);
+
+        // Then stale US rules do not reject the retained Canadian value
+        expect(loadingErrors).toEqual({});
+        const canadianFields = buildFields('CA');
+        screen.rerender(<HolderForm fields={canadianFields} />);
+        expect(mockFormProps?.validationKey).toBe(canadianFields.formFields);
+        expect(mockFormProps?.validate?.(mockDraft, translate)).toEqual({});
+        expect(mockFormProps?.validate?.({...mockDraft, accountHolderPostal: '10001'}, translate)?.accountHolderPostal).toBe('Invalid postal code');
+    });
+
+    it.each([false, true])('revalidates retained postal input after Canada to US to Canada (editing: %s)', (isEditing) => {
+        // Given a touched Canadian postal code in the real form provider
+        mockUseRealForm = true;
+        const screen = render(<HolderForm isEditing={isEditing} />);
+        act(() => mockRegisteredInputs.accountHolderPostal.onTouched?.(createMock<GestureResponderEvent>({})));
+        act(() => mockRegisteredInputs.accountHolderPostal.onInputChange?.('M5V2H1', 'accountHolderPostal'));
+
+        // When US rules reject it and Canadian rules subsequently replace them
+        act(() => mockRegisteredInputs.accountHolderCountry.onInputChange?.('US', 'accountHolderCountry'));
+        screen.rerender(
+            <HolderForm
+                isEditing={isEditing}
+                fields={buildFields('US')}
+            />,
+        );
+        expect(mockRegisteredInputs.accountHolderPostal.errorText).toBe('Invalid postal code');
+        act(() => mockRegisteredInputs.accountHolderCountry.onInputChange?.('CA', 'accountHolderCountry'));
+        screen.rerender(
+            <HolderForm
+                isEditing={isEditing}
+                fields={buildFields('US', true)}
+            />,
+        );
+        screen.rerender(
+            <HolderForm
+                isEditing={isEditing}
+                fields={buildFields('CA')}
+            />,
+        );
+
+        // Then the stale error clears without losing the value or accepting an invalid Canadian code
+        expect(mockRegisteredInputs.accountHolderPostal.value).toBe('M5V2H1');
+        expect(mockRegisteredInputs.accountHolderPostal.errorText).toBe('');
+        act(() => mockRegisteredInputs.accountHolderPostal.onInputChange?.('10001', 'accountHolderPostal'));
+        expect(mockRegisteredInputs.accountHolderPostal.errorText).toBe('Invalid postal code');
     });
 
     it('handles a holder country supplied by address autocomplete', () => {
