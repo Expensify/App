@@ -22,6 +22,8 @@ const mfaCredentialIDsSelector = (data: OnyxEntry<Account>) => data?.multifactor
 
 const isFromInternalDomainSelector = (account: OnyxEntry<Account>) => account?.isFromInternalDomain;
 
+const isFromPublicDomainSelector = (account: OnyxEntry<Account>) => account?.isFromPublicDomain;
+
 const canSupportLoginSelector = (account: OnyxEntry<Account>) => !!account?.canSupportLogin;
 
 const isTravelOptedOutSelector = (account: OnyxEntry<Account>) => !!account?.isTravelOptedOut;
@@ -41,6 +43,7 @@ export {
     accountGuideDetailsSelector,
     mfaCredentialIDsSelector,
     isFromInternalDomainSelector,
+    isFromPublicDomainSelector,
     canDowngradeSelector,
     canSupportLoginSelector,
     isTravelOptedOutSelector,

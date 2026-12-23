@@ -76,6 +76,8 @@ type ValidateCodeFormProps = {
      * code is sent. Unlike `validateError`, it shows before the user has submitted this form, e.g. when an earlier step rejected the code and this form
      * was opened to ask for a new one. */
     initialValidateCodeError?: TranslationPaths;
+    /** Whether the code can be submitted again unchanged after validateError, because the request failed without using it up (ie the network dropped) */
+    shouldAllowResubmittingSameCode?: boolean;
 
     /** Send failures are displayed without marking the code input invalid. */
     resendError?: Errors;
@@ -111,6 +113,7 @@ function BaseValidateCodeForm({
     validatePendingAction,
     validateError,
     initialValidateCodeError,
+    shouldAllowResubmittingSameCode = false,
     resendError,
     resendAvailableAt,
     handleSubmitForm,
@@ -134,6 +137,7 @@ function BaseValidateCodeForm({
     const [formError, setFormError] = useState<ValidateCodeFormError>({});
     const [shouldShowInitialValidateCodeError, setShouldShowInitialValidateCodeError] = useState(!!initialValidateCodeError);
     const [validateCode, setValidateCode] = useState('');
+    const [submittedValidateCode, setSubmittedValidateCode] = useState('');
 
     const inputValidateCodeRef = useRef<ValidateCodeInputHandle>(null);
     const [account = getEmptyObject<Account>()] = useOnyx(ONYXKEYS.ACCOUNT);
@@ -306,10 +310,22 @@ function BaseValidateCodeForm({
         }
     };
 
+    // latestValidateCodeError only holds an error related to bad validateCode
+    // while validateError holds flow-specific errors
+    const finalValidateError = !isEmptyObject(latestValidateCodeError) ? latestValidateCodeError : validateError;
+
+    // The form submits on its own once the code is complete, so Verify would resend a code the server just rejected and use up another try
+    const isRejectedCodeUnchanged = !!submittedValidateCode && validateCode === submittedValidateCode && !isEmptyObject(finalValidateError) && !shouldAllowResubmittingSameCode;
+
     /**
      * Check that all the form fields are valid, then trigger the submit callback
      */
     const validateAndSubmitForm = () => {
+        // Verify is disabled in this case, but pressing Enter in the code input still lands here
+        if (isRejectedCodeUnchanged) {
+            return;
+        }
+
         // Clear flow specific error
         clearError();
 
@@ -330,6 +346,7 @@ function BaseValidateCodeForm({
         }
 
         setFormError({});
+        setSubmittedValidateCode(validateCode);
         handleSubmitForm(validateCode);
     };
 
@@ -367,9 +384,6 @@ function BaseValidateCodeForm({
         setIsCountdownRunning(false);
     };
 
-    // latestValidateCodeError only holds an error related to bad validateCode
-    // while validateError holds flow-specific errors
-    const finalValidateError = !isEmptyObject(latestValidateCodeError) ? latestValidateCodeError : validateError;
     const codeSendError = !isEmptyObject(resendError) ? resendError : defaultValidateCodeError;
     const shouldShowValidateError = canShowError && !isEmptyObject(finalValidateError);
 
@@ -466,6 +480,7 @@ function BaseValidateCodeForm({
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         isLoading={account?.isLoading || isLoading}
+                        isDisabled={isRejectedCodeUnchanged}
                         sentryLabel={CONST.SENTRY_LABEL.VALIDATE_CODE.VERIFY}
                     >
                         <Button.Text>{submitButtonText ?? translate('common.verify')}</Button.Text>

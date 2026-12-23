@@ -65,6 +65,7 @@ import {
     buildParticipantsFromAccountIDs,
     buildTransactionThread,
     canAddTransaction,
+    canBeExported,
     canDuplicateExpenseIntoSourceReport,
     canBeAutoReimbursed,
     canCreateRequest,
@@ -261,8 +262,6 @@ import {
     parseMovedTransactionReportIDs,
     parseReportRouteParams,
     prepareOnboardingOnyxData,
-    pushTransactionAutoSelectionsOnyxData,
-    pushTransactionViolationsOnyxData,
     reasonForReportToBeInOptionList,
     replaceLocalAttachmentReferences,
     restoreAttachmentAnchorAttributes,
@@ -292,8 +291,9 @@ import {
 } from '@libs/ReportUtils';
 import {buildTransactionsByReportID} from '@libs/TodosUtils';
 import {buildOptimisticTransaction} from '@libs/TransactionUtils';
+import {hasVisibleViolationsForUser} from '@libs/TransactionUtils/violations';
 import {generateAccountID} from '@libs/UserUtils';
-import ViolationsUtils from '@libs/Violations/ViolationsUtils';
+import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import type {ThemeColors} from '@styles/theme/types';
 
@@ -11522,6 +11522,37 @@ describe('ReportUtils', () => {
             // Then the member avatar belongs to the actor of the passed action, so the module-level cache was not read for it
             expect(icons.at(0)?.id).toBe(passedActorAccountID);
             expect(icons.at(0)?.name).toBe('Email Three');
+        });
+
+        it.each([
+            [CONST.REPORT.ACTIONS.TYPE.SUBMITTED, 0, CONST.ACCOUNT_ID.CONCIERGE],
+            [CONST.REPORT.ACTIONS.TYPE.SUBMITTED, passedActorAccountID, passedActorAccountID],
+            [CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED, 0, CONST.ACCOUNT_ID.CONCIERGE],
+        ] as const)('shows the bill processor on a thread replying to a bill %s with processor %s', async (actionName, processor, expectedActorAccountID) => {
+            // Given bill intake saved the submission under the receiver, while the bill's own row credits the processor or Concierge
+            const receiverAccountID = onyxActorAccountID;
+            const createdAction: ReportAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+                reportActionID: '9306',
+                created: '2025-01-20 12:30:02.784',
+                originalMessage: processor ? {processor} : {},
+            };
+            const submittedAction: ReportAction = {
+                actionName,
+                reportActionID: parentReportActionID,
+                actorAccountID: receiverAccountID,
+                created: '2025-01-20 12:30:03.784',
+                message: [{type: 'COMMENT', html: 'submitted', text: 'submitted'}],
+                originalMessage: {amount: 1000, currency: 'USD'},
+            };
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {reportID: parentReportID, type: CONST.REPORT.TYPE.BILL, ownerAccountID: receiverAccountID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {[createdAction.reportActionID]: createdAction, [parentReportActionID]: submittedAction});
+
+            // When the chat list builds the icon of a thread replying to that submission
+            const icons = getIcons({report: chatThread, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails, parentReportAction: submittedAction});
+
+            // Then it shows the same person as the bill's row instead of the receiver
+            expect(icons.at(0)?.id).toBe(expectedActorAccountID);
         });
 
         it('should build the chat thread avatar from the parent report action passed by the caller', async () => {
@@ -26337,9 +26368,7 @@ describe('ReportUtils', () => {
                     {name: CONST.VIOLATIONS.COMPANY_CARD_REQUIRED, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true},
                 ]);
 
-                expect(ViolationsUtils.hasVisibleViolationsForUser(expenseReport, transactionViolationsCollection, currentUserEmail, currentUserAccountID, policyData, [transaction])).toBe(
-                    true,
-                );
+                expect(hasVisibleViolationsForUser(expenseReport, transactionViolationsCollection, currentUserEmail, currentUserAccountID, policyData, [transaction])).toBe(true);
 
                 await Onyx.clear();
             });
@@ -36766,5 +36795,21 @@ describe('getPolicyDescriptionText', () => {
 
         // Then the room shows by name instead of as a hidden room
         expect(text).toBe('Ask in #announce');
+    });
+});
+
+describe('canBeExported', () => {
+    it.each([
+        {statusNum: CONST.REPORT.STATUS_NUM.APPROVED, expected: true},
+        {statusNum: CONST.REPORT.STATUS_NUM.CLOSED, expected: true},
+        {statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED, expected: true},
+        {statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED, expected: false},
+    ])('returns $expected for a bill report with statusNum $statusNum', ({statusNum, expected}) => {
+        // Given a bill report in the specified status
+        const report = {...createRandomReport(1), type: CONST.REPORT.TYPE.BILL, statusNum};
+
+        // When checking whether the report can be exported
+        // Then finished bill reports can be exported and unapproved ones cannot
+        expect(canBeExported(report)).toBe(expected);
     });
 });

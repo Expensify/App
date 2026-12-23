@@ -1,5 +1,6 @@
 import {APPROVER_TYPE, getSelectedApproverType} from '@pages/DynamicReportChangeApproverPage';
 import type {ApproverType} from '@pages/DynamicReportChangeApproverPage';
+import getLoadedReport from '@pages/Search/getLoadedReport';
 import {areAllSelectedPoliciesLoaded, areAllSelectedReportsLoaded, canAddApproverToAllReports, canReassignAllReports, shouldAutoApplyApprover} from '@pages/Search/SearchChangeApproverPage';
 
 import CONST from '@src/CONST';
@@ -296,6 +297,29 @@ describe('SearchChangeApproverPage', () => {
         });
     });
 
+    describe('getLoadedReport', () => {
+        const loadedReport = buildReport('reportA');
+        const inheritedReports: Record<string, Report> = {};
+        Object.setPrototypeOf(inheritedReports, {reportA: loadedReport});
+
+        it.each([
+            ['an own report key', {reportA: loadedReport}, 'reportA', loadedReport],
+            ['an undefined report map', undefined, 'reportA', undefined],
+            ['an undefined report ID', {reportA: loadedReport}, undefined, undefined],
+            ['an empty report ID', {reportA: loadedReport}, '', undefined],
+            ['a missing report ID', {reportA: loadedReport}, 'reportB', undefined],
+            ['an inherited Object.prototype key', {reportA: loadedReport}, 'toString', undefined],
+            ['an inherited report key on the prototype', inheritedReports, 'reportA', undefined],
+        ] as const)('returns the expected report for %s', (_label, onyxReports, reportID, expected) => {
+            // Given an Onyx reports lookup map and a candidate report ID from the selection
+            // When looking up the loaded report without reading inherited prototype properties
+            const result = getLoadedReport(onyxReports, reportID);
+
+            // Then only an own entry on the map is returned, preventing prototype keys from masquerading as loaded reports
+            expect(result).toBe(expected);
+        });
+    });
+
     describe('areAllSelectedReportsLoaded', () => {
         it('should return false until every selected report is in Onyx', () => {
             // Given two selected reports, but only one has been fetched
@@ -305,6 +329,18 @@ describe('SearchChangeApproverPage', () => {
             const result = areAllSelectedReportsLoaded(selectedReports, {reportA: buildReport('reportA')});
 
             // Then wait for both, because a missing report hides Bypass and would make the menu look empty
+            expect(result).toBe(false);
+        });
+
+        it('should return false when a selected report ID only matches an inherited prototype property', () => {
+            // Given a reports map that inherits a report entry from its prototype rather than owning it
+            const inheritedReports: Record<string, Report> = {};
+            Object.setPrototypeOf(inheritedReports, {reportA: buildReport('reportA')});
+
+            // When checking whether the selection's reports are ready
+            const result = areAllSelectedReportsLoaded([{reportID: 'reportA'}], inheritedReports);
+
+            // Then inherited prototype entries do not count as loaded Onyx reports
             expect(result).toBe(false);
         });
 
