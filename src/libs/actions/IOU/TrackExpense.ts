@@ -1558,7 +1558,7 @@ type ConvertTrackedExpenseToRequestParams = {
         reportID: string;
 
         /** The IOU report before the conversion, or undefined when the conversion creates it */
-        existingReport: OnyxEntry<OnyxTypes.Report>;
+        previousReport: OnyxEntry<OnyxTypes.Report>;
         createdReportActionID: string | undefined;
         reportActionID: string;
     };
@@ -1722,7 +1722,7 @@ function buildConvertTrackedExpenseToRequestWrite(convertTrackedExpenseParams: C
     if (workspaceParams) {
         const additionalFailureData = getConvertTrackedExpenseWorkspaceFailureData({
             iouReportID: iouParams.reportID,
-            previousIOUReport: iouParams.existingReport,
+            previousIOUReport: iouParams.previousReport,
             iouCreatedReportActionID: iouParams.createdReportActionID,
             iouReportActionID: iouParams.reportActionID,
             chatReportID: chatParams.reportID,
@@ -2039,7 +2039,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
                 },
                 iouParams: {
                     reportID: iouReport.reportID,
-                    existingReport: previousIOUReport,
+                    previousReport: previousIOUReport,
                     createdReportActionID: createdIOUReportActionID,
                     reportActionID: iouAction.reportActionID,
                 },
@@ -2393,7 +2393,7 @@ function convertBulkTrackedExpensesToIOU({
             },
             iouParams: {
                 reportID: moneyRequestIOUReport.reportID,
-                existingReport: previousMoneyRequestIOUReport,
+                previousReport: previousMoneyRequestIOUReport,
                 createdReportActionID: createdIOUReportActionID,
                 reportActionID: iouAction.reportActionID,
             },
@@ -2912,6 +2912,8 @@ function planTrackExpense(params: CreateTrackExpenseParams): TrackExpensePlan | 
                 transactionThreadReportID,
                 reportPreviewReportActionID: reportPreviewAction?.reportActionID,
                 chatReportID: chatReport?.reportID,
+                // Only sharing reads the chat, to invite the accountant
+                chatReport: undefined,
                 isLinkedTrackedExpenseReportArchived: transactionData.isLinkedTrackedExpenseReportArchived,
             };
             const trackedExpenseParams: TrackedExpenseParams = {

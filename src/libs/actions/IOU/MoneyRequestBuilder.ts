@@ -1500,7 +1500,8 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
     const shouldCreateNewMoneyRequestReport = isSplitExpense
         ? false
         : shouldCreateNewMoneyRequestReportReportUtils(iouReport, chatReport, isScanRequest, isASAPSubmitBetaEnabled, rules, action, !!moneyRequestReportID);
-    const previousIOUReport = shouldCreateNewMoneyRequestReport ? undefined : (iouReport ?? undefined);
+    // Read from Onyx rather than using iouReport, which can be the previous batch item's in-memory report that Onyx doesn't have yet
+    const previousIOUReport = shouldCreateNewMoneyRequestReport ? undefined : allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${iouReport?.reportID}`];
 
     // Generate IDs upfront so we can pass them to buildOptimisticExpenseReport for formula computation
     const optimisticTransactionID = existingTransactionID ?? providedOptimisticTransactionID ?? rand64();

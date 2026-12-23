@@ -27,7 +27,7 @@ type TrackedExpenseReportInformation = {
     chatReportID: string | undefined;
 
     /** The chat at `chatReportID` as it is in Onyx, so sharing can skip an accountant who is already in it. Only read when sharing, and undefined while the chat is still a draft. */
-    chatReport?: OnyxEntry<OnyxTypes.Report>;
+    chatReport: OnyxEntry<OnyxTypes.Report>;
     isLinkedTrackedExpenseReportArchived: boolean | undefined;
 };
 
