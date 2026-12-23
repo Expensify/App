@@ -115,6 +115,51 @@ describe('useBillTaskCounts', () => {
         expect(result.current).toEqual({billsToApprove: 1, billsToPay: 0});
     });
 
+    it('does not count a bill to pay for a policy admin when another user is the policy reimburser', async () => {
+        // Given an approved bill on a policy where the current user is an admin, but another user is the reimburser
+        mockBillPayBeta(true);
+        await setReports([billToPay]);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {reimburser: 'other-reimburser@example.com'});
+        await waitForBatchedUpdatesWithAct();
+
+        // When Home reads the bill task counts
+        const {result} = renderHook(() => useBillTaskCounts());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the bill is not counted, matching the Ready to pay search that lists the bill only for the reimburser
+        expect(result.current).toEqual({billsToApprove: 0, billsToPay: 0});
+    });
+
+    it('counts a bill to pay for a policy admin when no policy reimburser is set', async () => {
+        // Given an approved bill on a policy where the current user is an admin and no reimburser is set
+        mockBillPayBeta(true);
+        await setReports([billToPay]);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {reimburser: null});
+        await waitForBatchedUpdatesWithAct();
+
+        // When Home reads the bill task counts
+        const {result} = renderHook(() => useBillTaskCounts());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the bill counts for the admin because Ready to pay lists it when no reimburser is set
+        expect(result.current).toEqual({billsToApprove: 0, billsToPay: 1});
+    });
+
+    it('does not count a bill to pay for a payments admin when no policy reimburser is set', async () => {
+        // Given an approved bill on a policy where the current user is a payments admin and no reimburser is set
+        mockBillPayBeta(true);
+        await setReports([billToPay]);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {role: CONST.POLICY.ROLE.PAYMENTS_ADMIN, reimburser: null});
+        await waitForBatchedUpdatesWithAct();
+
+        // When Home reads the bill task counts
+        const {result} = renderHook(() => useBillTaskCounts());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the bill is not counted because Ready to pay lists it only for policy admins when no reimburser is set
+        expect(result.current).toEqual({billsToApprove: 0, billsToPay: 0});
+    });
+
     it('returns no counts without the newDotBillPay beta', async () => {
         // Given bills that wait for the user, but no newDotBillPay beta
         mockBillPayBeta(false);
