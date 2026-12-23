@@ -441,7 +441,7 @@ function InsightsChartCard({
                 size={CONST.BUTTON_SIZE.SMALL}
                 testID={`insightsChartMenu-${chart.graphKey}`}
                 sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU}
-                menuItems={[...(excludeAction ? [excludeAction] : []), ...shownMenuActions].map((action) => ({shouldCallAfterModalHide: true, ...action}))}
+                menuItems={[...(excludeAction ? [excludeAction] : []), ...shownMenuActions].map((action) => ({key: action.sentryLabel, shouldCallAfterModalHide: true, ...action}))}
                 accessibilityLabel={chartMenuAccessibilityLabel}
             />
         );
