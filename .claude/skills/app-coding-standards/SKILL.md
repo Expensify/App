@@ -65,7 +65,7 @@ Before opening a PR, the `ship-pr` skill (`.claude/skills/ship-pr/SKILL.md`) che
 - [CONSISTENCY-10](rules/consistency-10-jsdoc.md) — Follow the JSDoc style guidelines and document props only where there is something to say
 - [CONSISTENCY-11](rules/consistency-11-no-todo-comments.md) — Track future work in an issue, not a TODO comment
 - [CONSISTENCY-12](rules/consistency-12-callback-named-for-action.md) — Name callbacks for what they do, not the event they handle
-- [CONSISTENCY-14](rules/consistency-14-comment-why.md) — Explain code with names and hard checks (types, tests, lint), not comments
+- [CONSISTENCY-14](rules/consistency-14-no-explanatory-comments.md) — Explain code with names and hard checks (types, tests, lint), not comments
 - [CONSISTENCY-16](rules/consistency-16-no-ai-jargon.md) — No AI-generated jargon in code or comments
 - [CONSISTENCY-17](rules/consistency-17-plural-form.md) — Pluralize with PluralForm, not ternaries on a count
 - [CONSISTENCY-19](rules/consistency-19-copy-grammar-and-case.md) — User-facing copy is grammatical and sentence case
