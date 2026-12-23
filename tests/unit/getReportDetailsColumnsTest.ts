@@ -1,4 +1,4 @@
-import getReportDetailsColumns from '@libs/getReportDetailsColumns';
+import getReportDetailsColumns, {getExpenseFieldsVisibility} from '@libs/getReportDetailsColumns';
 
 import CONST from '@src/CONST';
 import type {Report} from '@src/types/onyx';
@@ -30,5 +30,22 @@ describe('getReportDetailsColumns', () => {
 
         // Then its fields follow the workspace selection instead of the personal IOU defaults.
         expect(columns).toContain(CONST.SEARCH.TABLE_COLUMNS.MCC);
+    });
+
+    it('shows every expense field when no columns are configured', () => {
+        // Given no configured report columns, the expense details have no field preference to follow.
+        const visibility = getExpenseFieldsVisibility([]);
+
+        // Then every optional field stays visible, so existing expense details are unchanged.
+        expect(Object.values(visibility).every(Boolean)).toBe(true);
+    });
+
+    it('shows only the configured expense fields when columns are configured', () => {
+        // Given configured report columns that include Category but not Tag.
+        const visibility = getExpenseFieldsVisibility([CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT, CONST.SEARCH.TABLE_COLUMNS.CATEGORY]);
+
+        // Then the expense details show Category and hide Tag, following the configured columns.
+        expect(visibility[CONST.SEARCH.TABLE_COLUMNS.CATEGORY]).toBe(true);
+        expect(visibility[CONST.SEARCH.TABLE_COLUMNS.TAG]).toBe(false);
     });
 });

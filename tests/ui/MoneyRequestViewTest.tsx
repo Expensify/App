@@ -320,7 +320,7 @@ describe('MoneyRequestView edit fields', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then both values remain visible so the user can verify the final transaction before confirming it.
-        expect(screen.getByTestId('menu-item-common.description')).toBeOnTheScreen();
+        expect(screen.getByLabelText(fieldLabel('common.description'))).toBeOnTheScreen();
         expect(screen.getByLabelText(fieldLabel('common.category'))).toBeOnTheScreen();
     });
 
