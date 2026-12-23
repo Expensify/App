@@ -61,12 +61,13 @@ function buildAdminPolicies(count: number) {
     return policies;
 }
 
-async function setUpDomainAdminWithPolicies(policyCount: number) {
+async function setUpDomainAdminWithPolicies(policyCount: number, validated = true) {
     await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID);
     await act(async () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {
             accountID: DOMAIN_ACCOUNT_ID,
             email: 'user@test.com',
+            validated,
             ...DOMAIN_ADMIN_ACCESS,
         });
         await Onyx.mergeCollection(ONYXKEYS.COLLECTION.POLICY, buildAdminPolicies(policyCount));
@@ -299,6 +300,20 @@ describe('Domain group preferred workspace pages', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the not found page is shown instead of the workspace selector
+            expect(screen.getByTestId('NotFoundPage')).toBeTruthy();
+            expect(screen.queryByTestId('DomainGroupPreferredWorkspacePage')).toBeNull();
+        });
+
+        it('blocks access when the domain is not verified', async () => {
+            // Given a domain admin of an unverified domain with a group that already has a preferred workspace
+            await setUpDomainAdminWithPolicies(3, false);
+            await setUpSecurityGroup(GROUP_ID, {enableRestrictedPrimaryPolicy: true, restrictedPrimaryPolicyID: 'policy01'});
+
+            // When the preferred workspace selector is opened for that group
+            renderEditPreferredWorkspacePage();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the not found page is shown, because only a verified domain can change the preferred workspace
             expect(screen.getByTestId('NotFoundPage')).toBeTruthy();
             expect(screen.queryByTestId('DomainGroupPreferredWorkspacePage')).toBeNull();
         });

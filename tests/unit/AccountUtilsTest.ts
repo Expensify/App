@@ -1,5 +1,6 @@
 import type {Account} from '../../src/types/onyx';
 
+import CONST from '../../src/CONST';
 import AccountUtils from '../../src/libs/AccountUtils';
 
 describe('AccountUtils', () => {
@@ -89,6 +90,26 @@ describe('AccountUtils', () => {
             const account: Account = {};
 
             expect(AccountUtils.hasValidateCodeExtendedAccess(account)).toBe(false);
+        });
+    });
+
+    describe('getDelegateRole', () => {
+        it.each([CONST.DELEGATE_ROLE.ALL, CONST.DELEGATE_ROLE.SUBMITTER])('returns the role for valid delegate role %s', (role) => {
+            // Given a recognized delegate role string from CONST.DELEGATE_ROLE
+            // When resolving the role
+            const result = AccountUtils.getDelegateRole(role);
+
+            // Then the same typed DelegateRole is returned
+            expect(result).toBe(role);
+        });
+
+        it.each(['invalid', '', undefined])('returns undefined for invalid or missing role %s', (role) => {
+            // Given an unrecognized or missing role value
+            // When resolving the role
+            const result = AccountUtils.getDelegateRole(role);
+
+            // Then undefined is returned instead of treating it as a valid role
+            expect(result).toBeUndefined();
         });
     });
 });
