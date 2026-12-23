@@ -16,9 +16,14 @@ describe('ReportSettingsColumns route and navigation', () => {
         });
 
         it('should include workspace context when customizing fields for an unreported expense', () => {
-            expect(ROUTES.REPORT_SETTINGS_COLUMNS.getRoute('111', true, {policyID: '222', transactionID: '333'})).toBe(
-                'r/111/settings/columns?isCustomizeFields=true&policyID=222&transactionID=333',
-            );
+            // Given an unreported expense whose fields come from the workspace it would move to, not from its Self-DM report
+            const context = {policyID: '222', transactionID: '333'};
+
+            // When building the Customize fields route for that expense
+            const route = ROUTES.REPORT_SETTINGS_COLUMNS.getRoute('111', true, context);
+
+            // Then the route carries the workspace and expense, so the picker can show that workspace's fields
+            expect(route).toBe('r/111/settings/columns?isCustomizeFields=true&policyID=222&transactionID=333');
         });
 
         it('should generate unique paths for different report IDs', () => {
