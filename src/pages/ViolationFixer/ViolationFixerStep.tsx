@@ -47,23 +47,26 @@ type CardDraft = {
 };
 
 type ViolationFixerStepProps = ExpenseIDs & {
-    /** The expense after this one, shown behind the card. Undefined on the last card. */
-    nextExpense?: ExpenseIDs;
+    /** The expenses after this one in the queue, which show behind the card */
+    expensesAfter: ExpenseIDs[];
 
     /** Place of the card in the queue */
     currentIndex: number;
 
-    /** How many expenses follow this one in the queue, which sets how many cards show behind it */
-    expensesAfterCount: number;
+    /**
+     * Moves past the card once it is saved. The settled expenses leave the cards still to come, and the passed over ones still
+     * to come move behind the next card.
+     */
+    onSaved: (settledTransactionIDs: string[], passedOverTransactionIDs: string[]) => void;
 
-    /** Moves past the card once it is saved, dropping the given expenses from the cards still to come */
-    onSaved: (settledTransactionIDs: string[]) => void;
-
-    /** Moves past the card once it is ignored, or saved with violations left, dropping the given expenses from the cards still to come */
-    onSkipped: (settledTransactionIDs: string[]) => void;
+    /**
+     * Moves past the card once it is ignored, or saved with violations left. The settled expenses leave the cards still to
+     * come, and the passed over ones still to come move behind the next card.
+     */
+    onSkipped: (settledTransactionIDs: string[], passedOverTransactionIDs: string[]) => void;
 };
 
-function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex, expensesAfterCount, onSaved, onSkipped}: ViolationFixerStepProps) {
+function ViolationFixerStep({transactionID, reportID, expensesAfter, currentIndex, onSaved, onSkipped}: ViolationFixerStepProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const data = useViolationFixerCardData(transactionID, reportID);
@@ -109,7 +112,7 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex,
         scrollTo(scrollViewRef, 0, 0, true);
     };
 
-    const {saveAndAdvance, ignoreAndAdvance, isResolved, canSave} = useSaveAndAdvanceViolationFixerCard({
+    const {saveAndAdvance, ignoreAndAdvance, isResolved, canSave, passedOverTransactionIDs} = useSaveAndAdvanceViolationFixerCard({
         transactionID,
         data,
         draft,
@@ -117,6 +120,11 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex,
         onSaved,
         onSkipped,
     });
+    // The expenses this card takes with it are left out of the stack behind it, so the card that moves up as it flies off
+    // is the one that comes next, and nothing is swapped in once the save lands.
+    const passedOverTransactionIDSet = new Set(passedOverTransactionIDs);
+    const expensesBehind = expensesAfter.filter((expense) => !passedOverTransactionIDSet.has(expense.transactionID));
+    const nextExpense = expensesBehind.at(0);
     const shouldShowSkipHint = !isResolved && !hasEditableFix(data.fixes);
     // Any other row can be fixed on the full expense, so the hint says only an admin can help when every row is admin-only.
     const isAdminOnly = data.fixes.every((fix) => fix.type === VIOLATION_FIX_TYPE.READ_ONLY);
@@ -145,7 +153,7 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex,
                     <SwipeableCardStack
                         ref={cardStackRef}
                         topCardIndex={currentIndex}
-                        cardsBehindCount={expensesAfterCount}
+                        cardsBehindCount={expensesBehind.length}
                         canSwipeRight={canSave}
                         onSwipeRight={saveAndAdvance}
                         onSwipeLeft={ignoreAndAdvance}

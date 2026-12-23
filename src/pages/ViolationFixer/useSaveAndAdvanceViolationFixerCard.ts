@@ -34,11 +34,17 @@ type SaveAndAdvanceViolationFixerCardParams = {
     /** Empties the card's draft after a save that keeps the card open */
     resetDraft: () => void;
 
-    /** Moves past a card whose expense no longer needs review, dropping the given expenses from the cards still to come */
-    onSaved: (settledTransactionIDs: string[]) => void;
+    /**
+     * Moves past a card whose expense no longer needs review. The settled expenses leave the cards still to come, and the
+     * passed over ones still to come move behind the next card.
+     */
+    onSaved: (settledTransactionIDs: string[], passedOverTransactionIDs: string[]) => void;
 
-    /** Moves past a card whose expense still needs review, so it counts as skipped, dropping the given expenses from the cards still to come */
-    onSkipped: (settledTransactionIDs: string[]) => void;
+    /**
+     * Moves past a card whose expense still needs review, so it counts as skipped. The settled expenses leave the cards still
+     * to come, and the passed over ones still to come move behind the next card.
+     */
+    onSkipped: (settledTransactionIDs: string[], passedOverTransactionIDs: string[]) => void;
 };
 
 function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetDraft, onSaved, onSkipped}: SaveAndAdvanceViolationFixerCardParams) {
@@ -52,9 +58,11 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
     // They belong to the card they were kept for, so the next card starts from its own.
     const [cardDuplicates, setCardDuplicates] = useState({transactionID, duplicateTransactionIDs});
     const cardDuplicateTransactionIDs = cardDuplicates.transactionID === transactionID ? cardDuplicates.duplicateTransactionIDs : duplicateTransactionIDs;
-    if (duplicateTransactionIDs.length > 0 && duplicateTransactionIDs.join() !== cardDuplicateTransactionIDs.join()) {
+    if (duplicateTransactionIDs.length > 0 && (cardDuplicates.transactionID !== transactionID || duplicateTransactionIDs.join() !== cardDuplicates.duplicateTransactionIDs.join())) {
         setCardDuplicates({transactionID, duplicateTransactionIDs});
     }
+    // "Keep all" settles the duplicate's other expenses with this card, so the stack leaves them out of the card behind it.
+    const passedOverTransactionIDs = draft.shouldKeepAllDuplicates ? cardDuplicateTransactionIDs : [];
     const saveDraft = useSaveViolationFixerDraft({
         transaction: data.transaction,
         expenseReport: data.expenseReport,
@@ -159,9 +167,9 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
         try {
             const [settledTransactionIDs, isStillFlagged] = await Promise.all([getSettledDuplicateTransactionIDs(), needsReview(transactionID)]);
             if (isStillFlagged) {
-                onSkipped(settledTransactionIDs);
+                onSkipped(settledTransactionIDs, passedOverTransactionIDs);
             } else {
-                onSaved(settledTransactionIDs);
+                onSaved(settledTransactionIDs, passedOverTransactionIDs);
             }
             return true;
         } catch (error) {
@@ -169,7 +177,7 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
             Log.warn('[ViolationFixer] Checking a saved card failed', {
                 error: String(error),
             });
-            onSkipped([]);
+            onSkipped([], passedOverTransactionIDs);
             return true;
         }
     };
@@ -181,13 +189,13 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
         const settledTransactionIDs = await getSettledDuplicateTransactionIDs();
         // A card whose violations are already gone doesn't stay in the to-dos, so it counts as done however it leaves.
         if (isResolved) {
-            onSaved(settledTransactionIDs);
+            onSaved(settledTransactionIDs, passedOverTransactionIDs);
             return;
         }
-        onSkipped(settledTransactionIDs);
+        onSkipped(settledTransactionIDs, passedOverTransactionIDs);
     };
 
-    return {saveAndAdvance, ignoreAndAdvance, isResolved, canSave};
+    return {saveAndAdvance, ignoreAndAdvance, isResolved, canSave, passedOverTransactionIDs};
 }
 
 export default useSaveAndAdvanceViolationFixerCard;

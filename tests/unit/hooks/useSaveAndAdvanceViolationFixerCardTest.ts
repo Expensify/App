@@ -39,6 +39,8 @@ jest.mock('@pages/home/ForYouSection/useReviewFlaggedExpenses', () => ({
 const missingCategory: TransactionViolation = {type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.MISSING_CATEGORY};
 const duplicate: TransactionViolation = {type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION};
 const categoryFix: ViolationFix = {type: VIOLATION_FIX_TYPE.CATEGORY, violations: [missingCategory]};
+const DUPLICATE_TRANSACTION_ID = '2';
+const duplicateFix: ViolationFix = {type: VIOLATION_FIX_TYPE.DUPLICATE, violations: [duplicate], duplicateTransactionIDs: [DUPLICATE_TRANSACTION_ID]};
 
 function buildTransaction(transactionID: string): Transaction {
     return {transactionID, reportID: REPORT_ID, amount: 100, currency: 'USD', created: '2026-01-01', merchant: 'Cafe'};
@@ -46,11 +48,8 @@ function buildTransaction(transactionID: string): Transaction {
 
 const expenseReport = {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE} as Report;
 
-function renderCard({fixes = [categoryFix], draft = {category: 'Meals'}}: {fixes?: ViolationFix[]; draft?: ViolationFixerDraft} = {}) {
-    const resetDraft = jest.fn();
-    const onSaved = jest.fn();
-    const onSkipped = jest.fn();
-    const data: ViolationFixerCardData = {
+function buildCardData(fixes: ViolationFix[]): ViolationFixerCardData {
+    return {
         transaction: buildTransaction(TRANSACTION_ID),
         expenseReport,
         transactionThreadReport: undefined,
@@ -68,6 +67,13 @@ function renderCard({fixes = [categoryFix], draft = {category: 'Meals'}}: {fixes
         canPickTax: true,
         canEditReceipt: true,
     };
+}
+
+function renderCard({fixes = [categoryFix], draft = {category: 'Meals'}}: {fixes?: ViolationFix[]; draft?: ViolationFixerDraft} = {}) {
+    const resetDraft = jest.fn();
+    const onSaved = jest.fn();
+    const onSkipped = jest.fn();
+    const data = buildCardData(fixes);
     const {result} = renderHook(() => useSaveAndAdvanceViolationFixerCard({transactionID: TRANSACTION_ID, data, draft, resetDraft, onSaved, onSkipped}));
     return {result, resetDraft, onSaved, onSkipped};
 }
@@ -229,5 +235,44 @@ describe('useSaveAndAdvanceViolationFixerCard', () => {
         expect(onSaved).toHaveBeenCalledTimes(1);
         expect(onSkipped).not.toHaveBeenCalled();
         expect(mockSaveDraft).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        // "Keep all" settles the other expense with this card, so the stack showed the card after it behind this one
+        {name: 'with "Keep all"', draft: {shouldKeepAllDuplicates: true}, expectedPassedOverTransactionIDs: [DUPLICATE_TRANSACTION_ID]},
+        {name: 'without "Keep all"', draft: {category: 'Meals'}, expectedPassedOverTransactionIDs: []},
+    ])("passes over the duplicate's other expense only when the card leaves $name", async ({draft, expectedPassedOverTransactionIDs}) => {
+        // Given a duplicate card whose other expense still needs review
+        mockFlaggedTransactionIDs = new Set([DUPLICATE_TRANSACTION_ID]);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${DUPLICATE_TRANSACTION_ID}`, buildTransaction(DUPLICATE_TRANSACTION_ID));
+        });
+        const {result, onSaved} = renderCard({fixes: [duplicateFix, categoryFix], draft});
+
+        // When the user presses Next
+        await act(async () => {
+            await result.current.saveAndAdvance();
+        });
+
+        // Then the queue is told which expenses the stack left out behind the card, so any still to do come after the next card
+        expect(result.current.passedOverTransactionIDs).toEqual(expectedPassedOverTransactionIDs);
+        expect(onSaved).toHaveBeenCalledWith([], expectedPassedOverTransactionIDs);
+    });
+
+    it("keeps passing over the duplicate's other expense after the save clears the duplicate on a later card", () => {
+        // Given the hook mounted on an earlier card, as the step keeps it from card to card
+        const callbacks = {resetDraft: jest.fn(), onSaved: jest.fn(), onSkipped: jest.fn()};
+        const {result, rerender} = renderHook(
+            ({transactionID, fixes}: {transactionID: string; fixes: ViolationFix[]}) =>
+                useSaveAndAdvanceViolationFixerCard({transactionID, data: buildCardData(fixes), draft: {shouldKeepAllDuplicates: true}, ...callbacks}),
+            {initialProps: {transactionID: '0', fixes: [categoryFix]}},
+        );
+
+        // When the duplicate card comes up with "Keep all" picked, and its save then clears the duplicate violation
+        rerender({transactionID: TRANSACTION_ID, fixes: [duplicateFix]});
+        rerender({transactionID: TRANSACTION_ID, fixes: []});
+
+        // Then the other expense is still left out of the card behind, so the card that moved up stays there
+        expect(result.current.passedOverTransactionIDs).toEqual([DUPLICATE_TRANSACTION_ID]);
     });
 });

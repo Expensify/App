@@ -26,10 +26,9 @@ function ViolationFixerPage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
-    const isViolationFixerEnabled = isBetaEnabled(CONST.BETAS.VIOLATION_FIXER);
+    const isViolationFixerEnabled = isBetaEnabled(CONST.BETAS.VIOLATIONS_FIXER);
     const {queue, currentIndex, skippedCount, advance, advanceSkipped} = useViolationFixerQueue(isViolationFixerEnabled);
     const currentExpense = queue?.at(currentIndex);
-    const nextExpense = queue?.at(currentIndex + 1);
     const isDone = !!queue && !currentExpense;
 
     // The span ends when the first card lays out; leaving before that, or with nothing to review, drops it.
@@ -56,9 +55,8 @@ function ViolationFixerPage() {
             <ViolationFixerStep
                 transactionID={currentExpense.transactionID}
                 reportID={currentExpense.reportID}
-                nextExpense={nextExpense}
+                expensesAfter={queue.slice(currentIndex + 1)}
                 currentIndex={currentIndex}
-                expensesAfterCount={queue.length - currentIndex - 1}
                 onSaved={advance}
                 onSkipped={advanceSkipped}
             />
