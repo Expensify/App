@@ -59,7 +59,7 @@ function RejectReasonPage({route}: RejectReasonPageProps) {
             return;
         }
 
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces prepareRejectMoneyRequestData's module-level Onyx.connect reads (getAllReports, getAllTransactions) and the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value, neither of which read a Search snapshot
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Reject has always checked the expense's current report in live Onyx, not the Search snapshot.
         const [rules, allTransactions, allTransactionViolations, allReports] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.COLLECTION.TRANSACTION,
