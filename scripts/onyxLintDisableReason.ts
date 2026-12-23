@@ -43,7 +43,15 @@ const ONYX_SNAPSHOT_KEY_RULE: ReasonedRule = {
     message: `A disable of rulesdir/no-onyx-get-snapshot-key gives no reason, or is a block eslint-disable or oxlint-disable or an eslint config comment. Each exception must say, on the line it covers, why live data is right for this Search snapshot key, so a reviewer can judge it. Use eslint-disable-next-line or eslint-disable-line with a reason of at least ${MIN_REASON_LENGTH} letters or digits after \`--\`, for example: \`// eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect used only by handlers, never read a snapshot\`.`,
 };
 
-const REASONED_RULES: ReasonedRule[] = [ONYX_SNAPSHOT_KEY_RULE];
+const CONNECT_WITHOUT_VIEW_RULE: ReasonedRule = {
+    id: 'no-restricted-properties',
+    name: 'no-restricted-properties',
+    appliesTo: isCheckedSourceFile,
+    searchTerms: ['no-restricted-properties', 'connectWithoutView', DIRECTIVE_SEARCH_TERM],
+    message: `In a file that uses Onyx.connectWithoutView, every disable of no-restricted-properties must cover one line and give a reason of at least ${MIN_REASON_LENGTH} letters or digits after \`--\`, for example: \`// eslint-disable-next-line no-restricted-properties -- the network layer reads the session outside React\`.`,
+};
+
+const REASONED_RULES: ReasonedRule[] = [ONYX_SNAPSHOT_KEY_RULE, CONNECT_WITHOUT_VIEW_RULE];
 
 type UnreasonedDisable = {
     file: string;

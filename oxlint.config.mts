@@ -542,6 +542,12 @@ export default await buildOxlintConfig({
                     {object: 'Image', property: 'getSize', message: 'Usage of Image.getSize is restricted. Please use the `react-native-image-size`.'},
                     {object: 'HybridAppModule', property: 'isHybridApp', message: 'Use CONFIG.IS_HYBRID_APP instead.'},
                     {object: 'HybridAppModule', property: 'closeReactNativeApp', message: 'Use `closeReactNativeApp` from `@userActions/HybridApp` instead.'},
+                    {
+                        object: 'Onyx',
+                        property: 'connectWithoutView',
+                        message:
+                            'Take the data as a parameter or read it with useOnyx. If neither can work, disable this line with a reason after `--`. See contributingGuides/philosophies/ONYX-DATA-MANAGEMENT.md.',
+                    },
                     {property: 'toReversed', message: 'Array.prototype.toReversed is not supported in all app runtimes. Use [...array].reverse() instead.'},
                 ],
                 // The lint pipeline keeps this diagnostic only when React Compiler memoizes the file.
