@@ -2971,7 +2971,12 @@ describe('actions/IOU', () => {
             it('updates the report preview found in participantChatReportActions when the chat is found by participants', () => {
                 // Given an expense from global create, so there is no report and the 1:1 chat is found by its participants,
                 // and the chat's preview action is given only through participantChatReportActions
-                const requestMoneyInformation = {...buildRequestMoneyInformation(), report: undefined, participantChatReportActions: chatReportActionsWithPreview};
+                const requestMoneyInformation = {
+                    ...buildRequestMoneyInformation(),
+                    report: undefined,
+                    participantChatReportActions: chatReportActionsWithPreview,
+                    participantChatReportID: DM_CHAT_REPORT_ID,
+                };
 
                 // When it is planned
                 const plan = planRequestMoney(requestMoneyInformation);

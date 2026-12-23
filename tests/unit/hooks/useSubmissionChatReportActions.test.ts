@@ -40,8 +40,9 @@ describe('useSubmissionChatReportActions', () => {
         const {result} = renderHook(() => useSubmissionChatReportActions(buildChatReport(), OTHER_USER_PARTICIPANT, CURRENT_USER_ACCOUNT_ID));
         await waitForBatchedUpdatesWithAct();
 
-        // Then both chats' actions are returned, because only the builder knows which of them the expense is added to
-        expect(result.current).toEqual({parentChatReportActions: reportChatActions, participantChatReportActions: participantChatActions});
+        // Then both chats' actions are returned, because only the builder knows which of them the expense is added to.
+        // The 1:1 chat's ID comes with them, so the builder only uses them when it picks that same chat.
+        expect(result.current).toEqual({parentChatReportActions: reportChatActions, participantChatReportActions: participantChatActions, participantChatReportID: oneOnOneChatReportID});
     });
 
     it('reads the actions of the participant workspace chat', async () => {
@@ -54,7 +55,7 @@ describe('useSubmissionChatReportActions', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the workspace chat's actions are returned for the participant, and there is no report chat to read
-        expect(result.current).toEqual({parentChatReportActions: undefined, participantChatReportActions: participantChatActions});
+        expect(result.current).toEqual({parentChatReportActions: undefined, participantChatReportActions: participantChatActions, participantChatReportID: workspaceChatReportID});
     });
 
     it('reads the actions of the chat an expense report belongs to', async () => {

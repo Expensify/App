@@ -242,6 +242,9 @@ type RequestMoneyInformation = {
     /** Report actions of the participant's existing chat, which is their workspace chat or the 1:1 chat found by `getChatByParticipants` */
     participantChatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
 
+    /** The chat `participantChatReportActions` belong to. They are ignored when the expense goes to another chat */
+    participantChatReportID?: string;
+
     /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
     currentUserPersonalDetails?: CurrentUserPersonalDetails;
 };
@@ -302,6 +305,8 @@ type MoneyRequestInformationParams = {
     parentChatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
     /** Report actions of the participant's existing chat, which is their policy expense chat or the 1:1 chat found by `getChatByParticipants` */
     participantChatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+    /** The chat `participantChatReportActions` belong to. They are ignored when the expense goes to another chat */
+    participantChatReportID?: string;
     /** Keeps a newly created optimistic expense report open when auto-submit is deferred for a batch item. */
     shouldDeferAutoSubmit?: boolean;
 
@@ -1391,6 +1396,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         personalDetailsByLogins,
         parentChatReportActions,
         participantChatReportActions,
+        participantChatReportID,
         shouldDeferAutoSubmit,
         currentUserPersonalDetails,
     } = moneyRequestInformation;
@@ -1779,9 +1785,16 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         });
 
     // An existing chat report is either the parent chat report or the participant's chat. A new optimistic chat report has no actions yet.
+    // Callers find the participant's 1:1 chat with their own lookup, which can pick another DM with the same participants than
+    // getChatByParticipants does. Actions of the wrong chat would hide its report preview, so they are only used when the IDs match,
+    // otherwise getReportPreviewReportAction falls back to its own lookup.
     let chatReportActions: OnyxEntry<OnyxTypes.ReportActions>;
     if (!isNewChatReport) {
-        chatReportActions = chatReport.reportID === parentChatReport?.reportID ? parentChatReportActions : participantChatReportActions;
+        if (chatReport.reportID === parentChatReport?.reportID) {
+            chatReportActions = parentChatReportActions;
+        } else if (chatReport.reportID === participantChatReportID) {
+            chatReportActions = participantChatReportActions;
+        }
     }
 
     let reportPreviewAction = shouldCreateNewMoneyRequestReport

@@ -141,7 +141,11 @@ function useRequestMoneySubmission({
     });
 
     const [storedTransactions] = useTransactionsByID(transactions?.map((tx) => tx.transactionID));
-    const {parentChatReportActions, participantChatReportActions} = useSubmissionChatReportActions(report, selectedParticipants.at(0), currentUserPersonalDetails.accountID);
+    const {parentChatReportActions, participantChatReportActions, participantChatReportID} = useSubmissionChatReportActions(
+        report,
+        selectedParticipants.at(0),
+        currentUserPersonalDetails.accountID,
+    );
 
     const {
         taskReport: viewTourTaskReport,
@@ -332,6 +336,7 @@ function useRequestMoneySubmission({
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
                 parentChatReportActions,
                 participantChatReportActions,
+                participantChatReportID,
                 currentUserPersonalDetails,
             });
             if (requestMoneyPlan) {
