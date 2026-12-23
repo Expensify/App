@@ -109,6 +109,7 @@ You can use the following operators to filter reports:
 | `report-id:` | Filter by unique report reference | `report-id:123456789` |
 | `status:` | Filter by report status (`draft`, `outstanding`, `approved`, `paid`, `done`) | `status:approved` |
 | `submitted:` / `approved:` / `paid:` / `exported:` | Filter by the corresponding date using absolute or relative dates, or comparison operators for a date range | `submitted>=2024-01-01 submitted<=2024-01-31` |
+| `export-failed:` | Filter by the date of a report's current export failure using absolute or relative dates, or comparison operators for a date range. Use `-export-failed:never` to find reports whose latest export failed | `type:expense-report -export-failed:never` |
 | `exported-to:` | Filter by where reports or expenses were exported, such as a connected accounting integration | `exported-to:QuickBooks` |
 | `title:` | Filter by report title | `title:"January Expenses"` |
 | `total:` | Filter by report total using relative comparisons | `total:>1000` |

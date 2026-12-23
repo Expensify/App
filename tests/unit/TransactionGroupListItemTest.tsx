@@ -60,6 +60,7 @@ jest.mock('@libs/SearchUIUtils', () => ({
     getSuggestedSearchesVisibility: jest.fn(() => ({visibility: {}, shouldShowExpensifyCard: false})),
     isTodoSearch: jest.fn(() => false),
     isCreatedDateType: jest.fn(() => false),
+    isReportSearchType: jest.fn((type: string) => type === 'expense-report' || type === 'bill'),
     isCashBackWithdrawalGroup: jest.fn((item: Record<string, unknown>) => item.groupedBy === 'withdrawal-id' && !!item.isCashBack),
     getSettlementStatus: jest.fn(() => undefined),
     getSettlementStatusBadgeProps: jest.fn(() => null),

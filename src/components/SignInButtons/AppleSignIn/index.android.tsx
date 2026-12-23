@@ -1,7 +1,5 @@
 import IconButton from '@components/SignInButtons/IconButton';
 
-import useOnyx from '@hooks/useOnyx';
-
 import Log from '@libs/Log';
 
 import {beginAppleSignIn} from '@userActions/Session';
@@ -14,6 +12,7 @@ import type {AndroidConfig} from '@invertase/react-native-apple-authentication';
 
 import {appleAuthAndroid} from '@invertase/react-native-apple-authentication';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import type AppleSignInProps from './types';
 
@@ -46,8 +45,8 @@ function appleSignInRequest(): Promise<string | undefined> {
  * Apple Sign In button for Android.
  */
 function AppleSignIn({onPress = () => {}}: AppleSignInProps) {
-    const [preferredLocale] = useOnyx(ONYXKEYS.NVP_PREFERRED_LOCALE);
-    const handleSignIn = () => {
+    const signInWithApple = async () => {
+        const preferredLocale = await Onyx.get(ONYXKEYS.NVP_PREFERRED_LOCALE);
         appleSignInRequest()
             .then((token) => beginAppleSignIn(token, preferredLocale))
             .catch((error: Record<string, unknown>) => {
@@ -61,7 +60,7 @@ function AppleSignIn({onPress = () => {}}: AppleSignInProps) {
         <IconButton
             onPress={() => {
                 onPress();
-                handleSignIn();
+                signInWithApple();
             }}
             provider={CONST.SIGN_IN_METHOD.APPLE}
         />

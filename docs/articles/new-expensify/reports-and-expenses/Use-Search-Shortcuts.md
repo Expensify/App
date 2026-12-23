@@ -7,7 +7,7 @@ internalScope: Audience is all members. Covers using search shortcuts on the Spe
 
 # Use Search Shortcuts
 
-Search shortcuts on the **Spend** page apply pre-built filters that help you quickly find expense reports that need action. These shortcuts are automatically tailored to your role and show only the reports that require your attention.
+Search shortcuts on the **Spend** page apply pre-built filters that help you quickly find expenses and expense reports that need action. These shortcuts are automatically tailored to your role and show only the expenses and reports that require your attention.
 
 To create your own custom searches with advanced filtering, [learn how to use search operators](/articles/new-expensify/reports-and-expenses/Use-Search-Operators-to-Filter-and-Analyze). 
 
@@ -19,7 +19,7 @@ All members can use search shortcuts, but what you see depends on your role:
 
  - **Submitters:** See **Drafts** when reports are ready to submit
  - **Approvers:** See **Needs approval** when reports require review
- - **Workspace Admins:** See **Ready to pay** when reports are approved and reimbursements are enabled
+ - **Authorized payer:** See **Ready to pay** when reports are approved and reimbursements are enabled. If no authorized payer is set, workspace admins see it. Other workspace admins and payments admins can still pay approved reports by opening them directly. [Learn how to set an authorized payer](/articles/new-expensify/workspaces/Workspace-Workflows#how-payments-work).
 
 ---
 
@@ -33,6 +33,10 @@ Shortcuts include:
 - **Drafts** – Reports you need to submit
 - **Needs approval** – Reports awaiting your review
 - **Ready to pay** – Reports ready for reimbursement
+- **Rejected** – Your expenses with unresolved rejections, including expenses on rejected reports
+- **Held** – Your expenses that are on hold
+
+**Rejected** and **Held** appear after you first have a rejected or held expense, respectively, and remain available even when no expenses match.
 
 Workspace Admins and Auditors will see additional search shortcuts for reconciliation in the Accounting section. [Learn how to reconcile expenses with Accounting](/articles/new-expensify/reports-and-expenses/Accounting-Search-Shortcuts). 
 
@@ -40,7 +44,7 @@ Workspace Admins and Auditors will see additional search shortcuts for reconcili
 
 ## What happens after you use search shortcuts
 
- - The selected shortcut opens a filtered list of reports
+ - The selected shortcut opens a filtered list of expenses or reports
  - You can take action directly (submit, approve, or pay)
  - Results update automatically as reports are processed
 

@@ -60,7 +60,7 @@ After you choose **Select all**, select **Export** and choose a template or **Cu
 
 ## How to export the columns shown on the Spend page with Current view
 
-**Current view** exports the expenses or reports you select using the columns, filters, and sort order shown on the **Spend** page, instead of a fixed template.
+**Current view** exports the expenses or reports you select using the columns, filters, and sort order shown on the **Spend** page, instead of a fixed template. On web in a wide browser window, enable **Feed** using **Display > Edit columns** to show each expense's card feed and include it in the CSV.
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Expenses** or **Spend > Reports**.
 2. Select **Display**, then select **Edit columns** to choose which columns appear on the page.
