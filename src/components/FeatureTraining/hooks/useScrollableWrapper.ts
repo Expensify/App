@@ -62,6 +62,8 @@ function useScrollableWrapper({shouldUseScrollView: shouldUseScrollViewProp = fa
         wrapperStyles.style,
         isInLandscapeMode ? {maxHeight: windowHeight * CONST.MODAL_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO_LANDSCAPE_MODE} : styles.mh100,
         bottomSafeAreaPaddingStyle,
+        // A ScrollView grows by default, which on native stretches a card that wraps the content to the window's full height.
+        hasFixedWidth && styles.flexGrow0,
     ];
 
     const onLayout = shouldUseScrollView ? (e: LayoutChangeEvent) => setContainerHeight(e.nativeEvent.layout.height) : undefined;

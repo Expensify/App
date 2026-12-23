@@ -1,7 +1,6 @@
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import InteractiveStepSubHeader from '@components/InteractiveStepSubHeader';
-import {KYCWallContext} from '@components/KYCWall/KYCWallContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useInitialOnyxValue from '@hooks/useInitialOnyxValue';
@@ -13,7 +12,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {addPersonalBankAccount, clearPersonalBankAccount} from '@libs/actions/BankAccounts';
 import {setDraftValues} from '@libs/actions/FormActions';
-import {continueSetup} from '@libs/actions/PaymentMethods';
 import {updateCurrentStep} from '@libs/actions/Wallet';
 
 import Navigation from '@navigation/Navigation';
@@ -28,8 +26,10 @@ import type {EnablePaymentsSubPageType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
-import React, {useContext} from 'react';
+import {isPlaidSetupTypeSelector} from '@selectors/PersonalBankAccountForm';
+import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import SetupMethod from './SetupMethod';
 import Confirmation from './substeps/ConfirmationStep';
@@ -47,20 +47,13 @@ const plaidPages = [
 const confirmationPageIndex = plaidPages.findIndex((page) => page.pageName === ADD_BANK_ACCOUNT_SUB_PAGES.CONFIRMATION);
 
 function AddBankAccount() {
-    const [plaidData] = useOnyx(ONYXKEYS.PLAID_DATA);
-    const [personalBankAccount] = useOnyx(ONYXKEYS.PERSONAL_BANK_ACCOUNT);
-    const [personalBankAccountDraft] = useOnyx(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT);
-    const [walletAdditionalDetails] = useOnyx(ONYXKEYS.WALLET_ADDITIONAL_DETAILS);
-    const [walletAdditionalDetailsDraft] = useOnyx(ONYXKEYS.FORMS.WALLET_ADDITIONAL_DETAILS_DRAFT);
-    const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
-    const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
+    const [isSetupTypeChosen = false] = useOnyx(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {selector: isPlaidSetupTypeSelector});
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const kycWallRef = useContext(KYCWallContext);
 
     const {isBankAccountAdded: isBankAccountAlreadyAdded} = useIsBankAccountAdded();
 
-    const submit = () => {
+    const submit = async () => {
         // Re-submitting an already added bank account fails with a "bank account already exists" error, so skip the
         // API call and advance the wallet step instead; the URL correction in EnablePaymentsPage navigates forward.
         if (isBankAccountAlreadyAdded) {
@@ -68,6 +61,14 @@ function AddBankAccount() {
             return;
         }
 
+        const [plaidData, personalBankAccountDraft, walletAdditionalDetails, walletAdditionalDetailsDraft, privatePersonalDetails, personalPolicyID] = await Onyx.multiGet([
+            ONYXKEYS.PLAID_DATA,
+            ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT,
+            ONYXKEYS.WALLET_ADDITIONAL_DETAILS,
+            ONYXKEYS.FORMS.WALLET_ADDITIONAL_DETAILS_DRAFT,
+            ONYXKEYS.PRIVATE_PERSONAL_DETAILS,
+            ONYXKEYS.PERSONAL_POLICY_ID,
+        ]);
         const bankAccounts = plaidData?.bankAccounts ?? [];
         const selectedPlaidBankAccount = bankAccounts.find((bankAccount) => bankAccount.plaidAccountID === personalBankAccountDraft?.plaidAccountID);
 
@@ -103,8 +104,6 @@ function AddBankAccount() {
         }
     };
 
-    const isSetupTypeChosen = personalBankAccountDraft?.setupType === CONST.BANK_ACCOUNT.SETUP_TYPE.PLAID;
-
     // Snapshot the sources once Onyx has loaded. The name and address inputs write the wallet draft on each keystroke,
     // and a live skip list would make Back skip the page the user is filling in.
     const initialWalletAdditionalDetails = useInitialOnyxValue(ONYXKEYS.WALLET_ADDITIONAL_DETAILS);
@@ -132,16 +131,6 @@ function AddBankAccount() {
             }),
     });
 
-    const exitFlow = (shouldContinue = false) => {
-        const onSuccessFallbackRoute = personalBankAccount?.onSuccessFallbackRoute ?? '';
-
-        if (shouldContinue && onSuccessFallbackRoute) {
-            continueSetup(kycWallRef, onSuccessFallbackRoute);
-            return;
-        }
-        Navigation.goBack(ROUTES.SETTINGS_WALLET);
-    };
-
     const handleBackButtonPress = () => {
         // The bank account is already added, so the confirmation is the only visible sub-page of this step — back exits the flow.
         if (isBankAccountAlreadyAdded) {
@@ -150,7 +139,7 @@ function AddBankAccount() {
         }
 
         if (!isSetupTypeChosen) {
-            exitFlow();
+            Navigation.goBack(ROUTES.SETTINGS_WALLET);
             return;
         }
 
@@ -174,8 +163,7 @@ function AddBankAccount() {
             shouldShowOfflineIndicator
             shouldShowOfflineIndicatorInWideScreen
         >
-            <HeaderWithBackButton
-                shouldShowBackButton
+            <HeaderWithBackButtonAndTitle
                 onBackButtonPress={handleBackButtonPress}
                 title={translate('bankAccount.addBankAccount')}
             />

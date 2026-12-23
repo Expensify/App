@@ -101,6 +101,7 @@ function BaseSelectionListImpl({
     shouldDisableHoverStyle = false,
     selectionButtonPosition,
     setShouldDisableHoverStyle = () => {},
+    shouldUseOptionRole = true,
 }: SelectionListProps<ListItem>) {
     const styles = useThemeStyles();
     const isFocused = useIsFocused();
@@ -148,6 +149,10 @@ function BaseSelectionListImpl({
             const isEffectivelyDisabled = isItemDisabled || !!item?.isDisabledCheckbox;
             if (itemIsSelected && (canSelectMultiple || acc.selectedOptions.length === 0)) {
                 acc.selectedOptions.push(item);
+            }
+            // A row that does nothing on press is not an arrow-key stop
+            if (item?.isInteractive === false && !isItemDisabled) {
+                acc.disabledArrowKeyIndexes.push(idx);
             }
             if (!isEffectivelyDisabled) {
                 return acc;
@@ -331,6 +336,7 @@ function BaseSelectionListImpl({
                 isLastItem={index === data.length - 1}
                 shouldPreventEnterKeySubmit={!disableKeyboardShortcuts}
                 selectionButtonPosition={selectionButtonPosition}
+                shouldUseOptionRole={shouldUseOptionRole}
             />
         );
     };
@@ -517,7 +523,7 @@ function BaseSelectionListImpl({
                 <>
                     {!shouldHeaderBeInsideList && header}
                     <FlashList
-                        role={getListboxRole(canSelectMultiple)}
+                        role={shouldUseOptionRole ? getListboxRole(canSelectMultiple) : undefined}
                         data={data}
                         renderItem={renderItem}
                         ref={listRef}

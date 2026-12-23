@@ -40,6 +40,8 @@ function getAccountingExportRoute(policyID: string, connectionName?: ConnectionN
             return ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_EXPORT.getRoute(policyID);
         case CONST.POLICY.CONNECTIONS.NAME.ODOO:
             return ROUTES.POLICY_ACCOUNTING_ODOO_EXPORT.getRoute(policyID);
+        case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+            return ROUTES.POLICY_ACCOUNTING_COUNT_EXPORT.getRoute(policyID);
         default:
             return accountingBasePath;
     }

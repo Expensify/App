@@ -41,6 +41,7 @@ import type {
 } from './types';
 
 import shouldPreventScrollOnAutoCompleteSuggestion from './autoCompleteSuggestion';
+import getAutoGrowHeightInputContainerStyles from './autoGrowHeightInputContainerStyles';
 import getCardStyles from './cardStyles';
 import containerComposeStyles from './containerComposeStyles';
 import flex from './flex';
@@ -970,6 +971,21 @@ function getHeight(height: number): ViewStyle {
 }
 
 /**
+ * Pins a scroll view to the bottom of its container, raised by the given distance. The scroll view keeps the given
+ * height, or fills the container without one, and draws its content outside its bounds.
+ */
+function getBottomPinnedScrollViewStyle(height: number | undefined, raisedBy: number): ViewStyle {
+    return {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: raisedBy,
+        height: height ?? '100%',
+        overflow: 'visible',
+    };
+}
+
+/**
  * Get minimum height as style
  */
 function getMinimumHeight(minHeight: number): ViewStyle {
@@ -1550,6 +1566,7 @@ const staticStyleUtils = {
     getHorizontalInsetsFromStyle,
     getAutoGrowHeightInputVerticalInset,
     hasSafeAreas,
+    getBottomPinnedScrollViewStyle,
     getHeight,
     getMinimumHeight,
     getMinimumWidth,
@@ -1604,6 +1621,7 @@ const staticStyleUtils = {
     getNavigationModalCardStyle,
     getCardStyles,
     getSearchPageNarrowHeaderStyles,
+    getAutoGrowHeightInputContainerStyles,
     splitPercentageInputStyles,
     getOpacityStyle,
     getMultiGestureCanvasContainerStyle,
@@ -2244,7 +2262,7 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
     getSearchTableRowBorderStyle: (isLastItem?: boolean, isSelected?: boolean): ViewStyle => ({
         borderRadius: 0,
         borderBottomWidth: isLastItem ? 0 : 1,
-        borderColor: isSelected ? theme.buttonHoveredBG : theme.border,
+        borderColor: isSelected ? theme.borderSelected : theme.border,
         ...(isLastItem ? styles.tableBottomRadius : {}),
     }),
 
@@ -2252,7 +2270,7 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         borderRadius: 0,
         borderWidth: isFirstItem ? 0 : 1,
         borderColor: theme.transparent,
-        borderTopColor: isSelected ? theme.buttonHoveredBG : theme.border,
+        borderTopColor: isSelected ? theme.borderSelected : theme.border,
 
         ...(isLastItem ? styles.tableBottomRadius : {}),
     }),
@@ -2264,7 +2282,7 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         borderBottomLeftRadius: 0,
         borderBottomRightRadius: 0,
         borderBottomWidth: isLastItem ? 0 : 1,
-        borderColor: isSelected ? theme.buttonHoveredBG : theme.border,
+        borderColor: isSelected ? theme.borderSelected : theme.border,
         ...(isLastItem ? styles.tableBottomRadius : {}),
         ...(padding?.vertical !== undefined && {
             paddingVertical: padding.vertical,
@@ -2276,7 +2294,12 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
 
     getSelectedBorderBottomStyle: (isSelected?: boolean): ViewStyle => ({
         ...styles.borderBottom,
-        borderColor: isSelected ? theme.buttonHoveredBG : theme.border,
+        borderColor: isSelected ? theme.borderSelected : theme.border,
+    }),
+
+    getSelectedBorderRightStyle: (isSelected?: boolean): ViewStyle => ({
+        ...styles.borderRight,
+        borderColor: isSelected ? theme.borderSelected : theme.border,
     }),
 
     getSearchRowBackgroundStyle: (isSelected?: boolean): ViewStyle => ({

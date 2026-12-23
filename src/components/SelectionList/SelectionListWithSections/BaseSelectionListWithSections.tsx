@@ -10,7 +10,7 @@ import useSelectionListScroll from '@components/SelectionList/hooks/useSelection
 import useSelectionListShortcuts from '@components/SelectionList/hooks/useSelectionListShortcuts';
 import useSelectionListTextInput from '@components/SelectionList/hooks/useSelectionListTextInput';
 import ListItemRenderer from '@components/SelectionList/ListItem/ListItemRenderer';
-import {ListItemOptionRoleContext} from '@components/SelectionList/ListItemContext';
+import focusTextInputRef from '@components/SelectionList/utils/focusTextInputRef';
 import {getListboxRole} from '@components/SelectionList/utils/getListboxRole';
 import Text from '@components/Text';
 
@@ -29,10 +29,12 @@ import type {ValueOf} from 'type-fest';
 
 import {useIsFocused} from '@react-navigation/native';
 import {FlashList} from '@shopify/flash-list';
-import React, {useImperativeHandle, useRef} from 'react';
-import {View} from 'react-native';
+import React, {useContext, useImperativeHandle, useRef} from 'react';
+import {TextInput as RNTextInput, View} from 'react-native';
 
 import type {FlattenedItem, ListItem, SelectionListWithSectionsProps} from './types';
+
+import {SelectionListViewportContext} from './SelectionListRoot';
 
 function getItemType(item: FlattenedItem<ListItem>): ValueOf<typeof CONST.SECTION_LIST_ITEM_TYPE> {
     return item?.type ?? CONST.SECTION_LIST_ITEM_TYPE.ROW;
@@ -109,6 +111,7 @@ function BaseSelectionListWithSectionsImpl({
     setShouldDisableHoverStyle = () => {},
     shouldUseOptionRole = true,
 }: SelectionListWithSectionsProps<ListItem>) {
+    const interactionRefs = useContext(SelectionListViewportContext);
     const styles = useThemeStyles();
     const isScreenFocused = useIsFocused();
     const scrollEnabled = useScrollEnabled();
@@ -133,7 +136,12 @@ function BaseSelectionListWithSectionsImpl({
     const {scrollToIndex, debouncedScrollToIndex} = useSelectionListScroll(listRef, flattenedData);
     const {containerRef, trackScrollOffset, scrollInputIntoView, scrollToReveal} = useScrollToFocusedInput(listRef);
 
-    const {focusedIndex, setFocusedIndex, isKeyboardNavigating, setHasKeyBeenPressed} = useSelectionListKeyboardFocus({
+    const {
+        focusedIndex: keyboardFocusedIndex,
+        setFocusedIndex,
+        isKeyboardNavigating,
+        setHasKeyBeenPressed,
+    } = useSelectionListKeyboardFocus({
         initialFocusedIndex,
         maxIndex: flattenedData.length - 1,
         disabledIndexes,
@@ -147,10 +155,43 @@ function BaseSelectionListWithSectionsImpl({
         setShouldDisableHoverStyle,
         shouldAllowArrowUpToSearchInput,
         onArrowUpToSearchInput: focusSearchInputFromList,
-        containerRef,
+        // The search field is a sibling of the viewport in a compound list.
+        containerRef: interactionRefs?.rootRef ?? containerRef,
     });
 
-    const {innerTextInputRef, isTextInputFocusedRef, focusTextInput, textInputKeyPress} = useSelectionListTextInput(setHasKeyBeenPressed);
+    const syncedSearchValue = searchValueForFocusSync ?? textInputOptions?.value;
+    useSelectedItemFocusSync({
+        data: flattenedData,
+        initiallyFocusedItemKey,
+        isItemSelected,
+        focusedIndex: keyboardFocusedIndex,
+        searchValue: syncedSearchValue,
+        setFocusedIndex,
+    });
+
+    const searchFocusedIndex = useSearchFocusSync({
+        searchValue: syncedSearchValue,
+        data: flattenedData,
+        selectedOptionsCount: selectedItems.length,
+        isItemSelected,
+        canSelectMultiple,
+        shouldUpdateFocusedIndex,
+        scrollToIndex,
+        setFocusedIndex,
+        firstFocusableIndex,
+    });
+    const focusedIndex = (interactionRefs ? searchFocusedIndex : undefined) ?? keyboardFocusedIndex;
+
+    const {innerTextInputRef, isTextInputFocusedRef: isLegacyInputFocusedRef, focusTextInput: focusLegacyInput, textInputKeyPress} = useSelectionListTextInput(setHasKeyBeenPressed);
+    const isTextInputFocusedRef = interactionRefs?.isTextInputFocusedRef ?? isLegacyInputFocusedRef;
+
+    function focusTextInput() {
+        if (interactionRefs) {
+            focusTextInputRef(interactionRefs.inputRef.current);
+            return;
+        }
+        focusLegacyInput();
+    }
 
     // A Tab-focused row keeps DOM focus after ArrowUp clears the focused index, so move it back to the search input
     function focusSearchInputFromList() {
@@ -193,11 +234,29 @@ function BaseSelectionListWithSectionsImpl({
 
     const selectFocusedItem = () => {
         const focusedItem = getFocusedItem();
-        if (!focusedItem || focusedItem.isInteractive === false) {
-            return;
+        if (!isScreenFocused || !focusedItem || focusedItem.isInteractive === false) {
+            return false;
         }
         selectRow(focusedItem);
+        return true;
     };
+
+    const submitSearchResult = (submittedQuery?: string) => {
+        const inputQuery = submittedQuery ?? interactionRefs?.inputQueryRef.current;
+        // The input commits ahead of the viewport; don't select a row from the earlier query.
+        if (inputQuery !== undefined && inputQuery !== (syncedSearchValue ?? '')) {
+            return;
+        }
+        const input = interactionRefs?.inputRef.current;
+        if (selectFocusedItem() && input && 'blur' in input && typeof input.blur === 'function') {
+            input.blur();
+        }
+    };
+
+    useImperativeHandle(interactionRefs?.viewportRef, () => ({
+        submitFocusedRow: submitSearchResult,
+        handleSearchKeyPress: textInputKeyPress,
+    }));
 
     const clearInputAfterSelect = () => {
         textInputOptions?.onChangeText?.('');
@@ -214,7 +273,7 @@ function BaseSelectionListWithSectionsImpl({
      * Handles isTextInputFocusedRef value when using external TextInput, so external TextInput does not lose focus when typing in it.
      */
     const updateExternalTextInputFocus = (isTextInputFocused: boolean) => {
-        isTextInputFocusedRef.current = isTextInputFocused;
+        isLegacyInputFocusedRef.current = isTextInputFocused;
     };
 
     useImperativeHandle(
@@ -232,8 +291,6 @@ function BaseSelectionListWithSectionsImpl({
         [focusTextInput, scrollToIndex, clearInputAfterSelect, updateAndScrollToFocusedIndex, updateExternalTextInputFocus, getFocusedItem, scrollInputIntoView, scrollToReveal],
     );
 
-    const syncedSearchValue = searchValueForFocusSync ?? textInputOptions?.value;
-
     const hasSelectedItems = selectedItems.length > 0;
     const isFooterConfirmEnabled = confirmButtonOptions?.isFooterConfirmEnabled ?? hasSelectedItems;
     const isCustomFooterConfirmEnabled = isFooterConfirmEnabled && confirmButtonOptions?.isDisabled !== true && confirmButtonOptions?.isFooterConfirmEnterKeyEnabled !== false;
@@ -247,37 +304,31 @@ function BaseSelectionListWithSectionsImpl({
     // Enter selects the row when keyboard navigation/search is active, propagation should stop,
     // or there is no enabled Enter-capable confirm control that should handle the keypress instead.
     const shouldSelectOnEnter = isKeyboardNavigating || !!syncedSearchValue?.trim() || !hasEnabledEnterConfirm || shouldStopPropagation;
+    const viewportRef = interactionRefs?.viewportRef;
+    // A desktop shortcut subscribed before a transition can still run after the new rows commit.
+    const submitCommittedFocusedRow = () => viewportRef?.current?.submitFocusedRow();
+    const isSearchInputTarget = (event: KeyboardEvent | undefined) => {
+        const input = interactionRefs?.inputRef.current;
+        if (event && 'target' in event) {
+            return !!input && event.target === input;
+        }
+        // Native hardware shortcuts do not carry a DOM event. Ask the input whether it owns focus.
+        if (input && RNTextInput.State.currentlyFocusedInput() === input) {
+            return true;
+        }
+        return interactionRefs?.isTextInputFocusedRef.current ?? false;
+    };
 
     useSelectionListShortcuts({
-        selectFocusedItem,
+        selectFocusedItem: viewportRef ? submitCommittedFocusedRow : selectFocusedItem,
         getFocusedOption: getFocusedItem,
         confirmButtonOptions,
         isActive: isScreenFocused,
         focusedIndex: shouldSelectOnEnter ? focusedIndex : -1,
+        isSearchInputTarget: interactionRefs ? isSearchInputTarget : undefined,
         disableKeyboardShortcuts,
         shouldStopPropagation,
         shouldBubble: itemsCount > 0 && !getFocusedItem(),
-    });
-
-    useSelectedItemFocusSync({
-        data: flattenedData,
-        initiallyFocusedItemKey,
-        isItemSelected,
-        focusedIndex,
-        searchValue: syncedSearchValue,
-        setFocusedIndex,
-    });
-
-    useSearchFocusSync({
-        searchValue: syncedSearchValue,
-        data: flattenedData,
-        selectedOptionsCount: selectedItems.length,
-        isItemSelected,
-        canSelectMultiple,
-        shouldUpdateFocusedIndex,
-        scrollToIndex,
-        setFocusedIndex,
-        firstFocusableIndex,
     });
 
     const textInputComponent = () => {
@@ -287,7 +338,7 @@ function BaseSelectionListWithSectionsImpl({
         return (
             <TextInput
                 ref={innerTextInputRef}
-                focusTextInput={focusTextInput}
+                focusTextInput={focusLegacyInput}
                 shouldShowTextInput={shouldShowTextInput}
                 onKeyPress={textInputKeyPress}
                 accessibilityLabel={textInputOptions?.label}
@@ -296,7 +347,7 @@ function BaseSelectionListWithSectionsImpl({
                 onPress={shouldAllowArrowUpToSearchInput ? () => setFocusedIndex(-1) : undefined}
                 dataLength={itemsCount}
                 isLoading={isLoadingNewOptions}
-                onFocusChange={(v: boolean) => (isTextInputFocusedRef.current = v)}
+                onFocusChange={updateExternalTextInputFocus}
                 shouldShowLoadingPlaceholder={shouldShowLoadingPlaceholder}
                 isLoadingNewOptions={isLoadingNewOptions}
             />
@@ -325,32 +376,30 @@ function BaseSelectionListWithSectionsImpl({
                 const isItemVisuallyFocused = isItemFocused && (shouldHighlightInitiallyFocusedItem || isKeyboardNavigating);
                 const isDisabled = !!item.isDisabled && !item.isSelected;
 
-                // The provider wraps each row rather than the whole list, so a list rendered in the header or footer, such as a field's dropdown, keeps its own row roles
                 return (
-                    <ListItemOptionRoleContext.Provider value={shouldUseOptionRole}>
-                        <ListItemRenderer
-                            ListItem={ListItem}
-                            selectRow={selectRow}
-                            showTooltip={shouldShowTooltips}
-                            item={item}
-                            index={index}
-                            normalizedIndex={index}
-                            isFocused={isItemFocused}
-                            isFocusVisible={isItemVisuallyFocused}
-                            isDisabled={isDisabled}
-                            canSelectMultiple={canSelectMultiple}
-                            shouldSingleExecuteRowSelect={shouldSingleExecuteRowSelect}
-                            onDismissError={onDismissError}
-                            setFocusedIndex={setFocusedIndex}
-                            singleExecution={singleExecution}
-                            shouldSyncFocus={!isTextInputFocusedRef.current && isKeyboardNavigating}
-                            shouldIgnoreFocus={shouldIgnoreFocus}
-                            titleNumberOfLines={titleNumberOfLines}
-                            shouldDisableHoverStyle={shouldDisableHoverStyle}
-                            selectionButtonPosition={selectionButtonPosition}
-                            shouldPreventEnterKeySubmit={!disableKeyboardShortcuts}
-                        />
-                    </ListItemOptionRoleContext.Provider>
+                    <ListItemRenderer
+                        ListItem={ListItem}
+                        selectRow={selectRow}
+                        showTooltip={shouldShowTooltips}
+                        item={item}
+                        index={index}
+                        normalizedIndex={index}
+                        isFocused={isItemFocused}
+                        isFocusVisible={isItemVisuallyFocused}
+                        isDisabled={isDisabled}
+                        canSelectMultiple={canSelectMultiple}
+                        shouldSingleExecuteRowSelect={shouldSingleExecuteRowSelect}
+                        onDismissError={onDismissError}
+                        setFocusedIndex={setFocusedIndex}
+                        singleExecution={singleExecution}
+                        shouldSyncFocus={!isTextInputFocusedRef.current && isKeyboardNavigating}
+                        shouldIgnoreFocus={shouldIgnoreFocus}
+                        titleNumberOfLines={titleNumberOfLines}
+                        shouldDisableHoverStyle={shouldDisableHoverStyle}
+                        selectionButtonPosition={selectionButtonPosition}
+                        shouldPreventEnterKeySubmit={!disableKeyboardShortcuts}
+                        shouldUseOptionRole={shouldUseOptionRole}
+                    />
                 );
             }
             default:
@@ -370,7 +419,7 @@ function BaseSelectionListWithSectionsImpl({
     const shouldShowEmptyState = itemsCount === 0 && (shouldShowLoadingPlaceholder || shouldShowListEmptyContent);
     const isFooterInsideList = shouldFooterBeInsideList && !shouldShowEmptyState;
 
-    return (
+    const content = (
         <View
             ref={containerRef}
             style={[styles.flex1, addBottomSafeAreaPadding && paddingBottomStyle, style?.containerStyle]}
@@ -427,10 +476,11 @@ function BaseSelectionListWithSectionsImpl({
             {!isFooterInsideList && footer}
         </View>
     );
+    // Rows may render a legacy list of their own; it must not register as this viewport.
+    return interactionRefs ? <SelectionListViewportContext.Provider value={null}>{content}</SelectionListViewportContext.Provider> : content;
 }
 
-function BaseSelectionListWithSections<TItem extends ListItem>(props: SelectionListWithSectionsProps<TItem>) {
-    return <BaseSelectionListWithSectionsImpl {...(props as unknown as SelectionListWithSectionsProps<ListItem>)} />;
-}
+// Expose the caller's row type while keeping the implementation non-generic for React Compiler.
+const BaseSelectionListWithSections = BaseSelectionListWithSectionsImpl as <TItem extends ListItem>(props: SelectionListWithSectionsProps<TItem>) => React.JSX.Element;
 
 export default BaseSelectionListWithSections;

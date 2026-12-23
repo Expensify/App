@@ -12,7 +12,7 @@ import {useEffect} from 'react';
 import useOnyx from './useOnyx';
 
 type UseOdometerDraftHydratorParams = {
-    transaction: OnyxEntry<Transaction>;
+    transaction: OnyxEntry<Pick<Transaction, 'transactionID' | 'comment'>>;
     transactionRequestType: IOURequestType | undefined;
 };
 

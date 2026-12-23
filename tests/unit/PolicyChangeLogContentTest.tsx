@@ -78,6 +78,31 @@ describe('PolicyChangeLogContent', () => {
         expect(screen.getByText(message)).toBeOnTheScreen();
     });
 
+    it('renders the add-vendor workspace history message from originalMessage.vendorName', async () => {
+        // Given a backend ADD_VENDOR changelog with vendorName in originalMessage and no pre-rendered message
+        const action = createMock<ReportAction>({
+            actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_VENDOR,
+            originalMessage: {vendorName: 'Test Courier'},
+            message: [],
+        });
+
+        // When the changelog is displayed in the admins room
+        render(
+            <NavigationContainer>
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                    <PolicyChangeLogContent
+                        action={action}
+                        policyID={mockPolicy.id}
+                    />
+                </ComposeProviders>
+            </NavigationContainer>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then admins see the rendered vendor-creation message
+        expect(screen.getByText('added the vendor "Test Courier"')).toBeOnTheScreen();
+    });
+
     it.each(handledTypes)('renders non-null for handled type %s', async (type) => {
         const fakeAction = createMock<ReportAction>({actionName: type, originalMessage: {}});
 

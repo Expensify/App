@@ -1,6 +1,8 @@
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldShowBottomDockedModalAsCard from '@hooks/useShouldShowBottomDockedModalAsCard';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import Log from '@libs/Log';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
@@ -35,6 +37,9 @@ type FeatureTrainingModalProps = {
     /** Modal content width */
     width?: number;
 
+    /** Fraction of the window height that a portrait sheet can cover. */
+    portraitMaxHeightRatio?: number;
+
     modalInnerContainerStyle?: ViewStyle;
 
     /** Whether the modal should close when the user navigates back */
@@ -51,13 +56,16 @@ function FeatureTrainingModal({
     shouldCloseOnConfirm = true,
     shouldUseScrollView: shouldUseScrollViewProp = false,
     width,
+    portraitMaxHeightRatio,
     shouldHandleNavigationBack,
     children,
 }: FeatureTrainingModalProps) {
     const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
     // The modal sizes itself by isSmallScreenWidth (see BaseModal), so the same value decides here, not shouldUseNarrowLayout.
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth, isInLandscapeMode} = useResponsiveLayout();
+    const {windowHeight} = useWindowDimensions();
     const shouldShowBottomDockedModalAsCard = useShouldShowBottomDockedModalAsCard();
     // A tablet or an unfolded foldable phone is wide, but its native layout is narrow, and there a centered modal fills the
     // window. So the training is a bottom docked modal in every narrow layout: a sheet across the window held upright, and a
@@ -66,6 +74,8 @@ function FeatureTrainingModal({
     // The centered modal and the card wrap the content's fixed width. The sheet keeps the window's width and its own padding.
     const hasFixedWidth = shouldUseCenteredModal || shouldShowBottomDockedModalAsCard;
     const shouldUseScrollView = shouldUseScrollViewProp || isInLandscapeMode;
+    // Leave part of the backdrop tappable when the sheet content overflows.
+    const portraitMaxHeight = !hasFixedWidth && !isInLandscapeMode && portraitMaxHeightRatio !== undefined ? windowHeight * portraitMaxHeightRatio : undefined;
     const [isModalVisible, setIsModalVisible] = useState(false);
     const pendingCloseRef = useRef(false);
 
@@ -122,6 +132,7 @@ function FeatureTrainingModal({
                       }
                     : {}),
                 ...modalInnerContainerStyle,
+                ...(portraitMaxHeight !== undefined && StyleUtils.getMaximumHeight(portraitMaxHeight)),
             }}
             onModalHide={handleModalHide}
             shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={!shouldUseScrollView}

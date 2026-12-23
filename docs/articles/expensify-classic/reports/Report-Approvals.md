@@ -263,7 +263,7 @@ Only **Domain Admins** have access.
    - Amount
    - The last four digits of the card
 
-**Note:** Only posted credit card transactions will import, except for cards connected through Plaid. Plaid cards also import pending transactions, which are marked as pending until they post.
+**Note:** Only posted credit card transactions will import, except for cards connected through Plaid, American Express direct, and Chase direct. These connections also import pending transactions, which are marked as pending until they post. [Learn which connections import pending transactions](/articles/new-expensify/connect-credit-cards/connect-company-cards/Set-up-a-Direct-Connection-for-Company-Cards#do-pending-transactions-import-from-a-direct-connection).
 
 
 No. Concierge Receipt Audit is automatically enabled for all Control plan workspaces and cannot be turned off.
@@ -282,7 +282,7 @@ Use the **Reconciliation tool** to find missing expenses:
   - Amount  
   - Last four digits of the card number
 
-**Note:** Only **posted transactions** will be imported, except for cards connected through Plaid. Plaid cards also import pending transactions, which are marked as pending until they post.
+**Note:** Only **posted transactions** will be imported, except for cards connected through Plaid, American Express direct, and Chase direct. These connections also import pending transactions, which are marked as pending until they post. [Learn which connections import pending transactions](/articles/new-expensify/connect-credit-cards/connect-company-cards/Set-up-a-Direct-Connection-for-Company-Cards#do-pending-transactions-import-from-a-direct-connection).
 
 ## Can admins delete expenses on behalf of members?
 

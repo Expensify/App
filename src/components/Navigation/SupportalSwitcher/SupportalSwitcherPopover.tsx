@@ -18,8 +18,9 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type {AnchorPosition} from '@src/styles';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
-import type {RefObject} from 'react';
+import type {ComponentRef, RefObject} from 'react';
 
 import React, {useState} from 'react';
 import {View} from 'react-native';
@@ -30,7 +31,7 @@ type SupportalSwitcherPopoverProps = {
     isVisible: boolean;
 
     /** The trigger the popover opens from */
-    anchorRef: RefObject<HTMLDivElement | null>;
+    anchorRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
 
     anchorPosition: AnchorPosition;
 
