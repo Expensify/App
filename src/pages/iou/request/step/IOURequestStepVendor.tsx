@@ -25,8 +25,9 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {withClearRow} from '@libs/ListUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {canCreatePolicyVendor, findVendorByName, getVendorEmptyState, hasVendorFeature, sortVendors} from '@libs/PolicyUtils';
+import {isSelfDM} from '@libs/ReportUtils';
 import moveInitialSelectionToTop, {shouldMoveInitialSelectionToTop} from '@libs/SelectionListOrderUtils';
-import {isPerDiemRequest} from '@libs/TransactionUtils';
+import {isExpenseUnreported, isPerDiemRequest} from '@libs/TransactionUtils';
 
 import {getQuickbooksOnlineIntegrationName} from '@pages/workspace/accounting/utils';
 import VendorForm from '@pages/workspace/vendors/VendorForm';
@@ -108,9 +109,10 @@ function IOURequestStepVendor({
     }, [isFeatureAvailable, policy?.id]);
     const emptyState = getVendorEmptyState(policy, translate);
 
-    // Block invoice access because invoices do not use expense-level vendors.
+    // Block invoice and self-DM track access because those flows do not use expense-level vendors.
     const isInvoice = iouType === CONST.IOU.TYPE.INVOICE;
-    const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction) || !isFeatureAvailable || isInvoice;
+    const isTrackExpense = iouType === CONST.IOU.TYPE.TRACK || isExpenseUnreported(transaction) || (action !== CONST.IOU.ACTION.CREATE && (isSelfDM(parentReport) || isSelfDM(report)));
+    const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction) || !isFeatureAvailable || isInvoice || isTrackExpense;
 
     const currentVendorID = transaction?.comment?.vendor?.externalID;
     const currentVendor = currentVendorID ? policyVendors?.[currentVendorID] : undefined;
