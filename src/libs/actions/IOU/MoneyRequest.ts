@@ -396,9 +396,7 @@ type InitMoneyRequestParams = {
     /** New manual expense flow only: seed the fresh transaction with participants so the embedded confirmation step's
      * auto-assign useEffect short-circuits and doesn't re-fire after a tab-switch cleanup. */
     defaultParticipants?: Participant[];
-    /** An amount the user already gave, as Siri's Log Expense does, in the backend's smallest currency unit. It is written
-     * with the draft, not merged after it, because the amount field takes its value when it mounts and does not pick up
-     * later changes. */
+    /** In the smallest currency unit. Set with the draft, because the amount field reads its value only on mount. */
     defaultAmount?: number;
 };
 

@@ -134,7 +134,7 @@ function useGPSTripStateChecker() {
 
             if (isGPSTripOldFormat || !gpsDraftDetails?.isTracking) {
                 const isBackgroundTaskRunning = await hasStartedLocationUpdatesAsync(BACKGROUND_LOCATION_TRACKING_TASK_NAME);
-                // Siri can start a trip while the calls above are pending, so the tracking is orphaned only if there is still no trip
+                // Siri can start a trip while the calls above are pending
                 if (isBackgroundTaskRunning && (isGPSTripOldFormat || !gpsDraftDetailsRef.current?.isTracking)) {
                     stopLocationUpdatesAsync(BACKGROUND_LOCATION_TRACKING_TASK_NAME).catch((error) =>
                         console.error('[GPS distance request] Failed to stop orphaned location tracking', error),

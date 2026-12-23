@@ -10,15 +10,13 @@ import type {AppIntentInvocation} from '@expensify/react-native-app-intents';
 import AppIntents from '@expensify/react-native-app-intents';
 import {useEffect, useEffectEvent} from 'react';
 
-/** How many delivered invocation IDs are remembered to drop repeats, matching the most the native queue holds */
+/** Matches the most the native queue holds */
 const MAX_SEEN_INVOCATION_IDS = 100;
 
 type AppIntentHandler = (invocation: AppIntentInvocation) => void | Promise<void>;
 
 /**
- * Calls `handler` for every invocation, the ones queued before JavaScript listened included, one at a time and in the
- * order they arrived. The handler is only ever called from the invocation listener, never from the effect, so it can
- * read Onyx when it runs. Removing an invocation from the native queue is up to the handler.
+ * Calls `handler` for every App Intent, queued ones included, one at a time. The handler removes it from the native queue.
  */
 function useAppIntents(handler: AppIntentHandler) {
     const runHandler = useEffectEvent(handler);
@@ -29,7 +27,7 @@ function useAppIntents(handler: AppIntentHandler) {
         let deliveryQueue = Promise.resolve();
 
         const subscription = AppIntents.addInvocationListener((invocation) => {
-            // Delivery is at least once: a queued invocation can come both when it is queued and when the queue is sent again
+            // The same invocation can come twice: when it is queued and when the queue is sent again
             if (seenInvocationIDs.has(invocation.id)) {
                 return;
             }
@@ -53,7 +51,7 @@ function useAppIntents(handler: AppIntentHandler) {
             });
         });
 
-        // Asked for only once the listener is attached, so an invocation queued in between is not missed
+        // After the listener is attached, so no invocation is missed in between
         AppIntents.emitPendingInvocations();
 
         return () => {

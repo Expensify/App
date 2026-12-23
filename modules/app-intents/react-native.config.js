@@ -1,6 +1,5 @@
 /**
- * App Intents only exist on iOS, so the module is not linked on Android. Its JavaScript sees no native module there
- * and does nothing.
+ * App Intents only exist on iOS, so the module is not linked on Android.
  *
  * @type {import('@react-native-community/cli-types').UserDependencyConfig}
  */

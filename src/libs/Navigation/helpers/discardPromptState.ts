@@ -10,8 +10,7 @@ import CONST from '@src/CONST';
  * Replaying: after the user picks Discard, the blocked navigation is sent again. Other prompts it reaches check
  * `isReplayingDiscardedNavigation`, so the user isn't asked twice.
  *
- * Waiting: code that closes a flow to open another one can't tell from the navigation call that a prompt blocked it, so it waits
- * here for the answer.
+ * Waiting: code that closes a flow to open another one waits here for the user's answer.
  */
 const SUPPRESSION_SAFETY_TIMEOUT_MS = CONST.MAX_TRANSITION_DURATION_MS * 5;
 
@@ -56,8 +55,7 @@ function markDiscardPromptOpen() {
 }
 
 /**
- * Tells the code that waits for the open prompt how it ended. After Discard, call it only once the blocked navigation was sent again,
- * so that code finds the screen already closed.
+ * After Discard, call it only once the blocked navigation was sent again, so the waiting code finds the screen closed.
  */
 function settleDiscardPrompt(didDiscard: boolean) {
     openPrompt?.resolve(didDiscard);

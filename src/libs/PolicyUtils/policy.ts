@@ -330,8 +330,7 @@ function getGroupPoliciesWhereReportCanBeCreated(policies: OnyxCollection<Policy
 }
 
 /**
- * Finds the single group workspace where the user can create a report. Returns undefined when there is none or more
- * than one, and only an ID, so a `useOnyx` selector built on it does not re-render when unrelated workspaces change.
+ * Returns the ID of the only group workspace where the user can create a report, if there is exactly one.
  */
 function getSingleGroupPolicyID(policies: OnyxCollection<Policy>, login: string): string | undefined {
     if (!policies) {
@@ -363,7 +362,6 @@ type PreferredPolicyRestriction = {
     isRestrictedPolicyCreation: boolean;
 };
 
-/** Reads the workspace restrictions that the user's domain security group sets */
 function getPreferredPolicyRestriction(securityGroup: OnyxEntry<SecurityGroup>): PreferredPolicyRestriction {
     // Only restrict if both enableRestrictedPrimaryPolicy is true AND we have a valid policy ID
     const restrictedPolicyID = securityGroup?.restrictedPrimaryPolicyID;
@@ -389,9 +387,7 @@ type DefaultExpensePolicyCandidates = {
 };
 
 /**
- * Picks the workspace a new expense goes to when the user has not chosen one: the one their domain restricts them to,
- * then the active workspace, then the only workspace they can create reports on. It takes the candidates rather than
- * the whole collection, so `useDefaultExpensePolicy` can subscribe to each of them on its own.
+ * Picks the default workspace for a new expense: the domain-restricted one, then the active one, then the only one available.
  */
 function getDefaultExpensePolicy({preferredPolicy, isRestrictedToPreferredPolicy, activePolicy, singleGroupPolicy, login}: DefaultExpensePolicyCandidates): OnyxEntry<Policy> {
     if (isRestrictedToPreferredPolicy && canCreateReportOnPolicy(preferredPolicy, login)) {

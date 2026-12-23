@@ -25,23 +25,17 @@ public struct AppIntentInvocation: Codable, Sendable {
 }
 
 extension Notification.Name {
-    /// Posted on the main thread after an invocation is queued. NewDot handles the queue only while it runs, so the
-    /// app observes this to bring NewDot up when the user is somewhere else, for example in Expensify Classic.
+    /// Lets the app run a request in Expensify Classic while NewDot is not running
     public static let appIntentInvocationQueued = Notification.Name("ExpensifyAppIntentInvocationQueued")
 }
 
-/// Hands the work of an App Intent to NewDot JavaScript. `AppIntent.perform()` calls `dispatch`, which stores the
-/// invocation and tells JavaScript about it if it is running. Once JavaScript listens, it asks for whatever was queued
-/// before, which comes as events too, and removes each invocation as it handles it.
+/// Queues App Intents until NewDot or Expensify Classic runs them
 public actor AppIntentDispatcher {
     public static let shared = AppIntentDispatcher()
 
-    /// Far more than a user can trigger before NewDot runs, which is all the queue exists to hold. Beyond it, the
-    /// oldest invocations are dropped.
     static let maxPendingInvocations = 100
 
-    /// An invocation that waited longer is dropped rather than run: the user asked Siri for it right then, and
-    /// starting a trip or opening an expense form much later would surprise them. It leaves time to sign in first.
+    /// Running an old request would surprise the user, but they need time to sign in first
     static let maxInvocationAge: TimeInterval = 10 * 60
 
     private static let queueFileName = "queue.json"
@@ -52,8 +46,7 @@ public actor AppIntentDispatcher {
 
     private init() {}
 
-    /// Never fails: an intent has nowhere to report an error to, so a queue that cannot be read starts over and a
-    /// write that fails is logged. The listeners are told either way, so a running NewDot still gets the invocation.
+    /// Never throws, because an intent has nowhere to report an error to
     @discardableResult
     public func dispatch(name: String, params: AppIntentParams = [:]) -> String {
         let invocation = AppIntentInvocation(name: name, params: params)
@@ -94,9 +87,7 @@ public actor AppIntentDispatcher {
         return !pendingInvocations().isEmpty
     }
 
-    /// Takes every queued invocation out of the queue, oldest first. Expensify Classic runs them itself for a user who
-    /// works in Classic, so the user stays there. If the queue cannot be saved, nothing is taken: NewDot then runs every
-    /// request, which is better than Classic running one that NewDot runs again later.
+    /// Takes nothing if the queue cannot be saved, so Classic and NewDot never run the same request
     public func takeAllPendingInvocations() -> [AppIntentInvocation] {
         let invocations = pendingInvocations()
         guard !invocations.isEmpty else {
@@ -129,9 +120,7 @@ public actor AppIntentDispatcher {
         return invocations.filter { $0.createdAt >= oldestAllowed }
     }
 
-    /// A queue that cannot be decoded, for example one written by a different version of this code, is deleted so one
-    /// bad file does not block every later invocation. A file that cannot be read is kept: before the first unlock
-    /// after a restart, file protection makes a valid queue unreadable.
+    /// Deletes a queue it cannot decode, but keeps one it cannot read, which may just be locked until the first unlock
     private func readQueue() -> [AppIntentInvocation] {
         let data: Data
         do {

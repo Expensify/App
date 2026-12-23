@@ -1,6 +1,4 @@
-// The TurboModule that hands the App Intents queue to JavaScript. The interface is declared here
-// rather than in a header: a public header would end up in the pod's umbrella header, and the C++ codegen headers it
-// needs would break the Swift code that imports this pod.
+// Declared here because a public header would pull C++ codegen headers into the Swift code that imports this pod
 
 #import <React/RCTBridgeModule.h>
 #import <React/RCTInvalidating.h>
@@ -32,7 +30,6 @@ RCT_EXPORT_MODULE(ExpensifyAppIntents)
     return self;
 }
 
-// NewDot is torn down whenever the user goes back to Expensify Classic, and this instance goes with it
 - (void)invalidate
 {
     [_subscription invalidate];
@@ -43,7 +40,6 @@ RCT_EXPORT_MODULE(ExpensifyAppIntents)
     [_subscription invalidate];
 }
 
-// JavaScript gets every invocation as an event, the queued ones too, so it never runs one from anywhere but a listener
 - (void)emitPendingInvocations
 {
     __weak RNExpensifyAppIntents *weakSelf = self;

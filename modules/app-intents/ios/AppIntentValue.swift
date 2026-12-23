@@ -5,9 +5,7 @@ import Foundation
 
 public typealias AppIntentParams = [String: AppIntentValue]
 
-/// A value an App Intent passes to NewDot. Invocations are stored while JavaScript is not running, so their params
-/// have to be something that can be written to disk and sent to JavaScript as it is. Only the kinds of values the
-/// intents pass are supported.
+/// A parameter value that can be saved to disk and sent to JavaScript
 public enum AppIntentValue: Codable, Equatable, Sendable {
     case string(String)
     case double(Double)

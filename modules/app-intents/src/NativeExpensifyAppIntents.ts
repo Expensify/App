@@ -18,5 +18,5 @@ export interface Spec extends TurboModule {
     clearAll: () => void;
 }
 
-// `get` rather than `getEnforcing`: the module is not linked on Android, where this is null and the API does nothing
+// Not `getEnforcing`, because the module is not linked on Android
 export default TurboModuleRegistry.get<Spec>('ExpensifyAppIntents');

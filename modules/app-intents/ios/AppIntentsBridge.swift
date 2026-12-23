@@ -1,18 +1,14 @@
 import Foundation
 
-/// Lets the Objective-C++ TurboModule reach the queue. The queue is an actor, which Objective-C cannot call, so every
-/// call here starts a task and reports back through a completion handler.
+/// Lets the TurboModule reach the queue, an actor that Objective-C cannot call
 @objc(EXPAppIntentsBridge)
 public final class AppIntentsBridge: NSObject {
-    /// Starts sending each new invocation to `listener` until the returned subscription is invalidated. Each
-    /// TurboModule instance holds its own subscription: NewDot is torn down whenever the user goes back to Expensify
-    /// Classic, and the module of a torn-down instance must stop receiving invocations.
+    /// Each TurboModule instance has its own subscription, so a torn-down NewDot stops receiving invocations
     @objc public static func subscribe(_ listener: @escaping @Sendable ([String: Any]) -> Void) -> AppIntentsSubscription {
         let subscription = AppIntentsSubscription()
         let id = subscription.id
         Task { [subscription] in
-            // The listener is added from a task, so an invalidation can reach the dispatcher first. The flag keeps a
-            // listener added after it from ever sending anything.
+            // The subscription can be invalidated before this task adds the listener
             await AppIntentDispatcher.shared.addListener(id: id) { [weak subscription] invocation in
                 guard let subscription, subscription.isValid else {
                     return

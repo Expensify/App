@@ -1,11 +1,6 @@
 import Foundation
 
-/// Reads and writes the file of the App Intents queue. It holds what the user told Siri, such as an amount and a
-/// merchant, so it lives in Application Support with file protection, and it is left out of backups because a request
-/// expires after a few minutes anyway.
-///
-/// The protection is "until first unlock", not "complete": iOS can start the app in the background while the device
-/// is locked, and the app reads the queue as it starts.
+/// Protected "until first unlock" rather than "complete", because iOS can start the app while the device is locked
 struct AppIntentFileStorage: Sendable {
     let directory: URL
 

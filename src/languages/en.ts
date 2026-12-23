@@ -14895,8 +14895,7 @@ const translations = {
             findGroup: 'Find group',
         },
     },
-    // Temporary: the Siri and Shortcuts texts of the iOS App Intents in Mobile-Expensify/iOS/Expensify/AppIntents, added here only to get
-    // their translations. They are copied into the app's .xcstrings catalogs and removed from the language files afterwards.
+    // Temporary: only here to get the Siri texts translated for the iOS .xcstrings catalogs
     appIntents: {
         scanReceipt: {
             // @context Name of an iOS Shortcuts action that opens the camera to scan a receipt.

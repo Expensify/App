@@ -12,17 +12,13 @@ type AppIntentSubscription = {
 };
 
 type AppIntentsModule = {
-    /** Calls `listener` for each invocation queued while JavaScript runs, and for the ones `emitPendingInvocations` sends again */
     addInvocationListener: (listener: (invocation: AppIntentInvocation) => void) => AppIntentSubscription;
 
-    /**
-     * Sends every invocation still in the queue to the listeners, oldest first, the same way a new one is sent. Call it
-     * after adding a listener, for the invocations queued before JavaScript listened. One already sent can come again.
-     */
+    /** Sends the queued invocations to the listeners again, oldest first. Call it after adding a listener. */
     emitPendingInvocations: () => void;
     removePendingInvocation: (invocationID: string) => Promise<void>;
 
-    /** Empties the queue, so Siri requests of a signed-out account are not run for the next one */
+    /** Keeps the requests of a signed-out account from running for the next one */
     clearAll: () => void;
 };
 

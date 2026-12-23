@@ -42,8 +42,7 @@ type UseParticipantPickerStateParams = {
 function useParticipantPickerState({transaction, iouType, action, reportID, reportDrafts, navigation, isManualRequest}: UseParticipantPickerStateParams) {
     const isFocused = useIsFocused();
     const routeKey = useContext(NavigationRouteContext)?.key;
-    // A screen opened as the app comes back to the foreground, as Siri does, can render before the root state carries
-    // it. A dynamic route opened from it then lands on the screen underneath and closes the whole flow.
+    // When Siri opens the app, the screen can render before the root state has it, and navigating then closes the flow
     const isScreenInRootState = useRootNavigationState((state) => !routeKey || isRouteInState(state, routeKey));
     const sourceReportID = transaction?.reportID ?? reportID;
     const sourceReport = sourceReportID

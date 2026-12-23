@@ -1,10 +1,5 @@
 /**
- * Runs `action` once the modal on top, if there is one, has closed. A create flow opened while a right-hand pane is
- * still on screen would be stacked on that pane's navigator. Resolves after the action has run, so callers that open
- * several flows in a row keep their order.
- *
- * A form with unsaved changes stays open and asks the user first. The action then waits for the answer, and is dropped
- * when the user keeps the form, because running it would replace the draft they chose to keep.
+ * Runs `action` after closing the modal on top, or drops it if the user keeps a form with unsaved changes.
  */
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
@@ -22,7 +17,7 @@ async function closeModal(modalKey: string | undefined): Promise<boolean> {
     const dismissal = new Promise<void>((resolve) => {
         Navigation.dismissModal({afterTransition: resolve});
     });
-    // Read before waiting for the transition, because the user can answer the prompt while it runs
+    // Read first, because the user can answer the prompt during the transition
     const discardAnswer = waitForDiscardPrompt();
     await dismissal;
     if (!isRootRouteOpen(modalKey)) {
@@ -34,7 +29,7 @@ async function closeModal(modalKey: string | undefined): Promise<boolean> {
         return false;
     }
 
-    // A prompt that was already open for going back one step closes only that step on Discard, so the rest still has to be dismissed
+    // Discard on a prompt opened by going back closes only one step
     if (isRootRouteOpen(modalKey)) {
         return closeModal(modalKey);
     }

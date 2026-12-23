@@ -112,7 +112,7 @@ const PREFIX_SCOPED_PARAMETERS_WHITELIST = new Map<ForwardedLogPrefix, ReadonlyA
     // The colliding values are never logged in the first place (see `mergeQueryStrings`) because a query param
     // value can carry private data. The param name and the stack are enough to locate the collision.
     ['[createDynamicRoute]', ['key', 'stack']],
-    // The amount, currency and merchant Siri collected never go in these lines, only whether an amount and a merchant came
+    // Only whether an amount and a merchant came, never the values
     ['[AppIntents]', ['name', 'outcome', 'hasAmount', 'hasMerchant']],
 ]);
 

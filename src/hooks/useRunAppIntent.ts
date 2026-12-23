@@ -34,7 +34,7 @@ import {checkLocationAccuracy} from 'react-native-permissions';
 
 import useLocalize from './useLocalize';
 
-/** Names of the invocations dispatched by the Swift App Intents in Mobile-Expensify/iOS/Expensify/AppIntents */
+/** Must match the names dispatched in Mobile-Expensify/iOS/Expensify/AppIntents */
 const APP_INTENT_NAMES = {
     SCAN_RECEIPT: 'scanReceipt',
     LOG_EXPENSE: 'logExpense',
@@ -42,10 +42,9 @@ const APP_INTENT_NAMES = {
     STOP_TRIP: 'stopTrip',
 } as const;
 
-/** How an App Intent ended, logged once per intent so Sentry can count who uses them and how often they work */
 const APP_INTENT_OUTCOMES = {
     OPENED: 'opened',
-    /** The user kept the form with unsaved changes that was open, so the intent did nothing */
+    /** The user kept an open form with unsaved changes, so the intent did nothing */
     KEPT_FORM: 'keptForm',
     SIGN_IN_REQUIRED: 'signInRequired',
     UNKNOWN_INTENT: 'unknownIntent',
@@ -54,7 +53,7 @@ const APP_INTENT_OUTCOMES = {
 
 type AppIntentResult = {
     outcome: ValueOf<typeof APP_INTENT_OUTCOMES>;
-    /** Only whether Siri collected them, never the values, which are the user's data */
+    /** Never the values themselves, because this is logged */
     hasAmount?: boolean;
     hasMerchant?: boolean;
 };
@@ -81,7 +80,7 @@ function navigateToGpsScreen(reportID: string | undefined) {
     );
 }
 
-/** Whether a trip can start without any prompt: the GPS screen asks for each of these the same way before it starts one */
+/** Whether the GPS screen would start a trip without asking for anything */
 async function hasLocationAccessForTracking() {
     const [areServicesEnabled, foregroundPermission, backgroundPermission] = await Promise.all([hasServicesEnabledAsync(), getForegroundPermissionsAsync(), getBackgroundPermissionsAsync()]);
     return areServicesEnabled && foregroundPermission.granted && backgroundPermission.granted && (await checkLocationAccuracy()) === 'full';
@@ -144,15 +143,11 @@ async function scanReceipt({draftTransactionIDs}: IntentContext): Promise<AppInt
     return {outcome: getOutcome(didRun)};
 }
 
-// Builds the manual expense draft before opening the Manual tab, so the start page finds it already initialized
-// for this reportID and keeps the amount and merchant instead of resetting the draft. It runs only after an open
-// flow is closed, so that flow's cleanup cannot clear the new draft.
+// Builds the draft before opening the Manual tab, so the start page keeps the amount and merchant instead of resetting it
 async function logExpense(context: IntentContext, invocation: AppIntentInvocation): Promise<AppIntentResult> {
-    // A request without a usable amount still opens the expense, so the user types the amount and the currency
-    // falls back to the workspace one, instead of a zero in whatever currency came with it
     const amount = getNumberParam(invocation, 'amount');
     const hasAmount = amount !== undefined && amount > 0;
-    // iOS offers every ISO currency, retired ones such as ADP included, so a currency Expensify does not offer falls back too
+    // iOS also offers currencies Expensify does not support
     const currency = getStringParam(invocation, 'currency');
     const currencyDetails = currency ? context.currencyList?.[currency] : undefined;
     const supportedCurrency = hasAmount && currencyDetails && !currencyDetails.retired ? currency : undefined;
@@ -188,15 +183,12 @@ async function logExpense(context: IntentContext, invocation: AppIntentInvocatio
     return {outcome: getOutcome(didRun), hasAmount, hasMerchant: !!merchant};
 }
 
-// Starts tracking right away only when the GPS screen would start it without asking anything. Otherwise it opens the
-// GPS screen, where the Start button walks the user through the prompts. A trip that is running, or stopped but not
-// saved yet, is opened as it is, the way the GPS screen offers to resume it rather than start over.
+// Starts tracking right away if nothing has to be asked. A running or unsaved trip is opened instead of starting over.
 async function startTrip({gpsDraftDetails, session, defaultExpensePolicy, personalPolicy, draftTransactionIDs}: IntentContext, translate: LocalizedTranslate): Promise<AppIntentResult> {
     if (gpsDraftDetails?.isTracking || isTripStopped(gpsDraftDetails)) {
         return {outcome: getOutcome(await navigateToGpsScreen(gpsDraftDetails?.reportID))};
     }
 
-    // Tracking starts only after an open form is closed, so a user who keeps that form is left with no trip recording
     const didRun = await runAfterClosingTopmostModal(async () => {
         const reportID = generateReportID();
         if (await hasLocationAccessForTracking()) {
@@ -213,8 +205,7 @@ async function startTrip({gpsDraftDetails, session, defaultExpensePolicy, person
             }
         }
 
-        // Clears the expense draft the way Track distance does, so the new trip does not inherit the date and fields of a
-        // GPS expense the user closed without saving
+        // Also clears the draft of a GPS expense the user closed without saving
         startDistanceRequest(CONST.IOU.TYPE.CREATE, reportID, draftTransactionIDs, CONST.IOU.REQUEST_TYPE.DISTANCE_GPS, false, undefined, true);
     });
     return {outcome: getOutcome(didRun)};
@@ -228,16 +219,13 @@ async function stopTrip({gpsDraftDetails}: IntentContext): Promise<AppIntentResu
 }
 
 /**
- * Returns the function that does what a Siri or Shortcuts App Intent asked for, such as opening a new expense with the
- * amount Siri collected. The intents are declared in Mobile-Expensify/iOS/Expensify/AppIntents, and AppIntentsHandler
- * calls the function for each one the native queue sends.
+ * Returns a function that runs one Siri or Shortcuts App Intent
  */
 function useRunAppIntent() {
     const {translate} = useLocalize();
 
     const runAppIntent = async (invocation: AppIntentInvocation): Promise<AppIntentResult> => {
-        // Onyx is read when a request runs instead of subscribed to. AppIntentsHandler stays mounted for requests a user
-        // makes now and then, and right after Siri cold-starts the app, a value captured at render may not have loaded yet.
+        // Read on demand, because after a cold start the values may not have loaded at render
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- AppIntentsHandler is mounted in AuthScreens, outside any SearchScopeProvider, so its policies never came from a Search snapshot
         const [session, policies, activePolicyID, personalPolicyID, myDomainSecurityGroups, securityGroups, drafts, currentDate, gpsDraftDetails, currencyList] = await Onyx.multiGet([
             ONYXKEYS.SESSION,
@@ -253,7 +241,6 @@ function useRunAppIntent() {
         ]);
         const context = buildIntentContext({session, policies, activePolicyID, personalPolicyID, myDomainSecurityGroups, securityGroups, drafts, currentDate, gpsDraftDetails, currencyList});
 
-        // Every create button sends an anonymous session to sign in first, so Siri does too
         if (isAnonymousUser(context.session)) {
             signOutAndRedirectToSignIn(context.session);
             return {outcome: APP_INTENT_OUTCOMES.SIGN_IN_REQUIRED};

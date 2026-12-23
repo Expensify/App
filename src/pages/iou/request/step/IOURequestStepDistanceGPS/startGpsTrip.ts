@@ -1,6 +1,5 @@
 /**
- * Starts a new GPS trip once location access is granted, as the Start button on the GPS screen and Siri both do. Rejects
- * when location tracking cannot start, leaving no trip behind, so each caller reports it its own way.
+ * Starts a new GPS trip once location access is granted. Rejects when tracking cannot start.
  */
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
