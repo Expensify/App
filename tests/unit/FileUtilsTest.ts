@@ -21,6 +21,7 @@ import {
     isHighResolutionImage,
     isLabelledDng,
     isLabelledTiff,
+    JPEG_QUALITY,
     resizeImageIfNeeded,
     splitExtensionFromFileName,
 } from '@libs/fileDownload/FileUtils';
@@ -379,6 +380,7 @@ describe('FileUtils', () => {
             await canvasFallback(blob, 'test.heic');
 
             expect(mockDrawImage).toHaveBeenCalledWith(mockImageBitmap, 0, 0, 4096, 2000);
+            expect(mockToBlob).toHaveBeenCalledWith(expect.any(Function), CONST.IMAGE_FILE_FORMAT.JPEG, JPEG_QUALITY);
         });
 
         it('should keep the full size and free the decoded photo when asked not to reduce the size', async () => {
@@ -392,8 +394,9 @@ describe('FileUtils', () => {
             // When the browser decoder is asked to keep the original size, as the first conversion attempt does
             await canvasFallback(blob, 'test.heic', false);
 
-            // Then the JPEG keeps every pixel, and the decoded photo and the canvas are released so a full-size photo doesn't stay in memory
+            // Then the JPEG keeps every pixel and the browser's default quality, as heic-to does, and the decoded photo and the canvas are released so a full-size photo doesn't stay in memory
             expect(mockDrawImage).toHaveBeenCalledWith(mockImageBitmap, 0, 0, 8192, 4000);
+            expect(mockToBlob).toHaveBeenCalledWith(expect.any(Function), CONST.IMAGE_FILE_FORMAT.JPEG, undefined);
             expect(mockCloseImageBitmap).toHaveBeenCalledTimes(1);
             expect(mockCanvas.width).toBe(0);
             expect(mockCanvas.height).toBe(0);
