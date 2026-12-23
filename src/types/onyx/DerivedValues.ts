@@ -4,7 +4,6 @@ import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import type {Card, ReportAction} from '.';
-import type {CardList} from './Card';
 import type {CardFeedWithDomainID} from './CardFeeds';
 import type {Errors} from './OnyxCommon';
 import type Rule from './Rule';
@@ -73,11 +72,6 @@ type ReportAttributesDerivedValue = {
  * The workspace approval workflow rules, grouped by the policy ID they belong to.
  */
 type ApprovalRulesByPolicyIDDerivedValue = Record<string, NonNullable<OnyxCollection<Rule>>>;
-
-/**
- * The derived value for visible report actions.
- */
-type VisibleReportActionsDerivedValue = Record<string, Record<string, boolean>>;
 
 /**
  * The errors of a card.
@@ -188,11 +182,6 @@ type SortedReportActionsDerivedValue = {
 };
 
 /**
- * The derived value for merged personal and workspace card feeds.
- */
-type PersonalAndWorkspaceCardListDerivedValue = CardList;
-
-/**
  * Counters that move when spend data changes, used by the Home cards to know a refetch is owed.
  */
 type SpendDataSignatureDerivedValue = {
@@ -201,14 +190,6 @@ type SpendDataSignatureDerivedValue = {
 
     /** Moves only on changes to expenses charged to one of the user's cards */
     cardExpenses: number;
-};
-
-/**
- * Maps a participant set to the reportID of its 1:1 (or system) chat, for the accountID it was built for.
- */
-type OneOnOneChatReportIDsDerivedValue = {
-    reportIDs: Record<string, string>;
-    accountID?: number;
 };
 
 /**
@@ -226,11 +207,8 @@ export type {
     ReportAttributesDerivedValue,
     ReportNamesDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
-    VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
     SpendDataSignatureDerivedValue,
-    OneOnOneChatReportIDsDerivedValue,
     ConciergeThreadsDerivedValue,
     CardFeedErrorsObject,
     CardFeedErrorState,

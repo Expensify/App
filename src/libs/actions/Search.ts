@@ -110,6 +110,7 @@ import type {
     ExportTemplate,
     InsightsExclusionsSearchKey,
     InsightsSearchKey,
+    InsightsSortOrderSearchKey,
     InsightsViolationStageSearchKey,
     IntroSelected,
     LastPaymentMethod,
@@ -1141,7 +1142,7 @@ function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, 
 }
 
 /** Stores the query a Spend tab or Insights dashboard reopens with, for changes that make no request that would save it. */
-function saveSearchFilters(searchKey: SearchKey | InsightsSearchKey | InsightsExclusionsSearchKey | InsightsViolationStageSearchKey, query: SearchQueryString) {
+function saveSearchFilters(searchKey: SearchKey | InsightsSearchKey | InsightsExclusionsSearchKey | InsightsViolationStageSearchKey | InsightsSortOrderSearchKey, query: SearchQueryString) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.SEARCH_FILTERS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -1233,13 +1234,12 @@ function openSearchPage(params?: OpenSearchPageParams, hashWithStaleError?: numb
         },
     ];
 
-    // A refresh after reconnecting can fail after an earlier success, so the failure clears the flag the success set.
-    // It's cleared to null, not set to false, so a failed first request changes nothing and focus doesn't request again at once.
+    // A failure lets a card tab fall back to cached feed data while leaving the next focus free to retry.
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA>> = [
         {
             onyxMethod: Onyx.METHOD.SET,
             key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA,
-            value: null,
+            value: false,
         },
     ];
 
@@ -1624,7 +1624,6 @@ function search({
     searchKey,
     offset,
     shouldCalculateTotals = false,
-    prevReportsLength,
     isLoading,
     shouldUpdateLastSearchParams = false,
     skipWaitForWrites = false,
@@ -1636,7 +1635,6 @@ function search({
     searchKey: SearchKey | undefined;
     offset?: number;
     shouldCalculateTotals?: boolean;
-    prevReportsLength?: number;
     isLoading: boolean;
     shouldUpdateLastSearchParams?: boolean;
     /**
@@ -1723,7 +1721,6 @@ function search({
                     searchKey,
                     offset,
                     shouldCalculateTotals: inFlightRequest.pendingShouldCalculateTotals,
-                    prevReportsLength,
                     isLoading: false,
                     shouldUpdateLastSearchParams,
                     // A replacement for a stale snapshot must include the edit, even if the joining call skipped writes.
@@ -1748,7 +1745,6 @@ function search({
                 searchKey,
                 offset,
                 shouldCalculateTotals,
-                prevReportsLength,
                 isLoading: false,
                 shouldUpdateLastSearchParams,
                 shouldSaveRecentSearch,
@@ -1788,7 +1784,6 @@ function search({
         saveLastSearchParams({
             queryJSON,
             offset,
-            allowPostSearchRecount: false,
             searchKey,
         });
     }
@@ -1858,33 +1853,12 @@ function search({
                 }
 
                 if (shouldUpdateLastSearchParams) {
-                    const reports = Object.keys(response?.data ?? {})
-                        .filter((key) => key.startsWith(ONYXKEYS.COLLECTION.REPORT))
-                        .map((key) => key.replace(ONYXKEYS.COLLECTION.REPORT, ''));
-                    if (response?.search?.offset) {
-                        // Indicates that search results are extended from the Report view (with navigation between reports),
-                        // using previous results to enable correct counter behavior.
-                        if (prevReportsLength) {
-                            saveLastSearchParams({
-                                queryJSON,
-                                offset,
-                                hasMoreResults: !!response?.search?.hasMoreResults,
-                                previousLengthOfResults: prevReportsLength,
-                                allowPostSearchRecount: false,
-                                searchKey,
-                            });
-                        }
-                    } else {
-                        // Applies to all searches from the Search View
-                        saveLastSearchParams({
-                            queryJSON,
-                            offset,
-                            hasMoreResults: !!response?.search?.hasMoreResults,
-                            previousLengthOfResults: reports.length,
-                            allowPostSearchRecount: true,
-                            searchKey,
-                        });
-                    }
+                    saveLastSearchParams({
+                        queryJSON,
+                        offset,
+                        hasMoreResults: !!response?.search?.hasMoreResults,
+                        searchKey,
+                    });
                 }
 
                 return result?.jsonCode;
