@@ -65,6 +65,7 @@ import {
     buildParticipantsFromAccountIDs,
     buildTransactionThread,
     canAddTransaction,
+    canBeExported,
     canDuplicateExpenseIntoSourceReport,
     canBeAutoReimbursed,
     canCreateRequest,
@@ -36797,5 +36798,21 @@ describe('getPolicyDescriptionText', () => {
 
         // Then the room shows by name instead of as a hidden room
         expect(text).toBe('Ask in #announce');
+    });
+});
+
+describe('canBeExported', () => {
+    it.each([
+        {statusNum: CONST.REPORT.STATUS_NUM.APPROVED, expected: true},
+        {statusNum: CONST.REPORT.STATUS_NUM.CLOSED, expected: true},
+        {statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED, expected: true},
+        {statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED, expected: false},
+    ])('returns $expected for a bill report with statusNum $statusNum', ({statusNum, expected}) => {
+        // Given a bill report in the specified status
+        const report = {...createRandomReport(1), type: CONST.REPORT.TYPE.BILL, statusNum};
+
+        // When checking whether the report can be exported
+        // Then finished bill reports can be exported and unapproved ones cannot
+        expect(canBeExported(report)).toBe(expected);
     });
 });

@@ -1,3 +1,5 @@
+import type {SearchQueryJSON} from '@components/Search/types';
+
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ROUTES from '@src/ROUTES';
@@ -12,20 +14,65 @@ import {CommonActions, TabActions} from '@react-navigation/native';
 import type {FlatNavItem} from './Navigation/FlatNav/types';
 import type {SearchKey} from './SearchKeyUtils';
 
+import {turnOffMobileSelectionMode} from './actions/MobileSelectionMode';
 import {setSearchContext} from './actions/Search';
 import FLAT_NAV from './Navigation/FlatNav/FLAT_NAV';
 import Navigation from './Navigation/Navigation';
 import navigationRef from './Navigation/navigationRef';
-import {buildCannedSearchQuery, getValidLastQuery, normalizeDatePresetsInQuery} from './SearchQueryUtils';
+import {
+    buildCannedSearchQuery,
+    buildQueryStringWithResetFilters,
+    buildSearchQueryJSON,
+    buildSearchQueryString,
+    doesQueryMatchSearchContext,
+    getValidLastQuery,
+    normalizeDatePresetsInQuery,
+} from './SearchQueryUtils';
 import {getLastSearchQuery} from './SearchUIUtils';
 
 /** The Spend searches that have a tab of their own on narrow layouts. Every user has both. */
 type SpendTabSearchKey = typeof CONST.SEARCH.SEARCH_KEYS.EXPENSES | typeof CONST.SEARCH.SEARCH_KEYS.REPORTS;
 
-/** Returns the route of a canned search on the query the user last left it with. */
+function isAccountingCardSearch(searchKey: SearchKey | undefined) {
+    return searchKey === CONST.SEARCH.SEARCH_KEYS.STATEMENTS || searchKey === CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD;
+}
+
+function getSearchFilterResetParams(queryJSON: SearchQueryJSON, defaultQueryJSON: SearchQueryJSON | undefined, searchKey: SearchKey | undefined, shouldResolveCardFeed: boolean) {
+    return {
+        q: buildQueryStringWithResetFilters(queryJSON, defaultQueryJSON),
+        rawQuery: undefined,
+        resolveCardFeed: shouldResolveCardFeed && isAccountingCardSearch(searchKey) ? ('true' as const) : undefined,
+    };
+}
+
+function getCannedSearchParams(searchKey: SearchKey, searchQuery: string, lastSearchQuery: string | undefined) {
+    if (!isAccountingCardSearch(searchKey)) {
+        return {q: getValidLastQuery(lastSearchQuery, searchQuery, searchKey), searchKey, resolveCardFeed: undefined};
+    }
+
+    // A tab reopen uses today's default Feed while keeping the user's other search changes.
+    const feedKey = CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED;
+    const defaultQueryJSON = buildSearchQueryJSON(searchQuery);
+    const defaultFeed = defaultQueryJSON?.flatFilters.find(({key}) => key === feedKey);
+    const resolveCardFeed = defaultFeed ? undefined : ('true' as const);
+    const queryJSON = lastSearchQuery && lastSearchQuery !== searchQuery ? buildSearchQueryJSON(lastSearchQuery) : undefined;
+    if (
+        !queryJSON ||
+        !defaultQueryJSON ||
+        !doesQueryMatchSearchContext(queryJSON, {...defaultQueryJSON, flatFilters: defaultQueryJSON.flatFilters.filter(({key}) => key !== feedKey)}, searchKey)
+    ) {
+        return {q: searchQuery, searchKey, resolveCardFeed};
+    }
+    const flatFilters = queryJSON.flatFilters.filter(({key}) => key !== feedKey);
+    if (defaultFeed) {
+        flatFilters.push(defaultFeed);
+    }
+    return {q: buildSearchQueryString({...queryJSON, flatFilters}), searchKey, resolveCardFeed};
+}
+
 function getCannedSpendSearchRoute(searchKey: SearchKey, searchQuery: string, lastSearchQuery: string | undefined): Route {
-    const query = getValidLastQuery(lastSearchQuery, searchQuery, searchKey);
-    return ROUTES.SEARCH_ROOT.getRoute({query, searchKey});
+    const {q, resolveCardFeed} = getCannedSearchParams(searchKey, searchQuery, lastSearchQuery);
+    return ROUTES.SEARCH_ROOT.getRoute({query: q, searchKey, resolveCardFeed});
 }
 
 function navigateToCannedSpendSearch(searchKey: SearchKey, searchQuery: string, lastSearchQuery: string | undefined, clearSelectedTransactions: () => void) {
@@ -68,6 +115,7 @@ function showSpendTabSearchOnMountedSearchPage(
     tabNavigatorStateKeyToFocusSearchIn: string | undefined,
 ) {
     clearSelectedTransactions();
+    turnOffMobileSelectionMode();
     setSearchContext(false);
     const params = {q: normalizeDatePresetsInQuery(getValidLastQuery(lastSearchQuery, searchQuery, searchKey)), name: undefined, rawQuery: undefined, searchKey};
     if (!tabNavigatorStateKeyToFocusSearchIn) {
@@ -122,6 +170,9 @@ function navigateToFlatNavItem(item: FlatNavItem, searchFilters: OnyxEntry<Searc
 export default navigateToCannedSpendSearch;
 export {
     getCannedSpendSearchRoute,
+    getCannedSearchParams,
+    getSearchFilterResetParams,
+    isAccountingCardSearch,
     getFlatNavItemRoute,
     getSpendTabRoute,
     getSpendTabSearch,

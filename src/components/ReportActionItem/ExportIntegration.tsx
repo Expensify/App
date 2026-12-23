@@ -26,7 +26,7 @@ function ExportIntegration({action, originalReport}: ExportIntegrationProps) {
     const [childReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(action?.childReportID)}`);
 
     // Omit the period inside the expense link when AskToExplain, which supplies it, follows.
-    const message = getExportIntegrationMessageHTML(translate, action, getOriginalMessage(action)?.label, hasReasoning(action));
+    const message = getExportIntegrationMessageHTML(translate, action, getOriginalMessage(action)?.label, hasReasoning(action), originalReport);
 
     return (
         <ReportActionItemMessageWithExplain
