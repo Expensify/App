@@ -562,11 +562,11 @@
 "../../src/libs/ReportTransactions.ts"	"@typescript-eslint/no-deprecated/getReportTransactions"	3
 "../../src/libs/ReportTransactions.ts"	"rulesdir/no-onyx-connect"	1
 "../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/getPolicy"	26
-"../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/getReportTransactions"	12
+"../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/getReportTransactions"	11
 "../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/MoneyRequestAmountInputProps"	1
 "../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/translateLocal"	7
 "../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	12
-"../../src/libs/ReportUtils.ts"	"import/no-cycle"	3
+"../../src/libs/ReportUtils.ts"	"import/no-cycle"	2
 "../../src/libs/ReportUtils.ts"	"rulesdir/no-onyx-connect"	11
 "../../src/libs/RequireFieldsRulesUtils.ts"	"oxc/no-accumulating-spread"	1
 "../../src/libs/SearchQueryUtils.ts"	"unicorn/prefer-string-replace-all"	1
@@ -577,7 +577,6 @@
 "../../src/libs/telemetry/TelemetrySynchronizer.ts"	"rulesdir/no-direct-personal-details-list"	1
 "../../src/libs/TransactionUtils/duplicates.ts"	"unicorn/prefer-array-flat-map"	1
 "../../src/libs/TransactionUtils/index.ts"	"import/no-cycle"	2
-"../../src/libs/Violations/ViolationsUtils.ts"	"import/no-cycle"	2
 "../../src/libs/Violations/ViolationsUtils.ts"	"no-restricted-syntax"	1
 "../../src/libs/WorkspacesSettingsUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/ONYXKEYS.ts"	"no-restricted-syntax"	2
