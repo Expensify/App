@@ -90,6 +90,18 @@ function IOURequestStepVendor({
     const canCreateVendor = canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
     const integrationName = getQuickbooksOnlineIntegrationName(policy, translate);
 
+    const createAndApplyVendor = useCreateAndApplyVendor({
+        policy,
+        integrationName,
+        transactionID,
+        isDraft: action === CONST.IOU.ACTION.CREATE,
+        transaction,
+        transactionThreadReport: report,
+        parentReport,
+        delegateAccountID,
+        transactionViolations,
+    });
+
     // Stale sessions may never have received the policyVendors_ collection, so fetch it if missing.
     const fetchVendorsIfMissing = () => {
         if (!isFeatureAvailable || !policy?.id || policyVendors !== undefined) {
@@ -197,18 +209,6 @@ function IOURequestStepVendor({
     const navigateBack = () => {
         Navigation.goBack();
     };
-
-    const createAndApplyVendor = useCreateAndApplyVendor({
-        policy,
-        integrationName,
-        transactionID,
-        isDraft: action === CONST.IOU.ACTION.CREATE,
-        transaction,
-        transactionThreadReport: report,
-        parentReport,
-        delegateAccountID,
-        transactionViolations,
-    });
 
     const handleCreateAndApplyVendor = (vendorName: string) => {
         if (!createAndApplyVendor(vendorName)) {

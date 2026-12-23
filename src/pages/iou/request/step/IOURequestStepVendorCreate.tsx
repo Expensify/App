@@ -95,12 +95,17 @@ function IOURequestStepVendorCreate({
             return;
         }
 
-        // Pop both Add vendor and Vendor picker when another screen sits underneath in the same modal stack.
-        // Otherwise dismiss the modal to return to the underlying expense.
+        // Pop both Add vendor and Vendor picker when another screen sits underneath in the same stack.
+        // Otherwise pop the enclosing MoneyRequest stack from RightModalNavigator so an underlying Search expense RHP stays open.
         if (navigation.getState().routes.length > 2) {
             navigation.dispatch(StackActions.pop(2));
         } else {
-            Navigation.dismissModal();
+            const parentNavigation = navigation.getParent();
+            if (parentNavigation?.canGoBack()) {
+                parentNavigation.goBack();
+            } else {
+                Navigation.dismissModal();
+            }
         }
     };
 

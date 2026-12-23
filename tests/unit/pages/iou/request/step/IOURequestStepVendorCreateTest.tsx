@@ -85,7 +85,11 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 
 const IOURequestStepVendorCreate = require<{
     default: ComponentType<{
-        navigation: {getState: () => {routes: Array<{key: string}>}; dispatch: jest.Mock};
+        navigation: {
+            getState: () => {routes: Array<{key: string}>};
+            dispatch: jest.Mock;
+            getParent: () => {canGoBack: () => boolean; goBack: jest.Mock} | undefined;
+        };
         report: Report;
         route: {params: {action: string; iouType: string; transactionID: string; reportID: string; reportActionID?: string}};
         transaction?: Transaction;
@@ -101,12 +105,17 @@ describe('IOURequestStepVendorCreate', () => {
         mockState.canCreateVendor = true;
     });
 
-    it('returns to the Vendor list on back press and dismisses the modal on save when opened over a central pane expense', () => {
-        // Given Add vendor sits on top of Vendor picker with no third screen underneath in the modal stack
+    it('returns to the Vendor list on back press and pops the parent stack on save to preserve an underlying Search expense RHP', () => {
+        // Given Add vendor sits on top of Vendor picker inside MoneyRequest with SearchReport as a sibling in RightModalNavigator
         const dispatch = jest.fn();
+        const parentGoBack = jest.fn();
         render(
             <IOURequestStepVendorCreate
-                navigation={{getState: () => ({routes: [{key: 'vendor'}, {key: 'add-vendor'}]}), dispatch}}
+                navigation={{
+                    getState: () => ({routes: [{key: 'vendor'}, {key: 'add-vendor'}]}),
+                    dispatch,
+                    getParent: () => ({canGoBack: () => true, goBack: parentGoBack}),
+                }}
                 report={createMock<Report>({reportID: 'r1', policyID: '1'})}
                 route={{params: {action: CONST.IOU.ACTION.EDIT, iouType: CONST.IOU.TYPE.SUBMIT, transactionID: 't1', reportID: 'r1'}}}
                 transaction={createMock<Transaction>({transactionID: 't1', reportID: 'r1', reimbursable: false})}
@@ -122,18 +131,23 @@ describe('IOURequestStepVendorCreate', () => {
         // When the user submits a new vendor name
         mockState.onSubmit?.({vendorName: '  Test Courier  '});
 
-        // Then the vendor is created and the modal is dismissed back to the expense
+        // Then the vendor is created and the enclosing MoneyRequest stack is popped without dismissing the Search expense RHP
         expect(createPolicyVendor).toHaveBeenCalledWith(expect.objectContaining({policyID: '1', vendorName: 'Test Courier', transactionID: 't1'}));
-        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+        expect(parentGoBack).toHaveBeenCalledTimes(1);
+        expect(Navigation.dismissModal).not.toHaveBeenCalled();
         expect(dispatch).not.toHaveBeenCalled();
     });
 
-    it('pops both Add vendor and Vendor picker when another screen sits underneath in the modal stack', () => {
-        // Given Add vendor sits above Vendor picker and an underlying RHP expense screen
+    it('dismisses the modal on save when the parent navigator cannot go back', () => {
+        // Given Add vendor sits on top of Vendor picker with no sibling screen in the parent navigator
         const dispatch = jest.fn();
         render(
             <IOURequestStepVendorCreate
-                navigation={{getState: () => ({routes: [{key: 'expense'}, {key: 'vendor'}, {key: 'add-vendor'}]}), dispatch}}
+                navigation={{
+                    getState: () => ({routes: [{key: 'vendor'}, {key: 'add-vendor'}]}),
+                    dispatch,
+                    getParent: () => ({canGoBack: () => false, goBack: jest.fn()}),
+                }}
                 report={createMock<Report>({reportID: 'r1', policyID: '1'})}
                 route={{params: {action: CONST.IOU.ACTION.EDIT, iouType: CONST.IOU.TYPE.SUBMIT, transactionID: 't1', reportID: 'r1'}}}
                 transaction={createMock<Transaction>({transactionID: 't1', reportID: 'r1', reimbursable: false})}
@@ -143,7 +157,31 @@ describe('IOURequestStepVendorCreate', () => {
         // When the user submits a new vendor name
         mockState.onSubmit?.({vendorName: 'Test Courier'});
 
-        // Then both Add vendor and Vendor picker are popped so the underlying RHP expense remains open
+        // Then the modal is dismissed back to the central pane expense
+        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+        expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it('pops both Add vendor and Vendor picker when another screen sits underneath in the modal stack', () => {
+        // Given Add vendor sits above Vendor picker and an underlying confirmation screen in the same stack
+        const dispatch = jest.fn();
+        render(
+            <IOURequestStepVendorCreate
+                navigation={{
+                    getState: () => ({routes: [{key: 'confirmation'}, {key: 'vendor'}, {key: 'add-vendor'}]}),
+                    dispatch,
+                    getParent: () => ({canGoBack: () => true, goBack: jest.fn()}),
+                }}
+                report={createMock<Report>({reportID: 'r1', policyID: '1'})}
+                route={{params: {action: CONST.IOU.ACTION.EDIT, iouType: CONST.IOU.TYPE.SUBMIT, transactionID: 't1', reportID: 'r1'}}}
+                transaction={createMock<Transaction>({transactionID: 't1', reportID: 'r1', reimbursable: false})}
+            />,
+        );
+
+        // When the user submits a new vendor name
+        mockState.onSubmit?.({vendorName: 'Test Courier'});
+
+        // Then both Add vendor and Vendor picker are popped so the underlying screen remains open
         expect(dispatch).toHaveBeenCalledWith(StackActions.pop(2));
         expect(Navigation.dismissModal).not.toHaveBeenCalled();
     });
@@ -152,7 +190,11 @@ describe('IOURequestStepVendorCreate', () => {
         // Given an unreported self-DM expense
         render(
             <IOURequestStepVendorCreate
-                navigation={{getState: () => ({routes: [{key: 'add-vendor'}]}), dispatch: jest.fn()}}
+                navigation={{
+                    getState: () => ({routes: [{key: 'add-vendor'}]}),
+                    dispatch: jest.fn(),
+                    getParent: () => undefined,
+                }}
                 report={createMock<Report>({reportID: 'self-dm-thread'})}
                 route={{params: {action: CONST.IOU.ACTION.EDIT, iouType: CONST.IOU.TYPE.TRACK, transactionID: 't1', reportID: 'self-dm-thread'}}}
                 transaction={createMock<Transaction>({transactionID: 't1', reportID: CONST.REPORT.UNREPORTED_REPORT_ID, reimbursable: false})}
