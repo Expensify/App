@@ -22,8 +22,9 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 import useSelfDMReport from '@hooks/useSelfDMReport';
 
 import {createTransaction, getMoneyRequestParticipantOptions} from '@libs/actions/IOU/MoneyRequest';
-import {resolveOptimisticSplitChatReportID, startSplitBill} from '@libs/actions/IOU/Split';
+import {getExistingSplitChatReportID, resolveOptimisticSplitChatReportID, startSplitBill} from '@libs/actions/IOU/Split';
 import getCurrentPositionWithinCap from '@libs/getCurrentPosition/getCurrentPositionWithinCap';
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {calculateDefaultReimbursable, getExistingTransactionID, isLookingAroundSearchRoutingActive, isSelfDMSoleDestination} from '@libs/IOUUtils';
 import cleanupAfterSkipConfirmSubmit from '@libs/Navigation/helpers/cleanupAfterSkipConfirmSubmit';
 import {submitWithDismissFirst} from '@libs/Navigation/helpers/submitWithDismissFirst';
@@ -135,6 +136,8 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
         formatPhoneNumber,
     });
     const participantsPolicyTags = useParticipantsPolicyTags(participants);
+    // Subscribed to the report collection itself, not drafts, because a split only reuses a chat that already exists
+    const [existingSplitChatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(getExistingSplitChatReportID(reportID, participants))}`);
 
     // Whether this expense's sole destination is the current user's self-DM. Forwarded to the cleanup helpers so the
     // LOOKING_AROUND "route to Spend > Expenses" behaviour is scoped to the self-DM case (matches the confirmation step).
@@ -202,7 +205,11 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
             splitReceipt.source = firstReceiptFile.source;
             splitReceipt.state = CONST.IOU.RECEIPT_STATE.SCAN_READY;
 
-            const {optimisticSplitChatReportID, chatReportID: splitChatReportID} = resolveOptimisticSplitChatReportID(reportID, participants, currentUserPersonalDetails.accountID);
+            const {optimisticSplitChatReportID, chatReportID: splitChatReportID} = resolveOptimisticSplitChatReportID(
+                existingSplitChatReport,
+                participants,
+                currentUserPersonalDetails.accountID,
+            );
             const splitBaseParams = {
                 participants,
                 currentUserLogin: currentUserPersonalDetails.login ?? '',
@@ -210,6 +217,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
                 comment: '',
                 receipt: splitReceipt,
                 existingSplitChatReportID: reportID,
+                existingSplitChatOnyxData: existingSplitChatReport,
                 billable: false,
                 category: '',
                 tag: '',
