@@ -8925,6 +8925,7 @@ describe('actions/Report', () => {
         });
 
         it('shares the destination tag lookup across expenses and flags only missing enabled levels', () => {
+            // Given two expenses moving to a workspace where one required level has an enabled tag and the other has none, because only the first level can be filled in
             const report = {...createExpenseReport(1), statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED};
             const policy = {...createRandomPolicy(2, CONST.POLICY.TYPE.TEAM), hasMultipleTagLists: true, requiresTag: true};
             const policyTagList = {
@@ -8936,6 +8937,7 @@ describe('actions/Report', () => {
             const lookupSpy = jest.spyOn(ViolationsUtils, 'getEnabledTagsByListName');
             const violationsSpy = jest.spyOn(ViolationsUtils, 'getViolationsOnyxData');
             try {
+                // When the report moves to that workspace
                 const {optimisticData} = Report.buildOptimisticChangePolicyData({
                     ...emptyChangePolicyExpenseData,
                     report,
@@ -8958,11 +8960,14 @@ describe('actions/Report', () => {
                     personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
                 });
 
+                // Then both expenses share one lookup, because rebuilding it per expense is the cost this avoids
                 expect(lookupSpy).toHaveBeenCalledTimes(1);
                 const lookup = violationsSpy.mock.calls.at(0)?.[0].enabledTagsByListName;
                 expect(lookup?.get('Region')).toBe(true);
                 expect(lookup?.get('Department')).toBe(false);
                 expect(violationsSpy.mock.calls.at(1)?.[0].enabledTagsByListName).toBe(lookup);
+
+                // Then only the expense missing the enabled level is flagged, because a level with no enabled tags cannot be required
                 const missingLevel = expect.objectContaining({name: CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED, data: {errorIndexes: [0]}});
                 expect(optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${first.transactionID}`)?.value).toContainEqual(missingLevel);
                 expect(optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${second.transactionID}`)?.value).not.toContainEqual(

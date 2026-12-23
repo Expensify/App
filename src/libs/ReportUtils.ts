@@ -2559,7 +2559,9 @@ function pushTransactionViolationsOnyxData(
                 optimisticViolations.value = [...nonVendorViolations, ...vendorViolations];
             }
 
-            if (!isEmptyObject(optimisticViolations) && !deepEqual(existingViolations ?? [], optimisticViolations.value ?? [])) {
+            // Skip the write only when Onyx already holds this exact value. A missing entry is not the same as []: Search falls back to its
+            // snapshot when the live entry is missing, so an explicit [] is what clears a stale snapshot violation.
+            if (!isEmptyObject(optimisticViolations) && !deepEqual(existingViolations, optimisticViolations.value)) {
                 onyxData.optimisticData?.push(optimisticViolations);
                 onyxData.failureData?.push({
                     onyxMethod: Onyx.METHOD.SET,

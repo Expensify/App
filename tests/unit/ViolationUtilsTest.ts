@@ -157,12 +157,18 @@ function getTransactionViolationsFromResult(result: ReturnType<typeof Violations
 
 describe('getEnabledTagsByListName', () => {
     it('treats unloaded lists and lists without tags as empty and ignores inherited tags', () => {
+        // Given lists in the partial shapes Onyx can hold while tags load, plus an enabled tag that is only inherited, because a loop over keys could count it by mistake
         const tags = {Travel: {name: 'Travel', enabled: false}};
         Object.setPrototypeOf(tags, {Meals: {name: 'Meals', enabled: true}});
         const lists = createMock<PolicyTagLists>({Department: {tags}, Region: {}});
 
-        expect(ViolationsUtils.getEnabledTagsByListName(undefined, false).size).toBe(0);
-        expect(ViolationsUtils.getEnabledTagsByListName(lists, false)).toEqual(
+        // When the lookup is built before any list has loaded and again from the partial lists
+        const lookupWithoutLists = ViolationsUtils.getEnabledTagsByListName(undefined, false);
+        const lookup = ViolationsUtils.getEnabledTagsByListName(lists, false);
+
+        // Then no list counts as having an enabled tag, because a wrong true would flag expenses for a tag nobody can select
+        expect(lookupWithoutLists.size).toBe(0);
+        expect(lookup).toEqual(
             new Map([
                 ['Department', false],
                 ['Region', false],
@@ -171,11 +177,17 @@ describe('getEnabledTagsByListName', () => {
     });
 
     it('skips dependent levels but still checks a single loaded list', () => {
+        // Given two levels where the second depends on the first
         const department = {name: 'Department', orderWeight: 0, required: true, tags: {Sales: {name: 'Sales', enabled: true}}};
         const region = {name: 'Region', orderWeight: 1, required: true, tags: {EU: {name: 'EU', enabled: true, parentTagsFilter: '^Sales$'}}};
 
-        expect(ViolationsUtils.getEnabledTagsByListName({Department: department, Region: region}, true).size).toBe(0);
-        expect(ViolationsUtils.getEnabledTagsByListName({Region: region}, true).get('Region')).toBe(true);
+        // When the lookup is built for both levels and for one level alone
+        const dependentLookup = ViolationsUtils.getEnabledTagsByListName({Department: department, Region: region}, true);
+        const singleListLookup = ViolationsUtils.getEnabledTagsByListName({Region: region}, true);
+
+        // Then dependent levels are left out because they are validated by their own path, while a single list still uses the lookup
+        expect(dependentLookup.size).toBe(0);
+        expect(singleListLookup.get('Region')).toBe(true);
     });
 });
 
@@ -2800,7 +2812,8 @@ describe('getViolationsOnyxData', () => {
         });
 
         it('produces identical violations with and without precomputed enabledTagsByListName across randomized single-level, multi-level, dependent-tag, and category fixtures', () => {
-            // Deterministic LCG so the randomized parity sweep is 100% reproducible in CI
+            // Given many generated tag, category and violation combinations, because hand-picked cases could miss one where the shared lookup changes the result.
+            // The generator is seeded so a failure can be reproduced.
             let seed = 0x51a7c0de;
             const nextRand = () => {
                 seed = (seed * 1664525 + 1013904223) % 0x100000000;
@@ -2911,10 +2924,12 @@ describe('getViolationsOnyxData', () => {
                     isVendorMatchingBetaEnabled: false,
                 };
 
+                // When violations are calculated with and without the shared lookup
                 const withoutPrecomputed = ViolationsUtils.getViolationsOnyxData(baseParams);
                 const enabledTagsByListName = ViolationsUtils.getEnabledTagsByListName(tagListFixture, baseParams.hasDependentTags);
                 const withPrecomputed = ViolationsUtils.getViolationsOnyxData({...baseParams, enabledTagsByListName});
 
+                // Then both results match, because the lookup is only an optimization and must never change what the user sees
                 expect(withPrecomputed).toEqual(withoutPrecomputed);
             }
         });
