@@ -1,10 +1,17 @@
+import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
+
+import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
+
+import CONST from '@src/CONST';
 import type {IntroSelected, PersonalDetailsList, Report, ReportAction, Transaction} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {createTransactionThreadReport, setOptimisticTransactionThread} from './actions/Report';
-import {getAllReportActions, getExpenseCreationIOUActionForTransactionID, isSentMoneyReportAction} from './ReportActionsUtils';
-import {findSelfDMReportID, getReportOrDraftReport} from './ReportUtils';
+import Navigation from './Navigation/Navigation';
+import {getAllReportActions, getExpenseCreationIOUActionForTransactionID, getSentMoneyReportActionForTransactionID, isSentMoneyReportAction} from './ReportActionsUtils';
+import {findSelfDMReportID, getReportOrDraftReport, isIOUReport} from './ReportUtils';
+import {createAndOpenSearchTransactionThread} from './SearchUIUtils';
 import {isExpenseUnreported} from './TransactionUtils';
 
 /**
@@ -16,15 +23,20 @@ type TransactionThreadNavigationDescriptor = {
     /** The expense's parent report ID */
     reportID: string;
 
-    /** The full transaction */
-    transaction: Transaction;
-
     /** The expense's parent IOU report action, from the Search snapshot */
     reportAction?: ReportAction;
 
     /** The expense's parent report, from the Search snapshot */
     report?: Report;
-};
+} & (
+    | {transaction: Transaction; searchSnapshotHash?: never}
+    | {
+          transaction: TransactionListItemType;
+
+          /** Lets OpenReport store the thread ID on the snapshot row when the expense has no IOU action. */
+          searchSnapshotHash: number;
+      }
+);
 
 /** Context needed to create a transaction thread on demand when one doesn't exist yet. */
 type ResolveReportContext = {
@@ -35,6 +47,8 @@ type ResolveReportContext = {
     conciergeChat: OnyxEntry<Report>;
     isSelfTourViewed: boolean | undefined;
     hasCompletedGuidedSetupFlow: boolean | undefined;
+    delegateAccountID?: number;
+    getCurrencyDecimals?: CurrencyListActionsContextType['getCurrencyDecimals'];
 
     /** The lastModified of each policy's cached full policy snapshot, keyed by policyID */
     fullPolicySnapshotLastModifiedByPolicyID?: Record<string, number>;
@@ -87,6 +101,27 @@ function getReportIDToOpenForExpense(expense: TransactionThreadNavigationDescrip
     // snapshot action carried on the descriptor so a snapshot-only expense can still resolve/create its thread.
     const iouAction = getExpenseCreationIOUActionForReportID(iouActionReportID, transaction.transactionID) ?? expense.reportAction;
     if (!iouAction) {
+        // An unreported card expense can arrive without an IOU action. Spend can open it by transaction ID
+        // and resolve the cardholder's self-DM even when the viewer is an admin.
+        if (isUnreported && expense.searchSnapshotHash !== undefined && context.getCurrencyDecimals) {
+            const existingThreadReportID = transaction.transactionThreadReportID;
+            // Preserve live expense edits when reopening a thread from a stored snapshot.
+            if (existingThreadReportID && existingThreadReportID !== CONST.FAKE_REPORT_ID && existingThreadReportID !== CONST.REPORT.UNREPORTED_REPORT_ID) {
+                return existingThreadReportID;
+            }
+            return (
+                createAndOpenSearchTransactionThread({
+                    ...context,
+                    item: expense.transaction,
+                    backTo: Navigation.getActiveRoute(),
+                    currentUserLogin: context.currentUserEmail ?? '',
+                    delegateAccountID: context.delegateAccountID,
+                    getCurrencyDecimals: context.getCurrencyDecimals,
+                    shouldNavigate: false,
+                    snapshotHash: expense.searchSnapshotHash,
+                }) ?? reportID
+            );
+        }
         return reportID;
     }
     if (iouAction.childReportID) {
@@ -115,6 +150,31 @@ function getReportIDToOpenForExpense(expense: TransactionThreadNavigationDescrip
         fullPolicySnapshotLastModified: iouReport?.policyID ? context.fullPolicySnapshotLastModifiedByPolicyID?.[iouReport.policyID] : undefined,
     });
     return transactionThreadReport?.reportID ?? reportID;
+}
+
+/**
+ * The thread of the pay action for money sent with Pay someone, once its report was moved to a workspace.
+ *
+ * That money has no action that created it, so `getReportIDToOpenForExpense` opens its report, which shows the expense
+ * while the report is an IOU report. A moved report is an expense report that the table view shows as a table, so
+ * stepping between expenses lands on the pay action's thread instead, as the money's row in that table does.
+ */
+function getMovedSentMoneyThreadReportID(expense: TransactionThreadNavigationDescriptor): string | undefined {
+    const report = getReportOrDraftReport({reportID: expense.reportID, reportDraft: {}}) ?? expense.report;
+    if (!report || isIOUReport(report)) {
+        return undefined;
+    }
+    const payAction = isSentMoneyReportAction(expense.reportAction)
+        ? expense.reportAction
+        : getSentMoneyReportActionForTransactionID(Object.values(getAllReportActions(expense.reportID) ?? {}), expense.transaction.transactionID);
+    if (!payAction?.childReportID) {
+        return undefined;
+    }
+    // The thread exists server-side but may not have been fetched, so set it optimistically before navigating to it.
+    if (!getReportOrDraftReport({reportID: payAction.childReportID, reportDraft: {}})) {
+        setOptimisticTransactionThread(payAction.childReportID, expense.reportID, payAction.reportActionID, report.policyID);
+    }
+    return payAction.childReportID;
 }
 
 /**
@@ -172,5 +232,5 @@ function getOrCreateTransactionThreadReportID(
     return transactionThreadReport?.reportID;
 }
 
-export {getReportIDToOpenForExpense, getOrCreateTransactionThreadReportID};
+export {getReportIDToOpenForExpense, getMovedSentMoneyThreadReportID, getOrCreateTransactionThreadReportID};
 export type {TransactionThreadNavigationDescriptor};

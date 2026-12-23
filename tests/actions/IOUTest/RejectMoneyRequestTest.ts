@@ -14,6 +14,7 @@ import type Transaction from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import Onyx from 'react-native-onyx';
 
@@ -153,6 +154,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             }
             const result = rejectMoneyRequest({
                 transactionID: transaction.transactionID,
+                transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                 reportID: iouReport.reportID,
                 comment,
                 policy,
@@ -171,6 +173,42 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             expect(result).toBe(ROUTES.REPORT_WITH_ID.getRoute(iouReport.reportID));
         });
 
+        it('should reject the transaction it is given, even when that transaction is not stored in Onyx', async () => {
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- the spy only captures the reject write so the test can inspect its params, it never sends a request
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+            if (!transaction?.transactionID || !iouReport?.reportID) {
+                throw new Error('Required transaction or report data is missing');
+            }
+
+            // Given: An expense report whose transaction was removed from Onyx, so the reject can only use the transaction the caller passes in
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, {...iouReport, type: CONST.REPORT.TYPE.EXPENSE});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, null);
+            await waitForBatchedUpdates();
+
+            // When: Rejecting the passed-in transaction
+            const result = rejectMoneyRequest({
+                transactionID: transaction.transactionID,
+                transaction,
+                reportID: iouReport.reportID,
+                comment,
+                policy,
+                currentUserAccountIDParam: TEST_USER_ACCOUNT_ID,
+                currentUserLogin: TEST_USER_EMAIL,
+                isASAPSubmitBetaEnabled: true,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                rules: undefined,
+                reportTransactionsCollection: {[transaction.transactionID]: transaction},
+                isChatReportArchived: false,
+                allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
+            });
+
+            // Then: The reject is sent for that transaction and the user is sent back to the report
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.REJECT_MONEY_REQUEST, expect.objectContaining({transactionID: transaction.transactionID}), expect.anything());
+            expect(result).toBe(ROUTES.REPORT_WITH_ID.getRoute(iouReport.reportID));
+            writeSpy.mockRestore();
+        });
+
         it('should add AUTO_REPORTED_REJECTED_EXPENSE violation for expense reports', async () => {
             // Given: An expense report (not IOU)
             const expenseReport = {...iouReport, type: CONST.REPORT.TYPE.EXPENSE};
@@ -183,6 +221,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             }
             rejectMoneyRequest({
                 transactionID: transaction.transactionID,
+                transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                 reportID: iouReport.reportID,
                 comment,
                 policy,
@@ -215,7 +254,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
 
         it('should the createdIOUReportActionID parameter not be undefined when rejecting an expense to an open report', async () => {
             // Mock API.write for this test
-
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- the spy only captures the reject write so the test can inspect its params, it never sends a request
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             const openingReport = {
@@ -253,6 +292,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             }
             rejectMoneyRequest({
                 transactionID: transaction.transactionID,
+                transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                 reportID: iouReport.reportID,
                 comment,
                 policy,
@@ -322,6 +362,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             }
             rejectMoneyRequest({
                 transactionID: transaction.transactionID,
+                transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                 reportID: iouReport.reportID,
                 comment,
                 policy,
@@ -369,6 +410,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
 
             rejectMoneyRequest({
                 transactionID: transaction.transactionID,
+                transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                 reportID: iouReport.reportID,
                 comment,
                 policy,
@@ -390,6 +432,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
 
             rejectMoneyRequest({
                 transactionID: secondTransaction.transactionID,
+                transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${secondTransaction.transactionID}`),
                 reportID: iouReport.reportID,
                 comment,
                 policy,
@@ -469,6 +512,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 // When: Rejecting it from the report it is no longer on
                 const result = rejectMoneyRequest({
                     transactionID: transaction.transactionID,
+                    transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                     reportID: iouReport.reportID,
                     comment,
                     policy,
@@ -502,6 +546,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 mockFetch?.fail?.();
                 rejectMoneyRequest({
                     transactionID: transaction.transactionID,
+                    transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                     reportID: iouReport.reportID,
                     comment,
                     policy,
@@ -535,6 +580,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 mockFetch?.pause?.();
                 rejectMoneyRequest({
                     transactionID: transaction.transactionID,
+                    transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                     reportID: iouReport.reportID,
                     comment,
                     policy,
@@ -584,6 +630,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 mockFetch?.pause?.();
                 rejectMoneyRequest({
                     transactionID: transaction.transactionID,
+                    transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                     reportID: iouReport.reportID,
                     comment,
                     policy,
@@ -608,7 +655,10 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 // Then: The stale copy stays listed on the report it was rejected from so the error can be dismissed there
                 const rejectedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
                 expect(rejectedTransaction?.rejectFailedFromReportID).toBe(iouReport.reportID);
-                const reportTransactionsAndViolations = await getOnyxValue(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS);
+                const reportTransactionsAndViolations = getReportTransactionsAndViolationsIndex(
+                    await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION),
+                    await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS),
+                );
                 expect(Object.keys(reportTransactionsAndViolations?.[iouReport.reportID]?.transactions ?? {})).toContain(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
                 expect(reportTransactionsAndViolations?.[MOVED_TO_REPORT_ID]?.transactions ?? {}).toEqual({});
             });
@@ -629,6 +679,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 // When: Rejecting it again
                 rejectMoneyRequest({
                     transactionID: transaction.transactionID,
+                    transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                     reportID: iouReport.reportID,
                     comment,
                     policy,
@@ -699,6 +750,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             }
             rejectMoneyRequest({
                 transactionID: transaction.transactionID,
+                transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                 reportID: iouReport.reportID,
                 comment,
                 policy,

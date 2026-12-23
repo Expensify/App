@@ -1,7 +1,6 @@
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -18,10 +17,13 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route as Routes} from '@src/ROUTES';
 import type {FileObject} from '@src/types/utils/Attachment';
 
+import type {ComponentRef} from 'react';
+
 import {format, isValid} from 'date-fns';
 import React, {useRef, useState} from 'react';
 import {PanResponder, PixelRatio, Platform, View} from 'react-native';
 import RNFetchBlob from 'react-native-blob-util';
+import Onyx from 'react-native-onyx';
 
 import Button from './Button';
 import DragAndDropConsumer from './DragAndDrop/Consumer';
@@ -77,13 +79,13 @@ function ImportSpreadsheet({
     onStatementPicked,
     getSpreadsheetDataError,
 }: ImportSpreadsheetProps) {
-    const [importedSpreadsheet] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
     const icons = useMemoizedLazyExpensifyIcons(['SpreadsheetComputer']);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
     const [isReadingFile, setIsReadingFile] = useState(false);
     const [fileTopPosition, setFileTopPosition] = useState(0);
+    const uploadIllustrationRef = useRef<ComponentRef<typeof View>>(null);
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to use different copies depending on the screen size
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth} = useResponsiveLayout();
@@ -184,7 +186,7 @@ function ImportSpreadsheet({
                         .then((arrayBuffer) => XLSX.read(new Uint8Array(arrayBuffer), {type: 'buffer', raw: true, cellDates: true, sheets: 0}));
                 };
                 readWorkbook()
-                    .then((workbook) => {
+                    .then(async (workbook) => {
                         const worksheet = workbook.Sheets[workbook.SheetNames[0]];
                         // Use raw: true to preserve original string values from CSV (especially dates)
                         const data = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {header: 1, blankrows: false, raw: true});
@@ -210,6 +212,7 @@ function ImportSpreadsheet({
                             showUploadFileError('spreadsheet.importFailedTitle', dataError);
                             return;
                         }
+                        const importedSpreadsheet = await Onyx.get(ONYXKEYS.IMPORTED_SPREADSHEET);
                         return setSpreadsheetData(
                             formattedSpreadsheetData,
                             fileURI,
@@ -256,11 +259,12 @@ function ImportSpreadsheet({
     const desktopView = (
         <>
             <View
-                onLayout={({nativeEvent}) => {
-                    const {layout} = nativeEvent;
-                    // Only web layout events include the element's top position
-                    if ('top' in layout && typeof layout.top === 'number') {
-                        setFileTopPosition(PixelRatio.roundToNearestPixel(layout.top));
+                ref={uploadIllustrationRef}
+                onLayout={() => {
+                    // The drop overlay places its image at this view's viewport position, so it doesn't jump when a drag starts
+                    const top = uploadIllustrationRef.current?.getBoundingClientRect().top;
+                    if (top !== undefined) {
+                        setFileTopPosition(PixelRatio.roundToNearestPixel(top));
                     }
                 }}
             >

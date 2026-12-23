@@ -14,6 +14,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {getStableReportSelector} from '@src/selectors/Report';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
@@ -79,7 +80,7 @@ function ComposerProvider({children, reportID}: ComposerProviderProps) {
     const containerRef = useRef<ComponentRef<typeof View>>(null);
     const suggestionsRef = useRef<SuggestionsRef>(null);
     const composerRef = useRef<ComposerWithSuggestionsRef | null>(null);
-    const actionButtonRef = useRef<ComponentRef<typeof View> | HTMLDivElement | null>(null);
+    const actionButtonRef = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>(null);
     const attachmentFileRef = useRef<FileObject | FileObject[] | null>(null);
 
     const {editingState, editingReportID, editingReportActionID, editingReportAction, editingMessage, currentEditMessageSelection} = useReportActionActiveEdit();

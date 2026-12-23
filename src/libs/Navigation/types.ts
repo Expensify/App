@@ -14,6 +14,7 @@ import type {Route as ExpensifyRoute, Route as Routes} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDataTransferItem} from '@src/types/utils/PlatformTypes';
 
 import type {CommonActions, NavigationContainerRefWithCurrent, NavigationState, NavigatorScreenParams, ParamListBase, PartialRoute, PartialState, Route} from '@react-navigation/native';
 import type {ValueOf} from 'type-fest';
@@ -228,6 +229,7 @@ type RoomMembersNavigatorParamList = {
 };
 
 type MoneyRequestNavigatorParamList = {
+    [SCREENS.MONEY_REQUEST.CREATE_BILL]: undefined;
     [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SEND_FROM]: {
         action: IOUAction;
         iouType: IOUType;
@@ -970,6 +972,8 @@ type RightModalNavigatorParamList = {
     [SCREENS.RIGHT_MODAL.SEARCH_REPORT]: {
         reportID: string;
         reportActionID?: string;
+        /** The expense thread that holds `reportActionID` when a one-expense report shows that thread's comment inline */
+        transactionThreadReportID?: string;
         anchorTransactionID?: string;
         shouldReplaceWithExpenseReportRHP?: string;
         // eslint-disable-next-line no-restricted-syntax -- `backTo` usages in this file are legacy. Do not add new `backTo` params to screens. See contributingGuides/NAVIGATION.md
@@ -1154,16 +1158,12 @@ type WorkspaceSplitNavigatorParamList = {
         approverIndex: number;
         chooserApproverEmail?: string;
     };
-    [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER_CHANGE]: {
-        policyID: string;
-        approverIndex: number;
-    };
     [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVAL_LIMIT]: {
         policyID: string;
         approverIndex: number;
 
-        /** Whether the page was reached by picking a new approver, rather than by opening an approver already in the workflow */
-        isAddingApprover?: string;
+        /** Whether the page was opened to add a condition to a step that has none, rather than to edit the step's condition */
+        isAddingCondition?: string;
     };
     [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_FORK]: {
         policyID: string;
@@ -1450,7 +1450,7 @@ type AttachmentModalScreensParamList = {
         attachmentID?: string;
         source?: AvatarSource;
         file?: FileObject | FileObject[];
-        dataTransferItems?: DataTransferItem[];
+        dataTransferItems?: WebDataTransferItem[];
         type?: ValueOf<typeof CONST.ATTACHMENT_TYPE>;
         isAuthTokenRequired?: boolean;
         originalFileName?: string;
@@ -1580,6 +1580,7 @@ type SearchFullscreenNavigatorParamList = {
         name?: string;
         groupBy?: string;
         searchKey?: SearchKey;
+        resolveCardFeed?: 'true';
     };
     [SCREENS.SEARCH.SAVED_EMPTY]: undefined;
 };

@@ -46,6 +46,7 @@ function makeSourcePolicy(overrides: Partial<Policy> = {}): Policy {
             zipCode: '94105',
         },
         description: 'Source workspace description',
+        automaticJoiningEnabled: false,
         areCategoriesEnabled: true,
         areTagsEnabled: true,
         areReportFieldsEnabled: true,
@@ -93,6 +94,7 @@ function makeTargetPolicy(overrides: Partial<Policy> = {}): Policy {
             zipCode: '10115',
         },
         description: 'Target workspace description',
+        automaticJoiningEnabled: true,
         areCategoriesEnabled: false,
         areTagsEnabled: false,
         areReportFieldsEnabled: false,
@@ -284,10 +286,21 @@ describe('actions/Policy/CopyPolicySettings', () => {
                 // Then the target deletion remains effective.
                 expect(getOptimisticPolicy(optimisticData)?.fieldList).toEqual({});
             });
+
+            it('copies a missing pre-approve join requests value as off', () => {
+                // Given a source without the value, which the backend treats as off.
+                const source = makeSourcePolicy({automaticJoiningEnabled: undefined});
+
+                // When members are copied into a target that has it on.
+                const {optimisticData} = buildCopyPolicySettingsData(source, [makeTargetPolicy()], ['members'], {}, {}, {});
+
+                // Then the target shows it off instead of losing the value.
+                expect(getOptimisticPolicy(optimisticData)?.automaticJoiningEnabled).toBe(false);
+            });
             it.each<[Part, ReadonlyArray<keyof Policy>]>([
                 ['overview', ['address', 'description', 'officeLocations']],
                 ['currency', ['outputCurrency']],
-                ['members', ['employeeList']],
+                ['members', ['employeeList', 'automaticJoiningEnabled']],
                 ['reports', ['fieldList', 'areReportFieldsEnabled', 'exportLayouts']],
                 ['accounting', ['connections', 'areConnectionsEnabled']],
                 ['categories', ['areCategoriesEnabled', 'mccGroup']],
@@ -331,15 +344,17 @@ describe('actions/Policy/CopyPolicySettings', () => {
                 ['invoices', ['areInvoicesEnabled', 'areInvoiceFieldsEnabled', 'invoice', 'fieldList']],
                 ['travel', ['isTravelEnabled']],
             ])('marks %s fields pending and patches values from source', (part, expectedFields) => {
+                // Given a source and a target with different settings.
                 const sourcePolicy = makeSourcePolicy();
                 const targetPolicy = makeTargetPolicy();
 
+                // When only that part is copied.
                 const {optimisticData} = buildCopyPolicySettingsData(sourcePolicy, [targetPolicy], [part], {}, {}, {});
 
                 const policy = getOptimisticPolicy(optimisticData);
                 expect(policy).toBeDefined();
 
-                // Each expected field should be patched from the source policy and marked pending.
+                // Then each field is patched from the source and marked pending.
                 for (const field of expectedFields) {
                     if (field === 'fieldList') {
                         continue;

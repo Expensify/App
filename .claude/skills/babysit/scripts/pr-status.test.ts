@@ -184,7 +184,7 @@ describe('summarize', () => {
             comments: [],
         });
 
-        // Then neither blocks, so --watch keeps waiting for the real CI instead of exiting on work only the human can do
+        // Then neither blocks, so the verdict follows the real CI instead of work only the human can do
         expect(status.verdict).toBe('READY');
         expect(status.checks.humanGated).toEqual(['checklist', 'Check independent approval']);
         expect(status.notes).toHaveLength(2);

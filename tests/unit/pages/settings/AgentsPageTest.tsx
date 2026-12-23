@@ -77,8 +77,8 @@ jest.mock('@hooks/usePrevious', () => jest.fn(() => []));
 jest.mock('@components/OnyxListItemProvider', () => ({
     usePersonalDetails: jest.fn(() => ({})),
     useSession: jest.fn(() => ({})),
-    useAllReportsTransactionsAndViolations: jest.fn(() => ({})),
 }));
+jest.mock('@hooks/useAllReportsTransactionsAndViolations', () => jest.fn(() => ({})));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     goBack: jest.fn(),
@@ -91,6 +91,7 @@ jest.mock('@react-navigation/native', () => {
     return {
         ...actual,
         useIsFocused: () => true,
+        useFocusEffect: jest.fn(),
         useRoute: jest.fn(() => ({name: '', key: '', params: {}})),
     };
 });

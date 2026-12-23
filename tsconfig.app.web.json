@@ -4,7 +4,7 @@
     "compilerOptions": {
         "tsBuildInfoFile": "./tsconfig.app.web.ts7.tsbuildinfo",
         // "react-native" resolves to RN's own types, the same file that imports of `react-native` load.
-        "types": ["react-native", "react-native-web"],
+        "types": ["react-native"],
         "lib": ["DOM", "ESNext"],
         "moduleSuffixes": [".web", ""],
         // The base config inherits the `react-native` condition from `expo/tsconfig.base`, which the web
@@ -25,7 +25,8 @@
         "wdyr.ts",
         "config/proxyConfig.ts",
         "config/rsbuild",
-        "__mocks__/reportData"
+        "__mocks__/reportData",
+        "modules/bootsplash/src/index.ts"
     ],
     "exclude": [
         "**/node_modules/*",

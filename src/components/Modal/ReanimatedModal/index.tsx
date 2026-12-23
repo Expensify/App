@@ -13,6 +13,7 @@ import type {TransitionHandle} from '@libs/Navigation/TransitionTracker';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
 import type {EventSubscription, ViewStyle} from 'react-native';
@@ -86,7 +87,7 @@ function ReanimatedModal({
         return false;
     };
 
-    const handleEscape = (e: KeyboardEvent) => {
+    const handleEscape = (e: WebKeyboardEvent) => {
         if (e.key !== 'Escape' || onBackButtonPressHandler() !== true) {
             return;
         }
