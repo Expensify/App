@@ -16,6 +16,7 @@ import DateUtils from '@libs/DateUtils';
 import {setHasRadio} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
 import {getIOUActionForReportID} from '@libs/ReportActionsUtils';
+import shouldBreakAccessibilityGrouping from '@libs/shouldBreakAccessibilityGrouping';
 import type * as UrlType from '@libs/Url';
 
 import PaymentContent from '@pages/inbox/report/actionContents/PaymentContent';
@@ -89,6 +90,19 @@ jest.mock('@libs/actions/Link', () => {
             }
             return attrPath;
         },
+    };
+});
+
+jest.mock('@libs/shouldBreakAccessibilityGrouping', () => jest.fn(() => false));
+
+let mockIsScreenReaderActive = false;
+jest.mock('@libs/Accessibility', () => {
+    const actual = jest.requireActual<{default: Record<string, unknown>}>('@libs/Accessibility');
+    return {
+        ...actual,
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- __esModule is the interop flag Jest's module mocks need
+        __esModule: true,
+        default: {...actual.default, useScreenReaderStatus: () => mockIsScreenReaderActive},
     };
 });
 
@@ -4579,6 +4593,42 @@ describe('ReportActionItem', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(screen.getByText(translateLocal('moderation.flaggedContent'))).toBeOnTheScreen();
+        });
+    });
+
+    describe('Screen reader grouping on iOS', () => {
+        beforeEach(() => {
+            jest.mocked(shouldBreakAccessibilityGrouping).mockReturnValue(true);
+            mockIsScreenReaderActive = true;
+        });
+
+        afterEach(() => {
+            jest.mocked(shouldBreakAccessibilityGrouping).mockReturnValue(false);
+            mockIsScreenReaderActive = false;
+        });
+
+        it('lets VoiceOver reach the report preview card inside the message', async () => {
+            // Given a report preview message, with VoiceOver on, on iOS where an accessible message is read as one element
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW, {linkedReportID: '999'});
+
+            // When it renders
+            renderItemWithAction(action);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the message isn't one element, so the card's own label and actions can be reached
+            expect(screen.getByHintText(translateLocal('accessibilityHints.chatMessage'), {includeHiddenElements: true})).toHaveProp('accessible', false);
+        });
+
+        it('keeps a plain comment as one element', async () => {
+            // Given a plain comment, with VoiceOver on, on iOS
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {});
+
+            // When it renders
+            renderItemWithAction(action);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it's still read as one message, since it has nothing inside to reach on its own
+            expect(screen.getByHintText(translateLocal('accessibilityHints.chatMessage'), {includeHiddenElements: true})).not.toHaveProp('accessible', false);
         });
     });
 });

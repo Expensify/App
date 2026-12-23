@@ -58,6 +58,7 @@ import {
     getVisibleReportActionErrors,
     isMessageDeleted,
     isMoneyRequestAction,
+    isReportPreviewAction,
     isTripPreview,
     isWhisperActionTargetedToOthers,
     shouldHidePayAction,
@@ -597,7 +598,9 @@ function ReportActionItem({
                     )}
                     <PressableWithSecondaryInteraction
                         ref={popoverAnchorRef}
-                        accessible={shouldBreakGrouping && isScreenReaderActive && isCreatedTaskReportAction(action) ? false : undefined}
+                        // On iOS VoiceOver reads an accessible message as one element, so the task card and the report preview card,
+                        // which have their own labels and actions, couldn't be reached
+                        accessible={shouldBreakGrouping && isScreenReaderActive && (isCreatedTaskReportAction(action) || isReportPreviewAction(action)) ? false : undefined}
                         onPress={() => {
                             if (!hasDraft) {
                                 onPress?.();
