@@ -1,7 +1,6 @@
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
-import type {SelectorType} from '@components/SelectionScreen';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
@@ -75,9 +74,22 @@ function DynamicNetSuiteExportExpensesDestinationSelectPage({policy}: WithPolicy
             return;
         }
         if (isReimbursable) {
-            updateNetSuiteReimbursableExpensesExportDestination(policyID, value, currentDestination ?? CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT);
+            updateNetSuiteReimbursableExpensesExportDestination(
+                policyID,
+                value,
+                currentDestination ?? CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT,
+                config?.nonreimbursableExpensesExportDestination,
+                config?.guestExportPoolEmployee,
+                config?.guestExportPoolVendor,
+            );
         } else {
-            updateNetSuiteNonReimbursableExpensesExportDestination(policyID, value, currentDestination ?? CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL);
+            updateNetSuiteNonReimbursableExpensesExportDestination(
+                policyID,
+                value,
+                currentDestination ?? CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL,
+                config?.reimbursableExpensesExportDestination,
+                config?.guestExportPoolEmployee,
+            );
         }
         goBack();
     };
@@ -109,8 +121,8 @@ function DynamicNetSuiteExportExpensesDestinationSelectPage({policy}: WithPolicy
             displayName="DynamicNetSuiteExportExpensesDestinationSelectPage"
             title="workspace.accounting.exportAs"
             data={data}
-            onSelectRow={(selection: SelectorType) => {
-                selectDestination(selection as MenuListItem);
+            onSelectRow={(selection) => {
+                selectDestination(selection);
             }}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             policyID={policyID}

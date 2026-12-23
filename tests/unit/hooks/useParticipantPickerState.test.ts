@@ -5,6 +5,7 @@ import useParticipantPickerState from '@pages/iou/request/step/IOURequestStepCon
 
 import {setMoneyRequestCurrency, setMoneyRequestParticipants} from '@userActions/IOU/MoneyRequest';
 import type * as MoneyRequestActions from '@userActions/IOU/MoneyRequest';
+import {setTransactionReport} from '@userActions/Transaction';
 import type * as TransactionActions from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
@@ -89,8 +90,10 @@ jest.mock('@userActions/Transaction', () => ({
 
 const mockedSetMoneyRequestCurrency = jest.mocked(setMoneyRequestCurrency);
 const mockedSetMoneyRequestParticipants = jest.mocked(setMoneyRequestParticipants);
+const mockedSetTransactionReport = jest.mocked(setTransactionReport);
 
-const navigation = createMock<IOURequestStepConfirmationProps['navigation']>({addListener: jest.fn(() => jest.fn()), setParams: jest.fn()});
+const mockedSetParams = jest.fn();
+const navigation = createMock<IOURequestStepConfirmationProps['navigation']>({addListener: jest.fn(() => jest.fn()), setParams: mockedSetParams});
 
 // A draft started from global create before its participants are known, so it still holds the member's Payment currency.
 function createDraftWithoutParticipants(overrides: Partial<Transaction> = {}): Transaction {
@@ -139,13 +142,42 @@ describe('useParticipantPickerState', () => {
 
     it('switches the draft to the default workspace currency when it auto-assigns the workspace chat', async () => {
         // Given a participant-less USD draft whose default participant is a GBP workspace chat
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.CHAT});
+        await waitForBatchedUpdates();
+
         // When the confirmation auto-assigns the default participant
         await renderParticipantPickerState(createDraftWithoutParticipants());
 
         // Then the workspace chat is assigned and the draft currency is corrected to the workspace currency
         expect(mockedSetMoneyRequestParticipants).toHaveBeenCalledWith(TRANSACTION_ID, [workspaceChatParticipant]);
+        expect(mockedSetTransactionReport).toHaveBeenCalledWith(TRANSACTION_ID, {reportID: workspaceChatParticipant.reportID}, true);
         expect(mockedSetMoneyRequestCurrency).toHaveBeenCalledTimes(1);
         expect(mockedSetMoneyRequestCurrency).toHaveBeenCalledWith(TRANSACTION_ID, 'GBP');
+    });
+
+    it.each([CONST.REPORT.TYPE.EXPENSE, CONST.REPORT.TYPE.IOU])('preserves the %s report destination while auto-assigning its chat participants', async (type) => {
+        // Given a receipt draft targeting a money request report before its participants are available
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type, chatReportID: workspaceChatParticipant.reportID});
+        await waitForBatchedUpdates();
+
+        // When confirmation assigns participants from the report's linked chat
+        await renderParticipantPickerState(createDraftWithoutParticipants({isFromGlobalCreate: false, iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN}));
+
+        // Then the participants are assigned without replacing the explicit destination with the chat
+        expect(mockedSetMoneyRequestParticipants).toHaveBeenCalledWith(TRANSACTION_ID, [workspaceChatParticipant]);
+        expect(mockedSetTransactionReport).not.toHaveBeenCalled();
+    });
+
+    it('does not reassign participants or the destination when participants are already present', async () => {
+        // Given a draft with participants that have not been selected yet
+        const transaction = createDraftWithoutParticipants({participants: [{...workspaceChatParticipant, selected: false}]});
+
+        // When confirmation resolves default participants
+        await renderParticipantPickerState(transaction);
+
+        // Then existing participants still prevent auto-assignment and destination changes
+        expect(mockedSetMoneyRequestParticipants).not.toHaveBeenCalled();
+        expect(mockedSetTransactionReport).not.toHaveBeenCalled();
     });
 
     it('keeps the draft currency when an amount was already entered', async () => {
@@ -195,6 +227,8 @@ describe('useParticipantPickerState', () => {
 
         // Then the self DM is assigned and the draft keeps the member's Payment currency
         expect(mockedSetMoneyRequestParticipants).toHaveBeenCalledWith(TRANSACTION_ID, [selfDMParticipant]);
+        expect(mockedSetTransactionReport).toHaveBeenCalledWith(TRANSACTION_ID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
+        expect(mockedSetParams).toHaveBeenCalledWith({iouType: CONST.IOU.TYPE.TRACK});
         expect(mockedSetMoneyRequestCurrency).not.toHaveBeenCalled();
     });
 });

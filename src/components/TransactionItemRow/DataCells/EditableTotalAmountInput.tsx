@@ -5,6 +5,7 @@ import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import {useMouseActions} from '@hooks/useMouseContext';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -80,11 +81,12 @@ function EditableTotalAmountInput({
 }: EditableTotalAmountInputProps) {
     const styles = useThemeStyles();
     const {numberFormat, preferredLocale} = useLocalize();
+    const {getCurrencyDecimals} = useCurrencyListActions();
     const {setMouseDown, setMouseUp} = useMouseActions();
     const inputRef = useRef<BaseTextInputRef | null>(null);
 
     const currencySymbol = getLocalizedCurrencySymbol(preferredLocale, currency) ?? '';
-    const hasSymbolSpaceInPreview = hasSpaceBetweenSymbolAndAmount(preferredLocale, currency);
+    const hasSymbolSpaceInPreview = hasSpaceBetweenSymbolAndAmount(preferredLocale, currency, getCurrencyDecimals);
 
     // The controller keeps editing the value it was seeded with, so the sign handling is seeded together with it.
     // An unsaved edit keeps that seed, otherwise an update arriving mid-edit (e.g. via Pusher) would re-add or drop a sign around the edited magnitude.

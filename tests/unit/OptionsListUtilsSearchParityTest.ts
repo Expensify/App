@@ -269,6 +269,7 @@ function createCallSites(sourceFixture: SearchFixture) {
     // SearchAutocompleteList server pass
     const serverPassConfig = {
         ...baseSearchConfig,
+        convertToDisplayStringWithoutCurrency,
         visibleReportActionsData,
     };
 

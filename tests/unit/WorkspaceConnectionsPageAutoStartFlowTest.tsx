@@ -1,7 +1,8 @@
-import {render} from '@testing-library/react-native';
+import {render, screen} from '@testing-library/react-native';
 
 import {openPolicyAccountingPage, openPolicyHRPage} from '@libs/actions/PolicyConnections';
 
+import type {ConnectionListing} from '@pages/workspace/connections/types';
 import WorkspaceConnectionsPage from '@pages/workspace/connections/WorkspaceConnectionsPage';
 
 import CONST from '@src/CONST';
@@ -27,6 +28,7 @@ type RouteParams = {
 
 let mockRouteParams: RouteParams = {};
 let mockActiveTabKey: string | undefined;
+let mockAccountingListings: ConnectionListing[] = [];
 
 const mockStartIntegrationFlow = jest.fn();
 
@@ -97,6 +99,7 @@ jest.mock('@components/ScrollView', () => ({
 }));
 
 jest.mock('@components/SidePanel/SidePanelButton', () => ({__esModule: true, default: () => null}));
+jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 jest.mock('@components/TabSelector/TabSelectorBase', () => ({
     __esModule: true,
     default: ({activeTabKey}: {activeTabKey?: string}) => {
@@ -106,7 +109,7 @@ jest.mock('@components/TabSelector/TabSelectorBase', () => ({
 }));
 jest.mock('@components/RenderHTML', () => ({__esModule: true, default: () => null}));
 jest.mock('@pages/workspace/connections/ConnectionsGrid', () => ({__esModule: true, default: () => null}));
-jest.mock('@pages/workspace/connections/useAccountingConnectionListings', () => ({__esModule: true, default: () => []}));
+jest.mock('@pages/workspace/connections/useAccountingConnectionListings', () => ({__esModule: true, default: () => mockAccountingListings}));
 jest.mock('@pages/workspace/connections/useMergeConnectionListings', () => ({__esModule: true, default: () => []}));
 jest.mock('@pages/workspace/connections/useReceiptPartnerConnectionListings', () => ({__esModule: true, default: () => []}));
 jest.mock('@pages/workspace/connections/useMCPConnectionListings', () => ({__esModule: true, default: () => []}));
@@ -135,6 +138,30 @@ const WorkspaceConnectionsPageUnderTest = WorkspaceConnectionsPage as unknown as
 function buildPolicy(overrides: Partial<Policy> = {}): Policy {
     return {...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE, 'Test workspace'), id: POLICY_ID, ...overrides};
 }
+
+describe('WorkspaceConnectionsPage section headings', () => {
+    afterEach(() => {
+        mockAccountingListings = [];
+    });
+
+    it('shows the active heading only when a connected listing exists', async () => {
+        // Given a workspace without connected integrations
+        mockRouteParams = {};
+        const {rerender} = render(<WorkspaceConnectionsPageUnderTest policy={buildPolicy()} />);
+        await waitForBatchedUpdates();
+        expect(screen.queryByText('workspace.connections.activeConnections')).toBeNull();
+        expect(screen.getByText('workspace.connections.otherConnections')).toBeTruthy();
+
+        // When an accounting integration becomes connected
+        mockAccountingListings = [{key: 'qbo', category: CONST.TAB.CONNECTIONS.ACCOUNTING, title: 'QuickBooks Online', status: {isBroken: false, message: 'Connected'}}];
+        rerender(<WorkspaceConnectionsPageUnderTest policy={buildPolicy()} />);
+        await waitForBatchedUpdates();
+
+        // Then both sections are named, without depending on the selected tab
+        expect(screen.getByText('workspace.connections.activeConnections')).toBeTruthy();
+        expect(screen.getByText('workspace.connections.otherConnections')).toBeTruthy();
+    });
+});
 
 describe('WorkspaceConnectionsPage auto-started connect flow', () => {
     beforeEach(() => {

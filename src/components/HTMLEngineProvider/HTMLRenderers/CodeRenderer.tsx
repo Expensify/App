@@ -5,10 +5,10 @@ import useStyleUtils from '@hooks/useStyleUtils';
 
 import FontUtils from '@styles/utils/FontUtils';
 
-import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
+import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 
+import {splitBoxModelStyle} from '@native-html/render';
 import React from 'react';
-import {splitBoxModelStyle} from 'react-native-render-html';
 
 type CodeRendererProps = CustomRendererProps<TText | TPhrasing> & {
     key?: string;
@@ -29,6 +29,10 @@ function CodeRenderer({TDefaultRenderer, key, style, ...defaultRendererProps}: C
 
     const fontSize = StyleUtils.getCodeFontSize(isInsideH1, isInsideTaskTitle);
 
+    // Standard Markdown converters write a code block as <pre><code>. The <pre> already draws the block, so the <code>
+    // inside it keeps only its text style instead of adding an inline code box around every wrapped line.
+    const isInsideCodeBlock = HTMLEngineUtils.isChildOfPre(defaultRendererProps.tnode);
+
     const textStyleOverride = {
         fontSize,
         fontFamily: font,
@@ -38,7 +42,7 @@ function CodeRenderer({TDefaultRenderer, key, style, ...defaultRendererProps}: C
         <InlineCodeBlock
             defaultRendererProps={{...defaultRendererProps, style: {}}}
             TDefaultRenderer={TDefaultRenderer}
-            boxModelStyle={boxModelStyle}
+            boxModelStyle={isInsideCodeBlock ? undefined : boxModelStyle}
             textStyle={{...textStyle, ...textStyleOverride}}
             key={key}
         />

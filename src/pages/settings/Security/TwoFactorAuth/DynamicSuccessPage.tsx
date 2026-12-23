@@ -1,3 +1,4 @@
+import useBeforeRemove from '@hooks/useBeforeRemove';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useDynamicForwardPath from '@hooks/useDynamicForwardPath';
 import useEnvironment from '@hooks/useEnvironment';
@@ -9,6 +10,7 @@ import getPlatform from '@libs/getPlatform';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {TwoFactorAuthNavigatorParamList} from '@libs/Navigation/types';
 import {shouldHideOldAppRedirect} from '@libs/TryNewDotUtils';
 
@@ -27,9 +29,22 @@ import {hasCompletedGuidedSetupFlowSelector} from '@src/selectors/Onboarding';
 
 import {findFocusedRoute} from '@react-navigation/native';
 import {authTokenTypeSelector} from '@selectors/Session';
-import React from 'react';
+import React, {useRef} from 'react';
 
 import SuccessPageBase from './SuccessPageBase';
+
+function isFocusedRouteState(payload: unknown): payload is Parameters<typeof findFocusedRoute>[0] {
+    return !!payload && typeof payload === 'object' && 'routes' in payload && Array.isArray(payload.routes);
+}
+
+function doesResetLandOnSecurity(action: {type: string; payload?: unknown}): boolean {
+    if (action.type !== CONST.NAVIGATION.ACTION_TYPE.RESET || !isFocusedRouteState(action.payload)) {
+        return false;
+    }
+
+    // A reset to Home can still contain Security in the tab history. The focused route is the screen the reset would show.
+    return findFocusedRoute(action.payload)?.name === SCREENS.SETTINGS.SECURITY;
+}
 
 type DynamicSuccessPageProps = PlatformStackScreenProps<TwoFactorAuthNavigatorParamList, typeof SCREENS.TWO_FACTOR_AUTH.DYNAMIC_SUCCESS>;
 
@@ -66,24 +81,80 @@ function DynamicSuccessPage({route}: DynamicSuccessPageProps) {
     const shouldReturnToOnboardingAfter2FA = isSecuritySettingsFlow && isForcedOnboardingHandoff;
 
     const is2FAEnabled = !!account?.requiresTwoFactorAuth;
+    // Got it and the header arrow dismiss this screen themselves. Mark that before they navigate so this
+    // listener does not swap Home a second time when their dismiss arrives.
+    const isLeavingForcedFlowRef = useRef(false);
 
-    const completeForcedOnboarding2FAHandoff = () => {
+    // Both forced-onboarding exits clear 2FA data, build the resume params, and resume onboarding.
+    // The caller only chooses how Home is revealed: the buttons dismiss the panel, and an in-flight back swaps Home underneath it.
+    const handOffForcedOnboarding = (revealHome: (resumeOnboarding: () => void) => void) => {
+        isLeavingForcedFlowRef.current = true;
         clearTwoFactorAuthData(is2FAEnabled, true);
         const onboardingFlowParams = buildOnboardingFlowParams(account, onboardingValues, onboardingCompanySize, onboardingPurposeSelected, onboardingInitialPath);
-        Navigation.revealRouteBeforeDismissingModal(ROUTES.HOME, {
-            afterTransition: () => {
-                resumeOnboardingAfterRequired2FASetup(onboardingFlowParams);
-            },
+        revealHome(() => {
+            resumeOnboardingAfterRequired2FASetup(onboardingFlowParams);
+        });
+    };
+
+    const completeForcedOnboarding2FAHandoff = () => {
+        handOffForcedOnboarding((resumeOnboarding) => {
+            Navigation.revealRouteBeforeDismissingModal(ROUTES.HOME, {
+                afterTransition: resumeOnboarding,
+            });
         });
     };
 
     const sendForcedSetupUserHome = () => {
+        isLeavingForcedFlowRef.current = true;
         Navigation.revealRouteBeforeDismissingModal(ROUTES.HOME, {
             afterTransition: () => {
                 clearTwoFactorAuthData(is2FAEnabled, true);
             },
         });
     };
+
+    // A back, an outside press, or a restored browser entry would reveal Security, which is still under the panel.
+    // Cancel that removal and close the panel onto Home in this call. The state has to change before the call
+    // returns, or the browser rolls the URL back. A tab press or deep link is not cancelled, so it still reaches
+    // its own screen. A reset that does not focus Security, such as sign-out, is not cancelled either, or it would
+    // be replaced with Home. For a user who hasn't finished onboarding, this handoff is where openApp runs.
+    useBeforeRemove((event) => {
+        if (isLeavingForcedFlowRef.current || !(isForcedSetupFlow || shouldReturnToOnboardingAfter2FA)) {
+            return;
+        }
+
+        const action = event.data.action;
+        const actionType = action.type;
+        const wouldRevealSecurity = actionType === CONST.NAVIGATION.ACTION_TYPE.GO_BACK || actionType === CONST.NAVIGATION.ACTION_TYPE.POP || doesResetLandOnSecurity(action);
+        if (actionType === CONST.NAVIGATION.ACTION_TYPE.RESET && !wouldRevealSecurity) {
+            return;
+        }
+        if (wouldRevealSecurity) {
+            event.preventDefault();
+        }
+
+        if (shouldReturnToOnboardingAfter2FA) {
+            handOffForcedOnboarding((resumeOnboarding) => {
+                Navigation.replaceFullscreenUnderRHP(ROUTES.HOME);
+                if (wouldRevealSecurity) {
+                    Navigation.dismissModal();
+                }
+                TransitionTracker.runAfterTransitions({
+                    callback: resumeOnboarding,
+                    waitForUpcomingTransition: 'navigation',
+                });
+            });
+            return;
+        }
+
+        isLeavingForcedFlowRef.current = true;
+        Navigation.replaceFullscreenUnderRHP(ROUTES.HOME);
+        if (!wouldRevealSecurity) {
+            return;
+        }
+        Navigation.dismissModal();
+        clearTwoFactorAuthData(is2FAEnabled, true);
+    });
 
     const goBack = () => {
         if (shouldReturnToOnboardingAfter2FA) {

@@ -107,6 +107,40 @@ describe('useAdvancedSearchFilters', () => {
         await waitForBatchedUpdates();
     });
 
+    describe('workspace filter visibility', () => {
+        it.each([
+            {workspaceCount: 0, shouldShowWorkspace: false},
+            {workspaceCount: 1, shouldShowWorkspace: true},
+            {workspaceCount: 2, shouldShowWorkspace: true},
+        ])('sets workspace filter visibility to $shouldShowWorkspace with $workspaceCount workspaces', async ({workspaceCount, shouldShowWorkspace}) => {
+            // Given eligible workspaces so visibility depends on how many choices are available
+            for (let id = 1; id <= workspaceCount; id++) {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${id}`, buildPolicy(id, {role: CONST.POLICY.ROLE.ADMIN}));
+            }
+            await waitForBatchedUpdates();
+
+            // When expense filters are built without automatically selecting a workspace
+            const {result} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.EXPENSE), {wrapper});
+            await waitForBatchedUpdates();
+
+            // Then even a single workspace can be selected, but an empty picker is not offered
+            expect(result.current.flat().includes(CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID)).toBe(shouldShowWorkspace);
+        });
+
+        it('hides the workspace filter when the only policy is personal', async () => {
+            // Given a personal policy that cannot be selected in the workspace picker
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, buildPolicy(1, {type: CONST.POLICY.TYPE.PERSONAL, role: CONST.POLICY.ROLE.ADMIN}));
+            await waitForBatchedUpdates();
+
+            // When expense filters are built
+            const {result} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.EXPENSE), {wrapper});
+            await waitForBatchedUpdates();
+
+            // Then having a policy does not expose a workspace filter with no eligible options
+            expect(result.current.flat()).not.toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
+        });
+    });
+
     describe('violation filter visibility', () => {
         it('shows the violation filter for an accessible group workspace', async () => {
             // Given a group workspace where expenses can have violations even with Rules off
@@ -685,17 +719,30 @@ describe('useAdvancedSearchFilters', () => {
     });
 
     describe('section order', () => {
+        it('shows invoice filters for bills', async () => {
+            // Given bills use the invoice filter set
+            const {result: invoiceFilters} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.INVOICE), {wrapper});
+            const {result: billFilters} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.BILL), {wrapper});
+
+            // When the invoice and bill filters are listed
+            // Then bills show the same filters as invoices
+            await waitFor(() => {
+                expect(billFilters.current).toEqual(invoiceFilters.current);
+            });
+        });
+
         it('groups expense filters into sections and keeps Keyword with the core filters', async () => {
             // Given no cards, so the card transactions section has nothing to show
             // When the expense filters are listed
             const {result} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.EXPENSE), {wrapper});
 
-            // Then Keyword closes the core section, the empty card section is dropped instead of leaving a stray divider, and report actions keep their order
+            // Then Keyword closes the core section, travel filters get their own section, the empty card section is dropped instead of leaving a stray divider, and report actions keep their order
             await waitFor(() => {
                 expect(result.current.at(0)?.at(-1)).toBe(CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
-                expect(result.current).toHaveLength(6);
+                expect(result.current).toHaveLength(7);
                 expect(result.current.flat()).not.toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED);
-                expect(result.current.at(3)).toEqual([
+                expect(result.current.at(2)).toEqual([CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE, CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM]);
+                expect(result.current.at(4)).toEqual([
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED,

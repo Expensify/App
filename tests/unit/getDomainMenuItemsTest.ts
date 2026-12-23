@@ -48,6 +48,28 @@ describe('getDomainMenuItems', () => {
         expect(items.filter((item) => item.brickRoadIndicator === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR).map((item) => item.translationKey)).toEqual([expectedTranslationKey]);
     });
 
+    it('marks the Members section for a still-reviewable account merge denial failure', () => {
+        // Given a domain whose only error is a failed denial on a request that is still reviewable
+        const domainErrors: DomainErrors = {errors: {}, accountMergeRequestErrors: {merge1: {errors: {timestamp1: 'Denial failed'}}}};
+
+        // When the menu is built with that request's ID supplied as reviewable
+        const items = getDomainMenuItems({domainAccountID, domainErrors, reviewableMergeRequestIDs: ['merge1'], icons});
+
+        // Then only the Members section is marked, so the domain-level red indicator has a section to drill into
+        expect(items.filter((item) => item.brickRoadIndicator === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR).map((item) => item.translationKey)).toEqual(['domain.domainMembers']);
+    });
+
+    it('does not mark the Members section for a denial whose request is no longer reviewable', () => {
+        // Given a failed denial whose request another admin already resolved, so it is no longer reviewable
+        const domainErrors: DomainErrors = {errors: {}, accountMergeRequestErrors: {merge1: {errors: {timestamp1: 'Denial failed'}}}};
+
+        // When the menu is built with that request absent from the reviewable IDs
+        const items = getDomainMenuItems({domainAccountID, domainErrors, reviewableMergeRequestIDs: [], icons});
+
+        // Then no section is marked, so an error that can no longer be retried never points the admin at a row that is gone
+        expect(items.every((item) => item.brickRoadIndicator === undefined)).toBe(true);
+    });
+
     it('shows indicators on every erroring Domain section at once', () => {
         const domainErrors: DomainErrors = {
             ...groupErrors,

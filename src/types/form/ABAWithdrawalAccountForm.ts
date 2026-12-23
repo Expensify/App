@@ -2,9 +2,10 @@ import type {ValueOf} from 'type-fest';
 
 import type Form from './Form';
 
+import ABA_BANK_DETAILS_INPUT_IDS from './ABABankDetailsInputIDs';
+
 const INPUT_IDS = {
-    BSB_NUMBER: 'bsbNumber',
-    ACCOUNT_NUMBER: 'accountNumber',
+    ...ABA_BANK_DETAILS_INPUT_IDS,
     BANK_USER_IDENTIFICATION_NUMBER: 'bankUserIdentificationNumber',
     COMPANY_NAME: 'companyName',
     SHOULD_INCLUDE_SELF_BALANCING_TRANSACTION: 'shouldIncludeSelfBalancingTransaction',

@@ -1,5 +1,5 @@
 import BlockingView from '@components/BlockingViews/BlockingView';
-import type {SelectorType} from '@components/SelectionScreen';
+import type {SelectionScreenProps, SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
@@ -18,11 +18,19 @@ import type {ReceiptErrors} from '@src/types/onyx/Transaction';
 
 import React from 'react';
 
+import useTravelBillingSelection from './useTravelBillingSelection';
+
 type TravelBillingPayableAccountSelectPageProps = {
     policyID: string;
     displayName: string;
     title?: TranslationPaths;
     data: Array<SelectorType<string>>;
+    /** Every option when data is filtered by a search query, so a hidden saved or staged row can still be saved. Defaults to data. */
+    allData?: Array<SelectorType<string>>;
+    textInputOptions?: SelectionScreenProps['textInputOptions'];
+    shouldShowListEmptyContent?: boolean;
+    /** Defaults to the selected row in data; searchable callers pass the key from their unfiltered list. */
+    initiallyFocusedOptionKey?: string;
     connectionName: ConnectionName;
     emptyStateTitle: TranslationPaths;
     emptyStateSubtitle: TranslationPaths;
@@ -41,6 +49,10 @@ function TravelBillingPayableAccountSelectPage({
     displayName,
     title = 'workspace.common.travelBillingPayableAccount',
     data,
+    allData,
+    textInputOptions,
+    shouldShowListEmptyContent,
+    initiallyFocusedOptionKey,
     connectionName,
     emptyStateTitle,
     emptyStateSubtitle,
@@ -56,6 +68,7 @@ function TravelBillingPayableAccountSelectPage({
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
+    const {data: draftData, selectOption, confirmButtonOptions} = useTravelBillingSelection(data, onSelect, allData);
 
     const listEmptyContent = (
         <BlockingView
@@ -76,10 +89,12 @@ function TravelBillingPayableAccountSelectPage({
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName={displayName}
             title={title}
-            data={data}
-            onSelectRow={onSelect}
+            data={draftData}
+            textInputOptions={textInputOptions}
+            shouldShowListEmptyContent={shouldShowListEmptyContent}
+            onSelectRow={selectOption}
             shouldSingleExecuteRowSelect
-            initiallyFocusedOptionKey={data.find((option) => option.isSelected)?.keyForList}
+            initiallyFocusedOptionKey={initiallyFocusedOptionKey ?? data.find((option) => option.isSelected)?.keyForList}
             listEmptyContent={listEmptyContent}
             connectionName={connectionName}
             onBackButtonPress={onBack}
@@ -87,6 +102,7 @@ function TravelBillingPayableAccountSelectPage({
             errors={errors}
             errorRowStyles={[styles.ph5, styles.pv3]}
             onClose={onClose}
+            confirmButtonOptions={confirmButtonOptions}
         />
     );
 }

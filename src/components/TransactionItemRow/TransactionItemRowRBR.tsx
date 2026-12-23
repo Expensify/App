@@ -1,6 +1,6 @@
 import Icon from '@components/Icon';
 import RenderHTML from '@components/RenderHTML';
-import Text from '@components/Text';
+import TextWithTooltip from '@components/TextWithTooltip';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -25,7 +25,7 @@ import type {Report, TransactionViolation} from '@src/types/onyx';
 import type Transaction from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {ViewStyle} from 'react-native';
+import type {StyleProp, ViewStyle} from 'react-native';
 
 import {accountIDSelector} from '@selectors/Session';
 import React from 'react';
@@ -37,7 +37,7 @@ type TransactionItemRowRBRInnerProps = {
     report?: Report;
 
     /** Styles for the RBR messages container */
-    containerStyles?: ViewStyle[];
+    containerStyles?: StyleProp<ViewStyle>;
 
     /** Error message for missing required fields in the transaction */
     missingFieldError?: string;
@@ -107,13 +107,11 @@ function TransactionItemRowRBRInner({transaction, violations, report, containerS
                     {hasHTMLTags ? (
                         <RenderHTML html={`<rbr shouldShowEllipsis="1" ${shouldUseNarrowLayout ? '' : 'issmall'}>${RBRMessages}</rbr>`} />
                     ) : (
-                        <Text
-                            numberOfLines={1}
-                            ellipsizeMode="tail"
+                        <TextWithTooltip
+                            text={RBRMessages}
+                            shouldShowTooltip
                             style={[styles.textLabelError, shouldUseNarrowLayout ? styles.lh16 : styles.textMicro]}
-                        >
-                            {RBRMessages}
-                        </Text>
+                        />
                     )}
                 </View>
             </View>

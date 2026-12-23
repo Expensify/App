@@ -1,6 +1,7 @@
 import {fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import CalendarPicker from '@components/DatePicker/CalendarPicker';
+import FSClassView from '@components/FSClassView';
 
 import DateUtils from '@libs/DateUtils';
 
@@ -1223,5 +1224,41 @@ describe('CalendarPicker today highlight', () => {
         expect(theme.buttonDefaultBG).not.toBe(theme.componentBG);
         expect(theme.buttonDefaultBG).not.toBe(theme.appBG);
         expect(theme.buttonDefaultBG).not.toBe(theme.success);
+    });
+});
+
+describe('CalendarPicker in a masked container', () => {
+    const value = new Date(2008, 10, 4);
+
+    test('names the month and year buttons from their visible text and keeps the fixed names as hints', () => {
+        // Given a date of birth calendar inside a masked container
+        render(
+            <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+                <CalendarPicker value={value} />
+            </FSClassView>,
+        );
+
+        // When screen readers reach the month and year buttons
+        const monthButton = screen.getByTestId('currentMonthButton');
+        const yearButton = screen.getByTestId('currentYearButton');
+
+        // Then their labels are empty, so they are named from the masked month and year they show instead of a recorded
+        // attribute, and "Current month" / "Current year" stay as hints, which hold no value
+        expect(monthButton.props.accessibilityLabel).toBe('');
+        expect(monthButton.props.accessibilityHint).toBe('common.currentMonth');
+        expect(within(monthButton).getByText(monthNames.at(10) ?? '')).toBeOnTheScreen();
+        expect(yearButton.props.accessibilityLabel).toBe('');
+        expect(yearButton.props.accessibilityHint).toBe('common.currentYear');
+        expect(within(yearButton).getByText('2008')).toBeOnTheScreen();
+    });
+
+    test('keeps the month and year in the labels of an ordinary calendar', () => {
+        // Given a calendar outside any masked container, like an expense date
+        render(<CalendarPicker value={value} />);
+
+        // When screen readers reach the month and year buttons
+        // Then their labels name the shown month and year, as before
+        expect(screen.getByTestId('currentMonthButton').props.accessibilityLabel).toBe(`${monthNames.at(10)}, common.currentMonth`);
+        expect(screen.getByTestId('currentYearButton').props.accessibilityLabel).toBe('2008, common.currentYear');
     });
 });

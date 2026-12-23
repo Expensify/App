@@ -1,6 +1,6 @@
 import Text from '@components/Text';
 
-import type {TDefaultRendererProps} from 'react-native-render-html';
+import type {TDefaultRendererProps} from '@native-html/render';
 
 import React from 'react';
 

@@ -19,7 +19,7 @@ If you'd like a guided walkthrough of common Workspace workflows in New Expensif
 - [Launch the New Expensify interactive tour for web](https://expensify.storylane.io/share/rbncowjn0nav)
 - [Launch the New Expensify interactive tour for mobile](https://expensify.storylane.io/share/em54uaq7wbgk)
 
-You can find additional training resources in [How to Access Expensify Training](/articles/new-expensify/getting-started/How-to-Access-Expensify-Training).
+You can find additional training resources in [How to Access Expensify Training](/articles/new-expensify/getting-started/learn-how-expensify-works/How-to-Access-Expensify-Training).
 
 ---
 
@@ -48,7 +48,7 @@ Use the examples below to understand where common Expensify Classic workflows no
 | Fix a broken company card connection | Open the **Home** tab and review the **Time sensitive** section. Select **Fix** next to the connection that needs attention. | [Learn how to fix a broken company card feed connection](/articles/new-expensify/connect-credit-cards/Fix-a-Broken-Company-Card-Feed-Connection). |
 | Assign company cards | Within your Workspace, select **Company Cards**, then select **Assign** next to the card you want to assign. | [Learn how to assign company cards](/articles/new-expensify/connect-credit-cards/Assign-Company-Cards). |
 | Approve reports | Open the **Spend** tab and apply the **Needs approval** filter to review reports awaiting approval. Select **Approve** next to the report to send it to the next step in your Workspace approval workflow. | [Learn how to approve reports](/articles/new-expensify/reports-and-expenses/Approve-Expenses). |
-| Reimburse reports | Open the **Spend** tab and apply the **Ready to pay** filter to review reports ready to reimburse. Select **Pay** next to the report to reimburse it. | [Learn how to pay reports](/articles/new-expensify/wallet-and-payments/Pay-Expenses). |
+| Reimburse reports | Open the **Spend** tab and apply the **Ready to pay** filter to review and pay reports. This shortcut appears for the authorized payer, or for workspace admins when no payer is set. Other workspace admins and payments admins can open approved reports directly and select **Pay** to reimburse them. | [Learn how to pay reports](/articles/new-expensify/wallet-and-payments/Pay-Expenses). |
 | Search for expenses and reports | Open the **Spend** tab and use filters and search operators to find expenses, reports, reimbursements, and company card activity. | [Learn how to use advanced search operators](/articles/new-expensify/reports-and-expenses/Use-Search-Operators-to-Filter-and-Analyze). |
 | Configure expense rules | Within your Workspace, select **Rules** to configure expense restrictions, receipt requirements, company card enforcement, and automated coding rules. | [Learn how to configure Workspace rules](/articles/new-expensify/workspaces/Workspace-Rules). |
 
