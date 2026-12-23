@@ -10,4 +10,4 @@
   
 - Upstream PR/issue: -
 - E/App issue: -
-- PR introducing patch: -
+- PR introducing patch: https://github.com/Expensify/App/pull/111105
