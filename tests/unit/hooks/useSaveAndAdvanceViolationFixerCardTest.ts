@@ -57,6 +57,7 @@ function buildCardData(fixes: ViolationFix[]): ViolationFixerCardData {
         isIOUActionLoading: false,
         transactionThreadReportID: undefined,
         policy: undefined,
+        canComment: true,
         canEditField: () => true,
         ensureThread: () => undefined,
         distanceRateOriginalPolicy: undefined,
