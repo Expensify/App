@@ -282,6 +282,7 @@ function MoneyRequestReportTransactionList({
         minTableWidth,
         shouldScrollHorizontally,
         shouldShowTableAtMediumWidth,
+        shouldShowColumnsButton,
         isExpenseReportViewFromIOUReport,
     } = useMoneyRequestReportColumns({report, policy, transactions, reportActions, availableWidth: listWidth === undefined ? undefined : listWidth - scrollbarWidth});
 
@@ -353,7 +354,7 @@ function MoneyRequestReportTransactionList({
 
     const columnEditing = useReportColumnEditing(report.reportID, columnsToShow);
 
-    // A medium window lays the rows out as cards unless the table already scrolls, so only a wide one resizes.
+    // Resizing is only built for the wide layout, so at medium width the table keeps its default column widths.
     const isColumnResizingEnabled = !isEmptyTransactions && !shouldUseNarrowLayout && !isMediumScreenWidth && canMeasureText();
 
     useCopySelectionEvent();
@@ -455,7 +456,7 @@ function MoneyRequestReportTransactionList({
                         onSelect={selectLayout}
                     />
                 )}
-                {!shouldUseNarrowLayout && !isExpenseReportViewFromIOUReport && (
+                {shouldShowColumnsButton && (
                     <LinkButton
                         sentryLabel={CONST.SENTRY_LABEL.REPORT.COLUMNS_BUTTON}
                         size={CONST.BUTTON_SIZE.SMALL}

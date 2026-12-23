@@ -1,14 +1,16 @@
-import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 
 import getPlatform from '@libs/getPlatform';
+import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
@@ -17,6 +19,7 @@ import DynamicWorkspaceExpensifyCardDetailsPage from '@pages/workspace/expensify
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Card} from '@src/types/onyx';
 
@@ -34,6 +37,14 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 TestHelper.setupGlobalFetchMock();
 
 jest.mock('@libs/getPlatform', () => jest.fn());
+
+const mockShowConfirmModal = jest.fn(() => Promise.resolve({action: ModalActions.CONFIRM}));
+jest.mock('@hooks/useConfirmModal', () =>
+    jest.fn().mockImplementation(() => ({
+        showConfirmModal: mockShowConfirmModal,
+        closeModal: jest.fn(),
+    })),
+);
 
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 const policyID = 'ABC123';
@@ -228,5 +239,28 @@ describe('Workspace Expensify Card details cardholder contact', () => {
         expect(screen.getByText(longEmail)).toHaveStyle({userSelect: 'text'});
         expect(contactRow).not.toHaveProp('accessibilityRole', 'button');
         expect(screen.getByText(cardName)).toBeOnTheScreen();
+    });
+
+    it('opens the card deactivated page on the workspace after deactivating a card opened from a chat', async () => {
+        // Given a card opened from its link in a workspace chat
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => {
+            afterTransition?.();
+        });
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CARD_LIST, {[cardID]: buildCard(true)});
+        });
+        renderPage(SCREENS.EXPENSIFY_CARD.DYNAMIC_EXPENSIFY_CARD_DETAILS);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin deactivates it
+        fireEvent.press(screen.getByRole('button', {name: TestHelper.translateLocal('workspace.expensifyCard.deactivate')}), {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the card details close and the card deactivated page opens over the workspace's Expensify Card page, the only place the issue card flow opens
+        await waitFor(() => expect(dismissModalSpy).toHaveBeenCalled());
+        expect(navigateSpy).toHaveBeenCalledWith(`${ROUTES.WORKSPACE_EXPENSIFY_CARD.getRoute(policyID)}/${DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DEACTIVATED.path}`, expect.anything());
+        dismissModalSpy.mockRestore();
+        navigateSpy.mockRestore();
     });
 });

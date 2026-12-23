@@ -70,7 +70,7 @@ const PINUnblockedSuccessScreen = createScreenWithDefaults(
 
 function ChangePINOutcomeSuccessScreen() {
     const {payload} = useMultifactorAuthenticationState();
-    const wasPINBlocked = (payload as Payload | undefined)?.wasPINBlocked === true;
+    const wasPINBlocked = !!payload && 'wasPINBlocked' in payload && payload.wasPINBlocked === true;
     return wasPINBlocked ? <PINUnblockedSuccessScreen /> : <ChangePINSuccessScreen />;
 }
 
