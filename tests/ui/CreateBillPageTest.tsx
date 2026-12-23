@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -7,20 +7,32 @@ import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginPr
 
 import * as BillPay from '@libs/actions/BillPay';
 import Navigation from '@libs/Navigation/Navigation';
+import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
+import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
+import {resetCycle} from '@libs/ScreenFocusArbiter';
 
 import CreateBillPage from '@pages/bills/CreateBillPage';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
+import SCREENS from '@src/SCREENS';
+import {useSplashScreenState} from '@src/SplashScreenStateContext';
 import type {Domain} from '@src/types/onyx';
 
+import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
+import {TextInput} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+jest.mock('@src/SplashScreenStateContext', () => ({useSplashScreenState: jest.fn()}));
+jest.mock('@libs/isWindowReadyToFocus', () => () => Promise.resolve());
+
+const Stack = createPlatformStackNavigator<MoneyRequestNavigatorParamList>();
 
 const RECEIVER_ACCOUNT_ID = 170;
 const RECEIVER_EMAIL = 'receiver@receiver.com';
@@ -29,7 +41,14 @@ const RECEIVER_DISPLAY_NAME = 'Receiver Contact';
 function renderCreateBillPage() {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, PersonalDetailsByLoginProvider, LocaleContextProvider]}>
-            <CreateBillPage />
+            <NavigationContainer>
+                <Stack.Navigator initialRouteName={SCREENS.MONEY_REQUEST.CREATE_BILL}>
+                    <Stack.Screen
+                        name={SCREENS.MONEY_REQUEST.CREATE_BILL}
+                        component={CreateBillPage}
+                    />
+                </Stack.Navigator>
+            </NavigationContainer>
         </ComposeProviders>,
     );
 }
@@ -41,6 +60,8 @@ describe('CreateBillPage', () => {
     });
 
     beforeEach(async () => {
+        resetCycle();
+        jest.mocked(useSplashScreenState).mockReturnValue({splashScreenState: CONST.BOOT_SPLASH_STATE.HIDDEN});
         await Onyx.clear();
         await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.NEW_DOT_BILL_PAY]);
         await Onyx.set(ONYXKEYS.SESSION, {email: 'admin@receiver.com', accountID: 1});
@@ -59,6 +80,36 @@ describe('CreateBillPage', () => {
             },
         });
         await waitForBatchedUpdatesWithAct();
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
+    it('focuses the Amount field after the screen transition ends', async () => {
+        const focus = jest.spyOn(TextInput.prototype, 'focus');
+
+        // Given the Create bill page renders with an empty Amount field
+        jest.useFakeTimers();
+        renderCreateBillPage();
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        // When the page finishes its entry transition
+        const amountInput = screen.getByLabelText('Amount');
+        expect(amountInput.props.autoFocus).not.toBe(true);
+        expect(focus).not.toHaveBeenCalled();
+
+        await act(async () => {
+            jest.advanceTimersByTime(CONST.SCREEN_TRANSITION_END_TIMEOUT);
+        });
+
+        // Then the Amount input receives focus without triggering validation errors
+        expect(focus).toHaveBeenCalled();
+        expect(focus.mock.contexts.at(-1)).toHaveProperty('props.accessibilityLabel', 'Amount');
+        expect(screen.queryByText('This field is required')).toBeNull();
     });
 
     it('renders the technical contact name and email in the To row', async () => {

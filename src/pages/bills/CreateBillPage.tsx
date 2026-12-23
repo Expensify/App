@@ -12,6 +12,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -38,6 +39,7 @@ import {View} from 'react-native';
 function CreateBillPage() {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const {inputCallbackRef} = useAutoFocusInput();
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const receiverEmail = useBillReceiverEmail();
     const receiverAccountID = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.accountID);
@@ -136,6 +138,7 @@ function CreateBillPage() {
                             shouldShowCurrencyButton
                             currencyButtonAccessibilityLabel={`${translate('common.currency')}, ${currency}`}
                             onCurrencyButtonPress={() => setIsCurrencyPickerVisible(true)}
+                            ref={inputCallbackRef}
                         />
                         <InputWrapper
                             InputComponent={TextInput}
