@@ -354,12 +354,12 @@ describe('RequestConflictUtils', () => {
 
         // When an edit renames the attachment before the request is sent
         const {conflictAction} = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, [], {[attachmentID]: 'renamed.csv'});
-        const renamedFile = (conflictAction.type === 'replace' ? conflictAction.request?.data?.file : undefined) as File;
+        const renamedFile = conflictAction.type === 'replace' ? conflictAction.request?.data?.file : undefined;
 
         // Then a new File under the new name replaces it and keeps the original type
         expect(renamedFile).toBeInstanceOf(File);
-        expect(renamedFile.name).toBe('renamed.csv');
-        expect(renamedFile.type).toBe('text/csv');
+        expect(renamedFile).toHaveProperty('name', 'renamed.csv');
+        expect(renamedFile).toHaveProperty('type', 'text/csv');
     });
 
     it('resolveEditCommentWithNewAddCommentRequest should keep the native upload properties when it renames a File', () => {
@@ -373,12 +373,12 @@ describe('RequestConflictUtils', () => {
 
         // When an offline edit renames it
         const {conflictAction} = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, [], {[attachmentID]: 'renamed.csv'});
-        const renamedFile = (conflictAction.type === 'replace' ? conflictAction.request?.data?.file : undefined) as typeof file;
+        const renamedFile = conflictAction.type === 'replace' ? conflictAction.request?.data?.file : undefined;
 
         // Then the properties the native payload reads to find the file on disk survive the rename
-        expect(renamedFile.name).toBe('renamed.csv');
-        expect(renamedFile.source).toBe(localUri);
-        expect(renamedFile.uri).toBe(localUri);
+        expect(renamedFile).toHaveProperty('name', 'renamed.csv');
+        expect(renamedFile).toHaveProperty('source', localUri);
+        expect(renamedFile).toHaveProperty('uri', localUri);
     });
 
     it('resolveEditCommentWithNewAddCommentRequest should keep the queued attachment when the edit kept it', () => {
