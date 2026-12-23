@@ -300,8 +300,8 @@ describe('trackSearchSnapshotAccess', () => {
         expect(await getSnapshotHashes()).toEqual([1, 2]);
     });
 
-    it('evicts only unshown bill snapshots and keeps shown bill and non-bill snapshots', async () => {
-        // Given a shown bill snapshot, an unshown bill snapshot, and an unshown expense snapshot cached in Onyx
+    it('evicts only bill snapshots that are not shown and keeps shown bill and non-bill snapshots', async () => {
+        // Given a shown bill snapshot, a bill snapshot that is not shown, and an expense snapshot that is not shown cached in Onyx
         await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}101`, {search: {hash: 101, type: CONST.SEARCH.DATA_TYPES.BILL}});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}102`, {search: {hash: 102, type: CONST.SEARCH.DATA_TYPES.BILL}});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}103`, {search: {hash: 103, type: CONST.SEARCH.DATA_TYPES.EXPENSE}});
@@ -312,7 +312,7 @@ describe('trackSearchSnapshotAccess', () => {
         await evictBillSearchSnapshots();
         hideShownBill();
 
-        // Then the unshown bill snapshot and its access entry are removed while the shown bill and expense snapshots stay cached
+        // Then the bill snapshot that is not shown and its access entry are removed while the shown bill and expense snapshots stay cached
         expect(await getSnapshotHashes()).toEqual([101, 103]);
         const access = await readOnceOnyxValue(ONYXKEYS.SEARCH_SNAPSHOT_ACCESS);
         expect(access).toHaveProperty('101');

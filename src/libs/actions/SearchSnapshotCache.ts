@@ -122,7 +122,7 @@ function showSearchSnapshots(hashes: number[], isPinned = false) {
 }
 
 /** Drops cached bill snapshots that no mounted view displays so bill searches fetch current results after policy approval settings change. */
-async function removeUnshownBillSnapshots() {
+async function removeHiddenBillSnapshots() {
     try {
         const snapshots = await readOnceOnyxValue(ONYXKEYS.COLLECTION.SNAPSHOT);
         const accessUpdate: Record<string, null> = {};
@@ -151,9 +151,9 @@ async function removeUnshownBillSnapshots() {
     }
 }
 
-/** Evicts cached bill snapshots that are not currently displayed so Spend refetches them on the next visit. */
+/** Evicts cached bill snapshots that are not currently displayed so Spend fetches them again on the next visit. */
 function evictBillSearchSnapshots() {
-    accessQueue = accessQueue.then(removeUnshownBillSnapshots);
+    accessQueue = accessQueue.then(removeHiddenBillSnapshots);
     return accessQueue;
 }
 

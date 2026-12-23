@@ -4521,7 +4521,7 @@ describe('actions/Policy', () => {
             expect(failedPolicy?.requiresCategory).toBe(true);
         });
 
-        it('should evict unshown bill snapshots when disabling rules with preventSelfApproval enabled', async () => {
+        it('should evict bill snapshots that are not shown when disabling rules with preventSelfApproval enabled', async () => {
             // Given a policy with rules and preventSelfApproval enabled and cached bill and expense snapshots
             await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}401`, {search: {hash: 401, type: CONST.SEARCH.DATA_TYPES.BILL}});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}402`, {search: {hash: 402, type: CONST.SEARCH.DATA_TYPES.EXPENSE}});
@@ -4991,7 +4991,7 @@ describe('actions/Policy', () => {
             apiWriteSpy.mockRestore();
         });
 
-        it('should evict unshown bill snapshots when approvalMode changes', async () => {
+        it('should evict bill snapshots that are not shown when approvalMode changes', async () => {
             // Given a policy with Approvals enabled and cached bill and expense snapshots
             await Onyx.set(ONYXKEYS.SESSION, {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}201`, {search: {hash: 201, type: CONST.SEARCH.DATA_TYPES.BILL}});
@@ -8002,7 +8002,7 @@ describe('actions/Policy', () => {
             expect(updatedPolicy?.pendingFields?.areWorkflowsEnabled).toBeUndefined();
         });
 
-        it('should evict unshown bill snapshots when disabling workflows with approvals enabled', async () => {
+        it('should evict bill snapshots that are not shown when disabling workflows with approvals enabled', async () => {
             // Given a policy with workflows and Approvals enabled and cached bill and expense snapshots
             const policyID = '1';
             await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}301`, {search: {hash: 301, type: CONST.SEARCH.DATA_TYPES.BILL}});
@@ -8651,7 +8651,7 @@ describe('actions/Policy', () => {
             expect(updatedPolicy?.errorFields?.preventSelfApproval).toBeTruthy();
         });
 
-        it('should evict unshown bill snapshots when preventSelfApproval changes', async () => {
+        it('should evict bill snapshots that are not shown when preventSelfApproval changes', async () => {
             // Given a policy with preventSelfApproval disabled and cached bill and expense snapshots
             await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}501`, {search: {hash: 501, type: CONST.SEARCH.DATA_TYPES.BILL}});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}502`, {search: {hash: 502, type: CONST.SEARCH.DATA_TYPES.EXPENSE}});
