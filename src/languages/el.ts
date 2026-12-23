@@ -37,12 +37,16 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `έστειλε αυτόν τον λογαριασμό στον ${receiver}`,
         invoiceCreated: ({sender}) => `δημιούργησε αυτό το τιμολόγιο εκ μέρους του ${sender}`,
         invoiceSubmitted: ({receiver}) => `έστειλε αυτό το τιμολόγιο στον ${receiver}`,
+        bill: 'Λογαριασμός',
+        bills: 'Λογαριασμοί',
+        markAsPaid: 'Σήμανση ως πληρωμένο',
         paymentFailed: 'Δεν μπορέσαμε να πληρώσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
         createBill: 'Δημιουργία λογαριασμού',
         vendorEmail: 'Email προμηθευτή',
         createFailed: 'Δεν μπορέσαμε να δημιουργήσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
     },
     common: {
+        discard: 'Απόρριψη',
         durationDays: ({count}: {count: number}) => ({
             one: `1 ημέρα`,
             other: `${count} ημέρες`,
@@ -61,6 +65,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: 'Το πρόγραμμα περιήγησής σας δεν υποστηρίζει WebGL. Παρακαλούμε ενεργοποιήστε το ή αλλάξτε πρόγραμμα περιήγησης.',
         webAssemblyNotSupported: 'Το WebAssembly δεν είναι διαθέσιμο στο πρόγραμμα περιήγησής σας. Δοκιμάστε άλλο πρόγραμμα περιήγησης για να δείτε τα γραφήματα.',
         chartFailedToLoad: 'Δεν ήταν δυνατή η φόρτωση του γραφήματος. Ανανεώστε τη σελίδα και δοκιμάστε ξανά.',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `Στοιχεία έως: ${dateTime}`,
         dismiss: 'Κλείσιμο',
         resizeColumn: ({columnName}: {columnName: string}) => `Αλλαγή μεγέθους της στήλης ${columnName}`,
         resizePanel: 'Αλλαγή μεγέθους πλαισίου',
@@ -1554,6 +1559,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Δημιουργία',
             lessThanHours: (formattedHours: string) => `<${formattedHours} ώρες`,
         },
+        noViolationData: 'Δεν υπάρχουν δεδομένα παραβάσεων για αυτήν την περίοδο.',
+        noSubmittersWithHistory: 'Δεν υπάρχουν υποβάλλοντες με 3 μήνες δραστηριότητας.',
+        noApproversWithHistory: 'Δεν υπάρχουν εγκρίνοντες με 3 μήνες δραστηριότητας.',
+        violationTypes: 'Τύποι παραβάσεων',
         copyChartImage: 'Αντιγραφή ως εικόνα',
         copyChartImageError: 'Δεν ήταν δυνατή η αντιγραφή της εικόνας. Δοκιμάστε ξανά.',
         chartImageCopied: 'Η εικόνα αντιγράφηκε',
@@ -1715,6 +1724,11 @@ const translations: TranslationDeepObject<typeof en> = {
         processingReceipt: 'Επεξεργασία απόδειξης...',
         receiptCaptured: 'Η απόδειξη καταγράφηκε',
         autoCaptureHoldStill: 'Κρατήστε σταθερά, γίνεται λήψη της απόδειξης',
+        autoCapturePointAtReceipt: 'Στρέψτε την κάμερα σε μια απόδειξη',
+        autoCaptureMoveCloser: 'Πλησιάστε',
+        autoCaptureMoveBack: 'Απομακρυνθείτε για να χωρέσει ολόκληρη η απόδειξη',
+        autoCaptureMoveAway: 'Απομακρύνετε την κάμερα για νέα σάρωση',
+        autoCaptureHoldSteady: 'Κρατήστε σταθερά',
         shutter: 'Τραβήξτε φωτογραφία',
         gallery: 'Συλλογή',
         deleteReceipt: 'Διαγραφή απόδειξης',
@@ -2396,7 +2410,7 @@ const translations: TranslationDeepObject<typeof en> = {
             amountTooLargeError: 'Το συνολικό ποσό είναι πολύ μεγάλο. Μειώστε τις ώρες ή μειώστε την τιμή.',
         },
         correctRateError: 'Διορθώστε το σφάλμα στο συντελεστή και δοκιμάστε ξανά.',
-        AskToExplain: `. <a href="${CONST.CONCIERGE_EXPLAIN_LINK_PATH}">Εξήγηση<sparkles-icon/></a>`,
+        AskToExplain: '. <explain-link>Εξήγηση<sparkles-icon/></explain-link>',
         conciergeAutoMatchedVendor: ({vendorName}: {vendorName: string}) => `Το Concierge αντιστοίχισε αυτή την δαπάνη στο <strong>${vendorName}</strong>`,
         rulesModifiedFields: {
             reimbursable: (value: boolean) => (value ? 'σήμανε την δαπάνη ως «επιστρεπτέα»' : 'σήμανε την δαπάνη ως «μη αποζημιώσιμη»'),
@@ -3658,6 +3672,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Συνομιλήστε με το Concierge',
             },
             approved: {title: 'Ο λογαριασμός εγκρίθηκε', heading: 'Εγκρίθηκε για πληρωμές παγκοσμίως', description: 'Πληρώστε τα μέλη όπου κι αν βρίσκονται.'},
+            unsupportedIndustry: {
+                heading: 'Αυτός ο κλάδος δεν υποστηρίζεται',
+                description: 'Ο συνεργάτης πληρωμών μας συνήθως δεν υποστηρίζει αυτόν τον κλάδο. Συνομιλήστε με το Concierge και θα ρωτήσουμε αν είναι δυνατή κάποια εξαίρεση.',
+            },
             rejected: {
                 title: 'Ο λογαριασμός τράπεζας απορρίφθηκε',
                 heading: 'Ο συνεργάτης μας απέρριψε τον τραπεζικό σας λογαριασμό',
@@ -4241,6 +4259,7 @@ ${amount} για ${merchant} - ${date}`,
             deleteSinglePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτόν τον κανόνα;',
             deleteMultiplePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτούς τους κανόνες;',
         },
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `για να εφαρμόζετε αυτόματα αυτήν την αλλαγή στα μελλοντικά σας έξοδα στο ${merchant}.`,
     },
     preferencesPage: {
         appSection: {
@@ -6145,6 +6164,9 @@ ${amount} για ${merchant} - ${date}`,
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: 'Ενεργές συνδέσεις',
@@ -6436,6 +6458,9 @@ ${amount} για ${merchant} - ${date}`,
                 createEntities: 'Αυτόματη δημιουργία οντοτήτων',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο ${integrationName}, αν δεν υπάρχουν ήδη, και αυτόματη δημιουργία πελατών κατά την εξαγωγή τιμολογίων.`,
+                createVendors: (integrationName = 'QuickBooks Online') => `Δημιουργία προμηθευτών ${integrationName}`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Να επιτρέπεται στους διαχειριστές χώρου εργασίας να δημιουργούν νέους προμηθευτές ${integrationName} από το Expensify. Θα τους συγχρονίσουμε αμέσως.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Κάθε φορά που μια αναφορά πληρώνεται μέσω Expensify ACH, η αντίστοιχη πληρωμή λογαριασμού θα δημιουργείται στον παρακάτω λογαριασμό ${integrationName}.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `λογαριασμός πληρωμής λογαριασμών ${integrationName}`,
@@ -7696,7 +7721,6 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             assignCardFailedError: 'Η ανάθεση κάρτας απέτυχε.',
             unassignCardFailedError: 'Η κατάργηση ανάθεσης της κάρτας απέτυχε.',
             cardAlreadyAssignedError: 'Αυτή η κάρτα έχει ήδη αντιστοιχιστεί σε χρήστη σε άλλο χώρο εργασίας.',
-            linkFeedFailedError: 'Δεν ήταν δυνατή η σύνδεση αυτής της ροής καρτών με τον χώρο εργασίας σας. Δοκιμάστε ξανά.',
             importTransactions: {
                 title: 'Εισαγωγή συναλλαγών από αρχείο',
                 description: 'Παρακαλούμε προσαρμόστε τις ρυθμίσεις για το αρχείο σας που θα εφαρμοστούν κατά την εισαγωγή.',
@@ -9034,6 +9058,14 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             return 'Γίνεται συγχρονισμός φορολογικών συντελεστών';
                         case 'odooSyncVendors':
                             return 'Γίνεται συγχρονισμός προμηθευτών';
+                        case 'odooSyncJournals':
+                            return 'Γίνεται συγχρονισμός ημερολογίων';
+                        case 'odooSyncPayments':
+                            return 'Συγχρονισμός πληρωμών προμηθευτών';
+                        case 'odooSyncCardSettlements':
+                            return 'Συγχρονισμός διακανονισμών κάρτας';
+                        case 'odooSyncTravelSettlements':
+                            return 'Συγχρονισμός εκκαθαρίσεων ταξιδιών';
                         case 'odooSyncConnection':
                             return 'Γίνεται προετοιμασία σύνδεσης με το Odoo';
                         case 'countSyncTitle':
@@ -10780,6 +10812,13 @@ ${reportName}`,
             emptySubtitle: 'Οι προμηθευτές θα εμφανιστούν εδώ μετά την ολοκλήρωση του συγχρονισμού λογιστικής σας.',
             findVendor: 'Εύρεση προμηθευτή',
             managedInAccountingSoftware: 'Οι προμηθευτές διαχειρίζονται στο',
+            addVendor: 'Προσθήκη προμηθευτή',
+            createVendorFromSearch: (vendorName: string) => `Δημιουργία προμηθευτή «${vendorName}»`,
+            disabledVendorSearchMessage: (vendorName: string) => `Το «${vendorName}» είναι απενεργοποιημένο. Ενεργοποιήστε το στη σελίδα προμηθευτών για να το χρησιμοποιήσετε.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `Θα δημιουργήσουμε αυτόν τον προμηθευτή στο ${integrationName}.`,
+            vendorNameRequiredError: 'Το όνομα προμηθευτή είναι υποχρεωτικό',
+            existingVendorError: 'Ένας προμηθευτής με αυτό το όνομα υπάρχει ήδη',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `Δεν μπορέσαμε να δημιουργήσουμε τον/την «${vendorName}» στο ${integrationName}.`,
             enableVendor: 'Ενεργοποίηση προμηθευτή',
             enableVendors: 'Ενεργοποίηση προμηθευτών',
             disableVendor: 'Απενεργοποίηση προμηθευτή',
@@ -11008,6 +11047,35 @@ ${reportName}`,
             defaultCompanyCardVendor: {
                 label: 'Προεπιλεγμένος προμηθευτής εταιρικής κάρτας',
             },
+            noJournalsFound: 'Δεν βρέθηκαν τραπεζικά ημερολόγια',
+            noJournalsFoundDescription: 'Παρακαλούμε προσθέστε ένα τραπεζικό ημερολόγιο στο Odoo και συγχρονίστε ξανά τη σύνδεση',
+            autoSyncDescription: 'Συγχρονίστε αυτόματα το Odoo και το Expensify, κάθε μέρα. Οι αναφορές συγχρονίζονται σε πραγματικό χρόνο.',
+            accountingMethods: {
+                label: 'Μέθοδος εξαγωγής',
+                description: 'Επιλέξτε πότε θα γίνεται η εξαγωγή των εξόδων.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Δεδουλευμένη βάση',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Μετρητά',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Οι εκτός τσέπης δαπάνες θα εξαχθούν όταν λάβουν την τελική έγκριση',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Οι προσωπικές δαπάνες θα εξαχθούν όταν εξοφληθούν',
+                },
+            },
+            syncReimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
+            syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρώνεται μέσω ACH, θα καταχωρίζεται μια πληρωμή λογαριασμού σε αυτό το ημερολόγιο.',
+            billPaymentJournal: {
+                label: 'Ημερολόγιο πληρωμής λογαριασμών',
+                description: 'Επιλέξτε το ημερολόγιο τράπεζας στο οποίο το Odoo καταχωρίζει τις πληρωμές λογαριασμών όταν το Expensify πληρώνει μια αναφορά.',
+            },
+            syncExpensifyCardSettlements: 'Συγχρονισμός διακανονισμών κάρτας Expensify',
+            settlementJournal: {label: 'Ημερολόγιο τακτοποίησης Κάρτας Expensify', description: 'Επιλέξτε το ημερολόγιο τακτοποίησης και θα δημιουργήσουμε την πληρωμή στο Odoo.'},
+            syncTravelBillingSettlements: 'Συγχρονισμός εκκαθαρίσεων ενοποιημένης τιμολόγησης ταξιδιών',
+            travelBillingSettlementJournal: {
+                label: 'ημερολόγιο εξόφλησης ενοποιημένης χρέωσης ταξιδιών',
+                description: 'Επιλέξτε το ημερολόγιο τακτοποίησης και θα δημιουργήσουμε την πληρωμή στο Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Λογαριασμός πληρωτέος ενοποιημένης χρέωσης ταξιδιών'},
         },
         zohoBooks: {
             organization: 'Οργανισμός Zoho Books',
@@ -11282,6 +11350,37 @@ ${reportName}`,
             noAccountsFoundDescription: 'Παρακαλούμε προσθέστε λογαριασμούς τραπέζης ή πιστωτικών καρτών στο COUNT και συγχρονίστε ξανά τη σύνδεση',
             cardFeedsWithBankFeed:
                 'Ενεργοποιήστε τις ροές εταιρικών καρτών που έχουν ήδη τραπεζική ροή στο COUNT. Τα έξοδά τους εξάγονται ως αποδείξεις εξόδων και τα υπόλοιπα ως συναλλαγές.',
+            autoSyncDescription: 'Συγχρονίστε το COUNT και το Expensify αυτόματα, κάθε μέρα. Οι αναφορές συγχρονίζονται σε πραγματικό χρόνο.',
+            accountingMethods: {
+                label: 'Μέθοδος εξαγωγής',
+                description: 'Επιλέξτε πότε θα εξαχθούν οι δαπάνες.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Δεδουλευμένο',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Μετρητά',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Οι εκτός τσέπης δαπάνες θα εξαχθούν όταν εγκριθούν οριστικά',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Οι εκτός τσέπης δαπάνες θα εξαχθούν όταν πληρωθούν',
+                },
+            },
+            syncReimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
+            syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρωθεί μέσω ACH ή σημειωθεί ως πληρωμένη, θα δημιουργηθεί πληρωμή λογαριασμού σε αυτόν τον λογαριασμό.',
+            billPaymentAccount: {label: 'Λογαριασμός πληρωμής λογαριασμών', description: 'Επιλέξτε από πού θα πληρώνετε λογαριασμούς και θα δημιουργήσουμε την πληρωμή στο COUNT.'},
+            billPaymentAccountHasFeed: {
+                label: 'Έχει τραπεζική ροή στο COUNT',
+                description:
+                    'Ενεργοποιήστε το αν ο λογαριασμός πληρωμής λογαριασμών έχει ήδη τραπεζική ροή στο COUNT. Οι πληρωμές έρχονται τότε μέσω της ροής, οπότε δεν θα τις δημιουργήσουμε.',
+            },
+            syncExpensifyCardSettlements: 'Συγχρονισμός διακανονισμών της Κάρτας Expensify',
+            settlementAccount: {label: 'λογαριασμός διακανονισμού κάρτας Expensify', description: 'Επιλέξτε τον λογαριασμό διακανονισμού σας και θα δημιουργήσουμε την πληρωμή στο COUNT.'},
+            syncTravelBillingSettlements: 'Συγχρονισμός διακανονισμών ενοποιημένης χρέωσης ταξιδιών',
+            travelBillingSettlementAccount: {
+                label: 'λογαριασμός διακανονισμού συγκεντρωτικής χρέωσης ταξιδιών',
+                description: 'Επιλέξτε τον λογαριασμό διακανονισμού σας και θα δημιουργήσουμε την πληρωμή στο COUNT.',
+            },
+            travelBillingPayableAccount: {label: 'Λογαριασμός πληρωτέων ενοποιημένης χρέωσης ταξιδιών'},
+            noBankAccountsFoundDescription: 'Παρακαλούμε προσθέστε τραπεζικούς λογαριασμούς στο COUNT και συγχρονίστε ξανά τη σύνδεση',
+            noPayableAccountsFoundDescription: 'Παρακαλούμε προσθέστε λογαριασμούς πιστωτικών καρτών ή τρεχουσών υποχρεώσεων στο COUNT και συγχρονίστε ξανά τη σύνδεση',
         },
     },
     getAssistancePage: {
@@ -12061,6 +12160,7 @@ ${reportName}`,
             }
             return `ενημέρωσε τη ζώνη ώρας του χώρου εργασίας σε «${newValue}» (προηγουμένως «${oldValue}»)`;
         },
+        addVendor: (vendorName: string) => `πρόσθεσε τον προμηθευτή «${vendorName}»`,
     },
     roomMembersPage: {
         memberNotFound: 'Το μέλος δεν βρέθηκε.',
@@ -12743,6 +12843,9 @@ ${reportName}`,
                     const amountAndMerchantText = [amount, merchant].filter((s) => !!s?.length).join(' ');
                     return `Ανοίξτε την εφαρμογή Expensify στο κινητό για να ελέγξετε τη συναλλαγή ${amountAndMerchantText ? `${amountAndMerchantText} ` : ''} σας`;
                 },
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Μια συναλλαγή${merchant ? ` από ${merchant}` : ''}${amount ? ` (${amount})` : ''} απορρίφθηκε λόγω υποψίας απάτης.`;
+                },
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `παρουσιάστηκε πρόβλημα με το συγχρονισμό με ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Διορθώστε το ζήτημα στις <a href="${workspaceAccountingLink}">ρυθμίσεις του χώρου εργασίας</a>.`,
                 integrationSyncFailedRecurrence: ({count}: {count: number}) => `(Επαναλήφθηκε ${count} φορές.)`,
@@ -12899,6 +13002,7 @@ ${reportName}`,
         reason: 'Αιτία',
         workingPercentage: 'Ποσοστό εργασίας',
         dateRequired: 'Η ημερομηνία έναρξης είναι υποχρεωτική.',
+        workingPercentageRequired: 'Το ποσοστό εργασίας είναι υποχρεωτικό.',
         endDateBeforeStart: 'Η ημερομηνία λήξης δεν μπορεί να είναι πριν από την ημερομηνία έναρξης.',
         invalidTimeFormat: 'Παρακαλούμε εισαγάγετε μια έγκυρη ώρα 24ώρου (π.χ. 14:30).',
         enterANumber: 'Παρακαλώ εισαγάγετε έναν αριθμό.',
@@ -14107,6 +14211,12 @@ ${reportName}`,
         markAllAsReadTouchScreen: '<tooltip>Παρατεταμένο πάτημα για <strong>επισήμανση όλων ως αναγνωσμένων</strong>.</tooltip>',
         connectionsMoved: 'Όλες οι συνδέσεις σας σε ένα σημείο',
     },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 δαπάνη ενημερώθηκε`,
+            other: `${count} δαπάνες ενημερώθηκαν`,
+        }),
+    },
     discardChangesConfirmation: {
         title: 'Απόρριψη αλλαγών;',
         body: 'Είστε βέβαιοι ότι θέλετε να απορρίψετε τις αλλαγές που κάνατε;',
@@ -14439,6 +14549,7 @@ ${reportName}`,
             preferredWorkspaceDescription: (enabled: boolean) => `Όλες οι νέες αναφορές και δαπάνες θα δημιουργούνται στον χώρο εργασίας ${enabled ? 'επιλεγμένη προτιμώμενη' : 'αυτό'}.`,
             preferredWorkspaceSelectDescription: 'Όλες οι νέες δαπάνες και αναφορές θα δημιουργούνται σε αυτόν τον χώρο εργασίας.',
             noWorkspacesMessage: 'Δεν υπάρχουν χώροι εργασίας σε αυτόν τον τομέα. Απαιτείται ένας χώρος εργασίας για να ενεργοποιήσετε αυτόν τον περιορισμό.',
+            verifyDomainForPreferredWorkspaceMessage: 'Επαληθεύστε τον τομέα σας για να ορίσετε έναν προτιμώμενο χώρο εργασίας.',
             restrictDefaultLoginSelection: 'Περιορισμός προεπιλεγμένης επιλογής σύνδεσης',
             restrictDefaultLoginSelectionDescription:
                 'Αποτρέψτε τα μέλη από το να αλλάζουν το email σύνδεσής τους σε διεύθυνση εκτός του εταιρικού τους domain, ώστε να αποφύγετε περιορισμούς πολιτικών.',

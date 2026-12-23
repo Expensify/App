@@ -41,12 +41,16 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `将此账单发送给 ${receiver}`,
         invoiceCreated: ({sender}) => `代表 ${sender} 创建了此发票`,
         invoiceSubmitted: ({receiver}) => `将此发票发送给 ${receiver}`,
+        bill: '账单',
+        bills: '账单',
+        markAsPaid: '标记为已支付',
         paymentFailed: '无法支付此账单。请重试。',
         createBill: '创建账单',
         vendorEmail: '供应商邮箱',
         createFailed: '无法创建此账单。请重试。',
     },
     common: {
+        discard: '丢弃',
         durationDays: ({count}: {count: number}) => ({
             one: `1 天`,
             other: `${count} 天`,
@@ -575,6 +579,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: '您的浏览器不支持 WebGL。请启用该功能或更换浏览器。',
         webAssemblyNotSupported: '您的浏览器中无法使用 WebAssembly。请尝试使用其他浏览器查看图表。',
         chartFailedToLoad: '无法加载图表。请刷新页面后重试。',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `截至 ${dateTime}`,
         apiKey: 'API 密钥',
         exportsTo: '导出到',
         shareReport: '分享报表',
@@ -1466,6 +1471,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '创建',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 小时`,
         },
+        noViolationData: '本期内无违规数据。',
+        noSubmittersWithHistory: '没有活跃满 3 个月的提交人。',
+        noApproversWithHistory: '没有活跃满 3 个月的审批人。',
+        violationTypes: '违规类型',
         copyChartImage: '复制为图片',
         copyChartImageError: '无法复制图片。请重试。',
         chartImageCopied: '图像已复制',
@@ -1616,6 +1625,11 @@ const translations: TranslationDeepObject<typeof en> = {
         processingReceipt: '正在处理收据...',
         receiptCaptured: '已拍摄收据',
         autoCaptureHoldStill: '请保持不动，正在拍摄收据',
+        autoCapturePointAtReceipt: '将相机对准收据',
+        autoCaptureMoveCloser: '靠近一些',
+        autoCaptureMoveBack: '请后退，让整张收据进入画面',
+        autoCaptureMoveAway: '请将相机移开后再重新扫描',
+        autoCaptureHoldSteady: '请保持稳定',
         shutter: '拍照',
         gallery: '图库',
         deleteReceipt: '删除收据',
@@ -2264,7 +2278,7 @@ const translations: TranslationDeepObject<typeof en> = {
             amountTooLargeError: '总金额过大。请减少工时或降低费率。',
         },
         correctRateError: '修复费率错误后请重试。',
-        AskToExplain: `。<a href="${CONST.CONCIERGE_EXPLAIN_LINK_PATH}">说明<sparkles-icon/></a>`,
+        AskToExplain: '。<explain-link>说明<sparkles-icon/></explain-link>',
         conciergeAutoMatchedVendor: ({vendorName}: {vendorName: string}) => `Concierge 已将此支出匹配到<strong>${vendorName}</strong>`,
         duplicateNonDefaultWorkspacePerDiemError: '您无法在不同工作区之间复制每日津贴报销，因为各工作区的补贴标准可能不同。',
         rulesModifiedFields: {
@@ -3469,6 +3483,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: '与 Concierge 聊天',
             },
             approved: {title: '账户已批准', heading: '获批可在全球范围内支付', description: '无论成员身在何处，都能支付给他们。'},
+            unsupportedIndustry: {heading: '不支持该行业', description: '我们的支付合作伙伴通常不支持该行业。请与 Concierge 聊天，我们会询问是否可以例外处理。'},
             rejected: {title: '银行账户已被拒绝', heading: '我们的合作伙伴拒绝了你的银行账户', description: '与 Concierge 聊天以获取更多信息。'},
             kycReviewError: {title: '验证问题', description: '我们的支付合作方出现问题。请重试。'},
             directDebitRequired: {
@@ -4023,6 +4038,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             deleteMultiplePrompt: '确定要删除这些规则吗？',
         },
         subtitle: '这些规则将适用于你的报销费用。',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `以便将此更改自动应用到你今后与 ${merchant} 相关的报销中。`,
     },
     preferencesPage: {
         appSection: {
@@ -5835,6 +5851,9 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: '活跃连接',
@@ -6112,6 +6131,8 @@ ${amount}，商户：${merchant} - 日期：${date}`,
                 inviteEmployeesDescription: (integrationName = 'QuickBooks Online') => `导入 ${integrationName} 员工记录并邀请员工加入此工作区。`,
                 createEntities: '自动创建实体',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') => `如果员工的供应商记录尚未在 ${integrationName} 中存在，则自动创建，并在导出发票时自动创建客户。`,
+                createVendors: (integrationName = 'QuickBooks Online') => `创建 ${integrationName} 供应商`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') => `允许工作区管理员在 Expensify 中创建新的 ${integrationName} 供应商。我们会立即将其同步到对方系统。`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') => `每当使用 Expensify ACH 支付报表时，下方 ${integrationName} 账户中将会创建相应的账单付款。`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} 账单付款账户`,
                 qboInvoiceCollectionAccount: (integrationName = 'QuickBooks Online') => `${integrationName} 发票收款账户`,
@@ -7273,7 +7294,6 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             assignCardFailedError: '卡片分配失败。',
             unassignCardFailedError: '卡取消分配失败。',
             cardAlreadyAssignedError: '此卡已分配给另一个工作区中的用户。',
-            linkFeedFailedError: '无法将此卡片交易源关联到您的工作区。请重试。',
             importTransactions: {
                 title: '从文件导入交易',
                 description: '请调整将于导入时应用到您的文件的设置。',
@@ -7808,6 +7828,13 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             emptySubtitle: '会计同步完成后，供应商将显示在此处。',
             findVendor: '查找供应商',
             managedInAccountingSoftware: '供应商在您的',
+            addVendor: '添加供应商',
+            createVendorFromSearch: (vendorName: string) => `创建“${vendorName}”供应商`,
+            disabledVendorSearchMessage: (vendorName: string) => `“${vendorName}”已被停用。请在“供应商”页面中启用后再使用。`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `我们将在 ${integrationName} 中创建此供应商。`,
+            vendorNameRequiredError: '供应商名称为必填项',
+            existingVendorError: '已存在使用此名称的供应商',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `我们无法在 ${integrationName} 中创建“${vendorName}”。`,
             enableVendor: '启用供应商',
             enableVendors: '启用供应商',
             disableVendor: '停用供应商',
@@ -8524,6 +8551,14 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                             return '正在同步税率';
                         case 'odooSyncVendors':
                             return '正在同步供应商';
+                        case 'odooSyncJournals':
+                            return '正在同步日记账';
+                        case 'odooSyncPayments':
+                            return '正在同步供应商付款';
+                        case 'odooSyncCardSettlements':
+                            return '正在同步信用卡结算';
+                        case 'odooSyncTravelSettlements':
+                            return '正在同步差旅结算';
                         case 'odooSyncConnection':
                             return '正在初始化到 Odoo 的连接';
                         case 'countSyncTitle':
@@ -10345,6 +10380,29 @@ ${reportName}`,
             defaultCompanyCardVendor: {
                 label: '默认公司卡供应商',
             },
+            noJournalsFound: '未找到银行分录',
+            noJournalsFoundDescription: '请在 Odoo 中添加一条银行日记账，然后再次同步连接',
+            autoSyncDescription: '每天自动同步 Odoo 和 Expensify。报告实时同步。',
+            accountingMethods: {
+                label: '导出方式',
+                description: '选择何时导出报销。',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '应计',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '现金',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '自付报销费用将在最终批准后导出',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '报销垫付费用将在支付后导出',
+                },
+            },
+            syncReimbursedReports: '同步已报销报表',
+            syncReimbursedReportsDescription: '当报表通过 ACH 支付时，将在此日记账中登记一笔账单付款。',
+            billPaymentJournal: {label: '账单付款分录', description: '选择当 Expensify 支付报销单时，Odoo 用于登记账单付款的银行日记账。'},
+            syncExpensifyCardSettlements: '同步 Expensify 卡结算',
+            settlementJournal: {label: 'Expensify 卡结算分录', description: '选择您的结算日记账，我们会在 Odoo 中创建这笔付款。'},
+            syncTravelBillingSettlements: '同步合并差旅结算',
+            travelBillingSettlementJournal: {label: '合并差旅账单结算日记账', description: '选择您的结算日记账，我们会在 Odoo 中创建这笔付款。'},
+            travelBillingPayableAccount: {label: '合并差旅账单应付账户'},
         },
         zohoBooks: {
             organization: 'Zoho Books 组织',
@@ -10605,6 +10663,33 @@ ${reportName}`,
             noAccountsFound: '未找到账户',
             noAccountsFoundDescription: '请在 COUNT 中添加银行账户或信用卡账户，然后再次同步连接',
             cardFeedsWithBankFeed: '开启已在 COUNT 中有银行数据导入的公司卡数据导入。这些卡的费用将作为费用收据导出，其余的将作为交易导出。',
+            autoSyncDescription: '每天自动同步 COUNT 和 Expensify。报告实时同步。',
+            accountingMethods: {
+                label: '导出方式',
+                description: '选择何时导出报销。',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '权责发生制',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '现金',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '自付报销将在最终审批通过后导出',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '自付报销将在标记为已支付时导出',
+                },
+            },
+            syncReimbursedReports: '同步已报销报表',
+            syncReimbursedReportsDescription: '当报告通过 ACH 支付或被标记为已支付时，将在此账户中生成一笔账单付款。',
+            billPaymentAccount: {label: '账单支付账户', description: '选择用于支付账单的账户，我们会在 COUNT 中创建这笔付款。'},
+            billPaymentAccountHasFeed: {
+                label: '在 COUNT 中有银行数据导入',
+                description: '如果账单支付账户在 COUNT 中已有银行数据导入，请开启此项。付款将通过数据导入进入，因此我们不会创建付款。',
+            },
+            syncExpensifyCardSettlements: '同步 Expensify 卡结算',
+            settlementAccount: {label: 'Expensify 卡结算账户', description: '选择你的结算账户，我们会在 COUNT 中创建这笔付款。'},
+            syncTravelBillingSettlements: '同步合并差旅结算',
+            travelBillingSettlementAccount: {label: '合并差旅账单结算账户', description: '选择你的结算账户，我们会在 COUNT 中创建这笔付款。'},
+            travelBillingPayableAccount: {label: '合并差旅账单应付账户'},
+            noBankAccountsFoundDescription: '请在 COUNT 中添加银行账户，然后再次同步连接',
+            noPayableAccountsFoundDescription: '请在 COUNT 中添加信用卡或流动负债账户，然后再次同步连接',
         },
     },
     getAssistancePage: {
@@ -11339,6 +11424,7 @@ ${reportName}`,
             }
             return `已将工作区时区更新为“${newValue}”（先前为“${oldValue}”）`;
         },
+        addVendor: (vendorName: string) => `已添加供应商“${vendorName}”`,
     },
     roomMembersPage: {
         memberNotFound: '未找到成员。',
@@ -12090,6 +12176,9 @@ ${reportName}`,
                 reimbursementHeld: '在我们的合作伙伴完成审核期间，付款已暂时搁置。请留意后续更新。与 <concierge-link>Concierge</concierge-link> 聊天。',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `付款已发出，预计在 ${expectedDate} 前到账。`,
                 reimbursementReleasedWithoutDate: '付款已释放。',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `一笔${merchant ? `来自 ${merchant} 的` : ''}交易${amount ? `（${amount}）` : ''}因涉嫌欺诈而被拒绝。`;
+                },
             },
             error: {
                 invalidCredentials: '凭证无效，请检查您的连接配置。',
@@ -12116,6 +12205,7 @@ ${reportName}`,
         reason: '原因',
         workingPercentage: '工作百分比',
         dateRequired: '开始日期为必填项。',
+        workingPercentageRequired: '工作百分比为必填项。',
         endDateBeforeStart: '结束日期不能早于开始日期。',
         invalidTimeFormat: '请输入有效的 24 小时制时间（例如：14:30）。',
         enterANumber: '请输入一个数字。',
@@ -13291,6 +13381,12 @@ ${reportName}`,
         markAllAsReadTouchScreen: '<tooltip>长按即可<strong>将所有内容标记为已读</strong>。</tooltip>',
         connectionsMoved: '所有连接尽在一处',
     },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `已更新 ${count} 笔报销`,
+            other: `已更新 ${count} 笔报销`,
+        }),
+    },
     discardChangesConfirmation: {
         title: '放弃更改？',
         body: '确定要放弃您所做的更改吗？',
@@ -13600,6 +13696,7 @@ ${reportName}`,
             preferredWorkspaceDescription: (enabled: boolean) => `所有新报告和费用将在${enabled ? '选定的首选' : '此'}工作区中创建。`,
             preferredWorkspaceSelectDescription: '所有新费用和报告将在此工作区中创建。',
             noWorkspacesMessage: '此域上没有工作区。启用此限制需要一个工作区。',
+            verifyDomainForPreferredWorkspaceMessage: '请验证您的域名以设置首选工作区。',
             restrictDefaultLoginSelection: '限制默认登录选择',
             restrictDefaultLoginSelectionDescription: '防止成员将登录邮箱更改为公司域名以外的地址，以规避政策限制。',
             expensifyCardPreferredWorkspaceDisabledMessage: '如需启用此设置，请先启用一个首选工作区，并在您的域上设置 Expensify 卡或公司卡交易导入。',

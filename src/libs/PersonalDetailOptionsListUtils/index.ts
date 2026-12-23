@@ -7,7 +7,7 @@ import {appendCountryCode, getPhoneNumberWithoutSpecialChars} from '@libs/LoginU
 import {optionsOrderBy, personalDetailsComparator, processSearchString} from '@libs/OptionsListUtils';
 import {addSMSDomainIfPhoneNumber, parsePhoneNumber} from '@libs/PhoneNumber';
 import {getDisplayNameForParticipant} from '@libs/ReportUtils';
-import {getLetterAvatarURLForName} from '@libs/UserAvatarUtils';
+import {getDefaultAvatarURL, getLetterAvatarURLForName} from '@libs/UserAvatarUtils';
 import {generateAccountID} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
@@ -99,7 +99,7 @@ function createOption(
 /** Builds a stable selection identity separate from real accounts, preserving the entered capitalization. */
 function createNameOnlyAttendeeOption(displayName: string, avatarUrl?: string): OptionData {
     const name = normalizeAttendeeName(displayName);
-    const login = `external-attendee:${name.toLowerCase()}`;
+    const login = `${CONST.EXTERNAL_ATTENDEE_LOGIN_PREFIX}${name.toLowerCase()}`;
     const accountID = generateAccountID(login);
     return {
         text: name,
@@ -107,11 +107,12 @@ function createNameOnlyAttendeeOption(displayName: string, avatarUrl?: string): 
         login,
         accountID,
         // List keys become DOM attributes, so do not include the guest's name in the key.
-        keyForList: `external-attendee:${accountID}`,
+        keyForList: `${CONST.EXTERNAL_ATTENDEE_LOGIN_PREFIX}${accountID}`,
         searchText: deburr(name.toLocaleLowerCase()),
         isNameOnlyAttendee: true,
         isOptimisticPersonalDetail: true,
-        icons: [{source: avatarUrl || getLetterAvatarURLForName(name) || FallbackAvatar, name, type: CONST.ICON_TYPE_AVATAR, id: accountID}],
+        // Names with no letters (e.g. only an emoji) have no initials, so use the same default avatar other accounts without a photo get.
+        icons: [{source: avatarUrl || getLetterAvatarURLForName(name) || getDefaultAvatarURL({accountID}), name, type: CONST.ICON_TYPE_AVATAR, id: accountID}],
     };
 }
 
