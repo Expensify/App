@@ -10,6 +10,7 @@ import {
     getControlOnlySelectedParts,
     getReceiptPartnersCopySettingsDescription,
     getTimeTrackingCopySettingsDescription,
+    hasAutomaticJoiningToCopy,
     hasCurrencyConflictWithAnyTarget,
     hasTravelEntity,
     isCopyPolicySettingsPartEnabledOnSource,
@@ -301,6 +302,7 @@ describe('CopyPolicySettingsUtils', () => {
             hasOverviewContent: true,
             shouldShowCurrency: false,
             memberCount: 2,
+            hasAutomaticJoiningToCopy: false,
             categoriesCount: 1,
             totalTags: 1,
             reportFieldsCount: 1,
@@ -328,6 +330,17 @@ describe('CopyPolicySettingsUtils', () => {
         it('shows members only when there is more than one member', () => {
             expect(isCopyPolicySettingsPartEnabledOnSource('members', {...baseContext, memberCount: 1})).toBe(false);
             expect(isCopyPolicySettingsPartEnabledOnSource('members', baseContext)).toBe(true);
+        });
+
+        it('shows members for a single member source when pre-approve join requests can be copied', () => {
+            // Given a source with one member whose pre-approve join requests value can be copied into a new workspace
+            const context = {...baseContext, memberCount: 1, hasAutomaticJoiningToCopy: true};
+
+            // When deciding whether to offer members
+            const result = isCopyPolicySettingsPartEnabledOnSource('members', context);
+
+            // Then members is offered, because the backend copies the value with members
+            expect(result).toBe(true);
         });
 
         it('shows categories when the source has categories', () => {
@@ -504,6 +517,87 @@ describe('CopyPolicySettingsUtils', () => {
             const targetA = createRandomPolicy(1);
             const targetB = createRandomPolicy(2);
             expect(areAllTargetsAccountingCompatible(empty, [targetA, targetB])).toBe(true);
+        });
+    });
+
+    describe('hasAutomaticJoiningToCopy', () => {
+        function makePolicyWithAutomaticJoining(automaticJoiningEnabled: boolean | undefined, overrides: Partial<Policy> = {}): Policy {
+            return {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), owner: 'owner@acme.com', automaticJoiningEnabled, ...overrides};
+        }
+
+        it('returns true for a new workspace when the source has pre-approval off', () => {
+            // Given a private domain source with pre-approval off
+            const source = makePolicyWithAutomaticJoining(false);
+
+            // When duplicating it into a new workspace, which starts with pre-approval on
+            const result = hasAutomaticJoiningToCopy(source, true, false);
+
+            // Then there is a value to copy
+            expect(result).toBe(true);
+        });
+
+        it('returns false for a new workspace when the source has pre-approval on', () => {
+            // Given a source with pre-approval on
+            const source = makePolicyWithAutomaticJoining(true);
+
+            // When duplicating it into a new workspace, which already starts with pre-approval on
+            const result = hasAutomaticJoiningToCopy(source, true, false);
+
+            // Then copying would change nothing
+            expect(result).toBe(false);
+        });
+
+        it('returns false when the source value is not loaded', () => {
+            // Given a source without the value, so its Share page hides the toggle
+            const source = makePolicyWithAutomaticJoining(undefined);
+
+            // When duplicating it into a new workspace
+            const result = hasAutomaticJoiningToCopy(source, true, false);
+
+            // Then members isn't offered for a value the admin never saw
+            expect(result).toBe(false);
+        });
+
+        it('returns false when the account is on a public domain', () => {
+            // Given a source with pre-approval off, duplicated by a public domain account that never sees the toggle
+            const source = makePolicyWithAutomaticJoining(false);
+
+            // When duplicating it into a new workspace
+            const result = hasAutomaticJoiningToCopy(source, true, true);
+
+            // Then members isn't offered for a setting the admin can't see
+            expect(result).toBe(false);
+        });
+
+        it('returns false for a Submit source', () => {
+            // Given a Submit source, where the backend rejects turning pre-approval off
+            const source = makePolicyWithAutomaticJoining(false, {type: CONST.POLICY.TYPE.SUBMIT});
+
+            // When duplicating it into a new workspace
+            const result = hasAutomaticJoiningToCopy(source, true, false);
+
+            // Then members isn't offered for it
+            expect(result).toBe(false);
+        });
+
+        it('returns false for existing workspaces', () => {
+            // Given a source with pre-approval off
+            const source = makePolicyWithAutomaticJoining(false);
+
+            // When copying settings into existing workspaces
+            const result = hasAutomaticJoiningToCopy(source, false, false);
+
+            // Then members isn't offered for it, because copying members removes the target's other members
+            expect(result).toBe(false);
+        });
+
+        it('returns false when the source is not loaded', () => {
+            // Given no source policy yet
+            // When duplicating it into a new workspace
+            const result = hasAutomaticJoiningToCopy(undefined, true, false);
+
+            // Then there is nothing to copy
+            expect(result).toBe(false);
         });
     });
 
