@@ -242,6 +242,39 @@ describe('actions/IOU/Receipt', () => {
             expect(updatedTransaction?.errorFields?.scan).toBeFalsy();
         });
 
+        it('should keep the scan error when the receipt is only cropped or rotated', async () => {
+            // Given a moved expense with a skipped-scan message
+            const writeSpy = mockApiWrite();
+            const scanErrorTimestamp = '1737000000000000';
+            const scanError = {[scanErrorTimestamp]: 'Receipt not scanned'};
+            const transaction = await setupTransactionWithSnapshot(transactionID, {receipt: {source: 'test1'}, errorFields: {scan: scanError}});
+
+            try {
+                // When the same receipt is replaced by a crop or rotate, which starts no new scan
+                replaceReceipt({
+                    transaction,
+                    file: createFile(),
+                    source,
+                    isSameReceipt: true,
+                    transactionPolicy: undefined,
+                    transactionPolicyTagList: undefined,
+                    transactionReport: undefined,
+                    isVendorMatchingBetaEnabled: false,
+                    delegateAccountID: undefined,
+                    currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                    transactionThreadReport: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                // Then the scan warning is left untouched, since it still describes the same receipt
+                const [, , onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+                const transactionOptimistic = getRequiredOnyxUpdate(onyxData, 'optimisticData', `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, Onyx.METHOD.MERGE, true);
+                expect(transactionOptimistic.value.errorFields).toBeUndefined();
+            } finally {
+                writeSpy.mockRestore();
+            }
+        });
+
         it('should keep the scan error cleared on success', async () => {
             // Given a moved expense whose receipt carries a skipped-scan message
             const writeSpy = mockApiWrite();

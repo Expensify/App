@@ -465,7 +465,7 @@ function replaceReceipt({
                     receipt: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 },
                 errors: null,
-                errorFields: {scan: null},
+                ...(isSameReceiptOnServer ? {} : {errorFields: {scan: null}}),
             },
         },
     ];
@@ -475,7 +475,7 @@ function replaceReceipt({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             value: {
-                errorFields: {scan: null},
+                ...(isSameReceiptOnServer ? {} : {errorFields: {scan: null}}),
                 pendingFields: {
                     receipt: null,
                 },
@@ -490,7 +490,7 @@ function replaceReceipt({
             value: {
                 receipt: !isEmptyObject(oldReceipt) ? oldReceipt : null,
                 errors: getReceiptError(receiptOptimistic, file.name, undefined, undefined, CONST.IOU.ACTION_PARAMS.REPLACE_RECEIPT, retryParams),
-                errorFields: {scan: transaction?.errorFields?.scan ?? null},
+                ...(isSameReceiptOnServer ? {} : {errorFields: {scan: transaction?.errorFields?.scan ?? null}}),
                 pendingFields: {
                     receipt: null,
                 },
