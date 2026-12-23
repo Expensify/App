@@ -557,9 +557,10 @@ describe('useSelectionModeReportActions', () => {
                 chatReport: undefined,
             });
 
-            // Then Pay is disabled until the pending change finishes
+            // Then Pay is disabled with no submenu until the pending change finishes
             const payAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.PAY);
             expect(payAction?.disabled).toBe(true);
+            expect(payAction?.subMenuItems).toBeUndefined();
         });
 
         it('returns empty array when no Submit/Approve/Pay actions exist', () => {

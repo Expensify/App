@@ -324,8 +324,8 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       rightIcon: expensifyIcons.ArrowRight,
                       backButtonText: translate('iou.settlePayment', totalAmount),
                       subMenuItems: paymentSubMenuItems,
-                      // Disable Pay while a bill payment or cancellation is already in flight.
-                      ...(isBillReimbursementPending(moneyRequestReport) ? {disabled: true} : {}),
+                      // Prevent PopoverMenu from opening an empty submenu or starting another payment while a bill reimbursement change is in flight.
+                      ...(isBillReimbursementPending(moneyRequestReport) ? {disabled: true, subMenuItems: undefined} : {}),
                   },
               ]
             : []),

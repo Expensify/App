@@ -307,8 +307,8 @@ function useSelectionModeReportActions({
                 backButtonText: translate('iou.settlePayment', totalAmount),
                 subMenuItems: paymentSubMenuItems,
                 onSelected: () => {},
-                // Disable Pay while a bill payment or cancellation is already in flight.
-                ...(isBillReimbursementPending(report) ? {disabled: true} : {}),
+                // Prevent PopoverMenu from opening an empty submenu or starting another payment while a bill reimbursement change is in flight.
+                ...(isBillReimbursementPending(report) ? {disabled: true, subMenuItems: undefined} : {}),
             };
         }
         if (hasUnapproveAction) {

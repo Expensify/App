@@ -7,7 +7,7 @@ import {useLockedAccountActions, useLockedAccountState} from '@components/Locked
 
 import {payBill} from '@libs/actions/BillPay';
 import type AdditionalPayOnyxData from '@libs/actions/IOU/types/AdditionalPayOnyxData';
-import {getPayableBillBankAccounts, isBillReport} from '@libs/BillUtils';
+import {getPayableBillBankAccounts, isBillReimbursementPending, isBillReport} from '@libs/BillUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {getBillBankAccountOptions} from '@libs/PaymentUtils';
@@ -62,7 +62,8 @@ function useBillPaymentOptions({report, getAdditionalOnyxData, onPaymentComplete
         retry?.();
     });
 
-    if (!isBill) {
+    // Leave options empty while a bill payment or cancellation is already in flight so a disabled menu row cannot still trigger payment actions.
+    if (!isBill || isBillReimbursementPending(report)) {
         return [];
     }
 

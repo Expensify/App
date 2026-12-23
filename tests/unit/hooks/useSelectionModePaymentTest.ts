@@ -235,4 +235,19 @@ describe('useSelectionModePayment for bills', () => {
         // Then only Mark as paid is offered because ACH pays only USD bills
         expect(result.current.paymentSubMenuItems.map((item) => item.text)).toEqual(['Mark as paid']);
     });
+
+    it('returns no payment submenu options while a bill reimbursement change is pending', async () => {
+        // Given a USD bill with a pending reimbursement change
+        await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, businessBankAccount);
+        const pendingBill = createMock<Report>({
+            ...makeBill(CONST.CURRENCY.USD),
+            pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        });
+
+        // When useSelectionModePayment computes the selection submenu options
+        const {result} = await renderBillSelectionPayment(pendingBill);
+
+        // Then no payment options are returned while the change is in flight
+        expect(result.current.paymentSubMenuItems).toEqual([]);
+    });
 });

@@ -154,9 +154,10 @@ describe('MoneyReportHeaderSelectionDropdown single-expense tables', () => {
             />,
         );
 
-        // Then Pay is disabled until the pending change finishes
+        // Then Pay is disabled with no submenu until the pending change finishes
         const options = jest.mocked(ButtonWithDropdownMenu).mock.calls.at(-1)?.[0].options ?? [];
         const payOption = options.find((option) => option.value === CONST.REPORT.PRIMARY_ACTIONS.PAY);
         expect(payOption?.disabled).toBe(true);
+        expect(payOption?.subMenuItems).toBeUndefined();
     });
 });
