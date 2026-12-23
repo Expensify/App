@@ -73,9 +73,9 @@ function PressableWithFeedback({
     const slot = usePressResponderProps({
         onPress: rest.onPress,
         accessibilityState: rest.accessibilityState,
-        accessibilityHasPopup: rest.accessibilityHasPopup,
+        ariaHasPopup: rest['aria-haspopup'],
         nativeID: rest.nativeID,
-        accessibilityControls: rest.accessibilityControls,
+        ariaControls: rest['aria-controls'],
         sentryLabel: rest.sentryLabel,
     });
 
@@ -95,9 +95,9 @@ function PressableWithFeedback({
                 sentryLabel={castToSentryLabel(slot.sentryLabel)}
                 onPress={slot.onPress}
                 accessibilityState={slot.accessibilityState}
-                accessibilityHasPopup={slot.accessibilityHasPopup}
+                aria-haspopup={slot.ariaHasPopup}
                 nativeID={slot.nativeID}
-                accessibilityControls={slot.accessibilityControls}
+                aria-controls={slot.ariaControls}
                 disabled={rest.disabled}
                 onHoverIn={(event) => {
                     setIsHovered(true);

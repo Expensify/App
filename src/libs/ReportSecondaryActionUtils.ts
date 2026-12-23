@@ -3,7 +3,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     BankAccountList,
     CardList,
-    OutstandingReportsByPolicyIDDerivedValue,
     PersonalDetailsList,
     Policy,
     Report,
@@ -15,6 +14,7 @@ import type {
     Transaction,
     TransactionViolation,
 } from '@src/types/onyx';
+import type {OutstandingReportsByPolicyID} from '@src/types/onyx/Report';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -88,6 +88,7 @@ import {
     isExpenseReport as isExpenseReportUtils,
     isExportInProgress,
     isExported as isExportedUtils,
+    isGroupPolicyExpenseOrBillReport,
     isHoldCreator,
     isInvoiceReport as isInvoiceReportUtils,
     isIOUReport as isIOUReportUtils,
@@ -359,6 +360,16 @@ function isApproveAction(
     policy?: Policy,
 ): boolean {
     if (isArchivedOrPendingDeletePolicy(policy)) {
+        return false;
+    }
+
+    // Bills never show Mark as cash or Review duplicates as primary actions, so Approve never moves into the More menu.
+    if (isBillReport(report)) {
+        return false;
+    }
+
+    // Submit policies keep Approve available for other users so approving routes through the upgrade flow.
+    if (isSubmitAndClose(policy) && !isSubmitPolicy(policy)) {
         return false;
     }
 
@@ -1204,7 +1215,7 @@ function getSecondaryReportActions({
     reportActions?: ReportAction[];
     reportMetadata?: OnyxEntry<ReportMetadata>;
     policies?: OnyxCollection<Policy>;
-    outstandingReportsByPolicyID?: OutstandingReportsByPolicyIDDerivedValue;
+    outstandingReportsByPolicyID?: OutstandingReportsByPolicyID;
     canUseNewDotSplits?: boolean;
     isChatReportArchived?: boolean;
     parentReport?: OnyxEntry<Report>;
@@ -1424,6 +1435,11 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW);
     }
 
+    // Same reports whose Next steps status bar opens the report history
+    if (isGroupPolicyExpenseOrBillReport(report, policy?.type)) {
+        options.push(CONST.REPORT.SECONDARY_ACTIONS.REPORT_HISTORY);
+    }
+
     options.push(CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS);
 
     if (
@@ -1506,7 +1522,7 @@ function getSecondaryTransactionThreadActions({
     originalTransaction: OnyxEntry<Transaction>;
     policy: OnyxEntry<Policy>;
     transactionThreadReport?: OnyxEntry<Report>;
-    outstandingReportsByPolicyID?: OutstandingReportsByPolicyIDDerivedValue;
+    outstandingReportsByPolicyID?: OutstandingReportsByPolicyID;
     reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
     isChatReportArchived: boolean;
     grandParentReport?: OnyxEntry<Report>;

@@ -1,7 +1,5 @@
 import IconButton from '@components/SignInButtons/IconButton';
 
-import useOnyx from '@hooks/useOnyx';
-
 import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
 
@@ -14,6 +12,7 @@ import type Locale from '@src/types/onyx/Locale';
 
 import {GoogleSignin, isCancelledResponse, isErrorWithCode} from '@react-native-google-signin/google-signin';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import type GoogleSignInProps from './types';
 
@@ -70,12 +69,15 @@ async function googleSignInRequest(preferredLocale?: Locale) {
  * Google Sign In button for iOS.
  */
 function GoogleSignIn({onPress = () => {}}: GoogleSignInProps) {
-    const [preferredLocale] = useOnyx(ONYXKEYS.NVP_PREFERRED_LOCALE);
+    const signInWithGoogle = async () => {
+        const preferredLocale = await Onyx.get(ONYXKEYS.NVP_PREFERRED_LOCALE);
+        googleSignInRequest(preferredLocale);
+    };
     return (
         <IconButton
             onPress={() => {
                 onPress();
-                googleSignInRequest(preferredLocale);
+                signInWithGoogle();
             }}
             provider={CONST.SIGN_IN_METHOD.GOOGLE}
         />

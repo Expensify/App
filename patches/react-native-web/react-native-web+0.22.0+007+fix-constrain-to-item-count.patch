@@ -1,0 +1,20 @@
+diff --git a/node_modules/react-native-web/dist/vendor/react-native/VirtualizedList/index.js b/node_modules/react-native-web/dist/vendor/react-native/VirtualizedList/index.js
+index 701f577..34bcc5f 100644
+--- a/node_modules/react-native-web/dist/vendor/react-native/VirtualizedList/index.js
++++ b/node_modules/react-native-web/dist/vendor/react-native/VirtualizedList/index.js
+@@ -859,11 +859,12 @@ var VirtualizedList = class VirtualizedList extends StateSafePureComponent {
+ 	}
+ 	static _constrainToItemCount(cells, props) {
+ 		const itemCount = props.getItemCount(props.data);
+-		const last = Math.min(itemCount - 1, cells.last);
++		const lastPossibleCellIndex = itemCount - 1;
+ 		const maxToRenderPerBatch = maxToRenderPerBatchOrDefault(props.maxToRenderPerBatch);
++		const maxFirst = Math.max(0, lastPossibleCellIndex - maxToRenderPerBatch);
+ 		return {
+-			first: clamp(0, itemCount - 1 - maxToRenderPerBatch, cells.first),
+-			last
++			first: clamp(0, cells.first, maxFirst),
++			last: Math.min(lastPossibleCellIndex, cells.last)
+ 		};
+ 	}
+ 	_isNestedWithSameOrientation() {
