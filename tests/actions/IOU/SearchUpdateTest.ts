@@ -192,6 +192,34 @@ describe('actions/IOU', () => {
         expect(result?.optimisticData.some((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}`)).toBe(true);
     });
 
+    it('uses workspace-only cardholders without an explicit card list after the derived-key migration', async () => {
+        // Given the card exists only on a workspace feed, and its holder differs from the actor and report owner
+        await Onyx.set(ONYXKEYS.CARD_LIST, {});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}5678_feed`, {
+            [CARD_ID]: createMock<CardList[string]>({cardID: CARD_ID, accountID: 200, bank: CONST.EXPENSIFY_CARD.BANK}),
+        });
+        await waitForBatchedUpdates();
+        const query = buildSearchQueryJSON('type:expense from:200');
+        if (!query) {
+            throw new Error('Expected a valid cardholder query');
+        }
+        jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(query);
+        jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+
+        // When a non-React expense action relies on the subscription fallback
+        const result = getSearchOnyxUpdate({
+            transaction: {...createRandomTransaction(1), cardID: CARD_ID},
+            participant: {accountID: RORY_ACCOUNT_ID},
+            currentUserPersonalDetails: createMock({accountID: RORY_ACCOUNT_ID}),
+            iouReport: {...createRandomReport(2), type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 500, stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN},
+            iouAction: createMock<ReportAction>({actorAccountID: 400}),
+            transactionThreadReportID: undefined,
+        });
+
+        // Then the holder's Search receives the expense without reading the removed derived key
+        expect(result?.optimisticData.some((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}`)).toBe(true);
+    });
+
     beforeAll(() => {
         Onyx.init({
             keys: ONYXKEYS,

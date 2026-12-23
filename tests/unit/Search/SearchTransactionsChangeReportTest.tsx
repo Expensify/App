@@ -37,6 +37,7 @@ const OTHER_OWNER_ACCOUNT_ID = 50;
 
 let mockSelectedTransactions: SelectedTransactions = {};
 let mockOnyxValues: Record<string, unknown> = {};
+let mockPersonalAndWorkspaceCards: CardList = {};
 let mockNonPersonalAndWorkspaceCards: CardList | undefined;
 let mockPolicyForMovingExpensesID: string | undefined;
 let mockShouldSelectPolicy = false;
@@ -90,6 +91,7 @@ jest.mock('@libs/Navigation/helpers/setNavigationActionToMicrotaskQueue', () => 
     default: (callback: () => void) => callback(),
 }));
 jest.mock('@hooks/useNonPersonalAndWorkspaceCardList', () => ({__esModule: true, default: () => mockNonPersonalAndWorkspaceCards}));
+jest.mock('@hooks/usePersonalAndWorkspaceCardList', () => ({__esModule: true, default: () => mockPersonalAndWorkspaceCards}));
 jest.mock('@hooks/useAlertModals', () => ({
     __esModule: true,
     default: () => ({showOfflineModal: mockShowOfflineModal, showMoveReportUnavailableModal: mockShowMoveReportUnavailableModal}),
@@ -149,6 +151,7 @@ describe('SearchTransactionsChangeReport', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockOnyxValues = {};
+        mockPersonalAndWorkspaceCards = {};
         mockNonPersonalAndWorkspaceCards = undefined;
         mockSelectedTransactions = {};
         mockSuggestMergeReports.mockReset().mockResolvedValue(false);
@@ -196,7 +199,8 @@ describe('SearchTransactionsChangeReport', () => {
     it("resolves the owner from the user's own card list", () => {
         // Given two unreported expenses on the user's own card
         const cards = {[OWN_CARD_ID]: createMock<Card>({cardID: OWN_CARD_ID, accountID: CURRENT_USER_ACCOUNT_ID})};
-        mockOnyxValues = {[ONYXKEYS.CARD_LIST]: cards, [ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST]: cards};
+        mockOnyxValues = {[ONYXKEYS.CARD_LIST]: cards};
+        mockPersonalAndWorkspaceCards = cards;
         mockSelectedTransactions = {tx1: makeUnreportedCardExpense('tx1', OWN_CARD_ID), tx2: makeUnreportedCardExpense('tx2', OWN_CARD_ID)};
 
         // When the Move screen opens
@@ -211,7 +215,7 @@ describe('SearchTransactionsChangeReport', () => {
         // Given the workspace card is absent from CARD_LIST but available to Search
         const cards = {[FEED_CARD_ID]: createMock<Card>({cardID: FEED_CARD_ID, accountID: CARDHOLDER_ACCOUNT_ID})};
         mockOnyxValues[ONYXKEYS.CARD_LIST] = {};
-        mockOnyxValues[ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST] = cards;
+        mockPersonalAndWorkspaceCards = cards;
         mockOnyxValues[ONYXKEYS.COLLECTION.REPORT] = {
             [`${ONYXKEYS.COLLECTION.REPORT}report2`]: createMock<Report>({reportID: 'report2', policyID: POLICY_ID}),
         };

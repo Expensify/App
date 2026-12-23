@@ -27,11 +27,12 @@ import {startCardFeedRefresh} from '@userActions/CompanyCards';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import {domainNameSelector} from '@src/selectors/Domain';
 import type {CompanyCardFeedWithDomainID} from '@src/types/onyx';
 
-import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import getShouldShowBrokenConnectionError from './getShouldShowBrokenConnectionError';
 
@@ -80,8 +81,7 @@ function WorkspaceCompanyCardsTableHeaderButtons({
     const isCommercialFeed = isCustomFeed(feedName);
     const companyFeeds = getCompanyFeeds(cardFeeds);
     const currentFeedData = feedName ? companyFeeds?.[feedName] : undefined;
-    const [domain] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${currentFeedData?.domainID}`);
-    const [countryByIp] = useOnyx(ONYXKEYS.COUNTRY);
+    const [domainName] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${currentFeedData?.domainID}`, {selector: domainNameSelector});
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
 
     const {cardFeedErrors, shouldShowRbrForFeedNameWithDomainID} = useCardFeedErrors();
@@ -92,10 +92,12 @@ function WorkspaceCompanyCardsTableHeaderButtons({
     // Only direct feeds can be reconnected in-app, so other feeds get the message without the bank login link.
     const brokenConnectionMessage = isDirectFeed(feedName) ? translate('workspace.companyCards.brokenConnectionError') : `<rbr>${translate('personalCard.brokenConnection')}</rbr>`;
 
-    const openBankConnection = () => {
+    const openBankConnection = async () => {
         if (!feedName) {
             return;
         }
+
+        const countryByIp = await Onyx.get(ONYXKEYS.COUNTRY);
 
         // The refresh flow keeps the bank login open until the reconnect completes: expiration change for OAuth,
         // import finishing for Plaid. The broken-connection page would treat a feed that only has feed-level errors
@@ -108,7 +110,6 @@ function WorkspaceCompanyCardsTableHeaderButtons({
 
     const isCsvFeed = feedName?.includes(CONST.COMPANY_CARD.FEED_BANK_NAME.CSV);
     const firstPart = translate(isCommercialFeed ? 'workspace.companyCards.commercialFeed' : 'workspace.companyCards.directFeed');
-    const domainName = domain?.email ? Str.extractEmailDomain(domain.email) : undefined;
     const policyName = getLinkedPolicyName(allPolicies, currentFeedData?.preferredPolicy, policyID, policy?.name);
     const secondPart = ` (${domainName ?? policyName})`;
     const supportingText = isCsvFeed ? translate('cardPage.csvCardDescription') : `${firstPart}${secondPart}`;
@@ -172,7 +173,9 @@ function WorkspaceCompanyCardsTableHeaderButtons({
                     <View style={[styles.offlineFeedbackText, styles.pr5, styles.flexRow, styles.w100]}>
                         <RenderHTML
                             html={brokenConnectionMessage}
-                            onLinkPress={openBankConnection}
+                            onLinkPress={() => {
+                                openBankConnection();
+                            }}
                         />
                     </View>
                 </View>

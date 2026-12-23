@@ -4994,6 +4994,80 @@ describe('actions/Report', () => {
         });
     });
 
+    it.each<[string, boolean]>([
+        ['policyID:5678', true],
+        ['policyID:9999', false],
+        ['from:1234', true],
+        ['from!=1234', false],
+        ['action:submit from:1234 policyID:5678', true],
+    ])('keeps additional report snapshots when the current query has %s', async (filter, shouldUpdateCurrent) => {
+        // Given a filtered reports search and the unfiltered destination used when creating a report outside Reports
+        const query = buildSearchQueryJSON(`type:expense-report ${filter}`);
+        const destination = buildSearchQueryJSON('type:expense-report');
+        if (!query || !destination) {
+            throw new Error('Expected valid report queries');
+        }
+        jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(query);
+        const policy = {...createRandomPolicy(5678), type: CONST.POLICY.TYPE.TEAM, autoReporting: false, harvesting: {enabled: false}};
+
+        // When creation also writes the destination snapshot, its hash must not bypass the current query's filters
+        const {reportID} = Report.createNewReport({
+            ownerPersonalDetails: {accountID: 1234},
+            hasViolations: false,
+            isASAPSubmitBetaEnabled: false,
+            policy,
+            isTrackIntentUser: false,
+            getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+            rules: undefined,
+            personalDetailsByLogins: {},
+            additionalSnapshotHashes: [destination.hash],
+        });
+        await waitForBatchedUpdates();
+
+        // Then the destination includes the report while the current query includes it only when its filters match
+        const destinationSnapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${destination.hash}`);
+        const currentSnapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}`);
+        expect(destinationSnapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]).toBeTruthy();
+        expect(!!currentSnapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]).toBe(shouldUpdateCurrent);
+    });
+
+    it('should add the new report to the given additional snapshots', async () => {
+        // Given a search whose cached results the user is sent to after creating the report, while the current Search page lists expenses
+        jest.spyOn(require('@src/libs/SearchQueryUtils'), 'getCurrentSearchQueryJSON').mockImplementationOnce(() =>
+            createMock<SearchQueryJSON>({
+                hash: currentHash,
+                inputQuery: 'test',
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                flatFilters: [],
+            }),
+        );
+        const additionalSnapshotHash = 98765;
+        const accountID = 1234;
+        const policyID = '5678';
+        const policy = {...createRandomPolicy(Number(policyID)), type: CONST.POLICY.TYPE.TEAM};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+        // When the report is created with that search's hash
+        const {reportID} = Report.createNewReport({
+            ownerPersonalDetails: {accountID},
+            hasViolations: false,
+            isASAPSubmitBetaEnabled: false,
+            policy,
+            isTrackIntentUser: false,
+            getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+            rules: undefined,
+            personalDetailsByLogins: {},
+            additionalSnapshotHashes: [additionalSnapshotHash],
+        });
+        await waitForBatchedUpdates();
+
+        // Then that search's results include the report, so they show it before the next request, and the expenses search does not get it
+        const additionalSnapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${additionalSnapshotHash}`);
+        const currentSnapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${currentHash}`);
+        expect(additionalSnapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]).toBeTruthy();
+        expect(currentSnapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]).toBeUndefined();
+    });
+
     describe('completeOnboarding', () => {
         const TEST_USER_LOGIN = 'test@gmail.com';
         const TEST_USER_ACCOUNT_ID = 1;

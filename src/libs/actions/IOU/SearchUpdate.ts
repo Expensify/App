@@ -17,8 +17,9 @@ import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type {SearchMemberGroup, SearchResultDataType} from '@src/types/onyx/SearchResults';
 
-import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
+import {personalAndWorkspaceCardListSelector} from '@selectors/Card';
 import Onyx from 'react-native-onyx';
 
 import {getAllSnapshots, getCurrentUserPersonalDetails} from './index';
@@ -26,8 +27,14 @@ import {getAllSnapshots, getCurrentUserPersonalDetails} from './index';
 let allCards: OnyxEntry<OnyxTypes.CardList>;
 // Expense actions run outside React and need the same cardholder identity as the Search rows they update.
 Onyx.connectWithoutView({
-    key: ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST,
+    key: ONYXKEYS.CARD_LIST,
     callback: (cards) => (allCards = cards),
+});
+let allWorkspaceCards: OnyxCollection<OnyxTypes.WorkspaceCardsList>;
+// Non-React expense actions also need workspace-only cardholders after the derived card list was removed.
+Onyx.connectWithoutView({
+    key: ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST,
+    callback: (cards) => (allWorkspaceCards = cards),
 });
 
 // The Spend footer's selections restrict nothing — they pick which figures the footer prints — so the query is judged
@@ -224,7 +231,9 @@ function getSearchOnyxUpdate({
     }
 
     // Moves already have the cards; do not wait for this lazily loaded module's initial subscription delivery.
-    const transactionFromAccountID = isInvoice ? fromAccountID : (getTransactionFromAccountID(transaction, iouAction, iouReport, cardList ?? allCards) ?? fromAccountID);
+    const transactionFromAccountID = isInvoice
+        ? fromAccountID
+        : (getTransactionFromAccountID(transaction, iouAction, iouReport, cardList ?? personalAndWorkspaceCardListSelector(allCards, allWorkspaceCards)) ?? fromAccountID);
 
     // Common transaction payload merged into every matching snapshot.
     const baseSnapshotData: NullishDeep<SearchResultDataType> = {};
