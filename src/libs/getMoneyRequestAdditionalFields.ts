@@ -115,7 +115,7 @@ function getMoneyRequestAdditionalFields({
                 fields.push({column, value: getMCCForDisplay(transaction.mcc)});
                 break;
             case CONST.SEARCH.TABLE_COLUMNS.TAX_CODE:
-                // Tax code follows the Tax field, which already hides it for per diem and time expenses and when the workspace does not track tax.
+                // Tax code follows the Tax field, which is hidden for per diem and time expenses, and when the workspace does not track tax unless the expense already has tax.
                 if (!shouldShowTax) {
                     break;
                 }
