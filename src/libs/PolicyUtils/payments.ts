@@ -3,7 +3,7 @@
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
 import {isCorpayCurrency} from '@libs/BankAccountFields';
-import {canUseMismatchedCurrencyPolicyBankAccount} from '@libs/BankAccountUtils';
+import {canUseMismatchedCurrencyPolicyBankAccount, getPolicyACHAccountWithState} from '@libs/BankAccountUtils';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
 import {getPolicyReimburserEmail} from '@libs/PolicyPaymentUtils';
 
@@ -122,9 +122,8 @@ function isCurrencyChangeBlockedByDirectReimbursement(
         return false;
     }
 
-    const achAccount = policy?.achAccount;
-    const achState = achAccount?.state ?? reimbursementAccountAchState;
-    if (canUseMismatchedCurrencyPolicyBankAccount(achAccount && {...achAccount, state: achState}, isMismatchedReimbursementCurrencyBetaEnabled, false, bankAccountList)) {
+    const achAccount = getPolicyACHAccountWithState(policy?.achAccount, reimbursementAccountAchState);
+    if (canUseMismatchedCurrencyPolicyBankAccount(achAccount, isMismatchedReimbursementCurrencyBetaEnabled, false, bankAccountList)) {
         return !isCorpayCurrency(currency);
     }
 
