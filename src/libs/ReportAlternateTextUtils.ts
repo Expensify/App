@@ -18,7 +18,7 @@ import type {
     ReportMetadata,
     Rule,
     Transaction,
-    VisibleReportActionsDerivedValue,
+    VisibleReportActions,
     WorkspaceCardsList,
 } from '@src/types/onyx';
 import type {ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
@@ -30,9 +30,11 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import {Str} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
+import type {BillPayHistoryParticipantInfo} from './getBillPayHistoryText';
 import type {ReportIDToNameMap} from './ReportIDToNameMapUtils';
 
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from './AgentRuleChangeLogUtils';
+import getBillPayHistoryText from './getBillPayHistoryText';
 import {isReportMessageAttachment} from './isReportMessageAttachment';
 import {formatList} from './Localize';
 import {getForReportAction, getMovedReportID} from './ModifiedExpenseMessage';
@@ -422,7 +424,7 @@ function getLatestVisibleMoneyRequestAction(
     currentUserAccountID: number,
     canUserPerformWrite: boolean | undefined,
     sortedReportActions: ReportAction[] = [],
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: VisibleReportActions,
 ): OnyxEntry<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>> {
     return sortedReportActions.find(
         (reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
@@ -467,7 +469,7 @@ type LastActionContext = {
 function resolveLastActionContext(
     report: Report,
     isReportArchived: boolean | undefined,
-    visibleReportActionsData: VisibleReportActionsDerivedValue | undefined,
+    visibleReportActionsData: VisibleReportActions | undefined,
     currentUserAccountID: number,
     oneTransactionThreadReportID: string | undefined,
 ): LastActionContext {
@@ -523,7 +525,7 @@ function getActorDetailsWithActionName(
 function getSplitAndTrackTransactionIDs(
     reportOptions: Array<{item: Report; private_isArchived?: boolean}>,
     sortedActions: Record<string, ReportAction[]> | undefined,
-    visibleReportActionsData: VisibleReportActionsDerivedValue = {},
+    visibleReportActionsData: VisibleReportActions = {},
 ): string[] {
     const transactionIDs: string[] = [];
     for (const {item: report, private_isArchived: isReportArchived} of reportOptions) {
@@ -552,7 +554,7 @@ function getLastActorDisplayNameFromLastVisibleActions(
     privateIsArchived: boolean | undefined,
     translate: LocalizedTranslate,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: VisibleReportActions,
     lastAction?: OnyxEntry<ReportAction>,
     oneTransactionThreadReportID?: string,
 ): string {
@@ -578,6 +580,7 @@ function getLastActorDisplayNameFromLastVisibleActions(
  * Get the last message text from the report directly or from other sources for special cases.
  */
 function getLastMessageTextForReport({
+    billParticipant,
     translate,
     convertToDisplayString,
     dateFnsLocale,
@@ -606,6 +609,7 @@ function getLastMessageTextForReport({
     lastActionTransaction,
     accountIDToName,
 }: {
+    billParticipant?: BillPayHistoryParticipantInfo;
     translate: LocalizedTranslate;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     dateFnsLocale: DateFnsLocale | undefined;
@@ -618,7 +622,7 @@ function getLastMessageTextForReport({
     isReportArchived?: boolean;
     policyForMovingExpensesID?: string;
     reportMetadata?: OnyxEntry<ReportMetadata>;
-    visibleReportActionsDataParam?: VisibleReportActionsDerivedValue;
+    visibleReportActionsDataParam?: VisibleReportActions;
     lastAction: OnyxEntry<ReportAction>;
     reportAttributesDerived?: ReportNamesDerivedValue;
     policyTags?: OnyxEntry<PolicyTagLists>;
@@ -699,6 +703,8 @@ function getLastMessageTextForReport({
                 lastMessageTextFromReport = translate(`reportArchiveReasons.default`);
             }
         }
+    } else if (billParticipant) {
+        lastMessageTextFromReport = getBillPayHistoryText(billParticipant, personalDetails, translate, formatPhoneNumber);
     } else if (isMoneyRequestAction(lastReportAction)) {
         const properSchemaForMoneyRequestMessage = getReportPreviewMessage(
             translate,
@@ -1339,6 +1345,8 @@ function getRoomWelcomeMessage({
 }
 
 type GetReportAlternateTextParams = {
+    billProcessorAccountID?: number;
+    billParticipant?: BillPayHistoryParticipantInfo;
     report: Report;
     lastAction: ReportAction | undefined;
     lastActionReport: OnyxEntry<Report>;
@@ -1356,7 +1364,7 @@ type GetReportAlternateTextParams = {
     privateIsArchived: boolean;
     conciergeReportID: string | undefined;
     reportAttributesDerived?: ReportNamesDerivedValue;
-    visibleReportActionsData?: VisibleReportActionsDerivedValue;
+    visibleReportActionsData?: VisibleReportActions;
     sortedActions?: Record<string, ReportAction[]>;
     oneTransactionThreadReportID?: string;
     lastOriginalAction: OnyxEntry<ReportAction>;
@@ -1384,6 +1392,8 @@ type GetReportAlternateTextParams = {
  * SidebarUtils.getOptionData so LHN and Search share a single implementation.
  */
 function getReportAlternateText({
+    billProcessorAccountID,
+    billParticipant,
     report,
     lastAction,
     lastActionReport,
@@ -1441,14 +1451,25 @@ function getReportAlternateText({
         return Object.values(getPersonalDetailsForAccountIDs(participantAccountIDsExcludeCurrentUser, personalDetails));
     };
 
-    const lastActorAccountID = getReportActionActorAccountID(lastAction, undefined, undefined) || report.lastActorAccountID;
-    const lastActorDetails = getActorDetailsWithActionName(personalDetails, lastAction, lastActorAccountID);
+    // Only the Inbox passes the bill participant, because only it reads the creation action that names the processor.
+    // An archived bill's preview explains why it closed, naming the stored actor rather than the processor.
+    const isBillPayHistory = !!billParticipant && !isArchivedNonExpenseReport(report, isReportArchived);
+    // An unknown processor leaves the bill message without an author rather than crediting the wrong person.
+    const lastActorAccountID = isBillPayHistory ? billProcessorAccountID : getReportActionActorAccountID(lastAction, undefined, undefined) || report.lastActorAccountID;
+    // The stored person belongs to the receiver or vendor, so it cannot supply the processor's name.
+    let lastActorDetails: ReturnType<typeof getActorDetailsWithActionName> = null;
+    if (!isBillPayHistory) {
+        lastActorDetails = getActorDetailsWithActionName(personalDetails, lastAction, lastActorAccountID);
+    } else if (lastActorAccountID) {
+        lastActorDetails = personalDetails?.[lastActorAccountID] ?? {accountID: lastActorAccountID};
+    }
 
     const lastActorDisplayName = getLastActorDisplayName(lastActorDetails, currentUserAccountID, translate, formatPhoneNumber);
     // An empty precomputed text means "not computed yet", so `||` (not `??`) keeps the recompute fallback meaningful.
     const lastMessageTextFromReport =
         lastMessageTextFromReportProp ||
         getLastMessageTextForReport({
+            billParticipant,
             translate,
             convertToDisplayString,
             dateFnsLocale,
@@ -1478,7 +1499,8 @@ function getReportAlternateText({
         });
 
     const getLastActorDisplayNamePrefix = () =>
-        (lastMessageTextFromReport.length > 0 &&
+        (!isBillPayHistory &&
+            lastMessageTextFromReport.length > 0 &&
             getLastActorDisplayNameFromLastVisibleActions(
                 report,
                 lastActorDetails,
