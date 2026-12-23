@@ -49,6 +49,7 @@ import {
     getQueryWithPreservedSort,
     getRangeBoundariesFromFormValue,
     getRoutes,
+    getSearchQueryError,
     getSearchRootParamsFromRootState,
     getUserFriendlyValue,
     getValidLastQuery,
@@ -3593,6 +3594,9 @@ describe('SearchQueryUtils', () => {
                 throw new Error('Failed to parse query string');
             }
 
+            // Then Auth's supported-filter check accepts the query for the expense-report type
+            expect(getSearchQueryError(queryJSON)).toBeUndefined();
+
             const result = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
 
             // Then the original form key is preserved and the other exportFailed keys are empty
@@ -3602,6 +3606,17 @@ describe('SearchQueryUtils', () => {
                     expect(result[otherKey]).toBeUndefined();
                 }
             }
+        });
+
+        it('accepts the exportFailed filter on an expense search', () => {
+            // Given an expense search with a negated exportFailed:never filter, which Auth also supports for the expense type
+            const queryJSON = buildSearchQueryJSON(`type:expense -${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.NEVER}`);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // Then Auth's supported-filter check accepts the query for the expense type
+            expect(getSearchQueryError(queryJSON)).toBeUndefined();
         });
     });
 
