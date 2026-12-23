@@ -13,7 +13,7 @@ import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {MemberCustomFieldsByPolicyID} from '@src/selectors/Policy';
-import type {Transaction} from '@src/types/onyx';
+import type {Policy, Transaction} from '@src/types/onyx';
 import type ReportActionName from '@src/types/onyx/ReportActionName';
 import type {SearchTransaction} from '@src/types/onyx/SearchResults';
 
@@ -1422,6 +1422,136 @@ describe('useSearchAutoRefetch', () => {
 
             // Then nothing is searched yet
             expect(search).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('policy approval setting changes on bill searches', () => {
+        const POLICY_KEY = `${ONYXKEYS.COLLECTION.POLICY}policy1` as const;
+        const billQueryJSON = buildSearchQueryJSON('type:bill action:pay payer:1');
+        if (!billQueryJSON) {
+            throw new Error('Expected bill pay search query to parse');
+        }
+        const billProps = createMock<UseSearchAutoRefetch>({
+            ...baseProps,
+            queryJSON: billQueryJSON,
+            searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_PAY,
+            searchResults: {
+                ...baseProps.searchResults,
+                search: {
+                    ...baseProps.searchResults?.search,
+                    type: CONST.SEARCH.DATA_TYPES.BILL,
+                    hash: billQueryJSON.hash,
+                },
+            },
+        });
+
+        afterEach(async () => {
+            await Onyx.clear();
+        });
+
+        it('refetches bill search from the first page when a policy approvalMode changes', async () => {
+            // Given a mounted bill search showing cached results while Approvals is enabled on a policy
+            await Onyx.set(POLICY_KEY, createMock<Policy>({id: 'policy1', approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC}));
+            renderHook(() => useSearchAutoRefetch({...billProps, offset: 50, shouldCalculateTotals: false, shouldCalculateFirstPageTotals: true}));
+            await waitForBatchedUpdatesWithAct();
+            expect(search).not.toHaveBeenCalled();
+
+            // When the policy admin disables Approvals on the policy
+            await Onyx.merge(POLICY_KEY, {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bill search refetches from the first page with totals so newly payable bills appear
+            expect(search).toHaveBeenCalledTimes(1);
+            expect(search).toHaveBeenCalledWith({
+                queryJSON: billQueryJSON,
+                searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_PAY,
+                offset: 0,
+                shouldCalculateTotals: true,
+                isLoading: false,
+            });
+        });
+
+        it('defers bill search refetch until Search regains focus after policy approvalMode changes', async () => {
+            // Given a mounted bill search that is blurred while the user edits policy workflows
+            await Onyx.set(POLICY_KEY, createMock<Policy>({id: 'policy1', approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC}));
+            mockUseIsFocused.mockReturnValue(false);
+            const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {initialProps: billProps});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the policy admin disables Approvals while Search is not focused
+            await Onyx.merge(POLICY_KEY, {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+            await waitForBatchedUpdatesWithAct();
+            expect(search).not.toHaveBeenCalled();
+
+            // Then returning to Search immediately refetches the stale bill snapshot without a page reload
+            mockUseIsFocused.mockReturnValue(true);
+            rerender(billProps);
+            await waitForBatchedUpdatesWithAct();
+            expect(search).toHaveBeenCalledTimes(1);
+            expect(search).toHaveBeenCalledWith(expect.objectContaining({queryJSON: billQueryJSON, offset: 0}));
+        });
+
+        it('refetches bill search when preventSelfApproval changes on an existing policy', async () => {
+            // Given a mounted bill search with self approval allowed on a policy
+            await Onyx.set(POLICY_KEY, createMock<Policy>({id: 'policy1', approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, preventSelfApproval: false}));
+            renderHook(() => useSearchAutoRefetch(billProps));
+            await waitForBatchedUpdatesWithAct();
+            expect(search).not.toHaveBeenCalled();
+
+            // When the policy admin enables preventSelfApproval on that policy
+            await Onyx.merge(POLICY_KEY, {preventSelfApproval: true});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bill search refetches so bills eligible for approval stay accurate
+            expect(search).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not refetch bill search on unrelated policy edits or when a new policy loads', async () => {
+            // Given a mounted bill search with one policy loaded in Onyx
+            await Onyx.set(POLICY_KEY, createMock<Policy>({id: 'policy1', name: 'Old Name', approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC}));
+            renderHook(() => useSearchAutoRefetch(billProps));
+            await waitForBatchedUpdatesWithAct();
+
+            // When an unrelated field changes on that policy and another policy loads for the first time
+            await Onyx.merge(POLICY_KEY, {name: 'New Name'});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}policy2`, createMock<Policy>({id: 'policy2', approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then no unnecessary search request is sent
+            expect(search).not.toHaveBeenCalled();
+        });
+
+        it('does not refetch non-bill searches when policy approvalMode changes', async () => {
+            // Given a mounted expense search while Approvals is enabled on a policy
+            await Onyx.set(POLICY_KEY, createMock<Policy>({id: 'policy1', approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC}));
+            renderHook(() => useSearchAutoRefetch(baseProps));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the policy admin disables Approvals on the policy
+            await Onyx.merge(POLICY_KEY, {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the expense search does not send an unnecessary request
+            expect(search).not.toHaveBeenCalled();
+        });
+
+        it('defers bill search refetch while offline and refetches once back online', async () => {
+            // Given a mounted bill search while offline
+            await Onyx.set(POLICY_KEY, createMock<Policy>({id: 'policy1', approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC}));
+            mockIsOffline = true;
+            const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {initialProps: billProps});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the policy admin disables Approvals while offline
+            await Onyx.merge(POLICY_KEY, {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+            await waitForBatchedUpdatesWithAct();
+            expect(search).not.toHaveBeenCalled();
+
+            // Then coming back online triggers the deferred bill search refetch
+            mockIsOffline = false;
+            rerender(billProps);
+            await waitForBatchedUpdatesWithAct();
+            expect(search).toHaveBeenCalledTimes(1);
         });
     });
 

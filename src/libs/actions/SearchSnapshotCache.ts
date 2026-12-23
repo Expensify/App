@@ -121,4 +121,40 @@ function showSearchSnapshots(hashes: number[], isPinned = false) {
     };
 }
 
-export {trackSearchSnapshotAccess, showSearchSnapshots};
+/** Drops cached bill snapshots that no mounted view displays so bill searches fetch current results after policy approval settings change. */
+async function removeUnshownBillSnapshots() {
+    try {
+        const snapshots = await readOnceOnyxValue(ONYXKEYS.COLLECTION.SNAPSHOT);
+        const accessUpdate: Record<string, null> = {};
+        const onyxUpdates: Array<OnyxUpdate<typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
+
+        for (const [key, snapshot] of Object.entries(snapshots ?? {})) {
+            if (snapshot?.search?.type !== CONST.SEARCH.DATA_TYPES.BILL) {
+                continue;
+            }
+            const hash = key.slice(ONYXKEYS.COLLECTION.SNAPSHOT.length);
+            if (shownSnapshotCounts.has(hash)) {
+                continue;
+            }
+            accessUpdate[hash] = null;
+            onyxUpdates.push({onyxMethod: Onyx.METHOD.SET, key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`, value: null});
+        }
+
+        if (onyxUpdates.length === 0) {
+            return;
+        }
+
+        onyxUpdates.push({onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_SNAPSHOT_ACCESS, value: accessUpdate});
+        await Onyx.update(onyxUpdates);
+    } catch (error) {
+        Log.hmmm('[Search] failed to evict bill snapshots', {error: String(error)});
+    }
+}
+
+/** Evicts cached bill snapshots that are not currently displayed so Spend refetches them on the next visit. */
+function evictBillSearchSnapshots() {
+    accessQueue = accessQueue.then(removeUnshownBillSnapshots);
+    return accessQueue;
+}
+
+export {evictBillSearchSnapshots, trackSearchSnapshotAccess, showSearchSnapshots};

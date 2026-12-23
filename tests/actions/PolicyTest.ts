@@ -4520,6 +4520,29 @@ describe('actions/Policy', () => {
             expect(failedPolicy?.areRulesEnabled).toBe(true);
             expect(failedPolicy?.requiresCategory).toBe(true);
         });
+
+        it('should evict unshown bill snapshots when disabling rules with preventSelfApproval enabled', async () => {
+            // Given a policy with rules and preventSelfApproval enabled and cached bill and expense snapshots
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}401`, {search: {hash: 401, type: CONST.SEARCH.DATA_TYPES.BILL}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}402`, {search: {hash: 402, type: CONST.SEARCH.DATA_TYPES.EXPENSE}});
+            await waitForBatchedUpdates();
+
+            const fakePolicy: PolicyType = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
+                areRulesEnabled: true,
+                preventSelfApproval: true,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When the policy admin disables rules on the policy
+            Policy.enablePolicyRules(fakePolicy, false, false);
+            await waitForBatchedUpdates();
+
+            // Then the cached bill snapshot is cleared while the expense snapshot stays cached
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}401`)).toBeUndefined();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}402`)).toBeDefined();
+        });
     });
 
     describe('setWorkspaceApprovalMode', () => {
@@ -4966,6 +4989,66 @@ describe('actions/Policy', () => {
             expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SET_WORKSPACE_APPROVAL_MODE, expect.objectContaining({policyID}), expect.anything());
 
             apiWriteSpy.mockRestore();
+        });
+
+        it('should evict unshown bill snapshots when approvalMode changes', async () => {
+            // Given a policy with Approvals enabled and cached bill and expense snapshots
+            await Onyx.set(ONYXKEYS.SESSION, {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}201`, {search: {hash: 201, type: CONST.SEARCH.DATA_TYPES.BILL}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}202`, {search: {hash: 202, type: CONST.SEARCH.DATA_TYPES.EXPENSE}});
+            await waitForBatchedUpdates();
+
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+            const policyID = Policy.generatePolicyID();
+            const fakePolicy: PolicyType = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.TEAM),
+                id: policyID,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                approver: ESH_EMAIL,
+                owner: ESH_EMAIL,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When the policy admin disables Approvals on the policy
+            Policy.setWorkspaceApprovalMode(fakePolicy, ESH_EMAIL, CONST.POLICY.APPROVAL_MODE.OPTIONAL, ESH_ACCOUNT_ID, ESH_EMAIL, false, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the cached bill snapshot is cleared while the expense snapshot stays cached
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}201`)).toBeUndefined();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}202`)).toBeDefined();
+
+            apiWriteSpy.mockRestore();
+        });
+
+        it('should keep cached bill snapshots when changing approvalMode while offline', async () => {
+            // Given an offline user on a policy with Approvals enabled and a cached bill snapshot
+            await Onyx.set(ONYXKEYS.SESSION, {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}203`, {search: {hash: 203, type: CONST.SEARCH.DATA_TYPES.BILL}});
+            await waitForBatchedUpdates();
+
+            const offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(true);
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+            const policyID = Policy.generatePolicyID();
+            const fakePolicy: PolicyType = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.TEAM),
+                id: policyID,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                approver: ESH_EMAIL,
+                owner: ESH_EMAIL,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When the policy admin disables Approvals while offline
+            Policy.setWorkspaceApprovalMode(fakePolicy, ESH_EMAIL, CONST.POLICY.APPROVAL_MODE.OPTIONAL, ESH_ACCOUNT_ID, ESH_EMAIL, false, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the cached bill snapshot stays intact for offline viewing
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}203`)).toBeDefined();
+
+            apiWriteSpy.mockRestore();
+            offlineSpy.mockRestore();
         });
 
         it('should not modify employee list when switching to non-OPTIONAL mode', async () => {
@@ -7918,6 +8001,22 @@ describe('actions/Policy', () => {
             expect(updatedPolicy?.reimbursementChoice).toBe(CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES);
             expect(updatedPolicy?.pendingFields?.areWorkflowsEnabled).toBeUndefined();
         });
+
+        it('should evict unshown bill snapshots when disabling workflows with approvals enabled', async () => {
+            // Given a policy with workflows and Approvals enabled and cached bill and expense snapshots
+            const policyID = '1';
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}301`, {search: {hash: 301, type: CONST.SEARCH.DATA_TYPES.BILL}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}302`, {search: {hash: 302, type: CONST.SEARCH.DATA_TYPES.EXPENSE}});
+            await waitForBatchedUpdates();
+
+            // When the policy admin disables workflows on the policy
+            Policy.enablePolicyWorkflows(policyID, false, CONST.POLICY.APPROVAL_MODE.BASIC, false, {enabled: false}, CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO);
+            await waitForBatchedUpdates();
+
+            // Then the cached bill snapshot is cleared while the expense snapshot stays cached
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}301`)).toBeUndefined();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}302`)).toBeDefined();
+        });
     });
     describe('dismissUKFuelRateTaxError', () => {
         it.each([false, true])('clears a dismissal failure locally before allowing retry, with warning already dismissed: %s', async (isDismissed) => {
@@ -8550,6 +8649,26 @@ describe('actions/Policy', () => {
             expect(updatedPolicy?.preventSelfApproval).toBe(false);
             expect(updatedPolicy?.pendingFields?.preventSelfApproval).toBeUndefined();
             expect(updatedPolicy?.errorFields?.preventSelfApproval).toBeTruthy();
+        });
+
+        it('should evict unshown bill snapshots when preventSelfApproval changes', async () => {
+            // Given a policy with preventSelfApproval disabled and cached bill and expense snapshots
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}501`, {search: {hash: 501, type: CONST.SEARCH.DATA_TYPES.BILL}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}502`, {search: {hash: 502, type: CONST.SEARCH.DATA_TYPES.EXPENSE}});
+            const policy = {
+                ...createRandomPolicy(0),
+                preventSelfApproval: false,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            await waitForBatchedUpdates();
+
+            // When the policy admin enables preventSelfApproval on the policy
+            Policy.setPolicyPreventSelfApproval(policy.id, true, policy.preventSelfApproval);
+            await waitForBatchedUpdates();
+
+            // Then the cached bill snapshot is cleared while the expense snapshot stays cached
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}501`)).toBeUndefined();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}502`)).toBeDefined();
         });
     });
 

@@ -129,6 +129,7 @@ import type {Feature} from '@pages/OnboardingInterestedFeatures/types';
 
 import * as PaymentMethods from '@userActions/PaymentMethods';
 import * as PersistedRequests from '@userActions/PersistedRequests';
+import {evictBillSearchSnapshots} from '@userActions/SearchSnapshotCache';
 import {buildTaskData, getOnboardingTaskCompletionOnSuccessData, withReviewWorkspaceSettingsTaskData} from '@userActions/Task';
 import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
 import {getIntroSelectedCompanySize, getOnboardingMessages} from '@userActions/Welcome/OnboardingFlow';
@@ -1483,6 +1484,11 @@ function setWorkspaceApprovalMode(
         };
         // eslint-disable-next-line rulesdir/no-multiple-api-calls
         API.write(WRITE_COMMANDS.SET_WORKSPACE_APPROVAL_MODE, params, {optimisticData, failureData, successData});
+    }
+
+    // Drop cached bill search snapshots that are not mounted so returning to them fetches results for the new policy approval mode.
+    if (!getIsOffline() && policy.approvalMode !== approvalMode) {
+        evictBillSearchSnapshots();
     }
 }
 
@@ -5980,6 +5986,11 @@ function enablePolicyWorkflows(
     // We can't use writeWithNoDuplicatesEnableFeatureConflicts because the workflows data is also changed when disabling/enabling this feature
     API.write(WRITE_COMMANDS.ENABLE_POLICY_WORKFLOWS, parameters, onyxData);
 
+    // Disabling workflows resets policy approvalMode to optional, which changes bill search membership.
+    if (!getIsOffline() && !enabled && currentApprovalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL) {
+        evictBillSearchSnapshots();
+    }
+
     if (enabled && getIsNarrowLayout()) {
         goBackWhenEnableFeature();
     }
@@ -6077,6 +6088,11 @@ function enablePolicyRules(policy: OnyxEntry<Policy>, enabled: boolean, isVendor
 
     // We can't use writeWithNoDuplicatesEnableFeatureConflicts because the expense rule values are also changed when disabling/enabling this feature
     API.write(WRITE_COMMANDS.SET_POLICY_RULES_ENABLED, parameters, onyxData);
+
+    // Disabling rules turns off preventSelfApproval on the policy, which changes which bills appear in Needs approval.
+    if (!getIsOffline() && !enabled && policy.preventSelfApproval) {
+        evictBillSearchSnapshots();
+    }
 
     if (enabled && getIsNarrowLayout() && shouldGoBack) {
         goBackWhenEnableFeature();
@@ -8032,6 +8048,11 @@ function setPolicyPreventSelfApproval(
     };
 
     API.write(WRITE_COMMANDS.SET_POLICY_PREVENT_SELF_APPROVAL, parameters, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
+
+    // Changing preventSelfApproval on a policy changes which bills appear in Needs approval.
+    if (!getIsOffline()) {
+        evictBillSearchSnapshots();
+    }
 }
 
 /**
