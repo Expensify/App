@@ -1,4 +1,4 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import UserAvatar from '@components/Avatar/UserAvatar';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
@@ -157,6 +157,47 @@ describe('MoneyRequestAttendeeSelector', () => {
                       {title: 'common.contacts', data: [contact], sectionIndex: 2},
                   ],
         );
+    });
+
+    it('lists the names of a comma-separated search one by one under a row that selects them all', async () => {
+        // Given a search for two names, which also matches a contact and offers a guest named after the whole search text
+        const defaults = mockSelector.getMockImplementation()?.({selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI});
+        if (!defaults) {
+            throw new Error('Missing selector mock');
+        }
+        const commaSeparatedOptions = [createNameOnlyAttendeeOption('Ann'), createNameOnlyAttendeeOption('Bob')];
+        const selectOptions = jest.fn();
+        const setSearchTerm = jest.fn();
+        mockSelector.mockReturnValue({
+            ...defaults,
+            searchTerm: 'Ann, Bob',
+            debouncedSearchTerm: 'Ann, Bob',
+            setSearchTerm,
+            selectOptions,
+            availableOptions: {...defaults.availableOptions, userToInvite: createNameOnlyAttendeeOption('Ann, Bob'), commaSeparatedOptions},
+        });
+
+        // When the picker builds its sections
+        renderSelector();
+        await waitForBatchedUpdatesWithAct();
+        const listProps = mockList.mock.calls.at(-1)?.[0];
+
+        // Then the two names replace the guest for the whole search text, and selecting one keeps the search so the other name stays on screen
+        const sections = listProps?.sections ?? [];
+        expect(sections.map((section) => section.data)).toEqual([[member], commaSeparatedOptions]);
+        expect(listProps?.shouldClearInputOnSelect).toBe(false);
+
+        // When Select all is pressed
+        const selectAllRow = sections.at(1)?.customHeader;
+        if (!selectAllRow) {
+            throw new Error('Missing Select all row');
+        }
+        render(selectAllRow);
+        fireEvent.press(screen.getByLabelText('workspace.people.selectAll'));
+
+        // Then both names are selected in one update and the search is cleared, because nothing is left to pick from it
+        expect(selectOptions).toHaveBeenCalledWith(commaSeparatedOptions);
+        expect(setSearchTerm).toHaveBeenCalledWith('');
     });
 
     it.each([undefined, '', 'jordan kim'])('restores a guest with stored email %p and saves it without an email', async (email) => {
