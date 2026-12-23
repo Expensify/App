@@ -6,7 +6,7 @@
 // ESLint plugin rules that no preset turns on but oxlint.config.mts does.
 const APP_HOSTED_ESLINT_RULE_IDS = ['jsdoc/require-jsdoc', 'react/no-unused-prop-types'];
 
-// The App's own hosted rules (hosted/<name>) and the ESLint ID their `eslint-disable` comments use.
+// The App's own hosted rules (hosted/<name>) and their ESLint IDs.
 const APP_LOCAL_HOSTED_RULES = {
     'no-deprecated-self-closing-jsx': '@typescript-eslint/no-deprecated',
 };
@@ -17,4 +17,4 @@ const APP_HOSTED_RULE_IDS_BY_NAME = {
     ...APP_LOCAL_HOSTED_RULES,
 };
 
-export {APP_HOSTED_ESLINT_RULE_IDS, APP_HOSTED_RULE_IDS_BY_NAME, APP_LOCAL_HOSTED_RULES};
+export {APP_HOSTED_ESLINT_RULE_IDS, APP_HOSTED_RULE_IDS_BY_NAME};

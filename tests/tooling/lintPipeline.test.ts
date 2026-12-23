@@ -525,6 +525,25 @@ describe('normalizeOxlintDiagnostics', () => {
     it('throws on a hosted rule with no known ESLint origin rather than emitting an unmatchable id', () => {
         expect(() => normalizeOxlintDiagnostics([oxlintDiagnostic({code: 'hosted(not-a-hosted-rule)'})], '/repo', ['src/a.ts'])).toThrow(/not-a-hosted-rule/);
     });
+
+    it('sets disableID to the oxlint name for hosted and core findings, and leaves it unset otherwise', () => {
+        // Given hosted, core and native-plugin findings plus an unused-directive diagnostic
+        const diagnostics = [
+            oxlintDiagnostic({code: 'hosted(naming-convention)'}),
+            oxlintDiagnostic({code: 'core(no-restricted-syntax)'}),
+            oxlintDiagnostic(),
+            oxlintDiagnostic({code: undefined, message: 'Unused eslint-disable directive (no problems were reported).'}),
+        ];
+
+        // When the diagnostics normalize
+        const [file] = normalizeOxlintDiagnostics(diagnostics, '/repo', ['src/a.ts']);
+
+        // Then only hosted and core findings carry the comment name, since an ESLint ID in a comment for those rules
+        // is reported as unused
+        expect(file.messages.map((message) => message.disableID)).toEqual(['hosted/naming-convention', 'core/no-restricted-syntax', undefined, undefined]);
+        expect(file.messages[2]).not.toHaveProperty('disableID');
+        expect(file.messages[3]).not.toHaveProperty('disableID');
+    });
 });
 
 describe('parseOxlintStdout', () => {
@@ -584,6 +603,37 @@ describe('parseOxlintStdout', () => {
             {filePath: '/repo/src/bad.ts', ruleID: null, severity: LINT_SEVERITY.ERROR, message: 'Parsing error: Unexpected token', line: 1, column: 7},
         ]);
         expect(byFile['/repo/src/good.ts']?.map((message) => message.ruleID)).toEqual(['no-console']);
+    });
+
+    it('reports an unused-directive diagnostic with a null ruleID and its own message, not as a parse error', () => {
+        // Given unused-directive diagnostics, which carry no code, like parse errors
+        const unusedDisable = oxlintDiagnostic({code: undefined, severity: 'warning', message: 'Unused eslint-disable directive (no problems were reported from no-console).'});
+        const unusedEnable = oxlintDiagnostic({
+            code: undefined,
+            severity: 'warning',
+            filename: 'src/b.ts',
+            message: 'Unused eslint-enable directive (no matching eslint-disable directives were found).',
+        });
+
+        // When the report is parsed
+        const parsed = parseOxlintStdout(oxlintStdout([unusedDisable, unusedEnable], 2), '', 1, '/repo', ['src/a.ts', 'src/b.ts']);
+
+        // Then each keeps its own message and a null ruleID, with no "Parsing error" prefix, as ESLint reports them,
+        // and the message carries the byte range of its label
+        const byFile = Object.fromEntries(parsed.files.map((file) => [file.filePath, file.messages]));
+        expect(byFile['/repo/src/a.ts']).toEqual([
+            {
+                filePath: '/repo/src/a.ts',
+                ruleID: null,
+                severity: LINT_SEVERITY.WARNING,
+                message: 'Unused eslint-disable directive (no problems were reported from no-console).',
+                line: 3,
+                column: 4,
+                range: [42, 49],
+            },
+        ]);
+        expect(byFile['/repo/src/b.ts']?.[0]?.message).toBe('Unused eslint-enable directive (no matching eslint-disable directives were found).');
+        expect(byFile['/repo/src/b.ts']?.[0]?.ruleID).toBe(null);
     });
 
     it('rejects a JSON object that is not an oxlint report', () => {
@@ -723,6 +773,168 @@ describe('oxlint sharding', () => {
         expect(merged.files.at(0)?.messages).toEqual([native, twiceInOneLeg, twiceInOneLeg, typeAwareOnly]);
     });
 
+    it('keeps a whole-comment unused-directive message once when every leg reports it', () => {
+        // Given a directive whose only rule is unused, reported by both legs as one whole-comment message
+        const wholeComment = makeMessage({ruleID: null, severity: LINT_SEVERITY.WARNING, message: 'Unused eslint-disable directive (no problems were reported).', line: 2, column: 1});
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [wholeComment]), shardResult('/repo/a.ts', 1, [wholeComment])]);
+
+        // Then the message appears once, because both legs agree the comment is stale
+        expect(merged.files.at(0)?.messages).toEqual([wholeComment]);
+    });
+
+    it('keeps only the per-rule message when a mixed directive has one stale rule and one used rule', () => {
+        // Given a directive naming a hosted rule (used) and a type-aware rule (stale). The shard skips type-aware
+        // rules, so it reports the stale rule by name. The type-aware process skips JS plugins, so it reports the
+        // whole comment
+        const perRule = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported from @typescript-eslint/no-explicit-any).',
+            line: 2,
+            column: 55,
+            range: [67, 104],
+        });
+        const wholeComment = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported).',
+            line: 2,
+            column: 1,
+            range: [13, 104],
+        });
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [perRule]), shardResult('/repo/a.ts', 1, [wholeComment])]);
+
+        // Then only the per-rule message stays: the whole-comment message overstates it, since the hosted rule is used
+        expect(merged.files.at(0)?.messages).toEqual([perRule]);
+    });
+
+    it('does not match a per-rule message to a whole-directive message of another comment', () => {
+        // Given the shard flags one rule of the directive on line 2, and the type-aware process flags two other
+        // directives as wholly unused, one before it and one after
+        const perRule = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported from @typescript-eslint/no-explicit-any).',
+            line: 2,
+            column: 55,
+            range: [67, 104],
+        });
+        const before = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported).',
+            line: 1,
+            column: 1,
+            range: [20, 50],
+        });
+        const after = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported).',
+            line: 5,
+            column: 1,
+            range: [200, 240],
+        });
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [perRule]), shardResult('/repo/a.ts', 1, [before, after])]);
+
+        // Then nothing stays: the type-aware process used the rule on line 2, and the shard used both other directives
+        expect(merged.files.at(0)?.messages).toEqual([]);
+    });
+
+    it('matches a per-rule message to the whole-directive message that contains it across lines', () => {
+        // Given a block directive whose stale type-aware rule is named on line 3. The shard reports that rule on line 3,
+        // and the type-aware process reports the whole comment from line 2
+        const perRule = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported from @typescript-eslint/no-explicit-any).',
+            line: 3,
+            column: 4,
+            range: [60, 97],
+        });
+        const wholeComment = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported).',
+            line: 2,
+            column: 1,
+            range: [13, 100],
+        });
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [perRule]), shardResult('/repo/a.ts', 1, [wholeComment])]);
+
+        // Then only the per-rule message stays, because the rule name sits inside the whole comment's range, whatever line it is on
+        expect(merged.files.at(0)?.messages).toEqual([perRule]);
+    });
+
+    it("keeps nothing when each leg flags only the other leg's rule of a used directive", () => {
+        // Given a directive naming a hosted rule and a type-aware rule, both used. Each leg runs only one of them, so
+        // each flags the other's rule as unused
+        const shardFlagsTypeAware = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported from @typescript-eslint/no-explicit-any).',
+            line: 2,
+            column: 55,
+        });
+        const typeAwareFlagsHosted = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported from hosted/naming-convention).',
+            line: 2,
+            column: 29,
+        });
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [shardFlagsTypeAware]), shardResult('/repo/a.ts', 1, [typeAwareFlagsHosted])]);
+
+        // Then nothing stays: the leg that runs each rule uses it, so either message would flag a working comment
+        expect(merged.files.at(0)?.messages).toEqual([]);
+    });
+
+    it('drops a bare directive the type-aware leg used', () => {
+        // Given a bare directive over a type-aware finding. The type-aware process suppresses it and reports nothing.
+        // The shard does not run the rule, so it sees an unused comment
+        const wholeComment = makeMessage({ruleID: null, severity: LINT_SEVERITY.WARNING, message: 'Unused eslint-disable directive (no problems were reported).', line: 2, column: 1});
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [wholeComment]), shardResult('/repo/a.ts', 0, [])]);
+
+        // Then it is dropped, because the leg that runs the rule uses the comment
+        expect(merged.files.at(0)?.messages).toEqual([]);
+    });
+
+    it('keeps an unused-directive message of a file only one leg linted', () => {
+        // Given a file only the shard lints, because the type-aware process left it out
+        const wholeComment = makeMessage({ruleID: null, severity: LINT_SEVERITY.WARNING, message: 'Unused eslint-disable directive (no problems were reported).', line: 2, column: 1});
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [wholeComment]), shardResult('/repo/b.ts', 0, [])]);
+
+        // Then the message stays: the only leg that linted the file reported it
+        expect(merged.files.at(0)?.messages).toEqual([wholeComment]);
+    });
+
+    it('still dedupes an unused-directive message both sharded legs report, and keeps parse errors as today', () => {
+        // Given two legs for one file: both report one unused-directive message, and only the first reports a
+        // parse-error-shaped message with a null ruleID
+        const unused = makeMessage({ruleID: null, message: 'Unused oxlint-disable directive (no problems were reported from no-console).', line: 10, column: 1});
+        const parseError = makeMessage({ruleID: null, message: 'Parsing error: Unexpected token', line: 11, column: 1});
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [unused, parseError]), shardResult('/repo/a.ts', 1, [unused])]);
+
+        // Then the unused message appears once, because both legs report it, and the parse error is deduped as before
+        expect(merged.files.at(0)?.messages).toEqual([unused, parseError]);
+    });
+
     it('retries a leg that died, not one that failed deterministically', () => {
         expect(isTransientFailure('', 137)).toBe(true);
         expect(isTransientFailure('Error running tsgolint: "exit status: exit status: 1"\n', 1)).toBe(true);
@@ -832,6 +1044,22 @@ describe('JSONFormatter', () => {
             errorCount: 0,
             warningCount: 0,
         });
+    });
+});
+
+describe('StylishFormatter', () => {
+    it('shows the disable comment name next to the ESLint rule ID when they differ', () => {
+        // Given a finding whose disable comment needs the oxlint name and one that does not
+        const hosted = makeMessage({ruleID: '@typescript-eslint/naming-convention', disableID: 'hosted/naming-convention'});
+        const native = makeMessage();
+
+        // When the report is formatted
+        const result = new StylishFormatter('/tmp', false).format([hosted, native]);
+
+        // Then the hosted line shows the name to write in the comment and nothing else changes
+        expect(result.text).toContain('src/file.ts:1:1\n  error  x  @typescript-eslint/naming-convention (disable as hosted/naming-convention)');
+        expect(result.text).toContain('src/file.ts:1:1\n  error  x  no-console\n');
+        expect(result.text).not.toContain('no-console (disable as');
     });
 });
 

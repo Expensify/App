@@ -12,7 +12,7 @@ function relativePath(projectRoot: string, filePath: string): string {
 function formatMessage(projectRoot: string, message: LintMessage): string {
     const loc = `${relativePath(projectRoot, message.filePath)}:${message.line}:${message.column}`;
     const level = message.severity === LINT_SEVERITY.ERROR ? 'error' : 'warning';
-    const rule = message.ruleID ? `  ${message.ruleID}` : '';
+    const rule = message.ruleID ? `  ${message.ruleID}${message.disableID ? ` (disable as ${message.disableID})` : ''}` : '';
     return `${loc}\n  ${level}  ${message.message}${rule}`;
 }
 

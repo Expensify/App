@@ -176,7 +176,7 @@ const restrictedSyntax = [
     {selector: 'WithStatement', message: '`with` is disallowed in strict mode because it makes code impossible to predict and optimize. It is also deprecated.'},
 ];
 
-export default await buildOxlintConfig({
+const config = await buildOxlintConfig({
     // Runs these four preset rules as oxlint's own nursery versions: no-undef, no-unreachable-loop, no-restricted-exports and
     // react/require-render-return. Nursery rules can change in an oxlint upgrade. Without this option they run from ESLint's
     // code instead. import/export and import/named use oxlint's version either way.
@@ -668,3 +668,5 @@ export default await buildOxlintConfig({
         },
     ],
 });
+
+export default {...config, options: {...config.options, reportUnusedDisableDirectives: 'error'}};
