@@ -45,11 +45,19 @@ const convertHeicImage: HeicConverterFunction = (file, {onSuccess = () => {}, on
     const fetchBlobPromise = fetch(file.uri).then((response) => response.blob());
 
     Promise.all([libraryPromise, fetchBlobPromise])
-        .then(([heicConverter, blob]) => {
+        .then(async ([heicConverter, blob]) => {
             const fileName = file.name ?? 'temp-file.heic';
             const fileFromBlob = new File([blob], fileName, {type: blob.type});
 
-            // Strategy 1: Try heic-to library
+            // Strategy 1: Safari decodes HEIC itself, several times faster than heic-to, so try the browser first at full size.
+            // Browsers that can't decode HEIC reject right away and we go on with the library.
+            const browserConvertedFile = await canvasFallback(fileFromBlob, fileName, false).catch(() => undefined);
+            if (browserConvertedFile) {
+                onSuccess(browserConvertedFile);
+                return;
+            }
+
+            // Strategy 2: Try heic-to library
             if (heicConverter && typeof heicConverter.heicTo === 'function') {
                 return (heicConverter.isHeic as (file: File) => Promise<boolean>)(fileFromBlob).then((isHEIC) => {
                     if (isHEIC || hasHeicOrHeifExtension(file)) {
@@ -62,7 +70,7 @@ const convertHeicImage: HeicConverterFunction = (file, {onSuccess = () => {}, on
                                 onSuccess(jpegFile as FileObject);
                             })
                             .catch(() => {
-                                // Strategy 2: Canvas fallback
+                                // Strategy 3: Canvas fallback, with the photo made smaller
                                 return canvasFallback(fileFromBlob, fileName)
                                     .then(onSuccess)
                                     .catch((err) => {
