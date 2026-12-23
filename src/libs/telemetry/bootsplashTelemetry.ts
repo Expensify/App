@@ -26,7 +26,6 @@ type BootsplashGateStatus = {
     isNavigationReady: boolean;
     preferredLocale: Locale | undefined;
     shouldInit: boolean;
-    shouldHideSplash: boolean;
     isAuthenticated: boolean;
     updateRequired: boolean | undefined;
     lastVisitedPath: string | undefined;

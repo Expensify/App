@@ -1,9 +1,12 @@
 package com.expensify.bootsplash
 
+import android.view.View
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.module.annotations.ReactModule
+import com.facebook.react.uimanager.IllegalViewOperationException
+import com.facebook.react.uimanager.UIManagerHelper
 
 @ReactModule(name = NativeBootSplashSpec.NAME)
 class BootSplashModule(reactContext: ReactApplicationContext) :
@@ -23,7 +26,19 @@ class BootSplashModule(reactContext: ReactApplicationContext) :
         BootSplash.onReactHostDestroyed(dialogGeneration)
     }
 
-    override fun hide(promise: Promise) {
-        BootSplash.hide(promise)
+    override fun hide(viewTag: Double?, promise: Promise) {
+        if (viewTag == null) {
+            BootSplash.hide(promise)
+            return
+        }
+        BootSplash.hide(promise) { findView(viewTag.toInt()) }
     }
+
+    private fun findView(tag: Int): View? =
+        try {
+            UIManagerHelper.getUIManagerForReactTag(reactApplicationContext, tag)?.resolveView(tag)
+        } catch (ignored: IllegalViewOperationException) {
+            // The view has not been created yet.
+            null
+        }
 }

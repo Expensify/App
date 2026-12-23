@@ -2,6 +2,7 @@ package com.expensify.bootsplash
 
 import android.app.Activity
 import android.os.Build
+import android.view.Choreographer
 import android.view.View
 import android.view.ViewTreeObserver
 import android.window.SplashScreenView
@@ -65,9 +66,37 @@ object BootSplash {
         hideAndResolvePromises(animated = false)
     }
 
+    /** Hides the splash with the exit animation, once findView returns a view that is on screen. */
+    internal fun hide(promise: Promise, findView: () -> View?) {
+        promiseQueue.add(promise)
+        UiThreadUtil.runOnUiThread { hideOnceAttached(findView) }
+    }
+
     internal fun hide(promise: Promise) {
         promiseQueue.add(promise)
         hideAndResolvePromises(animated = true)
+    }
+
+    /**
+     * React Native mounts a commit later than JS makes it, and the time between them depends on how busy the JS thread is.
+     * Checking on every frame starts the exit as soon as the view is there, without another call from JS.
+     */
+    private fun hideOnceAttached(findView: () -> View?) {
+        // Another hide() call already removed the splash.
+        if (dialog == null) {
+            resolvePromises()
+            return
+        }
+
+        val isAttached = findView()?.isAttachedToWindow == true
+        Choreographer.getInstance().postFrameCallback {
+            // The view was attached before this frame, so the frame that shows it has been drawn.
+            if (isAttached) {
+                hideAndResolvePromises(animated = true)
+            } else {
+                hideOnceAttached(findView)
+            }
+        }
     }
 
     /**
