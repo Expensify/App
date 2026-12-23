@@ -465,19 +465,26 @@ function computeReportAttributes(
         }
 
         // A thread on a bill's or linked invoice's history is named after it, so it follows the parent report and its bill link.
-        const billPayParentKeys = new Set([
-            ...Object.keys(reportUpdates),
-            // The bill link can arrive or go away, so any invoice NVP change counts.
-            ...Object.keys(reportNameValuePairsUpdates).map(getReportKey),
-        ]);
-        for (const parentReportKey of billPayParentKeys) {
-            const parentReportType = reports[parentReportKey]?.type;
-            if (parentReportType !== CONST.REPORT.TYPE.BILL && parentReportType !== CONST.REPORT.TYPE.INVOICE) {
-                continue;
-            }
-            for (const reportAction of Object.values(reportActions?.[parentReportKey.replace(ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.COLLECTION.REPORT_ACTIONS)] ?? {})) {
-                if (isBillPayHistoryActionType(reportAction) && reportAction.childReportID) {
-                    reportKeysToRecompute.set(`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`, true);
+        // The bill link can arrive or go away, so any invoice name-value pair change counts.
+        for (const updates of [reportUpdates, reportNameValuePairsUpdates]) {
+            const isReportUpdate = updates === reportUpdates;
+            for (const key in updates) {
+                if (!Object.hasOwn(updates, key)) {
+                    continue;
+                }
+                const parentReportKey = isReportUpdate ? key : getReportKey(key);
+                // A report that changed together with its name-value pairs was already handled in the first pass.
+                if (!isReportUpdate && Object.hasOwn(reportUpdates, parentReportKey)) {
+                    continue;
+                }
+                const parentReportType = reports[parentReportKey]?.type;
+                if (parentReportType !== CONST.REPORT.TYPE.BILL && parentReportType !== CONST.REPORT.TYPE.INVOICE) {
+                    continue;
+                }
+                for (const reportAction of Object.values(reportActions?.[parentReportKey.replace(ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.COLLECTION.REPORT_ACTIONS)] ?? {})) {
+                    if (isBillPayHistoryActionType(reportAction) && reportAction.childReportID) {
+                        reportKeysToRecompute.set(`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`, true);
+                    }
                 }
             }
         }
