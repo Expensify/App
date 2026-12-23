@@ -3,6 +3,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import * as API from '@libs/API';
 import type {MarkTransactionViolationAsResolvedParams, RejectExpenseReportParams, RejectMoneyRequestParams, SetNameValuePairParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {getRejectToStartAccountID, isBillReport} from '@libs/BillUtils';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
@@ -45,7 +46,10 @@ import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
-import {getAllTransactions, getAllTransactionViolations} from '.';
+import type AdditionalPayOnyxData from './types/AdditionalPayOnyxData';
+
+import {getAllTransactionViolations} from '.';
+import mergeAdditionalPayOnyxData from './mergeAdditionalPayOnyxData';
 
 type RejectMoneyRequestData = {
     optimisticData: Array<
@@ -113,6 +117,7 @@ function dismissRejectUseExplanation() {
  */
 type PrepareRejectMoneyRequestDataParams = {
     transactionID: string;
+    transaction: OnyxEntry<OnyxTypes.Transaction>;
     reportID: string;
     comment: string;
     policy: OnyxEntry<OnyxTypes.Policy>;
@@ -133,6 +138,7 @@ type PrepareRejectMoneyRequestDataParams = {
 
 function prepareRejectMoneyRequestData({
     transactionID,
+    transaction,
     reportID,
     comment,
     policy,
@@ -148,12 +154,10 @@ function prepareRejectMoneyRequestData({
     isChatReportArchived,
     allReports,
 }: PrepareRejectMoneyRequestDataParams): RejectMoneyRequestData | undefined {
-    const allTransactions = getAllTransactions();
     // TODO: https://github.com/Expensify/App/issues/66512
     // eslint-disable-next-line @typescript-eslint/no-deprecated
     const allTransactionViolations = getAllTransactionViolations();
 
-    const transaction = allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
     const transactionAmount = getAmount(transaction);
     const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
     const policyExpenseChat = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`];
@@ -174,7 +178,7 @@ function prepareRejectMoneyRequestData({
 
     let movedToReport;
     let rejectedToReportID = options?.sharedRejectedToReportID;
-    let urlToNavigateBack;
+    let urlToNavigateBack: Route | undefined;
     let reportPreviewAction: OnyxTypes.ReportAction | undefined;
     let createdIOUReportActionID;
     let expenseCreatedReportActionID;
@@ -381,7 +385,8 @@ function prepareRejectMoneyRequestData({
             } else if (isUserOnSearchMoneyRequestReport) {
                 // Go back based on backTo param of the current route
                 const lastRouteParams = lastRoute?.params;
-                urlToNavigateBack = lastRouteParams && 'backTo' in lastRouteParams ? lastRouteParams?.backTo : undefined;
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- backTo is a route string read from the current URL, and nothing checks a string against Route at runtime
+                urlToNavigateBack = lastRouteParams && 'backTo' in lastRouteParams ? (lastRouteParams?.backTo as Route) : undefined;
             } else {
                 // Go back to the expense chat
                 urlToNavigateBack = ROUTES.REPORT_WITH_ID.getRoute(report.chatReportID);
@@ -961,7 +966,7 @@ function prepareRejectMoneyRequestData({
         expenseCreatedReportActionID,
     };
 
-    return {optimisticData, successData, failureData, parameters, urlToNavigateBack: urlToNavigateBack as Route};
+    return {optimisticData, successData, failureData, parameters, urlToNavigateBack};
 }
 
 function rejectMoneyRequest(params: Omit<PrepareRejectMoneyRequestDataParams, 'shouldUseBulkAction'>): Route | undefined {
@@ -1060,9 +1065,10 @@ function rejectExpenseReport(
     isTrackIntentUser: boolean | undefined,
     delegateAccountID: number | undefined,
     rules: OnyxCollection<OnyxTypes.Rule>,
+    additionalOnyxData?: AdditionalPayOnyxData,
 ) {
     const {reportID} = report;
-    const isRejectToSubmitter = targetAccountID === report.ownerAccountID;
+    const isRejectToSubmitter = targetAccountID === getRejectToStartAccountID(report);
     const baseTimestamp = DateUtils.getDBTime();
     const optimisticRejectAction = buildOptimisticReportLevelRejectAction(
         isRejectToSubmitter,
@@ -1082,144 +1088,6 @@ function rejectExpenseReport(
         DateUtils.addMillisecondsFromDateTime(baseTimestamp, 1),
     );
 
-    const optimisticStateNum = isRejectToSubmitter ? CONST.REPORT.STATE_NUM.OPEN : CONST.REPORT.STATE_NUM.SUBMITTED;
-    const optimisticStatusNum = isRejectToSubmitter ? CONST.REPORT.STATUS_NUM.OPEN : CONST.REPORT.STATUS_NUM.SUBMITTED;
-
-    // Rejecting either reopens the report or sends it to targetAccountID, so the next approver is never looked up and personalDetailsByLogins isn't needed.
-    const optimisticNextStep = isRejectToSubmitter
-        ? buildOptimisticNextStep({
-              report,
-              predictedNextStatus: CONST.REPORT.STATUS_NUM.OPEN,
-              isRejectedReport: true,
-              isTrackIntentUser,
-              rules,
-              personalDetailsByLogins: undefined,
-          })
-        : buildOptimisticNextStep({
-              report,
-              predictedNextStatus: CONST.REPORT.STATUS_NUM.SUBMITTED,
-              bypassNextApproverID: targetAccountID,
-              isTrackIntentUser,
-              rules,
-              personalDetailsByLogins: undefined,
-          });
-
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-            value: {
-                managerID: targetAccountID,
-                stateNum: optimisticStateNum,
-                statusNum: optimisticStatusNum,
-                pendingFields: {
-                    partial: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                    nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                },
-                nextStep: optimisticNextStep,
-            },
-        },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: {
-                [optimisticRejectAction.reportActionID]: {
-                    ...(optimisticRejectAction as OnyxTypes.ReportAction),
-                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-                },
-                [optimisticCommentAction.reportActionID]: {
-                    ...(optimisticCommentAction as OnyxTypes.ReportAction),
-                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-                },
-            },
-        },
-    ];
-
-    if (report.parentReportID && report.parentReportActionID) {
-        optimisticData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`,
-            value: {
-                [report.parentReportActionID]: {
-                    childStateNum: optimisticStateNum,
-                    childStatusNum: optimisticStatusNum,
-                },
-            },
-        });
-    }
-
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-            value: {
-                pendingFields: {
-                    partial: null,
-                    nextStep: null,
-                },
-                errorFields: {
-                    partial: null,
-                },
-            },
-        },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: {
-                [optimisticRejectAction.reportActionID]: {
-                    pendingAction: null,
-                },
-                [optimisticCommentAction.reportActionID]: {
-                    pendingAction: null,
-                },
-            },
-        },
-    ];
-
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-            value: {
-                managerID: report.managerID,
-                stateNum: report.stateNum,
-                statusNum: report.statusNum,
-                pendingFields: {
-                    partial: null,
-                    nextStep: null,
-                },
-                errorFields: {
-                    partial: getMicroSecondOnyxErrorWithTranslationKey('iou.rejectReport.couldNotReject'),
-                },
-                nextStep: report.nextStep ?? null,
-            },
-        },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: {
-                [optimisticCommentAction.reportActionID]: {
-                    ...(optimisticCommentAction as OnyxTypes.ReportAction),
-                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-                    errors: getMicroSecondOnyxErrorWithTranslationKey('iou.rejectReport.couldNotReject'),
-                },
-            },
-        },
-    ];
-
-    if (report.parentReportID && report.parentReportActionID) {
-        failureData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`,
-            value: {
-                [report.parentReportActionID]: {
-                    childStateNum: report.stateNum,
-                    childStatusNum: report.statusNum,
-                },
-            },
-        });
-    }
-
     const parameters: RejectExpenseReportParams = {
         reportID,
         targetAccountID,
@@ -1228,7 +1096,183 @@ function rejectExpenseReport(
         rejectedCommentReportActionID: optimisticCommentAction.reportActionID,
     };
 
-    API.write(WRITE_COMMANDS.REJECT_EXPENSE_REPORT, parameters, {optimisticData, successData, failureData});
+    let optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>>;
+    let successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>>;
+    let failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>>;
+
+    // Rejecting a bill back to the start deletes the bill and moves the rejection and comment onto the vendor's invoice.
+    // Remove the bill optimistically, clear its actions on success without merging a ghost report back, and restore it on failure.
+    if (isBillReport(report) && isRejectToSubmitter) {
+        optimisticData = [
+            {
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                value: null,
+            },
+        ];
+        successData = [
+            {
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+                value: null,
+            },
+        ];
+        failureData = [
+            {
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                value: {
+                    ...report,
+                    errors: {
+                        ...report.errors,
+                        ...getMicroSecondOnyxErrorWithTranslationKey('iou.rejectReport.couldNotReject'),
+                    },
+                },
+            },
+        ];
+    } else {
+        const optimisticStateNum = isRejectToSubmitter ? CONST.REPORT.STATE_NUM.OPEN : CONST.REPORT.STATE_NUM.SUBMITTED;
+        // Auth changes the approver without changing the closed status that a canceled payment can leave on a submitted bill.
+        const previousApproverStatusNum = isBillReport(report) && report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED ? CONST.REPORT.STATUS_NUM.CLOSED : CONST.REPORT.STATUS_NUM.SUBMITTED;
+        const optimisticStatusNum = isRejectToSubmitter ? CONST.REPORT.STATUS_NUM.OPEN : previousApproverStatusNum;
+
+        // Rejecting either reopens the report or sends it to targetAccountID, so the next approver is never looked up and personalDetailsByLogins isn't needed.
+        const optimisticNextStep = isRejectToSubmitter
+            ? buildOptimisticNextStep({
+                  report,
+                  predictedNextStatus: CONST.REPORT.STATUS_NUM.OPEN,
+                  isRejectedReport: true,
+                  isTrackIntentUser,
+                  rules,
+                  personalDetailsByLogins: undefined,
+              })
+            : buildOptimisticNextStep({
+                  report,
+                  predictedNextStatus: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                  bypassNextApproverID: targetAccountID,
+                  isTrackIntentUser,
+                  rules,
+                  personalDetailsByLogins: undefined,
+              });
+
+        optimisticData = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                value: {
+                    managerID: targetAccountID,
+                    stateNum: optimisticStateNum,
+                    statusNum: optimisticStatusNum,
+                    pendingFields: {
+                        partial: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                        nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                    },
+                    nextStep: optimisticNextStep,
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+                value: {
+                    [optimisticRejectAction.reportActionID]: {
+                        ...(optimisticRejectAction as OnyxTypes.ReportAction),
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                    },
+                    [optimisticCommentAction.reportActionID]: {
+                        ...(optimisticCommentAction as OnyxTypes.ReportAction),
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                    },
+                },
+            },
+        ];
+
+        if (report.parentReportID && report.parentReportActionID) {
+            optimisticData.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`,
+                value: {
+                    [report.parentReportActionID]: {
+                        childStateNum: optimisticStateNum,
+                        childStatusNum: optimisticStatusNum,
+                    },
+                },
+            });
+        }
+
+        successData = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                value: {
+                    pendingFields: {
+                        partial: null,
+                        nextStep: null,
+                    },
+                    errorFields: {
+                        partial: null,
+                    },
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+                value: {
+                    [optimisticRejectAction.reportActionID]: {
+                        pendingAction: null,
+                    },
+                    [optimisticCommentAction.reportActionID]: {
+                        pendingAction: null,
+                    },
+                },
+            },
+        ];
+
+        failureData = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                value: {
+                    managerID: report.managerID,
+                    stateNum: report.stateNum,
+                    statusNum: report.statusNum,
+                    pendingFields: {
+                        partial: null,
+                        nextStep: null,
+                    },
+                    errorFields: {
+                        partial: getMicroSecondOnyxErrorWithTranslationKey('iou.rejectReport.couldNotReject'),
+                    },
+                    nextStep: report.nextStep ?? null,
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+                value: {
+                    [optimisticCommentAction.reportActionID]: {
+                        ...(optimisticCommentAction as OnyxTypes.ReportAction),
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                        errors: getMicroSecondOnyxErrorWithTranslationKey('iou.rejectReport.couldNotReject'),
+                    },
+                },
+            },
+        ];
+
+        if (report.parentReportID && report.parentReportActionID) {
+            failureData.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`,
+                value: {
+                    [report.parentReportActionID]: {
+                        childStateNum: report.stateNum,
+                        childStatusNum: report.statusNum,
+                    },
+                },
+            });
+        }
+    }
+
+    API.write(WRITE_COMMANDS.REJECT_EXPENSE_REPORT, parameters, mergeAdditionalPayOnyxData({optimisticData, successData, failureData}, additionalOnyxData));
 }
 
 export {dismissRejectUseExplanation, prepareRejectMoneyRequestData, rejectMoneyRequest, markRejectViolationAsResolved, rejectExpenseReport};

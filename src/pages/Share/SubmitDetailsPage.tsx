@@ -1,5 +1,5 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import LocationPermissionModal from '@components/LocationPermissionModal';
 import ScanConfirmationList from '@components/MoneyRequestConfirmationList/variants/ScanConfirmationList';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -44,7 +44,8 @@ import getCurrentPositionWithinCap from '@libs/getCurrentPosition/getCurrentPosi
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getDefaultReimbursableForPolicy, getExistingTransactionID, isLookingAroundSearchRoutingActive, resolveReportForMoneyRequest} from '@libs/IOUUtils';
 import cleanupAndNavigateAfterExpenseCreate from '@libs/Navigation/helpers/cleanupAndNavigateAfterExpenseCreate';
-import Navigation from '@libs/Navigation/Navigation';
+import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
+import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import type {ShareNavigatorParamList} from '@libs/Navigation/types';
 import {rand64} from '@libs/NumberUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
@@ -52,14 +53,15 @@ import {getParticipantsOption, getReportOption} from '@libs/OptionsListUtils';
 import {hasOnlyPersonalPolicies as hasOnlyPersonalPoliciesUtil, resolveCurrentTaxCode} from '@libs/PolicyUtils';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {shouldValidateFile} from '@libs/ReceiptUtils';
-import {getReportOrDraftReport, isMoneyRequestReport, isSelfDM} from '@libs/ReportUtils';
+import {buildOptimisticSelfDMReport, isMoneyRequestReport, isPolicyExpenseChat as isPolicyExpenseChatReportUtil, isSelfDM} from '@libs/ReportUtils';
+import {getSearchKeyForDataType} from '@libs/SearchKeyUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
 import {cancelSpan, endSpan} from '@libs/telemetry/activeSpans';
 import {logReceiptAdoptFailed, logReceiptCaptured, logReceiptSubmitted, mintAndStampReceiptTraceId} from '@libs/telemetry/ReceiptObservability';
 import {cancelTracking} from '@libs/telemetry/submitFollowUpAction';
 import {getDefaultTaxCode, getIsFromGlobalCreate, getTaxValue, hasAllManuallyEnteredScanFields} from '@libs/TransactionUtils';
 
 import DraftWorkspaceOpener from '@pages/iou/request/step/confirmation/DraftWorkspaceOpener';
-import getSubmitExpensePreMountDestinationRoute from '@pages/iou/request/step/confirmation/getSubmitExpensePreMountDestinationRoute';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -75,6 +77,7 @@ import {hasSeenTourSelector} from '@selectors/Onboarding';
 import {validTransactionDraftsSelector} from '@selectors/TransactionDraft';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import {showErrorAlert} from './ShareRootPage';
 import useShareFileSizeValidation from './useShareFileSizeValidation';
@@ -100,18 +103,27 @@ function SubmitDetailsPage({
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
     const transactionReport = useReportOrReportDraft(transaction?.reportID);
     const [reportNameValuePair] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(transactionReport?.reportID)}`);
-    const iouType = isSelfDM(report) ? CONST.IOU.TYPE.TRACK : CONST.IOU.TYPE.SUBMIT;
+    // Picking None in the Report row moves the draft to the self DM, so from then on the expense is tracked there instead
+    // of submitted to the chat it was shared to: what it shows, how it's sent and where the user lands all follow the draft.
+    // Setting the draft up still goes by the shared-to chat, which would otherwise start the draft over.
+    const draftParticipant = transaction?.participants?.at(0);
+    const draftParticipantReport = useReportOrReportDraft(draftParticipant?.reportID);
+    // An account with no self DM yet only has the one the Report picker built, under the ID it saved on the draft.
+    const unsavedSelfDMReport =
+        draftParticipant?.isSelfDM && draftParticipant.reportID && !draftParticipantReport ? buildOptimisticSelfDMReport(DateUtils.getDBTime(), draftParticipant.reportID) : undefined;
+    const destinationReport = draftParticipant?.isSelfDM ? (draftParticipantReport ?? unsavedSelfDMReport) : report;
+    const isSelfDMDestination = isSelfDM(destinationReport);
+    const iouType = isSelfDMDestination ? CONST.IOU.TYPE.TRACK : CONST.IOU.TYPE.SUBMIT;
     // Self-DM's FAKE policyID can't load real policy data — usePolicyForTransaction resolves the active workspace instead.
     const {policy} = usePolicyForTransaction({
         transaction,
-        reportPolicyID: getIOURequestPolicyID(transaction, report),
+        reportPolicyID: getIOURequestPolicyID(transaction, destinationReport),
         action: CONST.IOU.ACTION.CREATE,
         iouType,
         isPerDiemRequest: false,
     });
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`);
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`);
-    const [lastLocationPermissionPrompt] = useOnyx(ONYXKEYS.NVP_LAST_LOCATION_PERMISSION_PROMPT);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
@@ -138,11 +150,6 @@ function SubmitDetailsPage({
     const personalPolicy = usePersonalPolicy();
     const [startLocationPermissionFlow, setStartLocationPermissionFlow] = useState(false);
     const [isConfirming, setIsConfirming] = useState(false);
-    // Set when the destination report didn't exist at submit time (e.g. a brand-new recipient) — the expense create
-    // writes it optimistically, and we keep the confirm button in its loading state until it lands so dismissing doesn't flash the inbox.
-    const [pendingNavigationReportID, setPendingNavigationReportID] = useState<string | undefined>(undefined);
-    const [pendingNavigationReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(pendingNavigationReportID)}`);
-    const hasStartedPendingNavigation = useRef(false);
     const formHasBeenSubmitted = useRef(false);
     const hasCalledReveal = useRef(false);
     const [userLocation] = useOnyx(ONYXKEYS.USER_LOCATION);
@@ -196,13 +203,28 @@ function SubmitDetailsPage({
     // currency stays on the draft, so a live read would let the next re-seed swap it for the policy's currency.
     const enteredCurrencyRef = useRef<string | undefined>(undefined);
 
+    // Report > None moved the draft off the chat it was shared to. Setting it up again re-seeds it from that chat, which
+    // would put it back there.
+    const hasMovedDraftToSelfDM = isSelfDMDestination && !isSelfDM(report);
+    // The draft is shared with the other create flows, so one left on the self DM or on a report by them must still be
+    // set up here first. Holds the chat the draft was set up for.
+    const setUpForReportIDRef = useRef<string | undefined>(undefined);
+
     useEffect(() => {
-        if (transaction?.isAmountSet && transaction.currency) {
+        if ((transaction?.isAmountSet || transaction?.isCurrencySet) && transaction.currency) {
             enteredCurrencyRef.current = transaction.currency;
         }
 
+        // Read when late data re-runs this, rather than listed below: listing it would re-seed the draft from the chat the
+        // moment the user picks a report there again, replacing the one they picked.
+        const hasSetUpDraft = setUpForReportIDRef.current === reportOrAccountID;
+        if (hasSetUpDraft && hasMovedDraftToSelfDM) {
+            return;
+        }
+        setUpForReportIDRef.current = reportOrAccountID;
+
         initMoneyRequest({
-            reportID: reportOrAccountID,
+            reportID: hasSetUpDraft ? (transaction?.reportID ?? reportOrAccountID) : reportOrAccountID,
             policy,
             personalPolicy,
             currentIouRequestType: transaction?.iouRequestType,
@@ -228,6 +250,7 @@ function SubmitDetailsPage({
         hasOnlyPersonalPolicies,
         enteredDate,
         transaction?.isAmountSet,
+        transaction?.isCurrencySet,
         transaction?.currency,
     ]);
 
@@ -256,11 +279,11 @@ function SubmitDetailsPage({
     // Validate the same source that performUpload reads — so Replace/Crop to an oversized file is still caught before submit.
     useShareFileSizeValidation(currentReceiptSource, setErrorTitle, setErrorMessage, !errorTitle);
 
-    const selectedParticipants = unknownUserDetails ? [unknownUserDetails] : getMoneyRequestParticipantsFromReport(report, currentUserPersonalDetails.accountID);
+    const selectedParticipants = unknownUserDetails ? [unknownUserDetails] : getMoneyRequestParticipantsFromReport(destinationReport, currentUserPersonalDetails.accountID);
     const participants = selectedParticipants.map((participant) => {
         const privateIsArchived = privateIsArchivedMap[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${participant.reportID}`];
         return participant?.accountID
-            ? getParticipantsOption(participant, personalDetails, translate)
+            ? getParticipantsOption(participant, personalDetails, translate, formatPhoneNumber)
             : getReportOption({
                   participant,
                   privateIsArchived,
@@ -314,7 +337,7 @@ function SubmitDetailsPage({
     const listOfParticipants = participants.filter((participant) => participant.selected);
     const participant = listOfParticipants.at(0) ?? selectedParticipants.at(0);
     const reportToSubmit = resolveReportForMoneyRequest({transaction, transactionReport, routeReport: report, reportNameValuePair, rules});
-    const postSubmitNavigationReportID = (isSelfDM(report) ? report : reportToSubmit)?.reportID ?? reportOrAccountID;
+    const postSubmitNavigationReportID = (isSelfDMDestination ? destinationReport : reportToSubmit)?.reportID ?? reportOrAccountID;
     const isIouReport = isMoneyRequestReport(reportToSubmit);
     const policyTagsForRequestMoney = useMoneyRequestPolicyTags({
         moneyRequestReportID: isIouReport ? reportToSubmit?.reportID : undefined,
@@ -322,80 +345,25 @@ function SubmitDetailsPage({
         participantReportID: participant?.reportID,
     });
 
-    const hasNavigationDestination = !!transaction && !!postSubmitNavigationReportID;
-    // Empty draft skips REPORT_DRAFT fallback — report must be in COLLECTION.REPORT to render behind the share modal.
-    const destinationReportInCollection = hasNavigationDestination ? getReportOrDraftReport({reportID: postSubmitNavigationReportID, reportDraft: {}}) : undefined;
-    // Destination report isn't in COLLECTION.REPORT yet (e.g. a recipient with no existing chat) — it will only
-    // exist after the expense create writes it optimistically, so pre-mounting is impossible.
-    const isDestinationReportMissing = hasNavigationDestination && !destinationReportInCollection?.reportID;
-    // Keep pre-mount off while pending navigation owns the reveal — otherwise once the optimistic
-    // report lands, isDestinationReportMissing flips false and usePreMountDestination would schedule
-    // a narrow pre-insert alongside the pending revealRouteBeforeDismissingModal (dual nav).
-    const preMountDestinationRoute = getSubmitExpensePreMountDestinationRoute({
-        isTransactionReady: hasNavigationDestination && !isDestinationReportMissing && !pendingNavigationReportID,
-        destinationReportID: postSubmitNavigationReportID,
-        destinationReport: destinationReportInCollection,
-        isFromGlobalCreate: false,
-        canPreInsertSearch: false,
-        iouType,
-        isCreatingTrackExpense,
-        isSelfDMDestination: isSelfDM(report),
-        isOptimisticNewChatDestination: false,
-        isLookingAroundUser,
-        isMovingTransactionFromTrackExpense: false,
+    // Capture the original destination once: pre-inserting Search changes the navigation state behind the modal.
+    const [preMountDestinationRoute] = useState(() => {
+        const expensesQuery = buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+        const expensesSearchKey = getSearchKeyForDataType(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        const currentSearchParams = getSearchRootParamsFromRootState(navigationRef.getRootState(), false);
+        const currentSearchQuery = currentSearchParams ? buildSearchQueryJSON(currentSearchParams.q) : undefined;
+        const isAlreadyOnExpenses =
+            !Navigation.getIsFullscreenPreInsertedUnderRHP() &&
+            isSearchTopmostFullScreenRoute() &&
+            currentSearchParams?.searchKey === expensesSearchKey &&
+            currentSearchQuery &&
+            buildSearchQueryString(currentSearchQuery) === expensesQuery;
+
+        return isAlreadyOnExpenses ? undefined : ROUTES.SEARCH_ROOT.getRoute({query: expensesQuery, searchKey: expensesSearchKey});
     });
 
-    const {reveal: revealPreMountDestination, cleanupPreMount} = usePreMountDestination(preMountDestinationRoute, {
+    const {reveal: revealPreMountDestination, cleanupPreMount} = usePreMountDestination(transaction ? preMountDestinationRoute : undefined, {
         shouldPreservePreInsertedRouteOnUnmount: () => hasCalledReveal.current,
     });
-
-    // Single entry point for the pending-navigation reveal — the ref guard makes it safe to call from either
-    // path below, so whichever fires first wins and the other becomes a no-op.
-    const revealPendingNavigation = (reportID: string) => {
-        if (hasStartedPendingNavigation.current) {
-            return;
-        }
-        hasStartedPendingNavigation.current = true;
-        Navigation.revealRouteBeforeDismissingModal(ROUTES.REPORT_WITH_ID.getRoute(reportID), {
-            afterTransition: () => {
-                setIsConfirming(false);
-            },
-        });
-    };
-
-    // Once the optimistically created destination report lands in Onyx, reveal it directly over the modal —
-    // navigating before it exists would dismiss to the inbox and flash it while the report screen mounts.
-    useEffect(() => {
-        if (!pendingNavigationReportID || !pendingNavigationReport?.reportID) {
-            return;
-        }
-        revealPendingNavigation(pendingNavigationReportID);
-    }, [pendingNavigationReportID, pendingNavigationReport?.reportID, revealPendingNavigation]);
-
-    // Fallback: if optimistic report lands under different ID, still reveal to intended destination after timeout.
-    useEffect(() => {
-        if (!pendingNavigationReportID || hasStartedPendingNavigation.current || pendingNavigationReport?.reportID) {
-            return;
-        }
-
-        const timeoutId = setTimeout(() => revealPendingNavigation(pendingNavigationReportID), 500);
-
-        return () => clearTimeout(timeoutId);
-    }, [pendingNavigationReportID, pendingNavigationReport?.reportID, revealPendingNavigation]);
-
-    // Timeout for pending report arrival — if optimistic write doesn't land within 5s, something's broken anyway.
-    // Fallback dismisses spinner and lets user navigate back without indefinite hang.
-    useEffect(() => {
-        if (!pendingNavigationReportID) {
-            return;
-        }
-
-        const timeoutId = setTimeout(() => {
-            setIsConfirming(false);
-        }, 5000);
-
-        return () => clearTimeout(timeoutId);
-    }, [pendingNavigationReportID]);
 
     const finishRequestAndNavigate = (receipt: Receipt, gpsPoint?: GpsPoint) => {
         if (!transaction || !participant) {
@@ -412,15 +380,17 @@ function SubmitDetailsPage({
             receiptTraceId: receipt.receiptTraceId,
             draftTransactionID: transaction.transactionID,
             transactionID: optimisticTransactionID,
-            command: isSelfDM(report) ? WRITE_COMMANDS.TRACK_EXPENSE : WRITE_COMMANDS.REQUEST_MONEY,
+            command: isSelfDMDestination ? WRITE_COMMANDS.TRACK_EXPENSE : WRITE_COMMANDS.REQUEST_MONEY,
             iouType,
         });
 
         const performExpenseCreate = () => {
-            if (isSelfDM(report)) {
+            if (isSelfDMDestination) {
                 trackExpense({
                     getCurrencyDecimals,
-                    report: report ?? {reportID: reportOrAccountID},
+                    // Without a report, trackExpense creates the missing self DM under the ID passed as optimisticChatReportID
+                    report: unsavedSelfDMReport ? undefined : (destinationReport ?? {reportID: reportOrAccountID}),
+                    optimisticChatReportID: unsavedSelfDMReport?.reportID,
                     isDraftPolicy: false,
                     isDraftChatReport: !!reportDraft,
                     participantParams: {payeeEmail: currentUserPersonalDetails.login, payeeAccountID: currentUserPersonalDetails.accountID, participant},
@@ -448,6 +418,7 @@ function SubmitDetailsPage({
                         gpsPoint,
                     },
                     existingTransaction: transaction,
+                    existingTransactionDraft: transaction,
                     isASAPSubmitBetaEnabled,
                     currentUser: {accountID: currentUserPersonalDetails.accountID, email: currentUserPersonalDetails.login ?? ''},
                     currentUserPersonalDetails,
@@ -462,6 +433,8 @@ function SubmitDetailsPage({
                     delegateAccountID,
                     reportActionsList: undefined,
                     rules,
+                    // Only used for the optimistic manager of a new workspace expense report, and expenses tracked in the self DM never create one
+                    personalDetailsByLogins: undefined,
                 });
             } else {
                 const existingTransactionDraft = existingTransactionID ? transactionDrafts?.[existingTransactionID] : undefined;
@@ -514,6 +487,7 @@ function SubmitDetailsPage({
                     optimisticChatReportID: routeReportID,
                     rules,
                     personalDetailsByLogins: getPersonalDetailsByLogin(),
+                    currentUserPersonalDetails,
                 });
             }
 
@@ -523,7 +497,7 @@ function SubmitDetailsPage({
         };
 
         const cleanupParams = {
-            report: isSelfDM(report) ? report : reportToSubmit,
+            report: isSelfDMDestination ? destinationReport : reportToSubmit,
             action: CONST.IOU.ACTION.CREATE,
             draftTransactionIDs,
             transactionID: optimisticTransactionID,
@@ -532,53 +506,19 @@ function SubmitDetailsPage({
             navigationReportID: postSubmitNavigationReportID,
             linkedTrackedExpenseReportAction: transaction.linkedTrackedExpenseReportAction,
             isLookingAroundUser,
-            isSelfDMDestination: isSelfDM(report),
-        };
-
-        const runExpenseCreateAndCleanup = (shouldNavigate: boolean) => {
-            performExpenseCreate();
-            cleanupAndNavigateAfterExpenseCreate({...cleanupParams, shouldNavigate});
+            isSelfDMDestination,
         };
 
         // Share never calls startTracking, so cancel any stale span from a prior flow to avoid the warning
         // at cleanupAndNavigateAfterExpenseCreate when shouldNavigate: false.
         cancelTracking();
 
-        if (preMountDestinationRoute) {
-            performExpenseCreate();
-            hasCalledReveal.current = true;
-            revealPreMountDestination(() => {
-                cleanupAndNavigateAfterExpenseCreate({...cleanupParams, shouldNavigate: false});
-                setIsConfirming(false);
-            });
-            return;
-        }
-
-        // Pre-mount wasn't possible because the destination report doesn't exist yet. Create the expense without
-        // navigating — the optimistic write creates the report — and let the pending-navigation effect reveal it
-        // once it lands. isConfirming stays true until the reveal transition ends, so the confirm button keeps
-        // its loading state exactly like the pre-mounted path.
-        if (isDestinationReportMissing) {
-            runExpenseCreateAndCleanup(false);
-            setPendingNavigationReportID(postSubmitNavigationReportID);
-            return;
-        }
-
-        // Wide layout fallback: destination exists but is not topmost — reveal it via dismissal modal instead of pre-insert.
-        const topmostReportId = Navigation.getTopmostReportId();
-        if (topmostReportId !== postSubmitNavigationReportID) {
-            performExpenseCreate();
-            hasCalledReveal.current = true;
-            Navigation.revealRouteBeforeDismissingModal(ROUTES.REPORT_WITH_ID.getRoute(postSubmitNavigationReportID), {
-                afterTransition: () => {
-                    cleanupAndNavigateAfterExpenseCreate({...cleanupParams, shouldNavigate: false});
-                    setIsConfirming(false);
-                },
-            });
-            return;
-        }
-
-        runExpenseCreateAndCleanup(true);
+        performExpenseCreate();
+        hasCalledReveal.current = true;
+        revealPreMountDestination(() => {
+            cleanupAndNavigateAfterExpenseCreate({...cleanupParams, shouldNavigate: false});
+            setIsConfirming(false);
+        });
     };
 
     const onSuccess = (file: File, locationPermissionGranted?: boolean) => {
@@ -639,8 +579,9 @@ function SubmitDetailsPage({
             );
     };
 
-    const onConfirm = (gpsRequired?: boolean) => {
+    const onConfirm = async (gpsRequired?: boolean) => {
         setIsConfirming(true);
+        const lastLocationPermissionPrompt = gpsRequired ? await Onyx.get(ONYXKEYS.NVP_LAST_LOCATION_PERMISSION_PROMPT) : undefined;
         const shouldStartLocationPermissionFlow =
             gpsRequired &&
             (!lastLocationPermissionPrompt ||
@@ -670,7 +611,7 @@ function SubmitDetailsPage({
                     senderPolicyID={senderPolicyID}
                     isOffline={isOffline}
                 />
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('iou.confirmDetails')}
                     onBackButtonPress={() => {
                         cleanupPreMount();
@@ -716,6 +657,9 @@ function SubmitDetailsPage({
                         onToggleBillable={setBillable}
                         onToggleReimbursable={setReimbursable}
                         isPolicyExpenseChat={isPolicyExpenseChat}
+                        // This page has no recipient row, so the Report row is the only way back to a report once None
+                        // moved the draft to the self DM. It follows the chat the receipt was shared to.
+                        shouldShowReportField={isPolicyExpenseChat || isPolicyExpenseChatReportUtil(report)}
                         policyID={policy?.id}
                         isConfirming={isConfirming}
                         onConfirm={() => onConfirm(!hasAllManuallyEnteredScanFields(transaction, !!isPolicyExpenseChat))}

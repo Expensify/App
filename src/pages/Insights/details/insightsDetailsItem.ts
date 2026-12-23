@@ -10,12 +10,14 @@ import {adjustTimeRangeToDateFilters, getTagGroupLabel} from '@libs/SearchUIUtil
 import {isInvalidMerchantValue, isValidDate} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
-import type {PersonalDetails} from '@src/types/onyx';
+import type {InsightsDetailsBiggestChange, InsightsDetailsBreakdown, PersonalDetails} from '@src/types/onyx';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {getMonth, getQuarter, getYear, parseISO} from 'date-fns';
+
+type InsightsDetailsBreakdownItem = InsightsDetailsBreakdown['items'][number];
 
 type InsightsDetailsItem = {
     /** Name of the item, or the label of the period */
@@ -77,6 +79,22 @@ function getRankingItemKey(groupBy: SearchGroupBy, group: RankingGroup): string 
         default:
             return undefined;
     }
+}
+
+/** Returns the key the Details panel's URL names a Biggest changes item by */
+function getBiggestChangeItemKey(change: InsightsDetailsBiggestChange): string {
+    if ('accountID' in change) {
+        return String(change.accountID);
+    }
+    if ('violation' in change) {
+        return change.violation;
+    }
+    return 'merchant' in change ? change.merchant : change.category;
+}
+
+/** Returns the key the Details panel's URL names a Breakdown item by. */
+function getBreakdownItemKey(item: InsightsDetailsBreakdownItem): string {
+    return 'accountID' in item ? String(item.accountID) : item.violation;
 }
 
 /** Returns the URL params the Details panel names a clicked group by. A period is trimmed to the chart's date range, as the chart labels it. */
@@ -177,5 +195,5 @@ function resolveInsightsDetailsItem({
     }
 }
 
-export {getInsightsDetailsItemParams, getPeriodTitle, getRankingItemKey, resolveInsightsDetailsItem};
-export type {RankingGroup};
+export {getBiggestChangeItemKey, getBreakdownItemKey, getInsightsDetailsItemParams, getPeriodTitle, getRankingItemKey, resolveInsightsDetailsItem};
+export type {InsightsDetailsItem, RankingGroup};

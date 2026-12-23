@@ -20,10 +20,16 @@ const LAST_READ_TIME = '2023-01-01 10:00:00.000';
 let mockIsAnonymousUser = false;
 let mockLastReadTime: string = LAST_READ_TIME;
 let mockLastReadTimeByReportID: Record<string, string> = {};
+let mockOfflineWindow: {lastOfflineAt?: Date; lastOnlineAt?: Date} = {};
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     __esModule: true,
     default: () => ({accountID: CURRENT_USER_ACCOUNT_ID}),
+}));
+
+jest.mock('@hooks/useNetworkWithOfflineStatus', () => ({
+    __esModule: true,
+    default: () => ({isOffline: false, lastOfflineAt: {current: mockOfflineWindow.lastOfflineAt}, lastOnlineAt: {current: mockOfflineWindow.lastOnlineAt}}),
 }));
 
 jest.mock('@hooks/useIsAnonymousUser', () => ({
@@ -72,6 +78,7 @@ describe('useUnreadMarker', () => {
         mockIsAnonymousUser = false;
         mockLastReadTime = LAST_READ_TIME;
         mockLastReadTimeByReportID = {};
+        mockOfflineWindow = {};
         mockUseOnyx.mockImplementation((key, options) => {
             const reportID = key.replace(ONYXKEYS.COLLECTION.REPORT, '');
             const report: FakeReport = {lastReadTime: mockLastReadTimeByReportID[reportID] ?? mockLastReadTime};
@@ -149,6 +156,26 @@ describe('useUnreadMarker', () => {
         expect(result.current.unreadMarkerReportActionIndex).toBe(0);
     });
 
+    it('drops the oldestUnread anchor on first open once "Mark all as read" covers the anchored message', () => {
+        // Given a chat opened from cache while OpenReport is pending, with the "New" line on its pagination anchor
+        const anchoredAction = makeAction('a', {created: '2023-01-01 11:00:00.000'});
+        const {result} = renderUnreadMarker({
+            sortedVisibleReportActions: [anchoredAction],
+            oldestUnreadReportActionID: 'a',
+            hasOnceLoadedReportActions: false,
+        });
+        expect(result.current.unreadMarkerReportActionID).toBe('a');
+
+        // When "Mark all as read" reads this chat up to a time after the anchored message
+        act(() => {
+            DeviceEventEmitter.emit(CONST.EVENTS.MARK_ALL_AS_READ, {[REPORT_ID]: '2023-01-01 12:00:00.000'});
+        });
+
+        // Then the stale anchor no longer brings the "New" line back
+        expect(result.current.unreadMarkerReportActionID).toBeNull();
+        expect(result.current.unreadMarkerReportActionIndex).toBe(-1);
+    });
+
     it('ignores the oldestUnread anchor once the report actions have loaded', () => {
         const readAction = makeAction('a', {created: '2023-01-01 09:00:00.000'});
         const {result} = renderUnreadMarker({
@@ -210,90 +237,64 @@ describe('useUnreadMarker', () => {
         expect(result.current.unreadMarkerReportActionIndex).toBe(-1);
     });
 
-    it('does not push the read watermark on a bulk history reveal without a session boundary (marker appears on the next render)', () => {
-        const greeting = makeAction(CONST.CONCIERGE_GREETING_ACTION_ID, {created: LAST_READ_TIME});
-        const createdAction = makeAction('created', {created: '2023-01-01 08:00:00.000', actionName: CONST.REPORT.ACTIONS.TYPE.CREATED});
-        const welcomeActions = [greeting, createdAction];
+    it('clears the marker when "Mark all as read" includes this report', () => {
+        // Given an open chat showing the "New" line on an unread message
+        const {result} = renderUnreadMarker({sortedVisibleReportActions: [makeAction('m1')]});
+        expect(result.current.unreadMarkerReportActionID).toBe('m1');
 
-        const {result, rerender} = renderHook(
-            (sortedVisibleReportActions: OnyxTypes.ReportAction[]) =>
-                useUnreadMarker({
-                    reportID: REPORT_ID,
-                    sortedVisibleReportActions,
-                    sortedReportActions: sortedVisibleReportActions,
-                    oldestUnreadReportActionID: undefined,
-                    isScrolledOverThreshold: false,
-                    hasOnceLoadedReportActions: true,
-                }),
-            {initialProps: welcomeActions},
-        );
+        // When "Mark all as read" reads this chat up to a later time
+        act(() => {
+            DeviceEventEmitter.emit(CONST.EVENTS.MARK_ALL_AS_READ, {[REPORT_ID]: '2023-01-01 12:00:00.000'});
+        });
+
+        // Then the "New" line goes away
         expect(result.current.unreadMarkerReportActionID).toBeNull();
-
-        const bumpedGreeting = makeAction(CONST.CONCIERGE_GREETING_ACTION_ID, {created: '2023-01-01 12:00:00.000'});
-        rerender([bumpedGreeting, createdAction]);
-        expect(result.current.unreadMarkerReportActionID).toBeNull();
-
-        const unreadMessage = makeAction('unread', {created: '2023-01-01 11:00:00.000'});
-        const readMessage = makeAction('read', {created: '2023-01-01 09:00:00.000'});
-        const fullHistory = [unreadMessage, readMessage, createdAction];
-        rerender(fullHistory);
-
-        rerender(fullHistory);
-        expect(result.current.unreadMarkerReportActionID).toBe('unread');
-        expect(result.current.unreadMarkerReportActionIndex).toBe(0);
+        expect(result.current.unreadMarkerReportActionIndex).toBe(-1);
     });
 
-    it('shows the marker immediately on the reveal render when a session boundary is provided ("Show history")', () => {
-        const sessionStartTime = '2023-01-01 11:30:00.000';
-        const greeting = makeAction(CONST.CONCIERGE_GREETING_ACTION_ID, {created: LAST_READ_TIME});
-        const createdAction = makeAction('created', {created: '2023-01-01 08:00:00.000', actionName: CONST.REPORT.ACTIONS.TYPE.CREATED});
+    it('clears the offline marker when "Mark all as read" covers the message received while offline', () => {
+        // Given the user just reconnected and a message sent while they were offline shows the "New" line
+        mockOfflineWindow = {lastOfflineAt: new Date('2000-01-01T00:00:00Z'), lastOnlineAt: new Date('2100-01-01T00:00:00Z')};
+        const {result} = renderUnreadMarker({sortedVisibleReportActions: [makeAction('m1')]});
+        expect(result.current.unreadMarkerReportActionID).toBe('m1');
 
-        const {result, rerender} = renderHook(
-            (sortedVisibleReportActions: OnyxTypes.ReportAction[]) =>
-                useUnreadMarker({
-                    reportID: REPORT_ID,
-                    sortedVisibleReportActions,
-                    sortedReportActions: sortedVisibleReportActions,
-                    oldestUnreadReportActionID: undefined,
-                    isScrolledOverThreshold: false,
-                    hasOnceLoadedReportActions: true,
-                    newMessageBoundaryTime: sessionStartTime,
-                }),
-            {initialProps: [greeting, createdAction]},
-        );
+        // When "Mark all as read" reads this chat up to a time after that message
+        act(() => {
+            DeviceEventEmitter.emit(CONST.EVENTS.MARK_ALL_AS_READ, {[REPORT_ID]: '2023-01-01 12:00:00.000'});
+        });
+
+        // Then the offline "New" line goes away too
         expect(result.current.unreadMarkerReportActionID).toBeNull();
-
-        const unreadMessage = makeAction('unread', {created: '2023-01-01 11:00:00.000'});
-        const readMessage = makeAction('read', {created: '2023-01-01 09:00:00.000'});
-        rerender([unreadMessage, readMessage, createdAction]);
-
-        expect(result.current.unreadMarkerReportActionID).toBe('unread');
-        expect(result.current.unreadMarkerReportActionIndex).toBe(0);
+        expect(result.current.unreadMarkerReportActionIndex).toBe(-1);
     });
 
-    it('still auto-reads a live message received while caught up when a session boundary is provided', () => {
-        const sessionStartTime = '2023-01-01 10:30:00.000';
-        const oldMessage = makeAction('old', {created: '2023-01-01 09:00:00.000'});
+    it('keeps the marker when "Mark all as read" only includes other reports', () => {
+        // Given an open chat showing the "New" line on an unread message
+        const {result} = renderUnreadMarker({sortedVisibleReportActions: [makeAction('m1')]});
 
-        const {result, rerender} = renderHook(
-            (sortedVisibleReportActions: OnyxTypes.ReportAction[]) =>
-                useUnreadMarker({
-                    reportID: REPORT_ID,
-                    sortedVisibleReportActions,
-                    sortedReportActions: sortedVisibleReportActions,
-                    oldestUnreadReportActionID: undefined,
-                    isScrolledOverThreshold: false,
-                    hasOnceLoadedReportActions: true,
-                    newMessageBoundaryTime: sessionStartTime,
-                }),
-            {initialProps: [oldMessage]},
-        );
+        // When "Mark all as read" only covers a different chat
+        act(() => {
+            DeviceEventEmitter.emit(CONST.EVENTS.MARK_ALL_AS_READ, {otherReport: '2023-01-01 12:00:00.000'});
+        });
+
+        // Then this chat keeps its "New" line
+        expect(result.current.unreadMarkerReportActionID).toBe('m1');
+    });
+
+    it('does not move the marker back when "Mark all as read" sends an older time', () => {
+        // Given an open chat that was already read past its newest message
+        const {result} = renderUnreadMarker({sortedVisibleReportActions: [makeAction('m1')]});
+        act(() => {
+            DeviceEventEmitter.emit(`unreadAction_${REPORT_ID}`, '2023-01-01 12:00:00.000');
+        });
         expect(result.current.unreadMarkerReportActionID).toBeNull();
 
-        const incoming = makeAction('incoming', {created: '2023-01-01 11:00:00.000'});
-        rerender([incoming, oldMessage]);
-        expect(result.current.unreadMarkerReportActionID).toBeNull();
-        rerender([incoming, oldMessage]);
+        // When "Mark all as read" sends an older read time for it
+        act(() => {
+            DeviceEventEmitter.emit(CONST.EVENTS.MARK_ALL_AS_READ, {[REPORT_ID]: '2023-01-01 10:30:00.000'});
+        });
+
+        // Then the marker does not come back
         expect(result.current.unreadMarkerReportActionID).toBeNull();
     });
 

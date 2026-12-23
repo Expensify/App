@@ -2,20 +2,16 @@ import {renderHook} from '@testing-library/react-native';
 
 import useOtherFeedsForFeedSelector from '@hooks/useOtherFeedsForFeedSelector';
 
-import {getVisibleCompanyCardFeedsForSelector} from '@libs/CardFeedUtils';
 import type {CardFeedForDisplay} from '@libs/CardFeedUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 
 import React from 'react';
 
 const currentPolicyID = 'policy_current';
 const otherPolicyID = 'policy_other';
-
-const mockDomainCollection = {
-    [`${ONYXKEYS.COLLECTION.DOMAIN}999`]: {email: 'admin@acme.corp'},
-};
 
 const mockPolicyCollection = {
     // POLICY collection entries are keyed by uppercase policy IDs, matching how the hook indexes them.
@@ -27,15 +23,11 @@ type MockUseLocalizeReturn = {translate: (phrase: string) => string};
 type MockUseThemeStylesReturn = {mr3: {marginRight: number}; cardIcon: Record<string, never>};
 type MockUseCardFeedErrorsReturn = {shouldShowRbrForFeedNameWithDomainID: Record<string, boolean>};
 type MockUseCompanyCardsReturn = {feedName?: string; companyCardFeeds: Record<string, {feed: string}>};
-type MockUseCurrentUserPersonalDetailsReturn = {accountID: number};
-type MockUseFeedKeysWithAssignedCardsReturn = Record<string, true> | undefined;
 
 const mockUseOnyx = jest.fn<MockUseOnyxReturn, [key: string]>();
 const mockUseCardFeedErrors = jest.fn<MockUseCardFeedErrorsReturn, []>();
 const mockUseCompanyCardFeedIcons = jest.fn<Record<string, never>, []>();
 const mockUseCompanyCards = jest.fn<MockUseCompanyCardsReturn, [{policyID: string}]>();
-const mockUseCurrentUserPersonalDetails = jest.fn<MockUseCurrentUserPersonalDetailsReturn, []>();
-const mockUseFeedKeysWithAssignedCards = jest.fn<MockUseFeedKeysWithAssignedCardsReturn, []>();
 const mockUseLocalize = jest.fn<MockUseLocalizeReturn, []>();
 const mockUseThemeIllustrations = jest.fn<Record<string, never>, []>();
 const mockUseThemeStyles = jest.fn<MockUseThemeStylesReturn, []>();
@@ -49,9 +41,10 @@ jest.mock('@hooks/useOnyx', () => ({
     default: (key: string): MockUseOnyxReturn => mockUseOnyx(key),
 }));
 
-jest.mock('@libs/CardFeedUtils', () => ({
+let mockVisibleCompanyFeeds: Array<CardFeedForDisplay<CompanyCardFeedWithNumber>> = [];
+jest.mock('@hooks/useVisibleCompanyCardFeeds', () => ({
     __esModule: true,
-    getVisibleCompanyCardFeedsForSelector: jest.fn(),
+    default: (select: (feeds: Array<CardFeedForDisplay<CompanyCardFeedWithNumber>>) => unknown) => select(mockVisibleCompanyFeeds),
 }));
 
 jest.mock('@libs/CardUtils', () => ({
@@ -76,16 +69,6 @@ jest.mock('@components/PlaidCardFeedIcon', () => ({
 jest.mock('@hooks/useCompanyCards', () => ({
     __esModule: true,
     default: ({policyID}: {policyID: string}): MockUseCompanyCardsReturn => mockUseCompanyCards({policyID}),
-}));
-
-jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
-    __esModule: true,
-    default: (): MockUseCurrentUserPersonalDetailsReturn => mockUseCurrentUserPersonalDetails(),
-}));
-
-jest.mock('@hooks/useFeedKeysWithAssignedCards', () => ({
-    __esModule: true,
-    default: (): MockUseFeedKeysWithAssignedCardsReturn => mockUseFeedKeysWithAssignedCards(),
 }));
 
 jest.mock('@hooks/useCardFeedErrors', () => ({
@@ -113,10 +96,8 @@ jest.mock('@hooks/useCompanyCardIcons', () => ({
     useCompanyCardFeedIcons: (): Record<string, never> => mockUseCompanyCardFeedIcons(),
 }));
 
-const mockGetVisibleCompanyCardFeedsForSelector = jest.mocked(getVisibleCompanyCardFeedsForSelector);
-
-const mockVisibleFeeds = (feeds: CardFeedForDisplay[]): void => {
-    mockGetVisibleCompanyCardFeedsForSelector.mockReturnValue(feeds);
+const mockVisibleFeeds = (feeds: Array<CardFeedForDisplay<CompanyCardFeedWithNumber>>): void => {
+    mockVisibleCompanyFeeds = feeds;
 };
 
 describe('useOtherFeedsForFeedSelector', () => {
@@ -124,9 +105,6 @@ describe('useOtherFeedsForFeedSelector', () => {
         jest.clearAllMocks();
 
         mockUseOnyx.mockImplementation((key: string) => {
-            if (key === ONYXKEYS.COLLECTION.DOMAIN) {
-                return [mockDomainCollection, {status: 'loaded'}];
-            }
             if (key === ONYXKEYS.COLLECTION.POLICY) {
                 return [mockPolicyCollection, {status: 'loaded'}];
             }
@@ -139,8 +117,6 @@ describe('useOtherFeedsForFeedSelector', () => {
         mockUseCompanyCardFeedIcons.mockReturnValue({});
         mockUseCardFeedErrors.mockReturnValue({shouldShowRbrForFeedNameWithDomainID: {}});
         mockUseCompanyCards.mockReturnValue({feedName: undefined, companyCardFeeds: {}});
-        mockUseCurrentUserPersonalDetails.mockReturnValue({accountID: 999});
-        mockUseFeedKeysWithAssignedCards.mockReturnValue(undefined);
         mockGetCardFeedIcon.mockReturnValue('mock-icon');
         mockGetCardFeedWithDomainID.mockImplementation((feed: string, fundID: number) => `${feed}${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${fundID}`);
         mockGetCustomOrFormattedFeedName.mockImplementation((translate: MockUseLocalizeReturn['translate'], feedName: string, customName?: string) => customName ?? translate(feedName));
@@ -260,23 +236,28 @@ describe('useOtherFeedsForFeedSelector', () => {
         expect(result.current.at(0)?.isSelected).toBe(true);
     });
 
-    it('should surface RBR when shouldShowRbrForFeedNameWithDomainID is true for the feed id', () => {
-        const feedId = '999_visa';
+    it('surfaces RBR using the combined feed key rather than the selector row ID', () => {
+        // Given an error keyed the same way as the derived feed error map
+        const feedName = CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE;
+        const feedId = `999_${feedName}`;
         mockUseCardFeedErrors.mockReturnValue({
-            shouldShowRbrForFeedNameWithDomainID: {[feedId]: true},
+            shouldShowRbrForFeedNameWithDomainID: {[`${feedName}#999`]: true},
         });
         mockVisibleFeeds([
             {
                 id: feedId,
-                feed: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                feed: feedName,
                 fundID: '999',
-                name: 'Visa feed',
+                name: 'Chase feed',
                 linkedPolicyIDs: ['policy_unrelated'],
             },
         ]);
 
+        // When the feed is displayed under From other workspaces
         const {result} = renderHook(() => useOtherFeedsForFeedSelector(currentPolicyID));
 
+        // Then the row retains its selector identity and displays the connection error
+        expect(result.current.at(0)?.value).toBe(feedId);
         expect(result.current.at(0)).toMatchObject({
             brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
             canShowSeveralIndicators: true,

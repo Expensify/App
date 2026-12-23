@@ -24,6 +24,7 @@ import {filterInactiveCards, getAllCardsForWorkspace, getCardSettings, getCompan
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
+import {isCommuterExclusionEnabled} from '@libs/PolicyDistanceRatesUtils';
 import {
     arePolicyRulesEnabled,
     canPolicyAccessFeature,
@@ -126,8 +127,8 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
     const paymentBankAccountID = settings?.paymentBankAccountID;
     const isTravelBillingEnabled = getIsTravelBillingEnabled(getCardSettings(travelCardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US));
     const {canWrite: canWriteMoreFeatures, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
-    const hasHomeAndOfficeCommuterExclusions = policy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE;
-    const isDistanceRatesLockedByCommuterExclusions = !!policy?.areDistanceRatesEnabled && hasHomeAndOfficeCommuterExclusions;
+    const hasCommuterExclusions = isCommuterExclusionEnabled(policy);
+    const isDistanceRatesLockedByCommuterExclusions = !!policy?.areDistanceRatesEnabled && hasCommuterExclusions;
 
     // The Vendors toggle reads policy.connections (via hasVendorFeature), which is empty on a
     // non-active workspace until a connections-aware read runs. OpenPolicyMoreFeaturesPage doesn't
@@ -138,22 +139,9 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
     // connection, and when the data has already been fetched.
     usePolicyConnectionsPrefetch(policy, true);
 
-    // Visibility is gated on a supported integration (QBO / Xero / Sage Intacct / DualEntry) being connected,
-    // not on the export config actually scoping vendors. That way members on a supported workspace
-    // still see the row so they can discover the feature even when the row is locked OFF (export
-    // config not yet set). NetSuite / QuickBooks Desktop / no connection hide the row.
-    // `hasVendorFeature` stays as the narrower `isActive` predicate (is the export config scoping
-    // vendors right now), so it can't double as the visibility gate.
-    //
-    // Use the active vendor source so a stale GA connection cannot bypass the beta for another
-    // integration. When no source is active, keep the connected integration's discovery row.
-    // QBO (R1), Sage Intacct (R2), Xero (R3), Rillet, DualEntry, Campfire, Zoho Books, Digits and Certinia are GA. Business Central requires the vendorMatching beta.
-    // Certinia is deliberately not in the discovery list. It reaches the row only through
-    // getActiveVendorMatchingIntegration's strict FFA gate, so PSA connections never see it.
-    // QBD is also not in the discovery list. It reaches the row only through
-    // getActiveVendorMatchingIntegration when beta + Codat + CREDIT_CARD_CHARGE are all true.
-    // NetSuite is also not in the discovery list. It reaches the row only through
-    // getActiveVendorMatchingIntegration when beta + REST (oauth2) + CREDIT_CARD_CHARGE are all true.
+    // Keep the Vendors row discoverable for supported integrations, including Business Central and COUNT, while their connection settings are incomplete. QBD and NetSuite only
+    // show it when their vendor matching configuration is active and the beta is enabled.
+    // Certinia only shows it for an FFA connection, never for PSA.
     const vendorMatchingConnection =
         getActiveVendorMatchingIntegration(policy) ??
         getConnectedIntegration(policy, [
@@ -165,6 +153,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
             CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
             CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS,
             CONST.POLICY.CONNECTIONS.NAME.DIGITS,
+            CONST.POLICY.CONNECTIONS.NAME.COUNT,
             CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
         ]);
     const isGenerallyAvailableVendorConnection =
@@ -176,7 +165,9 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
         vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE ||
         vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS ||
         vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.DIGITS ||
-        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.CERTINIA;
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.COUNT ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.CERTINIA ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL;
 
     const shouldShowVendorsFeature = isGenerallyAvailableVendorConnection || (!!isVendorMatchingBetaEnabled && !!vendorMatchingConnection);
 
@@ -467,58 +458,6 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
 
                     <MoreFeaturesSection title={translate('workspace.moreFeatures.spendSection.title')}>
                         <MoreFeatureToggle
-                            icon={illustrations.Car}
-                            title={translate('workspace.moreFeatures.distanceRates.title')}
-                            subtitle={translate('workspace.moreFeatures.distanceRates.subtitle')}
-                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.DISTANCE_RATES_SWITCH}
-                            isActive={policy?.areDistanceRatesEnabled ?? false}
-                            pendingAction={policy?.pendingFields?.areDistanceRatesEnabled}
-                            disabled={!canWriteMoreFeatures || isDistanceRatesLockedByCommuterExclusions}
-                            disabledAction={withReadOnlyFallback(promptDisableDistanceRatesForCommuterExclusions)}
-                            onToggle={(isEnabled) => {
-                                if (!policyID) {
-                                    return;
-                                }
-                                if (!isEnabled && hasHomeAndOfficeCommuterExclusions) {
-                                    promptDisableDistanceRatesForCommuterExclusions();
-                                    return;
-                                }
-                                const distanceRateCustomUnit = getDistanceRateCustomUnit(policy);
-                                enablePolicyDistanceRates(policyID, isEnabled, distanceRateCustomUnit);
-                            }}
-                            onPress={() => {
-                                if (!policyID) {
-                                    return;
-                                }
-                                Navigation.navigate(ROUTES.WORKSPACE_DISTANCE_RATES.getRoute(policyID));
-                            }}
-                        />
-                        <MoreFeatureToggle
-                            icon={illustrations.Luggage}
-                            title={translate('workspace.moreFeatures.travel.title')}
-                            subtitle={translate('workspace.moreFeatures.travel.subtitle')}
-                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.TRAVEL_SWITCH}
-                            isActive={policy?.isTravelEnabled ?? false}
-                            pendingAction={policy?.pendingFields?.isTravelEnabled}
-                            disabled={!canWriteMoreFeatures || isTravelBillingEnabled}
-                            disabledAction={withReadOnlyFallback(promptDisableTravelViaInvoicing)}
-                            onToggle={(isEnabled) => {
-                                if (!policyID) {
-                                    return;
-                                }
-                                if (tryNavigateToSubmitWorkspaceUpgrade(policy, isEnabled, CONST.UPGRADE_FEATURE_INTRO_MAPPING.travelSubmit.alias)) {
-                                    return;
-                                }
-                                enablePolicyTravel(policyID, isEnabled);
-                            }}
-                            onPress={() => {
-                                if (!policyID) {
-                                    return;
-                                }
-                                Navigation.navigate(ROUTES.WORKSPACE_TRAVEL.getRoute(policyID));
-                            }}
-                        />
-                        <MoreFeatureToggle
                             icon={illustrations.HandCard}
                             title={translate('workspace.moreFeatures.expensifyCard.title')}
                             subtitle={translate('workspace.moreFeatures.expensifyCard.subtitle')}
@@ -566,6 +505,58 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
                                     return;
                                 }
                                 Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policyID));
+                            }}
+                        />
+                        <MoreFeatureToggle
+                            icon={illustrations.Luggage}
+                            title={translate('workspace.moreFeatures.travel.title')}
+                            subtitle={translate('workspace.moreFeatures.travel.subtitle')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.TRAVEL_SWITCH}
+                            isActive={policy?.isTravelEnabled ?? false}
+                            pendingAction={policy?.pendingFields?.isTravelEnabled}
+                            disabled={!canWriteMoreFeatures || isTravelBillingEnabled}
+                            disabledAction={withReadOnlyFallback(promptDisableTravelViaInvoicing)}
+                            onToggle={(isEnabled) => {
+                                if (!policyID) {
+                                    return;
+                                }
+                                if (tryNavigateToSubmitWorkspaceUpgrade(policy, isEnabled, CONST.UPGRADE_FEATURE_INTRO_MAPPING.travelSubmit.alias)) {
+                                    return;
+                                }
+                                enablePolicyTravel(policyID, isEnabled);
+                            }}
+                            onPress={() => {
+                                if (!policyID) {
+                                    return;
+                                }
+                                Navigation.navigate(ROUTES.WORKSPACE_TRAVEL.getRoute(policyID));
+                            }}
+                        />
+                        <MoreFeatureToggle
+                            icon={illustrations.Car}
+                            title={translate('workspace.moreFeatures.distanceRates.title')}
+                            subtitle={translate('workspace.moreFeatures.distanceRates.subtitle')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.DISTANCE_RATES_SWITCH}
+                            isActive={policy?.areDistanceRatesEnabled ?? false}
+                            pendingAction={policy?.pendingFields?.areDistanceRatesEnabled}
+                            disabled={!canWriteMoreFeatures || isDistanceRatesLockedByCommuterExclusions}
+                            disabledAction={withReadOnlyFallback(promptDisableDistanceRatesForCommuterExclusions)}
+                            onToggle={(isEnabled) => {
+                                if (!policyID) {
+                                    return;
+                                }
+                                if (!isEnabled && hasCommuterExclusions) {
+                                    promptDisableDistanceRatesForCommuterExclusions();
+                                    return;
+                                }
+                                const distanceRateCustomUnit = getDistanceRateCustomUnit(policy);
+                                enablePolicyDistanceRates(policyID, isEnabled, distanceRateCustomUnit);
+                            }}
+                            onPress={() => {
+                                if (!policyID) {
+                                    return;
+                                }
+                                Navigation.navigate(ROUTES.WORKSPACE_DISTANCE_RATES.getRoute(policyID));
                             }}
                         />
                         <MoreFeatureToggle

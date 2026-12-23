@@ -27,6 +27,7 @@ import convertToLTRForComposer from '@libs/convertToLTRForComposer';
 import {containsOnlyEmojis, extractEmojis, getAddedEmojis, getTextVSCursorOffset, insertTextVSBetweenDigitAndEmoji, replaceAndExtractEmojis} from '@libs/EmojiUtils';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import type {Selection} from '@libs/focusComposerWithDelay/types';
+import {isTextFieldElement} from '@libs/FormElementUtils';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/KeyboardShortcut/KeyDownPressListener';
 import {detectAndRewritePaste} from '@libs/MarkdownLinkHelpers';
@@ -39,6 +40,7 @@ import {isValidReportIDFromPath, shouldAutoFocusOnKeyPress} from '@libs/ReportUt
 import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 import willBlurTextInputOnTapOutsideFunc from '@libs/willBlurTextInputOnTapOutside';
 
+import {syncComposerTags} from '@pages/inbox/report/composerTags';
 import {useReportActionActiveEditActions} from '@pages/inbox/report/ReportActionEditMessageContext';
 import useDebouncedSaveDraft from '@pages/inbox/report/useDebouncedSaveDraft';
 import useDebouncedSaveReportActionDraft from '@pages/inbox/report/useDebouncedSaveReportActionDraft';
@@ -56,6 +58,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {FileObject} from '@src/types/utils/Attachment';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
+import type {Dimensions} from '@src/types/utils/Layout';
 
 import type {Ref, RefObject} from 'react';
 import type {BlurEvent, LayoutChangeEvent, MeasureInWindowOnSuccessCallback, TextInputContentSizeChangeEvent, TextInputKeyPressEvent} from 'react-native';
@@ -69,7 +72,7 @@ import {useAnimatedRef} from 'react-native-reanimated';
 
 import type {SuggestionsRef} from './ReportActionCompose';
 
-import {useComposerActions, useComposerEditState, useComposerText} from './ComposerContext';
+import {toSuggestionHotkeyEvent, useComposerActions, useComposerEditState, useComposerText} from './ComposerContext';
 import getUpdatedSyncSelection from './getUpdatedSyncSelection';
 import ReportActionComposeUtils from './ReportActionComposeUtils';
 import shouldYieldFocusToSidePanelComposer from './shouldYieldFocusToSidePanelComposer';
@@ -113,7 +116,7 @@ type ComposerWithSuggestionsProps = Partial<ChildrenProps> &
         onValueChange: (value: string) => void;
 
         /** Callback when the composer got cleared on the UI thread */
-        onClear?: (text: string) => void;
+        onClear?: (text: string) => void | Promise<void>;
 
         isComposerFullSize: boolean;
         setIsFullComposerAvailable: (isFullComposerAvailable: boolean) => void;
@@ -125,7 +128,7 @@ type ComposerWithSuggestionsProps = Partial<ChildrenProps> &
         disabled?: boolean;
 
         /** Function to handle sending a message */
-        onEnterKeyPress: () => void;
+        onEnterKeyPress: () => Promise<void>;
 
         measureParentContainer: (callback: MeasureInWindowOnSuccessCallback) => void;
 
@@ -145,6 +148,7 @@ type ComposerWithSuggestionsProps = Partial<ChildrenProps> &
 type SwitchToCurrentReportProps = {
     preexistingReportID: string;
     reportToCopyDraftTo: string;
+    isSharedWithOtherComposer: boolean;
     callback: () => void;
 };
 const {RNTextInputReset} = NativeModules;
@@ -217,7 +221,7 @@ function ComposerWithSuggestions({
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const {preferredLocale} = useLocalize();
+    const {translate, preferredLocale} = useLocalize();
     const {isOffline} = useNetwork();
     const {isSidePanelHiddenOrLargeScreen, shouldHideSidePanel} = useSidePanelState();
     const isFocused = useIsFocused();
@@ -373,6 +377,7 @@ function ComposerWithSuggestions({
 
     const [composerHeightAfterClear, setComposerHeightAfterClear] = useState<number | null>(null);
     const [isComposerFocused, setIsComposerFocused] = useState(false);
+    const [composerSize, setComposerSize] = useState<Dimensions>();
     const emptyComposerHeightRef = useRef<number | null>(null);
 
     const syncSelectionWithOnChangeTextRef = useRef<SyncSelection | null>(null);
@@ -392,6 +397,7 @@ function ComposerWithSuggestions({
     const setComposerRef = (el: ComposerRef) => {
         if (isFocused) {
             ReportActionComposeFocusManager.composerRef.current = el;
+            syncComposerTags();
         }
         composerRef.current = el;
         if (typeof animatedRef === 'function') {
@@ -407,17 +413,21 @@ function ComposerWithSuggestions({
     };
 
     useEffect(() => {
-        const switchToCurrentReport = DeviceEventEmitter.addListener(`switchToPreExistingReport_${reportID}`, ({reportToCopyDraftTo, callback}: SwitchToCurrentReportProps) => {
-            if (!commentRef.current) {
-                callback();
-                return;
-            }
+        const switchToCurrentReport = DeviceEventEmitter.addListener(
+            `switchToPreExistingReport_${reportID}`,
+            ({reportToCopyDraftTo, isSharedWithOtherComposer, callback}: SwitchToCurrentReportProps) => {
+                // When Help and the main pane show the same report, only the focused composer can have text newer than the saved draft
+                if (isSharedWithOtherComposer ? !composerRef.current?.isFocused() : !commentRef.current) {
+                    callback();
+                    return;
+                }
 
-            // Mark that we're transitioning to a preexisting report
-            // This prevents SilentCommentUpdater from overwriting the draft
-            isTransitioningToPreExistingReport.current = true;
-            saveReportDraftComment(reportToCopyDraftTo, commentRef.current, callback);
-        });
+                // Mark that we're transitioning to a preexisting report
+                // This prevents SilentCommentUpdater from overwriting the draft
+                isTransitioningToPreExistingReport.current = true;
+                saveReportDraftComment(reportToCopyDraftTo, commentRef.current, callback);
+            },
+        );
 
         return () => {
             switchToCurrentReport.remove();
@@ -571,30 +581,30 @@ function ComposerWithSuggestions({
     };
 
     const handleKeyPress = (event: TextInputKeyPressEvent) => {
-        const webEvent = event as unknown as KeyboardEvent;
-        if (!webEvent || canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShownRef.current)) {
+        const hotkeyEvent = toSuggestionHotkeyEvent(event);
+        if (!event || canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShownRef.current)) {
             return;
         }
 
-        if (suggestionsRef.current?.triggerHotkeyActions(webEvent)) {
+        if (hotkeyEvent && suggestionsRef.current?.triggerHotkeyActions(hotkeyEvent)) {
             return;
         }
 
         // Submit the form when Enter is pressed
-        if (webEvent.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey && !webEvent.shiftKey) {
-            webEvent.preventDefault();
+        if (hotkeyEvent?.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey && !hotkeyEvent.shiftKey) {
+            hotkeyEvent.preventDefault();
             onEnterKeyPress();
         }
 
         // Trigger the edit box for last sent message if ArrowUp is pressed and the comment is empty and Chronos is not in the participants
         const isEmptyComment = !text || !!text.match(CONST.REGEX.EMPTY_COMMENT);
-        if (webEvent.key === CONST.KEYBOARD_SHORTCUTS.ARROW_UP.shortcutKey && selection.start <= 0 && isEmptyComment && !includeChronos) {
-            webEvent.preventDefault();
+        if (hotkeyEvent?.key === CONST.KEYBOARD_SHORTCUTS.ARROW_UP.shortcutKey && selection.start <= 0 && isEmptyComment && !includeChronos) {
+            hotkeyEvent.preventDefault();
             editLastReportAction();
         }
         // Flag emojis like "Wales" have several code points. Default backspace key action does not remove such flag emojis completely.
         // so we need to handle backspace key action differently with grapheme segmentation.
-        if (webEvent.key === CONST.KEYBOARD_SHORTCUTS.BACKSPACE.shortcutKey) {
+        if (hotkeyEvent?.key === CONST.KEYBOARD_SHORTCUTS.BACKSPACE.shortcutKey) {
             if (selection.start === 0) {
                 return;
             }
@@ -729,6 +739,7 @@ function ComposerWithSuggestions({
         } else {
             ReportActionComposeFocusManager.sidePanelComposerRef.current = composerRef.current;
         }
+        syncComposerTags();
     };
 
     // handleSidePanelFocus only releases the claim when another composer receives focus, so a Side Panel that closes while holding it
@@ -738,6 +749,7 @@ function ComposerWithSuggestions({
             return;
         }
         return () => {
+            // eslint-disable-next-line react-hooks/exhaustive-deps -- false positive: oxlint reports `.current` on any ref accessed through an object, like this module-level one
             ReportActionComposeFocusManager.sidePanelComposerRef.current = null;
         };
     }, [isInSidePanel]);
@@ -782,7 +794,7 @@ function ComposerWithSuggestions({
         }
 
         // if we're typing on another input/text area, do not focus
-        if (([CONST.ELEMENT_NAME.INPUT, CONST.ELEMENT_NAME.TEXTAREA] as string[]).includes((e.target as Element | null)?.nodeName ?? '')) {
+        if (isTextFieldElement(e.target)) {
             return;
         }
 
@@ -812,6 +824,7 @@ function ComposerWithSuggestions({
             addKeyDownPressListener(focusComposerOnKeyPress);
             // The report isn't unmounted and can be focused again after going back from another report so we should update the composerRef again
             ReportActionComposeFocusManager.composerRef.current = composerRef.current;
+            syncComposerTags();
             setUpComposeFocusManager();
         });
         addKeyDownPressListener(focusComposerOnKeyPress);
@@ -947,7 +960,23 @@ function ComposerWithSuggestions({
     const handleFocus = () => {
         handleSidePanelFocus();
         setUpComposeFocusManager(!isInSidePanel);
+        // Suggestions are recalculated when the composer regains focus, so a menu that was reset on blur comes back. On Android
+        // a rotation can blur the composer and re-focus it right away without moving the cursor, which would otherwise lose the menu.
+        setIsComposerFocused(true);
         onFocus();
+    };
+
+    const handleBlur = (event: BlurEvent) => {
+        setIsComposerFocused(false);
+        onBlur(event);
+    };
+
+    const handleLayout = (event: LayoutChangeEvent) => {
+        // The suggestion menu is positioned against the composer, which can be resized after the window, e.g. when the
+        // safe area insets are applied after a rotation. Tracking its size lets the menu measure it again once it settles.
+        const {width, height} = event.nativeEvent.layout;
+        setComposerSize({width, height});
+        onLayout?.(event);
     };
 
     // When using the suggestions box (Suggestions) we need to imperatively
@@ -987,6 +1016,7 @@ function ComposerWithSuggestions({
                     ref={setComposerRef}
                     placeholder={inputPlaceholder}
                     placeholderTextColor={theme.placeholderText}
+                    accessibilityLabel={translate('accessibilityHints.message')}
                     onChangeText={onChangeText}
                     onKeyPress={handleKeyPress}
                     textAlignVertical="top"
@@ -997,7 +1027,7 @@ function ComposerWithSuggestions({
                     ]}
                     maxLines={maxComposerLines}
                     onFocus={handleFocus}
-                    onBlur={onBlur}
+                    onBlur={handleBlur}
                     onClick={setShouldBlockSuggestionCalcToFalse}
                     onPasteFile={(files) => {
                         composerRef.current?.blur();
@@ -1012,7 +1042,7 @@ function ComposerWithSuggestions({
                     value={text}
                     testID={CONST.COMPOSER.NATIVE_ID}
                     shouldCalculateCaretPosition
-                    onLayout={onLayout}
+                    onLayout={handleLayout}
                     onScroll={onSaveScrollAndHideSuggestionMenu}
                     shouldContainScroll={isMobileSafari()}
                     isGroupPolicyReport={isGroupPolicyReport}
@@ -1027,6 +1057,7 @@ function ComposerWithSuggestions({
                     isComposerFocused={isComposerFocused}
                     updateComment={updateComment}
                     measureParentContainerAndReportCursor={measureParentContainerAndReportCursor}
+                    parentContainerSize={composerSize}
                     isGroupPolicyReport={isGroupPolicyReport}
                     policyID={policyID}
                     // Input

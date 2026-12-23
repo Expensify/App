@@ -9,6 +9,7 @@ import Text from '@components/Text';
 
 import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {getSelectedReportTransactionCountUpTo, SUBMIT_POLICY_BLOCKING_SELECTION_COUNT} from '@libs/MoneyRequestReportUtils';
 import {getValidConnectedIntegration, isSubmitPolicy} from '@libs/PolicyUtils';
 import {getFilteredReportActionsForReportView} from '@libs/ReportActionsUtils';
 import {
@@ -25,7 +26,7 @@ import {
 } from '@libs/ReportUtils';
 import refreshSearchAfterReportAction from '@libs/SearchRefreshUtils';
 import showConfirmModalAfterMoreMenuDismiss from '@libs/showConfirmModalAfterMoreMenuDismiss';
-import {hasOnlyPendingCardTransactions, showHeldExpensesBlockModal, showPendingCardTransactionsBlockModal} from '@libs/TransactionUtils';
+import {getSubmitBlockReason, showSubmitBlockModal} from '@libs/TransactionUtils';
 
 import {cancelPayment, markReportPaymentReceived} from '@userActions/IOU/PayMoneyRequest';
 import {approveMoneyRequest, reopenReport, retractReport, submitReport, unapproveExpenseReport} from '@userActions/IOU/ReportWorkflow';
@@ -34,10 +35,11 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getArchiveReason} from '@selectors/Report';
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import React, {useEffect, useRef} from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {ActionHandledType} from './useHoldMenuSubmit';
 
@@ -73,10 +75,11 @@ type UseLifecycleActionsParams = {
 
 type UseLifecycleActionsResult = {
     actions: Record<string, SecondaryActionEntry>;
-    confirmApproval: (skipAnimation?: boolean) => void;
-    handleSubmitReport: (skipAnimation?: boolean) => void;
+    /** A menu that runs the action at the press passes menuHidden, which the action waits on after reading Onyx */
+    confirmApproval: (skipAnimation?: boolean, menuHidden?: Promise<void>) => void;
+    handleSubmitReport: (skipAnimation?: boolean, menuHidden?: Promise<void>) => Promise<void>;
     /** Unapproves the report after any export warning is confirmed, clearing the expense selection when it proceeds if shouldClearSelection is true */
-    handleUnapproveReport: (shouldClearSelection?: boolean) => Promise<void>;
+    handleUnapproveReport: (shouldClearSelection?: boolean, menuHidden?: Promise<void>) => Promise<void>;
     shouldBlockSubmit: boolean;
     isBlockSubmitDueToPreventSelfApproval: boolean;
     /** Approve submenu options (partial/full) for selection-mode dropdowns when the report has held expenses; undefined otherwise */
@@ -87,6 +90,12 @@ type UseLifecycleActionsResult = {
     shouldShowApproveSubMenu: boolean;
 };
 
+const approveAndSubmitOnyxKeys = [
+    ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+    ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+    ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+] as const;
+
 /**
  * Provides report lifecycle transition actions (submit, approve, unapprove, cancel payment, retract, reopen)
  * and their associated guards (delegate access, hold, pending RTER, strict policy rules).
@@ -96,6 +105,9 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
+    const [isCardStatementReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(reportID)}`, {
+        selector: isCardStatementReportSelector,
+    });
     const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
     const [chatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
     const [submitterPersonalDetails] = usePersonalDetail(moneyRequestReport?.ownerAccountID);
@@ -109,14 +121,8 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
     useEffect(() => {
         allTransactionViolationsRef.current = allTransactionViolations;
     }, [allTransactionViolations]);
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {
-        selector: delegateEmailSelector,
-    });
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const delegateAccountID = useDelegateAccountID();
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {
@@ -171,10 +177,9 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         policy,
     );
 
-    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
-    const selectedTransactions = transactions.filter((transaction) => selectedTransactionIDSet.has(transaction.transactionID));
-
-    const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = isSubmitPolicy(policy) && selectedTransactions.length > 1;
+    const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy =
+        isSubmitPolicy(policy) &&
+        getSelectedReportTransactionCountUpTo(transactions, selectedTransactionIDs, SUBMIT_POLICY_BLOCKING_SELECTION_COUNT) >= SUBMIT_POLICY_BLOCKING_SELECTION_COUNT;
 
     const isBlockSubmitDueToDeletedWorkspace = shouldBlockSubmitDueToDeletedWorkspace(isChatReportArchived, getArchiveReason(chatReportActions));
 
@@ -208,7 +213,9 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
 
     const confirmApproveReportViolations = useConfirmApproveReportViolations({report: moneyRequestReport, policy, transactions, violationsCollection: violations});
 
-    const onApprove = (isFullApproval: boolean, skipAnimation = false) => {
+    const approveExpenseReport = async (isFullApproval: boolean, skipAnimation = false, menuHidden?: Promise<void>) => {
+        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet(approveAndSubmitOnyxKeys);
+        await menuHidden;
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
             return;
@@ -217,7 +224,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             showLockedAccountModal();
             return;
         }
-        // Bills don't show Pay, so nothing would end the approved animation on a bill.
+        // Bills show BillPaymentButton, which doesn't end the approved animation, so the animation would never end on a bill.
         const shouldAnimateApproval = !skipAnimation && !isBillReport(moneyRequestReport);
         confirmApproveReportViolations(() => {
             if (shouldAnimateApproval && !isSubmitPolicy(policy)) {
@@ -244,7 +251,6 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     }
                     startApprovedAnimation();
                 },
-                delegateEmail,
                 delegateAccountID,
                 isTrackIntentUser,
                 rules,
@@ -268,8 +274,9 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         ? getApprovalDropdownOptions({
               moneyRequestReport,
               hasOnlyHeldExpenses,
-              onPartialApprove: () => onApprove(false),
-              onFullApprove: () => onApprove(true),
+              onPartialApprove: (menuHidden) => approveExpenseReport(false, false, menuHidden),
+              onFullApprove: (menuHidden) => approveExpenseReport(true, false, menuHidden),
+              shouldPassMenuHidden: true,
               translate,
               shouldShowPayButton,
               illustrations: expensifyIcons,
@@ -285,8 +292,9 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         ? getApprovalDropdownOptions({
               moneyRequestReport,
               hasOnlyHeldExpenses,
-              onPartialApprove: () => onApprove(false, true),
-              onFullApprove: () => onApprove(true, true),
+              onPartialApprove: (menuHidden) => approveExpenseReport(false, true, menuHidden),
+              onFullApprove: (menuHidden) => approveExpenseReport(true, true, menuHidden),
+              shouldPassMenuHidden: true,
               translate,
               shouldShowPayButton,
               illustrations: expensifyIcons,
@@ -297,22 +305,21 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
 
     // Approve the full report. When there are held expenses the partial/full choice is surfaced up front via the
     // approve submenu instead, so this path always approves everything (used for the non-held case and as a safe fallback).
-    const confirmApproval = (skipAnimation = false) => {
-        onApprove(true, skipAnimation);
+    const confirmApproval = (skipAnimation = false, menuHidden?: Promise<void>) => {
+        approveExpenseReport(true, skipAnimation, menuHidden);
     };
 
-    const handleSubmitReport = (skipAnimation = false) => {
+    const submitExpenseReport = async (skipAnimation = false, menuHidden?: Promise<void>) => {
         if (!moneyRequestReport || shouldBlockSubmit) {
             return;
         }
 
-        if (hasOnlyPendingCardTransactions(transactions)) {
-            showPendingCardTransactionsBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy);
-            return;
-        }
+        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet(approveAndSubmitOnyxKeys);
+        await menuHidden;
 
-        if (hasOnlyHeldExpenses) {
-            showHeldExpensesBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy);
+        const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
+        if (submitBlockReason) {
+            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy);
             return;
         }
 
@@ -352,7 +359,6 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     startSubmittingAnimation();
                 },
                 ownerBillingGracePeriodEnd,
-                delegateEmail,
                 delegateAccountID,
                 submitterLogin,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
@@ -374,7 +380,8 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         });
     };
 
-    const handleUnapproveReport = async (shouldClearSelection = false) => {
+    const handleUnapproveReport = async (shouldClearSelection = false, menuHidden?: Promise<void>) => {
+        await menuHidden;
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
             return;
@@ -408,7 +415,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             currentUserEmailParam: email ?? '',
             hasViolations,
             isASAPSubmitBetaEnabled,
-            delegateEmail,
+            delegateAccountID,
             isTrackIntentUser,
             getCurrencyDecimals,
             rules,
@@ -426,7 +433,8 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             text: shouldShowMarkAsDoneCopy ? translate('common.markAsDone') : translate('common.submit'),
             icon: expensifyIcons.Send,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.SUBMIT,
-            onSelected: () => handleSubmitReport(),
+            shouldPassMenuHidden: true,
+            onSelected: (menuHidden) => submitExpenseReport(false, menuHidden),
         },
         [CONST.REPORT.SECONDARY_ACTIONS.APPROVE]: {
             value: CONST.REPORT.SECONDARY_ACTIONS.APPROVE,
@@ -438,8 +446,9 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             subMenuItems: secondaryApprovalActions,
             shouldUpdateSelectedIndex: true,
             subMenuHeaderText: shouldShowApprovalSecondaryActions ? approvalOptionsHeaderText : undefined,
+            shouldPassMenuHidden: true,
             // Only reached when there is no submenu; otherwise PopoverMenu opens the submenu instead.
-            onSelected: () => confirmApproval(),
+            onSelected: (menuHidden) => confirmApproval(false, menuHidden),
         },
         [CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT]: {
             value: CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT,
@@ -506,13 +515,17 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             text: translate('iou.unapprove'),
             icon: expensifyIcons.CircularArrowBackwards,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.UNAPPROVE,
-            onSelected: () => handleUnapproveReport(),
+            shouldPassMenuHidden: true,
+            onSelected: (menuHidden) => handleUnapproveReport(false, menuHidden),
         },
         [CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT]: {
             value: CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT,
             text: translate('iou.cancelPayment'),
             icon: expensifyIcons.Clear,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.CANCEL_PAYMENT,
+            // Only bills clear this flag when a request fails, so an expense report whose payment failed would stay disabled.
+            // Disable while a payment or cancellation is pending so another request cannot roll the bill back to an optimistic state.
+            disabled: isBillReport(moneyRequestReport) && !!moneyRequestReport?.pendingFields?.reimbursed,
             onSelected: async () => {
                 const result = await showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
                     title: translate('iou.cancelPayment'),
@@ -522,11 +535,11 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     buttonVariant: CONST.BUTTON_VARIANT.DANGER,
                 });
 
-                if (result.action !== ModalActions.CONFIRM || !chatReport) {
+                if (result.action !== ModalActions.CONFIRM) {
                     return;
                 }
 
-                cancelPayment(moneyRequestReport, chatReport, policy, isASAPSubmitBetaEnabled, accountID, email ?? '', hasViolations, isTrackIntentUser, rules);
+                cancelPayment(moneyRequestReport, chatReport, policy, isASAPSubmitBetaEnabled, accountID, email ?? '', hasViolations, isTrackIntentUser, rules, getPersonalDetailsByLogin());
             },
         },
         [CONST.REPORT.SECONDARY_ACTIONS.RETRACT]: {
@@ -534,7 +547,9 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             text: translate('iou.retract'),
             icon: expensifyIcons.CircularArrowBackwards,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.RETRACT,
-            onSelected: async () => {
+            shouldPassMenuHidden: true,
+            onSelected: async (menuHidden) => {
+                await menuHidden;
                 if (isExported) {
                     const reopenExportedReportWarningText = (
                         <Text>
@@ -560,7 +575,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     }
                 }
 
-                retractReport(moneyRequestReport, chatReport, policy, accountID, email ?? '', hasViolations, isASAPSubmitBetaEnabled, delegateEmail, isTrackIntentUser, rules);
+                retractReport(moneyRequestReport, chatReport, policy, accountID, email ?? '', hasViolations, isASAPSubmitBetaEnabled, delegateAccountID, isTrackIntentUser, rules);
             },
         },
         [CONST.REPORT.SECONDARY_ACTIONS.REOPEN]: {
@@ -602,7 +617,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
     return {
         actions,
         confirmApproval,
-        handleSubmitReport,
+        handleSubmitReport: submitExpenseReport,
         handleUnapproveReport,
         shouldBlockSubmit,
         isBlockSubmitDueToPreventSelfApproval,

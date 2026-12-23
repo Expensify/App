@@ -1,8 +1,10 @@
+import FSClassContext from '@components/FSClassView/FSClassContext';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 
 import useOnyx from '@hooks/useOnyx';
 
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import toggleArrayItem from '@libs/toggleArrayItem';
 
 import {callIfAuthenticated} from '@userActions/Session';
@@ -14,11 +16,11 @@ import KeyboardUtils from '@src/utils/keyboard';
 import type {StyleProp, ViewStyle} from 'react-native';
 
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useRef, useState} from 'react';
+import React, {useContext, useRef, useState} from 'react';
 
 import PushRowModal from './PushRowModal';
 
-type PushRowWithModalBaseProps = {
+type PushRowWithModalBaseProps = ForwardedFSClassProps & {
     /** The list of options that we want to display where key is option code and value is option name */
     optionsList: Record<string, string>;
 
@@ -69,6 +71,11 @@ type PushRowWithModalProps = PushRowWithModalBaseProps & (PushRowWithModalSingle
 
 function PushRowWithModal(props: PushRowWithModalProps) {
     const {optionsList, wrapperStyles, description, modalHeaderTitle, searchInputTitle, shouldAllowChange = true, disabled = false, errorText, onBlur = () => {}} = props;
+    // The modal opens a screen of its own, which would otherwise record the search and the highlighted selection, so without a
+    // class of its own the row passes on the one of its container. The row itself only takes its own class: the container's
+    // could be the `fs-unmask` a screen sets by default, which would override a masked view around the row.
+    const containerFSClass = useContext(FSClassContext);
+    const modalFSClass = props.forwardedFSClass ?? containerFSClass;
     const [isModalVisible, setIsModalVisible] = useState(false);
     const [pendingSelection, setPendingSelection] = useState<string[]>([]);
     const shouldBlurOnCloseRef = useRef(true);
@@ -131,6 +138,7 @@ function PushRowWithModal(props: PushRowWithModalProps) {
                         .map((key) => optionsList[key])
                         .filter(Boolean)
                         .join(', ')}
+                    forwardedFSClass={props.forwardedFSClass}
                 >
                     {!!errorText && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
                     {shouldAllowChange && <MenuItem.Chevron />}
@@ -152,6 +160,7 @@ function PushRowWithModal(props: PushRowWithModalProps) {
                 optionsList={optionsList}
                 headerTitle={modalHeaderTitle}
                 searchInputTitle={searchInputTitle}
+                forwardedFSClass={modalFSClass}
             />
         </>
     );

@@ -46,6 +46,7 @@ function makeSourcePolicy(overrides: Partial<Policy> = {}): Policy {
             zipCode: '94105',
         },
         description: 'Source workspace description',
+        automaticJoiningEnabled: false,
         areCategoriesEnabled: true,
         areTagsEnabled: true,
         areReportFieldsEnabled: true,
@@ -93,6 +94,7 @@ function makeTargetPolicy(overrides: Partial<Policy> = {}): Policy {
             zipCode: '10115',
         },
         description: 'Target workspace description',
+        automaticJoiningEnabled: true,
         areCategoriesEnabled: false,
         areTagsEnabled: false,
         areReportFieldsEnabled: false,
@@ -201,28 +203,40 @@ describe('actions/Policy/CopyPolicySettings', () => {
                 const expenseRule = {tax: {[TAX_FIELD_ID]: {externalID: 'VAT'}}, applyWhen: [], ...feedback};
                 const source = makeSourcePolicy(
                     createMock<Partial<Policy>>({
-                        employeeList: {member: {email: 'member', ...feedback}},
+                        employeeList: {member: {email: 'member', officeID: 'office', ...feedback}},
                         fieldList: {field: {fieldID: 'field', name: 'Field', ...feedback}},
                         exportLayouts: {layout: {name: 'CSV', templateName: 'layout', ...feedback}},
                         connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: connection},
                         taxRates: {name: 'Tax', defaultExternalID: 'VAT', ...feedback, taxes: {VAT: {name: 'VAT', value: '10%', ...feedback}}},
                         mccGroup: {deleted: {category: 'Meals', groupID: 'deleted', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+                        officeLocations: {
+                            office: {name: 'Headquarters', isDefault: true, ...feedback},
+                            deleted: {name: 'Closed office', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                        },
                         rules: {approvalRules: [approvalRule, deletedApprovalRule], expenseRules: [expenseRule]},
                     }),
                 );
                 const target = makeTargetPolicy();
 
                 // When these parts are copied over an existing workspace.
-                const {optimisticData, failureData} = buildCopyPolicySettingsData(source, [target], ['members', 'taxes', 'accounting', 'reports', 'categories', 'codingRules'], {}, {}, {});
+                const {optimisticData, failureData} = buildCopyPolicySettingsData(
+                    source,
+                    [target],
+                    ['overview', 'members', 'taxes', 'accounting', 'reports', 'categories', 'codingRules'],
+                    {},
+                    {},
+                    {},
+                );
                 const copied = getOptimisticPolicy(optimisticData);
 
                 // Then nested feedback and queued deletions cannot follow the settings, and rollback retains target state.
-                expect(copied?.employeeList).toEqual({member: {email: 'member'}});
+                expect(copied?.employeeList).toEqual({member: {email: 'member', officeID: 'office'}});
                 expect(copied?.taxRates).toEqual({name: 'Tax', defaultExternalID: 'VAT', taxes: {VAT: {name: 'VAT', value: '10%'}}});
                 expect(copied?.connections).toEqual({[CONST.POLICY.CONNECTIONS.NAME.QBO]: {config: {companyID: 'sourceCompany'}}});
                 expect(copied?.fieldList?.field).toEqual({fieldID: 'field', name: 'Field'});
                 expect(copied?.exportLayouts).toEqual({layout: {name: 'CSV', templateName: 'layout'}});
                 expect(copied?.mccGroup).toEqual({});
+                expect(copied?.officeLocations).toEqual({office: {name: 'Headquarters', isDefault: true}});
                 expect(copied?.rules?.approvalRules).toEqual([{approver: '', applyWhen: []}]);
                 expect(copied?.rules?.expenseRules).toEqual([{tax: {[TAX_FIELD_ID]: {externalID: 'VAT'}}, applyWhen: []}]);
                 expect(getFailurePolicy(failureData)?.employeeList).toEqual(target.employeeList);
@@ -272,10 +286,21 @@ describe('actions/Policy/CopyPolicySettings', () => {
                 // Then the target deletion remains effective.
                 expect(getOptimisticPolicy(optimisticData)?.fieldList).toEqual({});
             });
+
+            it('copies a missing pre-approve join requests value as off', () => {
+                // Given a source without the value, which the backend treats as off.
+                const source = makeSourcePolicy({automaticJoiningEnabled: undefined});
+
+                // When members are copied into a target that has it on.
+                const {optimisticData} = buildCopyPolicySettingsData(source, [makeTargetPolicy()], ['members'], {}, {}, {});
+
+                // Then the target shows it off instead of losing the value.
+                expect(getOptimisticPolicy(optimisticData)?.automaticJoiningEnabled).toBe(false);
+            });
             it.each<[Part, ReadonlyArray<keyof Policy>]>([
-                ['overview', ['address', 'description']],
+                ['overview', ['address', 'description', 'officeLocations']],
                 ['currency', ['outputCurrency']],
-                ['members', ['employeeList']],
+                ['members', ['employeeList', 'automaticJoiningEnabled']],
                 ['reports', ['fieldList', 'areReportFieldsEnabled', 'exportLayouts']],
                 ['accounting', ['connections', 'areConnectionsEnabled']],
                 ['categories', ['areCategoriesEnabled', 'mccGroup']],
@@ -319,15 +344,17 @@ describe('actions/Policy/CopyPolicySettings', () => {
                 ['invoices', ['areInvoicesEnabled', 'areInvoiceFieldsEnabled', 'invoice', 'fieldList']],
                 ['travel', ['isTravelEnabled']],
             ])('marks %s fields pending and patches values from source', (part, expectedFields) => {
+                // Given a source and a target with different settings.
                 const sourcePolicy = makeSourcePolicy();
                 const targetPolicy = makeTargetPolicy();
 
+                // When only that part is copied.
                 const {optimisticData} = buildCopyPolicySettingsData(sourcePolicy, [targetPolicy], [part], {}, {}, {});
 
                 const policy = getOptimisticPolicy(optimisticData);
                 expect(policy).toBeDefined();
 
-                // Each expected field should be patched from the source policy and marked pending.
+                // Then each field is patched from the source and marked pending.
                 for (const field of expectedFields) {
                     if (field === 'fieldList') {
                         continue;

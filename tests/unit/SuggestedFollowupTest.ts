@@ -1,6 +1,7 @@
 import * as ReportActions from '@libs/actions/Report';
 import {applyPendingConciergeAction, clearPendingFollowupList, discardPendingConciergeAction, resolveSuggestedFollowup} from '@libs/actions/Report/SuggestedFollowup';
 import type {Followup} from '@libs/ReportActionFollowupUtils';
+import {parseFollowupsFromHtml} from '@libs/ReportActionFollowupUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -212,6 +213,35 @@ describe('SuggestedFollowup actions — followup-list skeleton flag', () => {
 
             // Then the user's immediately-posted comment still carries the real conciergeReportID
             expect(addCommentSpy).toHaveBeenCalledWith(expect.objectContaining({conciergeReportID: CONCIERGE_REPORT_ID}));
+
+            addCommentSpy.mockRestore();
+        });
+
+        it('keeps escaped markup in a stored answer escaped in the optimistic Concierge message and in the request', async () => {
+            // Given a stored answer that quotes a merchant name another member wrote to look like a link
+            const addCommentSpy = jest.spyOn(ReportActions, 'addComment').mockImplementation(() => {});
+            const storedResponse = '<p>Top merchant: &lt;a href=&quot;https://phish.example.test&quot;&gt;Sign in again&lt;/a&gt;</p>';
+            const html = `<followup-list><followup><followup-text>Top merchant?</followup-text><followup-response>${storedResponse}</followup-response></followup></followup-list>`;
+            const selectedFollowup = parseFollowupsFromHtml(html)?.at(0) ?? {text: ''};
+
+            // When the user picks that follow-up
+            resolveSuggestedFollowup(
+                followupReport,
+                undefined,
+                {...followupListReportAction, message: [{html, text: 'Top merchant?', type: CONST.REPORT.MESSAGE.TYPE.COMMENT}]},
+                selectedFollowup,
+                timezone,
+                CURRENT_USER_ACCOUNT_ID,
+                CURRENT_USER_EMAIL,
+                undefined,
+                CONCIERGE_REPORT_ID,
+            );
+            await waitForBatchedUpdates();
+
+            // Then both carry the stored answer, so the merchant name never becomes a link that looks like Concierge wrote it
+            const pendingResponse = await getOnyxValue(`${ONYXKEYS.COLLECTION.PENDING_CONCIERGE_RESPONSE}${REPORT_ID}` as const);
+            expect(pendingResponse?.reportAction).toMatchObject({actorAccountID: CONST.ACCOUNT_ID.CONCIERGE, message: [{html: storedResponse}]});
+            expect(addCommentSpy.mock.calls.at(0)?.at(0)).toMatchObject({pregeneratedResponseParams: {pregeneratedResponse: storedResponse}});
 
             addCommentSpy.mockRestore();
         });

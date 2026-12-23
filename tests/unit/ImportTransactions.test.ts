@@ -8,6 +8,7 @@ import importTransactionsFromCSV, {
     uploadOFXStatement,
 } from '@libs/actions/ImportTransactions';
 import * as API from '@libs/API';
+import * as CSVDateUtils from '@libs/CSVDateUtils';
 import DateUtils from '@libs/DateUtils';
 import {getCompanyCardColumnMappings} from '@libs/importSpreadsheetUtils';
 
@@ -185,6 +186,43 @@ describe('ImportTransactions', () => {
             // When the tag length is checked
             // Then nothing is flagged
             expect(hasTagExceedingMaxLength(spreadsheet)).toBe(false);
+        });
+
+        it('accepts a full-length Unicode tag without parsing any dates', () => {
+            // Given a tag whose UTF-16 length exceeds the limit but whose code point count does not
+            const spreadsheet = buildSpreadsheet(['🌍'.repeat(CONST.API_TRANSACTION_TAG_MAX_LENGTH)], {0: 'date', 1: 'merchant', 2: 'amount', 3: 'tag'});
+            const parseDate = jest.spyOn(CSVDateUtils, 'default');
+
+            // When validating the tag before import
+            const hasLongTag = hasTagExceedingMaxLength(spreadsheet);
+
+            // Then row eligibility cannot change the outcome
+            expect(hasLongTag).toBe(false);
+            expect(parseDate).not.toHaveBeenCalled();
+        });
+
+        it('only parses dates for oversized tags until the first importable match', () => {
+            // Given a file without headers and with reordered columns, a missing amount and two importable oversized tags
+            const longTag = 'a'.repeat(CONST.API_TRANSACTION_TAG_MAX_LENGTH + 1);
+            const spreadsheet = createMock<ImportedSpreadsheet>({
+                data: [
+                    [longTag, 'Visa', longTag, longTag],
+                    ['Store', 'Store', 'Store', 'Store'],
+                    ['', '5.00', '10.00', '15.00'],
+                    ['2024-01-01', '2024-01-02', '2024-01-03', '2024-01-04'],
+                ],
+                columns: {0: 'tag', 1: 'merchant', 2: 'amount', 3: 'date'},
+                containsHeader: false,
+            });
+            const parseDate = jest.spyOn(CSVDateUtils, 'default');
+
+            // When validating the mapped tag column
+            const hasLongTag = hasTagExceedingMaxLength(spreadsheet);
+
+            // Then only the first oversized tag needs a date check to block the import
+            expect(hasLongTag).toBe(true);
+            expect(parseDate).toHaveBeenCalledTimes(1);
+            expect(parseDate).toHaveBeenCalledWith('2024-01-03');
         });
 
         it('should return true when a tag is longer than the limit', () => {
@@ -1021,6 +1059,23 @@ describe('ImportTransactions', () => {
             CONST.CSV_IMPORT_COLUMNS.AMOUNT,
             CONST.CSV_IMPORT_COLUMNS.CURRENCY,
         ];
+
+        it.each(['', ' ', '\t'])('does not restore a saved mapping onto an entirely blank column (%j)', (blankCell) => {
+            // Given a saved amount index now pointing at an empty column in a sparse file.
+            const spreadsheetData = [
+                ['Date', '2026-11-30'],
+                ['', blankCell],
+                ['', '0'],
+            ];
+
+            // When saved mappings are restored alongside header detection.
+            const columns = getCompanyCardColumnMappings(spreadsheetData, {amount: '1', merchant: '2'}, availableRoles);
+
+            // Then the hidden empty column stays ignored, without rejecting a populated unnamed column or zero.
+            expect(columns[1]).toBe(CONST.CSV_IMPORT_COLUMNS.IGNORE);
+            expect(columns[2]).toBe(CONST.CSV_IMPORT_COLUMNS.MERCHANT);
+            expect(columns[0]).toBe(CONST.CSV_IMPORT_COLUMNS.POSTED_DATE);
+        });
 
         it('should map columns from their headers regardless of column order', () => {
             // Column-major spreadsheet data (each entry is a column, index 0 is the header)

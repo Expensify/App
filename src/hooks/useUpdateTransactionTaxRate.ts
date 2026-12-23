@@ -72,13 +72,15 @@ function useUpdateTransactionTaxRate({transactionID, transaction, report, policy
     const allTransactionViolations = useAllTransactionViolations(transactionID);
 
     const updateTaxRate = async (taxes: TaxRatesOption, shouldClearTax?: boolean) => {
-        const [splitDraftTransaction, policyCategories, policyTags, reportPolicyTags, introSelected, rules] = await Onyx.multiGet([
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot
+        const [splitDraftTransaction, policyCategories, policyTags, reportPolicyTags, introSelected, rules, parentReportNameValuePairs] = await Onyx.multiGet([
             `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(policyID)}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(policyID)}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
             ONYXKEYS.NVP_INTRO_SELECTED,
             ONYXKEYS.COLLECTION.RULE,
+            `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`,
         ]);
         const currentTransaction = isEditingSplit && !isEmptyObject(splitDraftTransaction) ? splitDraftTransaction : transaction;
 
@@ -106,6 +108,7 @@ function useUpdateTransactionTaxRate({transactionID, transaction, report, policy
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            parentReportNameValuePairs,
         };
 
         if (shouldClearTax && isEditingSplit) {

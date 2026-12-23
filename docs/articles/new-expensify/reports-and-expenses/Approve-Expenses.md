@@ -147,6 +147,16 @@ As the assigned approver, you can reject an entire expense report to return it t
 7. If the report passed through previous approvers, choose who the report should be rejected back to for review.
 8. Click **Reject report** to confirm.
 
+To reject multiple reports at once:
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
+2. Select the reports you want to reject.
+3. Select **Reject** from the selection bar.
+4. Enter one reason for all selected reports.
+5. Select **Reject reports** to return them to their submitters in Draft status.
+
+You must be online, and every selected report must be eligible for rejection.
+
 ## What happens after a report is rejected
 
 - **Rejected to the submitter**: The report moves back to Draft. The submitter must fix any issues and manually resubmit — rejected reports are skipped when Submissions is enabled.
@@ -186,7 +196,7 @@ The outdated row is removed from the report. The expense itself is not deleted �
 # FAQ
 
 ## Why can't I action a pending expense? 
-Expensify Card expenses, and expenses from cards connected through Plaid, show as pending until the merchant posts them. This can take 1–3 business days. Hotel or rental car holds may take longer (up to 31 days for hotels). Only posted expenses can be approved. 
+Expensify Card expenses, and expenses from company or personal cards connected through Plaid, American Express direct, and Chase direct, show as pending until the merchant posts them. Merchant posting can take 1–3 business days. Hotel or rental car holds may take longer (up to 31 days for hotels). This posting time is separate from how often transactions import; pending transaction support does not increase import frequency. Pending card expenses can’t be approved until they post. [Learn which connections import pending transactions](/articles/new-expensify/connect-credit-cards/connect-company-cards/Set-up-a-Direct-Connection-for-Company-Cards#do-pending-transactions-import-from-a-direct-connection).
 
 ## Why can’t I see Bypass approvers?
 Only Workspace admins can bypass the prescribed approval workflow. If **Prevent Self-Approval** is enabled, an admin cannot bypass approvals to approve their own report. 

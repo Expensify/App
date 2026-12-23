@@ -1,4 +1,4 @@
-import type {ScaledSize} from 'react-native';
+import type {DisplayMetrics} from 'react-native';
 
 import {useEffect, useState} from 'react';
 import {Dimensions} from 'react-native';
@@ -9,8 +9,8 @@ type InitialWindowDimensions = {
 };
 
 type NewDimensions = {
-    window: ScaledSize;
-    screen: ScaledSize;
+    window: DisplayMetrics;
+    screen: DisplayMetrics;
 };
 
 /**

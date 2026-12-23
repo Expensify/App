@@ -1,3 +1,6 @@
+import {act, renderHook} from '@testing-library/react-native';
+
+import type {WriteReadyBarrier} from '@libs/API';
 import Log from '@libs/Log';
 import cleanupAfterExpenseCreate from '@libs/Navigation/helpers/cleanupAfterExpenseCreate';
 import dismissModalAndOpenReportInInboxTab from '@libs/Navigation/helpers/dismissModalAndOpenReportInInboxTab';
@@ -6,7 +9,7 @@ import Navigation from '@libs/Navigation/Navigation';
 
 import usePerDiemSubmission from '@pages/iou/request/step/confirmation/submission/usePerDiemSubmission';
 
-import {hasCompletePerDiemCustomUnit, submitPerDiemExpense, submitPerDiemExpenseForSelfDM} from '@userActions/IOU/PerDiem';
+import {commitPerDiemExpense, hasCompletePerDiemCustomUnit, planPerDiemExpense, submitPerDiemExpenseForSelfDM} from '@userActions/IOU/PerDiem';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -16,9 +19,11 @@ import Onyx from 'react-native-onyx';
 
 import createMock from '../../utils/createMock';
 import {buildChatReport, buildPerDiemTransaction, CURRENT_USER_PERSONAL_DETAILS, OTHER_USER_PARTICIPANT, renderAndSubmit, REPORT_ID} from '../../utils/expenseSubmissionTestUtils';
+import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@userActions/IOU/PerDiem', () => ({
-    submitPerDiemExpense: jest.fn(),
+    planPerDiemExpense: jest.fn(),
+    commitPerDiemExpense: jest.fn(),
     submitPerDiemExpenseForSelfDM: jest.fn(),
     hasCompletePerDiemCustomUnit: jest.fn(),
     getPerDiemExpensePolicyID: jest.fn(),
@@ -31,11 +36,15 @@ const EXPENSE_REPORT_ID = 'expense-1';
 const PER_DIEM_TRANSACTION_ID = 'per-diem-transaction';
 
 const mockNavigateAfterExpenseCreate = jest.mocked(navigateAfterExpenseCreate);
-const mockSubmitPerDiemExpenseAction = jest.mocked(submitPerDiemExpense);
+const mockPlanPerDiemExpense = jest.mocked(planPerDiemExpense);
+const mockCommitPerDiemExpense = jest.mocked(commitPerDiemExpense);
 const mockSubmitPerDiemExpenseForSelfDMAction = jest.mocked(submitPerDiemExpenseForSelfDM);
 const mockHasCompletePerDiemCustomUnit = jest.mocked(hasCompletePerDiemCustomUnit);
 const mockCleanupAfterExpenseCreate = jest.mocked(cleanupAfterExpenseCreate);
 const mockDismissModalAndOpenReportInInboxTab = jest.mocked(dismissModalAndOpenReportInInboxTab);
+
+const SELF_DM_REPORT_ID = 'self-dm';
+const SELF_DM_REPORT: Report = {reportID: SELF_DM_REPORT_ID, chatType: CONST.REPORT.CHAT_TYPE.SELF_DM, type: CONST.REPORT.TYPE.CHAT};
 
 type UsePerDiemSubmissionParams = Parameters<typeof usePerDiemSubmission>[0];
 
@@ -55,6 +64,10 @@ function buildParams(overrides: Partial<UsePerDiemSubmissionParams> = {}): UsePe
     };
 }
 
+function buildPlan() {
+    return createMock<NonNullable<ReturnType<typeof planPerDiemExpense>>>({iouReport: buildChatReport({reportID: EXPENSE_REPORT_ID}), transactionID: PER_DIEM_TRANSACTION_ID});
+}
+
 function submit(params: UsePerDiemSubmissionParams, shouldHandleNavigation: boolean) {
     return renderAndSubmit(() => usePerDiemSubmission(params), shouldHandleNavigation);
 }
@@ -71,14 +84,14 @@ describe('usePerDiemSubmission', () => {
     });
 
     describe('expense report destination', () => {
-        // The hook resolves the destination chat from the expense report before calling submitPerDiemExpense. When that
+        // The hook resolves the destination chat from the expense report before calling planPerDiemExpense. When that
         // chat only exists in REPORT_DRAFT, the draft has to arrive through the reportDrafts param.
         let getTopmostReportIdSpy: jest.SpyInstance;
 
         beforeEach(() => {
             // The expense report path reads the topmost report, and no navigator is mounted here
             getTopmostReportIdSpy = jest.spyOn(Navigation, 'getTopmostReportId').mockReturnValue(undefined);
-            mockSubmitPerDiemExpenseAction.mockReturnValue({iouReport: buildChatReport({reportID: EXPENSE_REPORT_ID}), transactionID: PER_DIEM_TRANSACTION_ID});
+            mockPlanPerDiemExpense.mockReturnValue(buildPlan());
         });
 
         afterEach(() => {
@@ -100,7 +113,7 @@ describe('usePerDiemSubmission', () => {
             await submit(buildExpenseReportParams({[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}draft-chat-1`]: draftChat}), true);
 
             // Then the draft chat resolved, so no optimistic chat report has to be generated for it
-            expect(mockSubmitPerDiemExpenseAction).toHaveBeenCalledWith(expect.objectContaining({optimisticChatReportID: undefined}));
+            expect(mockPlanPerDiemExpense).toHaveBeenCalledWith(expect.objectContaining({optimisticChatReportID: undefined}));
         });
 
         it('ignores a draft that is only in Onyx and not in the supplied reportDrafts', async () => {
@@ -114,7 +127,7 @@ describe('usePerDiemSubmission', () => {
             await submit(buildExpenseReportParams({}), true);
 
             // Then the chat is not found, so a new chat ID is generated
-            const optimisticChatReportID = mockSubmitPerDiemExpenseAction.mock.calls.at(0)?.at(0)?.optimisticChatReportID;
+            const optimisticChatReportID = mockPlanPerDiemExpense.mock.calls.at(0)?.at(0)?.optimisticChatReportID;
             expect(typeof optimisticChatReportID).toBe('string');
             expect(optimisticChatReportID).not.toBe('');
         });
@@ -146,6 +159,36 @@ describe('usePerDiemSubmission', () => {
                 expect.objectContaining({activeReportID: EXPENSE_REPORT_ID, transactionID: PER_DIEM_TRANSACTION_ID, shouldNavigate: false}),
             );
         });
+
+        it('commits the plan it built, behind the write barrier from the caller', async () => {
+            // Given a per diem expense submitted after the screen started navigating, so the caller hands in a barrier
+            const writeBarrier: WriteReadyBarrier = () => Promise.resolve();
+            const {result} = renderHook(() => usePerDiemSubmission(buildExpenseReportParams({})));
+            await waitForBatchedUpdatesWithAct();
+
+            // When it is submitted with that barrier
+            await act(async () => {
+                result.current.createTransaction({locationPermissionGranted: false, shouldHandleNavigation: false, writeBarrier});
+            });
+
+            // Then the plan is written as built and the write waits on the barrier, so it doesn't land in the middle of the transition
+            expect(mockCommitPerDiemExpense).toHaveBeenCalledTimes(1);
+            expect(mockCommitPerDiemExpense).toHaveBeenCalledWith(mockPlanPerDiemExpense.mock.results.at(0)?.value, writeBarrier);
+        });
+
+        it('does not write, remove the draft, or navigate when the per diem expense cannot be planned', async () => {
+            // Given a per diem expense the planner refuses, for example because its workspace is missing
+            mockPlanPerDiemExpense.mockReturnValue(undefined);
+
+            // When it is submitted and the hook handles navigation
+            await submit(buildExpenseReportParams({}), true);
+
+            // Then the user stays on the confirmation page with the draft, since leaving would lose an expense that was never created
+            expect(mockPlanPerDiemExpense).toHaveBeenCalledTimes(1);
+            expect(mockCommitPerDiemExpense).not.toHaveBeenCalled();
+            expect(mockCleanupAfterExpenseCreate).not.toHaveBeenCalled();
+            expect(mockNavigateAfterExpenseCreate).not.toHaveBeenCalled();
+        });
     });
 
     describe('chat preview flag', () => {
@@ -155,7 +198,7 @@ describe('usePerDiemSubmission', () => {
         beforeEach(() => {
             // A submission into an expense report reads the topmost report, and no navigator is mounted here
             getTopmostReportIdSpy = jest.spyOn(Navigation, 'getTopmostReportId').mockReturnValue(undefined);
-            mockSubmitPerDiemExpenseAction.mockReturnValue({iouReport: buildChatReport({reportID: EXPENSE_REPORT_ID}), transactionID: PER_DIEM_TRANSACTION_ID});
+            mockPlanPerDiemExpense.mockReturnValue(buildPlan());
         });
 
         afterEach(() => {
@@ -211,7 +254,7 @@ describe('usePerDiemSubmission', () => {
 
             // Then the self DM command is used, not the workspace one
             expect(mockSubmitPerDiemExpenseForSelfDMAction).toHaveBeenCalledTimes(1);
-            expect(mockSubmitPerDiemExpenseAction).not.toHaveBeenCalled();
+            expect(mockPlanPerDiemExpense).not.toHaveBeenCalled();
         });
 
         it('removes the draft and dismisses to the self DM when shouldHandleNavigation=true', async () => {
@@ -237,6 +280,31 @@ describe('usePerDiemSubmission', () => {
             // Then only the draft is removed
             expect(mockCleanupAfterExpenseCreate).toHaveBeenCalledWith({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID]});
             expect(mockDismissModalAndOpenReportInInboxTab).not.toHaveBeenCalled();
+        });
+
+        it('writes the expense to the self DM named by the stored ID', async () => {
+            // Given a stored self DM report ID and its report
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, SELF_DM_REPORT_ID);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, SELF_DM_REPORT);
+
+            // When a tracked per diem expense is submitted
+            await submit(buildParams({isTrackExpense: true}), true);
+
+            // Then the expense goes to that self DM instead of a new optimistic one
+            const submitParams = mockSubmitPerDiemExpenseForSelfDMAction.mock.calls.at(0)?.at(0);
+            expect(submitParams?.selfDMReport?.reportID).toBe(SELF_DM_REPORT_ID);
+            expect(submitParams?.optimisticChatReportID).toBe(SELF_DM_REPORT_ID);
+        });
+
+        it('writes the expense to the self DM found in the reports when no ID is stored', async () => {
+            // Given no stored self DM report ID, but a self DM in the loaded reports
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, SELF_DM_REPORT);
+
+            // When a tracked per diem expense is submitted
+            await submit(buildParams({isTrackExpense: true}), true);
+
+            // Then the self DM found in the reports is used, as before
+            expect(mockSubmitPerDiemExpenseForSelfDMAction.mock.calls.at(0)?.at(0)?.optimisticChatReportID).toBe(SELF_DM_REPORT_ID);
         });
 
         it('does not submit, remove the draft, or navigate when the custom unit is incomplete', async () => {

@@ -140,7 +140,7 @@ type Account = {
     errorFields?: OnyxCommon.ErrorFields;
 
     /** Pending account changes while requests are queued. */
-    pendingFields?: OnyxCommon.PendingFields<'exactOnlineWaitlist' | 'odooWaitlist'>;
+    pendingFields?: OnyxCommon.PendingFields<'exactOnlineWaitlist' | 'odooWaitlist' | 'greenhouseWaitlist'>;
 
     /** Authentication success message */
     success?: string;
@@ -206,6 +206,9 @@ type Account = {
 
     /** Whether the user's email domain is an internal Expensify domain (e.g. expensify.com) */
     isFromInternalDomain?: boolean;
+
+    /** Whether the user's company has opted out of Expensify Travel, so travel entry points show the company booking policy message instead */
+    isTravelOptedOut?: boolean;
 
     /** Whether this account can start a supportal session */
     canSupportLogin?: boolean;

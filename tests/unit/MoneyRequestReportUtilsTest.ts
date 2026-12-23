@@ -8,6 +8,8 @@ import {
     getReportRowPolicy,
     getReportRowPolicyCategories,
     getReportRowReport,
+    getSelectedReportTransactionCountUpTo,
+    getTotalAmountForIOUReportPreviewButton,
     getVisibleReportRowViolations,
     isBillableEnabledOnPolicy,
     isEveryReportTransactionSelected,
@@ -124,6 +126,7 @@ const transactionItemBaseMock: TransactionListItemType = {
         login: undefined,
     },
     reportManagerLogin: undefined,
+    reportOwnerLogin: undefined,
     transactionID: '1',
     receipt: undefined,
     taxAmount: undefined,
@@ -172,6 +175,21 @@ describe('MoneyRequestReportUtils', () => {
             expect(canUseSingleExpenseTableView(sentMoneyReport, transactions, [sentMoneyAction])).toBe(false);
             expect(shouldDisplayReportTableView(sentMoneyReport, transactions, true, [sentMoneyAction])).toBe(false);
             expect(canUseSingleExpenseTableView(sentMoneyReport, transactions, [reportActionBaseMock])).toBe(true);
+        });
+
+        it('applies the table preference to a Pay someone report moved to a workspace', () => {
+            // Given a Pay someone report moved to a workspace, which is now an expense report but keeps its pay action
+            const transactions = [createMock<Transaction>({reportID: reportBaseMock.reportID})];
+            const movedReport = {...reportBaseMock, type: CONST.REPORT.TYPE.EXPENSE};
+            const sentMoneyAction: ReportAction = {
+                ...reportActionBaseMock,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, IOUDetails: {amount: 100, currency: CONST.CURRENCY.USD, comment: ''}},
+            };
+
+            // When layout and menu eligibility are calculated
+            // Then it can switch views like any other expense report, so the saved table preference isn't dropped
+            expect(canUseSingleExpenseTableView(movedReport, transactions, [sentMoneyAction])).toBe(true);
+            expect(shouldDisplayReportTableView(movedReport, transactions, true, [sentMoneyAction])).toBe(true);
         });
 
         it('preserves table view for multiple expenses without offering the toggle', () => {
@@ -301,6 +319,47 @@ describe('MoneyRequestReportUtils', () => {
             // When a selection is left holding its ID
             // Then it does not read covered: `every` over an empty list is vacuously true, which would offer the actions on nothing
             expect(isEveryReportTransactionSelected([rejected], ['3'])).toBe(false);
+        });
+
+        test('skips a row nothing can select wherever it sits on the report', () => {
+            // Given a report whose refused reject comes before its ordinary expense
+            // When the ordinary expense is selected
+            // Then the report reads covered, since the unselectable row is passed over rather than ending the check
+            expect(isEveryReportTransactionSelected([rejected, ordinary], ['1'])).toBe(true);
+        });
+    });
+
+    describe('getSelectedReportTransactionCountUpTo', () => {
+        const first = createMock<Transaction>({transactionID: '1'});
+        const second = createMock<Transaction>({transactionID: '2'});
+        const third = createMock<Transaction>({transactionID: '3'});
+
+        test('counts the report expenses that are selected', () => {
+            // Given a report of three expenses
+            // When two of them are selected
+            // Then the count is two, which is what blocks Submit on a Submit workspace
+            expect(getSelectedReportTransactionCountUpTo([first, second, third], ['3', '1'], 2)).toBe(2);
+        });
+
+        test('stops counting at the limit', () => {
+            // Given a report of three expenses, all selected
+            // When the caller only needs to know whether two are selected
+            // Then the count stops at two, since the callers only compare it against the limit
+            expect(getSelectedReportTransactionCountUpTo([first, second, third], ['1', '2', '3'], 2)).toBe(2);
+        });
+
+        test('leaves out selected IDs that are not on the report', () => {
+            // Given a report of two expenses
+            // When the selection also holds an expense from somewhere else
+            // Then only the report's own expense counts, so Submit isn't blocked by an expense the report doesn't hold
+            expect(getSelectedReportTransactionCountUpTo([first, second], ['1', 'elsewhere'], 2)).toBe(1);
+        });
+
+        test('counts nothing when nothing is selected', () => {
+            // Given a report of two expenses
+            // When nothing is selected
+            // Then the count is zero, so an empty selection never blocks Submit
+            expect(getSelectedReportTransactionCountUpTo([first, second], [], 2)).toBe(0);
         });
     });
 
@@ -502,6 +561,32 @@ describe('MoneyRequestReportUtils', () => {
             // Then both get one shared empty object, so their value never changes with the card list
             expect(getReportRowCards(cards, undefined)).toBe(getReportRowCards(cards, 99));
             expect(getReportRowCards(cards, undefined)).toEqual({});
+        });
+    });
+
+    describe('getTotalAmountForIOUReportPreviewButton', () => {
+        const formatAmount = (amount = 0, currency: string = CONST.CURRENCY.USD) => `${currency} ${(amount / 100).toFixed(2)}`;
+
+        it('returns the reimbursable total for a bill even when all of its expenses are held', () => {
+            // Given a bill whose single expense is held and whose reimbursable total differs from total
+            const bill = createMock<Report>({
+                ...reportBaseMock,
+                type: CONST.REPORT.TYPE.BILL,
+                currency: CONST.CURRENCY.USD,
+                total: -12500,
+                reimbursableTotal: -10000,
+            });
+            const heldTransaction = createMock<Transaction>({
+                transactionID: 'held1',
+                reportID: bill.reportID,
+                comment: {hold: 'holdAction1'},
+            });
+
+            // When the Pay button formats the bill amount
+            const result = getTotalAmountForIOUReportPreviewButton(bill, policyBaseMock, CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY, [heldTransaction], formatAmount);
+
+            // Then it formats the bill's reimbursable total instead of returning an empty string for held expenses
+            expect(result).toBe('USD 100.00');
         });
     });
 });
