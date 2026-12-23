@@ -39,6 +39,7 @@ describe('computeForReport', () => {
     const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}`;
 
     it('sorts actions in descending order (newest first)', () => {
+        // Given three actions created on three days, stored oldest first
         const action1 = createAction('1', '2024-01-01 10:00:00.000');
         const action2 = createAction('2', '2024-01-02 10:00:00.000');
         const action3 = createAction('3', '2024-01-03 10:00:00.000');
@@ -46,12 +47,15 @@ describe('computeForReport', () => {
         const allReportActions: OnyxCollection<ReportActions> = {[reportActionsKey]: actions};
         const allReports: OnyxCollection<Report> = {[reportKey]: createMockReport({reportID})};
 
+        // When the report is computed
         const result = computeForReport(reportID, actions, allReportActions, allReports, false);
 
+        // Then the newest action comes first
         expect(result.sortedReportActions.map((a) => a.reportActionID)).toEqual(['3', '2', '1']);
     });
 
     it('returns the newest action as lastAction', () => {
+        // Given three actions whose newest one is not the last one stored
         const action1 = createAction('1', '2024-01-01 10:00:00.000');
         const action2 = createAction('2', '2024-01-03 10:00:00.000');
         const action3 = createAction('3', '2024-01-02 10:00:00.000');
@@ -59,34 +63,43 @@ describe('computeForReport', () => {
         const allReportActions: OnyxCollection<ReportActions> = {[reportActionsKey]: actions};
         const allReports: OnyxCollection<Report> = {[reportKey]: createMockReport({reportID})};
 
+        // When the report is computed
         const result = computeForReport(reportID, actions, allReportActions, allReports, false);
 
+        // Then lastAction is picked by date, not by storage order
         expect(result.lastAction?.reportActionID).toBe('2');
     });
 
     it('returns undefined lastAction for an empty actions object', () => {
+        // Given a report with no actions
         const actions: ReportActions = {};
         const allReportActions: OnyxCollection<ReportActions> = {[reportActionsKey]: actions};
         const allReports: OnyxCollection<Report> = {[reportKey]: createMockReport({reportID})};
 
+        // When the report is computed
         const result = computeForReport(reportID, actions, allReportActions, allReports, false);
 
+        // Then there is nothing to sort and no last action
         expect(result.sortedReportActions).toEqual([]);
         expect(result.lastAction).toBeUndefined();
     });
 
     it('returns undefined transactionThreadReportID for a non-expense report', () => {
+        // Given a chat report, which can never have a one-transaction thread
         const action1 = createAction('1', '2024-01-01 10:00:00.000');
         const actions = toReportActions(action1);
         const allReportActions: OnyxCollection<ReportActions> = {[reportActionsKey]: actions};
         const allReports: OnyxCollection<Report> = {[reportKey]: createMockReport({reportID, type: CONST.REPORT.TYPE.CHAT})};
 
+        // When the report is computed
         const result = computeForReport(reportID, actions, allReportActions, allReports, false);
 
+        // Then no transaction thread is linked
         expect(result.transactionThreadReportID).toBeUndefined();
     });
 
     it('merges transaction thread actions for a one-transaction expense report', () => {
+        // Given an expense report with a single expense, whose thread has its own two actions
         const transactionThreadReportID = '2';
         const transactionThreadActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`;
 
@@ -118,8 +131,10 @@ describe('computeForReport', () => {
             [`${ONYXKEYS.COLLECTION.REPORT}3`]: chatReport,
         };
 
+        // When the expense report is computed
         const result = computeForReport(reportID, parentActions, allReportActions, allReports, false);
 
+        // Then the thread's actions are shown in the expense report too, since a one-expense report shows its thread inline
         if (result.transactionThreadReportID) {
             expect(result.sortedReportActions.length).toBeGreaterThan(Object.keys(parentActions).length);
 
@@ -130,19 +145,23 @@ describe('computeForReport', () => {
     });
 
     it('handles single action correctly', () => {
+        // Given a report with exactly one action
         const action1 = createAction('1', '2024-06-15 08:30:00.000');
         const actions = toReportActions(action1);
         const allReportActions: OnyxCollection<ReportActions> = {[reportActionsKey]: actions};
         const allReports: OnyxCollection<Report> = {[reportKey]: createMockReport({reportID})};
 
+        // When the report is computed
         const result = computeForReport(reportID, actions, allReportActions, allReports, false);
 
+        // Then that action is both the whole sorted list and the last action
         expect(result.sortedReportActions).toHaveLength(1);
         expect(result.sortedReportActions.at(0)?.reportActionID).toBe('1');
         expect(result.lastAction?.reportActionID).toBe('1');
     });
 
     it('handles undefined allReportActions gracefully for transaction thread merging', () => {
+        // Given an expense report while the report actions collection is not loaded yet
         const action1 = createAction('1', '2024-01-01 10:00:00.000');
         const actions = toReportActions(action1);
         const expenseReport = createMockReport({reportID, type: CONST.REPORT.TYPE.EXPENSE, chatReportID: '3'});
@@ -152,20 +171,25 @@ describe('computeForReport', () => {
             [`${ONYXKEYS.COLLECTION.REPORT}3`]: chatReport,
         };
 
+        // When the report is computed
         const result = computeForReport(reportID, actions, undefined, allReports, false);
 
+        // Then its own actions are still sorted instead of throwing on the missing thread actions
         expect(result.sortedReportActions).toHaveLength(1);
         expect(result.lastAction?.reportActionID).toBe('1');
     });
 
     it('handles undefined allReports gracefully', () => {
+        // Given two actions while the reports collection is not loaded yet
         const action1 = createAction('1', '2024-01-01 10:00:00.000');
         const action2 = createAction('2', '2024-01-02 10:00:00.000');
         const actions = toReportActions(action1, action2);
         const allReportActions: OnyxCollection<ReportActions> = {[reportActionsKey]: actions};
 
+        // When the report is computed
         const result = computeForReport(reportID, actions, allReportActions, undefined, false);
 
+        // Then the actions are still sorted, and no thread is linked because the report type is unknown
         expect(result.sortedReportActions.map((a) => a.reportActionID)).toEqual(['2', '1']);
         expect(result.transactionThreadReportID).toBeUndefined();
     });
@@ -222,18 +246,24 @@ describe('computeForReport', () => {
         }
 
         it('counts the pending-delete action when offline, so it is not a one-transaction report', () => {
+            // Given an expense report with one active expense and one the user deleted while offline
             const {parentActions, allReportActions, allReports} = buildExpenseReportWithPendingDeletedExpense();
 
+            // When the report is computed while offline
             const result = computeForReport(reportID, parentActions, allReportActions, allReports, true);
 
+            // Then the deleted expense still counts until the server confirms it, so the report has no single thread
             expect(result.transactionThreadReportID).toBeUndefined();
         });
 
         it('ignores the pending-delete action when online, so it is still a one-transaction report', () => {
+            // Given the same expense report with one active expense and one pending-delete expense
             const {parentActions, allReportActions, allReports} = buildExpenseReportWithPendingDeletedExpense();
 
+            // When the report is computed while online
             const result = computeForReport(reportID, parentActions, allReportActions, allReports, false);
 
+            // Then the deleted expense is ignored, so the active expense's thread is linked
             expect(result.transactionThreadReportID).toBe(transactionThreadReportID);
         });
     });
