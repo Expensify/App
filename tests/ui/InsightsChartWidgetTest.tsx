@@ -33,6 +33,7 @@ import type {InsightsDashboardID} from '@src/types/onyx';
 
 import type {View} from 'react-native';
 
+import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -40,10 +41,12 @@ import currencyList from '../unit/currencyList.json';
 import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
+const mockCloseFilterPopover = jest.fn();
+
 jest.mock('@components/WidgetHeaderMenu', () => jest.fn(() => null));
 jest.mock('@components/Search/FilterDropdowns/FilterPopupButton', () => ({
     __esModule: true,
-    default: ({PopoverComponent}: {PopoverComponent: (props: PopoverComponentProps) => React.ReactNode}) => PopoverComponent({isExpanded: true, closeOverlay: jest.fn()}),
+    default: ({PopoverComponent}: {PopoverComponent: (props: PopoverComponentProps) => React.ReactNode}) => PopoverComponent({isExpanded: true, closeOverlay: mockCloseFilterPopover}),
 }));
 jest.mock('@components/Search/SearchChartView', () => jest.fn(() => null));
 jest.mock('@components/WidgetContainer', () => {
@@ -94,6 +97,7 @@ function renderWidget({
     onCopyChartImage,
     handledByStage,
     violationStage,
+    onViolationStageChange,
     filters = FILTERS,
     controls,
     children,
@@ -109,6 +113,7 @@ function renderWidget({
     onCopyChartImage?: CopyInsightsChart;
     handledByStage?: InsightsHandledByStage;
     violationStage?: InsightsViolationStage;
+    onViolationStageChange?: (stage: InsightsViolationStage) => void;
     filters?: InsightsFilters;
     controls?: React.ReactNode;
 }> = {}) {
@@ -135,14 +140,14 @@ function renderWidget({
                     onCopyChartImage={onCopyChartImage}
                     handledByStage={handledByStage}
                     violationStage={violationStage}
-                    onViolationStageChange={violationStage ? jest.fn() : undefined}
+                    onViolationStageChange={onViolationStageChange}
                 >
                     {!!controls && <InsightsChartWidget.Controls>{controls}</InsightsChartWidget.Controls>}
                     {children}
                 </InsightsChartWidget>
             </ChartCaptureContext.Provider>
         </ComposeProviders>,
-        {createNodeMock: () => ({})},
+        {createNodeMock: () => ({}), wrapper: NavigationContainer},
     );
 }
 
@@ -532,6 +537,15 @@ describe('Insights chart exclusions', () => {
         return renderWidget({chart: TOP_SPENDERS, queryJSON: SPENDERS_QUERY, eligiblePolicyIDs: ['POLICY'], onCopyChartImage});
     }
 
+    function renderTopViolations(violationStage: InsightsViolationStage, onViolationStageChange = jest.fn()) {
+        const dashboardID = CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
+        const chart = INSIGHTS_DASHBOARD_SPECS[dashboardID].supportingCharts.find(({graphKey}) => graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS);
+        if (!chart) {
+            throw new Error('Missing Top violations widget');
+        }
+        return renderWidget({dashboardID, chart, violationStage, onViolationStageChange, supportsDrillIn: false});
+    }
+
     async function saveExclusions(itemKeys: string[]) {
         await Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {[getExclusionsSearchKey(CONST.INSIGHTS.GRAPH.TOP_SPENDERS)]: {query: JSON.stringify(itemKeys), timestamp: ''}});
         await waitForBatchedUpdatesWithAct();
@@ -563,21 +577,42 @@ describe('Insights chart exclusions', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID: CONST.INSIGHTS.DASHBOARD.SPEND, graphKey: CONST.INSIGHTS.GRAPH.TOP_SPENDERS}));
     });
 
-    it('puts Exclude above the stage selector in the Top violations menu', async () => {
+    it('puts Exclude above the stage selector and opens its panel from the Top violations menu', async () => {
         // Given a Compliance widget whose menu includes the violation stage selector
-        const dashboardID = CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
-        const chart = INSIGHTS_DASHBOARD_SPECS[dashboardID].supportingCharts.find(({graphKey}) => graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS);
-        if (!chart) {
-            throw new Error('Missing Top violations widget');
-        }
-
-        // When its chart menu renders
-        renderWidget({dashboardID, chart, violationStage: CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED, supportsDrillIn: false});
+        renderTopViolations(CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED);
         await waitForBatchedUpdatesWithAct();
 
-        // Then Exclude is the first option, ahead of the stage selector and CSV download
+        // When the user picks the first row in the chart menu
         const menu = within(screen.getByTestId('widgetHeader'));
-        expect(menu.getAllByText(/^(Exclude|Violations by|Download CSV)$/)).toEqual(['Exclude', 'Violations by', 'Download CSV'].map((label) => menu.getByText(label)));
+        const rows = menu.getAllByText(/^(Exclude|Violations by|Download CSV)$/);
+        const [firstRow] = rows;
+        fireEvent.press(firstRow, {});
+
+        // Then Exclude opens the right panel and the stage selector stays ahead of CSV download
+        expect(rows).toEqual(['Exclude', 'Violations by', 'Download CSV'].map((label) => menu.getByText(label)));
+        expect(mockCloseFilterPopover).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID: CONST.INSIGHTS.DASHBOARD.COMPLIANCE, graphKey: CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS}));
+    });
+
+    it.each([
+        {buttonLabel: 'Apply', initialStage: CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED, expectedStage: CONST.INSIGHTS.VIOLATION_STAGE.APPROVED},
+        {buttonLabel: 'Reset', initialStage: CONST.INSIGHTS.VIOLATION_STAGE.APPROVED, expectedStage: CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED},
+    ])('uses $buttonLabel to set the Top violations stage and close the picker', async ({buttonLabel, initialStage, expectedStage}) => {
+        // Given a Top violations menu that can switch the stage it counts
+        const onViolationStageChange = jest.fn();
+        renderTopViolations(initialStage, onViolationStageChange);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user applies a different stage or resets the current stage
+        fireEvent.press(screen.getByText('Violations by'), {});
+        if (buttonLabel === 'Apply') {
+            fireEvent.press(screen.getByText('Approvers'), {});
+        }
+        fireEvent.press(screen.getByText(buttonLabel), {});
+
+        // Then Apply saves the selection, while Reset restores Submitters, and both dismiss the popover
+        expect(onViolationStageChange).toHaveBeenCalledWith(expectedStage);
+        expect(mockCloseFilterPopover).toHaveBeenCalledTimes(1);
     });
 
     it('leaves Exclude off charts that show a whole', async () => {
