@@ -4,11 +4,13 @@ import type {OnyxInput, OnyxKey} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
+import Storage from 'react-native-onyx/dist/storage';
 
 import type {AnyRequest} from '../../src/types/onyx';
 import type Request from '../../src/types/onyx/Request';
 
 import * as PersistedRequests from '../../src/libs/actions/PersistedRequests';
+import {resolveEditCommentWithNewAddCommentRequest} from '../../src/libs/actions/RequestConflictUtils';
 import ONYXKEYS from '../../src/ONYXKEYS';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatchedUpdates';
@@ -386,6 +388,43 @@ describe('PersistedRequests persistence guarantees', () => {
 
         expect(PersistedRequests.getAll()).toHaveLength(2);
         expect(PersistedRequests.getAll().map((r) => r.command)).toEqual(['CommandB', 'CommandC']);
+    });
+
+    it('should write the edited text to storage when a queued comment is edited', async () => {
+        // Given a comment waiting in the queue
+        PersistedRequests.clear();
+        const comment: AnyRequest = {command: 'AddComment', data: {reportActionID: '5', reportComment: 'original'}, requestIndex: 30};
+        PersistedRequests.save(comment);
+        await waitForBatchedUpdates();
+        const setItem = jest.spyOn(Storage, 'setItem').mockClear();
+
+        // When it is edited before it is sent
+        const {conflictAction} = resolveEditCommentWithNewAddCommentRequest(PersistedRequests.getAll(), {reportID: '1', reportActionID: '5', reportComment: 'edited'}, '5', 0);
+        if (conflictAction.type !== 'replace' || !conflictAction.request) {
+            throw new Error('The edit should replace the queued comment');
+        }
+        await PersistedRequests.update(conflictAction.index, conflictAction.request);
+
+        // Then storage gets the edited text, so it is still the one sent after the app restarts
+        expect(setItem).toHaveBeenCalledWith(ONYXKEYS.PERSISTED_REQUESTS, [expect.objectContaining({data: {reportID: '1', reportActionID: '5', reportComment: 'edited'}})]);
+    });
+
+    it('Follower tab should take over a queued request that another tab changed', async () => {
+        // Given a follower tab with a queued comment
+        await registerAsFollowerTab();
+        PersistedRequests.clear();
+        const comment: AnyRequest = {command: 'AddComment', data: {reportComment: 'original'}, requestIndex: 31};
+        PersistedRequests.save(comment);
+        await waitForBatchedUpdates();
+        PersistedRequests.resetPendingWritesForTest();
+
+        // When another tab edits the comment
+        const editedComment: AnyRequest = {...comment, data: {reportComment: 'edited'}};
+        await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, [editedComment]);
+        await waitForBatchedUpdates();
+
+        // Then this tab holds the edited comment, so it sends that one if it becomes the leader
+        expect(PersistedRequests.getAll()).toEqual([editedComment]);
     });
 
     it('Follower tab should not write its stale copy back to storage when it merges a request from another tab', async () => {

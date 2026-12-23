@@ -329,10 +329,11 @@ function resolveEditCommentWithNewAddCommentRequest<TKey extends OnyxKey>(
         indicesToDelete.push(index);
     }
 
-    const currentAddComment = persistedRequests.at(addCommentIndex);
+    const queuedAddComment = persistedRequests.at(addCommentIndex);
     let nextAction: ConflictData | undefined;
-    if (currentAddComment) {
-        currentAddComment.data = {...currentAddComment.data, ...parameters};
+    if (queuedAddComment) {
+        // Edit a copy: Onyx holds the queued request in its cache, so changing it in place makes the save look unchanged and never reach the disk
+        const currentAddComment = {...queuedAddComment, data: {...queuedAddComment.data, ...parameters}};
 
         // The queued request keeps its own files, so without dropping them the server would re-add attachments the edit removed.
         if (removedAttachmentIDs.length > 0 || Object.keys(renamedAttachmentLabels).length > 0) {

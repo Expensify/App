@@ -332,13 +332,12 @@ describe('RequestConflictUtils', () => {
         const reportActionID = '2';
         const attachmentID = '5';
         const file = new File(['id,total\n1,2'], 'data.csv', {type: 'text/csv'});
-        const queuedRequest = {command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file, attachmentID}};
-        const persistedRequests = [queuedRequest, {command: 'OpenReport'}];
+        const persistedRequests = [{command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file, attachmentID}}, {command: 'OpenReport'}];
         const parameters = {reportID: '1', reportActionID, reportComment: 'text edited'};
 
         // When an edit renames the attachment before the request is sent
-        resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, [], {[attachmentID]: 'renamed.csv'});
-        const renamedFile = queuedRequest.data.file;
+        const {conflictAction} = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, [], {[attachmentID]: 'renamed.csv'});
+        const renamedFile = (conflictAction.type === 'replace' ? conflictAction.request?.data?.file : undefined) as File;
 
         // Then a new File under the new name replaces it and keeps the original type
         expect(renamedFile).toBeInstanceOf(File);
@@ -352,13 +351,12 @@ describe('RequestConflictUtils', () => {
         const attachmentID = '5';
         const localUri = 'file:///storage/emulated/0/Android/data/com.expensify.chat/files/Download/Receipts-Upload/data.csv';
         const file = Object.assign(new File(['id,total\n1,2'], 'data.csv', {type: 'text/csv'}), {uri: localUri, source: localUri});
-        const queuedRequest = {command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file, attachmentID}};
-        const persistedRequests = [queuedRequest, {command: 'OpenReport'}];
+        const persistedRequests = [{command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file, attachmentID}}, {command: 'OpenReport'}];
         const parameters = {reportID: '1', reportActionID, reportComment: 'text edited'};
 
         // When an offline edit renames it
-        resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, [], {[attachmentID]: 'renamed.csv'});
-        const renamedFile = queuedRequest.data.file;
+        const {conflictAction} = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, [], {[attachmentID]: 'renamed.csv'});
+        const renamedFile = (conflictAction.type === 'replace' ? conflictAction.request?.data?.file : undefined) as typeof file;
 
         // Then the properties the native payload reads to find the file on disk survive the rename
         expect(renamedFile.name).toBe('renamed.csv');
