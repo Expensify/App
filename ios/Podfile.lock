@@ -58,7 +58,7 @@ PODS:
   - AppLogs (0.1.0)
   - boost (1.84.0):
     - ReactNativeDependencies
-  - callstack-repack (5.4.1):
+  - callstack-repack (5.5.1):
     - hermes-engine
     - JWTDecode (~> 3.0.0)
     - RCTRequired
@@ -4166,7 +4166,7 @@ SPEC CHECKSUMS:
   Appduct: a9ac211371aadabd2b2988e7594fb382700110ef
   AppLogs: 3bc4e9b141dbf265b9464409caaa40416a9ee0e0
   boost: 8502bfdc46e2804408af2e163049ece181009af4
-  callstack-repack: ad7b7de16222a98753dd400236339155cefbb3bb
+  callstack-repack: b21aaea4c3ca447f7b96ec2580f0f41e49e33cf8
   DoubleConversion: 501a575c40c0b50c89685762dd3e415e6bb26fb0
   EXConstants: ff5c226215048137ea31d39fa460027a6daeeadc
   expensify-react-native-background-task: 80a396d787da554e3ad3d5eecf85f5c0a46993a5
