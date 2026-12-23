@@ -54,9 +54,9 @@ function useShouldHoldPins(): boolean {
 }
 
 /**
- * Left-pinned columns while pins hold, empty otherwise, so the table only caps the pinned group where it sticks.
+ * Left-pinned columns while pins hold, empty otherwise.
  *
- * @param isListScrollingBothAxes Whether the list scrolls both ways. Passed in by callers above the list, where the context isn't set yet.
+ * @param isListScrollingBothAxes Passed in by callers above the list, where the context isn't set yet.
  */
 function useHeldLeftPinnedColumns(isListScrollingBothAxes: boolean): SearchColumnType[] {
     const leftPinned = useLeftPinnedColumns();

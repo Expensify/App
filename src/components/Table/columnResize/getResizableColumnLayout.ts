@@ -132,7 +132,7 @@ function getResizableColumnLayout({
         Object.assign(columnWidths, getAbsorbedColumnWidths(getColumnAbsorbers(columns.slice(index + 1), resizedColumnKeys), columnWidths, deficit));
     }
 
-    // Before the leftover goes to the growable column, so the room the group gives up stays with the columns after it.
+    // Capped before the leftover is given out, so the last column gets the room the group gives up.
     if (cappedColumnGroup) {
         Object.assign(columnWidths, getCappedColumnGroupWidths({columns, columnWidths, cappedColumnGroup, availableColumnsWidth}));
     }
