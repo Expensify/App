@@ -1,6 +1,10 @@
 /** Verify the URL passed to the app at web startup, where dotlottie loads its WASM binary from, and that the service worker is registered only where it belongs. */
 import {APP_UPDATE_QUERY_PARAM} from '@libs/AppUpdateURL';
+import checkForUpdates from '@libs/checkForUpdates';
 import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
+import Visibility from '@libs/Visibility';
+
+import updateApp from '@userActions/AppUpdate/updateApp';
 
 import CONST from '@src/CONST';
 
@@ -9,11 +13,14 @@ import {AppRegistry} from 'react-native';
 
 import type platformSetupImpl from '../../src/setup/platformSetup/index';
 
+import pkg from '../../package.json';
+
 jest.mock('@lottiefiles/dotlottie-react', () => ({setWasmUrl: jest.fn()}));
 jest.mock('@libs/CacheAPI', () => ({__esModule: true, default: {init: jest.fn()}}));
 jest.mock('@libs/checkForUpdates', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/DateUtils', () => ({__esModule: true, default: {startCurrentDateUpdater: jest.fn()}}));
 jest.mock('@libs/Visibility', () => ({__esModule: true, default: {isVisible: jest.fn()}}));
+jest.mock('@userActions/AppUpdate/updateApp', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/ExperienceCookie', () => ({isSharedProductHost: jest.fn(() => false), readExperienceCookie: jest.fn(() => undefined)}));
 
 let mockIsInProduction = false;
@@ -128,6 +135,49 @@ describe('dotlottie WASM binary', () => {
         expect(setWasmUrl).toHaveBeenCalledTimes(1);
         expect(setWasmUrl).toHaveBeenCalledWith(CONST.DOTLOTTIE_WASM_URL);
         expect(jest.mocked(setWasmUrl).mock.invocationCallOrder.at(0)).toBeLessThan(runApplication.mock.invocationCallOrder.at(0) ?? 0);
+    });
+});
+
+describe('web version check', () => {
+    beforeEach(() => {
+        mockIsInProduction = true;
+        jest.spyOn(AppRegistry, 'runApplication').mockImplementation(() => {});
+        jest.mocked(checkForUpdates).mockClear();
+        jest.mocked(updateApp).mockClear();
+    });
+
+    afterEach(() => {
+        mockIsInProduction = false;
+        jest.restoreAllMocks();
+        Reflect.deleteProperty(globalThis, 'fetch');
+    });
+
+    it.each([
+        ['refreshes a hidden page without asking', '0.0.0-new', false, false, 0, 1],
+        ['refreshes a visible page when the user accepts', '0.0.0-new', true, true, 1, 1],
+        ['keeps a visible page when the user declines', '0.0.0-new', true, false, 1, 0],
+        ['does nothing when the version is the same', pkg.version, true, true, 0, 0],
+    ])('%s', async (_, serverVersion, isVisible, accepts, expectedPrompts, expectedRefreshes) => {
+        // Given an open page and the version the server has now
+        Object.defineProperty(globalThis, 'fetch', {configurable: true, value: jest.fn(async () => ({json: async () => ({version: serverVersion})}))});
+        jest.mocked(Visibility.isVisible).mockReturnValue(isVisible);
+        const confirm = jest.spyOn(window, 'confirm').mockReturnValue(accepts);
+        const addEventListener = jest.spyOn(window, 'addEventListener').mockImplementation(() => {});
+        platformSetup();
+        jest.mocked(checkForUpdates).mock.calls.at(0)?.[0].init?.();
+        const changeVisibility = addEventListener.mock.calls.find(([type]) => type === 'visibilitychange')?.[1];
+
+        // When the user leaves the page or comes back to it
+        if (typeof changeVisibility === 'function') {
+            changeVisibility(new Event('visibilitychange'));
+        }
+        await new Promise<void>((resolve) => {
+            process.nextTick(resolve);
+        });
+
+        // Then only a new version the user did not decline is loaded, through updateApp, which skips the app saved by the service worker
+        expect(confirm).toHaveBeenCalledTimes(expectedPrompts);
+        expect(updateApp).toHaveBeenCalledTimes(expectedRefreshes);
     });
 });
 

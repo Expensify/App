@@ -1,5 +1,6 @@
 import Button from '@components/Button';
 
+import useCanOpenTravelDot from '@hooks/useCanOpenTravelDot';
 import useCreateReport from '@hooks/useCreateReport';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -18,13 +19,11 @@ import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import getCreateReportRoute, {getReportsRootRoute, navigateToCreateReportWorkspaceSelection} from '@libs/Navigation/helpers/getCreateReportRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {openTravelDotLink} from '@libs/openTravelDotLink';
-import {hasAcceptedTravelTerms, isPaidGroupPolicy} from '@libs/PolicyUtils';
 import {generateReportID} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import {primaryLoginSelector} from '@src/selectors/Account';
 import {createHasTravelEnabledPolicySelector} from '@src/selectors/Policy';
 import type * as OnyxTypes from '@src/types/onyx';
 
@@ -32,7 +31,6 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {emailSelector} from '@selectors/Session';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
-import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
@@ -46,8 +44,6 @@ function QuickCreationActionsBar() {
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(activePolicyID)}`);
-    const [primaryLogin] = useOnyx(ONYXKEYS.ACCOUNT, {selector: primaryLoginSelector});
-    const [travelSettings] = useOnyx(ONYXKEYS.NVP_TRAVEL_SETTINGS);
 
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {getCurrencyDecimals} = useCurrencyListActions();
@@ -63,11 +59,7 @@ function QuickCreationActionsBar() {
 
     const shouldShowBookTravel = !!hasTravelEnabledPolicy;
 
-    const isBlockedFromSpotnanaTravel = isBetaEnabled(CONST.BETAS.PREVENT_SPOTNANA_TRAVEL);
-    const primaryContactMethod = primaryLogin ?? session?.email ?? '';
-    const isTravelReady =
-        !(!!isBlockedFromSpotnanaTravel || !primaryContactMethod || Str.isSMSLogin(primaryContactMethod) || !isPaidGroupPolicy(activePolicy)) &&
-        hasAcceptedTravelTerms(activePolicy, travelSettings);
+    const isTravelReady = useCanOpenTravelDot(activePolicy);
 
     const handleCreateWorkspaceReport = (
         policy: OnyxEntry<OnyxTypes.Policy>,
