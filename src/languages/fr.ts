@@ -12074,6 +12074,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         great: 'Excellente',
         poor: 'Mauvaise',
         reopenTicket: 'Rouvrir le ticket',
+        takeover: 'a repris ce ticket',
+        takeoverFrom: (previousRepName: string) => `a repris ce ticket de ${previousRepName}`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Relevé de ${monthName} ${year}`,

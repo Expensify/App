@@ -12218,6 +12218,8 @@ ${reportName}`,
         great: 'Εξαιρετική',
         poor: 'Κακή',
         reopenTicket: 'Επανέναρξη αιτήματος',
+        takeover: 'ανέλαβε αυτό το αίτημα',
+        takeoverFrom: (previousRepName: string) => `ανέλαβε αυτό το αίτημα από τον/την ${previousRepName}`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `αντίγραφο κίνησης ${monthName} ${year}`,

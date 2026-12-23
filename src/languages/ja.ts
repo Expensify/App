@@ -11791,6 +11791,8 @@ ${reportName}`,
         great: '素晴らしい',
         poor: '悪い',
         reopenTicket: 'チケットを再開',
+        takeover: 'このチケットを引き継ぎました',
+        takeoverFrom: (previousRepName: string) => `${previousRepName}からこのチケットを引き継ぎました`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `${year}年${monthName}の明細書`,

@@ -11961,6 +11961,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         great: 'Ótima',
         poor: 'Ruim',
         reopenTicket: 'Reabrir chamado',
+        takeover: 'assumiu este chamado',
+        takeoverFrom: (previousRepName: string) => `assumiu este chamado de ${previousRepName}`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Extrato de ${monthName} de ${year}`,

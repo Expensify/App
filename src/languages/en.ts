@@ -12430,6 +12430,8 @@ const translations = {
         great: 'Great',
         poor: 'Poor',
         reopenTicket: 'Reopen ticket',
+        takeover: 'took over this ticket',
+        takeoverFrom: (previousRepName: string) => `took over this ticket from ${previousRepName}`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `${monthName} ${year} statement`,

@@ -11482,6 +11482,8 @@ ${reportName}`,
         great: '很好',
         poor: '很差',
         reopenTicket: '重新打开工单',
+        takeover: '已接手此工单',
+        takeoverFrom: (previousRepName: string) => `已从 ${previousRepName} 接手此工单`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `${year}年${monthName}对账单`,
