@@ -8117,6 +8117,13 @@ function getParentNavigationSubtitle({
 }
 
 /**
+ * The base path to build a dynamic route on for a report. The Side Panel's route is not in the navigation state, so it has to be anchored to the report.
+ */
+function getSidePanelBasePath(reportID: string | undefined, isInSidePanel: boolean) {
+    return isInSidePanel && reportID ? ROUTES.REPORT_WITH_ID.getRoute(reportID) : undefined;
+}
+
+/**
  * Navigate to the details page of a given report
  *
  * Side Panel reports use a synthetic route that is not part of the navigation state, so navigation must be anchored to the report.
@@ -8129,7 +8136,7 @@ function navigateToDetailsPage(report: OnyxEntry<Report>, isInSidePanel = false)
     const isOneOnOneChatReport = isOneOnOneChat(report);
     const participantAccountID = getParticipantsAccountIDsForDisplay(report, undefined);
 
-    const basePath = isInSidePanel && report?.reportID ? ROUTES.REPORT_WITH_ID.getRoute(report.reportID) : undefined;
+    const basePath = getSidePanelBasePath(report?.reportID, isInSidePanel);
 
     if (isSelfDMReport || isOneOnOneChatReport) {
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.PROFILE.getRoute(participantAccountID.at(0)), basePath));
@@ -17346,6 +17353,7 @@ export {
     isReportTransactionThreadNew,
     getDefaultNotificationPreferenceForReport,
     canWriteInReport,
+    getSidePanelBasePath,
     navigateToDetailsPage,
     navigateToPrivateNotes,
     navigateBackOnDeleteTransaction,

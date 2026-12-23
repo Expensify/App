@@ -88,6 +88,7 @@ import {
     isExpenseReport as isExpenseReportUtils,
     isExportInProgress,
     isExported as isExportedUtils,
+    isGroupPolicyExpenseOrBillReport,
     isHoldCreator,
     isInvoiceReport as isInvoiceReportUtils,
     isIOUReport as isIOUReportUtils,
@@ -1432,6 +1433,11 @@ function getSecondaryReportActions({
 
     if (isSingleExpenseTableViewEnabled && canUseSingleExpenseTableView(report, reportTransactions, reportActions ?? [])) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW);
+    }
+
+    // Same reports whose Next steps status bar opens the report history
+    if (isGroupPolicyExpenseOrBillReport(report, policy?.type)) {
+        options.push(CONST.REPORT.SECONDARY_ACTIONS.REPORT_HISTORY);
     }
 
     options.push(CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS);
