@@ -74,6 +74,7 @@ import {
     getRequiresCategoryMessage,
     getRequiresTagMessage,
     getSendMoneyFlowAction,
+    getSupportTicketTakeoverMessage,
     getTransactionThreadReportIDFromAction,
     getUnassignedCompanyCardMessage,
     getUpdateACHAccountMessage,
@@ -3480,6 +3481,34 @@ describe('ReportActionsUtils', () => {
             expect(getAutoPayFeeDisclosureMessage(translateLocal, actionWithoutBankName, undefined)).toBe(
                 `Global Reimbursements was enabled by Hidden on the account ending in 1234. Exact exchange rates and fees cannot be previewed prior to payment when cross-border reports are auto-paid. Review your <a href="${autoPaySettingsURL}">auto-pay settings</a> for more information on rates and fees.`,
             );
+        });
+    });
+
+    describe('getSupportTicketTakeoverMessage', () => {
+        it('should name the previous rep by the name they set', () => {
+            // Given the rep the Support Manager took the ticket from has set a name
+            const previousRepDetails: PersonalDetails = {accountID: 2, displayName: 'Bob Lee', login: 'bob@expensify.com'};
+
+            // When the takeover message is built
+            const message = getSupportTicketTakeoverMessage(translateLocal, previousRepDetails);
+
+            // Then the customer sees who the ticket was taken from
+            expect(message).toBe('took over this ticket from Bob Lee');
+        });
+
+        it.each<[string, PersonalDetails | undefined]>([
+            ['the rep has no personal details', undefined],
+            ['the rep has no display name', {accountID: 2, login: 'bob@expensify.com'}],
+            ['the display name is the email login the backend fills in', {accountID: 2, displayName: 'bob@expensify.com', login: 'bob@expensify.com'}],
+            ['the display name is the phone login without its SMS domain', {accountID: 2, displayName: '+15005550006', login: '+15005550006@expensify.sms'}],
+            ['the display name is a merged account login', {accountID: 2, displayName: 'MERGED_123@bob@expensify.com', login: 'bob@expensify.com'}],
+        ])('should leave the previous rep out when %s', (_, previousRepDetails) => {
+            // Given a previous rep who hasn't set a name, so the only way to name them would be their login
+            // When the takeover message is built
+            const message = getSupportTicketTakeoverMessage(translateLocal, previousRepDetails);
+
+            // Then the login is never shown to the customer
+            expect(message).toBe('took over this ticket');
         });
     });
 
