@@ -192,4 +192,44 @@ describe.each([
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(getMoneyRequestStepNames()).toEqual([SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT]);
     });
+
+    /** A step that a refresh left as the first screen, so it guards the draft it shares with the flow's usual first screen */
+    function DirtyStepAfterRefresh() {
+        useDiscardChangesConfirmation({
+            getHasUnsavedChanges: () => true,
+            shouldPromptWhenUnfocused: true,
+            isRouteInFlow: (route) => route.name === SCREENS.MONEY_REQUEST.CREATE,
+        });
+        return null;
+    }
+
+    it('lets browser back return from a refreshed step to another screen of the flow without asking', () => {
+        // Given a later step that a refresh left as the only screen of the flow, with unsaved changes
+        renderMoneyRequestNavigation({
+            openSteps: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME_EDIT],
+            stepComponents: {[SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME_EDIT]: DirtyStepAfterRefresh},
+            stepParams: STEP_PARAMS,
+        });
+
+        // When browser back restores the flow's usual first screen, which isn't the step that guards the draft
+        act(() => {
+            navigationRef.current?.resetRoot({
+                index: 1,
+                routes: [
+                    {name: NAVIGATORS.TAB_NAVIGATOR, state: {index: 0, routes: [{name: SCREENS.HOME}]}},
+                    {
+                        name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR,
+                        state: {
+                            index: 0,
+                            routes: [{name: SCREENS.RIGHT_MODAL.MONEY_REQUEST, state: {index: 0, routes: [{name: SCREENS.MONEY_REQUEST.CREATE, params: STEP_PARAMS}]}}],
+                        },
+                    },
+                ],
+            });
+        });
+
+        // Then the user gets there without being asked, since that screen shows the same draft
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        expect(getMoneyRequestStepNames()).toEqual([SCREENS.MONEY_REQUEST.CREATE]);
+    });
 });

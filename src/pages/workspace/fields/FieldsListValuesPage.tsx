@@ -10,6 +10,7 @@ import Text from '@components/Text';
 
 import useCleanupSelectedOptions from '@hooks/useCleanupSelectedOptions';
 import useConfirmModal from '@hooks/useConfirmModal';
+import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useFilteredSelection from '@hooks/useFilteredSelection';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -26,13 +27,14 @@ import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {
     deleteReportFieldsListValue,
     removeReportFieldListValue,
+    setInitialCreateReportFieldsForm,
     setReportFieldsListValueEnabled,
     updateReportFieldListValueEnabled as updateReportFieldListValueEnabledReportField,
 } from '@libs/actions/Policy/ReportField';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PolicyFeature} from '@libs/PolicyUtils';
 import {getReportFieldKey} from '@libs/ReportUtils';
-import {isReportFieldImportedFromIntegration, isReportFieldTargetValid} from '@libs/WorkspaceReportFieldUtils';
+import {hasUnsavedReportFieldDraft, isReportFieldDraftRoute, isReportFieldImportedFromIntegration, isReportFieldTargetValid} from '@libs/WorkspaceReportFieldUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
@@ -46,6 +48,7 @@ import type DeepValueOf from '@src/types/utils/DeepValueOf';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {useNavigation, useRoute} from '@react-navigation/native';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -95,6 +98,20 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
     const {showConfirmModal} = useConfirmModal();
     const {canWrite, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, policyFeature);
+    const navigation = useNavigation();
+    const route = useRoute();
+    const isCreatingField = !reportFieldID;
+
+    // Add field normally sits below this page and guards the new field's draft. After a refresh on this page, Add field isn't rebuilt
+    // underneath it, so this page guards the draft itself whenever it's the first screen of the stack. Only one of them asks at a time.
+    useDiscardChangesConfirmation({
+        getHasUnsavedChanges: () => isCreatingField && navigation.getState()?.routes.at(0)?.key === route.key && hasUnsavedReportFieldDraft(formDraft),
+        onConfirm: () => setInitialCreateReportFieldsForm(),
+        onTabSwitchDiscard: () => setInitialCreateReportFieldsForm(),
+        shouldPromptWhenUnfocused: isCreatingField,
+        // Browser back from here can return to Add field, which picks up the same draft
+        isRouteInFlow: (restoredRoute) => isReportFieldDraftRoute(restoredRoute, policyID, isInvoicePage),
+    });
 
     const reportField = reportFieldID ? policy?.fieldList?.[getReportFieldKey(reportFieldID)] : undefined;
     const isImportedReportField = isReportFieldImportedFromIntegration(reportField, policy);
