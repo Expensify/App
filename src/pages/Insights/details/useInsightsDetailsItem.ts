@@ -43,7 +43,12 @@ function useInsightsDetailsItem(params: InsightsDetailsParamList[typeof SCREENS.
     const dashboardID = Object.values(CONST.INSIGHTS.DASHBOARD).find((id) => id === params.dashboardID && INSIGHTS_DASHBOARD_SPECS[id].hasDetailsPanel);
     const {filters} = useInsightsFilters(dashboardID ?? CONST.INSIGHTS.DASHBOARD.SPEND);
     const pickedViolationStage = Object.values(CONST.INSIGHTS.VIOLATION_STAGE).find((value) => value === stage);
-    const chartSpec = dashboardID ? getChartSpec(dashboardID, graphKey, pickedViolationStage) : undefined;
+    const stagedChartSpec = dashboardID ? getChartSpec(dashboardID, graphKey, pickedViolationStage) : undefined;
+    // Top submitters at approval would open panels that count violations at submission
+    const chartSpec =
+        graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS && pickedViolationStage === CONST.INSIGHTS.VIOLATION_STAGE.APPROVED && stagedChartSpec
+            ? {...stagedChartSpec, detailsSections: stagedChartSpec.detailsSections?.filter((section) => section !== CONST.INSIGHTS.DETAILS_SECTION.BREAKDOWN)}
+            : stagedChartSpec;
     const violationStage = chartSpec?.violationStage ?? (chartSpec?.hasViolationStageControl ? (pickedViolationStage ?? CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED) : undefined);
     const chartTitle = chartSpec?.hasViolationStageControl
         ? translate(

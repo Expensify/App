@@ -203,8 +203,7 @@ type BulkPaySelectionData = {
 };
 
 type SortOrder = ValueOf<typeof CONST.SEARCH.SORT_ORDER>;
-/** Report fields are columns too, each keyed like its filter since workspaces name their own fields. */
-type SearchColumnType = ValueOf<typeof CONST.SEARCH.TABLE_COLUMNS> | ReportFieldTextKey;
+type SearchColumnType = ValueOf<typeof CONST.SEARCH.TABLE_COLUMNS>;
 
 /** A row child that isn't a data column: the selection checkbox before the columns, or the arrow after them. */
 type SearchTableRowSlot = ValueOf<typeof CONST.SEARCH.TABLE_ROW_SLOTS>;
@@ -234,9 +233,6 @@ type TableColumnSize = ValueOf<typeof CONST.SEARCH.TABLE_COLUMN_SIZES>;
 type SearchColumnConfig = {
     columnName: SearchColumnType;
     translationKey: TranslationPaths | undefined;
-
-    /** Shown instead of a translation, for a column named after something users name themselves, like a report field */
-    label?: string;
     icon?: IconAsset;
     isColumnSortable: boolean;
     sortColumnName?: SearchSortBy;
@@ -264,8 +260,7 @@ type SearchCustomColumnIds =
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.YEAR>
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.QUARTER>
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.APPROVER>
-    | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.VIOLATION>
-    | ReportFieldTextKey;
+    | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.VIOLATION>;
 
 type SearchQueryContextValue = {
     currentSearchHash: number;
@@ -276,6 +271,9 @@ type SearchQueryContextValue = {
     currentDefaultSearchQueryFilterKeys: Set<QueryFilterKey>;
     suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>;
     shouldResetSearchQuery: boolean;
+    isWaitingForCardFeedData?: boolean;
+    /** Keeps the Search header visible while the query waits for a default feed before it can run. */
+    pendingCardSearchQueryJSON?: SearchQueryJSON;
 };
 
 type SearchQueryActionsValue = {
@@ -563,7 +561,6 @@ type SearchParams = {
     queryJSON: Readonly<SearchQueryJSON>;
     searchKey: SearchKey | undefined;
     offset: number;
-    prevReportsLength?: number;
     shouldCalculateTotals: boolean;
     isLoading: boolean;
     shouldSaveRecentSearch?: boolean;
