@@ -85,7 +85,7 @@ You'll also be asked to provide a recent bank statement, dated within the last t
 
 ## How to confirm test transactions
 
-1. Expensify will send test deposits to your bank account. Once you see those transactions, contact Concierge support to confirm that you received them.
+1. Expensify will send test deposits to your bank account. Once you see those transactions, select **Account > Help > Talk to a human** to confirm the received deposit amounts.
 2. After you confirm the receipt of those test transactions, Expensify will complete the bank account verification.
 3. Once verified, your bank account is ready to use for global reimbursements.
 

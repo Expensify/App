@@ -67,6 +67,25 @@ Onyx.connectWithoutView({
 });
 
 /**
+ * Fetches the one-transaction parent report the user is already viewing, after its optimistic child report was replaced.
+ * Data refresh only: introSelected is undefined, so no guided setup data is built.
+ * The guided setup inputs are passed explicitly so the compiler flags this call once these params become required.
+ * Refactor issues: https://github.com/Expensify/App/issues/66424 and https://github.com/Expensify/App/issues/108342
+ */
+function refetchParentOneTransactionReport(parentReportID: string, hasReportActions: boolean, currentUserAccountID: number) {
+    openReport({
+        reportID: parentReportID,
+        introSelected: undefined,
+        conciergeChat: undefined,
+        hasCompletedGuidedSetupFlow: undefined,
+        // The parent report already exists, so no optimistic report is created and the personal details are never read.
+        personalDetails: undefined,
+        hasReportActions,
+        currentUserAccountID,
+    });
+}
+
+/**
  * The main pane and Help can both show the optimistic report. Only the focused composer can have text newer than the saved draft,
  * so the saved draft is copied first and the focused composer overwrites it. The callback runs once, after the last composer finishes.
  */
@@ -178,7 +197,11 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
             // We still need getCurrentRoute() for params and screen name as getActiveRoute() only returns the path string.
             const activeRoute = Navigation.getActiveRoute();
             const currentRouteInfo = navigationRef.getCurrentRoute();
-            const backTo = (currentRouteInfo?.params as {backTo?: Route})?.backTo;
+            const currentRouteParams = currentRouteInfo?.params;
+            const backTo =
+                !!currentRouteParams && typeof currentRouteParams === 'object' && 'backTo' in currentRouteParams && typeof currentRouteParams.backTo === 'string'
+                    ? currentRouteParams.backTo
+                    : undefined;
             const screenName = currentRouteInfo?.name;
 
             // Besides the central-pane report route (/r/:reportID), the optimistic report can also be focused
@@ -220,6 +243,7 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                         }
                     } else if (isOptimisticReportInBackground) {
                         // Navigate to the correct backTo route with the preexisting report ID
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- backTo is a route path from the URL with the report ID swapped, and nothing checks a string against Route at runtime
                         Navigation.navigate(backTo.replace(`/r/${reportID}`, `/r/${preexistingReportID}`) as Route);
                     }
                     currCallback();
@@ -244,35 +268,13 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                         callback();
 
                         // We are already on the parent one expense report, so just call the API to fetch report data
-                        // conciergeChat is safe to pass as undefined because introSelected is undefined, so the
-                        // guided-setup code path that uses it is never reached. Passing it explicitly so the compiler
-                        // flags this when it becomes required. Refactor issues: https://github.com/Expensify/App/issues/66424
-                        // personalDetails is undefined because the parent report already exists, so no optimistic report is created and they are never read.
-                        openReport({
-                            reportID: parentReportID,
-                            introSelected: undefined,
-                            conciergeChat: undefined,
-                            personalDetails: undefined,
-                            hasReportActions,
-                            currentUserAccountID,
-                        });
+                        refetchParentOneTransactionReport(parentReportID, hasReportActions, currentUserAccountID);
                     });
                 } else {
                     callback();
 
                     // We are already on the parent one expense report, so just call the API to fetch report data
-                    // conciergeChat is safe to pass as undefined because introSelected is undefined, so the
-                    // guided-setup code path that uses it is never reached. Passing it explicitly so the compiler
-                    // flags this when it becomes required. Refactor issues: https://github.com/Expensify/App/issues/66424
-                    // personalDetails is undefined because the parent report already exists, so no optimistic report is created and they are never read.
-                    openReport({
-                        reportID: parentReportID,
-                        introSelected: undefined,
-                        conciergeChat: undefined,
-                        personalDetails: undefined,
-                        hasReportActions,
-                        currentUserAccountID,
-                    });
+                    refetchParentOneTransactionReport(parentReportID, hasReportActions, currentUserAccountID);
                 }
                 return;
             }

@@ -41,9 +41,12 @@ type SplitTransactionParams = {
     [key: string]: string | number | boolean;
 };
 
-type RevertSplitTransactionParams = Omit<SplitTransactionSplitParam, 'comment' | 'holdReportActionID' | 'holdReportActionCommentID' | 'copiedComments'> & {
+type RevertSplitTransactionParams = Omit<SplitTransactionSplitParam, 'comment' | 'holdReportActionID' | 'holdReportActionCommentID' | 'copiedComments' | 'waypoints'> & {
     comment?: string;
     copiedComments?: string;
+
+    /** The waypoints, sent as a JSON string */
+    waypoints?: string;
 };
 
 export type {SplitTransactionParams, SplitTransactionSplitsParam, RevertSplitTransactionParams};

@@ -26153,6 +26153,7 @@ var GithubUtils = class {
         }
       })
     );
+    return this.internalOctokit;
   }
   /**
    * Default initialize method assuming running in CI, getting the token from an input.
@@ -26165,7 +26166,7 @@ var GithubUtils = class {
       console.error("GitHubUtils could not find GITHUB_TOKEN");
       process.exit(1);
     }
-    this.initOctokitWithToken(token);
+    return this.initOctokitWithToken(token);
   }
   /**
    * Either give an existing instance of Octokit rest or create a new one
@@ -26174,10 +26175,7 @@ var GithubUtils = class {
    * @static
    */
   static get octokit() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.rest;
+    return (this.internalOctokit ?? this.initOctokit()).rest;
   }
   /**
    * Get the graphql instance from internal octokit.
@@ -26185,10 +26183,7 @@ var GithubUtils = class {
    * @static
    */
   static get graphql() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.graphql;
+    return (this.internalOctokit ?? this.initOctokit()).graphql;
   }
   /**
    * Either give an existing instance of Octokit paginate or create a new one
@@ -26197,10 +26192,7 @@ var GithubUtils = class {
    * @static
    */
   static get paginate() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.paginate;
+    return (this.internalOctokit ?? this.initOctokit()).paginate;
   }
   /**
    * Fetch all pull requests given a list of PR numbers.
@@ -26525,10 +26517,7 @@ var GithubUtils = class {
     }
   }
   static async getPullRequestDiff(pullRequestNumber) {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    const response = await this.internalOctokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+    const response = await (this.internalOctokit ?? this.initOctokit()).request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
       owner: CONST_default.GITHUB_OWNER,
       repo: CONST_default.APP_REPO,
       pull_number: pullRequestNumber,
@@ -26536,7 +26525,11 @@ var GithubUtils = class {
         format: "diff"
       }
     });
-    return response.data;
+    const diff = response.data;
+    if (typeof diff !== "string") {
+      throw new Error(`Expected a text diff for PR #${pullRequestNumber}, got ${typeof diff}`);
+    }
+    return diff;
   }
 };
 var GithubUtils_default = GithubUtils;
@@ -26561,36 +26554,36 @@ function getTestBuildMessage(appPr, mobileExpensifyPr, mobileExpensifyRef) {
     [inputs[1]]: "iOS",
     [inputs[2]]: "Web"
   };
-  const result = inputs.reduce(
-    (acc, platform2) => {
-      const input = getInput(platform2, { required: false });
-      if (!input) {
-        acc[platform2] = { link: "N/A", qrCode: "N/A" };
-        return acc;
-      }
-      let link = "";
-      let qrCode = "";
-      switch (input) {
-        case "success":
-          link = getInput(`${platform2}_LINK`);
-          qrCode = `![${names[platform2]}](https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${link})`;
-          break;
-        case "skipped":
-          link = "\u23E9 SKIPPED \u23E9";
-          qrCode = `The build for ${names[platform2]} was skipped`;
-          break;
-        default:
-          link = "\u274C FAILED \u274C";
-          qrCode = `The QR code can't be generated, because the ${names[platform2]} build failed`;
-      }
-      acc[platform2] = {
-        link,
-        qrCode
-      };
-      return acc;
-    },
-    {}
-  );
+  const getBuildLinks = (platform2) => {
+    const input = getInput(platform2, { required: false });
+    if (!input) {
+      return { link: "N/A", qrCode: "N/A" };
+    }
+    let link = "";
+    let qrCode = "";
+    switch (input) {
+      case "success":
+        link = getInput(`${platform2}_LINK`);
+        qrCode = `![${names[platform2]}](https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${link})`;
+        break;
+      case "skipped":
+        link = "\u23E9 SKIPPED \u23E9";
+        qrCode = `The build for ${names[platform2]} was skipped`;
+        break;
+      default:
+        link = "\u274C FAILED \u274C";
+        qrCode = `The QR code can't be generated, because the ${names[platform2]} build failed`;
+    }
+    return {
+      link,
+      qrCode
+    };
+  };
+  const result = {
+    ANDROID: getBuildLinks("ANDROID"),
+    IOS: getBuildLinks("IOS"),
+    WEB: getBuildLinks("WEB")
+  };
   const message = `:test_tube::test_tube: Use the links below to test this adhoc build on Android, iOS${appPr ? ", and Web" : ""}. Happy testing! :test_tube::test_tube:
 Built from${appPr ? ` App PR Expensify/App#${appPr} with` : ""} ${getMobileExpensifySource(mobileExpensifyPr, mobileExpensifyRef)}.
 | Android :robot:  | iOS :apple: |

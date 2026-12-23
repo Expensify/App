@@ -1,3 +1,4 @@
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import type {ReceiptOptions} from '@components/MoneyRequestConfirmationListFooter/fieldGroupTypes';
 
 import type {OptionData} from '@libs/ReportUtils';
@@ -19,6 +20,9 @@ type MoneyRequestConfirmationListProps = {
 
     /** Opens the participant picker owned by the page. */
     onOpenParticipantPicker: () => void;
+
+    /** Switches the form to another expense type, e.g. to a track expense once the report list moves it off any report. Given by the screen that owns the form's route, which a field inside a tab can't reach with `useRoute` */
+    onIOUTypeChange?: (iouType: IOUType) => void;
 
     /** The payment method the SettlementButton chose. */
     onSendMoney?: (paymentMethod: PaymentMethodType | undefined) => Promise<void>;
@@ -83,6 +87,12 @@ type MoneyRequestConfirmationListProps = {
     /** Whether the current report is a sub-report of an expense chat */
     isPolicyExpenseChat?: boolean;
 
+    /**
+     * Whether the Report row is shown. Defaults to `isPolicyExpenseChat`. The form sets it to keep the row for an expense
+     * headed to the self DM, which is saved off any report but can still be put on one before it is saved.
+     */
+    shouldShowReportField?: boolean;
+
     /** Whether smartscan failed on this receipt. */
     hasSmartScanFailed?: boolean;
 
@@ -101,9 +111,6 @@ type MoneyRequestConfirmationListProps = {
     /** Writes the reimbursable flag from the settings-fields toggle */
     onToggleReimbursable?: (isOn: boolean) => void;
 
-    /** Opens the modal that drops this receipt out of a multi-receipt confirmation */
-    showRemoveExpenseConfirmModal?: () => void;
-
     /** When true, hide the "To:" section */
     shouldHideToSection?: boolean;
 
@@ -112,6 +119,9 @@ type MoneyRequestConfirmationListProps = {
 
     /** Called when the user confirms a valid expense, right before `onConfirm` or `onSendMoney` runs */
     onSubmitWillStart?: () => void;
+
+    /** Reports the field the user moved to, so cancelling the discard prompt can put the cursor back in it */
+    onActiveFieldChange?: OnActiveFieldChange;
 
     /** Whether the discard prompt covers the form, which keeps the inline inputs read-only */
     isDiscardModalVisible: boolean;

@@ -9,6 +9,8 @@ import type {ExportType} from '@pages/inbox/report/DynamicReportDetailsExportPag
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import Onyx from 'react-native-onyx';
+
 import useConfirmModal from './useConfirmModal';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
@@ -24,7 +26,7 @@ function useExportAgainModal(reportID: string | undefined, policyID: string | un
     const connectedIntegrationFallback = getConnectedIntegration(policy);
     const reportName = report?.reportName ?? '';
 
-    const triggerExportOrConfirm = (exportType: ExportType) => {
+    const triggerExportOrConfirm = async (exportType: ExportType) => {
         const integrationForExport = exportType === CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED ? connectedIntegrationFallback : connectedIntegration;
 
         if (!integrationForExport) {
@@ -38,13 +40,16 @@ function useExportAgainModal(reportID: string | undefined, policyID: string | un
             if (!reportID) {
                 return;
             }
-            markAsManuallyExported([reportID], integrationForExport, policy);
+            // `report` can come from a Search snapshot, so read the live export state the failure data restores
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the module-level Onyx.connect markAsManuallyExported used for its rollback, which always read live data
+            const liveReport = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            markAsManuallyExported([{reportID, isExportedToIntegration: liveReport?.isExportedToIntegration}], integrationForExport, policy);
             return;
         }
 
         const connectionNameFriendly = getAccountingIntegrationDisplayName(policy, integrationForExport, translate);
 
-        showConfirmModal({
+        const result = await showConfirmModal({
             title: translate('workspace.exportAgainModal.title'),
             prompt: translate('workspace.exportAgainModal.description', {
                 connectionName: integrationForExport,
@@ -53,12 +58,11 @@ function useExportAgainModal(reportID: string | undefined, policyID: string | un
             }),
             confirmText: translate('workspace.exportAgainModal.confirmText'),
             cancelText: translate('workspace.exportAgainModal.cancelText'),
-        }).then((result) => {
-            if (result.action !== ModalActions.CONFIRM || !reportID) {
-                return;
-            }
-            exportToIntegration(reportID, integrationForExport, policy);
         });
+        if (result.action !== ModalActions.CONFIRM || !reportID) {
+            return;
+        }
+        exportToIntegration(reportID, integrationForExport, policy);
     };
 
     return {triggerExportOrConfirm};

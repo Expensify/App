@@ -121,4 +121,55 @@ describe('useDelegateAccountID', () => {
             expect(result.current).toBe(ACCOUNT_ID_CAROL);
         });
     });
+
+    it('prefers the live account over an optimistic placeholder with the same login', async () => {
+        // Given an optimistic placeholder for the copilot's login that sorts before the live account
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            [ACCOUNT_ID_ALICE]: {accountID: ACCOUNT_ID_ALICE, login: 'bob@test.com', isOptimisticPersonalDetail: true},
+            [ACCOUNT_ID_BOB]: {accountID: ACCOUNT_ID_BOB, login: 'bob@test.com'},
+        });
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'bob@test.com'}});
+
+        // When the hook resolves the copilot
+        const {result} = renderHook(() => useDelegateAccountID());
+
+        // Then it returns the live account, the same one getPersonalDetailByEmail picks for non-React callers
+        await waitFor(() => {
+            expect(result.current).toBe(ACCOUNT_ID_BOB);
+        });
+    });
+
+    it('prefers the live account over a closed account with the same login', async () => {
+        // Given a closed account that held the copilot's login before the live account
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            [ACCOUNT_ID_ALICE]: {accountID: ACCOUNT_ID_ALICE, login: 'bob@test.com', isClosed: true},
+            [ACCOUNT_ID_BOB]: {accountID: ACCOUNT_ID_BOB, login: 'bob@test.com'},
+        });
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'bob@test.com'}});
+
+        // When the hook resolves the copilot
+        const {result} = renderHook(() => useDelegateAccountID());
+
+        // Then it returns the live account
+        await waitFor(() => {
+            expect(result.current).toBe(ACCOUNT_ID_BOB);
+        });
+    });
+
+    it('keeps the live account when a closed account with the same login comes after it', async () => {
+        // Given the live account sorts before a closed account that also holds the copilot's login
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            [ACCOUNT_ID_ALICE]: {accountID: ACCOUNT_ID_ALICE, login: 'bob@test.com'},
+            [ACCOUNT_ID_BOB]: {accountID: ACCOUNT_ID_BOB, login: 'bob@test.com', isClosed: true},
+        });
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'bob@test.com'}});
+
+        // When the hook resolves the copilot
+        const {result} = renderHook(() => useDelegateAccountID());
+
+        // Then it stops at the live account, so the later closed account can't replace it
+        await waitFor(() => {
+            expect(result.current).toBe(ACCOUNT_ID_ALICE);
+        });
+    });
 });

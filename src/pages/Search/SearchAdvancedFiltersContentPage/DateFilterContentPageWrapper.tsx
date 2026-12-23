@@ -1,6 +1,7 @@
 import Button from '@components/Button';
 import DateFilterContent from '@components/Search/FilterComponents/AdvancedFilters/DateFilterContent';
 import type {DateFilterContentWrapperProps} from '@components/Search/FilterComponents/AdvancedFilters/SearchAdvancedFiltersContent';
+import RangeDateInputs from '@components/Search/FilterComponents/RangeDateInputs';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -25,6 +26,7 @@ function DateFilterContentPageWrapper({baseFilterKey, value: initialValue, hasFe
                 value={value}
                 selectedDateModifier={selectedDateModifier}
                 hasFeed={hasFeed}
+                RangePicker={RangeDateInputs}
                 size={CONST.BUTTON_SIZE.LARGE}
                 style={[styles.flex1]}
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_PAGE_APPLY_VALUE.DATE}

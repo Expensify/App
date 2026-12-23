@@ -9,6 +9,7 @@ import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAc
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
+import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
@@ -21,14 +22,7 @@ import {getCardDescription} from '@libs/CardUtils';
 import ControlSelection from '@libs/ControlSelection';
 import canUseTouchScreen from '@libs/DeviceCapabilities/canUseTouchScreen';
 import {getLatestErrorMessageField, isReceiptError} from '@libs/ErrorUtils';
-import {
-    EMPTY_CARDS,
-    getReportRowCards,
-    getReportRowPolicyCategories,
-    getTransactionRejectErrorKey,
-    getVisibleReportRowViolations,
-    isSelectableReportTransaction,
-} from '@libs/MoneyRequestReportUtils';
+import {getReportRowCards, getReportRowPolicyCategories, getTransactionRejectErrorKey, getVisibleReportRowViolations, isSelectableReportTransaction} from '@libs/MoneyRequestReportUtils';
 import {hasFlexColumn} from '@libs/SearchUIUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
 import {getTransactionAccessibilityName, getTransactionPendingAction} from '@libs/TransactionUtils';
@@ -96,7 +90,9 @@ type MoneyRequestReportTransactionItemProps = {
     shouldBeHighlighted: boolean;
 
     isLastItem?: boolean;
-    shouldScrollHorizontally?: boolean;
+
+    /** True when the row renders as a table row rather than as a card at medium width */
+    shouldShowTableAtMediumWidth?: boolean;
 
     /** Precomputed transaction-thread report ID for this transaction. Lets the RBR row early-return for clean rows
      * instead of mounting the heavy RBR inner; the parent computes it once so rows don't scan report actions individually. */
@@ -146,7 +142,7 @@ function MoneyRequestReportTransactionItemBody({
     onArrowRightPress,
     nonPersonalAndWorkspaceCards,
     isLastItem = false,
-    shouldScrollHorizontally = false,
+    shouldShowTableAtMediumWidth = false,
     transactionThreadReportID,
     inlineEdit,
     animatedHighlightStyle,
@@ -167,7 +163,7 @@ function MoneyRequestReportTransactionItemBody({
     const wasEditingOnPressInRef = useRef(false);
     const wasTouchStartOnCopyableTextRef = useRef(false);
 
-    const shouldUseMediumNarrowLayout = isMediumScreenWidth && !shouldScrollHorizontally;
+    const shouldUseMediumNarrowLayout = isMediumScreenWidth && !shouldShowTableAtMediumWidth;
     const shouldUseNarrowTransactionRow = shouldUseNarrowLayout || shouldUseMediumNarrowLayout;
     let transactionRowStyle: StyleProp<ViewStyle> = [styles.ph3, styles.noBorderRadius];
     // The error message sits inside the row, so it carries the same horizontal padding as the row content.
@@ -428,7 +424,7 @@ function MoneyRequestReportTransactionItem({
     columns,
     onArrowRightPress,
     isLastItem,
-    shouldScrollHorizontally,
+    shouldShowTableAtMediumWidth,
     transactionThreadReportID,
 }: MoneyRequestReportTransactionItemProps) {
     const {translate} = useLocalize();
@@ -441,7 +437,7 @@ function MoneyRequestReportTransactionItem({
     const cardID = rawTransaction?.cardID;
     const category = rawTransaction?.category;
     const [card] = useOnyx(ONYXKEYS.CARD_LIST, {selector: (cardList) => (cardID ? cardList?.[cardID] : undefined)});
-    const [cards = EMPTY_CARDS] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: (cardList) => getReportRowCards(cardList, cardID)});
+    const cards = useNonPersonalAndWorkspaceCardList((cardList) => getReportRowCards(cardList, cardID));
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, {selector: (categories) => getReportRowPolicyCategories(categories, category)});
     const [violationPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: createPolicyViolationVisibilitySelector(email ?? '')});
 
@@ -459,7 +455,7 @@ function MoneyRequestReportTransactionItem({
     }
 
     // Mirrors the layout check inside TransactionItemRow so the narrow body never pays for useTransactionInlineEdit.
-    const isNarrowLayout = shouldUseNarrowLayout || (isMediumScreenWidth && !shouldScrollHorizontally);
+    const isNarrowLayout = shouldUseNarrowLayout || (isMediumScreenWidth && !shouldShowTableAtMediumWidth);
 
     // The search API pre-resolves the card name, local Onyx transactions carry the raw one
     const resolvedCardName = card ? getCardDescription(card, translate) : undefined;
@@ -489,7 +485,7 @@ function MoneyRequestReportTransactionItem({
             onArrowRightPress={onArrowRightPress}
             nonPersonalAndWorkspaceCards={cards}
             isLastItem={isLastItem}
-            shouldScrollHorizontally={shouldScrollHorizontally}
+            shouldShowTableAtMediumWidth={shouldShowTableAtMediumWidth}
             transactionThreadReportID={transactionThreadReportID}
             animatedHighlightStyle={animatedHighlightStyle}
             shouldSkipDeferRBR

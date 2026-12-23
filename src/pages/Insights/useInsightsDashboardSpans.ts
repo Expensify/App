@@ -9,7 +9,7 @@ import {
 } from '@libs/telemetry/insightsDashboardSpans';
 
 import CONST from '@src/CONST';
-import type {InsightsDashboardID, InsightsExclusions} from '@src/types/onyx';
+import type {InsightsDashboardID, InsightsExclusions, InsightsSortOrders} from '@src/types/onyx';
 
 import type {Span} from '@sentry/core';
 import type {RefObject} from 'react';
@@ -18,6 +18,7 @@ import {useEffect, useRef} from 'react';
 
 import type {InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsFilters} from './insightsFilters';
+import type {InsightsHandledByStages} from './insightsHandledByStage';
 import type {InsightsDashboardChart, InsightsDashboardState} from './resolveDashboardState';
 
 import {INSIGHTS_DASHBOARD_STATE, isDashboardContentVisible} from './resolveDashboardState';
@@ -68,9 +69,16 @@ type TrackedTabVisit = {
     startType: InsightsTabStartType;
 };
 
-/** Builds a key that changes with every dashboard, filter, stage and exclusion selection, so a span can be matched to its load. Exclusions are undefined until Onyx reads them, which the key treats as none. */
-function getInsightsLoadKey(dashboardID: InsightsDashboardID, filters: InsightsFilters, violationStages: InsightsViolationStages, exclusions: InsightsExclusions | undefined): string {
-    return JSON.stringify([dashboardID, filters, violationStages, exclusions ?? {}]);
+/** Builds a key that changes with every dashboard, filter, stage, exclusion and sort order selection, so a span can be matched to its load. Exclusions are undefined until Onyx reads them, which the key treats as none. */
+function getInsightsLoadKey(
+    dashboardID: InsightsDashboardID,
+    filters: InsightsFilters,
+    violationStages: InsightsViolationStages,
+    exclusions: InsightsExclusions | undefined,
+    pickedHandledByStages: InsightsHandledByStages,
+    sortOrders: InsightsSortOrders = {},
+): string {
+    return JSON.stringify([dashboardID, filters, violationStages, exclusions ?? {}, pickedHandledByStages, sortOrders]);
 }
 
 function getTabStartType(isContentVisible: boolean, hasShownContent: boolean): InsightsTabStartType {

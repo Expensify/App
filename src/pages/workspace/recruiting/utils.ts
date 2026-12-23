@@ -2,6 +2,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import {getMergeSetupLink} from '@libs/actions/connections/merge';
+import {isATSWaitlistIntegration} from '@libs/IntegrationWaitlistUtils';
 import {getMergeFinalApproverDisplayName, hasMergeAuthenticationError} from '@libs/merge/MergeUtils';
 import {getConnectedATSProvider, getMergeATSApprovalMode, getMergeATSApproverField, isMergeATSCompleteSetupNeeded} from '@libs/merge/RecruitingUtils';
 
@@ -9,8 +10,9 @@ import type {MergeProviderCardDescriptor, MergeProviderConfigRow} from '@pages/w
 
 import CONST from '@src/CONST';
 import MERGE_ATS_PROVIDERS from '@src/CONST/MERGE_ATS_PROVIDERS';
-import type {MergeATSProviderSlug} from '@src/CONST/MERGE_ATS_PROVIDERS';
+import type {MergeATSProviderEntry, MergeATSProviderSlug} from '@src/CONST/MERGE_ATS_PROVIDERS';
 import ROUTES from '@src/ROUTES';
+import type {Beta} from '@src/types/onyx';
 import type Policy from '@src/types/onyx/Policy';
 import type {MergeATSApproverField} from '@src/types/onyx/Policy';
 import type IconAsset from '@src/types/utils/IconAsset';
@@ -25,6 +27,7 @@ type GetRecruitingCardsParams = {
     icons: Record<'Download', IconAsset>;
     translate: LocaleContextProps['translate'];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
+    isBetaEnabled: (beta: Beta) => boolean;
 };
 
 function getApproverFieldName(approverField: MergeATSApproverField | undefined, translate: LocaleContextProps['translate']): string | undefined {
@@ -129,23 +132,36 @@ function getConfigRows(
     return rows;
 }
 
-function getRecruitingCards({policy, policyEmployeePersonalDetails, policyID, icons, translate, formatPhoneNumber}: GetRecruitingCardsParams): MergeProviderCardDescriptor[] {
-    return ObjectUtils.typedKeys(MERGE_ATS_PROVIDERS).map((slug) => {
-        const providerEntry = MERGE_ATS_PROVIDERS[slug];
+function getRecruitingCards({policy, policyEmployeePersonalDetails, policyID, icons, translate, formatPhoneNumber, isBetaEnabled}: GetRecruitingCardsParams): MergeProviderCardDescriptor[] {
+    return ObjectUtils.typedKeys(MERGE_ATS_PROVIDERS).flatMap((slug) => {
+        const providerEntry: MergeATSProviderEntry = MERGE_ATS_PROVIDERS[slug];
         const state = getRecruitingCardState(policy, slug);
-        const needsSetup = state.isConnected && !state.needsReconnect && isMergeATSCompleteSetupNeeded(policy);
+        const isCopyPending = state.isConnected && !!policy?.connections?.merge_ats?.config?.pendingFields?.integration;
+        const needsSetup = state.isConnected && !state.needsReconnect && !isCopyPending && isMergeATSCompleteSetupNeeded(policy);
 
-        return {
+        // An unreleased provider stays connectable for beta users and for workspaces that already connected it.
+        const canConnect = !providerEntry.beta || isBetaEnabled(providerEntry.beta) || state.isConnected;
+        if (!canConnect && !isATSWaitlistIntegration(slug)) {
+            return [];
+        }
+
+        const card: MergeProviderCardDescriptor = {
             key: `merge_ats_${slug}`,
+            waitlistIntegration: !canConnect && isATSWaitlistIntegration(slug) ? slug : undefined,
             category: CONST.POLICY.CONNECTIONS.CATEGORY.RECRUITING,
             connectionName: CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS,
+            mergeSlug: slug,
             displayName: providerEntry.displayName,
             icon: providerEntry.iconUrl,
             setupLink: getMergeSetupLink(policyID, slug, CONST.MERGE.CATEGORY.ATS),
             completeSetupRoute: needsSetup ? ROUTES.WORKSPACE_RECRUITING_MERGE_IMPORT_SETTINGS.getRoute(policyID) : undefined,
-            configRows: state.isConnected && !state.needsReconnect ? getConfigRows(policy, policyID, policyEmployeePersonalDetails, icons, translate, formatPhoneNumber) : [],
+            configRows:
+                state.isConnected && !state.needsReconnect && !isCopyPending ? getConfigRows(policy, policyID, policyEmployeePersonalDetails, icons, translate, formatPhoneNumber) : [],
             ...state,
+            isSyncInProgress: state.isSyncInProgress || isCopyPending,
         };
+
+        return [card];
     });
 }
 
