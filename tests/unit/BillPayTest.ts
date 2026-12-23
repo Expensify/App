@@ -16,9 +16,11 @@ import {
     canRejectReportAction,
     canEditReportTitle,
     getApprovalChain,
+    getEffectiveSubmitter,
     getMoneyRequestSpendBreakdown,
     getNextApproverAccountID,
     isAllowedToApproveExpenseReport,
+    isCurrentUserEffectiveSubmitter,
     isExpenseOrBillReport,
     isGroupPolicyExpenseOrBillReport,
     isExpenseReport,
@@ -881,6 +883,31 @@ describe('Bill Pay', () => {
 
             // Then the bill receiver stays in the chain as a rule approver, and the vendor is excluded
             expect(chain).toEqual([email, secondApproverEmail]);
+        });
+
+        it('resolves the effective submitter as billSenderAccountID for bills and ownerAccountID for expense reports', () => {
+            // Given a bill sent by a vendor and a normal expense report
+            const billFromVendor: Report = {...bill, billSenderAccountID: vendorAccountID};
+
+            // When the app resolves the effective submitter for each report
+            // Then the bill checks the vendor and the expense report checks its owner
+            expect(getEffectiveSubmitter(billFromVendor)).toBe(vendorAccountID);
+            expect(isCurrentUserEffectiveSubmitter(billFromVendor, accountID)).toBe(false);
+            expect(isCurrentUserEffectiveSubmitter(billFromVendor, vendorAccountID)).toBe(true);
+            expect(getEffectiveSubmitter(expenseReport)).toBe(accountID);
+            expect(isCurrentUserEffectiveSubmitter(expenseReport, accountID)).toBe(true);
+            expect(isCurrentUserEffectiveSubmitter(expenseReport, vendorAccountID)).toBe(false);
+        });
+
+        it.each([undefined, 0, CONST.DEFAULT_NUMBER_ID])('returns undefined and matches no user when billSenderAccountID is %s', (billSenderAccountID) => {
+            // Given a bill without a valid billSenderAccountID
+            const billWithoutValidSender: Report = {...bill, billSenderAccountID};
+
+            // When the app resolves the effective submitter for the bill
+            // Then no effective submitter is returned and neither the receiver nor an invalid ID matches
+            expect(getEffectiveSubmitter(billWithoutValidSender)).toBeUndefined();
+            expect(isCurrentUserEffectiveSubmitter(billWithoutValidSender, accountID)).toBe(false);
+            expect(isCurrentUserEffectiveSubmitter(billWithoutValidSender, billSenderAccountID)).toBe(false);
         });
     });
 });

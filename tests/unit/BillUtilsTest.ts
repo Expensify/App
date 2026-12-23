@@ -1,4 +1,4 @@
-import {getBillReceiverEmail, getSelfApprovalAccountID, isBillReimbursementPending, isBillReport, isSelfApprovalAccount, shouldHideBillReport} from '@libs/BillUtils';
+import {getBillReceiverEmail, isBillReimbursementPending, isBillReport, shouldHideBillReport} from '@libs/BillUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -118,55 +118,6 @@ describe('BillUtils', () => {
 
             // Then there is none, so the user can't create a bill
             expect(receiverEmail).toBeUndefined();
-        });
-    });
-
-    describe('getSelfApprovalAccountID and isSelfApprovalAccount', () => {
-        it('uses billSenderAccountID for a bill report instead of ownerAccountID', () => {
-            // Given a bill whose receiver is different from the vendor who sent the linked invoice
-            const bill: Report = {
-                reportID: '10',
-                type: CONST.REPORT.TYPE.BILL,
-                ownerAccountID: 100,
-                billSenderAccountID: 200,
-            };
-
-            // When the app resolves the account checked by preventSelfApproval
-            // Then the vendor is checked, not the bill receiver
-            expect(getSelfApprovalAccountID(bill)).toBe(200);
-            expect(isSelfApprovalAccount(bill, 100)).toBe(false);
-            expect(isSelfApprovalAccount(bill, 200)).toBe(true);
-        });
-
-        it.each([undefined, 0, CONST.DEFAULT_NUMBER_ID])('returns undefined and never blocks the receiver when billSenderAccountID is %s', (billSenderAccountID) => {
-            // Given a bill without a valid billSenderAccountID
-            const bill: Report = {
-                reportID: '11',
-                type: CONST.REPORT.TYPE.BILL,
-                ownerAccountID: 100,
-                billSenderAccountID,
-            };
-
-            // When the app resolves the account checked by preventSelfApproval
-            // Then no account matches, so neither the receiver nor an unset account ID is blocked
-            expect(getSelfApprovalAccountID(bill)).toBeUndefined();
-            expect(isSelfApprovalAccount(bill, 100)).toBe(false);
-            expect(isSelfApprovalAccount(bill, billSenderAccountID)).toBe(false);
-        });
-
-        it('uses ownerAccountID for a normal expense report', () => {
-            // Given a normal expense report
-            const expenseReport: Report = {
-                reportID: '12',
-                type: CONST.REPORT.TYPE.EXPENSE,
-                ownerAccountID: 100,
-            };
-
-            // When the app resolves the account checked by preventSelfApproval
-            // Then the report owner is checked
-            expect(getSelfApprovalAccountID(expenseReport)).toBe(100);
-            expect(isSelfApprovalAccount(expenseReport, 100)).toBe(true);
-            expect(isSelfApprovalAccount(expenseReport, 200)).toBe(false);
         });
     });
 });

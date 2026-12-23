@@ -58,23 +58,6 @@ function getRejectToStartAccountID(report: OnyxInputOrEntry<Report>): number | u
     return isBillReport(report) ? report?.billSenderAccountID : report?.ownerAccountID;
 }
 
-/**
- * Returns the account ID checked by preventSelfApproval for a report.
- * A bill checks the vendor who sent the linked invoice rather than the bill receiver.
- */
-function getSelfApprovalAccountID(report: OnyxInputOrEntry<Report>): number | undefined {
-    if (isBillReport(report)) {
-        return report?.billSenderAccountID && report.billSenderAccountID !== CONST.DEFAULT_NUMBER_ID ? report.billSenderAccountID : undefined;
-    }
-    return report?.ownerAccountID;
-}
-
-/** Returns whether the account ID is the submitter checked by preventSelfApproval for the report. */
-function isSelfApprovalAccount(report: OnyxInputOrEntry<Report>, accountID: number | undefined): boolean {
-    const selfApprovalAccountID = getSelfApprovalAccountID(report);
-    return selfApprovalAccountID !== undefined && accountID === selfApprovalAccountID;
-}
-
 /** Returns the verified US business bank accounts that can pay a USD bill by ACH. */
 function getPayableBillBankAccounts(bankAccounts: OnyxEntry<BankAccountList>): BankAccountList {
     return Object.fromEntries(
@@ -94,13 +77,4 @@ function getPayableBillBankAccounts(bankAccounts: OnyxEntry<BankAccountList>): B
     );
 }
 
-export {
-    getBillReceiverEmail,
-    getPayableBillBankAccounts,
-    getRejectToStartAccountID,
-    getSelfApprovalAccountID,
-    isBillReimbursementPending,
-    isBillReport,
-    isSelfApprovalAccount,
-    shouldHideBillReport,
-};
+export {getBillReceiverEmail, getPayableBillBankAccounts, getRejectToStartAccountID, isBillReimbursementPending, isBillReport, shouldHideBillReport};

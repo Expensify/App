@@ -105,7 +105,7 @@ import hasCreditBankAccount from './actions/ReimbursementAccount/hasCreditBankAc
 import {getAnchorHref, isAttachmentAnchorTag, isOwnAttachmentURL} from './AttachmentAnchorUtils';
 import {convertAttendeesToArray, normalizeAttendees} from './AttendeeUtils';
 import {getBillPayHistoryActorAccountID, isBillPayHistoryAction} from './BillPayReportActionUtils';
-import {getSelfApprovalAccountID, isBillReport, isSelfApprovalAccount, shouldHideBillReport} from './BillUtils';
+import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {buildOnboardingMessagesWithoutManageTeam} from './buildOnboardingMessages';
 import {isCardWithPotentialFraud} from './CardUtils';
 import {getCategoryGLCode} from './CategoryUtils';
@@ -1650,6 +1650,25 @@ function isSettled(reportOrID: OnyxInputOrEntry<Report> | string | undefined, re
 // TODO: currentUserAccountID will be required eventually so this becomes a pure function. Subscribe the data via useOnyx and pass it from the component. Refactor issue: https://github.com/Expensify/App/issues/66412
 function isCurrentUserSubmitter(report: OnyxEntry<Report>, currentUserAccountID?: number): boolean {
     return isCurrentUserSubmitterState(report, currentUserAccountID ?? deprecatedCurrentUserAccountID);
+}
+
+/**
+ * Returns the effective submitter account ID for a report.
+ * A bill uses the vendor who sent the linked invoice rather than the bill receiver.
+ */
+function getEffectiveSubmitter(report: OnyxInputOrEntry<Report>): number | undefined {
+    if (isBillReport(report)) {
+        return report?.billSenderAccountID && report.billSenderAccountID !== CONST.DEFAULT_NUMBER_ID ? report.billSenderAccountID : undefined;
+    }
+    return report?.ownerAccountID;
+}
+
+/**
+ * Whether the current user is the effective submitter of the report.
+ */
+function isCurrentUserEffectiveSubmitter(report: OnyxInputOrEntry<Report>, currentUserAccountID?: number): boolean {
+    const effectiveSubmitterAccountID = getEffectiveSubmitter(report);
+    return effectiveSubmitterAccountID !== undefined && (currentUserAccountID ?? deprecatedCurrentUserAccountID) === effectiveSubmitterAccountID;
 }
 
 /**
@@ -3504,7 +3523,7 @@ function canApproveExpenseReport(
         return false;
     }
 
-    if (isSubmitterApproveBlockedOnSubmitWorkspace(policy, getSelfApprovalAccountID(report), currentUserAccountID)) {
+    if (isSubmitterApproveBlockedOnSubmitWorkspace(policy, getEffectiveSubmitter(report), currentUserAccountID)) {
         return false;
     }
 
@@ -3535,9 +3554,11 @@ function canApproveBill(
     currentUserAccountID: number,
     reportTransactions: Transaction[],
 ): boolean {
+    // canApproveExpenseReport leaves preventSelfApproval to ApprovePrimaryAction so the report header shows a disabled Approve button.
+    // The Inbox green dot and Search row hide Approve when preventSelfApproval blocks the current user.
     return (
         isBillReport(report) &&
-        isApproverAllowedToApprove(policy, isSelfApprovalAccount(report, currentUserAccountID)) &&
+        !(policy?.preventSelfApproval && isCurrentUserEffectiveSubmitter(report, currentUserAccountID)) &&
         canApproveExpenseReport(report, reportTransactions, currentUserAccountID, reportMetadata, policy)
     );
 }
@@ -12078,21 +12099,21 @@ function shouldBlockSubmitDueToPreventSelfApproval(
     rules: OnyxCollection<Rule>,
     reportOwnerPersonalDetails: PersonalDetails | undefined,
 ): boolean {
-    if (!policy?.preventSelfApproval || !isSelfApprovalAccount(report, deprecatedCurrentUserAccountID)) {
+    if (!policy?.preventSelfApproval || !isCurrentUserEffectiveSubmitter(report)) {
         return false;
     }
 
-    const selfApprovalAccountID = getSelfApprovalAccountID(report);
+    const effectiveSubmitterAccountID = getEffectiveSubmitter(report);
     const reportOwnerLogin = reportOwnerPersonalDetails?.login;
 
     // getNextApproverAccountID scans the approval rules, so it runs only when the checks before it have not decided the result
     const isSubmitterSameAsNextApprover = () => {
         // reportOwnerPersonalDetails belongs to the bill receiver rather than the vendor, so pass undefined to let getAccountIDsByLogins look up the vendor by email.
         if (isBillReport(report)) {
-            return getNextApproverAccountID(report, rules, undefined) === selfApprovalAccountID;
+            return getNextApproverAccountID(report, rules, undefined) === effectiveSubmitterAccountID;
         }
         const reportOwnerPersonalDetailsByLogin: PersonalDetailsByLogin = reportOwnerLogin && reportOwnerPersonalDetails ? {[reportOwnerLogin]: reportOwnerPersonalDetails} : {};
-        return getNextApproverAccountID(report, rules, reportOwnerPersonalDetailsByLogin) === selfApprovalAccountID;
+        return getNextApproverAccountID(report, rules, reportOwnerPersonalDetailsByLogin) === effectiveSubmitterAccountID;
     };
 
     if (isOpenExpenseReport(report)) {
@@ -12102,7 +12123,7 @@ function shouldBlockSubmitDueToPreventSelfApproval(
         return isSubmittingToSelf(policy, report, reportOwnerLogin, rules) || isSubmitterSameAsNextApprover();
     }
 
-    return isProcessingReport(report) && (report?.managerID === selfApprovalAccountID || isSubmitterSameAsNextApprover());
+    return isProcessingReport(report) && (report?.managerID === effectiveSubmitterAccountID || isSubmitterSameAsNextApprover());
 }
 
 /**
@@ -14146,8 +14167,10 @@ function isAllowedToApproveExpenseReport(report: OnyxEntry<Report>, approverAcco
     // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
     const policy = reportPolicy ?? getPolicy(report?.policyID);
     const accountID = approverAccountID ?? deprecatedCurrentUserAccountID;
+    const effectiveSubmitterAccountID = getEffectiveSubmitter(report);
+    const isEffectiveSubmitter = effectiveSubmitterAccountID !== undefined && accountID === effectiveSubmitterAccountID;
 
-    return isApproverAllowedToApprove(policy, isSelfApprovalAccount(report, accountID));
+    return isApproverAllowedToApprove(policy, isEffectiveSubmitter);
 }
 
 function canReassignAsApprover({
@@ -16001,7 +16024,7 @@ function getApprovalChain(
     }
 
     // A bill checks preventSelfApproval and rule approvers against the vendor who sent the invoice, not the bill receiver.
-    const selfApprovalLogin = isBillReport(expenseReport) ? getLoginByAccountID(getSelfApprovalAccountID(expenseReport), personalDetailsList ?? getAllPersonalDetails()) : ownerLogin;
+    const submitterLogin = isBillReport(expenseReport) ? getLoginByAccountID(getEffectiveSubmitter(expenseReport), personalDetailsList ?? getAllPersonalDetails()) : ownerLogin;
 
     // Get category/tag approver list
     const ruleApprovers = getRuleApprovers(policy, expenseReport);
@@ -16009,7 +16032,7 @@ function getApprovalChain(
     // Push rule approvers to approvalChain list before submitsTo/forwardsTo approvers
     for (const ruleApprover of ruleApprovers) {
         // Don't push submitter to approve as a rule approver
-        if (fullApprovalChain.includes(ruleApprover) || (!!selfApprovalLogin && ruleApprover === selfApprovalLogin)) {
+        if (fullApprovalChain.includes(ruleApprover) || (!!submitterLogin && ruleApprover === submitterLogin)) {
             continue;
         }
         fullApprovalChain.push(ruleApprover);
@@ -16030,7 +16053,7 @@ function getApprovalChain(
         fullApprovalChain.push(approver);
     }
 
-    if (!!selfApprovalLogin && fullApprovalChain.at(-1) === selfApprovalLogin && policy?.preventSelfApproval) {
+    if (!!submitterLogin && fullApprovalChain.at(-1) === submitterLogin && policy?.preventSelfApproval) {
         fullApprovalChain.pop();
     }
     return fullApprovalChain;
@@ -17173,6 +17196,7 @@ export {
     getDeletedParentActionMessageForChatReport,
     getDisplayNameForParticipant,
     getDisplayNamesWithTooltips,
+    getEffectiveSubmitter,
     prepareOnboardingOnyxData,
     getValidateEmailTaskDescription,
     getIOUReportActionDisplayMessage,
@@ -17290,6 +17314,7 @@ export {
     isClosedExpenseReportWithNoExpenses,
     isCompletedTaskReport,
     isConciergeChatReport,
+    isCurrentUserEffectiveSubmitter,
     isCurrentUserSubmitter,
     isCurrentUserTheOnlyParticipant,
     isDM,

@@ -7,7 +7,7 @@ import type {ValueOf} from 'type-fest';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 
-import {isBillReport, isSelfApprovalAccount} from './BillUtils';
+import {isBillReport} from './BillUtils';
 import {
     arePaymentsEnabled,
     canAdminPayReport,
@@ -30,6 +30,7 @@ import {
     isCardOnlyReport,
     hasSettledZeroReimbursableSpend,
     isClosedReport,
+    isCurrentUserEffectiveSubmitter,
     isCurrentUserSubmitter,
     isExpenseReport,
     isInvoiceReport,
@@ -106,7 +107,7 @@ function canApprove(report: Report, currentUserAccountID: number, reportMetadata
         return false;
     }
 
-    if (!isApproverAllowedToApprove(policy, isSelfApprovalAccount(report, currentUserAccountID))) {
+    if (!isApproverAllowedToApprove(policy, isCurrentUserEffectiveSubmitter(report, currentUserAccountID))) {
         return false;
     }
 

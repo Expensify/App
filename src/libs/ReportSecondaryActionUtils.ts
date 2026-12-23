@@ -21,7 +21,7 @@ import type {ValueOf} from 'type-fest';
 
 import type {CanDeleteMoneyRequestReportParams} from './ReportUtils';
 
-import {isBillReport, isSelfApprovalAccount} from './BillUtils';
+import {isBillReport} from './BillUtils';
 import {areTransactionsEligibleForMerge} from './MergeTransactionUtils';
 import {canUseSingleExpenseTableView} from './MoneyRequestReportUtils';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
@@ -83,6 +83,7 @@ import {
     isAwaitingFirstLevelApproval,
     isBillPayer,
     isClosedReport as isClosedReportUtils,
+    isCurrentUserEffectiveSubmitter,
     isCurrentUserSubmitter,
     isExpenseOrBillReport as isExpenseOrBillReportUtils,
     isExpenseReport as isExpenseReportUtils,
@@ -373,7 +374,7 @@ function isApproveAction(
         return false;
     }
 
-    if (!isApproverAllowedToApprove(policy, isSelfApprovalAccount(report, currentUserAccountID))) {
+    if (!isApproverAllowedToApprove(policy, isCurrentUserEffectiveSubmitter(report, currentUserAccountID))) {
         return false;
     }
 
