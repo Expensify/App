@@ -271,6 +271,9 @@ type SearchQueryContextValue = {
     currentDefaultSearchQueryFilterKeys: Set<QueryFilterKey>;
     suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>;
     shouldResetSearchQuery: boolean;
+    isWaitingForCardFeedData?: boolean;
+    /** Keeps the Search header visible while the query waits for a default feed before it can run. */
+    pendingCardSearchQueryJSON?: SearchQueryJSON;
 };
 
 type SearchQueryActionsValue = {
