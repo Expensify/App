@@ -20,6 +20,7 @@ import type {Transaction} from '@src/types/onyx';
 import React from 'react';
 import {View} from 'react-native';
 
+import AnchorPressOverrideContext from './HTMLEngineProvider/HTMLRenderers/AnchorPressOverrideContext';
 import RenderHTML from './RenderHTML';
 import Text from './Text';
 
@@ -69,22 +70,27 @@ function PendingCardSubmitBlockPrompt({transactions, shouldShowMarkAsDoneCopy = 
     }
 
     const companyCardsRoute = ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policyID);
+    const companyCardsURL = `${environmentURL}/${companyCardsRoute}`;
     const openCompanyCards = () => {
         closeModal();
         // Company cards otherwise opens whichever feed the user last viewed.
         updateSelectedFeed(feed, policyID);
         Navigation.navigate(companyCardsRoute);
     };
+    const getCompanyCardsPressOverride = (href: string) => (href === companyCardsURL ? openCompanyCards : undefined);
 
     return (
         <View style={[styles.renderHTML, styles.flexRow]}>
-            <RenderHTML
-                html={translate(
-                    shouldShowMarkAsDoneCopy ? 'iou.error.pendingStatementCardExpensesFixConnectionMarkAsDoneDescription' : 'iou.error.pendingStatementCardExpensesFixConnectionDescription',
-                    `${environmentURL}/${companyCardsRoute}`,
-                )}
-                onLinkPress={openCompanyCards}
-            />
+            <AnchorPressOverrideContext.Provider value={getCompanyCardsPressOverride}>
+                <RenderHTML
+                    html={translate(
+                        shouldShowMarkAsDoneCopy
+                            ? 'iou.error.pendingStatementCardExpensesFixConnectionMarkAsDoneDescription'
+                            : 'iou.error.pendingStatementCardExpensesFixConnectionDescription',
+                        companyCardsURL,
+                    )}
+                />
+            </AnchorPressOverrideContext.Provider>
         </View>
     );
 }

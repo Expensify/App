@@ -1,5 +1,6 @@
 import {render, screen} from '@testing-library/react-native';
 
+import AnchorPressOverrideContext from '@components/HTMLEngineProvider/HTMLRenderers/AnchorPressOverrideContext';
 import PendingCardSubmitBlockPrompt from '@components/PendingCardSubmitBlockPrompt';
 import RenderHTML from '@components/RenderHTML';
 
@@ -20,6 +21,9 @@ import React from 'react';
 import createMock from '../utils/createMock';
 
 const mockCloseModal = jest.fn();
+const mockReact = React;
+const mockAnchorPressOverrideContext = AnchorPressOverrideContext;
+let mockGetAnchorPressOverride: ((href: string) => (() => void) | undefined) | undefined;
 let mockValues: Record<string, unknown>;
 const mockState = new Proxy(createMock<OnyxStateView>({}), {get: (_target, key: string) => mockValues[key]});
 jest.mock('@hooks/useOnyxState', () => (selector: (state: OnyxStateView) => unknown) => selector(mockState));
@@ -46,7 +50,12 @@ jest.mock('@hooks/useLocalize', () => () => ({
         }
     },
 }));
-jest.mock('@components/RenderHTML', () => jest.fn(() => null));
+jest.mock('@components/RenderHTML', () =>
+    jest.fn(() => {
+        mockGetAnchorPressOverride = mockReact.useContext(mockAnchorPressOverrideContext);
+        return null;
+    }),
+);
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 jest.mock('@userActions/Card', () => ({updateSelectedFeed: jest.fn()}));
 
@@ -58,6 +67,7 @@ const policy: Policy = {id: 'WS', name: 'Workspace', role: CONST.POLICY.ROLE.ADM
 describe.each([false, true])('PendingCardSubmitBlockPrompt (mark as done: %s)', (shouldShowMarkAsDoneCopy) => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockGetAnchorPressOverride = undefined;
         mockValues = {
             [ONYXKEYS.CARD_LIST]: {[card.cardID]: card},
             [ONYXKEYS.COLLECTION.POLICY]: {[`${ONYXKEYS.COLLECTION.POLICY}WS`]: policy},
@@ -137,9 +147,16 @@ describe.each([false, true])('PendingCardSubmitBlockPrompt (mark as done: %s)', 
                 ? mockTranslations.iou.error.pendingStatementCardExpensesFixConnectionMarkAsDoneDescription(companyCardsURL)
                 : mockTranslations.iou.error.pendingStatementCardExpensesFixConnectionDescription(companyCardsURL),
         );
+        expect(props?.onLinkPress).toBeUndefined();
+        expect(mockGetAnchorPressOverride?.('https://example.com')).toBeUndefined();
+        expect(mockCloseModal).not.toHaveBeenCalled();
+        expect(updateSelectedFeed).not.toHaveBeenCalled();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
 
         // When the submitter follows Company cards
-        Reflect.apply(props?.onLinkPress ?? (() => {}), undefined, []);
+        const onPress = mockGetAnchorPressOverride?.(companyCardsURL);
+        expect(onPress).toBeDefined();
+        onPress?.();
 
         // Then the modal closes and the correct feed is selected before navigation
         expect(mockCloseModal).toHaveBeenCalledWith();

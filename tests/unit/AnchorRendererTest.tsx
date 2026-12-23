@@ -6,6 +6,9 @@ import AnchorRenderer from '@components/HTMLEngineProvider/HTMLRenderers/AnchorR
 
 import {openLink} from '@libs/actions/Link';
 
+import CONST from '@src/CONST';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
+
 import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 
 import React from 'react';
@@ -14,9 +17,10 @@ import createMock from '../utils/createMock';
 
 type MockAnchorProps = {onPress: () => void};
 const mockCommentAnchor = jest.fn<null, [MockAnchorProps]>(() => null);
+const mockTextLink = jest.fn<null, [MockAnchorProps & {sentryLabel: SentryLabel}]>(() => null);
 
 jest.mock('@components/AnchorForCommentsOnly', () => ({__esModule: true, default: (props: MockAnchorProps) => mockCommentAnchor(props)}));
-jest.mock('@components/TextLink', () => ({__esModule: true, default: () => null}));
+jest.mock('@components/TextLink', () => ({__esModule: true, default: (props: MockAnchorProps & {sentryLabel: SentryLabel}) => mockTextLink(props)}));
 jest.mock('@components/OnyxListItemProvider', () => ({useSession: () => undefined}));
 jest.mock('@hooks/useEnvironment', () => () => ({environmentURL: 'https://dev.new.expensify.com:8082/'}));
 jest.mock('@hooks/useHover', () => () => ({hovered: false, bind: {}}));
@@ -45,6 +49,26 @@ const rendererProps = createMock<CustomRendererProps<TPhrasing | TText>>({
 describe('AnchorRenderer', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+    });
+
+    it('keeps the shared Sentry label when overriding a non-comment link', () => {
+        // Given a non-comment link with a scoped navigation override, as used by the card repair prompt
+        jest.mocked(isChildOfComment).mockReturnValue(false);
+        const pressOverride = jest.fn();
+        render(
+            <AnchorPressOverrideContext.Provider value={(linkHref) => (linkHref === href ? pressOverride : undefined)}>
+                <AnchorRenderer {...rendererProps} />
+            </AnchorPressOverrideContext.Provider>,
+        );
+
+        // When the shared labeled link is pressed
+        const props = mockTextLink.mock.calls.at(-1)?.[0];
+        expect(props?.sentryLabel).toBe(CONST.SENTRY_LABEL.HTML_RENDERER.LINK);
+        props?.onPress();
+
+        // Then the override handles navigation without losing the shared link or opening the URL twice
+        expect(pressOverride).toHaveBeenCalledTimes(1);
+        expect(openLink).not.toHaveBeenCalled();
     });
 
     it('prefers a scoped press override for a comment link', () => {
