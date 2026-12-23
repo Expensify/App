@@ -1,10 +1,10 @@
-import type ReportKeyboardAvoidingViewProps from './types';
+import type {ReportKeyboardAvoidingViewProps, ReportScreenWrapperProps} from './types';
 
-const shouldMoveReportWithKeyboard = false;
+const reportScreenWrapperProps: ReportScreenWrapperProps = {};
 
 function ReportKeyboardAvoidingView({children}: ReportKeyboardAvoidingViewProps) {
     return children;
 }
 
 export default ReportKeyboardAvoidingView;
-export {shouldMoveReportWithKeyboard};
+export {reportScreenWrapperProps};

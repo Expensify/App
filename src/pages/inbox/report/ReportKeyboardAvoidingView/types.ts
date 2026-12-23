@@ -1,3 +1,5 @@
+import type {ScreenWrapperProps} from '@components/ScreenWrapper';
+
 import type {ReactNode} from 'react';
 
 type ReportKeyboardAvoidingViewProps = {
@@ -5,4 +7,6 @@ type ReportKeyboardAvoidingViewProps = {
     children: ReactNode;
 };
 
-export default ReportKeyboardAvoidingViewProps;
+type ReportScreenWrapperProps = Pick<ScreenWrapperProps, 'shouldEnableKeyboardAvoidingView' | 'shouldShowOfflineIndicator'>;
+
+export type {ReportKeyboardAvoidingViewProps, ReportScreenWrapperProps};

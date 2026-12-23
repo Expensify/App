@@ -39,7 +39,7 @@ import CollapsibleReportHeader from './report/CollapsibleReportHeader';
 import ReportActionCompose from './report/ReportActionCompose/ReportActionCompose';
 import {ReportActionEditMessageContextProvider, ReportScreenEditMessageProviderWithTransactionThread} from './report/ReportActionEditMessageContext';
 import ReportFooter from './report/ReportFooter';
-import ReportKeyboardAvoidingView, {shouldMoveReportWithKeyboard} from './report/ReportKeyboardAvoidingView';
+import ReportKeyboardAvoidingView, {reportScreenWrapperProps} from './report/ReportKeyboardAvoidingView';
 import useClearReportActionDraftsOnReportChange from './report/useClearReportActionDraftsOnReportChange';
 import ReportActionsWithInboxTabDeferredMount from './ReportActionsWithInboxTabDeferredMount';
 import ReportDragAndDropProvider from './ReportDragAndDropProvider';
@@ -121,8 +121,8 @@ function ReportScreen({route, navigation, shouldDeferReportActions = false}: Rep
                         <ScreenWrapper
                             navigation={navigation}
                             style={screenWrapperStyle}
-                            shouldEnableKeyboardAvoidingView={!shouldMoveReportWithKeyboard && (isTopMostReportId || isInNarrowPaneModal)}
-                            shouldShowOfflineIndicator={shouldMoveReportWithKeyboard ? false : undefined}
+                            shouldEnableKeyboardAvoidingView={isTopMostReportId || isInNarrowPaneModal}
+                            {...reportScreenWrapperProps}
                             testID={`report-screen-${reportIDFromRoute}`}
                         >
                             <ReportNonEssentialsDeferredMount reportID={reportIDFromRoute}>
