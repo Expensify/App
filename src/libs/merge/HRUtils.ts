@@ -143,6 +143,14 @@ function isAnyHRReadOnlyWorkflowMode(policy?: OnyxEntry<Policy>): boolean {
     return false;
 }
 
+/**
+ * Returns true if Merge HR is in manager mode. That mode leaves the workflows editable: a member whose approver an admin
+ * sets is marked manual, and the sync stops updating their approver while everyone else still follows their HR manager.
+ */
+function isMergeHRManagerMode(policy?: OnyxEntry<Policy>): boolean {
+    return policy?.connections?.merge_hris?.config?.approvalMode === CONST.MERGE.APPROVAL_MODE.MANAGER;
+}
+
 /** Returns the approval mode configured for a specific HR connection, or null if not found. */
 function getHRApprovalMode(
     policy?: OnyxEntry<Policy>,
@@ -231,6 +239,7 @@ export {
     isGustoConnected,
     isHRAdvancedMode,
     isMergeHRCompleteSetupNeeded,
+    isMergeHRManagerMode,
     isZenefitsConnected,
     shouldShowHRConnectionError,
 };

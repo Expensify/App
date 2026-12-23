@@ -71,7 +71,7 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
     const personalDetailsByEmail = usePersonalDetailsByEmail();
     const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const approverIndex = Number(route.params.approverIndex) ?? 0;
     const isMemberFirstApprover = !!approvalWorkflow?.memberWorkflow && approverIndex === 0;

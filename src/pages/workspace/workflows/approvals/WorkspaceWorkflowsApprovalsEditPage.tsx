@@ -7,6 +7,7 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useConfirmModal from '@hooks/useConfirmModal';
+import useConfirmStopSyncingApprovers from '@hooks/useConfirmStopSyncingApprovers';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useLocalize from '@hooks/useLocalize';
@@ -84,10 +85,11 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
         selector: hasLoadedPolicyMembersSelector,
     });
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
     const [initialApprovalWorkflow, setInitialApprovalWorkflow] = useState<ApprovalWorkflow | undefined>();
     const formRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const {showConfirmModal} = useConfirmModal();
+    const confirmStopSyncingApprovers = useConfirmStopSyncingApprovers();
     const isDeleting = useRef(false);
     const {isLoading, startWithLoading} = usePressLoading();
 
@@ -123,12 +125,26 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
 
     const {currentApprovalWorkflow, defaultApprovalWorkflow, defaultWorkflowMembers, usedApproverEmails} = getApprovalWorkflowData();
 
-    const updateApprovalWorkflowCallback = () => {
+    const updateApprovalWorkflowCallback = async () => {
         if (!approvalWorkflow || !initialApprovalWorkflow) {
             return;
         }
 
         if (!validateApprovalWorkflow(approvalWorkflow)) {
+            return;
+        }
+
+        // We need to remove members and approvers that are no longer in the updated workflow
+        const memberEmails = new Set(approvalWorkflow.members.map((member) => member.email));
+        const membersToRemove = initialApprovalWorkflow.members.filter((initialMember) => !memberEmails.has(initialMember.email));
+        if (
+            !shouldUseApprovalWorkflowRules &&
+            !(await confirmStopSyncingApprovers({
+                approvalWorkflow,
+                membersToRemove,
+                policy,
+            }))
+        ) {
             return;
         }
 
@@ -151,9 +167,6 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
                 return;
             }
 
-            // We need to remove members and approvers that are no longer in the updated workflow
-            const memberEmails = new Set(approvalWorkflow.members.map((member) => member.email));
-            const membersToRemove = initialApprovalWorkflow.members.filter((initialMember) => !memberEmails.has(initialMember.email));
             const approversToRemove = initialApprovalWorkflow.approvers.filter((initialApprover) => !approvalWorkflow.approvers.some((approver) => approver.email === initialApprover.email));
             Navigation.goBack(undefined, {
                 afterTransition: () => {

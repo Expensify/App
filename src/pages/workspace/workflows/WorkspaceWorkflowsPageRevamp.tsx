@@ -26,7 +26,7 @@ import Tab from '@libs/actions/Tab';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {canMemberRead, getApprovalWorkflow, isGroupPolicy as isGroupPolicyUtil, isSubmitPolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
-import {isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
+import {isApprovalWorkflowImportLockedByIntegration} from '@libs/WorkflowUtils';
 
 import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 
@@ -76,7 +76,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {showConfirmModal} = useConfirmModal();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
     const hasBrokenApprovalWorkflow = useHasApprovalWorkflowWithNonMemberApprover(policyID);
 
     const isSubmitPolicyWorkspace = isSubmitPolicy(policy);
@@ -259,14 +259,14 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
     // A Dynamic External Workflow with "Hide People Table Columns" keeps the approval workflows out of the customer's
     // hands entirely, so the importer that would edit them is blocked too.
     const shouldHideApprovalWorkflows = shouldHideDynamicExternalWorkflowPeople(policy);
-    const shouldBlockApprovalWorkflowEditing = isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules) || shouldHideApprovalWorkflows;
+    const shouldBlockApprovalWorkflowImport = isApprovalWorkflowImportLockedByIntegration(policy, hasApprovalWorkflowRules) || shouldHideApprovalWorkflows;
 
     // With rules, the spreadsheet sets up approval workflow rules, which don't route anything while approvals are off
     const shouldHideImportWithoutApprovals = shouldUseApprovalWorkflowRules && getApprovalWorkflow(policy) === CONST.POLICY.APPROVAL_MODE.OPTIONAL;
 
     const approvalSecondaryActions: Array<DropdownOption<ValueOf<typeof CONST.POLICY.SECONDARY_ACTIONS>>> = [];
-    // Importing modifies the workflows, so only offer it when editing is allowed.
-    if (!shouldBlockApprovalWorkflowEditing && !shouldHideImportWithoutApprovals) {
+    // An import replaces every member's route, so it stays blocked while an integration owns the workflows, even in Merge HR manager mode where single members can be moved by hand
+    if (!shouldBlockApprovalWorkflowImport && !shouldHideImportWithoutApprovals) {
         approvalSecondaryActions.push({
             icon: expensifyIcons.Table,
             text: translate('spreadsheet.importWorkflows'),
