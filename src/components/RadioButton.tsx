@@ -24,7 +24,6 @@ function RadioButton({
     onMouseDown,
     containerSize,
     containerBorderRadius,
-    caretSize,
     accessibilityLabel,
     accessibilityLabelledBy,
     forwardedFSClass,
@@ -49,7 +48,6 @@ function RadioButton({
             onMouseDown={onMouseDown}
             containerSize={containerSize}
             containerBorderRadius={containerBorderRadius}
-            caretSize={caretSize}
             accessibilityLabel={accessibilityLabel}
             accessibilityLabelledBy={accessibilityLabelledBy}
             forwardedFSClass={forwardedFSClass}

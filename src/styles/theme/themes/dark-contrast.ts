@@ -15,7 +15,7 @@ const darkContrastTheme = {
     buttonSuccessText: colors.productLight900,
     buttonDangerText: colors.productDark100,
     bordersBold: colors.productDark700,
-    checkboxBorder: colors.productDark700,
+    selectionButtonBorder: colors.productDark700,
     buttonIcon: colors.productDark900,
     mentionText: colors.blue700,
     textLight: colors.productLight900,

@@ -107,7 +107,7 @@ const darkTheme = {
     badgeOfferBG: colors.pink700,
     badgeOfferText: colors.pink200,
     bordersBold: colors.productDark400,
-    checkboxBorder: colors.productDark500,
+    selectionButtonBorder: colors.productDark600,
     buttonIcon: colors.productDark700,
     mentionText: colors.blue100,
     mentionBG: colors.blue600,

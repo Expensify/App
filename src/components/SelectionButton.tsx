@@ -5,7 +5,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
-import type {Color, ThemeColors} from '@styles/theme/types';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -80,6 +79,9 @@ type BaseSelectionButtonProps = Partial<ChildrenProps> &
 
         /** Whether the button is accessible to screen readers */
         accessible?: boolean;
+
+        /** Show the hover style while the pointer is over a larger element that presses this button, like a list row */
+        isHovered?: boolean;
     };
 
 type CheckboxProps = BaseSelectionButtonProps & {
@@ -93,6 +95,9 @@ type CheckboxProps = BaseSelectionButtonProps & {
 type RadioButtonProps = BaseSelectionButtonProps & {
     /** Not applicable for radio buttons */
     isIndeterminate?: never;
+
+    /** Not applicable for radio buttons, which show a dot instead of a checkmark */
+    caretSize?: never;
 
     /** Whether the button is checked/selected */
     isChecked: boolean;
@@ -110,28 +115,17 @@ type SelectionButtonProps =
 
 type SelectionIndicator = {
     size: number;
-    caretSize: number;
     borderRadius: number;
-    getIconFill: (theme: ThemeColors) => Color;
-
-    /** Whether the indicator has the thin border that turns green on hover */
-    hasHoverBorder: boolean;
 };
 
 const INDICATOR_BY_ROLE = {
     [CONST.ROLE.CHECKBOX]: {
         size: variables.checkboxSize,
-        caretSize: variables.checkboxCaretSize,
         borderRadius: variables.componentBorderRadiusSmall,
-        getIconFill: (theme) => theme.buttonSuccessText,
-        hasHoverBorder: true,
     },
     [CONST.ROLE.RADIO]: {
         size: variables.radioButtonSize,
-        caretSize: variables.radioButtonCaretSize,
         borderRadius: variables.componentBorderRadiusCircle,
-        getIconFill: (theme) => theme.textLight,
-        hasHoverBorder: false,
     },
 } satisfies Record<SelectionButtonProps['role'], SelectionIndicator>;
 
@@ -166,6 +160,7 @@ function SelectionButton({
     sentryLabel,
     tabIndex,
     accessible,
+    isHovered = false,
 }: SelectionButtonProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -175,7 +170,7 @@ function SelectionButton({
     const indicator: SelectionIndicator = INDICATOR_BY_ROLE[role];
     const borderRadius = containerBorderRadius ?? indicator.borderRadius;
     const indicatorSize = containerSize ?? indicator.size;
-    const indicatorCaretSize = caretSize ?? indicator.caretSize;
+    const indicatorCaretSize = caretSize ?? variables.checkboxCaretSize;
     const isSelected = isChecked || isIndeterminate;
 
     const handleSpaceOrEnterKey = (event: ViewKeyDownEvent) => {
@@ -255,22 +250,24 @@ function SelectionButton({
                     <View
                         style={[
                             StyleUtils.getSelectionButtonContainerStyle(indicatorSize, borderRadius),
-                            indicator.hasHoverBorder && styles.checkboxBorder,
-                            indicator.hasHoverBorder && hovered && !disabled && StyleUtils.getBorderColorStyle(theme.success),
+                            (hovered || isHovered) && !disabled && StyleUtils.getBorderColorStyle(theme.success),
                             containerStyle,
                             isSelected && styles.checkedContainer,
                             hasError && styles.borderColorDanger,
                             disabled && styles.cursorDisabled,
-                            disabled && styles.buttonOpacityDisabled,
+                            // A selected indicator is dimmed instead of filled, so its green fill still shows it is selected
+                            disabled && !isSelected && styles.selectionButtonDisabled,
+                            disabled && isSelected && styles.buttonOpacityDisabled,
                             isSelected && styles.borderColorFocus,
                         ]}
                     >
                         {/* RN-web ignores hitSlop, so this child is what gives the pointer a minimum target on web */}
                         <View style={styles.selectionButtonMinimumHitArea} />
-                        {isSelected && (
+                        {isSelected && role === CONST.ROLE.RADIO && <View style={styles.radioButtonDot} />}
+                        {isSelected && role === CONST.ROLE.CHECKBOX && (
                             <Icon
                                 src={isChecked ? icons.Checkmark : icons.Minus}
-                                fill={indicator.getIconFill(theme)}
+                                fill={theme.buttonSuccessText}
                                 height={indicatorCaretSize}
                                 width={indicatorCaretSize}
                             />

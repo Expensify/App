@@ -1,6 +1,6 @@
 import ListSelectionButton from '@components/SelectionList/components/ListSelectionButton';
 import type {ListItem} from '@components/SelectionList/ListItem/types';
-import {useListItemContext} from '@components/SelectionList/ListItemContext';
+import {useListItemContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -36,6 +36,7 @@ function ListItemSelectionButton<TItem extends ListItem>({
     testID,
 }: ListItemSelectionButtonProps<TItem>) {
     const {isDisabled} = useListItemContext();
+    const isRowHovered = useListItemHovered();
     const styles = useThemeStyles();
 
     return (
@@ -48,6 +49,7 @@ function ListItemSelectionButton<TItem extends ListItem>({
             // Radio buttons are removed from the tab order - the row itself is the single-select tab stop.
             tabIndex={canSelectMultiple ? undefined : -1}
             style={position === CONST.SELECTION_BUTTON_POSITION.LEFT ? styles.mr3 : styles.ml3}
+            isHovered={isRowHovered}
         />
     );
 }
