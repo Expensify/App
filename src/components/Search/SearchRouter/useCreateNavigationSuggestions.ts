@@ -1,6 +1,7 @@
 /**
  * Builds the Create/FAB navigation suggestions shown in the Search Router.
  */
+import useCanOpenTravelDot from '@hooks/useCanOpenTravelDot';
 import useCreateReport from '@hooks/useCreateReport';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -25,8 +26,7 @@ import getCreateReportRoute, {getReportsRootRoute, navigateToCreateReportWorkspa
 import runAfterClosingTopmostModal from '@libs/Navigation/helpers/runAfterClosingTopmostModal';
 import Navigation from '@libs/Navigation/Navigation';
 import {openTravelDotLink} from '@libs/openTravelDotLink';
-// eslint-disable-next-line no-restricted-imports -- TravelDot booking requires a paid workspace, matching the existing FAB behavior.
-import {canSendInvoice, hasAcceptedTravelTerms, isPaidGroupPolicy, shouldShowPolicy} from '@libs/PolicyUtils';
+import {canSendInvoice, shouldShowPolicy} from '@libs/PolicyUtils';
 import {generateReportID} from '@libs/ReportUtils';
 
 import isOnSearchMoneyRequestReportPage from '@navigation/helpers/isOnSearchMoneyRequestReportPage';
@@ -36,7 +36,6 @@ import {clearLastSearchParams} from '@userActions/ReportNavigation';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import {primaryLoginSelector} from '@src/selectors/Account';
 import {createHasTravelEnabledPolicySelector} from '@src/selectors/Policy';
 import {emailSelector} from '@src/selectors/Session';
 import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
@@ -45,7 +44,6 @@ import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {Str} from 'expensify-common';
 import {useState} from 'react';
 
 import type {NavigationSuggestionSourceItem} from './SearchRouterHelpers';
@@ -113,18 +111,17 @@ function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSugg
     const [reportID] = useState(() => generateReportID());
     const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
     const [lastDistanceExpenseType] = useOnyx(ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE);
-    const [primaryLogin] = useOnyx(ONYXKEYS.ACCOUNT, {selector: primaryLoginSelector});
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const hasTravelEnabledPolicySelector = createHasTravelEnabledPolicySelector(sessionEmail);
     const [hasTravelEnabledPolicy] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasTravelEnabledPolicySelector});
     const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup: false});
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
-    const [travelSettings] = useOnyx(ONYXKEYS.NVP_TRAVEL_SETTINGS);
 
     const [isLoading = false] = useOnyx(ONYXKEYS.IS_LOADING_APP);
 
     const matchTerms = useCreateNavigationMatchTerms();
+    const isTravelEnabled = useCanOpenTravelDot(activePolicy);
 
     const createReport = useCreateReport({
         onCreateReport: (policy: OnyxEntry<Policy>, isTrackIntentUser: boolean, rules: OnyxCollection<Rule>, shouldDismissEmptyReportsConfirmation?: boolean) => {
@@ -166,14 +163,6 @@ function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSugg
 
     const isInvoiceVisible = canSendInvoice(allPolicies ?? null, sessionEmail);
     const isTravelVisible = !!hasTravelEnabledPolicy;
-    const isBlockedFromSpotnanaTravel = isBetaEnabled(CONST.BETAS.PREVENT_SPOTNANA_TRAVEL);
-    const primaryContactMethod = primaryLogin ?? sessionEmail ?? '';
-    const isTravelEnabled =
-        !isBlockedFromSpotnanaTravel &&
-        !!primaryContactMethod &&
-        !Str.isSMSLogin(primaryContactMethod) &&
-        isPaidGroupPolicy(activePolicy) &&
-        hasAcceptedTravelTerms(activePolicy, travelSettings);
 
     const shouldShowNewWorkspaceButton =
         !isRestrictedPolicyCreation && !isLoading && Object.values(allPolicies ?? {}).every((policy) => !shouldShowPolicy(policy, !!isOffline, sessionEmail));

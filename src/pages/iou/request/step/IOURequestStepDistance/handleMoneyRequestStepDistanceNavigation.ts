@@ -47,6 +47,7 @@ import type {
     QuickAction,
     RecentWaypoint,
     Report,
+    ReportActions,
     Rule,
     Transaction,
     TransactionViolation,
@@ -127,6 +128,9 @@ type MoneyRequestStepDistanceNavigationParams = {
 
     /** Current "Reuse route" list value, so the just used route can be saved locally */
     reusableDistanceRoutes?: ReusableDistanceRoute[];
+
+    /** Report preview actions of the chat report of `report`, where a skipped confirmation adds the expense */
+    chatReportPreviewActions: OnyxEntry<ReportActions>;
 
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request */
     existingTransactionDraft: OnyxEntry<Transaction>;
@@ -243,6 +247,7 @@ function handleMoneyRequestStepDistanceNavigation({
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
     reusableDistanceRoutes,
+    chatReportPreviewActions,
     existingTransactionDraft,
     policyDraft,
 }: MoneyRequestStepDistanceNavigationParams): void {
@@ -480,6 +485,9 @@ function handleMoneyRequestStepDistanceNavigation({
                         rules,
                         personalDetailsByLogins,
                         reusableDistanceRoutes,
+                        parentChatReportPreviewActions: chatReportPreviewActions,
+                        // The participants are built from the chat of `report`, so getMoneyRequestInformation always adds the expense to that chat
+                        participantChatReportPreviewActions: undefined,
                         existingTransactionDraft,
                         policyDraft,
                     });
