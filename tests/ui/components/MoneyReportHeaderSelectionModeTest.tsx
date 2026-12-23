@@ -52,9 +52,8 @@ jest.mock('@react-navigation/native', () => {
 // tests can tell which branch rendered and with what.
 jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => jest.fn(() => null));
 
-// `Header`, `Header.BackButton`, `Header.Right` and `Header.Actions` are left real: they are plain layout
-// wrappers that pass their children through, which is what lets `MoneyReportHeaderActions` still mount inside
-// them and be asserted on below.
+// `Header` and `Header.BackButton` are left real: they are plain layout wrappers that pass their children
+// through, which is what lets `MoneyReportHeaderActions` still mount inside them and be asserted on below.
 jest.mock('@components/Header/primitives/HeaderAvatarWithDisplayName', () => jest.fn(() => null));
 
 // Siblings of the header row are stubbed to keep the render lightweight; only their mounting is asserted.
