@@ -13169,6 +13169,8 @@ const translations = {
         openConciergeActionsMenu: 'Open Concierge actions menu',
         // @context Screen reader label of a message input in a chat or in the Ask Concierge box, a noun. Its placeholder is an example prompt, so this names the input instead.
         message: 'Message',
+        // @context Screen reader label of the input that edits an already sent chat message, so it differs from the main message input.
+        editMessage: 'Edit message',
         // @context Screen reader label of the red dot that marks an error, such as next to a form error message, a noun.
         error: 'Error',
         selectAllCategories: 'Select all categories',

@@ -12777,6 +12777,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         selectAllRules: 'Sélectionner toutes les règles',
         openConciergeActionsMenu: 'Ouvrir le menu des actions de Concierge',
         message: 'Message',
+        editMessage: 'Modifier le message',
         error: 'Erreur',
         chatDetails: (chatName: string) => `Détails de ${chatName}`,
         moreButtonOptions: (buttonText: string) => `Plus d’options pour ${buttonText}`,

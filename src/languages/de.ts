@@ -12752,6 +12752,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         selectAllRules: 'Alle Regeln auswählen',
         openConciergeActionsMenu: 'Concierge-Aktionsmenü öffnen',
         message: 'Nachricht',
+        editMessage: 'Nachricht bearbeiten',
         error: 'Fehler',
         chatDetails: (chatName: string) => `${chatName}-Details`,
         moreButtonOptions: (buttonText: string) => `Weitere Optionen für ${buttonText}`,
