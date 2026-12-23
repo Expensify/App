@@ -2059,9 +2059,12 @@ const ContextMenuActions: ContextMenuAction[] = [
         icon: 'ThreeDots',
         shouldShow: ({isMini}) => isMini,
         onPress: (closePopover, {openOverflowMenu, event, openContextMenu, anchorRef}) => {
-            // Keyboard presses reach this action too. openOverflowMenu's type leaves them out, but the popover handles them: it finds no pointer position and anchors to the menu button.
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-            openOverflowMenu(event as GestureResponderEvent | MouseEvent, anchorRef ?? {current: null});
+            // The mini menu is web-only, and its button turns Enter and Space into a click.
+            // A missing or raw key event, which this button never sends, keeps the menu closed.
+            if (!event || 'key' in event) {
+                return;
+            }
+            openOverflowMenu(event, anchorRef ?? {current: null});
             openContextMenu();
         },
         getDescription: () => {},
