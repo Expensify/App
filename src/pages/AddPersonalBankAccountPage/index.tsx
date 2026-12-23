@@ -23,7 +23,7 @@ import {getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
 import Navigation, {navigationRef} from '@navigation/Navigation';
 
 import {addPersonalBankAccount, clearPersonalBankAccountErrors, clearPersonalBankAccountFlow} from '@userActions/BankAccounts';
-import {setDraftValues} from '@userActions/FormActions';
+import {clearDraftValues, setDraftValues} from '@userActions/FormActions';
 import {continueSetup} from '@userActions/PaymentMethods';
 
 import CONST from '@src/CONST';
@@ -48,6 +48,11 @@ import ValidateCode from './substeps/ValidateCodeStep';
 import getSkippedStepsPersonalInfo from './utils/getSkippedStepsPersonalInfo';
 
 const SUB_PAGE_NAMES = CONST.ADD_PERSONAL_BANK_ACCOUNT.SUB_PAGE_NAMES;
+
+// The screens before this flow store where it came from and where it goes next, and the user can go back to them and in again, so leaving only drops the address draft the flow's own address step saves
+function clearAddressDraft() {
+    clearDraftValues(ONYXKEYS.FORMS.HOME_ADDRESS_FORM);
+}
 
 const infoPages = [
     {pageName: SUB_PAGE_NAMES.LEGAL_NAME, component: LegalName},
@@ -106,7 +111,7 @@ function AddPersonalBankAccountPage() {
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
 
     const shouldShowSuccess = fullPersonalBankAccount?.shouldShowSuccess ?? false;
-    usePersonalBankAccountDiscardConfirmation({onDiscard: clearPersonalBankAccountFlow});
+    usePersonalBankAccountDiscardConfirmation({onDiscard: clearPersonalBankAccountFlow, onLeave: clearAddressDraft});
     const exitReportID = fullPersonalBankAccount?.exitReportID;
     const [hasExitReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(exitReportID)}`, {selector: Boolean});
     const [exitReportPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(exitReportID)}`, {selector: getReportPolicyID});

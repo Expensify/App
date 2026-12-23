@@ -214,6 +214,31 @@ describe('AddPersonalBankAccountPage', () => {
         expect(goBackSpy).toHaveBeenCalledWith();
     });
 
+    it('drops only the address draft when the user leaves the flow without changes', async () => {
+        // Given the screens before the flow stored where it came from, and an address draft that matches the saved address
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, SAVED_PRIVATE_PERSONAL_DETAILS);
+            await Onyx.set(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {exitReportID: '1'});
+            await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {setupType: CONST.BANK_ACCOUNT.SETUP_TYPE.MANUAL});
+            await Onyx.set(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT, {addressLine1: '123 Main St', city: 'San Francisco'});
+        });
+        await renderPageOverTab(
+            TAB_ROUTES.findIndex((route) => route.name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR),
+            SUB_PAGE_NAMES.MANUAL_BANK_ACCOUNT_DETAILS,
+        );
+
+        // When the RHP closes, which shows no prompt because nothing changed
+        act(() => {
+            navigationRef.current?.dispatch({...StackActions.pop(), target: navigationRef.current.getRootState().key});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the address draft doesn't outlive the flow, but what the earlier screens stored stays for when the user comes back in
+        expect(await getOnyxValue(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT)).toBeUndefined();
+        expect((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.exitReportID).toBe('1');
+        expect(clearPersonalBankAccountFlow).not.toHaveBeenCalled();
+    });
+
     it('closes the RHP when the flow was started from the Home tab', async () => {
         await renderPageOverTab(TAB_ROUTES.findIndex((route) => route.name === SCREENS.HOME));
 
