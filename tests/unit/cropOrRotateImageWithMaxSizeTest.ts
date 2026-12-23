@@ -136,6 +136,25 @@ describe('cropOrRotateImageWithMaxSize', () => {
         expect(discardImage).not.toHaveBeenCalled();
     });
 
+    it.each([
+        {width: 1, height: 3000},
+        {width: 0, height: 3000},
+        {width: NaN, height: 3000},
+        {width: 4000, height: 0},
+    ])('rejects an oversized output with unusable dimensions $width x $height and releases it', async (dimensions) => {
+        // Given an oversized output whose dimensions cannot drive a smaller resize, as when a native result has no width
+        jest.mocked(cropOrRotateImage).mockResolvedValueOnce(createImage(maxSize + 1));
+        jest.mocked(getImageResolution).mockResolvedValueOnce(dimensions);
+
+        // When the guard tries to compute the next size
+        const result = cropOrRotateImageWithMaxSize(inputUri, rotate, options, maxSize);
+
+        // Then it stops instead of retrying with an invalid width, and the rejected candidate is released
+        await expect(result).rejects.toThrow('Cannot determine edited receipt dimensions');
+        expect(cropOrRotateImage).toHaveBeenCalledTimes(1);
+        expect(discardImage).toHaveBeenCalledWith('blob:edited');
+    });
+
     it('releases the candidate when its dimensions cannot be read', async () => {
         // Given an oversized output whose dimensions cannot be loaded
         jest.mocked(cropOrRotateImage).mockResolvedValue(createImage(maxSize + 1));
