@@ -11,6 +11,8 @@ import type {ComponentProps} from 'react';
 
 import React from 'react';
 
+import createMock from '../utils/createMock';
+
 type PagerProps = ComponentProps<typeof AttachmentCarouselPager>;
 
 const mockSetPage = jest.fn();
@@ -47,8 +49,7 @@ function swipeTo(pageIndex: number) {
 
 function createPageSelectedEvent(position: number): Parameters<NonNullable<PagerProps['onPageSelected']>>[0] {
     // Only nativeEvent is read, so the rest of the synthetic event is left out
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    return {nativeEvent: {position}} as Parameters<NonNullable<PagerProps['onPageSelected']>>[0];
+    return createMock<Parameters<NonNullable<PagerProps['onPageSelected']>>[0]>({nativeEvent: {position}});
 }
 
 describe('ReceiptPagePager', () => {
@@ -59,6 +60,7 @@ describe('ReceiptPagePager', () => {
 
     it('opens on the page shown, with every page of the receipt to swipe to', () => {
         // Given a three-page receipt shown on its second page
+        // When the receipt opens on it
         render(
             <ReceiptPagePager
                 pages={pages}
@@ -129,6 +131,7 @@ describe('ReceiptPagePager', () => {
 
     it('stops swiping while the page on screen is saving', () => {
         // Given a page that is being rotated, which also disables the page arrows
+        // When the receipt shows it
         render(
             <ReceiptPagePager
                 pages={pages}

@@ -71,7 +71,7 @@ function AttachmentCarouselPager({
     isSwipeEnabled = true,
     ref,
 }: AttachmentCarouselPagerProps) {
-    const {handleTap, handleScaleChange, isScrollEnabled} = useCarouselContextEvents(setShouldShowArrows);
+    const {handleTap, handleScaleChange, resetScale, isScrollEnabled} = useCarouselContextEvents(setShouldShowArrows);
     const styles = useThemeStyles();
     const pagerRef = useRef<PagerView>(null);
 
@@ -91,6 +91,12 @@ function AttachmentCarouselPager({
         setActivePageIndex(initialPage);
         activePage.set(initialPage);
     }, [activePage, initialPage]);
+
+    // Another page, or a new photo on this one (rotate, replace), shows at its default zoom without reporting it,
+    // so swiping is turned back on here instead of staying off from the zoom before
+    useEffect(() => {
+        resetScale();
+    }, [activeAttachmentID, resetScale]);
 
     /** The `pagerItems` object that passed down to the context. Later used to detect current page, whether it's a single image gallery etc. */
     const pagerItems = items.map((item, index) => ({source: item.source, previewSource: item.previewSource, index, isActive: index === activePageIndex, attachmentID: item.attachmentID}));
