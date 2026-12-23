@@ -952,5 +952,36 @@ describe('EmptySearchView', () => {
             expect(screen.getByText(translateLocal('search.searchResults.emptyBillsPayResults.title'))).toBeOnTheScreen();
             expect(screen.getByText(translateLocal('search.searchResults.emptyPayResults.subtitle'))).toBeOnTheScreen();
         });
+
+        it.each([
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:999', 'search.searchResults.emptyBillsApproveResults.title'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:999', 'search.searchResults.emptyBillsPayResults.title'],
+        ] as const)('falls back to generic empty results when %s filters for another user (%s)', async (searchKey, editedQuery, billEmptyTitleKey) => {
+            // Given a user with the newDotBillPay beta whose bill to-do query was edited to filter for another approver or payer
+            await seedBillUser();
+            const defaultSearch = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID)[searchKey];
+            const editedQueryJSON = buildSearchQueryJSON(editedQuery);
+            expect(editedQueryJSON?.similarSearchHash).toBe(defaultSearch.similarSearchHash);
+
+            // When EmptySearchView renders for the edited query
+            render(
+                <Wrapper
+                    queryJSON={editedQueryJSON}
+                    defaultQueryJSON={defaultSearch.searchQueryJSON}
+                >
+                    <EmptySearchView
+                        similarSearchHash={editedQueryJSON?.similarSearchHash ?? -1}
+                        type={CONST.SEARCH.DATA_TYPES.BILL}
+                        hasResults
+                        queryJSON={editedQueryJSON}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it shows the generic empty results instead of the celebratory bill to-do empty state
+            expect(screen.getByText(translateLocal('search.searchResults.emptyResults.title'))).toBeOnTheScreen();
+            expect(screen.queryByText(translateLocal(billEmptyTitleKey))).not.toBeOnTheScreen();
+        });
     });
 });

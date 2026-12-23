@@ -6018,6 +6018,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                 emptyState: {
                     title: 'search.searchResults.emptyBillsApproveResults.title',
                     subtitle: 'search.searchResults.emptyBillsApproveResults.subtitle',
+                    shouldMatchFilterValues: true,
                 },
             });
         }
@@ -6029,6 +6030,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                 emptyState: {
                     title: 'search.searchResults.emptyBillsPayResults.title',
                     subtitle: 'search.searchResults.emptyPayResults.subtitle',
+                    shouldMatchFilterValues: true,
                 },
             });
         }
