@@ -31,6 +31,7 @@ let mockSelectedOptions: OptionData[] = [];
 jest.mock('@hooks/usePersonalDetailSearchSelector', () =>
     jest.fn(() => ({
         searchTerm: '',
+        deferredSearchTerm: '',
         debouncedSearchTerm: '',
         setSearchTerm: jest.fn(),
         availableOptions: {recentOptions: [], personalDetails: [mockCopilotOption], userToInvite: null},

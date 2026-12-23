@@ -104,6 +104,7 @@ jest.mock('@hooks/usePersonalDetailSearchSelector', () =>
         return {
             searchTerm,
             setSearchTerm,
+            deferredSearchTerm: searchTerm,
             debouncedSearchTerm: searchTerm,
             availableOptions: mockAvailableOptions,
             areOptionsInitialized: true,

@@ -59,6 +59,7 @@ describe('UserSelector', () => {
         const selectedOptions = personalDetailOptions.filter((option) => selected.has(String(option.accountID))).map((option) => ({...option, isSelected: true}));
         return {
             searchTerm: '',
+            deferredSearchTerm: '',
             debouncedSearchTerm: '',
             setSearchTerm: jest.fn(),
             selectedOptions,
@@ -220,6 +221,7 @@ describe('UserSelector', () => {
         mockedUsePersonalDetailSearchSelector.mockImplementation((config) => ({
             ...buildSelectorReturn(config),
             searchTerm,
+            deferredSearchTerm: debouncedSearchTerm,
             debouncedSearchTerm,
             availableOptions: {
                 selectedOptions: [],
