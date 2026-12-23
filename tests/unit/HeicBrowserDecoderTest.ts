@@ -5,7 +5,6 @@ const mockCanvasFallback = jest.fn<Promise<File>, [Blob, string, boolean?]>();
 
 jest.mock('heic-to/csp', () => ({
     heicTo: () => mockHeicTo(),
-    isHeic: () => Promise.resolve(true),
 }));
 jest.mock('@libs/fileDownload/FileUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/fileDownload/FileUtils'),
