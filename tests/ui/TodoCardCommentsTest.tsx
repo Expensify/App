@@ -19,6 +19,8 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 const THREAD_REPORT_ID = '20';
 const FLAGGED_TEXT = 'Flagged comment text';
+const CURRENT_USER_ACCOUNT_ID = 5;
+const OTHER_ACCOUNT_ID = 9;
 
 jest.mock('@hooks/useOpenReport', () => ({
     __esModule: true,
@@ -116,6 +118,25 @@ describe('TodoCardComments', () => {
         // Then only the normal comment shows, as in the chat
         expect(screen.getByText('Kept comment')).toBeOnTheScreen();
         expect(screen.queryByText('Removed comment')).toBeNull();
+    });
+
+    it('leaves out a comment whispered to other people', async () => {
+        // Given a thread with a comment whispered to someone else, one whispered to the current user, and a normal one
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, {
+            toOthers: createComment('toOthers', 'Whisper to someone else', {originalMessage: {whisperedTo: [OTHER_ACCOUNT_ID]}}),
+            toMe: createComment('toMe', 'Whisper to me', {originalMessage: {whisperedTo: [CURRENT_USER_ACCOUNT_ID]}}),
+            everyone: createComment('everyone', 'Comment to everyone'),
+        });
+
+        // When the card shows the thread's comments
+        renderComments();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the comments the chat shows this user appear on the card
+        expect(screen.getByText('Whisper to me')).toBeOnTheScreen();
+        expect(screen.getByText('Comment to everyone')).toBeOnTheScreen();
+        expect(screen.queryByText('Whisper to someone else')).toBeNull();
     });
 
     it('shows the error of a comment that failed to post, and dismissing it removes the comment', async () => {

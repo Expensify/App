@@ -8,14 +8,14 @@ import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import useOpenReport from '@hooks/useOpenReport';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import DateUtils from '@libs/DateUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {getSortedReportActions, isAddCommentAction, isDeletedAction, isPendingRemove} from '@libs/ReportActionsUtils';
+import {getSortedReportActions, isAddCommentAction, isDeletedAction, isPendingRemove, isWhisperActionTargetedToOthers} from '@libs/ReportActionsUtils';
 
 import ComposerInputArea from '@pages/inbox/report/ReportActionCompose/ComposerInputArea';
 import ComposerPlaceholderBox from '@pages/inbox/report/ReportActionCompose/ComposerPlaceholderBox';
@@ -28,7 +28,6 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction, ReportActions} from '@src/types/onyx';
-import getEmptyArray from '@src/types/utils/getEmptyArray';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -50,11 +49,15 @@ const LATEST_COMMENT_COUNT = 2;
 const STATIC_COMPOSER_HOLD_MS = 250;
 
 /**
- * The thread's comments, oldest first. A comment a moderator is removing is left out, as the chat leaves it out. The
- * comments stay whole, since a row also shows whether its comment is still posting, failed or was flagged.
+ * The thread's comments, oldest first. A comment a moderator is removing and a comment whispered to other people are left
+ * out, as the chat leaves them out. The comments stay whole, since a row also shows whether its comment is still posting,
+ * failed or was flagged.
  */
-function selectThreadComments(reportActions: OnyxEntry<ReportActions>): ReportAction[] {
-    const comments = Object.values(reportActions ?? {}).filter((reportAction) => isAddCommentAction(reportAction) && !isDeletedAction(reportAction) && !isPendingRemove(reportAction));
+function selectThreadComments(reportActions: OnyxEntry<ReportActions>, currentUserAccountID: number): ReportAction[] {
+    const comments = Object.values(reportActions ?? {}).filter(
+        (reportAction) =>
+            isAddCommentAction(reportAction) && !isDeletedAction(reportAction) && !isPendingRemove(reportAction) && !isWhisperActionTargetedToOthers(reportAction, currentUserAccountID),
+    );
     return getSortedReportActions(comments);
 }
 
@@ -76,9 +79,12 @@ function TodoCardComments({data, isPreview, onComposerFocusChange, togglePreviou
     const openReport = useOpenReport();
     const {expenseReport, isIOUActionLoading, transactionThreadReportID, canComment, ensureThread} = data;
     const hasTransactionThreadReport = !!data.transactionThreadReport;
-    const [comments = getEmptyArray<ReportAction>()] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(transactionThreadReportID)}`, {
-        selector: selectThreadComments,
-    });
+    const comments = useOnyxState((state) =>
+        selectThreadComments(
+            state[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(transactionThreadReportID)}`],
+            state[ONYXKEYS.SESSION]?.accountID ?? CONST.DEFAULT_NUMBER_ID,
+        ),
+    );
     const [isShowingAllComments, setIsShowingAllComments] = useState(false);
     // Comments posted after the card opened add to the visible ones instead of pushing an earlier one behind the toggle.
     const [openedAt] = useState(() => DateUtils.getDBTime());
