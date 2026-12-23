@@ -133,7 +133,7 @@ jest.mock('@hooks/useThemeStyles', () => () => ({
     flex1: {flex: 1},
     justifyContentBetween: {},
     ph5: {},
-    autoGrowInputWithoutLabelContainer: {paddingTop: 15},
+    textInputMultilineContainer: {paddingTop: 15},
     pb5: {},
 }));
 

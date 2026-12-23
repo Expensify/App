@@ -49,7 +49,7 @@ jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: jest.fn(() =
 jest.mock('@hooks/useLocalize');
 jest.mock('@hooks/useOnyx');
 jest.mock('@hooks/usePersonalAndWorkspaceCardList');
-jest.mock('@hooks/useThemeStyles', () => jest.fn(() => ({autoGrowInputWithoutLabelContainer: {paddingTop: 15}})));
+jest.mock('@hooks/useThemeStyles', () => jest.fn(() => ({textInputMultilineContainer: {paddingTop: 15}})));
 const cards = createMock<CardList>({});
 cards[12] = createMock<Card>({cardID: 12, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD, state: CONST.EXPENSIFY_CARD.STATE.OPEN, nameValuePairs: {cardTitle: 'Selected Alpha'}});
 cards[23] = createMock<Card>({cardID: 23, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD, state: CONST.EXPENSIFY_CARD.STATE.OPEN, nameValuePairs: {cardTitle: 'Selected Beta'}});

@@ -80,7 +80,7 @@ function TextFilterPopup({baseFilterKey, values, label, updateFilterForm, closeO
                     role={CONST.ROLE.PRESENTATION}
                     containerStyles={[styles.ph5]}
                     // Without a label the growing input has no top padding, so its first line would touch the border.
-                    textInputContainerStyles={shouldGrow ? [styles.autoGrowInputWithoutLabelContainer] : undefined}
+                    textInputContainerStyles={shouldGrow ? [styles.textInputMultilineContainer] : undefined}
                     autoGrowHeight={shouldGrow}
                     maxAutoGrowHeight={shouldGrow ? variables.textInputAutoGrowMaxHeight : undefined}
                     submitBehavior={shouldGrow ? 'submit' : undefined}

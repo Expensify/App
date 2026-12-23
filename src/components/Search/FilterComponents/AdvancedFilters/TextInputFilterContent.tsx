@@ -278,7 +278,7 @@ function TextInputFilterContentFillHeight({
                             maxAutoGrowHeight: !value ? variables.inputHeight : maxAutoGrowHeight,
                             onSubmitEditing: submit,
                             submitBehavior: 'submit',
-                            textInputContainerStyles: [styles.autoGrowInputWithoutLabelContainer],
+                            textInputContainerStyles: [styles.textInputMultilineContainer],
                         })
                     }
                 </AutoGrowHeightInputContainer>
