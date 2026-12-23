@@ -142,7 +142,6 @@
 "../../src/components/MultiGestureCanvas/useCanvasPanGesture.ts"	"no-restricted-syntax"	1
 "../../src/components/MultiGestureCanvas/useCanvasPinchGesture.ts"	"react-hooks/set-state-in-effect"	1
 "../../src/components/MultiGestureCanvas/useCanvasTapGestures.ts"	"no-restricted-syntax"	1
-"../../src/components/Navigation/QuickCreationActionsBar/index.tsx"	"no-restricted-imports"	1
 "../../src/components/NumberWithSymbolForm.tsx"	"@typescript-eslint/no-deprecated/CONST.TEXT_INPUT_SYMBOL_POSITION.PREFIX"	1
 "../../src/components/NumberWithSymbolForm.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	1
 "../../src/components/NumberWithSymbolForm.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolFormProps"	2
@@ -654,7 +653,6 @@
 "../../src/pages/inbox/sidebar/FABPopoverContent/menuItems/InvoiceMenuItem.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/inbox/sidebar/FABPopoverContent/menuItems/NewWorkspaceMenuItem.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/pages/inbox/sidebar/FABPopoverContent/menuItems/NewWorkspaceMenuItem.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/pages/inbox/sidebar/FABPopoverContent/menuItems/TravelMenuItem.tsx"	"no-restricted-imports"	1
 "../../src/pages/iou/DynamicSplitExpensePage.tsx"	"react-hooks/set-state-in-effect"	3
 "../../src/pages/iou/MoneyRequestAmountForm.tsx"	"@typescript-eslint/no-deprecated/MoneyRequestAmountInput"	1
 "../../src/pages/iou/MoneyRequestAmountForm.tsx"	"@typescript-eslint/no-deprecated/MoneyRequestAmountInputProps"	1
@@ -1145,10 +1143,8 @@
 "../../tests/unit/NumberFormatUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/OnboardingFlowTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/OnyxDerived/computeForReportTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
-"../../tests/unit/OnyxDerived/visibleReportActionsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/onyxDerivedComputeSpanTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/OnyxDerivedSelfHealTest.ts"	"no-restricted-imports"	1
-"../../tests/unit/OnyxDerivedTest.tsx"	"@typescript-eslint/no-deprecated/reimbursedAction.originalMessage"	1
 "../../tests/unit/OnyxDerivedTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/OnyxDerivedTest.tsx"	"no-restricted-imports"	1
 "../../tests/unit/OptionsListUtilsTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	14

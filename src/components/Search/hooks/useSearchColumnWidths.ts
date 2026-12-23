@@ -14,19 +14,16 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {SearchColumnContent} from '@libs/getSearchColumnContentToMeasure';
 import {
+    DYNAMICALLY_SIZED_SEARCH_COLUMNS,
     getSearchColumnEditButtonReserve,
     getSearchColumnExtraWidth,
     HUGGED_SEARCH_COLUMNS,
-    isDynamicallySizedSearchColumn,
     measureSearchHeaderLabelWidth,
     SEARCH_COLUMN_HEADER_TRANSLATION_KEYS,
 } from '@libs/getSearchColumnContentToMeasure';
 import {canMeasureText} from '@libs/measureTextWidth';
 import createWidestTextMeasurer from '@libs/measureTextWidth/widestTextMeasurer';
-import {isReportFieldColumn} from '@libs/SearchColumnsUtils';
-import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import {
-    getSearchColumnLabel,
     getSearchTableDataColumns,
     getSearchTablePinnedColumnGroup,
     getSearchTableRowChromeWidths,
@@ -61,18 +58,14 @@ type SearchColumnSizing = {
 };
 
 /** Measures how wide a column's header renders, or `null` when the platform can't measure text. */
-function measureHeaderLabelWidth(column: SearchColumnType, translate: LocalizedTranslate, labelGap: number, reportFieldColumnNames: ReportFieldColumnNames | undefined): number | null {
+function measureHeaderLabelWidth(column: SearchColumnType, translate: LocalizedTranslate, labelGap: number): number | null {
     const translationKey = SEARCH_COLUMN_HEADER_TRANSLATION_KEYS[column];
-    let label = translationKey ? translate(translationKey) : undefined;
-    if (isReportFieldColumn(column)) {
-        label = getSearchColumnLabel(column, translate, reportFieldColumnNames);
-    }
 
-    if (!label) {
+    if (!translationKey) {
         return 0;
     }
 
-    const width = measureSearchHeaderLabelWidth(label, labelGap);
+    const width = measureSearchHeaderLabelWidth(translate(translationKey), labelGap);
 
     return width === null ? null : Math.ceil(width);
 }
@@ -102,9 +95,6 @@ type UseSearchColumnWidthsParams<TRow> = {
 
     /** `undefined` until the first drag. After it, content no longer sizes the columns. */
     storedTableColumnWidths: StoredTableColumnWidths | undefined;
-
-    /** Each report field column's workspace field name, so its heading is measured at the name it shows. */
-    reportFieldColumnNames?: ReportFieldColumnNames;
 
     /** Room the pinned group keeps after its last column, 0 while pins don't hold. The row spends it like a gap. */
     pinnedGroupTrailingInset?: number;
@@ -145,7 +135,6 @@ function useSearchColumnWidths<TRow>({
     columnSizeOptions,
     isColumnResizingEnabled,
     storedTableColumnWidths,
-    reportFieldColumnNames,
     pinnedGroupTrailingInset = 0,
     pinnedColumns = [],
 }: UseSearchColumnWidthsParams<TRow>): SearchColumnWidthsResult {
@@ -160,7 +149,7 @@ function useSearchColumnWidths<TRow>({
         return noColumnSizing;
     }
 
-    const dynamicColumns = getSearchTableDataColumns(columns).filter(isDynamicallySizedSearchColumn);
+    const dynamicColumns = getSearchTableDataColumns(columns).filter((column) => DYNAMICALLY_SIZED_SEARCH_COLUMNS.has(column));
 
     if (dynamicColumns.length === 0) {
         return noColumnSizing;
@@ -170,7 +159,7 @@ function useSearchColumnWidths<TRow>({
     const declaredColumnWidths = new Map<SearchTableColumn, number>();
 
     for (const column of columns) {
-        if (!isSearchTableRowSlot(column) && isDynamicallySizedSearchColumn(column)) {
+        if (!isSearchTableRowSlot(column) && DYNAMICALLY_SIZED_SEARCH_COLUMNS.has(column)) {
             continue;
         }
 
@@ -215,7 +204,7 @@ function useSearchColumnWidths<TRow>({
 
     for (const [column, measurer] of measurersByColumn) {
         const widestContentWidth = measurer.getWidestWidth();
-        const headerLabelWidth = measureHeaderLabelWidth(column, translate, styles.gap1.gap, reportFieldColumnNames);
+        const headerLabelWidth = measureHeaderLabelWidth(column, translate, styles.gap1.gap);
 
         if (widestContentWidth === null || headerLabelWidth === null) {
             return noColumnSizing;

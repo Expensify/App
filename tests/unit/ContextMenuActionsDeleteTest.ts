@@ -9,6 +9,7 @@ import Onyx from 'react-native-onyx';
 import createRandomReportAction from '../utils/collections/reportActions';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('expo-web-browser', () => ({
     openAuthSessionAsync: jest.fn(),
@@ -96,6 +97,78 @@ describe('ContextMenuActions delete action', () => {
         const shouldShowDelete = deleteAction.shouldShow(payload);
 
         // Then Delete is hidden because Auth does not allow a member to delete an Expensify Card expense or its report
+        expect(shouldShowDelete).toBe(false);
+    });
+
+    it('hides Delete for a per diem split in a workspace chat', async () => {
+        // Given a member viewing the report preview for their own per diem split in a workspace chat
+        const currentUserAccountID = 1;
+        const workspaceChatReportID = '30';
+        const expenseReportID = '31';
+        const transactionID = '32';
+        const workspaceChat: Report = {
+            reportID: workspaceChatReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+        };
+        const expenseReport: Report = {
+            reportID: expenseReportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: currentUserAccountID,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        };
+        const reportPreviewAction: ReportAction = {
+            ...createRandomReportAction(30),
+            actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+            childReportID: expenseReportID,
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: '', isDeletedParentAction: false}],
+        };
+        const moneyRequestAction: ReportAction = {
+            ...createRandomReportAction(31),
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: currentUserAccountID,
+            reportID: expenseReportID,
+            originalMessage: {
+                IOUTransactionID: transactionID,
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+                type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+            },
+        };
+        const iouTransaction = {
+            ...createRandomTransaction(Number(transactionID)),
+            transactionID,
+            reportID: expenseReportID,
+            managedCard: false,
+            iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+            comment: {
+                type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                customUnit: {name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL},
+                originalTransactionID: '33',
+                source: CONST.IOU.TYPE.SPLIT,
+            },
+        };
+        const payload = createMock<DeleteActionVisibilityPayload>({
+            type: CONST.CONTEXT_MENU_TYPES.REPORT_ACTION,
+            reportID: workspaceChatReportID,
+            reportAction: reportPreviewAction,
+            moneyRequestAction,
+            currentUserAccountID,
+            iouTransaction,
+            transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: iouTransaction},
+            childReportActions: {[moneyRequestAction.reportActionID]: moneyRequestAction},
+            isArchivedRoom: false,
+            isChronosReport: false,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${workspaceChatReportID}`, workspaceChat);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport);
+        await waitForBatchedUpdates();
+
+        // When the context menu determines which actions to show
+        const shouldShowDelete = deleteAction.shouldShow(payload);
+
+        // Then Delete is hidden because users must edit per diem splits instead, matching the More menu
         expect(shouldShowDelete).toBe(false);
     });
 });
