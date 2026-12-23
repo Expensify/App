@@ -44,6 +44,20 @@ function isTrackOnboardingChoice(choice: OnyxEntry<OnboardingPurpose>): choice i
     return choice === CONST.ONBOARDING_CHOICES.TRACK_BUSINESS || choice === CONST.ONBOARDING_CHOICES.TRACK_PERSONAL || choice === CONST.ONBOARDING_CHOICES.PERSONAL_SPEND;
 }
 
+/** Company sizes of 10 or more employees, including the deprecated 11-50 range still found in saved data. */
+const TEN_OR_MORE_EMPLOYEES_COMPANY_SIZES = new Set<string>([
+    CONST.ONBOARDING_COMPANY_SIZE.SMALL,
+    CONST.ONBOARDING_COMPANY_SIZE.MEDIUM_SMALL,
+    CONST.ONBOARDING_COMPANY_SIZE.MEDIUM,
+    CONST.ONBOARDING_COMPANY_SIZE.LARGE,
+    CONST.ONBOARDING_COMPANY_SIZE.LEGACY_SMALL,
+]);
+
+/** Whether the company size picked during onboarding is 10 employees or more. A missing or unknown size is not. */
+function hasTenOrMoreEmployees(companySize: string | undefined): boolean {
+    return !!companySize && TEN_OR_MORE_EMPLOYEES_COMPANY_SIZES.has(companySize);
+}
+
 function isSupportedInviteOnboardingChoice(choice: OnyxEntry<OnboardingPurpose>): choice is SupportedInviteOnboardingChoice {
     return choice === CONST.ONBOARDING_CHOICES.ADMIN || choice === CONST.ONBOARDING_CHOICES.SUBMIT || choice === CONST.ONBOARDING_CHOICES.CHAT_SPLIT;
 }
@@ -102,6 +116,7 @@ function isOnboardingSkippedForSession({isSupportalSession, isActingAsDelegate, 
 export {
     EMPTY_ONBOARDING_MESSAGE,
     getJoinWorkspaceMessage,
+    hasTenOrMoreEmployees,
     isAutoJoinSubmitPolicy,
     isOnboardingSkippedForSession,
     isSupportedInviteOnboardingChoice,

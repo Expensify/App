@@ -1316,8 +1316,6 @@ const translations: TranslationDeepObject<typeof en> = {
             talkToConcierge: 'Μιλήστε με το Concierge',
             talkToAccountExecutive: 'Μιλήστε με τον υπεύθυνο λογαριασμού σας',
             forGuidedSetup: 'για καθοδηγούμενη ρύθμιση.',
-            configureApprovals: 'Ρύθμιση ροής έγκρισης',
-            configureApprovalsSubText: 'Ορισμός εγκρίσεων αναφορών',
             customizeSpendCategories: 'Προσαρμόστε τις κατηγορίες δαπανών',
             customizeSpendCategoriesSubText: 'Οργανώστε και ταξινομήστε τα έξοδα',
             customizeExpenseCategories: 'Προσαρμόστε τις κατηγορίες εξόδων σας',
