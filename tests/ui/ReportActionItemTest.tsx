@@ -2378,7 +2378,8 @@ describe('ReportActionItem', () => {
             renderItemWithAction(action);
             await waitForBatchedUpdatesWithAct();
 
-            // Then it names the rep from the action's account ID rather than showing the server's text
+            // Then it comes from the Support Manager and names the rep from the action's account ID rather than showing the server's text
+            expect(screen.getAllByText(actorEmail).length).toBeGreaterThan(0);
             expect(screen.getByText('took over this ticket from Bob Lee')).toBeOnTheScreen();
         });
 
