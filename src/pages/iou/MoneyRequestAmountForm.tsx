@@ -1,24 +1,19 @@
+import type {AmountEditingRef} from '@components/AmountEditingController';
 import Button from '@components/Button';
-import MoneyRequestAmountInput from '@components/MoneyRequestAmountInput';
-import type {MoneyRequestAmountInputProps} from '@components/MoneyRequestAmountInput';
-import type {NumberWithSymbolFormRef} from '@components/NumberWithSymbolForm';
-import ScrollView from '@components/ScrollView';
+import KeypadAmountEditor from '@components/KeypadAmountEditor';
 import SettlementButton from '@components/SettlementButton';
 import type {PaymentActionParams} from '@components/SettlementButton/types';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
-import {canUseTouchScreen as canUseTouchScreenUtil} from '@libs/DeviceCapabilities';
+import {convertToFrontendAmountAsString, getLocalizedCurrencySymbol} from '@libs/CurrencyUtils';
 import {isTaxAmountInvalid} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
-import variables from '@styles/variables';
-
-import type {BaseTextInputRef} from '@src/components/TextInput/BaseTextInput/types';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {SelectedTabRequest} from '@src/types/onyx';
@@ -27,19 +22,29 @@ import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type {ForwardedRef} from 'react';
 import type {ValueOf} from 'type-fest';
 
-import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
+import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 type CurrentMoney = {amount: string; currency: string; paymentMethod?: PaymentMethodType};
 
-type MoneyRequestAmountFormHandle = {
-    /** Returns the currently typed (unsaved) amount, signed the same way the submit handler would send it */
-    getNumber: () => string;
-};
+type MoneyRequestAmountFormProps = {
+    /** IOU amount saved in Onyx, as a signed backend integer */
+    amount?: number;
 
-type MoneyRequestAmountFormProps = Omit<MoneyRequestAmountInputProps, 'shouldShowBigNumberPad' | 'onFormatAmount'> & {
-    /** Exposes the currently typed amount to the parent (e.g. for unsaved-changes detection) */
-    amountFormRef?: ForwardedRef<MoneyRequestAmountFormHandle>;
+    /** Currency chosen by user or saved in Onyx */
+    currency?: string;
+
+    /** Whether the currency button is shown and pressable */
+    isCurrencyPressable?: boolean;
+
+    /** Fired when the currency button is pressed, navigates to currency selection page */
+    onCurrencyButtonPress?: () => void;
+
+    /** Fired with the canonical signed amount whenever the user changes it */
+    onAmountChange?: (amount: string) => void;
+
+    /** Forwarded to the amount text input, so pages can focus it */
+    ref?: ForwardedRef<BaseTextInputRef>;
 
     /** Calculated tax amount based on selected tax rate */
     taxAmount?: number;
@@ -87,8 +92,11 @@ const isAmountInvalid = (amount: string, iouType: ValueOf<typeof CONST.IOU.TYPE>
     return false;
 };
 
+/** Flipping the sign on an empty input leaves a bare '-' in the editor, which is not an amount. */
+const normalizeSignedAmount = (amount: string) => (amount === '-' ? '' : amount);
+
 /**
- * Wrapper around MoneyRequestAmountInput with money request flow-specific logics.
+ * Full-screen amount step of the money request flows, built on KeypadAmountEditor.
  */
 function MoneyRequestAmountForm({
     amount = 0,
@@ -106,94 +114,88 @@ function MoneyRequestAmountForm({
     selectedTab = CONST.TAB_REQUEST.MANUAL,
     shouldKeepUserInput = false,
     chatReportID,
-    hideCurrencySymbol = false,
     allowFlippingAmount = false,
     isP2P = false,
-    amountFormRef,
     ref,
 }: MoneyRequestAmountFormProps) {
     const styles = useThemeStyles();
     const {isExtraSmallScreenHeight} = useResponsiveLayout();
-    const {translate} = useLocalize();
+    const {translate, preferredLocale} = useLocalize();
     const {convertToDisplayString, getCurrencyDecimals} = useCurrencyListActions();
 
-    const textInput = useRef<BaseTextInputRef | null>(null);
-    const moneyRequestAmountInputRef = useRef<NumberWithSymbolFormRef | null>(null);
+    const amountEditorRef = useRef<AmountEditingRef | null>(null);
 
-    const [isNegative, setIsNegative] = useState(false);
     const isUserSignOverrideRef = useRef(false);
-    const initialIsNegativeRef = useRef(false);
-
-    useImperativeHandle(amountFormRef, () => ({
-        getNumber: () => {
-            const number = moneyRequestAmountInputRef.current?.getNumber() ?? '';
-            return number && isNegative ? `-${number}` : number;
-        },
-    }));
+    // The editor is seeded from `amount`, so the sign refs start from it even when the sync effect skips.
+    const initialIsNegativeRef = useRef(amount < 0);
+    // The sign the user currently sees. It differs from `amount` once the user flips it.
+    const displayedIsNegativeRef = useRef(amount < 0);
 
     const [formError, setFormError] = useState<string>('');
+    const [previousSelectedTab, setPreviousSelectedTab] = useState(selectedTab);
+    if (previousSelectedTab !== selectedTab) {
+        setPreviousSelectedTab(selectedTab);
+        setFormError('');
+    }
 
     const formattedTaxAmount = convertToDisplayString(Math.abs(taxAmount), currency);
 
-    const absoluteAmount = Math.abs(amount);
+    const decimals = getCurrencyDecimals(currency);
+    const currencySymbol = getLocalizedCurrencySymbol(preferredLocale, currency) ?? '';
+    const committedAmount = amount ? convertToFrontendAmountAsString(amount, decimals) : '';
+    // The editor clears the typed text when `value` becomes empty, even if `shouldKeepUserInput` is set. It gets only the
+    // initial amount, and the sync effect below pushes later ones when they may replace the text.
+    const [initialAmount] = useState(committedAmount);
 
-    const onFormatAmount = (amountAsInt: number, currencyParam?: string) => {
-        const decimals = getCurrencyDecimals(currencyParam);
-        return convertToFrontendAmountAsString(amountAsInt, decimals);
+    const reportTypedAmount = (newAmount: string) => {
+        const isNegative = newAmount.startsWith('-');
+        if (isNegative !== displayedIsNegativeRef.current) {
+            // Both the flip button and removing the sign with backspace arrive here as a signed value
+            isUserSignOverrideRef.current = true;
+            displayedIsNegativeRef.current = isNegative;
+            onSignDirtyChange?.(isNegative !== initialIsNegativeRef.current);
+        }
+        onAmountChange?.(normalizeSignedAmount(newAmount));
+        if (!formError) {
+            return;
+        }
+        setFormError('');
     };
 
-    const initializeAmount = (newAmount: number) => {
-        const frontendAmount = newAmount ? onFormatAmount(newAmount, currency) : '';
-        moneyRequestAmountInputRef.current?.updateNumber(frontendAmount);
-    };
+    // A currency change alone must not re-sync the editor, or the typed amount would be replaced by the committed one
+    const syncEditorWithAmount = useEffectEvent((isTabSwitch: boolean) => {
+        // `shouldKeepUserInput` protects the typed text from `amount` updates, but a tab switch always starts over
+        if (!currency || (shouldKeepUserInput && !isTabSwitch)) {
+            return;
+        }
 
-    const toggleNegative = () => {
-        const nextIsNegative = !isNegative;
-        isUserSignOverrideRef.current = true;
-        setIsNegative(nextIsNegative);
-        onSignDirtyChange?.(nextIsNegative !== initialIsNegativeRef.current);
-        // The sign flip bypasses the input's change handler, so report the newly signed value like a keystroke would
-        const currentNumber = moneyRequestAmountInputRef.current?.getNumber() ?? '';
-        onAmountChange?.(currentNumber && nextIsNegative ? `-${currentNumber}` : currentNumber);
-    };
+        // Sign refs follow `amount` only while the editor shows it. Otherwise the next keystroke would look like a sign change.
+        if (!isUserSignOverrideRef.current) {
+            initialIsNegativeRef.current = amount < 0;
+            displayedIsNegativeRef.current = amount < 0;
+        }
 
-    const clearNegative = () => {
-        isUserSignOverrideRef.current = true;
-        setIsNegative(false);
-        onSignDirtyChange?.(initialIsNegativeRef.current);
-    };
+        const magnitude = committedAmount.replace(/^-/, '');
+        const signedAmount = magnitude && displayedIsNegativeRef.current ? `-${magnitude}` : magnitude;
+        // Skip when the editor already shows this value, otherwise the caret jumps to the end
+        if (amountEditorRef.current?.getNumber() === signedAmount) {
+            return;
+        }
+        amountEditorRef.current?.updateNumber(signedAmount);
+    });
 
-    const initializeIsNegative = (currentAmount: number, shouldResetUserSign = false) => {
-        // A tab switch is the only place we deliberately discard a user's manual sign flip. A plain `amount` update
-        // (e.g. an async transaction load) must preserve it, so it leaves isUserSignOverrideRef untouched.
-        if (shouldResetUserSign) {
+    // Sign refs are reset here, not in the render-time tab check above, because refs must not change during render
+    const syncedTabRef = useRef(selectedTab);
+    useEffect(() => {
+        // A tab switch is the only place where a manual sign flip is discarded. Any other `amount` update (e.g. an
+        // asynchronous transaction load) keeps the sign the user picked.
+        const isTabSwitch = syncedTabRef.current !== selectedTab;
+        syncedTabRef.current = selectedTab;
+        if (isTabSwitch) {
             isUserSignOverrideRef.current = false;
         }
-
-        if (isUserSignOverrideRef.current) {
-            return;
-        }
-
-        const nextIsNegative = currentAmount < 0;
-        initialIsNegativeRef.current = nextIsNegative;
-        setIsNegative(nextIsNegative);
-    };
-
-    useEffect(() => {
-        initializeIsNegative(amount);
-    }, [amount, initializeIsNegative]);
-
-    useEffect(() => {
-        if (!currency || typeof absoluteAmount !== 'number') {
-            return;
-        }
-
-        initializeAmount(absoluteAmount);
-        initializeIsNegative(amount, true);
-
-        // we want to re-initialize the state only when the selected tab
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedTab]);
+        syncEditorWithAmount(isTabSwitch);
+    }, [amount, selectedTab, shouldKeepUserInput]);
 
     /**
      * Submit amount and navigate to a proper page
@@ -202,20 +204,20 @@ function MoneyRequestAmountForm({
         const isTaxAmountForm = Navigation.getActiveRouteWithoutParams().includes('taxAmount');
 
         // Skip the check for tax amount form as 0 is a valid input
-        const currentAmount = moneyRequestAmountInputRef.current?.getNumber() ?? '';
-        if (!currentAmount.length || (!isTaxAmountForm && isAmountInvalid(currentAmount, iouType, isP2P))) {
+        const typedAmount = normalizeSignedAmount(amountEditorRef.current?.getNumber() ?? '');
+        // The business rules apply to the magnitude, the signed value is what gets submitted
+        const magnitude = typedAmount.replace(/^-/, '');
+        if (!magnitude.length || (!isTaxAmountForm && isAmountInvalid(magnitude, iouType, isP2P))) {
             setFormError(translate('iou.error.invalidAmount'));
             return;
         }
 
-        if (isTaxAmountForm && isTaxAmountInvalid(currentAmount, taxAmount, getCurrencyDecimals(currency))) {
+        if (isTaxAmountForm && isTaxAmountInvalid(magnitude, taxAmount, getCurrencyDecimals(currency))) {
             setFormError(translate('iou.error.invalidTaxAmount', formattedTaxAmount));
             return;
         }
 
-        const newAmount = isNegative ? `-${currentAmount}` : currentAmount;
-
-        onSubmitButtonPress({amount: newAmount, currency, paymentMethod: iouPaymentType});
+        onSubmitButtonPress({amount: typedAmount, currency, paymentMethod: iouPaymentType});
     };
 
     let buttonText: string;
@@ -229,12 +231,6 @@ function MoneyRequestAmountForm({
         buttonText = isEditing ? translate('common.save') : translate('common.next');
     }
 
-    const canUseTouchScreen = canUseTouchScreenUtil();
-
-    useEffect(() => {
-        setFormError('');
-    }, [selectedTab]);
-
     const footer = (
         <View style={styles.w100}>
             {iouType === CONST.IOU.TYPE.PAY && skipConfirmation ? (
@@ -245,7 +241,7 @@ function MoneyRequestAmountForm({
                     addDebitCardRoute={ROUTES.IOU_SEND_ADD_DEBIT_CARD}
                     currency={currency ?? CONST.CURRENCY.USD}
                     policyID={policyID}
-                    style={[styles.w100, canUseTouchScreen ? styles.mt5 : styles.mt0]}
+                    style={styles.w100}
                     size={CONST.BUTTON_SIZE.LARGE}
                     kycWallAnchorAlignment={{
                         horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
@@ -264,7 +260,7 @@ function MoneyRequestAmountForm({
                 <Button
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     size={isExtraSmallScreenHeight ? CONST.BUTTON_SIZE.MEDIUM : CONST.BUTTON_SIZE.LARGE}
-                    style={[styles.w100, canUseTouchScreen ? styles.mt5 : styles.mt0]}
+                    style={styles.w100}
                     onPress={() => submitAndNavigateToNextPage()}
                     testID="next-button"
                     sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST.AMOUNT_NEXT_BUTTON}
@@ -278,50 +274,40 @@ function MoneyRequestAmountForm({
     );
 
     return (
-        <ScrollView contentContainerStyle={styles.flexGrow1}>
-            <MoneyRequestAmountInput
-                amount={amount}
-                autoGrowExtraSpace={variables.w80}
-                hideCurrencySymbol={hideCurrencySymbol}
-                currency={currency}
-                shouldUseDynamicFontSize
-                isCurrencyPressable={isCurrencyPressable}
-                onCurrencyButtonPress={onCurrencyButtonPress}
-                onFormatAmount={onFormatAmount}
-                onAmountChange={(newAmount) => {
-                    // Signed the same way `getNumber` composes it, so the parent compares like-for-like
-                    onAmountChange?.(newAmount && isNegative ? `-${newAmount}` : newAmount);
-                    if (!formError) {
-                        return;
-                    }
-                    setFormError('');
-                }}
-                shouldShowBigNumberPad={canUseTouchScreen}
-                ref={(newRef) => {
-                    if (typeof ref === 'function') {
-                        ref(newRef);
-                    } else if (ref && 'current' in ref) {
-                        // eslint-disable-next-line no-param-reassign
-                        ref.current = newRef;
-                    }
-                    textInput.current = newRef;
-                }}
-                moneyRequestAmountInputRef={moneyRequestAmountInputRef}
-                shouldKeepUserInput={shouldKeepUserInput}
-                inputStyle={styles.iouAmountTextInput}
-                containerStyle={styles.iouAmountTextInputContainer}
-                touchableInputWrapperStyle={styles.heightUndefined}
+        <KeypadAmountEditor
+            ref={amountEditorRef}
+            // The screens rendering this form (StepScreenWrapper, IOURequestStartPage) already apply the bottom safe area
+            addBottomSafeAreaPadding={false}
+            value={initialAmount}
+            onInputChange={reportTypedAmount}
+            decimals={decimals}
+            // A negative amount must keep its detached minus sign even when the user cannot flip it
+            allowNegative={allowFlippingAmount || amount < 0}
+            errorText={formError}
+            footer={footer}
+            shouldUseDynamicFontSize
+            actions={
+                <>
+                    {isCurrencyPressable && !!currency && (
+                        <KeypadAmountEditor.CurrencyPickerButton
+                            currency={currency}
+                            onPress={onCurrencyButtonPress}
+                            style={styles.minWidth18}
+                        />
+                    )}
+                    {allowFlippingAmount && <KeypadAmountEditor.SignFlipButton style={styles.minWidth18} />}
+                </>
+            }
+        >
+            {!!currencySymbol && <KeypadAmountEditor.Symbol>{currencySymbol}</KeypadAmountEditor.Symbol>}
+            <KeypadAmountEditor.Input
+                ref={ref}
                 testID="moneyRequestAmountInput"
-                isNegative={isNegative}
-                allowFlippingAmount={allowFlippingAmount}
-                toggleNegative={toggleNegative}
-                clearNegative={clearNegative}
-                errorText={formError}
-                footer={footer}
+                accessibilityLabel={`${translate('iou.amount')} (${currency})`}
             />
-        </ScrollView>
+        </KeypadAmountEditor>
     );
 }
 
 export default MoneyRequestAmountForm;
-export type {CurrentMoney, MoneyRequestAmountFormHandle};
+export type {CurrentMoney};
