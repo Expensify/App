@@ -1,6 +1,10 @@
-import {act, renderHook} from '@testing-library/react-native';
+import {act, render, renderHook, screen} from '@testing-library/react-native';
 
-import {SearchQueryContext} from '@components/Search/SearchContext';
+import ComposeProviders from '@components/ComposeProviders';
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import {SearchQueryContext, SearchResultsContext} from '@components/Search/SearchContext';
+import ExpenseTableEditToolbar from '@components/Search/SearchPageHeader/ExpenseTableEditToolbar';
 
 import useDiscardExpenseTableEditOnLeave from '@hooks/useDiscardExpenseTableEditOnLeave';
 import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
@@ -8,13 +12,16 @@ import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import {startExpenseTableEdit} from '@libs/actions/ExpenseTableEdit';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {SearchResults} from '@src/types/onyx';
 
 import type {ReactNode} from 'react';
 
 import React, {useContext, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../../utils/createMock';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@hooks/usePermissions', () => jest.fn(() => ({isBetaEnabled: () => true})));
@@ -85,6 +92,56 @@ describe('useExpenseTableEditMode', () => {
 
         // Then the drafts of the first search don't show on these results, though a session can start here
         expect(result.current).toEqual({isAvailable: true, isActive: false});
+    });
+});
+
+describe('ExpenseTableEditToolbar.EditButton', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        await Onyx.clear();
+    });
+
+    const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}1` as const;
+
+    it.each([
+        {name: 'results that have not loaded', data: undefined, isShown: false},
+        {name: 'no matching expenses', data: {}, isShown: false},
+        {
+            name: 'only an expense that is being deleted',
+            data: {[transactionKey]: {transactionID: '1', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+            isShown: false,
+        },
+        {name: 'an expense', data: {[transactionKey]: {transactionID: '1'}}, isShown: true},
+    ])('offers editing according to $name', async ({data, isShown}) => {
+        // Given the flat list of expenses, where the account has expenses even if this search matches none
+        const queryJSON = buildSearchQueryJSON('type:expense');
+        const results = data && createMock<SearchResults>({search: {type: 'expense', hasResults: true}, data});
+
+        function Wrapper({children}: {children: ReactNode}) {
+            const defaultQueryContext = useContext(SearchQueryContext);
+            const defaultResultsContext = useContext(SearchResultsContext);
+            const [queryContext] = useState(() => ({...defaultQueryContext, currentSearchQueryJSON: queryJSON}));
+            const [resultsContext] = useState(() => ({...defaultResultsContext, currentSearchResults: results}));
+            return (
+                <SearchQueryContext.Provider value={queryContext}>
+                    <SearchResultsContext.Provider value={resultsContext}>{children}</SearchResultsContext.Provider>
+                </SearchQueryContext.Provider>
+            );
+        }
+
+        // When the toolbar renders
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, Wrapper]}>
+                <ExpenseTableEditToolbar.EditButton />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdates();
+
+        // Then Edit shows only when there is a row to edit
+        expect(!!screen.queryByText('Edit')).toBe(isShown);
     });
 });
 

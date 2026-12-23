@@ -2,7 +2,7 @@
  * Toolbar buttons of the expense table's edit mode: Edit starts it, Discard and Save replace the toolbar while it is active.
  */
 import Button from '@components/Button';
-import {useSearchQueryContext, useSearchSelectionActions} from '@components/Search/SearchContext';
+import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -10,6 +10,7 @@ import useLocalize from '@hooks/useLocalize';
 import useSaveExpenseTableEdit from '@hooks/useSaveExpenseTableEdit';
 
 import {exitExpenseTableEdit, startExpenseTableEdit} from '@libs/actions/ExpenseTableEdit';
+import {isSearchResultsEmpty} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 
@@ -20,10 +21,16 @@ function EditButton() {
     const {isAvailable, isActive} = useExpenseTableEditMode();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {currentSearchQueryJSON} = useSearchQueryContext();
+    const {currentSearchResults} = useSearchResultsContext();
     const icons = useMemoizedLazyExpensifyIcons(['Pencil']);
 
     const queryHash = currentSearchQueryJSON?.recentSearchHash;
     if (!isAvailable || isActive || queryHash === undefined) {
+        return null;
+    }
+
+    // search.hasResults only says the user has expenses, so look for rows that match this search.
+    if (!currentSearchResults?.data || isSearchResultsEmpty(currentSearchResults)) {
         return null;
     }
 
