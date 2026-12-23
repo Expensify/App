@@ -9901,6 +9901,7 @@ Rendez obligatoires des informations de dépense comme les reçus et les descrip
                 subtitle: 'Automatisez la conformité des notes de frais, les approbations et le paiement.',
                 preventSelfApprovalsTitle: 'Empêcher les auto-approbations',
                 preventSelfApprovalsSubtitle: 'Empêcher les membres de l’espace de travail d’approuver leurs propres notes de frais.',
+                allowAutoSubmitWithViolationsAndCommentsTitle: 'Autoriser la soumission automatique des dépenses avec des infractions si elles comportent un commentaire',
                 autoApproveCompliantReportsTitle: 'Approuver automatiquement les notes de frais conformes',
                 autoApproveCompliantReportsSubtitle: 'Configurer quelles notes de frais sont éligibles à l’auto-approbation.',
                 autoApproveReportsUnderTitle: 'Approuver automatiquement les notes de frais dont toutes les dépenses sont inférieures à',

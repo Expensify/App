@@ -9795,6 +9795,7 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                 subtitle: 'Automatiseer de naleving, goedkeuring en betaling van onkostendeclaraties.',
                 preventSelfApprovalsTitle: 'Zelfgoedkeuring voorkomen',
                 preventSelfApprovalsSubtitle: 'Voorkom dat werkruimteleden hun eigen onkostendeclaraties goedkeuren.',
+                allowAutoSubmitWithViolationsAndCommentsTitle: 'Uitgaven met overtredingen automatisch indienen als ze een opmerking hebben',
                 autoApproveCompliantReportsTitle: 'Rapporten die voldoen automatisch goedkeuren',
                 autoApproveCompliantReportsSubtitle: 'Configureren welke onkostendeclaraties in aanmerking komen voor automatische goedkeuring.',
                 autoApproveReportsUnderTitle: 'Rapporten automatisch goedkeuren als alle onkosten onder',
