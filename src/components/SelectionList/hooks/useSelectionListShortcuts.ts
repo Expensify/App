@@ -5,6 +5,7 @@ import useActiveElementRole from '@hooks/useActiveElementRole';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 
 import CONST from '@src/CONST';
+import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 type UseSelectionListShortcutsParams<TItem extends ListItem> = {
     selectFocusedItem: () => void;
@@ -12,7 +13,7 @@ type UseSelectionListShortcutsParams<TItem extends ListItem> = {
     confirmButtonOptions: ConfirmButtonOptions<TItem> | undefined;
     isActive: boolean;
     focusedIndex: number;
-    isSearchInputTarget?: (event: KeyboardEvent | undefined) => boolean;
+    isSearchInputTarget?: (event: WebKeyboardEvent | undefined) => boolean;
     disableKeyboardShortcuts: boolean;
     shouldStopPropagation: boolean | undefined;
     shouldBubble: boolean;
@@ -33,7 +34,7 @@ function useSelectionListShortcuts<TItem extends ListItem>({
     const activeElementRole = useActiveElementRole();
     const disableEnterShortcut = isRoleHandlingOwnEnter(activeElementRole);
     const shouldHandleFocusedRowEnter = focusedIndex >= 0 && !disableEnterShortcut;
-    const shouldHandleEnter = (event: KeyboardEvent | undefined) => !!isSearchInputTarget?.(event) || (shouldHandleFocusedRowEnter && !shouldBubble);
+    const shouldHandleEnter = (event: WebKeyboardEvent | undefined) => !!isSearchInputTarget?.(event) || (shouldHandleFocusedRowEnter && !shouldBubble);
 
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ENTER, selectFocusedItem, {
         captureOnInputs: true,

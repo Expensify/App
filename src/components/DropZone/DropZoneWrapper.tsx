@@ -4,7 +4,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {shouldAcceptDrop} from '@libs/DragAndDropUtils';
 
 import htmlDivElementRef from '@src/types/utils/htmlDivElementRef';
-import type {WebElement} from '@src/types/utils/PlatformTypes';
+import type {WebDragEvent, WebElement} from '@src/types/utils/PlatformTypes';
 import viewRef from '@src/types/utils/viewRef';
 
 import type {ComponentRef, ReactNode} from 'react';
@@ -14,7 +14,7 @@ import {View} from 'react-native';
 
 type DropZoneWrapperProps = {
     /** Callback to execute when a file is dropped */
-    onDrop: (event: DragEvent) => void;
+    onDrop: (event: WebDragEvent) => void;
 
     children: (props: {isDraggingOver: boolean}) => ReactNode;
 };
