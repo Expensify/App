@@ -30,6 +30,7 @@ const accountingIntegrationIconNames = {
     sageAccounting: 'IntacctSquare',
     odoo: 'OdooSquare',
     count: 'CountSquare',
+    freshbooks: 'FreshBooksSquare',
     exactOnline: 'ExactOnlineSquare',
     intuitEnterpriseSuite: 'IntuitSquare',
 } as const satisfies Record<AccountingIntegrationName, ExpensifyIconName>;
