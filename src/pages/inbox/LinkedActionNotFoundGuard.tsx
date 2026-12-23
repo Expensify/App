@@ -3,6 +3,7 @@ import useOneTransactionThreadLinkedAction from '@hooks/useOneTransactionThreadL
 import useOnyx from '@hooks/useOnyx';
 import useReportAction from '@hooks/useReportAction';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import useVisibleReportActions from '@hooks/useVisibleReportActions';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
@@ -71,7 +72,8 @@ function LinkedActionNotFoundGate({reportActionIDFromRoute}: LinkedActionNotFoun
 
     // A report with several expenses opens its expense thread's comment in that thread (see OneTransactionThreadCommentRedirectHandler)
     const isOpenedInTransactionThread = route.name !== SCREENS.REPORT && !linkedAction && !!routeParams?.transactionThreadReportID && !oneTransactionThreadReportID;
-    const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
+    // The linked action can live in the one-transaction thread, so also read that report's visibility
+    const visibleReportActionsData = useVisibleReportActions(reportIDFromRoute, linkedAction?.reportID);
 
     const isReportArchived = useReportIsArchived(reportIDFromRoute);
 
