@@ -1,0 +1,6 @@
+import type UseCollapseComposerBehindKeyboard from './types';
+
+/** mWeb keeps the composer above the keyboard for now, see index.native.ts. */
+const useCollapseComposerBehindKeyboard: UseCollapseComposerBehindKeyboard = () => ({collapseStyle: undefined, storeFooterHeight: undefined, isCollapsed: false});
+
+export default useCollapseComposerBehindKeyboard;

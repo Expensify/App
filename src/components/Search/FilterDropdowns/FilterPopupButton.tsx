@@ -10,6 +10,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
 import useWindowDimensions from '@hooks/useWindowDimensions';
+import useWindowHeightWhileTyping from '@hooks/useWindowHeightWhileTyping';
 
 import getModalKeyboardPadding from '@libs/getModalKeyboardPadding';
 import isTablet from '@libs/isTablet';
@@ -53,6 +54,9 @@ type FilterPopupButtonProps = {
 
     /** Called once the popover has finished opening */
     onModalShow?: () => void;
+
+    /** Restores focus to the button after the popover closes. */
+    shouldReturnFocus?: boolean;
 };
 
 const ANCHOR_ORIGIN = {
@@ -68,6 +72,7 @@ function FilterPopupButton({
     renderButton,
     onLandscapePress,
     onModalShow,
+    shouldReturnFocus,
 }: FilterPopupButtonProps) {
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to distinguish RHP and narrow layout
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
@@ -85,7 +90,8 @@ function FilterPopupButton({
     // The modal's avoidKeyboard pads from a modal-local frame and falls short when the modal window is inset, so on phones the sheet pads itself and drops the landscape height cap that would clip it.
     const shouldPadForKeyboard = isSmallScreenWidth && !isTablet();
     const {height: keyboardOffset} = useReanimatedKeyboardAnimation();
-    const {windowHeight} = useWindowDimensions();
+    const {windowHeight: currentWindowHeight} = useWindowDimensions();
+    const windowHeight = useWindowHeightWhileTyping(currentWindowHeight);
     const viewportOffsetTop = useViewportOffsetTop();
     const modalWindowHeight = Dimensions.get('window').height;
     const keyboardRoomStyle = useAnimatedStyle(() => ({
@@ -170,6 +176,7 @@ function FilterPopupButton({
                     anchorAlignment={popoverAnchorAlignment}
                     restoreFocusType={CONST.MODAL.RESTORE_FOCUS_TYPE.DELETE}
                     shouldEnableNewFocusManagement
+                    shouldReturnFocus={shouldReturnFocus}
                     shouldMeasureAnchorPositionFromTop={false}
                     outerStyle={{...StyleUtils.getOuterModalStyle(windowHeight, viewportOffsetTop), ...containerStyles}}
                     // This must be false because we dont want the modal to close if we open the RHP for selections
