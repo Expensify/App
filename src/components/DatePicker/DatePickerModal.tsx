@@ -109,6 +109,8 @@ function DatePickerModal({
             shouldSkipRemeasurement
             forwardedFSClass={forwardedFSClass}
             shouldDisplayBelowModals
+            // Back closes the bottom sheet and leaves the screen under it, with what the user entered there
+            shouldHandleNavigationBack={isSmallScreenWidth}
             enableEdgeToEdgeBottomSafeAreaPadding
         >
             <CalendarPicker
