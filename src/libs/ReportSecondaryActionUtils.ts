@@ -88,6 +88,7 @@ import {
     isExpenseReport as isExpenseReportUtils,
     isExportInProgress,
     isExported as isExportedUtils,
+    isGroupPolicyExpenseOrBillReport,
     isHoldCreator,
     isInvoiceReport as isInvoiceReportUtils,
     isIOUReport as isIOUReportUtils,
@@ -359,6 +360,16 @@ function isApproveAction(
     policy?: Policy,
 ): boolean {
     if (isArchivedOrPendingDeletePolicy(policy)) {
+        return false;
+    }
+
+    // Bills never show Mark as cash or Review duplicates as primary actions, so Approve never moves into the More menu.
+    if (isBillReport(report)) {
+        return false;
+    }
+
+    // Submit policies keep Approve available for other users so approving routes through the upgrade flow.
+    if (isSubmitAndClose(policy) && !isSubmitPolicy(policy)) {
         return false;
     }
 
@@ -1223,7 +1234,7 @@ function getSecondaryReportActions({
     const hasExportError = hasExportErrorUtils(reportActions, report);
     const didExportFail = !isExported && hasExportError;
 
-    // Only BillPaymentButton can pay a bill, so Pay stays the primary action on a bill.
+    // Bills are paid from BillPaymentButton or the selection Pay menu via useBillPaymentOptions, so Pay stays the primary action on a bill.
     // Pay is only a secondary action when every expense is held or the export failed, so check those before the full pay check.
     if (
         !isBillReport(report) &&
@@ -1422,6 +1433,11 @@ function getSecondaryReportActions({
 
     if (isSingleExpenseTableViewEnabled && canUseSingleExpenseTableView(report, reportTransactions, reportActions ?? [])) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW);
+    }
+
+    // Same reports whose Next steps status bar opens the report history
+    if (isGroupPolicyExpenseOrBillReport(report, policy?.type)) {
+        options.push(CONST.REPORT.SECONDARY_ACTIONS.REPORT_HISTORY);
     }
 
     options.push(CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS);

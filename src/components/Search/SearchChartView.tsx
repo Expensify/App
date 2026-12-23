@@ -93,6 +93,9 @@ type SearchChartViewProps = {
     /** Whether line and pie charts with a single point are drawn as a bar */
     shouldShowSinglePointAsBar?: boolean;
 
+    /** Whether a duration chart writes all its values in one unit picked from the longest one: hours under a day, days otherwise. Left out, each value picks its own unit, minutes included. */
+    shouldWriteDurationsInHoursOrDays?: boolean;
+
     /** What the chart is compared against, drawn as a second series */
     comparison?: ChartComparison;
 
@@ -140,6 +143,7 @@ function SearchChartView({
     onGroupPress,
     tooltipFooter,
     shouldShowSinglePointAsBar = false,
+    shouldWriteDurationsInHoursOrDays = false,
     comparison,
     shouldShowRunningTotal = false,
     stages,
@@ -170,13 +174,6 @@ function SearchChartView({
         options?.shouldUseCompactNotation
             ? numberFormat(value, {notation: 'compact', maximumFractionDigits: MAX_COUNT_FRACTION_DIGITS}).replace('K', 'k')
             : formatChartCount(value, countDimension, translate, numberFormat);
-    const formatDuration: ChartValueFormatter = (value, options) => DateUtils.formatAverageDuration(value, translate, numberFormat, options?.shouldUseCompactNotation);
-    const valueFormatters: Partial<Record<SearchChartMetric, ChartValueFormatter>> = {
-        [CONST.SEARCH.CHART_METRIC.COUNT]: formatCount,
-        [CONST.SEARCH.CHART_METRIC.DURATION]: formatDuration,
-    };
-    const formatValue = valueFormatters[metric];
-    const yAxisTickStep = Y_AXIS_TICK_STEPS[metric];
 
     // A count says nothing about the money behind it, so a count chart names each group's spend alongside it, in that group's own currency.
     const formatTotal = isCountMetric ? convertToDisplayString : undefined;
@@ -215,6 +212,20 @@ function SearchChartView({
     };
     const {series, rows} = buildSeries();
     const points = rows.map((row) => row.point);
+
+    // The unit is picked from the longest value plotted, the compared period included, so every bar and axis tick reads in the same unit
+    const maxPlottedValue = points.flatMap((point) => Object.values(point.values)).reduce<number>((max, value) => Math.max(max, value ?? 0), 0);
+    const formatDuration: ChartValueFormatter = (value, options) =>
+        shouldWriteDurationsInHoursOrDays
+            ? DateUtils.formatDurationInHoursOrDays(value, maxPlottedValue, translate, numberFormat, options?.shouldUseCompactNotation)
+            : DateUtils.formatAverageDuration(value, translate, numberFormat, options?.shouldUseCompactNotation);
+    const valueFormatters: Partial<Record<SearchChartMetric, ChartValueFormatter>> = {
+        [CONST.SEARCH.CHART_METRIC.COUNT]: formatCount,
+        [CONST.SEARCH.CHART_METRIC.DURATION]: formatDuration,
+    };
+    const formatValue = valueFormatters[metric];
+    const isHoursOrDaysDuration = shouldWriteDurationsInHoursOrDays && metric === CONST.SEARCH.CHART_METRIC.DURATION;
+    const yAxisTickStep = isHoursOrDaysDuration ? DateUtils.getHoursOrDaysTickStep : Y_AXIS_TICK_STEPS[metric];
     const renderedView = view === CONST.SEARCH.VIEW.PIE && shouldShowSinglePointAsBar && points.length === 1 ? CONST.SEARCH.VIEW.BAR : view;
 
     // On narrow layout, a single step spanning the whole axis labels only the first and last points
