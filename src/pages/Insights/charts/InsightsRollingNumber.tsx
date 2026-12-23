@@ -39,7 +39,7 @@ type DigitMetrics = {
 const measuredDigitMetrics = new Map<TextVariant, DigitMetrics>();
 
 /** How far a number slides when it fades to a new shape, as a share of its line height */
-const SLIDE_SHARE = 0.5;
+const SLIDE_SHARE = 0.25;
 
 type InsightsDigitStripProps = {
     /** The digit the strip shows when it mounts, before it rolls to `digit` */
