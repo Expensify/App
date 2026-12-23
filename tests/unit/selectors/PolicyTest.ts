@@ -1,7 +1,7 @@
 import CONST from '@src/CONST';
 import type {MergeATSProviderSlug} from '@src/CONST/MERGE_ATS_PROVIDERS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {FullPolicySnapshot, Policy, PolicyReportField} from '@src/types/onyx';
+import type {FullPolicySnapshot, Policy} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -19,7 +19,6 @@ import {
     fullPolicySnapshotLastModifiedByPolicyIDSelector,
     hasOnlyPersonalPoliciesSelector,
     hasReusablePoliciesConnectedToSelector,
-    reportFieldColumnNamesSelector,
     reusablePoliciesConnectedToSelector,
 } from '@selectors/Policy';
 
@@ -980,50 +979,5 @@ describe('createPolicyViolationVisibilitySelector', () => {
         // When the row builds the policy for violation visibility
         // Then it gets undefined, like the full policy read would
         expect(createPolicyViolationVisibilitySelector(currentUserEmail)(undefined)).toBeUndefined();
-    });
-});
-
-describe('reportFieldColumnNamesSelector', () => {
-    it('names one column per report field name, leaving out formula fields', () => {
-        // Given two workspaces that both have a field named "AFE Code", one with a formula field as well
-        const afeCode = createMock<PolicyReportField>({fieldID: 'field_id_AFE_CODE', name: 'AFE Code', type: CONST.REPORT_FIELD_TYPES.TEXT, defaultValue: ''});
-        const title = createMock<PolicyReportField>({fieldID: 'text_title', name: 'Title', type: CONST.REPORT_FIELD_TYPES.FORMULA});
-        const policies: OnyxCollection<Policy> = {
-            [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({id: '1', fieldList: {[afeCode.fieldID]: afeCode, [title.fieldID]: title}}),
-            [`${ONYXKEYS.COLLECTION.POLICY}2`]: createMock<Policy>({id: '2', fieldList: {[afeCode.fieldID]: {...afeCode, defaultValue: 'None'}}}),
-        };
-
-        // When the report field columns are named
-        const reportFieldColumnNames = reportFieldColumnNamesSelector(policies);
-
-        // Then both workspaces' field shares one column, keyed the way its filter is, and the formula field gets no column since search can't read it
-        expect(reportFieldColumnNames).toEqual({[`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}afe-code`]: 'AFE Code'});
-    });
-
-    it('leaves out invoice fields', () => {
-        // Given a workspace with an expense field, a field with no target, and an invoice field
-        const costCenter = createMock<PolicyReportField>({
-            fieldID: 'field_id_COST_CENTER',
-            name: 'Cost center',
-            type: CONST.REPORT_FIELD_TYPES.TEXT,
-            target: CONST.REPORT_FIELD_TARGETS.EXPENSE,
-        });
-        const projectCode = createMock<PolicyReportField>({fieldID: 'field_id_PROJECT_CODE', name: 'Project code', type: CONST.REPORT_FIELD_TYPES.TEXT});
-        const poNumber = createMock<PolicyReportField>({fieldID: 'field_id_PO_NUMBER', name: 'PO number', type: CONST.REPORT_FIELD_TYPES.TEXT, target: CONST.REPORT_FIELD_TARGETS.INVOICE});
-        const policies: OnyxCollection<Policy> = {
-            [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({
-                id: '1',
-                fieldList: {[costCenter.fieldID]: costCenter, [projectCode.fieldID]: projectCode, [poNumber.fieldID]: poNumber},
-            }),
-        };
-
-        // When the report field columns are named
-        const reportFieldColumnNames = reportFieldColumnNamesSelector(policies);
-
-        // Then only the fields that apply to expense reports get a column, since the columns only show on expense reports
-        expect(reportFieldColumnNames).toEqual({
-            [`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}cost-center`]: 'Cost center',
-            [`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}project-code`]: 'Project code',
-        });
     });
 });

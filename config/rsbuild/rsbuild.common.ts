@@ -632,7 +632,8 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                     // Upload source maps to Sentry. @sentry/webpack-plugin is dynamically imported so dev
                     // config evaluation does not load webpack's deprecated compat exports under Bun.
                     ...(sentryWebpackPlugin
-                        ? ([
+                        ? [
+                              // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- @sentry/webpack-plugin types its plugin as `any` (one type for webpack 4 and 5); rspack runs it as a webpack 5 plugin
                               sentryWebpackPlugin({
                                   authToken: process.env.SENTRY_AUTH_TOKEN,
                                   org: 'expensify',
@@ -657,8 +658,8 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                                   applicationKey: SENTRY_APPLICATION_KEY,
                                   debug: false,
                                   telemetry: false,
-                              }),
-                          ] as RspackPluginInstance[])
+                              }) as RspackPluginInstance,
+                          ]
                         : []),
                     // This allows us to interactively inspect JS bundle contents, loader/plugin timings, and duplicate packages
                     ...(process.env.ANALYZE_BUNDLE === 'true' ? [new RsdoctorRspackPlugin()] : []),

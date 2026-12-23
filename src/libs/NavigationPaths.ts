@@ -97,13 +97,16 @@ function createAppOnlyNavigationPaths(routeFirstSegments: Iterable<string>, {sha
     ];
 }
 
+/** A link that validates or unlinks a login. */
+const LOGIN_LINK_NAVIGATION_PATH = new RegExp(String.raw`^\/[uv]\/${SEGMENT}\/${SEGMENT}${OPTIONAL_TRAILING_SLASH}`);
+
 /** Builds the paths both products serve, where the experience cookie picks the product, from the shared routes. */
 function createSharedNavigationPaths({shared}: SharedRoutes): RegExp[] {
     return [
         /^\/(?:\?|$)/,
         ...createFirstSegmentPaths(filterOutRoutesWithOwnShapes(shared), OPTIONAL_TRAILING_SLASH),
         new RegExp(String.raw`^\/statements\/${SEGMENT}${OPTIONAL_TRAILING_SLASH}`),
-        new RegExp(String.raw`^\/[uv]\/${SEGMENT}\/${SEGMENT}${OPTIONAL_TRAILING_SLASH}`),
+        LOGIN_LINK_NAVIGATION_PATH,
     ];
 }
 
@@ -119,6 +122,7 @@ export {
     filterOutRoutesWithOwnShapes,
     isNonEmptyPathSegmentArray,
     isSharedRoutes,
+    LOGIN_LINK_NAVIGATION_PATH,
     ROUTE_FIRST_SEGMENTS_FILE,
     SHARED_ROUTES_FILE,
     SIGN_OUT_NAVIGATION_PATHS,
