@@ -7,6 +7,7 @@ import ErrorMessageRow from '@components/ErrorMessageRow';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
 import Text from '@components/Text';
+import {isLatestWiseReceiptAvailable} from '@components/WisePaymentSummary/utils/getPaidWisePaymentAmounts';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -80,9 +81,11 @@ function WiseSandboxPanel({reportID, transferState}: WiseSandboxPanelProps) {
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark']);
     const [simulationErrors] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: (report) => report?.errorFields?.[CONST.WISE.SIMULATION_ERROR_FIELD]});
-    const stepIndex = PAYMENT_STEPS.findIndex((step) => step.states.includes(transferState));
-    // A transfer off the happy path, such as bounced_back, went through every step
-    const currentStepIndex = stepIndex === -1 ? PAYMENT_STEPS.length : stepIndex;
+    const [wasSent] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {selector: isLatestWiseReceiptAvailable});
+    const currentStepIndex = PAYMENT_STEPS.findIndex((step) => step.states.includes(transferState));
+    // Wise can bounce a transfer it never sent, so off the happy path only the receipt says the money left
+    const offPathStepCount = wasSent ? PAYMENT_STEPS.length : PAYMENT_STEPS.length - 1;
+    const passedStepCount = currentStepIndex === -1 ? offPathStepCount : currentStepIndex;
     const isWaiting = currentStepIndex === 0;
 
     const testToolBadge = (
@@ -159,7 +162,7 @@ function WiseSandboxPanel({reportID, transferState}: WiseSandboxPanelProps) {
                 return (
                     <MenuItem.Root
                         key={step.title}
-                        isDisabled={index > currentStepIndex && !canMarkSent}
+                        isDisabled={index >= passedStepCount && index !== currentStepIndex && !canMarkSent}
                         shouldBeAccessible={false}
                     >
                         <MenuItem.Row>
@@ -169,7 +172,7 @@ function WiseSandboxPanel({reportID, transferState}: WiseSandboxPanelProps) {
                                 {index === currentStepIndex && <Text style={[styles.textMicroSupporting, styles.textMono, styles.mt1]}>{transferState}</Text>}
                             </MenuItem.Content>
                             <MenuItem.Trailing>
-                                {index < currentStepIndex && (
+                                {index < passedStepCount && (
                                     <Icon
                                         src={icons.Checkmark}
                                         fill={theme.success}

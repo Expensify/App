@@ -1,5 +1,6 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import Icon from '@components/Icon';
 import WiseSandboxPanel from '@components/MoneyReportHeaderActions/WiseSandboxPanel';
 
 import * as API from '@libs/API';
@@ -98,6 +99,36 @@ describe('WiseSandboxPanel', () => {
 
         // Then the server asks the sandbox to bounce the payment, the only failure Wise accepts after sending
         expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_EVENT, {reportID: REPORT_ID, simulationEvent: CONST.WISE.SIMULATION_EVENT.BOUNCED_BACK}, expect.anything());
+    });
+
+    it.each([
+        ['never sent', false, 2],
+        ['sent', true, 3],
+    ])('checks off the steps of a bounced payment Wise %s', async (_label, isWiseReceiptAvailable, checkedStepCount) => {
+        // Given a bounced sandbox payment, which has a receipt only if Wise sent the money before the bounce
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+            action1: {
+                reportActionID: 'action1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                created: '2026-11-05 10:00:00.000',
+                originalMessage: {
+                    type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                    fee: 129,
+                    rate: 0.7743,
+                    debitedAmount: 13044,
+                    creditedAmount: 10000,
+                    currency: CONST.CURRENCY.USD,
+                    creditedCurrency: CONST.CURRENCY.GBP,
+                    isWiseReceiptAvailable,
+                },
+            },
+        });
+
+        // When the panel shows it
+        await renderPanel(CONST.WISE.TRANSFER_STATE.BOUNCED_BACK);
+
+        // Then Sent is checked off only for the payment that was sent, since Wise can bounce one straight from converting
+        expect(screen.UNSAFE_queryAllByType(Icon)).toHaveLength(checkedStepCount);
     });
 
     it('shows the tester why nothing happened when Wise refuses the event, until they dismiss it', async () => {
