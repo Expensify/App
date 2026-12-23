@@ -32,7 +32,6 @@ const addManualAppStartupSpan: TelemetryBeforeSend = (event) => {
         return {...event, spans};
     }
 
-    const isColdStart = appStartData[CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_TYPE] === CONST.TELEMETRY.SENTRY_APP_START.TYPE_COLD;
     logBenchmarkSpanEnd(CONST.TELEMETRY.SPAN_APP_STARTUP, Math.round((event.timestamp - event.start_timestamp) * 1000));
 
     return {
@@ -51,7 +50,7 @@ const addManualAppStartupSpan: TelemetryBeforeSend = (event) => {
                 description: CONST.TELEMETRY.SPAN_APP_STARTUP,
                 status: 'ok',
                 data: {
-                    [CONST.TELEMETRY.ATTRIBUTE_STARTUP_START_POINT]: isColdStart ? CONST.TELEMETRY.STARTUP_START_POINT.PROCESS_START : CONST.TELEMETRY.STARTUP_START_POINT.ACTIVITY_CREATE,
+                    [CONST.TELEMETRY.ATTRIBUTE_STARTUP_START_POINT]: CONST.TELEMETRY.STARTUP_START_POINT.NATIVE_APP_START,
                     [CONST.TELEMETRY.ATTRIBUTE_FINISHED_MANUALLY]: true,
                 },
             },

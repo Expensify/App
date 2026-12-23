@@ -41,9 +41,9 @@ async function getStartupSpan(event: TransactionEvent) {
 describe('addManualAppStartupSpan', () => {
     beforeEach(() => mockLogBenchmarkSpanEnd.mockClear());
 
-    it('adds ManualAppStartup from process start to splash hide on a cold start', async () => {
+    it('adds ManualAppStartup from process start to splash hide', async () => {
         // Given an app start Sentry measured from process start until the splash screen was hidden
-        const event = buildAppStart({data: {[CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_DURATION]: 5000, [CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_TYPE]: 'cold'}});
+        const event = buildAppStart({data: {[CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_DURATION]: 5000}});
 
         // When the transaction is about to be sent
         const span = await getStartupSpan(event);
@@ -57,27 +57,16 @@ describe('addManualAppStartupSpan', () => {
             /* eslint-enable @typescript-eslint/naming-convention */
             timestamp: SPLASH_HIDDEN,
             description: 'ManualAppStartup',
-            data: {[CONST.TELEMETRY.ATTRIBUTE_STARTUP_START_POINT]: 'process_start'},
+            data: {[CONST.TELEMETRY.ATTRIBUTE_STARTUP_START_POINT]: 'native_app_start'},
         });
         // And the local benchmark tooling still gets the duration it waits for
         expect(mockLogBenchmarkSpanEnd).toHaveBeenCalledWith('ManualAppStartup', 5000);
     });
 
-    it('marks a warm start as starting when the Activity was created', async () => {
-        // Given a process that was already running, for example because of a push notification
-        const event = buildAppStart({data: {[CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_DURATION]: 5000, [CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_TYPE]: 'warm'}});
-
-        // When the transaction is about to be sent
-        const span = await getStartupSpan(event);
-
-        // Then it can be told apart from cold starts, which also include creating the process
-        expect(span?.data[CONST.TELEMETRY.ATTRIBUTE_STARTUP_START_POINT]).toBe('activity_create');
-    });
-
     it('drops the app start when the user left before the splash screen was hidden', async () => {
         // Given an app start whose bootsplash span was canceled because the app went to the background
         const event = buildAppStart({
-            data: {[CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_DURATION]: 5000, [CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_TYPE]: 'cold'},
+            data: {[CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_DURATION]: 5000},
             spans: [buildBootsplashSpan({[CONST.TELEMETRY.ATTRIBUTE_CANCELED]: true})],
         });
 
@@ -126,7 +115,7 @@ describe('addManualAppStartupSpan', () => {
 
     it('adds nothing when Sentry gave up on measuring the app start', async () => {
         // Given an app start that hit Sentry's deadline, so it carries no duration
-        const event = buildAppStart({data: {[CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_TYPE]: 'cold'}});
+        const event = buildAppStart({data: {}});
 
         // When the transaction is about to be sent
         // Then ManualAppStartup does not report the 30 s deadline as a startup time

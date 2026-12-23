@@ -3208,13 +3208,10 @@ const CONST = {
         SENTRY_APP_START: {
             OP: 'app.start',
             ATTRIBUTE_DURATION: 'app.vitals.start.value',
-            ATTRIBUTE_TYPE: 'app.vitals.start.type',
-            TYPE_COLD: 'cold',
             STATUS_CUT_OFF: 'cancelled',
         },
         STARTUP_START_POINT: {
-            PROCESS_START: 'process_start',
-            ACTIVITY_CREATE: 'activity_create',
+            NATIVE_APP_START: 'native_app_start',
         },
         /** Phases of the OpenApp/ReconnectApp data load. */
         SPAN_STARTUP_DATA: {
