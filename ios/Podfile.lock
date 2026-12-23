@@ -3045,7 +3045,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNLiveMarkdown (0.1.374):
+  - RNLiveMarkdown (0.1.384):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4343,7 +4343,7 @@ SPEC CHECKSUMS:
   RNFS: 89de7d7f4c0f6bafa05343c578f61118c8282ed8
   RNGestureHandler: e11840399a9e42f90b6a69699a5b232bddb417d5
   RNGoogleSignin: e51f34000941d6fca9fd14734d36a7846cfa18a9
-  RNLiveMarkdown: a72dd059e492e6fcc0f3bac536497f8f40101c4a
+  RNLiveMarkdown: e5bec3631637d34b1b08dd9ded213bf2b1177b32
   RNLocalize: 680ec6ead065683e16f621b9b385f1418a862067
   rnmapbox-maps: caecd2d438e40bcc9959bf94861c441eac95c761
   RNNitroSQLite: 9b7b4963bc77c174fc2840898be3cd8a47f71e4f
