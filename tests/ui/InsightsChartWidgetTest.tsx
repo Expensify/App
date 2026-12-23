@@ -5,6 +5,7 @@ import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import type {PopoverComponentProps} from '@components/Search/FilterDropdowns/FilterPopupButton';
 import SearchChartView from '@components/Search/SearchChartView';
 import type {GroupedItem} from '@components/Search/types';
 import Text from '@components/Text';
@@ -16,12 +17,14 @@ import {INSIGHTS_CHART_STATE} from '@libs/resolveInsightsChartData';
 import {buildSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
 
 import InsightsChartWidget from '@pages/Insights/charts/InsightsChartWidget';
+import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
 import type {CopyInsightsChart} from '@pages/Insights/exportInsightsDashboard/types';
 import {getExclusionsSearchKey} from '@pages/Insights/insightsExclusions';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import {INSIGHTS_RUNNING_TOTAL_GROUP_BY} from '@pages/Insights/insightsFilters';
 import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
+import {buildChartSnapshotQueryJSON} from '@pages/Insights/insightsQueries';
 import useInsightsChartData from '@pages/Insights/useInsightsChartData';
 
 import CONST from '@src/CONST';
@@ -39,6 +42,10 @@ import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@components/WidgetHeaderMenu', () => jest.fn(() => null));
+jest.mock('@components/Search/FilterDropdowns/FilterPopupButton', () => ({
+    __esModule: true,
+    default: ({PopoverComponent}: {PopoverComponent: (props: PopoverComponentProps) => React.ReactNode}) => PopoverComponent({isExpanded: true, closeOverlay: jest.fn()}),
+}));
 jest.mock('@components/Search/SearchChartView', () => jest.fn(() => null));
 jest.mock('@components/WidgetContainer', () => {
     const {View: MockView} = jest.requireActual<{View: typeof View}>('react-native');
@@ -87,6 +94,7 @@ function renderWidget({
     eligiblePolicyIDs,
     onCopyChartImage,
     handledByStage,
+    violationStage,
     filters = FILTERS,
     controls,
     children,
@@ -101,6 +109,7 @@ function renderWidget({
     eligiblePolicyIDs?: string[];
     onCopyChartImage?: CopyInsightsChart;
     handledByStage?: InsightsHandledByStage;
+    violationStage?: InsightsViolationStage;
     filters?: InsightsFilters;
     controls?: React.ReactNode;
 }> = {}) {
@@ -126,6 +135,8 @@ function renderWidget({
                     isWorkspaceControlShown={isWorkspaceControlShown}
                     onCopyChartImage={onCopyChartImage}
                     handledByStage={handledByStage}
+                    violationStage={violationStage}
+                    onViolationStageChange={violationStage ? jest.fn() : undefined}
                 >
                     {!!controls && <InsightsChartWidget.Controls>{controls}</InsightsChartWidget.Controls>}
                     {children}
@@ -515,11 +526,11 @@ describe('Insights chart exclusions', () => {
         transactions: [],
     };
 
-    function renderSpenders() {
+    function renderSpenders(onCopyChartImage?: CopyInsightsChart) {
         if (!TOP_SPENDERS) {
             throw new Error('Missing Top spenders chart');
         }
-        return renderWidget({chart: TOP_SPENDERS, queryJSON: SPENDERS_QUERY, eligiblePolicyIDs: ['POLICY']});
+        return renderWidget({chart: TOP_SPENDERS, queryJSON: SPENDERS_QUERY, eligiblePolicyIDs: ['POLICY'], onCopyChartImage});
     }
 
     async function saveExclusions(itemKeys: string[]) {
@@ -538,18 +549,41 @@ describe('Insights chart exclusions', () => {
 
     afterEach(() => Onyx.clear());
 
-    it('offers Exclude last on a ranking chart and opens its panel', async () => {
-        // Given a ready Top spenders chart
-        renderSpenders();
+    it('offers Exclude first on a ranking chart and opens its panel', async () => {
+        // Given a ready Top spenders chart that can be copied as an image
+        renderSpenders(jest.fn());
         await waitForBatchedUpdatesWithAct();
 
-        // When the user picks the last option of its menu
+        // When the user picks the first option in its menu
         const menuItems = jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems;
-        menuItems?.at(-1)?.onSelected?.();
+        menuItems?.at(0)?.onSelected?.();
 
-        // Then Exclude follows View on Spend and Download CSV, and opens the panel for this chart
-        expect(menuItems?.map((item) => item.text)).toEqual(['View on Spend', 'Download CSV', 'Exclude']);
+        // Then Exclude comes before the other actions and opens the panel for this chart
+        expect(menuItems?.map((item) => item.text)).toEqual(['Exclude', 'View on Spend', 'Download CSV', 'Copy as image']);
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID: CONST.INSIGHTS.DASHBOARD.SPEND, graphKey: CONST.INSIGHTS.GRAPH.TOP_SPENDERS}));
+    });
+
+    it('offers Exclude above the stage selector on Top violations', async () => {
+        // Given a ready Top violations chart with a stage selector
+        const dashboardID = CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
+        const chart = INSIGHTS_DASHBOARD_SPECS[dashboardID].supportingCharts.find(({graphKey}) => graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS);
+        if (!chart) {
+            throw new Error('Missing Top violations chart');
+        }
+        const violationStage = CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED;
+        const queryJSON = buildChartSnapshotQueryJSON(dashboardID, chart, FILTERS);
+
+        // When its menu is shown
+        renderWidget({dashboardID, chart, queryJSON, violationStage, eligiblePolicyIDs: ['POLICY']});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Exclude comes first and the stage selector still precedes the other actions
+        expect(screen.getAllByText(/^(Exclude|Violations by|View on Spend|Download CSV)$/)).toEqual([
+            screen.getByText('Exclude'),
+            screen.getByText('Violations by'),
+            screen.getByText('View on Spend'),
+            screen.getByText('Download CSV'),
+        ]);
     });
 
     it('leaves Exclude off charts that show a whole', async () => {
@@ -570,7 +604,9 @@ describe('Insights chart exclusions', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the user opens the chart on Spend
-        jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.at(0)?.onSelected?.();
+        jest.mocked(WidgetHeaderMenu)
+            .mock.lastCall?.[0].menuItems.find((item) => item.sentryLabel === CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIEW_ON_SPEND)
+            ?.onSelected?.();
 
         // Then Spend is narrowed with "is not", so it matches the chart GetInsights left them out of
         expect(jest.mocked(Navigation.navigate).mock.lastCall?.[0]).toContain(encodeURIComponent('-from:1'));

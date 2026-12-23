@@ -517,6 +517,31 @@ describe('PopoverMenu integration — optional search', () => {
         expect(renderResult.UNSAFE_getByType(ScrollView).props.scrollEventThrottle).toBeUndefined();
     });
 
+    it('keeps keyboard focus on the same keyed action when another action appears above it', () => {
+        // Given an open chart menu whose View on Spend action has focus while the chart loads
+        mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
+        const viewOnSpend = jest.fn();
+        const exclude = jest.fn();
+        const action = {text: 'View on Spend', key: 'viewOnSpend', sentryLabel, onSelected: viewOnSpend};
+        const props = {isVisible: true, menuItems: [action], onClose: () => {}, anchorPosition, anchorRef};
+        const {rerender} = render(<PopoverMenu {...props} />);
+        act(() => mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN.shortcutKey)?.callback());
+        expect(screen.getByTestId('PopoverMenuItem-View on Spend')).toHaveProp('accessibilityState', {selected: true});
+
+        // When the chart is ready and Exclude is inserted at the top
+        rerender(
+            <PopoverMenu
+                {...props}
+                menuItems={[{text: 'Exclude', key: 'exclude', sentryLabel, onSelected: exclude}, action]}
+            />,
+        );
+
+        // Then Enter still activates View on Spend
+        act(() => mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey)?.callback());
+        expect(viewOnSpend).toHaveBeenCalledTimes(1);
+        expect(exclude).not.toHaveBeenCalled();
+    });
+
     it('enables keyboard avoidance and persistent first-tap handling only for searchable popovers', () => {
         const renderResult = render(
             <PopoverMenu

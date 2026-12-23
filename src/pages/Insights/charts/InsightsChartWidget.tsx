@@ -64,7 +64,7 @@ import Animated, {FadeIn} from 'react-native-reanimated';
 import type {InsightsChartMenuAction} from './InsightsChartMenu';
 
 import InsightsAllExcludedState from './InsightsAllExcludedState';
-import InsightsChartMenu from './InsightsChartMenu';
+import InsightsChartMenu, {InsightsChartMenuActionRow} from './InsightsChartMenu';
 import InsightsChartSummary, {InsightsChartSummarySkeleton} from './InsightsChartSummary';
 import InsightsDataTable from './InsightsDataTable';
 import InsightsExclusionsNote from './InsightsExclusionsNote';
@@ -413,7 +413,8 @@ function InsightsChartCard({
                   onSelected: openExcludePanel,
               }
             : undefined;
-    const shownMenuActions = [...(canUseMenuActions ? menuActions : []), ...(canUseMenuActions && copyChartAction ? [copyChartAction] : []), ...(excludeAction ? [excludeAction] : [])];
+    const shownMenuActions = canUseMenuActions ? [...menuActions, ...(copyChartAction ? [copyChartAction] : [])] : [];
+    const orderedMenuActions = excludeAction ? [excludeAction, ...shownMenuActions] : shownMenuActions;
     const shownViolationStage = chart.hasViolationStageControl ? violationStage : undefined;
     const violationStageLabel = shownViolationStage ? translate(`insightsPage.violationStage.${shownViolationStage}`) : undefined;
     const handledByStageLabel = onImageReady && handledByStage ? translate(`insightsPage.handledBy.stage.${handledByStage}`) : undefined;
@@ -432,15 +433,24 @@ function InsightsChartCard({
                 onViolationStageChange={onViolationStageChange}
                 actions={shownMenuActions}
                 accessibilityLabel={chartMenuAccessibilityLabel}
-            />
+            >
+                {(closeOverlay) =>
+                    excludeAction && (
+                        <InsightsChartMenuActionRow
+                            action={excludeAction}
+                            closeOverlay={closeOverlay}
+                        />
+                    )
+                }
+            </InsightsChartMenu>
         );
-    } else if (shownMenuActions.length > 0) {
+    } else if (orderedMenuActions.length > 0) {
         headerMenu = (
             <WidgetHeaderMenu
                 size={CONST.BUTTON_SIZE.SMALL}
                 testID={`insightsChartMenu-${chart.graphKey}`}
                 sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU}
-                menuItems={shownMenuActions.map((action) => ({shouldCallAfterModalHide: true, ...action}))}
+                menuItems={orderedMenuActions.map((action) => ({key: action.sentryLabel, shouldCallAfterModalHide: true, ...action}))}
                 accessibilityLabel={chartMenuAccessibilityLabel}
             />
         );

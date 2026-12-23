@@ -823,6 +823,12 @@ function BasePopoverMenu({
                 setHasKeyBeenPressed(false);
             } else if (!isVisible) {
                 setFocusedIndex(getSelectedItemIndex(menuItems));
+            } else if (focusedIndex >= 0) {
+                // A new row can shift the focused action without changing what Enter should select.
+                const focusedItemKey = currentMenuItems.at(focusedIndex)?.key;
+                if (focusedItemKey !== undefined) {
+                    setFocusedIndex(menuItems.findIndex((item) => item.key === focusedItemKey));
+                }
             }
             return;
         }
