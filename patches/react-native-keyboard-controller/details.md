@@ -34,7 +34,7 @@
   
 - Upstream PR/issue: -
 - E/App issue: -
-- PR introducing patch: -
+- PR introducing patch: https://github.com/Expensify/App/pull/111105
 
 ### [react-native-keyboard-controller+1.24.0+004+skip-unchanged-styles.patch](react-native-keyboard-controller+1.24.0+004+skip-unchanged-styles.patch)
 
@@ -46,4 +46,4 @@
   
 - Upstream PR/issue: -
 - E/App issue: -
-- PR introducing patch: -
+- PR introducing patch: https://github.com/Expensify/App/pull/111105
