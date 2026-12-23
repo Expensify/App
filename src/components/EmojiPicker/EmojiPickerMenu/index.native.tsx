@@ -228,6 +228,7 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
                 listWrapperStyle={[listStyle, StyleUtils.getWidthStyle(listWidth)]}
                 ref={emojiListRef}
                 data={filteredEmojis}
+                drawDistance={CONST.EMOJI_PICKER_ITEM_HEIGHT}
                 renderItem={renderItem}
                 extraData={[filteredEmojis, preferredSkinTone]}
                 stickyHeaderIndices={headerIndices}
