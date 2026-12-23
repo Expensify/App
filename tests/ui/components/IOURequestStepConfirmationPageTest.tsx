@@ -3400,6 +3400,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             iouType: typeof CONST.IOU.TYPE.SUBMIT | typeof CONST.IOU.TYPE.INVOICE | typeof CONST.IOU.TYPE.CREATE,
             reportID: string,
             participants: Participant[],
+            extraTransactionData: Partial<Transaction> = {},
         ) {
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
@@ -3411,6 +3412,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
                     merchant: 'Coffee Shop',
                     reportID,
                     participants,
+                    ...extraTransactionData,
                 });
             });
 
@@ -3474,6 +3476,22 @@ describe('IOURequestStepConfirmationPageTest', () => {
             ]);
 
             // Then the Vendor field is hidden because only workspace expenses have workspace vendors
+            expect(screen.queryByText(translateLocal('common.vendor'))).toBeNull();
+        });
+
+        it('does not render the Vendor field for distance workspace creation', async () => {
+            // Given a distance expense being created on a workspace with the vendor feature enabled
+            await renderConfirmationForVendorVisibility(
+                CONST.IOU.TYPE.SUBMIT,
+                VENDOR_CHAT_REPORT_ID,
+                [{reportID: VENDOR_CHAT_REPORT_ID, policyID: VENDOR_POLICY_ID, isPolicyExpenseChat: true, selected: true}],
+                {
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                    comment: {waypoints: createWaypoints('New York', 'Boston')},
+                },
+            );
+
+            // Then the Vendor field is hidden because distance creation submits through useDistanceSubmission without vendor support
             expect(screen.queryByText(translateLocal('common.vendor'))).toBeNull();
         });
     });

@@ -410,4 +410,45 @@ describe('useRequestMoneySubmission', () => {
             expect(mockPlanRequestMoney.mock.calls.map(([callParams]) => callParams.shouldDeferAutoSubmit)).toEqual([true, false]);
         });
     });
+
+    describe('vendor forwarding', () => {
+        it('forwards a selected vendor to planRequestMoney', async () => {
+            // Given a workspace manual expense draft with an enabled vendor selected during creation
+            const selectedVendor = {externalID: 'vendor-42', name: 'Acme Supplies', wasManuallySet: true};
+            const transaction = buildTransaction({
+                comment: {vendor: selectedVendor},
+            });
+
+            // When the expense is submitted
+            await submit(buildParams({transaction, transactions: [transaction], isPolicyExpenseChat: true}), false);
+
+            // Then the selected vendor is included in transactionParams passed to planRequestMoney
+            expect(mockPlanRequestMoney).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    transactionParams: expect.objectContaining({
+                        vendor: selectedVendor,
+                    }),
+                }),
+            );
+        });
+
+        it('omits an unresolved optimistic vendor ID from planRequestMoney', async () => {
+            // Given a draft transaction carrying an unresolved optimistic vendor placeholder
+            const transaction = buildTransaction({
+                comment: {vendor: {externalID: 'optimistic_vendor_123', name: 'Pending Vendor', wasManuallySet: true}},
+            });
+
+            // When the expense is submitted
+            await submit(buildParams({transaction, transactions: [transaction], isPolicyExpenseChat: true}), false);
+
+            // Then the placeholder vendor is omitted instead of sending an invalid vendorID to the backend
+            expect(mockPlanRequestMoney).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    transactionParams: expect.objectContaining({
+                        vendor: undefined,
+                    }),
+                }),
+            );
+        });
+    });
 });

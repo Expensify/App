@@ -83,7 +83,8 @@ function useFooterDerivedFlags({
     const isCreatingTrackExpense = action === CONST.IOU.ACTION.CREATE && iouType === CONST.IOU.TYPE.TRACK;
 
     const shouldShowTags = (isPolicyExpenseChat || isUnreported || isCreatingTrackExpense) && hasEnabledTags(policyTagLists);
-    const shouldShowVendor = action === CONST.IOU.ACTION.CREATE && isPolicyExpenseChat && !isTypeInvoice && hasVendorFeature(policy, isVendorMatchingBetaEnabled);
+    const shouldShowVendor =
+        action === CONST.IOU.ACTION.CREATE && isPolicyExpenseChat && !isTypeInvoice && !isDistanceRequest && !isPerDiemRequest && hasVendorFeature(policy, isVendorMatchingBetaEnabled);
 
     // For distance requests, don't show the merchant as there's already another "Distance" menu item.
     const shouldShowDate = shouldShowConfirmationDate(shouldShowSmartScanFields, isDistanceRequest);

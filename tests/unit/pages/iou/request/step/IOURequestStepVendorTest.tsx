@@ -2,6 +2,9 @@ import {act, render} from '@testing-library/react-native';
 
 import SelectionList from '@components/SelectionList';
 
+import {setMoneyRequestVendor} from '@libs/actions/IOU/MoneyRequest';
+import {updateMoneyRequestVendor} from '@libs/actions/IOU/UpdateMoneyRequest';
+
 import CONST from '@src/CONST';
 import type {Report, Transaction} from '@src/types/onyx';
 import type PolicyVendors from '@src/types/onyx/PolicyVendor';
@@ -89,6 +92,10 @@ jest.mock('@libs/actions/Policy/Vendor', () => ({
     createPolicyVendor: jest.fn(),
     isOptimisticVendorID: (vendorID: string) => vendorID.startsWith('optimistic_vendor_'),
     openPolicyVendorsPage: jest.fn(),
+}));
+
+jest.mock('@libs/actions/IOU/MoneyRequest', () => ({
+    setMoneyRequestVendor: jest.fn(),
 }));
 
 jest.mock('@libs/actions/IOU/UpdateMoneyRequest', () => ({
@@ -263,5 +270,34 @@ describe('IOURequestStepVendor', () => {
 
         // Then the picker shows Not Found instead of allowing vendor editing or creation
         expect(mockState.shouldShowNotFoundPage).toBe(true);
+    });
+
+    it('writes the selected vendor to the draft under CREATE without calling UpdateMoneyRequestVendor', () => {
+        // Given an enabled workspace vendor list opened during manual expense creation
+        mockState.policyVendors = buildPolicyVendors(3);
+        render(
+            <IOURequestStepVendor
+                report={createMock<Report>({reportID: 'r1', policyID: '1'})}
+                route={{params: {action: CONST.IOU.ACTION.CREATE, iouType: CONST.IOU.TYPE.SUBMIT, transactionID: 't1', reportActionID: 'ra1'}}}
+                transaction={createMock<Transaction>({transactionID: 't1', reportID: 'r1', reimbursable: true})}
+            />,
+        );
+
+        // When the user selects an enabled vendor and saves it
+        const targetVendor = getListProps().data.find((item) => item.keyForList === 'v02');
+        expect(targetVendor).toBeDefined();
+        act(() => {
+            if (!targetVendor) {
+                return;
+            }
+            getListProps().onSelectRow(targetVendor);
+        });
+        act(() => {
+            getListProps().confirmButtonOptions?.onConfirm?.();
+        });
+
+        // Then the draft vendor is updated locally and no saved-expense UpdateMoneyRequestVendor request is sent
+        expect(setMoneyRequestVendor).toHaveBeenCalledWith('t1', 'v02', 'Vendor 02');
+        expect(updateMoneyRequestVendor).not.toHaveBeenCalled();
     });
 });

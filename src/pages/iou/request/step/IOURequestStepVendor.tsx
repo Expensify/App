@@ -90,7 +90,8 @@ function IOURequestStepVendor({
 
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const isFeatureAvailable = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
-    const canCreateVendor = canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
+    // In-picker vendor creation requires a saved transactionID so the backend can bind the created vendor's real externalID.
+    const canCreateVendor = action === CONST.IOU.ACTION.EDIT && canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
     const integrationName = getQuickbooksOnlineIntegrationName(policy, translate);
 
     const fetchVendors = () => {
