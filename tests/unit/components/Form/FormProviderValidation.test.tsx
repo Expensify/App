@@ -46,12 +46,13 @@ const CUSTOM_TAG_ERROR = 'Name on card cannot contain tags';
 const PO_BOX_VALUE = 'po box 123';
 const VALID_STREET = '123 Main St';
 const HTML_TAG_VALUE = '<script>';
+const BLUR_VALIDATION_DELAY_MS = 250;
 
-type CapturedHandlers = Pick<InputComponentBaseProps, 'onInputChange' | 'onTouched'>;
+type CapturedHandlers = Pick<InputComponentBaseProps, 'onBlur' | 'onInputChange' | 'onTouched'>;
 
 /**
  * A tiny consumer that registers a single input with the surrounding FormProvider and hands the
- * `onInputChange`/`onTouched` callbacks it receives back to the test (and renders the resolved
+ * `onBlur`/`onInputChange`/`onTouched` callbacks it receives back to the test (and renders the resolved
  * `errorText`). Exposing them lets the test drive validation directly and — crucially — hold onto a
  * *stale* `onInputChange` reference captured before an error was committed, mirroring the async
  * address-selection flow.
@@ -60,10 +61,10 @@ function CaptureInput({onCapture, inputID = STREET}: {onCapture: (handlers: Capt
     const {registerInput} = useContext(FormContext);
     const registeredProps = registerInput(inputID, false, {});
     const errorText = registeredProps.errorText ?? '';
-    const {onInputChange, onTouched} = registeredProps;
+    const {onBlur, onInputChange, onTouched} = registeredProps;
     useEffect(() => {
-        onCapture({onInputChange, onTouched});
-    }, [onCapture, onInputChange, onTouched]);
+        onCapture({onBlur, onInputChange, onTouched});
+    }, [onBlur, onCapture, onInputChange, onTouched]);
     return <Text testID={`${inputID}-error`}>{errorText}</Text>;
 }
 
@@ -195,5 +196,70 @@ describe('FormProvider validation', () => {
         await touchAndChange(handlers, HTML_TAG_VALUE);
 
         expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent('Invalid character');
+    });
+
+    it('cancels a pending blur validation timer when shouldValidateOnBlur turns off before the delay finishes', async () => {
+        // Given a form with blur validation enabled and an input whose current value fails validation
+        jest.useFakeTimers();
+        try {
+            const handlers: {current: CapturedHandlers | undefined} = {current: undefined};
+            const formTree = (shouldValidateOnBlur: boolean) => (
+                <OnyxListItemProvider>
+                    <LocaleContextProvider>
+                        <FormProvider
+                            formID={FORM_ID}
+                            submitButtonText="Save"
+                            onSubmit={jest.fn()}
+                            shouldValidateOnBlur={shouldValidateOnBlur}
+                            validate={(values) => {
+                                const errors: FormInputErrors<typeof FORM_ID> = {};
+                                const street = values[STREET];
+                                if (typeof street === 'string' && street.toLowerCase().includes('po box')) {
+                                    errors[STREET] = PO_BOX_ERROR;
+                                }
+                                return errors;
+                            }}
+                        >
+                            <View>
+                                <CaptureInput
+                                    onCapture={(captured) => {
+                                        handlers.current = captured;
+                                    }}
+                                />
+                            </View>
+                        </FormProvider>
+                    </LocaleContextProvider>
+                </OnyxListItemProvider>
+            );
+            const {rerender} = render(formTree(true));
+            await waitForBatchedUpdatesWithAct();
+
+            await act(async () => {
+                handlers.current?.onInputChange?.(PO_BOX_VALUE, STREET);
+            });
+
+            // When the input blurs and blur validation turns off and back on before the 200ms validation delay finishes
+            act(() => {
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- blur handler only reads optional relatedTarget from the event
+                handlers.current?.onBlur?.({nativeEvent: {}} as Parameters<NonNullable<CapturedHandlers['onBlur']>>[0]);
+            });
+            rerender(formTree(false));
+            await waitForBatchedUpdatesWithAct();
+            rerender(formTree(true));
+            await waitForBatchedUpdatesWithAct();
+
+            act(() => {
+                jest.advanceTimersByTime(BLUR_VALIDATION_DELAY_MS);
+            });
+
+            // Then the cancelled blur timer does not show an error or mark the field touched
+            expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent('');
+            await act(async () => {
+                handlers.current?.onInputChange?.(PO_BOX_VALUE, STREET);
+            });
+            expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent('');
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });

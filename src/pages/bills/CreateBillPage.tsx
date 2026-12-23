@@ -106,6 +106,8 @@ function CreateBillPage() {
                     onSubmit={submit}
                     submitButtonText={translate('billPay.createBill')}
                     enabledWhenOffline
+                    // Opening the currency picker blurs the amount input, so pause blur validation while it is open.
+                    shouldValidateOnBlur={!isCurrencyPickerVisible}
                 >
                     <View style={styles.mhn5}>
                         <Text style={[styles.ph5, styles.pv1, styles.textLabelSupporting]}>{translate('common.to')}</Text>

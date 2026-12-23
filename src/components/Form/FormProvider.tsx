@@ -46,6 +46,13 @@ import isNumericKeyboard from './isNumericKeyboard';
 // More details: https://github.com/Expensify/App/pull/16444#issuecomment-1482983426
 const VALIDATE_DELAY = 200;
 
+function clearTimers(timers: Set<ReturnType<typeof setTimeout>>) {
+    for (const timer of timers) {
+        clearTimeout(timer);
+    }
+    timers.clear();
+}
+
 type GenericFormInputErrors = Partial<Record<string, string>>;
 type InitialDefaultValue = false | Date | '' | [];
 
@@ -190,9 +197,25 @@ function FormProvider({
     const hasServerErrorFields = !!formState && !isEmptyObject(formState?.errorFields);
     const {setIsBlurred} = useInputBlurActions();
     const blurTransitionHandle = useRef<CancelHandle | null>(null);
+    const blurValidationTimers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+    const shouldValidateOnBlurRef = useRef(shouldValidateOnBlur);
 
-    // Cancel any in-flight blur transition callback on unmount so it doesn't fire after the form is gone.
-    useEffect(() => () => blurTransitionHandle.current?.cancel(), []);
+    // Clear pending blur timers when blur validation turns off so a blur from opening a modal does not validate later.
+    useEffect(() => {
+        shouldValidateOnBlurRef.current = shouldValidateOnBlur;
+        if (!shouldValidateOnBlur) {
+            clearTimers(blurValidationTimers.current);
+        }
+    }, [shouldValidateOnBlur]);
+
+    // Cancel any pending blur transition callback or blur validation timer on unmount so it does not fire after the form unmounts.
+    useEffect(
+        () => () => {
+            blurTransitionHandle.current?.cancel();
+            clearTimers(blurValidationTimers.current);
+        },
+        [],
+    );
 
     const errorMessage = formState && !shouldHideServerError ? getLatestErrorMessage(formState) : undefined;
     const isGeneralAlertVisible = ((!isEmptyObject(errors) || !isEmptyObject(formState?.errorFields)) && !shouldHideFixErrorsAlert) || !!errorMessage;
@@ -523,24 +546,26 @@ function FormProvider({
                 },
                 onBlur: (event) => {
                     // Only run validation when user proactively blurs the input.
-                    if (Visibility.isVisible() && Visibility.hasFocus()) {
+                    if (Visibility.isVisible() && Visibility.hasFocus() && shouldValidateOnBlur) {
                         const relatedTarget = event && 'relatedTarget' in event.nativeEvent && event?.nativeEvent?.relatedTarget;
                         const relatedTargetId = relatedTarget && 'id' in relatedTarget && typeof relatedTarget.id === 'string' && relatedTarget.id;
                         // We delay the validation in order to prevent Checkbox loss of focus when
                         // the user is focusing a TextInput and proceeds to toggle a CheckBox in
                         // web and mobile web platforms.
 
-                        setTimeout(() => {
+                        const timer = setTimeout(() => {
+                            blurValidationTimers.current.delete(timer);
                             if (
                                 relatedTargetId === CONST.OVERLAY.BOTTOM_BUTTON_NATIVE_ID ||
                                 relatedTargetId === CONST.OVERLAY.TOP_BUTTON_NATIVE_ID ||
-                                relatedTargetId === CONST.BACK_BUTTON_NATIVE_ID
+                                relatedTargetId === CONST.BACK_BUTTON_NATIVE_ID ||
+                                !shouldValidateOnBlurRef.current
                             ) {
                                 return;
                             }
                             setTouchedInput(inputID);
                             // Skip validation if the screen is not focused or keyboard focus is being restored (Android mWeb)
-                            if (shouldValidateOnBlur && isFocusedRef.current && !getIsRestoringKeyboardFocus()) {
+                            if (isFocusedRef.current && !getIsRestoringKeyboardFocus()) {
                                 // Validate against the latest committed values rather than the `inputValues` captured in this
                                 // closure when the input blurred. Selecting a value (e.g. an address suggestion) updates the
                                 // field after this blur validation is scheduled, so validating the stale value would re-apply an
@@ -551,6 +576,7 @@ function FormProvider({
                                 });
                             }
                         }, VALIDATE_DELAY);
+                        blurValidationTimers.current.add(timer);
                     }
                     inputProps.onBlur?.(event);
                     if (isSafari()) {
