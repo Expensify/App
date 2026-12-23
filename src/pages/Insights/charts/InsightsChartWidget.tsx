@@ -413,7 +413,7 @@ function InsightsChartCard({
                   onSelected: openExcludePanel,
               }
             : undefined;
-    const shownMenuActions = [...(canUseMenuActions ? menuActions : []), ...(canUseMenuActions && copyChartAction ? [copyChartAction] : []), ...(excludeAction ? [excludeAction] : [])];
+    const shownMenuActions = [...(canUseMenuActions ? menuActions : []), ...(canUseMenuActions && copyChartAction ? [copyChartAction] : [])];
     const shownViolationStage = chart.hasViolationStageControl ? violationStage : undefined;
     const violationStageLabel = shownViolationStage ? translate(`insightsPage.violationStage.${shownViolationStage}`) : undefined;
     const handledByStageLabel = onImageReady && handledByStage ? translate(`insightsPage.handledBy.stage.${handledByStage}`) : undefined;
@@ -430,17 +430,18 @@ function InsightsChartCard({
                 graphKey={chart.graphKey}
                 violationStage={shownViolationStage}
                 onViolationStageChange={onViolationStageChange}
+                leadingAction={excludeAction}
                 actions={shownMenuActions}
                 accessibilityLabel={chartMenuAccessibilityLabel}
             />
         );
-    } else if (shownMenuActions.length > 0) {
+    } else if (excludeAction || shownMenuActions.length > 0) {
         headerMenu = (
             <WidgetHeaderMenu
                 size={CONST.BUTTON_SIZE.SMALL}
                 testID={`insightsChartMenu-${chart.graphKey}`}
                 sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU}
-                menuItems={shownMenuActions.map((action) => ({shouldCallAfterModalHide: true, ...action}))}
+                menuItems={[...(excludeAction ? [excludeAction] : []), ...shownMenuActions].map((action) => ({shouldCallAfterModalHide: true, ...action}))}
                 accessibilityLabel={chartMenuAccessibilityLabel}
             />
         );

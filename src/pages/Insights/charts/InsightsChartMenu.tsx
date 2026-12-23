@@ -1,4 +1,4 @@
-/** Chart header ⋮ menu for a Compliance chart that lets the user pick whose violations it counts, above the chart's actions. */
+/** Chart header ⋮ menu for a Compliance chart that lets the user pick whose violations it counts. */
 import CompactMenuContext from '@components/CompactMenuContext';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
@@ -47,6 +47,9 @@ type InsightsChartMenuProps = {
     /** Stores the stage the user applies */
     onViolationStageChange: (stage: InsightsViolationStage) => void;
 
+    /** Optional action above the stage selector */
+    leadingAction?: InsightsChartMenuAction;
+
     /** Rows listed under the stage row, such as View on Spend and Download CSV */
     actions: InsightsChartMenuAction[];
 
@@ -54,7 +57,7 @@ type InsightsChartMenuProps = {
     accessibilityLabel?: string;
 };
 
-function InsightsChartMenu({graphKey, violationStage, onViolationStageChange, actions, accessibilityLabel}: InsightsChartMenuProps) {
+function InsightsChartMenu({graphKey, violationStage, onViolationStageChange, leadingAction, actions, accessibilityLabel}: InsightsChartMenuProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const theme = useTheme();
@@ -88,8 +91,31 @@ function InsightsChartMenu({graphKey, violationStage, onViolationStageChange, ac
             );
         }
 
+        const renderAction = (action: InsightsChartMenuAction) => (
+            <CompactMenuContext.Provider
+                key={action.text}
+                value
+            >
+                <MenuItem.Root
+                    onPress={() => {
+                        closeOverlay();
+                        action.onSelected();
+                    }}
+                    sentryLabel={action.sentryLabel}
+                >
+                    <MenuItem.Row>
+                        <MenuItem.Leading>{isSmallScreenWidth ? <MenuItem.Icon src={action.icon} /> : <MenuItem.IconNarrow src={action.icon} />}</MenuItem.Leading>
+                        <MenuItem.Content>
+                            <MenuItem.Title>{action.text}</MenuItem.Title>
+                        </MenuItem.Content>
+                    </MenuItem.Row>
+                </MenuItem.Root>
+            </CompactMenuContext.Provider>
+        );
+
         return (
             <View style={styles.pv4}>
+                {leadingAction && renderAction(leadingAction)}
                 <MenuItemField
                     name={stageLabel}
                     value={selectedStageItem?.text}
@@ -97,25 +123,7 @@ function InsightsChartMenu({graphKey, violationStage, onViolationStageChange, ac
                     sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIOLATION_STAGE}
                 />
                 {actions.length > 0 && <View style={[styles.sectionDividerLine, styles.mh4, styles.mv2]} />}
-                <CompactMenuContext.Provider value>
-                    {actions.map((action) => (
-                        <MenuItem.Root
-                            key={action.text}
-                            onPress={() => {
-                                closeOverlay();
-                                action.onSelected();
-                            }}
-                            sentryLabel={action.sentryLabel}
-                        >
-                            <MenuItem.Row>
-                                <MenuItem.Leading>{isSmallScreenWidth ? <MenuItem.Icon src={action.icon} /> : <MenuItem.IconNarrow src={action.icon} />}</MenuItem.Leading>
-                                <MenuItem.Content>
-                                    <MenuItem.Title>{action.text}</MenuItem.Title>
-                                </MenuItem.Content>
-                            </MenuItem.Row>
-                        </MenuItem.Root>
-                    ))}
-                </CompactMenuContext.Provider>
+                {actions.map(renderAction)}
             </View>
         );
     };
