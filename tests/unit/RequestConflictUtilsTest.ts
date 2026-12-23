@@ -207,6 +207,23 @@ describe('RequestConflictUtils', () => {
         });
     });
 
+    it('resolveEditCommentWithNewAddCommentRequest should not change the queued request', () => {
+        // Given a frozen queued comment, since Onyx holds the same object in its cache and skips the save when that object is changed in place
+        const reportActionID = '2';
+        const queuedAddComment = Object.freeze({
+            command: 'AddTextAndAttachment',
+            data: Object.freeze({reportActionID, reportComment: 'test', file: {uri: 'blob:local'}, attachmentID: '5'}),
+        });
+        const parameters = {reportID: '1', reportActionID, reportComment: 'new edit comment'};
+
+        // When the comment is edited and its attachment removed
+        const {conflictAction} = resolveEditCommentWithNewAddCommentRequest([queuedAddComment], parameters, reportActionID, 0, ['5']);
+
+        // Then the edit is only in the returned request
+        expect(conflictAction).toMatchObject({type: 'replace', index: 0, request: {data: {reportComment: 'new edit comment'}}});
+        expect(queuedAddComment.data.reportComment).toBe('test');
+    });
+
     it('resolveEditCommentWithNewAddCommentRequest should drop the queued attachment when the edit removed it', () => {
         const reportActionID = '2';
         const persistedRequests = [{command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file: {uri: 'blob:local'}, attachmentID: '5'}}, {command: 'OpenReport'}];
