@@ -181,11 +181,6 @@ function getReportAttention(state: OnyxStateView): ReportAttentionDerivedValue {
     return reportAttentionCache.get(state);
 }
 
-/** Returns the attention last computed, for an event handler that reads it once. */
-function getLastComputedReportAttention(): ReportAttentionDerivedValue {
-    return reportAttentionCache.getLastComputed();
-}
-
 const resetReportAttentionCache = reportAttentionCache.reset;
 
-export {getLastComputedReportAttention, getReportAttention, resetReportAttentionCache};
+export {getReportAttention, resetReportAttentionCache};

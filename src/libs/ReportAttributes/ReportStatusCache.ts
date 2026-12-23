@@ -432,11 +432,6 @@ function getReportStatuses(state: OnyxStateView): ReportStatusDerivedValue {
     return reportStatusCache.get(state);
 }
 
-/** Returns the statuses last computed, for an event handler that reads them once. */
-function getLastComputedReportStatuses(): ReportStatusDerivedValue {
-    return reportStatusCache.getLastComputed();
-}
-
 const resetReportStatusCache = reportStatusCache.reset;
 
-export {getLastComputedReportStatuses, getOldestPreviewActionID, getReportStatuses, resetReportStatusCache};
+export {getOldestPreviewActionID, getReportStatuses, resetReportStatusCache};

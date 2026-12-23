@@ -252,4 +252,4 @@ function createReportPartCache<const Dependencies extends readonly OnyxKey[], Va
 }
 
 export default createReportPartCache;
-export type {DependencyValues, ReportPartCache, ReportPartComputeContext};
+export type {DependencyValues};

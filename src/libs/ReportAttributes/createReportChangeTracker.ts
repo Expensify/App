@@ -492,4 +492,3 @@ function addTransactionChanges(
 
 export default createReportChangeTracker;
 export {hasPolicyRelevantFieldChanged};
-export type {ReportChanges, ReportChangeInputs};
