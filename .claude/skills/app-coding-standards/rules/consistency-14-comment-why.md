@@ -27,21 +27,23 @@ assignableUsers.forEach(assignTask);
 
 ### Review Metadata
 
-Flag ONLY when ALL of these are true:
+Flag EVERY comment the changed code adds or rewords: `//`, `/* */` and `{/* */}`, on its own line or after code. Judge only whether an exception below applies, never whether the comment is useful, short or well written. Search the diff for every added comment and check them one by one.
 
-- The changed code adds a comment, or rewrites one so it explains something new
-- The comment explains what the code does or why it is there
-- You can name the replacement: a rename or extraction, a hard check (a narrower type, a test that fails without the code, a lint rule), or deleting the comment because the code already says it
+Report each comment separately, counting consecutive `//` lines as one, and propose the change to the code that replaces it:
 
-Name that replacement in the review comment. When several comments need the same fix, post it once and list the other places. Never ask the author to add or expand a comment.
+- **It says what the code does:** rename or extract, and show the new code. If the code already says it, delete the comment.
+- **It says why, or warns about something:** add a hard check, and name the exact type, test case or lint rule that fails when someone breaks it.
+- **It describes a constraint outside our control**, such as a browser or library bug: extract the workaround into a function named after it, with the link in its JSDoc.
+
+Never ask the author to add or expand a `//` comment.
 
 **DO NOT flag if:**
 
-- A tool reads the comment, or it is the reason for a tool directive (e.g. `// @context` in `src/languages/en.ts`, `eslint-disable-next-line <rule> -- <reason>`)
-- The comment links to a constraint outside our control, such as a browser or library bug
-- [CONSISTENCY-10](consistency-10-jsdoc.md) covers it (JSDoc, prop and type member docs) or [CONSISTENCY-11](consistency-11-no-todo-comments.md) does (`TODO`)
-- The comment is a `// Given`, `// When` or `// Then` comment in a test
-- The comment was only moved or reformatted
+- The comment is JSDoc (`/** */`), which [CONSISTENCY-10](consistency-10-jsdoc.md) covers
+- A tool reads the comment, or it is the reason on the same line as a tool directive (e.g. `// @ts-expect-error`, `// no default`, `// @context` in `src/languages/en.ts`, `// eslint-disable-next-line <rule> -- <reason>`)
+- It is a `TODO` or `FIXME`, which [CONSISTENCY-11](consistency-11-no-todo-comments.md) covers
+- It is a `// Given`, `// When` or `// Then` comment in a test, or an `// And` that continues one
+- The same text was removed elsewhere in the diff, so it was only moved or re-indented
 
 **Search Patterns** (hints for reviewers):
-- Added `//`, `/* */` and `{/* */}` comments
+- `//`, `/*` and `{/*` on added lines
