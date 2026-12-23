@@ -6,8 +6,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-
-import type {GestureResponderEvent} from 'react-native';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -20,10 +19,10 @@ type PrevNextButtonsProps = {
     isNextButtonDisabled?: boolean;
 
     /** Moves a user to the next item */
-    onNext: (event?: GestureResponderEvent | KeyboardEvent) => void;
+    onNext: (event?: PressEvent) => void;
 
     /** Moves a user to the previous item */
-    onPrevious: (event?: GestureResponderEvent | KeyboardEvent) => void;
+    onPrevious: (event?: PressEvent) => void;
 
     /** Screen reader label for the previous button, naming the item it moves to */
     previousAccessibilityLabel?: string;

@@ -66,6 +66,7 @@ import {
     getForwardsToAccount,
     getForwardsToFromRules,
     getGroupPoliciesWhereReportCanBeCreated,
+    getIntegrationAccountingMethod,
     getIntegrationLastSuccessfulDate,
     getManagerAccountID,
     getMemberAccountIDsForWorkspace,
@@ -89,11 +90,13 @@ import {
     getSageIntacctVendors,
     arePaymentsEnabled,
     canPayViaABA,
+    getAccessibleABAWithdrawalAccount,
     isPolicyPayingViaABA,
     getPolicyBankAccountCountry,
     getReimbursementAccountCountries,
     getReimbursementChoice,
     isCurrencyChangeBlockedByDirectReimbursement,
+    isCustomFieldType,
     hasReimbursementCountries,
     isPolicyPayer,
     getReimburserEmail,
@@ -183,6 +186,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {
     BankAccount,
+    BankAccountList,
     PersonalDetailsList,
     Policy,
     PolicyCategories,
@@ -216,6 +220,7 @@ import type {TransactionCollectionDataSet} from '@src/types/onyx/Transaction';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import createCollection from '../utils/collections/createCollection';
@@ -5244,6 +5249,30 @@ describe('PolicyUtils', () => {
         });
 
         describe('isCurrencyChangeBlockedByDirectReimbursement', () => {
+            it('should allow a change to HKD on a NOK Direct workspace when the linked account currency only comes from the bank account list', () => {
+                // Given a NOK Direct workspace whose achAccount has no bank currency and a linked non-US Corpay EUR account in the list
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: 'NOK',
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 123, state: CONST.BANK_ACCOUNT.STATE.OPEN},
+                });
+                const bankAccountList = createMock<BankAccountList>({
+                    '123': {
+                        methodID: 123,
+                        bankCurrency: 'EUR',
+                        bankCountry: 'DE',
+                        accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY}},
+                    },
+                });
+
+                // When the admin picks HKD with the beta on
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'HKD', true, bankAccountList);
+
+                // Then the change is allowed, because HKD differs from the EUR account currency
+                expect(isBlocked).toBe(false);
+            });
+
             it('should block a currency outside the direct reimbursement list on a Direct workspace', () => {
                 // Given a USD workspace on Direct reimbursement, which the server only lets switch to a direct reimbursement currency
                 const policy = createMock<Policy>({id: '1', outputCurrency: CONST.CURRENCY.USD, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES});
@@ -5279,6 +5308,110 @@ describe('PolicyUtils', () => {
                     expect(isBlocked).toBe(false);
                 },
             );
+
+            it('should allow a currency that differs from the VBA currency when a mismatched currency VBA is usable', () => {
+                // Given a Direct workspace with an open EUR VBA and the mismatched currency beta on
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.EUR,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.EUR},
+                });
+
+                // When the admin picks NOK, which is outside the direct reimbursement list and differs from the VBA currency
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', true);
+
+                // Then the change goes through, because the server accepts it
+                expect(isBlocked).toBe(false);
+            });
+
+            it('should block a currency outside the direct reimbursement list when the linked account is a US USD account without a copy', () => {
+                // Given a Direct workspace whose linked account is in USD and has no copy in the bank account list
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.USD,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.USD},
+                });
+
+                // When the admin picks NOK with the beta on
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', true, {});
+
+                // Then the change is blocked, because the server rejects a US account
+                expect(isBlocked).toBe(true);
+            });
+
+            it('should block a currency outside the direct reimbursement list when the linked account is a US Corpay account in the list', () => {
+                // Given a Direct workspace whose linked account is a US account in the bank account list
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.USD,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.USD},
+                });
+                const bankAccountList = createMock<BankAccountList>({
+                    '1': {
+                        methodID: 1,
+                        bankCurrency: CONST.CURRENCY.USD,
+                        bankCountry: CONST.COUNTRY.US,
+                        accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY}},
+                    },
+                });
+
+                // When the admin picks NOK with the beta on
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', true, bankAccountList);
+
+                // Then the change is blocked, because the server needs a non-US Corpay account
+                expect(isBlocked).toBe(true);
+            });
+
+            it('should still block a currency outside the direct reimbursement list when the beta is off', () => {
+                // Given a Direct workspace with an open EUR VBA and the mismatched currency beta off
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.EUR,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.EUR},
+                });
+
+                // When the admin picks NOK
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', false);
+
+                // Then the change stays blocked
+                expect(isBlocked).toBe(true);
+            });
+
+            it('should allow switching back to the VBA currency when it is a Corpay currency', () => {
+                // Given a Direct workspace with an open NOK VBA and the beta on
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.EUR,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: 'NOK'},
+                });
+
+                // When the admin picks NOK, the same currency as the VBA
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', true);
+
+                // Then the change goes through, because the server only requires a Corpay currency
+                expect(isBlocked).toBe(false);
+            });
+
+            it('should block a currency that Corpay does not support when a mismatched currency VBA is usable', () => {
+                // Given a Direct workspace with an open EUR VBA and the beta on
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.EUR,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.EUR},
+                });
+
+                // When the admin picks CHF, which is not a Corpay currency
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'CHF', true);
+
+                // Then the change is blocked, because the server rejects it
+                expect(isBlocked).toBe(true);
+            });
 
             it('should allow picking the current currency on a Direct workspace', () => {
                 // Given an HKD workspace on Direct reimbursement, which can exist on legacy workspaces
@@ -5441,10 +5574,13 @@ describe('PolicyUtils', () => {
         });
 
         describe('canPayViaABA', () => {
-            const AUWithdrawalAccount = {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN};
+            const AUWithdrawalAccount = {bankAccountID: 1, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN};
+            const bankAccountList: BankAccountList = {
+                1: createMock<BankAccount>({accountData: {bankAccountID: 1, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}}),
+            };
 
             it('should return true for an admin of an AUD workspace with an open AU withdrawal account', () => {
-                // Given an AUD workspace with an open AU withdrawal account, viewed by an admin
+                // Given an AUD workspace's open AU withdrawal account that is shared with the admin
                 const policy = createMock<Policy>({
                     id: '1',
                     role: CONST.POLICY.ROLE.ADMIN,
@@ -5452,8 +5588,8 @@ describe('PolicyUtils', () => {
                     reimbursement: {countries: {[CONST.COUNTRY.AU]: AUWithdrawalAccount}},
                 });
 
-                // When checking whether its reports can be paid via ABA
-                const result = canPayViaABA(policy, true);
+                // When checking whether the admin can pay the workspace's reports via ABA
+                const result = canPayViaABA(policy, true, bankAccountList);
 
                 // Then they can, since the ABA file debits that withdrawal account
                 expect(result).toBe(true);
@@ -5479,10 +5615,75 @@ describe('PolicyUtils', () => {
                 });
 
                 // When checking whether its reports can be paid via ABA
-                const result = canPayViaABA(policy, true);
+                const result = canPayViaABA(policy, true, bankAccountList);
 
                 // Then they can't, since only admins can pay via ABA, and the file needs an open AU withdrawal account
                 expect(result).toBe(false);
+            });
+
+            it("should return false when the AU withdrawal account isn't shared with the admin", () => {
+                // Given an AUD workspace's open AU withdrawal account that isn't shared with the admin
+                const policy = createMock<Policy>({
+                    id: '1',
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    outputCurrency: CONST.CURRENCY.AUD,
+                    reimbursement: {countries: {[CONST.COUNTRY.AU]: AUWithdrawalAccount}},
+                });
+
+                // When checking whether the admin can pay the workspace's reports via ABA
+                const result = canPayViaABA(policy, true, {});
+
+                // Then the admin can't pay, since they can only pay from an account shared with them
+                expect(result).toBe(false);
+            });
+        });
+
+        describe('getAccessibleABAWithdrawalAccount', () => {
+            const policy = createMock<Policy>({
+                id: '1',
+                reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}}},
+            });
+            const sharedCopy = createMock<BankAccount>({
+                accountData: {bankAccountID: 2, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN},
+            });
+
+            it('should return the copy of the workspace AU withdrawal account that was shared with the user', () => {
+                // Given the workspace's AU withdrawal account was shared with the user
+                const bankAccountList: BankAccountList = {2: sharedCopy};
+
+                // When looking for a copy in the user's bank accounts
+                const result = getAccessibleABAWithdrawalAccount(policy, bankAccountList);
+
+                // Then their copy is found, even though its bankAccountID is different from the workspace's
+                expect(result).toBe(sharedCopy);
+            });
+
+            it.each([
+                ['the user has no bank accounts', undefined],
+                ['the user deleted their copy', {2: {...sharedCopy, accountData: {...sharedCopy.accountData, state: CONST.BANK_ACCOUNT.STATE.DELETED}}}],
+                ['the user only has another account with the same BSB', {3: {...sharedCopy, accountData: {...sharedCopy.accountData, bankAccountID: 3, accountNumber: 'XXXX9999'}}}],
+                [
+                    'the user only has another account with the same account number',
+                    {3: {...sharedCopy, accountData: {...sharedCopy.accountData, bankAccountID: 3, routingNumber: '062-000'}}},
+                ],
+            ])('should return undefined when %s', (_, bankAccountList: BankAccountList | undefined) => {
+                // Given the user has no copy of the workspace's AU withdrawal account they can pay from
+                // When looking for a copy in the user's bank accounts
+                const result = getAccessibleABAWithdrawalAccount(policy, bankAccountList);
+
+                // Then none is found
+                expect(result).toBeUndefined();
+            });
+
+            it('should return undefined when the workspace has no AU withdrawal account', () => {
+                // Given a workspace without an AU withdrawal account
+                const policyWithoutAUAccount = createMock<Policy>({id: '1', reimbursement: {countries: {}}});
+
+                // When looking for a copy in the user's bank accounts
+                const result = getAccessibleABAWithdrawalAccount(policyWithoutAUAccount, {2: sharedCopy});
+
+                // Then none is found, even though the user has an AU bank account
+                expect(result).toBeUndefined();
             });
         });
 
@@ -8364,15 +8565,15 @@ describe('PolicyUtils', () => {
                     },
                 });
 
-            it('requires Codat apiProvider and CREDIT_CARD_CHARGE export for matching predicate while workspace Vendors is available without beta', () => {
+            it('requires Codat apiProvider and CREDIT_CARD_CHARGE export to activate', () => {
                 // Given a QBD workspace correctly configured for vendor matching
                 const policy = buildQBDPolicy(CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD);
 
                 // When checking activation
-                // Then the predicate is true and workspace Vendors is available regardless of beta
+                // Then the predicate is true and the feature requires the vendor matching beta
                 expect(isQuickbooksDesktopVendorMatchingActive(policy)).toBe(true);
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(true);
+                expect(hasVendorFeature(policy, false)).toBe(false);
                 expect(isQuickbooksDesktopVendorMatchingActive(undefined)).toBe(false);
             });
 
@@ -8566,19 +8767,19 @@ describe('PolicyUtils', () => {
                 });
             };
 
-            it('requires REST oauth2 and CREDIT_CARD_CHARGE export for matching predicate while workspace Vendors is available without beta', () => {
+            it('requires REST oauth2 and CREDIT_CARD_CHARGE export and the vendorMatching beta', () => {
                 // Given NetSuite REST workspaces with authType in options.config or root config
                 const optionsAuthPolicy = buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE);
                 const rootAuthPolicy = buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE, undefined, {shouldPlaceAuthTypeAtRoot: true});
 
-                // When checking activation
-                // Then both activate for matching and workspace Vendors is available regardless of beta
+                // When checking activation and beta gating
+                // Then both activate only when the vendorMatching beta is enabled
                 expect(isNetSuiteVendorMatchingActive(optionsAuthPolicy)).toBe(true);
                 expect(isNetSuiteVendorMatchingActive(rootAuthPolicy)).toBe(true);
                 expect(hasVendorFeature(optionsAuthPolicy, true)).toBe(true);
-                expect(hasVendorFeature(optionsAuthPolicy, false)).toBe(true);
+                expect(hasVendorFeature(optionsAuthPolicy, false)).toBe(false);
                 expect(hasVendorFeature(rootAuthPolicy, true)).toBe(true);
-                expect(hasVendorFeature(rootAuthPolicy, false)).toBe(true);
+                expect(hasVendorFeature(rootAuthPolicy, false)).toBe(false);
                 expect(isNetSuiteVendorMatchingActive(undefined)).toBe(false);
             });
 
@@ -8826,20 +9027,20 @@ describe('PolicyUtils', () => {
                 expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.DEBIT_CARD), false)).toBe(true);
             });
 
-            it('returns true when beta is disabled and QBO non-reimbursable export is Vendor Bill', () => {
-                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), false)).toBe(true);
+            it('returns false when beta is disabled and QBO non-reimbursable export is Vendor Bill because GA did not widen the export mode gate', () => {
+                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), false)).toBe(false);
             });
 
             it('returns true when beta is disabled and Intacct non-reimbursable export is Credit Card Charge because Intacct (R2) is generally available', () => {
                 expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE), false)).toBe(true);
             });
 
-            it('returns true when beta is disabled and Intacct non-reimbursable export is Vendor Bill', () => {
-                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), false)).toBe(true);
+            it('returns false when beta is disabled and Intacct non-reimbursable export is Vendor Bill because GA did not widen the export mode gate', () => {
+                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), false)).toBe(false);
             });
 
-            it('returns true when beta is disabled and the Intacct non-reimbursable export destination is not set', () => {
-                expect(hasVendorFeature(buildIntacctPolicy(undefined), false)).toBe(true);
+            it('returns false when beta is disabled and the Intacct non-reimbursable export destination is not set', () => {
+                expect(hasVendorFeature(buildIntacctPolicy(undefined), false)).toBe(false);
             });
 
             it('returns true when beta is disabled and Xero is connected because Xero (R3) is generally available', () => {
@@ -8929,16 +9130,16 @@ describe('PolicyUtils', () => {
                 expect(hasVendorFeature(buildRilletPolicy(undefined, {isConfigured: false}), false)).toBe(false);
             });
 
-            it('returns true when QBO non-reimbursable export is Vendor Bill', () => {
-                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), true)).toBe(true);
+            it('returns false when QBO non-reimbursable export is Vendor Bill', () => {
+                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), true)).toBe(false);
             });
 
-            it('returns true when Intacct non-reimbursable export is Vendor Bill', () => {
-                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), true)).toBe(true);
+            it('returns false when Intacct non-reimbursable export is Vendor Bill', () => {
+                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), true)).toBe(false);
             });
 
-            it('returns true when QBO export destination is not set', () => {
-                expect(hasVendorFeature(buildQBOPolicy(undefined), true)).toBe(true);
+            it('returns false when QBO export destination is not set', () => {
+                expect(hasVendorFeature(buildQBOPolicy(undefined), true)).toBe(false);
             });
 
             it('returns false when no supported connection exists on the policy', () => {
@@ -8950,7 +9151,7 @@ describe('PolicyUtils', () => {
                 expect(hasVendorFeature(undefined, true)).toBe(false);
             });
 
-            it('returns true for QBD Codat + CREDIT_CARD_CHARGE regardless of beta', () => {
+            it('returns true for QBD Codat + CREDIT_CARD_CHARGE when beta is enabled', () => {
                 // Given a QBD workspace correctly configured for vendor matching
                 const policy = createMock<Policy>({
                     connections: {
@@ -8964,12 +9165,12 @@ describe('PolicyUtils', () => {
                 });
 
                 // When checking with the beta on and off
-                // Then QBD workspace Vendors is available
+                // Then QBD requires the beta
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(true);
+                expect(hasVendorFeature(policy, false)).toBe(false);
             });
 
-            it('returns true for QBD CHECK export', () => {
+            it('returns false for QBD CHECK export even when beta is enabled', () => {
                 // Given a QBD workspace in CHECK export mode
                 const policy = createMock<Policy>({
                     connections: {
@@ -8982,9 +9183,9 @@ describe('PolicyUtils', () => {
                     },
                 });
 
-                // When checking workspace Vendors availability
-                // Then CHECK mode still exposes workspace Vendors
-                expect(hasVendorFeature(policy, true)).toBe(true);
+                // When checking with the beta on
+                // Then CHECK mode does not qualify
+                expect(hasVendorFeature(policy, true)).toBe(false);
             });
         });
 
@@ -9595,7 +9796,7 @@ describe('PolicyUtils', () => {
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.XERO);
             });
 
-            it('falls back to connected QBO when no export-active integration is configured', () => {
+            it('returns undefined when no integration is configured for vendor matching', () => {
                 const policy = createMock<Policy>({
                     ...createRandomPolicy(0),
                     connections: {
@@ -9607,7 +9808,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 });
-                expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+                expect(getActiveVendorMatchingIntegration(policy)).toBeUndefined();
             });
 
             it('returns undefined when policy is undefined', () => {
@@ -9632,7 +9833,7 @@ describe('PolicyUtils', () => {
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.QBD);
             });
 
-            it('returns QBD when QBD is connected outside CREDIT_CARD_CHARGE mode', () => {
+            it('returns undefined when QBD is connected but not in CREDIT_CARD_CHARGE mode', () => {
                 // Given a QBD workspace in CHECK mode
                 const policy = createMock<Policy>({
                     connections: {
@@ -9645,9 +9846,9 @@ describe('PolicyUtils', () => {
                     },
                 });
 
-                // When resolving the workspace vendor integration
-                // Then QBD is returned
-                expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.QBD);
+                // When resolving the active integration
+                // Then no vendor matching integration is active
+                expect(getActiveVendorMatchingIntegration(policy)).toBeUndefined();
             });
         });
 
@@ -9746,15 +9947,15 @@ describe('PolicyUtils', () => {
                 });
             });
 
-            it('falls back to generic empty state copy when no supported integration is active', () => {
+            it('falls back to QBO default copy when no supported integration is active', () => {
                 // Given a policy with no active vendor-matching integration
                 const policy = createMock<Policy>({...createRandomPolicy(0), connections: {}});
 
                 // When retrieving the vendor empty state
-                // Then the generic default messages are returned
+                // Then the QBO default messages are returned
                 expect(getVendorEmptyState(policy, translate)).toEqual({
-                    title: translate('workspace.common.noVendorsFound'),
-                    subtitle: translate('workspace.common.noVendorsFoundDescription'),
+                    title: translate('workspace.qbo.noAccountsFound'),
+                    subtitle: translate('workspace.qbo.noAccountsFoundDescription', 'QuickBooks Online'),
                 });
             });
         });
@@ -9856,7 +10057,6 @@ describe('PolicyUtils', () => {
                         [CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]: {
                             config: {
                                 export: {
-                                    nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE,
                                     nonReimbursableCreditCardChargeDefaultVendor: 'intacct_vendor_1',
                                 },
                             },
@@ -10372,6 +10572,25 @@ describe('PolicyUtils', () => {
                 expect(exporters).toContain('odoo-exporter@example.com');
             });
         });
+
+        describe('getIntegrationAccountingMethod', () => {
+            it('reads the Odoo export method, and treats a missing one as accrual', () => {
+                // Given one Odoo workspace that exports when reports are paid and one that never set an export method
+                const cashPolicy = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {[CONST.POLICY.CONNECTIONS.NAME.ODOO]: {config: {export: {accountingMethod: COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH}}}},
+                });
+                const unsetPolicy = createMock<Policy>({
+                    ...createRandomPolicy(1),
+                    connections: {[CONST.POLICY.CONNECTIONS.NAME.ODOO]: {config: {}}},
+                });
+
+                // When their accounting methods are read
+                // Then the cash workspace reads as cash, so its reports only offer export once paid, and the other falls back to accrual like the backend does
+                expect(getIntegrationAccountingMethod(cashPolicy, CONST.POLICY.CONNECTIONS.NAME.ODOO)).toBe(COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH);
+                expect(getIntegrationAccountingMethod(unsetPolicy, CONST.POLICY.CONNECTIONS.NAME.ODOO)).toBe(COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL);
+            });
+        });
     });
 
     describe('xero', () => {
@@ -10690,6 +10909,25 @@ describe('PolicyUtils', () => {
             expect(canChangeMemberTravelAccess(unprovisionedPolicy, member, true)).toBe(false);
             expect(canChangeMemberTravelAccess(travelPolicy, invitedMember, true)).toBe(false);
             expect(canChangeMemberTravelAccess(travelPolicy, undefined, true)).toBe(false);
+        });
+    });
+
+    describe('isCustomFieldType', () => {
+        it('accepts the member custom fields', () => {
+            // Given the last part of a member custom field link
+            // When it's checked
+            // Then both custom fields count, so their pages open
+            expect(isCustomFieldType('customField1')).toBe(true);
+            expect(isCustomFieldType('customField2')).toBe(true);
+        });
+
+        it('rejects other member subpages and prototype keys', () => {
+            // Given a tag visibility link with its orderWeight removed, and a link ending in a key every object inherits
+            // When they're checked
+            // Then neither counts, so the custom field page shows not found instead of a form for a field that doesn't exist
+            expect(isCustomFieldType('tag-visibility')).toBe(false);
+            expect(isCustomFieldType('constructor')).toBe(false);
+            expect(isCustomFieldType('__proto__')).toBe(false);
         });
     });
 });

@@ -27,39 +27,40 @@ function getTestBuildMessage(appPr?: number, mobileExpensifyPr?: number, mobileE
         [inputs[2]]: 'Web',
     };
 
-    const result = inputs.reduce(
-        (acc, platform) => {
-            const input = core.getInput(platform, {required: false});
+    const getBuildLinks = (platform: TupleToUnion<typeof inputs>): {link: string; qrCode: string} => {
+        const input = core.getInput(platform, {required: false});
 
-            if (!input) {
-                acc[platform] = {link: 'N/A', qrCode: 'N/A'};
-                return acc;
-            }
+        if (!input) {
+            return {link: 'N/A', qrCode: 'N/A'};
+        }
 
-            let link = '';
-            let qrCode = '';
-            switch (input) {
-                case 'success':
-                    link = core.getInput(`${platform}_LINK`);
-                    qrCode = `![${names[platform]}](https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${link})`;
-                    break;
-                case 'skipped':
-                    link = '⏩ SKIPPED ⏩';
-                    qrCode = `The build for ${names[platform]} was skipped`;
-                    break;
-                default:
-                    link = '❌ FAILED ❌';
-                    qrCode = `The QR code can't be generated, because the ${names[platform]} build failed`;
-            }
+        let link = '';
+        let qrCode = '';
+        switch (input) {
+            case 'success':
+                link = core.getInput(`${platform}_LINK`);
+                qrCode = `![${names[platform]}](https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${link})`;
+                break;
+            case 'skipped':
+                link = '⏩ SKIPPED ⏩';
+                qrCode = `The build for ${names[platform]} was skipped`;
+                break;
+            default:
+                link = '❌ FAILED ❌';
+                qrCode = `The QR code can't be generated, because the ${names[platform]} build failed`;
+        }
 
-            acc[platform] = {
-                link,
-                qrCode,
-            };
-            return acc;
-        },
-        {} as Record<TupleToUnion<typeof inputs>, {link: string; qrCode: string}>,
-    );
+        return {
+            link,
+            qrCode,
+        };
+    };
+
+    const result = {
+        ANDROID: getBuildLinks('ANDROID'),
+        IOS: getBuildLinks('IOS'),
+        WEB: getBuildLinks('WEB'),
+    };
 
     const message = `:test_tube::test_tube: Use the links below to test this adhoc build on Android, iOS${appPr ? ', and Web' : ''}. Happy testing! :test_tube::test_tube:
 Built from${appPr ? ` App PR Expensify/App#${appPr} with` : ''} ${getMobileExpensifySource(mobileExpensifyPr, mobileExpensifyRef)}.
