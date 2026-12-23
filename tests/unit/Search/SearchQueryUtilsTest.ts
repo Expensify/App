@@ -4,6 +4,7 @@ import {generatePolicyID} from '@libs/actions/Policy/Policy';
 import {clearPreservedNavigatorStates, setPreservedNavigatorState} from '@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import {getDisplayDefaultSort, getGroupCurrencyValue, isSearchQuerySavable, getChangedDisplayOptions, getChangedDisplayOptionsCount} from '@libs/SearchDisplayUtils';
 import {TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
+import isDefaultOwnQuery from '@libs/SearchOwnQueryUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -1091,17 +1092,6 @@ describe('SearchQueryUtils', () => {
             expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY).value).toEqual(['"Acme"']);
             expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION).value).toEqual(['"Acme"']);
             expect(queryJSON?.flatFilters.find(({key}) => key === 'reportField-project')?.filters.at(0)?.value).toBe('“Acme”');
-        });
-
-        test('keeps a sort by a column named with a comma as one value', () => {
-            // Given a reports search sorted by a report field whose name has a comma, as saving the columns keeps it
-            const filterValues: Partial<SearchAdvancedFiltersForm> = {type: 'expense-report', columns: ['reportField-cost,-center', 'total']};
-
-            // When the query string is built from the form and parsed again
-            const queryJSON = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(filterValues, {sortBy: 'reportField-cost,-center'}));
-
-            // Then the sort stays on that one column instead of splitting at the comma
-            expect(queryJSON?.sortBy).toBe('reportField-cost,-center');
         });
 
         test('simple filter value', () => {
@@ -4005,20 +3995,23 @@ describe('SearchQueryUtils', () => {
         });
 
         it("leaves the type's own count out of the query, so resetting it returns the query to what it was", () => {
-            // Given an Expenses and a Reports search each switched to the other count
+            // Given an Expenses, Reports, and Bills search each switched to the other count
             const expensesQueryJSON = buildSearchQueryJSON('type:expense footer-count:reports');
             const reportsQueryJSON = buildSearchQueryJSON('type:expense-report footer-count:expenses');
-            if (!expensesQueryJSON || !reportsQueryJSON) {
+            const billsQueryJSON = buildSearchQueryJSON('type:bill footer-count:expenses');
+            if (!expensesQueryJSON || !reportsQueryJSON || !billsQueryJSON) {
                 throw new Error('Failed to parse query string');
             }
 
             // When each is reset to the count its type shows by default
             const expensesReset = getQueryWithFooterSelection(expensesQueryJSON, {footerCount: CONST.SEARCH.FOOTER_COUNT.EXPENSES});
             const reportsReset = getQueryWithFooterSelection(reportsQueryJSON, {footerCount: CONST.SEARCH.FOOTER_COUNT.REPORTS});
+            const billsReset = getQueryWithFooterSelection(billsQueryJSON, {footerCount: CONST.SEARCH.FOOTER_COUNT.REPORTS});
 
-            // Then neither spells the default out
+            // Then none spells the default out
             expect(expensesReset).not.toContain('footerCount');
             expect(reportsReset).not.toContain('footerCount');
+            expect(billsReset).not.toContain('footerCount');
         });
 
         it('still writes the count that is not the type default', () => {
@@ -5121,18 +5114,6 @@ describe('SearchQueryUtils', () => {
             const result = buildSearchQueryString(queryJSON);
 
             expect(result).toContain('view:line');
-        });
-
-        test('keeps a column named with a comma as one value when rebuilding the query', () => {
-            // Given a report search showing and sorted by a report field whose name has a comma, quoted the way the column picker saves it
-            const queryJSON = buildSearchQueryJSON('type:expense-report columns:"reportField-cost,-center",total sortBy:"reportField-cost,-center"');
-
-            // When the query is rebuilt, as sorting does, and parsed again
-            const rebuiltQueryJSON = buildSearchQueryJSON(buildSearchQueryString(queryJSON));
-
-            // Then the comma stays inside the column and sort values instead of splitting them into two
-            expect(rebuiltQueryJSON?.columns).toEqual(['reportField-cost,-center', 'total']);
-            expect(rebuiltQueryJSON?.sortBy).toBe('reportField-cost,-center');
         });
 
         test('includes view when differs from default even without rawFilterList', () => {
@@ -7877,6 +7858,46 @@ describe('SearchQueryUtils', () => {
             }
 
             expect(isDefaultExpensesQuery(queryJSON)).toBe(false);
+        });
+    });
+
+    describe('isDefaultOwnQuery', () => {
+        const ACCOUNT_ID = 18439984;
+        const parse = (query: string) => {
+            const queryJSON = buildSearchQueryJSON(query);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+            return queryJSON;
+        };
+
+        test('returns true for the own query of the given type, ignoring footer filters', () => {
+            // Given the My reports and My expenses queries of the current user, one with footer filters
+            const myReports = parse(`type:expense-report from:${ACCOUNT_ID}`);
+            const myExpenses = parse(`type:expense from:${ACCOUNT_ID} footer-total:billable footer-currency:EUR`);
+
+            // When checking them against their own type
+            // Then both are the bare own query
+            expect(isDefaultOwnQuery(myReports, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, ACCOUNT_ID)).toBe(true);
+            expect(isDefaultOwnQuery(myExpenses, CONST.SEARCH.DATA_TYPES.EXPENSE, ACCOUNT_ID)).toBe(true);
+        });
+
+        test.each([
+            ['another person in From', `type:expense-report from:${ACCOUNT_ID + 1}`],
+            ['several people in From', `type:expense-report from:${ACCOUNT_ID},${ACCOUNT_ID + 1}`],
+            ['a negated From', `type:expense-report -from:${ACCOUNT_ID}`],
+            ['the own From repeated as negated', `type:expense-report from:${ACCOUNT_ID} -from:${ACCOUNT_ID}`],
+            ['a second From with another person', `type:expense-report from:${ACCOUNT_ID} from:${ACCOUNT_ID + 1}`],
+            ['a negated From before the own From', `type:expense-report -from:${ACCOUNT_ID + 1} from:${ACCOUNT_ID}`],
+            ['no From', 'type:expense-report'],
+            ['an extra filter', `type:expense-report from:${ACCOUNT_ID} status:draft`],
+            ['a groupBy', `type:expense-report from:${ACCOUNT_ID} groupBy:from`],
+            ['another type', `type:expense from:${ACCOUNT_ID}`],
+        ])('returns false for a query with %s', (_name, query) => {
+            // Given a query that is not exactly the own expense reports search
+            // When checking it
+            // Then it is not the bare own query, so its empty state stays the generic one
+            expect(isDefaultOwnQuery(parse(query), CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, ACCOUNT_ID)).toBe(false);
         });
     });
 

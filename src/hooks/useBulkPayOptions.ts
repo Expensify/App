@@ -3,8 +3,9 @@ import type {BankAccountMenuItem} from '@components/Search/types';
 
 import {isCurrencySupportedForGlobalReimbursement} from '@libs/actions/Policy/Policy';
 import {isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
+import {isBillReport as isBillReportUtil} from '@libs/BillUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {formatPaymentMethods, getBankAccountData, getBusinessBankAccountOptions, matchesCurrency} from '@libs/PaymentUtils';
+import {formatPaymentMethods, getBankAccountData, getBillBankAccountOptions, getBusinessBankAccountOptions, matchesCurrency} from '@libs/PaymentUtils';
 import {sortPoliciesByName} from '@libs/PolicyUtils';
 import {hasRequestFromCurrentAccount} from '@libs/ReportActionsUtils';
 import {
@@ -20,6 +21,8 @@ import useSettlementButtonPaymentMethods from '@libs/SettlementButtonUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
+import type PaymentMethod from '@src/types/onyx/PaymentMethod';
+import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -58,6 +61,37 @@ type UseBulkPayOptionReturnType = {
     businessBankAccountOptions: BankAccountMenuItem[] | undefined;
     shouldShowBusinessBankAccountOptions: boolean;
 };
+
+type BusinessBankAccountMenuItemParams = {
+    text: string;
+    description?: string;
+    icon: PaymentMethod['icon'];
+    iconStyles?: PaymentMethod['iconStyles'];
+    iconSize?: PaymentMethod['iconSize'];
+    methodID?: number;
+    fallbackIcon: IconAsset;
+};
+
+/** Returns a bulk pay menu item for a business bank account. */
+function buildBusinessBankAccountMenuItem({text, description, icon, iconStyles, iconSize, methodID, fallbackIcon}: BusinessBankAccountMenuItemParams): PopoverMenuItem {
+    const isFallbackIcon = typeof icon === 'number';
+    return {
+        text,
+        description,
+        icon: isFallbackIcon ? fallbackIcon : icon,
+        iconStyles: isFallbackIcon ? undefined : iconStyles,
+        iconWidth: isFallbackIcon ? undefined : iconSize,
+        iconHeight: isFallbackIcon ? undefined : iconSize,
+        key: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
+        shouldIgnoreKeyForRendering: true,
+        shouldIgnoreCompactStyle: true,
+        sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_PAY_MENU.BUSINESS_BANK_ACCOUNT,
+        additionalData: {
+            bankAccountID: methodID,
+            paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
+        },
+    };
+}
 
 /**
  * Returns the payment options for the selected reports or transactions when they are being paid for the first time.
@@ -99,6 +133,7 @@ function useBulkPayOptions({
     const isIOUReport = isIOUReportUtil(iouReport);
     const isExpenseReport = isExpenseReportUtil(iouReport);
     const isInvoiceReport = isInvoiceReportUtil(iouReport);
+    const isBillReport = isBillReportUtil(iouReport);
     const shouldShowPayElsewhereOption = !isInvoiceReport;
     const canUseBusinessBankAccount = isExpenseReport || (isIOUReport && selectedReportID && !hasRequestFromCurrentAccount(iouReport, accountID ?? CONST.DEFAULT_NUMBER_ID));
     const canUsePersonalBankAccount = isIOUReport;
@@ -173,6 +208,31 @@ function useBulkPayOptions({
         ];
     } else if (!selectedReportID || !selectedPolicyID) {
         bulkPayButtonOptions = undefined;
+    } else if (isBillReport) {
+        const billBankAccountOptions = getBillBankAccountOptions<PopoverMenuItem>({
+            currency,
+            bankAccounts: bankAccountList,
+            policyID: selectedPolicyID,
+            bankIcon: icons.Bank,
+            styles,
+            translate,
+            buildBankAccountOption: (baseOption, methodID) =>
+                buildBusinessBankAccountMenuItem({
+                    text: baseOption.text,
+                    description: baseOption.description,
+                    icon: baseOption.icon,
+                    iconStyles: baseOption.iconStyles,
+                    iconSize: baseOption.iconWidth,
+                    methodID,
+                    fallbackIcon: icons.Bank,
+                }),
+            buildAddBankAccountOption: (baseOption) => ({
+                ...baseOption,
+                sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_PAY_MENU.BUSINESS,
+            }),
+        });
+
+        bulkPayButtonOptions = [...billBankAccountOptions, {...paymentMethods[CONST.IOU.PAYMENT_TYPE.ELSEWHERE], sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_PAY_MENU.PAY_ELSEWHERE}];
     } else {
         bulkPayButtonOptions = [];
 
@@ -184,22 +244,17 @@ function useBulkPayOptions({
                 }
             } else {
                 for (const account of businessBankAccountOptionList) {
-                    bulkPayButtonOptions.push({
-                        text: account.text,
-                        description: account.description,
-                        icon: typeof account.icon === 'number' ? icons.Bank : account.icon,
-                        iconStyles: account.iconStyles,
-                        iconWidth: typeof account.icon === 'number' ? undefined : account.iconSize,
-                        iconHeight: typeof account.icon === 'number' ? undefined : account.iconSize,
-                        key: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
-                        shouldIgnoreKeyForRendering: true,
-                        shouldIgnoreCompactStyle: true,
-                        sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_PAY_MENU.BUSINESS_BANK_ACCOUNT,
-                        additionalData: {
-                            bankAccountID: account.methodID,
-                            paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
-                        },
-                    });
+                    bulkPayButtonOptions.push(
+                        buildBusinessBankAccountMenuItem({
+                            text: account.text,
+                            description: account.description,
+                            icon: account.icon,
+                            iconStyles: account.iconStyles,
+                            iconSize: account.iconSize,
+                            methodID: account.methodID,
+                            fallbackIcon: icons.Bank,
+                        }),
+                    );
                 }
             }
         }
