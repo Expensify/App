@@ -49,9 +49,6 @@ const translations = {
         billSubmitted: ({receiver}: {receiver: string}) => `sent this bill to ${receiver}`,
         invoiceCreated: ({sender}: {sender: string}) => `created this invoice on behalf of ${sender}`,
         invoiceSubmitted: ({receiver}: {receiver: string}) => `sent this invoice to ${receiver}`,
-        bill: 'Bill',
-        bills: 'Bills',
-        markAsPaid: 'Mark as paid',
         paymentFailed: 'We couldn’t pay this bill. Please try again.',
         createBill: 'Create bill',
         vendorEmail: 'Vendor email',
@@ -586,6 +583,8 @@ const translations = {
         submitViaPDF: 'Submit via PDF',
         print: 'Print',
         help: 'Help',
+        // @context Screen reader label of a button that collapses a section, a verb.
+        collapse: 'Collapse',
         collapsed: 'Collapsed',
         expand: 'Expand',
         expanded: 'Expanded',
@@ -4105,12 +4104,6 @@ const translations = {
         employeePays: 'Employee pays',
         errorMessage: "Currency conversion fee preference couldn't be changed. Please try again or contact support.",
     },
-    workflowsCreateApprovalsPage: {
-        title: 'Confirm',
-        header: 'Add more approvers or confirm',
-        additionalApprover: 'Additional approver',
-        submitButton: 'Add workflow',
-    },
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'Choose workflow',
         chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
@@ -4121,7 +4114,6 @@ const translations = {
         memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} will join this workflow.`,
         memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
         memberChangeDescription: ({member}: {member: string}) => `Changing the first approver moves only ${member} to a different workflow.`,
-        title: 'Edit approval workflow',
         deleteTitle: 'Delete approval workflow',
         deletePrompt: 'Are you sure you want to delete this approval workflow? All members will subsequently follow the default workflow.',
         hiddenRoutesTitle: 'Some reports will be routed differently',
@@ -4150,9 +4142,30 @@ const translations = {
         overSetAmount: 'Only for reports over a set amount',
         reportTotal: 'Report total',
         approvesOverAmount: ({approverName, amount}: {approverName: string; amount: string}) => `${approverName} only approves reports over ${amount}.`,
-        removeApprover: 'Remove approver',
-        next: 'Next',
-        enterAmountError: 'Please enter a valid amount',
+        enterAmountError: 'Enter an amount greater than zero.',
+        addCondition: 'Add condition',
+        editCondition: 'Edit condition',
+        whenShouldStepApprove: 'When should this step approve?',
+        stepApprovesOverAmount: ({amount}: {amount: string}) => `This step only approves reports over ${amount}.`,
+    },
+    workflowsApprovalPanel: {
+        newWorkflow: 'New workflow',
+        editWorkflow: 'Edit workflow',
+        whoIsThisFor: 'Who is this for?',
+        workflowAppliesTo: 'Workflow applies to',
+        searchMembers: 'Search members',
+        simple: 'Simple',
+        advanced: 'Advanced',
+        step: ({stepNumber}: {stepNumber: number}) => `Step ${stepNumber}`,
+        addApprover: 'Add approver',
+        addStep: 'Add step',
+        deleteStep: 'Delete step',
+        removeApprover: ({approverName}: {approverName: string}) => `Remove ${approverName}`,
+        ifReportIsOver: ({amount}: {amount: string}) => `If report is over <strong>${amount}</strong>`,
+        saveWorkflow: 'Save workflow',
+        removeAdvancedSettingsTitle: 'Remove Advanced settings?',
+        removeAdvancedSettingsPrompt: "Saving in Simple removes this workflow's conditions. Steps that only applied to reports over a set amount will apply to every report.",
+        saveAndRemove: 'Save and remove',
     },
     workflowsApprovalForkPage: {
         title: 'Approval fork',
@@ -6155,6 +6168,7 @@ const translations = {
             reportTitle: 'Report title',
             reportField: 'Report field',
             taxes: 'Taxes',
+            bill: 'Bill',
             bills: 'Bills',
             invoices: 'Invoices',
             perDiem: 'Per diem',
@@ -9405,7 +9419,7 @@ const translations = {
             }),
             tagVisibilityRequiredModal: {
                 title: 'Members must have at least one tag',
-                description: (tagListName: string) => `Select at least one ${tagListName} tag this member can use.`,
+                description: (tagListName: string) => `Select at least one ${tagListName} this member can use.`,
             },
             changeOfficeLocation: 'Change office location',
             changeWorkArrangement: 'Change work arrangement',
@@ -13281,6 +13295,8 @@ const translations = {
         chatWelcomeMessage: 'Chat welcome message',
         // @context Screen reader label of the avatar at the top of a chat, which opens that chat's details page. chatName is the chat's name, such as a person, room or workspace.
         chatDetails: (chatName: string) => `${chatName} details`,
+        // @context Screen reader label of the arrow half of a split button that opens more options for the main button. buttonText is the main button's text, such as Submit.
+        moreButtonOptions: (buttonText: string) => `More options for ${buttonText}`,
         navigatesToChat: 'Navigates to a chat',
         newMessageLineIndicator: 'New message line indicator',
         chatMessage: 'Chat message',
@@ -13300,6 +13316,12 @@ const translations = {
         openActionsMenu: 'Open actions menu',
         // @context Screen reader label of the + button in the Ask Concierge box on Home. It must differ from the floating + button's "Open actions menu" on the same screen.
         openConciergeActionsMenu: 'Open Concierge actions menu',
+        // @context Screen reader label of a message input in a chat or in the Ask Concierge box, a noun. Its placeholder is an example prompt, so this names the input instead.
+        message: 'Message',
+        // @context Screen reader label of the input that edits an already sent chat message, so it differs from the main message input.
+        editMessage: 'Edit message',
+        // @context Screen reader label of the red dot that marks an error, such as next to a form error message, a noun.
+        error: 'Error',
         selectAllCategories: 'Select all categories',
         selectAllDistanceRates: 'Select all distance rates',
         selectAllTags: 'Select all tags',

@@ -14,7 +14,7 @@ import type * as WorkflowUtils from '@libs/WorkflowUtils';
 import ChooseMemberApprovalWorkflow from '@pages/workspace/workflows/approvals/ChooseMemberApprovalWorkflow';
 import WorkspaceWorkflowsApprovalsApproverPage from '@pages/workspace/workflows/approvals/WorkspaceWorkflowsApprovalsApproverPage';
 
-import {clearApprovalWorkflowApprover, selectApprovalWorkflowForEdit} from '@userActions/Workflow';
+import {clearApprovalWorkflowStepApprover, selectApprovalWorkflowForEdit} from '@userActions/Workflow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -131,12 +131,11 @@ async function editWorkflowWithRemovedApprover() {
     await waitForBatchedUpdatesWithAct();
 }
 
-/** A new workflow for Dave's reports, where Erin approves the ones over 1,000.00 after Bob, as the admin sees it on its summary page. */
+/** A new workflow for Dave's reports, where Erin approves the ones over 1,000.00 after Bob, as the admin sees it in the panel. */
 async function startNewWorkflowWithOverLimitApprover() {
     await act(async () => {
         await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
             ...INITIAL_APPROVAL_WORKFLOW,
-            isInitialFlow: false,
             members: [{email: DAVE_EMAIL, displayName: 'dave'}],
             approvers: [
                 {email: BOB_EMAIL, displayName: 'bob'},
@@ -149,7 +148,7 @@ async function startNewWorkflowWithOverLimitApprover() {
 
 async function renderPage(
     approverIndex: number,
-    routeName: typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER | typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER_CHANGE = SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER_CHANGE,
+    routeName: typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER = SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER,
     chooserApproverEmail?: string,
 ) {
     const result = render(
@@ -753,7 +752,7 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draftAfterChooserBack);
     });
 
-    it('lets the admin drop just the approver who left so the previous approver becomes final', async () => {
+    it('lets the admin take just the approver who left off their step', async () => {
         // Given the edited workflow Bob > Erin > an approver who left the workspace
         expect(await getApproverEmails()).toEqual([BOB_EMAIL, ERIN_EMAIL, REMOVED_EMAIL]);
 
@@ -768,8 +767,8 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         // When the admin taps that selected row
         await tapRow(REMOVED_EMAIL);
 
-        // Then only that approver is dropped, so Erin is the final approver, and the admin is taken back to the workflow
-        expect(await getApproverEmails()).toEqual([BOB_EMAIL, ERIN_EMAIL]);
+        // Then only that approver is taken off, leaving their step empty for the admin to fill or delete in the editor, and the admin is taken back to the workflow
+        expect(await getApproverEmails()).toStrictEqual([BOB_EMAIL, ERIN_EMAIL, undefined]);
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(POLICY_ID, BOB_EMAIL, undefined), {compareParams: false});
     });
 
@@ -787,8 +786,8 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         await renderPage(1);
         // When the selected secondary approver is removed from their own page
         await tapRow(BOB_EMAIL);
-        // Then their step is removed and the return route retains the moved member
-        expect(await getApproverEmails()).toEqual([ADMIN_EMAIL, ERIN_EMAIL]);
+        // Then their step stays empty for the admin to fill or delete in the editor, and the return route retains the moved member
+        expect(await getApproverEmails()).toStrictEqual([ADMIN_EMAIL, undefined, ERIN_EMAIL]);
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(POLICY_ID, ADMIN_EMAIL, undefined, DAVE_EMAIL), {compareParams: false});
     });
 
@@ -804,7 +803,7 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
 
         // When the approver who left is removed from their slot and the admin opens that now empty slot
         await act(async () => {
-            clearApprovalWorkflowApprover({approverIndex: 2, currentApprovalWorkflow: await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)});
+            clearApprovalWorkflowStepApprover({approverIndex: 2, currentApprovalWorkflow: await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)});
         });
         await waitForBatchedUpdatesWithAct();
         await renderPage(2);
@@ -824,7 +823,7 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the admin opens her place from the workflow and picks the admin instead
-        await renderPage(1, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+        await renderPage(1);
         await tapRow(ADMIN_EMAIL);
 
         // Then the admin only gets the reports over 1,000.00, since that belongs to the place rather than to Erin
@@ -861,7 +860,7 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the admin opens Bob's place from the workflow and picks Frank instead
-        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+        await renderPage(0);
         await tapRow(frankEmail);
 
         // Then Frank becomes the first approver and the admin goes straight back to the workflow, since every report reaches the first approver and there's nothing more to set
@@ -870,32 +869,33 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         expect(Navigation.goBack).toHaveBeenCalled();
     });
 
-    it('takes the admin back to the approver they were changing in a new workflow', async () => {
-        // Given the admin opened Erin's page from a new workflow and went on to change her
+    it('takes the admin back to the panel of a new workflow when they leave the picker without picking anyone', async () => {
+        // Given the admin opened Erin's step from a new workflow
         await startNewWorkflowWithOverLimitApprover();
         await renderPage(1);
 
         // When they go back without picking anyone
         jest.mocked(ApproverSelectionList).mock.lastCall?.[0].onBackButtonPress();
 
-        // Then they return to Erin's page, which is still open under the picker, rather than skipping past it to the workflow
-        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(POLICY_ID, 1), {compareParams: false});
+        // Then they return to the panel the picker was opened from
+        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(POLICY_ID), {compareParams: false});
     });
 
-    it('removes the step of an approver unselected on their own page instead of leaving it empty', async () => {
-        // Given the edited workflow Bob > Erin > an approver who left the workspace, where the admin opened Erin's page and went on to change her
+    it('keeps the step of an approver unselected in the picker, empty, instead of removing it', async () => {
+        // Given the edited workflow Bob > Erin > an approver who left the workspace, where the admin opened Erin's step
         await renderPage(1);
 
         // When they unselect Erin
         await tapRow(ERIN_EMAIL);
 
-        // Then her step is gone and the approver after her moves up, rather than an empty step staying between Bob and them
-        expect(await getApproverEmails()).toEqual([BOB_EMAIL, REMOVED_EMAIL]);
+        // Then her step stays in place without an approver, the same as removing her from the step in the editor, so the steps after it don't move
+        expect(await getApproverEmails()).toStrictEqual([BOB_EMAIL, undefined, REMOVED_EMAIL]);
+        expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
     it('keeps the first step when its approver is unselected, since every workflow needs one', async () => {
         // Given the edited workflow Bob > Erin > an approver who left the workspace, where the admin opened Bob's place
-        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+        await renderPage(0);
 
         // When they unselect Bob
         await tapRow(BOB_EMAIL);
@@ -904,16 +904,17 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         expect(await getApproverEmails()).toEqual([undefined, ERIN_EMAIL, REMOVED_EMAIL]);
     });
 
-    it('takes the admin back to a new workflow after removing the approver they were changing', async () => {
-        // Given the admin opened Erin's page from a new workflow and went on to change her
+    it('keeps the condition of a step in a new workflow when its approver is unselected', async () => {
+        // Given the admin opened Erin's step from a new workflow, where her step only gets the reports over 1,000.00
         await startNewWorkflowWithOverLimitApprover();
         await renderPage(1);
 
         // When they unselect Erin
         await tapRow(ERIN_EMAIL);
 
-        // Then she's taken out of the workflow, and the admin goes back to it since her page has nothing left to edit
-        expect(await getApproverEmails()).toEqual([BOB_EMAIL]);
+        // Then the step stays with its condition, so the approver picked next only gets those reports too, and the admin goes back to the workflow
+        const approvalWorkflow = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        expect(approvalWorkflow?.approvers.at(1)).toEqual(expect.objectContaining({email: '', overLimitAmount: 100000}));
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(POLICY_ID), {compareParams: false});
     });
 });
