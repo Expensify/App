@@ -5701,12 +5701,9 @@ function navigateToSupportTicket(reportID: string | undefined) {
     Navigation.navigate(getReportRouteForCurrentContext({reportID}));
 }
 
-/**
- * Removes the report after failure to create. Also removes it's related report actions and next step from Onyx.
- */
+/** Removes a report after creation fails, along with its metadata, actions, linked transactions, and child reports. */
 function removeFailedReport(reportID: string | undefined) {
-    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, null);
-    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, null);
+    deleteReport(reportID, true);
 }
 
 /** Add a policy report (workspace room) optimistically and navigate to it. */

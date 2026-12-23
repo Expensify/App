@@ -1,4 +1,5 @@
 import {clearBillPaymentError, createBill, payBill} from '@libs/actions/BillPay';
+import {removeFailedReport} from '@libs/actions/Report';
 import {getSearchPayOnyxData} from '@libs/actions/Search';
 import {write} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -14,6 +15,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import {getOnyxData, getRequiredOnyxUpdate, getRequiredWriteCall} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -191,7 +193,53 @@ describe('Bill Pay actions', () => {
             pendingFields: {createReport: null},
             errorFields: {createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed', ERROR_KEY)},
         });
+        expect(getRequiredOnyxUpdate(onyxData, 'failureData', reportActionsKey, Onyx.METHOD.MERGE, true).value).toEqual({
+            [createdReportActionID]: {pendingAction: null},
+            [reportActionID]: {pendingAction: null},
+            [submittedReportActionID]: {pendingAction: null},
+        });
         expect(getRequiredOnyxUpdate(onyxData, 'failureData', transactionKey, Onyx.METHOD.MERGE, true).value).toEqual({pendingAction: null});
+        expect(getRequiredOnyxUpdate(onyxData, 'failureData', threadReportKey, Onyx.METHOD.MERGE, true).value).toEqual({pendingFields: null});
+        expect(getRequiredOnyxUpdate(onyxData, 'failureData', threadActionsKey, Onyx.METHOD.MERGE, true).value).toEqual({
+            [createdReportActionIDForThread]: {pendingAction: null},
+        });
+    });
+
+    it('removes the optimistic bill, transaction, thread, and metadata when the creation error is dismissed', async () => {
+        // Given a bill whose optimistic data was applied and whose Bill_Create request failed
+        await Onyx.clear();
+        const reportID = createBill({
+            domain: 'receiver.com',
+            submitterEmail: 'vendor@vendor.com',
+            merchant: 'Office chairs',
+            amount: 12500,
+            currency: CONST.CURRENCY.USD,
+            date: '2026-12-01',
+            receiverAccountID: 99,
+            receiverEmail: 'receiver@receiver.com',
+            currentUserAccountID: 42,
+            getCurrencyDecimals,
+        });
+        const [, params, onyxData] = jest.mocked(write).mock.calls.at(0) ?? [];
+        const transactionID = params && 'transactionID' in params ? String(params.transactionID) : '';
+        const transactionThreadReportID = params && 'transactionThreadReportID' in params ? String(params.transactionThreadReportID) : '';
+
+        await Onyx.update(onyxData?.optimisticData ?? []);
+        await Onyx.update(onyxData?.failureData ?? []);
+        await waitForBatchedUpdates();
+
+        // When the user dismisses the bill creation error
+        removeFailedReport(reportID);
+        await waitForBatchedUpdates();
+
+        // Then the bill report, its transaction, its thread, and their metadata and actions are all removed from Onyx
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toBeUndefined();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`)).toBeUndefined();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`)).toBeUndefined();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`)).toBeUndefined();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`)).toBeUndefined();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${transactionThreadReportID}`)).toBeUndefined();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`)).toBeUndefined();
     });
 
     it('marks a bill as paid with PayMoneyRequest and shows the pay action right away', () => {

@@ -25,7 +25,7 @@ Onyx.connectWithoutView({
     callback: (value) => (allReportActions = value),
 });
 
-/** Deletes a report, along with its reportActions, any linked reports, and any linked IOU report. */
+/** Deletes a report, along with its metadata, reportActions, linked transactions, and any linked child or IOU reports. */
 function deleteReport(reportID: string | undefined, shouldDeleteChildReports = false) {
     if (!reportID) {
         Log.warn('[Report] deleteReport called with no reportID');
@@ -34,6 +34,7 @@ function deleteReport(reportID: string | undefined, shouldDeleteChildReports = f
     const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
     const onyxData: Record<string, null> = {
         [`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: null,
+        [`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`]: null,
         [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]: null,
     };
 
@@ -45,6 +46,9 @@ function deleteReport(reportID: string | undefined, shouldDeleteChildReports = f
         .map((reportAction) => getOriginalMessage(reportAction)?.IOUTransactionID);
 
     for (const transactionID of new Set(transactionIDs)) {
+        if (!transactionID) {
+            continue;
+        }
         onyxData[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] = null;
     }
 
@@ -52,7 +56,7 @@ function deleteReport(reportID: string | undefined, shouldDeleteChildReports = f
 
     if (shouldDeleteChildReports) {
         for (const reportAction of Object.values(reportActionsForReport ?? {})) {
-            if (!reportAction.childReportID) {
+            if (!reportAction?.childReportID) {
                 continue;
             }
             deleteReport(reportAction.childReportID, shouldDeleteChildReports);
