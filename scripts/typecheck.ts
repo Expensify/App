@@ -43,9 +43,6 @@ const NATIVE_BASELINE_PATH = 'config/typescript/native-baseline.tsv';
 const UPDATE_FILES_COMMAND = 'TYPECHECK_BASELINE_UPDATE=<path>[,<path>...] npm run typecheck';
 const UPDATE_ALL_COMMAND = 'TYPECHECK_BASELINE_UPDATE=ALL npm run typecheck';
 
-/** Projects skipped because the mapped project checks all their files with the same options, so checking both would check them twice. */
-const COVERED_PROJECTS = new Map([['tsconfig.app.web.json', 'tsconfig.app.web.tests.json']]);
-
 type ProjectOutcome = {
     passed: boolean;
     output: string;
@@ -97,6 +94,19 @@ async function getReferencedProjects(): Promise<string[]> {
     return references;
 }
 
+/** The projects a project references, relative to the repo root, read like the root solution's. */
+async function getProjectReferences(project: string): Promise<string[]> {
+    const result = await $`${tsc} -p ${project} --showConfig`.cwd(projectRoot).quiet().nothrow();
+    if (result.exitCode !== 0) {
+        throw new Error(`Could not read the references of ${project}:\n${result.stderr.toString()}`);
+    }
+    const config: unknown = JSON.parse(result.stdout.toString());
+    if (!isRecord(config) || config.references === undefined) {
+        return [];
+    }
+    return readReferencePaths(config).map((reference) => path.relative(projectRoot, path.resolve(projectRoot, path.dirname(project), reference)));
+}
+
 /**
  * Fail loudly when a root-level project is missing from `tsconfig.json`'s `references`.
  *
@@ -107,8 +117,8 @@ async function getReferencedProjects(): Promise<string[]> {
 function assertEveryRootProjectIsReferenced(references: string[]) {
     const referenced = new Set(references.map((reference) => path.basename(reference)));
     const unreferenced = readdirSync(projectRoot)
-        // `tsconfig.base.json` holds shared options rather than files, so it is not a project.
-        .filter((entry) => /^tsconfig\..+\.json$/.test(entry) && entry !== 'tsconfig.base.json')
+        // `tsconfig.base.json` and `tsconfig.web.base.json` hold shared options rather than files, so they are not projects.
+        .filter((entry) => /^tsconfig\..+\.json$/.test(entry) && !entry.endsWith('.base.json'))
         .filter((entry) => !referenced.has(entry));
     if (unreferenced.length > 0) {
         throw new Error(`These projects are not referenced by tsconfig.json, so nothing type-checks them: ${unreferenced.join(', ')}`);
@@ -311,80 +321,13 @@ async function checkNativeDomLibraries(): Promise<ProjectOutcome> {
     };
 }
 
-/** A covered project is still checked on its own when its covering project isn't in the run. */
-function getSkippedProjects(projects: string[]): Array<{project: string; coveringProject: string}> {
-    const projectNames = new Set(projects.map((project) => path.normalize(project)));
-    return projects.flatMap((project) => {
-        const coveringProject = COVERED_PROJECTS.get(path.normalize(project));
-        return coveringProject && projectNames.has(coveringProject) ? [{project, coveringProject}] : [];
-    });
-}
-
-async function listProgramFiles(project: string): Promise<string[]> {
-    const result = await $`${tsc} -p ${project} --listFilesOnly`.cwd(projectRoot).quiet().nothrow();
-    if (result.exitCode !== 0) {
-        throw new Error(`Could not list the files in ${project}:\n${result.stdout.toString()}${result.stderr.toString()}`);
-    }
-    return result.stdout.toString().split('\n').filter(Boolean);
-}
-
-/** The files a project's `include` matches, without the ones its program only reaches through imports. */
-async function listIncludedFiles(project: string): Promise<string[]> {
-    const result = await $`${tsc} -p ${project} --showConfig`.cwd(projectRoot).quiet().nothrow();
-    if (result.exitCode !== 0) {
-        throw new Error(`Could not read ${project}:\n${result.stdout.toString()}${result.stderr.toString()}`);
-    }
-    const config: unknown = JSON.parse(result.stdout.toString());
-    const files: unknown[] = isRecord(config) && Array.isArray(config.files) ? config.files : [];
-    return files.filter((file): file is string => typeof file === 'string').map((file) => path.resolve(projectRoot, path.dirname(project), file));
-}
-
-async function checkCoveredProject(project: string, coveringProject: string): Promise<ProjectOutcome> {
-    try {
-        const [files, coveringFiles, includedFiles, coveringIncludedFiles] = await Promise.all([
-            listProgramFiles(project),
-            listProgramFiles(coveringProject),
-            listIncludedFiles(project),
-            listIncludedFiles(coveringProject),
-        ]);
-        const problems: string[] = [];
-
-        const checkedFiles = new Set(coveringFiles);
-        const uncheckedFiles = files.filter((file) => !checkedFiles.has(file));
-        if (uncheckedFiles.length > 0) {
-            problems.push(
-                [
-                    `${project} is type-checked through ${coveringProject}, but ${pluralize(uncheckedFiles.length, 'file')} of its program ${uncheckedFiles.length === 1 ? "isn't" : "aren't"} in ${coveringProject}, so nothing type-checks ${uncheckedFiles.length === 1 ? 'it' : 'them'}:`,
-                    ...uncheckedFiles.map((file) => `    ${path.relative(projectRoot, file)}`),
-                    `Add the missing paths to the \`include\` of ${coveringProject}.`,
-                ].join('\n'),
-            );
-        }
-
-        // The covering project checks its own files, like tests, with their globals declared, so a test helper that app
-        // code imports would pass where the skipped project reported it.
-        const ownFiles = new Set(includedFiles);
-        const coveringOnlyFiles = new Set(coveringIncludedFiles.filter((file) => !ownFiles.has(file)));
-        const importedFiles = files.filter((file) => coveringOnlyFiles.has(file));
-        if (importedFiles.length > 0) {
-            problems.push(
-                [
-                    `${project} imports ${pluralize(importedFiles.length, 'file')} that only ${coveringProject} includes, where test-only code type-checks:`,
-                    ...importedFiles.map((file) => `    ${path.relative(projectRoot, file)}`),
-                    `Import these only from tests. A fixture without test code can go in the \`include\` of ${project}.`,
-                ].join('\n'),
-            );
-        }
-
-        return {passed: problems.length === 0, output: problems.join('\n\n')};
-    } catch (error) {
-        return {passed: false, output: error instanceof Error ? error.message : String(error)};
-    }
-}
-
 /** Type-check one project. Build mode doesn't check a project again when its build info file is current, and prints the errors recorded in that file. */
-async function typecheckProject(project: string): Promise<ProjectOutcome> {
-    const result = await $`${tsc} --build ${project}`.cwd(projectRoot).quiet().nothrow();
+/**
+ * `--build` also builds the projects this one references. Once this run has checked them, `-p` checks the project
+ * against their declarations without reporting their errors a second time.
+ */
+async function typecheckProject(project: string, referencesChecked = false): Promise<ProjectOutcome> {
+    const result = await $`${tsc} ${referencesChecked ? '-p' : '--build'} ${project}`.cwd(projectRoot).quiet().nothrow();
     const output = `${result.stdout.toString()}${result.stderr.toString()}`.trim();
     if (isNativeProject(project)) {
         return checkNativeBaseline(output, result.exitCode);
@@ -403,17 +346,27 @@ const cli = new CLI({
     ],
 });
 
-const requestedProjects = cli.positionalArgs.projects.length > 0 ? cli.positionalArgs.projects : await getReferencedProjects();
-const skippedProjects = getSkippedProjects(requestedProjects);
-const projects = requestedProjects.filter((project) => !skippedProjects.some((skipped) => skipped.project === project));
+const projects = cli.positionalArgs.projects.length > 0 ? cli.positionalArgs.projects : await getReferencedProjects();
 
-// All projects are checked concurrently. Projects share source files but each writes its own build
-// info file (`tsBuildInfoFile`), so there is nothing for concurrent builds to race over.
-// `--noEmit` lives in the configs because build mode rejects it as a flag.
-const checks = projects.map(async (project) => ({name: project, outcome: await typecheckProject(project)}));
-for (const {project, coveringProject} of skippedProjects) {
-    checks.push(checkCoveredProject(project, coveringProject).then((outcome) => ({name: `${project} (through ${coveringProject})`, outcome})));
+// Projects are checked concurrently, except that a project starts only after the projects it references, so
+// the declarations it reads are built once. Each project writes its own build info file (`tsBuildInfoFile`),
+// so there is nothing else for concurrent builds to race over. `--noEmit` lives in the configs because build
+// mode rejects it as a flag.
+const projectNames = new Map(projects.map((project) => [path.normalize(project), project]));
+const references = new Map(await Promise.all(projects.map(async (project) => [project, await getProjectReferences(project)] as const)));
+const outcomes = new Map<string, Promise<ProjectOutcome>>();
+function checkAfterReferences(project: string): Promise<ProjectOutcome> {
+    let outcome = outcomes.get(project);
+    if (!outcome) {
+        const projectReferences = references.get(project) ?? [];
+        const referencedInRun = projectReferences.flatMap((reference) => projectNames.get(path.normalize(reference)) ?? []);
+        const referencesChecked = referencedInRun.length > 0 && referencedInRun.length === projectReferences.length;
+        outcome = Promise.all(referencedInRun.map(checkAfterReferences)).then(() => typecheckProject(project, referencesChecked));
+        outcomes.set(project, outcome);
+    }
+    return outcome;
 }
+const checks = projects.map(async (project) => ({name: project, outcome: await checkAfterReferences(project)}));
 if (projects.some(isNativeProject)) {
     checks.push(checkNativeDomLibraries().then((outcome) => ({name: `${NATIVE_PROJECT} (DOM lib)`, outcome})));
 }

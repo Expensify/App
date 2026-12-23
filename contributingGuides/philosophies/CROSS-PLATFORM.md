@@ -49,8 +49,6 @@ If there is absolutely no other way to fix a bug, then the proper way of detecti
 
 Both include `src` without the other platform's files, so a shared file is checked once as web and once as native. A file with a `.native` sibling is still checked as native code too, until it's renamed `.web`, which takes it out of the native program.
 
-`npm run typecheck` checks the web side through `tsconfig.app.web.tests.json`, which adds the tests to `tsconfig.app.web.json`, so shared files aren't checked twice. When you add a path to the web project's `include`, add it there too, or `npm run typecheck` fails.
-
 ### - Platform-specific modules MUST share a contract
 Callers import `./foo`, and each platform resolves it to a different file, so nothing else checks that `foo.native.ts` exports what `foo.ts` does. Define the shared types in a `types.ts` next to the platform files and type each implementation with them, as described in [STYLE.md](../STYLE.md).
 
@@ -78,7 +76,9 @@ The native program still has known errors, so instead of a hard gate at 0 it's c
 
 ### Linting and tests
 - Type-aware lint picks the first project in the root `tsconfig.json` that includes a file. Shared files are linted with the web types, and `.native`, `.ios` and `.android` files with the native types.
-- Jest picks the app's platform files as iOS (`.ios`, `.native`, then the base file) but runs in jsdom, so a package with a `browser` export condition loads its web build. Its typecheck extends the web project, so a test of native-only code can see a library's web typings. Point the test at the library's native typings, or cast with a comment explaining why.
+- `tsconfig.jest.json` references the web project instead of checking `src` again: it reads app code from the declarations the web project emits, so app code is checked once, and without the Jest globals. App code can't import from `tests/` (TS6307); a test file that app code needs, like a Storybook fixture, goes in the web project's `include`.
+- Because the web project emits declarations, an exported value whose inferred type a declaration file can't name (TS2883, TS7056) needs an explicit type annotation.
+- Jest picks the app's platform files as iOS (`.ios`, `.native`, then the base file) but runs in jsdom, so a package with a `browser` export condition loads its web build. Its typecheck uses the web compiler options, so a test of native-only code can see a library's web typings. Point the test at the library's native typings, or cast with a comment explaining why.
 - Jest falls back to `.web` only when none of those files exists. So a bare import inside a `.web` file lands on the imported file's `.native` sibling when it has one, and a test of web code has to `jest.mock()` the path the code under test imports (the bare one), not the `.web` path.
 
 ### Dependency bumps

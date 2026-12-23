@@ -5,9 +5,7 @@
  */
 /* eslint-disable @typescript-eslint/naming-convention -- the rule names in this file are quoted object keys */
 /* eslint-disable import/extensions -- import/extensions forbids extensions, but Node ESM needs them on relative imports */
-import type {RuleSeverity} from 'eslint-config-expensify/oxlint';
-
-import {buildOxlintConfig, getPresetRuleEntry} from 'eslint-config-expensify/oxlint';
+import {buildOxlintConfig} from 'eslint-config-expensify/oxlint';
 
 // An oxlint override replaces a rule's options instead of merging them, so every block that sets
 // `no-restricted-imports` restates the full list, built from these.
@@ -176,47 +174,6 @@ const restrictedSyntax = [
     },
     {selector: 'LabeledStatement', message: 'Labels are a form of GOTO; using them makes code confusing and hard to maintain and understand.'},
     {selector: 'WithStatement', message: '`with` is disallowed in strict mode because it makes code impossible to predict and optimize. It is also deprecated.'},
-];
-
-// App code is type-checked with the tests' globals declared (see tsconfig.app.web.tests.json), so lint bans them there.
-const testGlobalNames = [
-    'afterAll',
-    'afterEach',
-    'base64FromArrayBuffer',
-    'base64ToArrayBuffer',
-    'beforeAll',
-    'beforeEach',
-    'createTransactionThreadReportMock',
-    'describe',
-    'expect',
-    'fail',
-    'fdescribe',
-    'fit',
-    'IS_REACT_ACT_ENVIRONMENT',
-    'it',
-    'jasmine',
-    'jest',
-    'jsi_registerMarkdownWorklet',
-    'jsi_setMarkdownRuntime',
-    'jsi_unregisterMarkdownWorklet',
-    'pending',
-    'setDocumentURL',
-    'setOptimisticDataForTransactionThreadPreviewMock',
-    'spyOn',
-    'test',
-    'xdescribe',
-    'xit',
-    'xtest',
-];
-
-type RestrictedGlobal = string | {name: string; message?: string};
-
-// An override replaces the root list, so it restates the browser preset's globals.
-const [browserRestrictedGlobalsSeverity, ...browserRestrictedGlobals] = await getPresetRuleEntry<RestrictedGlobal[]>('browser', 'no-restricted-globals');
-const appRestrictedGlobals: [RuleSeverity, ...RestrictedGlobal[]] = [
-    browserRestrictedGlobalsSeverity,
-    ...browserRestrictedGlobals,
-    ...testGlobalNames.map((name) => ({name, message: `\`${name}\` only exists in tests, so app code can't use it.`})),
 ];
 
 export default await buildOxlintConfig({
@@ -531,30 +488,6 @@ export default await buildOxlintConfig({
                 'testing-library/prefer-screen-queries': 'error',
             },
             jsPlugins: ['@dword-design/eslint-plugin-import-alias', 'eslint-plugin-testing-library'],
-        },
-        {
-            // The web app program's files.
-            files: [
-                'src/**/*',
-                'assets/**/*',
-                '.storybook/**/*',
-                'types/env.d.ts',
-                'config/rsbuild/**/*',
-                'config/proxyConfig.ts',
-                'wdyr.ts',
-                '__mocks__/reportData/**/*',
-                'tests/data/wise/wiseBankAccountFieldsGB.ts',
-                'modules/bootsplash/src/index.ts',
-            ],
-            excludeFiles: ['src/**/__mocks__/**'],
-            rules: {
-                'no-restricted-globals': appRestrictedGlobals,
-                'core/no-restricted-syntax': [
-                    'error',
-                    ...restrictedSyntax,
-                    {selector: 'TSQualifiedName[left.name=/^(jest|jasmine)$/]', message: "Jest types only exist in tests, so app code can't use them."},
-                ],
-            },
         },
         {
             files: ['**/*.{ts,tsx}'],

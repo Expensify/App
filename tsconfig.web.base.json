@@ -1,0 +1,17 @@
+{
+    "$schema": "https://json.schemastore.org/tsconfig",
+    // Compiler options of the web app, shared by the web project and the tests project that references it.
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+        // "react-native" resolves to RN's own types, the same file that imports of `react-native` load.
+        "types": ["react-native", "react-native-web"],
+        "lib": ["DOM", "ESNext"],
+        "moduleSuffixes": [".web", ""],
+        // The base config inherits the `react-native` condition from `expo/tsconfig.base`, which the web
+        // bundler (Rsbuild) never uses. With it, packages whose `exports` map the `react-native` condition
+        // to raw sources (e.g. `react-native-nitro-sqlite`) get typechecked from those sources instead of
+        // their published typings.
+        "customConditions": []
+    },
+    "files": []
+}

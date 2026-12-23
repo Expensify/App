@@ -1,37 +1,38 @@
 {
     "$schema": "https://json.schemastore.org/tsconfig",
-    "extends": "./tsconfig.base.json",
+    "extends": "./tsconfig.web.base.json",
     "compilerOptions": {
-        "tsBuildInfoFile": "./tsconfig.app.web.ts7.tsbuildinfo",
-        // "react-native" resolves to RN's own types, the same file that imports of `react-native` load.
-        "types": ["react-native", "react-native-web"],
-        "lib": ["DOM", "ESNext"],
-        "moduleSuffixes": [".web", ""],
-        // The base config inherits the `react-native` condition from `expo/tsconfig.base`, which the web
-        // bundler (Rsbuild) never uses. With it, packages whose `exports` map the `react-native` condition
-        // to raw sources (e.g. `react-native-nitro-sqlite`) get typechecked from those sources instead of
-        // their published typings.
-        "customConditions": []
+        // The tests project references this one and reads its declarations instead of checking the app again.
+        "composite": true,
+        "noEmit": false,
+        "emitDeclarationOnly": true,
+        "rootDir": ".",
+        "outDir": "./node_modules/.cache/typescript/app.web",
+        "tsBuildInfoFile": "./node_modules/.cache/typescript/app.web.ts7.tsbuildinfo"
     },
-    // tsconfig.app.web.tests.json repeats this `include` and `exclude`, so change both.
     "include": [
         "src",
         "assets",
         ".storybook/**/*",
         "types/env.d.ts",
-        // Not app directories, but the web program reaches into them: `src/App.tsx` imports
-        // `wdyr`, `src/libs/ApiUtils` imports `config/proxyConfig`, `.storybook` imports the
-        // Rsbuild config, and the Storybook stories import the shared report fixtures and two test
-        // fixtures. Listing them shows that they are part of this program, and scripts/typecheck.ts
-        // fails when app code imports a test file that isn't listed.
+        "src/**/*.json",
+        // Not app directories, but the web program reaches into them, and a composite project must list
+        // every file it loads: `src/App.tsx` imports `wdyr`, `src/libs/ApiUtils` imports
+        // `config/proxyConfig`, `UpdateRequired` imports `package.json`, `.storybook` imports the Rsbuild
+        // config and a test fixture, and the Storybook stories import the shared report fixtures and a
+        // test fixture.
         "wdyr.ts",
         "config/proxyConfig.ts",
         "config/rsbuild",
+        "package.json",
         "__mocks__/reportData",
-        "tests/data/wise/wiseBankAccountFieldsGB.ts",
         "tests/unit/currencyList.json",
-        "modules/bootsplash/src/index.ts"
+        "tests/data/wise/wiseBankAccountFieldsGB.ts",
+        "modules/bootsplash/src/index.ts",
+        "modules/bootsplash/src/types.ts"
     ],
+    // `getPermittedDecimalSeparator/index.ts` reuses the iOS implementation on iOS browsers.
+    "files": ["src/libs/getPermittedDecimalSeparator/index.ios.ts"],
     "exclude": [
         "**/node_modules/*",
         "**/dist/*",

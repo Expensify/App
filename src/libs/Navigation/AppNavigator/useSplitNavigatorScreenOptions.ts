@@ -33,7 +33,7 @@ const commonScreenOptions: PlatformStackNavigationOptions = {
     },
 };
 
-const useSplitNavigatorScreenOptions = (sidebarScreenName?: string) => {
+const useSplitNavigatorScreenOptions = (sidebarScreenName?: string): SplitNavigatorScreenOptions => {
     const themeStyles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
