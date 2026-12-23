@@ -19,6 +19,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import Accessibility from '@libs/Accessibility';
 import {clearDraftValues, setDraftValues} from '@libs/actions/FormActions';
 import Tab from '@libs/actions/Tab';
 import Log from '@libs/Log';
@@ -41,9 +42,10 @@ import INPUT_IDS from '@src/types/form/AddAgentRuleForm';
 import type SuggestedAgentRule from '@src/types/onyx/SuggestedAgentRule';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
+import type {ComponentRef} from 'react';
 import type {ValueOf} from 'type-fest';
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {AddAgentRuleFormID} from './AddAgentRuleWriteTab';
@@ -70,6 +72,8 @@ function AddAgentRulePage({
     const {isOffline} = useNetwork();
     const policy = usePolicy(policyID);
     const linkPressedRef = useRef(false);
+    const writeTabRef = useRef<ComponentRef<typeof View>>(null);
+    const shouldFocusWriteTabRef = useRef(false);
     const {showConfirmModal, closeModal} = useConfirmModal();
     const [activeTab, setActiveTab] = useState<AgentRuleTab>(CONST.TAB.AGENT_RULE.SUGGESTIONS);
     const [activeTabPolicyID, setActiveTabPolicyID] = useState(policyID);
@@ -80,6 +84,15 @@ function AddAgentRulePage({
 
     const hasDraftPrompt = !!draftValues?.[INPUT_IDS.PROMPT]?.trim();
     const [selectedSuggestion, setSelectedSuggestion] = useState<SuggestedAgentRule>();
+
+    useLayoutEffect(() => {
+        if (activeTab !== CONST.TAB.AGENT_RULE.WRITE || !shouldFocusWriteTabRef.current) {
+            return;
+        }
+        shouldFocusWriteTabRef.current = false;
+        // Wait for the selected state to commit before moving focus out of the now-hidden Suggestions panel.
+        Accessibility.moveAccessibilityFocus(writeTabRef.current);
+    }, [activeTab]);
 
     // A new Write tab stops the check of the previous tab. That check then cannot save its text. The page mounts a new
     // Write tab when the admin picks a suggestion, because the suggestion replaces the text. It also mounts one when the
@@ -144,6 +157,7 @@ function AddAgentRulePage({
             sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.AGENT_RULE_TAB.WRITE,
             title: translate('workspace.rules.agentRules.writeTab'),
             icon: icons.Pencil,
+            tabRef: writeTabRef,
         },
     ];
 
@@ -162,6 +176,11 @@ function AddAgentRulePage({
             return;
         }
         setActiveTab(key);
+    };
+
+    const createCustomRule = () => {
+        shouldFocusWriteTabRef.current = true;
+        setActiveTab(CONST.TAB.AGENT_RULE.WRITE);
     };
 
     const handleBackButtonPress = () => {
@@ -274,7 +293,7 @@ function AddAgentRulePage({
                         <AddAgentRuleSuggestionsTab
                             key={policyID}
                             onSelectSuggestion={selectSuggestion}
-                            onCreateCustomRule={() => setActiveTab(CONST.TAB.AGENT_RULE.WRITE)}
+                            onCreateCustomRule={createCustomRule}
                         />
                     </View>
                     {/* The Write tab stays mounted on Suggestions, so that a running check and its answer stay with the admin's text */}

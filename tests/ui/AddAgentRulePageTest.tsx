@@ -3,6 +3,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import usePolicy from '@hooks/usePolicy';
 
+import Accessibility from '@libs/Accessibility';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -21,6 +22,8 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+const mockWriteTabNode = {focus: jest.fn()};
 
 jest.mock('@hooks/useLazyAsset', () => ({
     useMemoizedLazyExpensifyIcons: jest.fn(() => ({Feed: 'Feed', Pencil: 'Pencil', Info: 'Info'})),
@@ -52,6 +55,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     dismissModal: jest.fn(),
 }));
 jest.mock('@libs/actions/Tab', () => ({setSelectedTab: jest.fn()}));
+jest.mock('@libs/Accessibility', () => ({moveAccessibilityFocus: jest.fn()}));
 jest.mock('@userActions/Policy/Rules', () => ({
     addPolicyAgentRule: jest.fn(),
     getAgentRuleSuggestions: jest.fn(),
@@ -77,13 +81,33 @@ jest.mock(
 jest.mock('@components/SidePanel/SidePanelButton', () => () => null);
 jest.mock('@components/TabSelector/TabSelectorBase', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
-    const {Pressable} = jest.requireActual<{Pressable: React.ComponentType<{accessibilityLabel?: string; onPress?: () => void}>}>('react-native');
-    return ({tabs, onTabPress}: {tabs: Array<{key: string; title: string}>; onTabPress: (key: string) => void}) =>
-        ReactModule.createElement(
+    const {Pressable} = jest.requireActual<{
+        Pressable: React.ComponentType<{accessibilityLabel?: string; accessibilityRole?: 'tab'; accessibilityState?: {selected: boolean}; onPress?: () => void}>;
+    }>('react-native');
+    return ({
+        tabs,
+        activeTabKey,
+        onTabPress,
+    }: {
+        tabs: Array<{key: string; title: string; tabRef?: React.Ref<{focus: () => void}>}>;
+        activeTabKey: string;
+        onTabPress: (key: string) => void;
+    }) => {
+        ReactModule.useImperativeHandle(tabs.find((tab) => tab.tabRef)?.tabRef, () => mockWriteTabNode);
+        return ReactModule.createElement(
             ReactModule.Fragment,
             null,
-            tabs.map((tab) => ReactModule.createElement(Pressable, {key: tab.key, accessibilityLabel: tab.title, onPress: () => onTabPress(tab.key)})),
+            tabs.map((tab) =>
+                ReactModule.createElement(Pressable, {
+                    key: tab.key,
+                    accessibilityRole: 'tab',
+                    accessibilityLabel: tab.title,
+                    accessibilityState: {selected: tab.key === activeTabKey},
+                    onPress: () => onTabPress(tab.key),
+                }),
+            ),
         );
+    };
 });
 jest.mock(
     '@components/TabSelector/TabSelectorContext',
@@ -405,6 +429,31 @@ describe('AddAgentRulePage', () => {
         expect(screen.getByText('WriteTab')).toBeVisible();
         expect(mockWriteTabMountCount).toBe(1);
         expect(await Onyx.get(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM_DRAFT)).toEqual({prompt: PROMPT});
+    });
+
+    it.each([false, true])('moves focus to the selected Write tab when creating a custom rule (existing draft: %s)', async (hasDraft) => {
+        // Given the admin is on Suggestions, with or without a previously written draft
+        if (hasDraft) {
+            await setAgentRuleDraft(PROMPT);
+        }
+        renderAddAgentRulePage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByLabelText('workspace.rules.agentRules.suggestionsTab'));
+        expect(Accessibility.moveAccessibilityFocus).not.toHaveBeenCalled();
+
+        // When the focused creation link is about to be hidden by the tab switch
+        fireEvent.press(screen.getByLabelText('CreateCustomRule'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then focus moves to the visible, selected tab instead of remaining in the hidden panel
+        expect(Accessibility.moveAccessibilityFocus).toHaveBeenCalledTimes(1);
+        expect(Accessibility.moveAccessibilityFocus).toHaveBeenCalledWith(mockWriteTabNode);
+        expect(screen.getByRole('tab', {name: 'workspace.rules.agentRules.writeTab', selected: true})).toBeOnTheScreen();
+        expect(screen.getByText('WriteTab')).toBeVisible();
+        expect(mockWriteTabMountCount).toBe(1);
+        if (hasDraft) {
+            expect(await Onyx.get(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM_DRAFT)).toEqual({prompt: PROMPT});
+        }
     });
 
     it('stops Enter from submitting the Write tab while the admin looks at Suggestions', async () => {
