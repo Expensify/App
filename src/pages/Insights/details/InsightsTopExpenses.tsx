@@ -10,6 +10,8 @@ import {useWideRHPActions} from '@components/WideRHPContextProvider';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useHoveredRowSeparators from '@hooks/useHoveredRowSeparators';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
@@ -64,6 +66,8 @@ type InsightsTopExpensesProps = {
 function InsightsTopExpenses({expenses, violationsByTransactionID, state, title, emptyText, viewAllQuery, onRetry}: InsightsTopExpensesProps) {
     const styles = useThemeStyles();
     const {translate, dateFnsLocale} = useLocalize();
+    const {cardMenuItemBleed, cardMenuItemPadding} = useLayoutSpacing();
+    const {isSeparatorAfterRowHidden, getRowHoverHandlers} = useHoveredRowSeparators();
     const {convertToDisplayString} = useCurrencyListActions();
     const isEmpty = state === INSIGHTS_DETAILS_SECTION_STATE.READY && expenses.length === 0;
 
@@ -154,38 +158,46 @@ function InsightsTopExpenses({expenses, violationsByTransactionID, state, title,
                     </Text>
                 )}
                 {expenses.map((item, index) => (
-                    <PressableWithFeedback
+                    <View
                         key={item.keyForList}
-                        onPress={() => openExpense(item)}
-                        accessibilityRole={CONST.ROLE.BUTTON}
-                        accessibilityLabel={getRowAccessibilityLabel(item)}
-                        sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_TOP_EXPENSE}
-                        wrapperStyle={styles.w100}
-                        hoverStyle={styles.hoveredComponentBG}
-                        style={[styles.ph4, styles.pv3, index < expenses.length - 1 && styles.borderBottom]}
+                        // The separators touching the hovered row disappear, so the rounded hover background doesn't sit between two lines.
+                        // A hidden separator keeps its height, so hovering a row doesn't shift the rows below.
+                        style={[styles.ph4, index < expenses.length - 1 && styles.borderBottom, isSeparatorAfterRowHidden(index) && styles.borderTransparent]}
                     >
-                        {violationsByTransactionID ? (
-                            <InsightsFlaggedExpenseRow
-                                expense={item}
-                                violations={violationsByTransactionID[item.transactionID] ?? []}
-                            />
-                        ) : (
-                            <TransactionItemRow
-                                transactionItem={item}
-                                report={item.report}
-                                policy={item.policy}
-                                shouldUseNarrowLayout
-                                isSelected={false}
-                                shouldShowTooltip
-                                shouldShowErrors={false}
-                                shouldShowCategoryOnNarrowLayout={false}
-                                dateColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                                amountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                                taxAmountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                                style={[styles.p0, styles.noBorderRadius]}
-                            />
-                        )}
-                    </PressableWithFeedback>
+                        <PressableWithFeedback
+                            onPress={() => openExpense(item)}
+                            accessibilityRole={CONST.ROLE.BUTTON}
+                            accessibilityLabel={getRowAccessibilityLabel(item)}
+                            sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_TOP_EXPENSE}
+                            wrapperStyle={styles.w100}
+                            {...getRowHoverHandlers(index)}
+                            hoverStyle={styles.hoveredComponentBG}
+                            // The wrapper pads the row like the section title, so the bleed lets the hover background stop short of the card edge while the content stays aligned with the title
+                            style={[cardMenuItemBleed, cardMenuItemPadding, styles.br2, styles.pv3]}
+                        >
+                            {violationsByTransactionID ? (
+                                <InsightsFlaggedExpenseRow
+                                    expense={item}
+                                    violations={violationsByTransactionID[item.transactionID] ?? []}
+                                />
+                            ) : (
+                                <TransactionItemRow
+                                    transactionItem={item}
+                                    report={item.report}
+                                    policy={item.policy}
+                                    shouldUseNarrowLayout
+                                    isSelected={false}
+                                    shouldShowTooltip
+                                    shouldShowErrors={false}
+                                    shouldShowCategoryOnNarrowLayout={false}
+                                    dateColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                                    amountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                                    taxAmountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                                    style={[styles.p0, styles.noBorderRadius]}
+                                />
+                            )}
+                        </PressableWithFeedback>
+                    </View>
                 ))}
             </View>
         </View>

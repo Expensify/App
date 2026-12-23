@@ -130,6 +130,8 @@ type PaymentMethodListItemProps = {
 
     threeDotsMenuItems?: PopoverMenuItem[];
     onThreeDotsMenuPress?: (e: PressEvent | undefined) => void;
+
+    /** Horizontal spacing and shape of the row's hover background. A row with status messages under it applies it to the whole block. */
     listItemStyle?: StyleProp<ViewStyle>;
 };
 
@@ -323,7 +325,8 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
             accessibilityLabel={
                 item.isGlobalReimbursementsEnabled ? [item.title, item.description, translate('walletPage.globalReimbursementsEnabled')].filter(Boolean).join(', ') : undefined
             }
-            style={[styles.paymentMethod, listItemStyle]}
+            // With status messages the group around the row takes the list item style, so the row and the messages share one hover background
+            style={[styles.paymentMethod, hasStatusMessages ? styles.ph0 : listItemStyle]}
         >
             <MenuItem.Row>
                 {!!item.icon && (
@@ -384,7 +387,7 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
         >
             {hasStatusMessages ? (
                 // The messages under the row share its hover and press colors
-                <MenuItem.Group>
+                <MenuItem.Group style={listItemStyle}>
                     {menuItem}
                     {!!connectionStatus?.message && (
                         <View style={styles.mb2}>
@@ -397,6 +400,7 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
                                 isActionDisabled={connectionStatus.isActionDisabled}
                                 statusTone={connectionStatus.statusTone}
                                 onLinkPress={connectionStatus.onLinkPress}
+                                shouldIncludeHorizontalPadding={false}
                             />
                         </View>
                     )}

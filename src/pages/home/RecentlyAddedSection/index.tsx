@@ -3,6 +3,7 @@ import WidgetContainer from '@components/WidgetContainer';
 import WidgetHeaderMenu from '@components/WidgetHeaderMenu';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useHoveredRowSeparators from '@hooks/useHoveredRowSeparators';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -29,7 +30,7 @@ import ROUTES from '@src/ROUTES';
 import {useIsFocused} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@selectors/Policy';
-import React, {useState} from 'react';
+import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import type {RecentlyAddedItem} from './useRecentlyAddedData';
@@ -47,7 +48,7 @@ function RecentlyAddedSection() {
     // The hovered receipt preview is a portal on document.body, so it isn't dismissed by navigation alone.
     // Once the screen blurs (e.g. after opening an expense), we hide the preview instead of leaving it floating over the RHP.
     const isFocused = useIsFocused();
-    const [hoveredRowIndex, setHoveredRowIndex] = useState<number | undefined>();
+    const {isSeparatorAfterRowHidden, getRowHoverHandlers} = useHoveredRowSeparators();
     const icons = useMemoizedLazyExpensifyIcons(['Receipt']);
     const {markReportRHPWidth} = useWideRHPActions();
     const {email: currentUserEmail, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
@@ -190,9 +191,8 @@ function RecentlyAddedSection() {
                         }}
                         shouldShowSeparator={index < transactions.length - 1}
                         // The separators touching the hovered row disappear, so the rounded hover background doesn't sit between two lines
-                        isSeparatorHidden={hoveredRowIndex === index || hoveredRowIndex === index + 1}
-                        onHoverIn={() => setHoveredRowIndex(index)}
-                        onHoverOut={() => setHoveredRowIndex((current) => (current === index ? undefined : current))}
+                        isSeparatorHidden={isSeparatorAfterRowHidden(index)}
+                        {...getRowHoverHandlers(index)}
                         shouldShowReceiptPreview={isFocused}
                         rowStyle={[cardRowHoverInset, styles.br2]}
                     />

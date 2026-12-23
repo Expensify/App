@@ -116,7 +116,7 @@ function WorkspaceFieldsSection({
     const styles = useThemeStyles();
     const {translate, localeCompare} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Plus']);
-    const {cardPadding, cardPaddingHorizontal, cardEdgeToEdge} = useLayoutSpacing();
+    const {cardPadding, cardRowHoverInset, cardEdgeToEdge} = useLayoutSpacing();
     const {showConfirmModal} = useConfirmModal();
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
@@ -166,7 +166,7 @@ function WorkspaceFieldsSection({
         <OfflineWithFeedback pendingAction={item.pendingAction}>
             <MenuItem.Root
                 sentryLabel={rowSentryLabel}
-                style={cardPaddingHorizontal}
+                style={[cardRowHoverInset, styles.br2]}
                 onPress={!item.isDisabled && canWrite ? callIfAuthenticated(() => navigateToFieldSettings(item), session) : undefined}
                 linkRoute={getLinkRouteIfAuthenticated(getSettingsRoute(policyID, item.fieldID), session)}
                 isDisabled={item.isDisabled}

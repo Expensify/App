@@ -4,8 +4,7 @@ import getBankIcon from '@components/Icon/BankIcons';
 import {loadIllustration} from '@components/Icon/IllustrationLoader';
 import type {IllustrationName} from '@components/Icon/IllustrationLoader';
 import MenuItem from '@components/MenuItem';
-import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
-import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
+import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -15,13 +14,17 @@ import Text from '@components/Text';
 import useChangeBankAccount from '@hooks/useChangeBankAccount';
 import {useMemoizedLazyAsset, useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import useResetBankAccountModal from '@hooks/useResetBankAccountModal';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {requestResetBankAccount, resetReimbursementAccount} from '@userActions/ReimbursementAccount';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import {authTokenTypeSelector} from '@src/selectors/Session';
 import type {ReimbursementAccount} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -48,6 +51,7 @@ function ConnectedVerifiedBankAccount({reimbursementAccount, onBackButtonPress, 
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
+    const [authTokenType] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
 
     const {icon, iconSize, iconStyles} = getBankIcon({bankName: reimbursementAccount?.achData?.bankName, styles});
 
@@ -116,24 +120,39 @@ function ConnectedVerifiedBankAccount({reimbursementAccount, onBackButtonPress, 
                             </MenuItem.Root>
                         </View>
                         <Text style={[styles.mv3]}>{translate('workspace.bankAccount.accountDescriptionWithCards')}</Text>
-                        <View style={styles.mhn5}>
-                            {shouldShowChangeBankAccount && (
-                                <MenuItemNavigation
-                                    sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.CONNECTED_CHANGE_BANK_ACCOUNT}
-                                    title={translate('workspace.bankAccount.changeBankAccount')}
-                                    icon={icons.Bank}
-                                    onPress={handleChangeBankAccount}
-                                    isDisabled={!!pendingAction || !isEmptyObject(errors)}
-                                />
-                            )}
-                            <MenuItemAction
-                                sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.CONNECTED_DISCONNECT_BANK_ACCOUNT}
-                                title={translate('workspace.bankAccount.disconnectBankAccount')}
-                                icon={icons.Close}
-                                onPress={requestResetBankAccount}
+                        {shouldShowChangeBankAccount && (
+                            <MenuItemSectionRoot
+                                sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.CONNECTED_CHANGE_BANK_ACCOUNT}
+                                onPress={callIfAuthenticated(handleChangeBankAccount, authTokenType)}
                                 isDisabled={!!pendingAction || !isEmptyObject(errors)}
-                            />
-                        </View>
+                            >
+                                <MenuItem.Row>
+                                    <MenuItem.Leading>
+                                        <MenuItem.Icon src={icons.Bank} />
+                                    </MenuItem.Leading>
+                                    <MenuItem.Content>
+                                        <MenuItem.Title>{translate('workspace.bankAccount.changeBankAccount')}</MenuItem.Title>
+                                    </MenuItem.Content>
+                                    <MenuItem.Trailing>
+                                        <MenuItem.Chevron />
+                                    </MenuItem.Trailing>
+                                </MenuItem.Row>
+                            </MenuItemSectionRoot>
+                        )}
+                        <MenuItemSectionRoot
+                            sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.CONNECTED_DISCONNECT_BANK_ACCOUNT}
+                            onPress={callIfAuthenticated(requestResetBankAccount, authTokenType)}
+                            isDisabled={!!pendingAction || !isEmptyObject(errors)}
+                        >
+                            <MenuItem.Row>
+                                <MenuItem.Leading>
+                                    <MenuItem.Icon src={icons.Close} />
+                                </MenuItem.Leading>
+                                <MenuItem.Content>
+                                    <MenuItem.Title>{translate('workspace.bankAccount.disconnectBankAccount')}</MenuItem.Title>
+                                </MenuItem.Content>
+                            </MenuItem.Row>
+                        </MenuItemSectionRoot>
                     </OfflineWithFeedback>
                 </Section>
             </ScrollView>

@@ -40,12 +40,12 @@ const GROUP: GroupedItem = {
     transactions: [],
 };
 
-function renderTable(comparisonCount?: number, isComparingPreviousPeriod = comparisonCount !== undefined) {
+function renderTable(comparisonCount?: number, isComparingPreviousPeriod = comparisonCount !== undefined, data = [GROUP]) {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
             <InsightsRankingTable
                 title="Top violations"
-                data={[GROUP]}
+                data={data}
                 groupBy={CONST.SEARCH.GROUP_BY.VIOLATION}
                 tableSpec={{groupColumnTitleKey: 'search.filters.groupBy.violation', secondaryMetric: CONST.SEARCH.CHART_METRIC.AMOUNT}}
                 comparison={comparisonCount === undefined ? undefined : {data: [{...GROUP, count: comparisonCount}], color: '#000000'}}
@@ -100,6 +100,36 @@ describe('Insights ranking table', () => {
 
         // Then the label includes every metric rather than just the violation name
         expect(row).toBeOnTheScreen();
+    });
+
+    it('hides the separators around a hovered row and brings them back on hover out', async () => {
+        // Given three rows, so the middle row has a separator above and below it
+        const groups: GroupedItem[] = [
+            GROUP,
+            {...GROUP, violation: 'overLimit', formattedViolation: 'Over limit', keyForList: 'group_overLimit', count: 8},
+            {...GROUP, violation: 'missingCategory', formattedViolation: 'Missing category', keyForList: 'group_missingCategory', count: 6},
+        ];
+        renderTable(undefined, false, groups);
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByTestId('insightsRankingTableRowSeparator-1')).not.toHaveStyle({borderColor: 'transparent'});
+        expect(screen.getByTestId('insightsRankingTableRowSeparator-2')).not.toHaveStyle({borderColor: 'transparent'});
+
+        // When the pointer enters the middle row
+        const middleRow = screen.getByRole(CONST.ROLE.ROW, {name: /^Over limit/});
+        fireEvent(middleRow, 'hoverIn');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both separators touching it disappear, so the rounded hover background doesn't sit between two lines
+        expect(screen.getByTestId('insightsRankingTableRowSeparator-1')).toHaveStyle({borderColor: 'transparent'});
+        expect(screen.getByTestId('insightsRankingTableRowSeparator-2')).toHaveStyle({borderColor: 'transparent'});
+
+        // When the pointer leaves the row
+        fireEvent(middleRow, 'hoverOut');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the separators come back
+        expect(screen.getByTestId('insightsRankingTableRowSeparator-1')).not.toHaveStyle({borderColor: 'transparent'});
+        expect(screen.getByTestId('insightsRankingTableRowSeparator-2')).not.toHaveStyle({borderColor: 'transparent'});
     });
 
     it('opens Spend with the chart filters and without the ranking limit', async () => {

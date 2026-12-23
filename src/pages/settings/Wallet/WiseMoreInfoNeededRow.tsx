@@ -34,6 +34,8 @@ function WiseMoreInfoNeededRow({bankAccountID}: WiseMoreInfoNeededRowProps) {
             actionText={translate('common.review')}
             onActionPress={() => Navigation.navigate(getWiseOnboardingStatusRoute(bankAccountID))}
             actionSentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.WISE_MORE_INFO_NEEDED_REVIEW}
+            // The bank account row's group already pads the messages under it
+            shouldIncludeHorizontalPadding={false}
         />
     );
 }

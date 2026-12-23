@@ -7,6 +7,7 @@ import Text from '@components/Text';
 import TextWithTooltip from '@components/TextWithTooltip';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
@@ -41,10 +42,17 @@ type InsightsBiggestChangeRowProps = {
     period: ChartPeriod;
     periodGroupBy: InsightsTimeGroupBy;
     violationStage: InsightsViolationStage | undefined;
+
+    /** Reports the hover to the list, which hides the separators touching this row */
+    onHoverIn: () => void;
+
+    /** Clears the hover reported by onHoverIn */
+    onHoverOut: () => void;
 };
 
-function InsightsBiggestChangeRow({dashboardID, change, groupByOption, asOfDate, period, periodGroupBy, violationStage}: InsightsBiggestChangeRowProps) {
+function InsightsBiggestChangeRow({dashboardID, change, groupByOption, asOfDate, period, periodGroupBy, violationStage, onHoverIn, onHoverOut}: InsightsBiggestChangeRowProps) {
     const styles = useThemeStyles();
+    const {cardMenuItemBleed, cardMenuItemPadding} = useLayoutSpacing();
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
     const {translate, numberFormat, preferredLocale, dateFnsLocale} = useLocalize();
@@ -94,7 +102,10 @@ function InsightsBiggestChangeRow({dashboardID, change, groupByOption, asOfDate,
             accessibilityRole={CONST.ROLE.BUTTON}
             accessibilityLabel={[title, amount, differenceLabel, percentage].filter(Boolean).join(', ')}
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_BIGGEST_CHANGE}
-            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph4, styles.pv3]}
+            onHoverIn={onHoverIn}
+            onHoverOut={onHoverOut}
+            // The list pads the row like the section title, so the bleed lets the hover background stop short of the card edge while the content stays aligned with the title
+            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, cardMenuItemBleed, cardMenuItemPadding, styles.br2, styles.pv3]}
             hoverStyle={styles.hoveredComponentBG}
         >
             {groupBy !== CONST.SEARCH.GROUP_BY.VIOLATION && (

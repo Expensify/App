@@ -4,6 +4,7 @@ import ChartOfflineState from '@components/Search/ChartOfflineState';
 import type {ChartPeriod} from '@components/Search/comparisonBuckets';
 import Text from '@components/Text';
 
+import useHoveredRowSeparators from '@hooks/useHoveredRowSeparators';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -85,6 +86,7 @@ function InsightsBiggestChanges({
 }: InsightsBiggestChangesProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isSeparatorAfterRowHidden, getRowHoverHandlers} = useHoveredRowSeparators();
     const rows = changes?.slice(0, CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT) ?? [];
 
     const comparison = summary ? getInsightsAverageComparison(summary) : undefined;
@@ -127,7 +129,9 @@ function InsightsBiggestChanges({
                     rows.map((change, index) => (
                         <View
                             key={getBiggestChangeItemKey(change)}
-                            style={index < rows.length - 1 && styles.borderBottom}
+                            // The separators touching the hovered row disappear, so the rounded hover background doesn't sit between two lines.
+                            // A hidden separator keeps its height, so hovering a row doesn't shift the rows below.
+                            style={[styles.ph4, index < rows.length - 1 && styles.borderBottom, isSeparatorAfterRowHidden(index) && styles.borderTransparent]}
                         >
                             <InsightsBiggestChangeRow
                                 dashboardID={dashboardID}
@@ -137,6 +141,7 @@ function InsightsBiggestChanges({
                                 period={period}
                                 periodGroupBy={periodGroupBy}
                                 violationStage={violationStage}
+                                {...getRowHoverHandlers(index)}
                             />
                         </View>
                     ))}

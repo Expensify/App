@@ -74,13 +74,35 @@ type InsightsRankingTableRowProps = {
 
     /** Zero-based data row position, excluding the header */
     rowIndex: number;
+
+    /** Whether the separator above the row is hidden, because this row or the one above it is hovered. Only a row that can be pressed is hovered. */
+    isSeparatorHidden?: boolean;
+
+    /** Reports the hover to the table, which hides the separators touching this row */
+    onHoverIn?: () => void;
+
+    /** Clears the hover reported by onHoverIn */
+    onHoverOut?: () => void;
 };
 
-function InsightsRankingTableRow({row, groupBy, countDimension, queryJSON, onPress, children, tableSpec, averageWidthPercent, rowIndex}: InsightsRankingTableRowProps) {
+function InsightsRankingTableRow({
+    row,
+    groupBy,
+    countDimension,
+    queryJSON,
+    onPress,
+    children,
+    tableSpec,
+    averageWidthPercent,
+    rowIndex,
+    isSeparatorHidden = false,
+    onHoverIn,
+    onHoverOut,
+}: InsightsRankingTableRowProps) {
     const {item, share, barWidthPercent, change} = row;
     const styles = useThemeStyles();
     const {translate, numberFormat} = useLocalize();
-    const {cardPaddingHorizontal} = useLayoutSpacing();
+    const {cardPaddingHorizontal, cardRowHoverInset} = useLayoutSpacing();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {formatValue} = useRankingTableValueColumn(tableSpec.secondaryMetric);
     const {getLabel, getFilterQuery} = CHART_GROUP_BY_CONFIG[groupBy];
@@ -131,9 +153,8 @@ function InsightsRankingTableRow({row, groupBy, countDimension, queryJSON, onPre
         }
     };
 
-    const rowStyle = shouldUseNarrowLayout
-        ? [cardPaddingHorizontal, styles.tableRowVerticalPaddingCompact, styles.gap3, rowIndex > 0 && styles.borderTop]
-        : [styles.flexRow, styles.gap5, styles.tableRowHeight, cardPaddingHorizontal, rowIndex > 0 && styles.borderTop];
+    const rowLayoutStyle = shouldUseNarrowLayout ? [styles.tableRowVerticalPaddingCompact, styles.gap3] : [styles.flexRow, styles.gap5, styles.tableRowHeight];
+    const separatorStyle = [rowIndex > 0 && styles.borderTop, isSeparatorHidden && styles.borderTransparent];
     const rowContent = shouldUseNarrowLayout ? (
         <>
             <View style={[styles.flexRow, styles.alignItemsStart, styles.gap3]}>
@@ -192,7 +213,7 @@ function InsightsRankingTableRow({row, groupBy, countDimension, queryJSON, onPre
     if (!isPressable) {
         return (
             <View
-                style={rowStyle}
+                style={[rowLayoutStyle, cardPaddingHorizontal, separatorStyle]}
                 // Without table semantics the row is one element, like the pressable row, so a screen reader reads it as a whole
                 accessible={!isTableSemanticsEnabled}
                 accessibilityLabel={isTableSemanticsEnabled ? undefined : accessibilityLabel}
@@ -203,18 +224,28 @@ function InsightsRankingTableRow({row, groupBy, countDimension, queryJSON, onPre
         );
     }
 
+    // The separator stays on a wrapper spanning the card, so it keeps its width while the hover background stops short of the card edge.
+    // It keeps its height when hidden, so hovering a row doesn't shift the rows below.
+    // On wide layouts the wrapper holds the row's minimum height, so the separator is counted inside it and the row stays as tall as before.
     return (
-        <PressableWithFeedback
-            onPress={openRow}
-            role={isTableSemanticsEnabled ? CONST.ROLE.ROW : CONST.ROLE.BUTTON}
-            accessibilityLabel={accessibilityLabel}
-            sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.TABLE_ROW}
-            style={rowStyle}
-            hoverStyle={styles.hoveredComponentBG}
-            {...getRowAccessibilityProps(isTableSemanticsEnabled, rowIndex)}
+        <View
+            testID={`insightsRankingTableRowSeparator-${rowIndex}`}
+            style={[separatorStyle, !shouldUseNarrowLayout && styles.tableRowHeight]}
         >
-            {rowContent}
-        </PressableWithFeedback>
+            <PressableWithFeedback
+                onPress={openRow}
+                role={isTableSemanticsEnabled ? CONST.ROLE.ROW : CONST.ROLE.BUTTON}
+                accessibilityLabel={accessibilityLabel}
+                sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.TABLE_ROW}
+                onHoverIn={onHoverIn}
+                onHoverOut={onHoverOut}
+                style={[shouldUseNarrowLayout ? rowLayoutStyle : [styles.flexRow, styles.gap5, styles.flexGrow1], cardRowHoverInset, styles.br2]}
+                hoverStyle={styles.hoveredComponentBG}
+                {...getRowAccessibilityProps(isTableSemanticsEnabled, rowIndex)}
+            >
+                {rowContent}
+            </PressableWithFeedback>
+        </View>
     );
 }
 
