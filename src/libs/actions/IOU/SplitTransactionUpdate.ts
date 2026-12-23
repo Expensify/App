@@ -331,6 +331,22 @@ function getExpenseReportIDsEmptiedBySplitUpdate(
     });
 }
 
+/**
+ * Resolves a report from the collection the caller passed in before falling back to the live Onyx store and the drafts.
+ * The caller's collection also holds reports that only the search results have, which the live store cannot see.
+ */
+function getReportForSplitUpdate(
+    reportID: string | undefined,
+    allReportsList: OnyxCollection<OnyxTypes.Report>,
+    reportDrafts: OnyxCollection<OnyxTypes.Report> | undefined,
+): OnyxEntry<OnyxTypes.Report> {
+    return getReportOrDraftReport({
+        reportID,
+        report: allReportsList?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`],
+        reportDraft: reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportID}`] ?? {},
+    });
+}
+
 function updateSplitTransactions({
     translate,
     allTransactionsList,
@@ -371,10 +387,7 @@ function updateSplitTransactions({
     isVendorMatchingBetaEnabled,
     accountIDToName,
 }: UpdateSplitTransactionsParams) {
-    const parentTransactionReport = getReportOrDraftReport({
-        reportID: transactionReport?.parentReportID,
-        reportDraft: reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${transactionReport?.parentReportID}`] ?? {},
-    });
+    const parentTransactionReport = getReportForSplitUpdate(transactionReport?.parentReportID, allReportsList, reportDrafts);
     // For selfDM-origin splits the caller can't resolve a real `expenseReport` (the draft/source
     // transaction lives in a selfDM chat whose parent isn't an expense report), so it ends up `undefined`
     let expenseReport: OnyxEntry<OnyxTypes.Report> = expenseReportFromParams;
@@ -410,10 +423,7 @@ function updateSplitTransactions({
         originalSelfDMReportID = chatReport?.reportID;
     }
 
-    const expenseReportParentChat = getReportOrDraftReport({
-        reportID: chatReport?.parentReportID,
-        reportDraft: reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${chatReport?.parentReportID}`] ?? {},
-    });
+    const expenseReportParentChat = getReportForSplitUpdate(chatReport?.parentReportID, allReportsList, reportDrafts);
     const originalTransactionID = transactionData?.originalTransactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID;
     const originalTransaction = allTransactionsList?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`];
     const originalTransactionDetails = getTransactionDetails(originalTransaction);
@@ -829,7 +839,7 @@ function updateSplitTransactions({
         // (see initSplitExpense), so we must not rely on it to detect workspace splits.
         const existingTransactionReport =
             splitTransaction?.reportID && splitTransaction.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID
-                ? getReportOrDraftReport({reportID: splitTransaction.reportID, reportDraft: reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${splitTransaction.reportID}`] ?? {}})
+                ? getReportForSplitUpdate(splitTransaction.reportID, allReportsList, reportDrafts)
                 : undefined;
         const isConfirmedWorkspaceTransaction = !!existingTransactionReport && !isSelfDM(existingTransactionReport);
         if (isConfirmedWorkspaceTransaction) {
@@ -841,18 +851,9 @@ function updateSplitTransactions({
         // check the report hierarchy. Skip this check for confirmed workspace transactions
         // because splitExpense.reportID may point to selfDM for navigation reasons only.
         if (!isSelfDMSplit && !isConfirmedWorkspaceTransaction) {
-            const splitExpenseReport = getReportOrDraftReport({
-                reportID: splitExpense.reportID,
-                reportDraft: reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${splitExpense.reportID}`] ?? {},
-            });
-            const splitExpenseParentReport = getReportOrDraftReport({
-                reportID: splitExpenseReport?.parentReportID,
-                reportDraft: reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${splitExpenseReport?.parentReportID}`] ?? {},
-            });
-            const splitExpenseChatReport = getReportOrDraftReport({
-                reportID: splitExpenseReport?.chatReportID,
-                reportDraft: reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${splitExpenseReport?.chatReportID}`] ?? {},
-            });
+            const splitExpenseReport = getReportForSplitUpdate(splitExpense.reportID, allReportsList, reportDrafts);
+            const splitExpenseParentReport = getReportForSplitUpdate(splitExpenseReport?.parentReportID, allReportsList, reportDrafts);
+            const splitExpenseChatReport = getReportForSplitUpdate(splitExpenseReport?.chatReportID, allReportsList, reportDrafts);
 
             if (isSelfDM(splitExpenseReport)) {
                 isSelfDMSplit = true;
@@ -942,7 +943,7 @@ function updateSplitTransactions({
                 selfDMReportID,
             },
             // For selfDM, use the selfDM report as the parent chat report so report actions are stored there
-            parentChatReport: isSelfDMSplit && selfDMReportID ? getReportOrDraftReport({reportID: selfDMReportID, reportDraft: {}}) : fallbackPolicyParentChatReport,
+            parentChatReport: isSelfDMSplit && selfDMReportID ? getReportForSplitUpdate(selfDMReportID, allReportsList, undefined) : fallbackPolicyParentChatReport,
             existingTransaction: originalTransaction,
         };
 

@@ -13,6 +13,7 @@ import Switch from '@components/Switch';
 import Text from '@components/Text';
 
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import useAllReports from '@hooks/useAllReports';
 import useAllTransactions from '@hooks/useAllTransactions';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -133,15 +134,14 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
 
     const allTransactions = useAllTransactions();
 
-    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
+    const allReports = useAllReports();
 
     const transaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(transactionID)}`];
     const originalTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(transaction?.comment?.originalTransactionID)}`];
 
     const report = useReportOrReportDraft(reportID);
-    const currentReport = report ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`];
-    const parentReport =
-        allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReport?.parentReportID}`] ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReport?.parentReportID}`];
+    const currentReport = report ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`];
+    const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReport?.parentReportID}`];
     const [currentReportOwnerLogin] = useAllPersonalDetails(personalDetailsLoginSelector(currentReport?.ownerAccountID));
     const [currentReportManagerLogin] = useAllPersonalDetails(personalDetailsLoginSelector(currentReport?.managerID));
     const currentReportSubmittedAndForwardedActions = useSubmittedAndForwardedReportActions(currentReport?.reportID);

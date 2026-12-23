@@ -11,6 +11,7 @@ import type {SplitListItemType} from '@components/SelectionList/ListItem/types';
 import TabSelector from '@components/TabSelector/TabSelector';
 
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import useAllReports from '@hooks/useAllReports';
 import useAllTransactions from '@hooks/useAllTransactions';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -50,6 +51,7 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getPolicyFromSearchData from '@libs/getPolicyFromSearchData';
 import {calculateSplitAmountFromPercentage, calculateSplitPercentagesFromAmounts} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -121,12 +123,15 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
 
     const [selectedTab] = useOnyx(`${ONYXKEYS.COLLECTION.SELECTED_TAB}${CONST.TAB.SPLIT_EXPENSE_TAB_TYPE}`);
     const [draftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
-    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
+    const allReports = useAllReports();
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const draftTransactionReport = useReportOrReportDraft(draftTransaction?.reportID);
-    const parentTransactionReport = useReportOrReportDraft(draftTransactionReport?.parentReportID);
+    const liveDraftTransactionReport = useReportOrReportDraft(draftTransaction?.reportID);
+    const draftTransactionReport = liveDraftTransactionReport ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(draftTransaction?.reportID)}`];
+    const liveParentTransactionReport = useReportOrReportDraft(draftTransactionReport?.parentReportID);
+    const parentTransactionReport = liveParentTransactionReport ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(draftTransactionReport?.parentReportID)}`];
     const expenseReport = draftTransactionReport?.type === CONST.REPORT.TYPE.EXPENSE ? draftTransactionReport : parentTransactionReport;
-    const [expenseReportPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(expenseReport?.policyID)}`);
+    const [liveExpenseReportPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(expenseReport?.policyID)}`);
+    const expenseReportPolicy = liveExpenseReportPolicy ?? getPolicyFromSearchData(currentSearchResults?.data, expenseReport?.policyID);
     const allTransactions = useAllTransactions();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
 
@@ -139,9 +144,8 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`);
-    const currentReport = report ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`];
-    const parentReport =
-        allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReport?.parentReportID}`] ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReport?.parentReportID}`];
+    const currentReport = report ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`];
+    const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReport?.parentReportID}`];
     const personalPolicy = usePersonalPolicy();
     const effectivePolicy = useSplitEffectivePolicy(currentReport, draftTransaction, transaction);
     const {policyForMovingExpenses, shouldSelectPolicy} = usePolicyForMovingExpenses();
@@ -236,8 +240,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const accountIDToName = useMentionedAccountIDToNameMap(allTransactionComments);
     const isDraftSelfDMContext = isSelfDM(draftTransactionReport);
     const splitFieldDataFromChildTransactions = childTransactions.map((childTransaction) => {
-        const childTransactionReport =
-            allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childTransaction?.reportID}`] ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${childTransaction?.reportID}`];
+        const childTransactionReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childTransaction?.reportID}`];
         const itemReportID = resolveSplitItemReportID({
             childTransaction,
             allReports,

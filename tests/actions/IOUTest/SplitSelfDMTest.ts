@@ -1,6 +1,6 @@
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import Navigation from '@libs/Navigation/Navigation';
-import {isMoneyRequestAction} from '@libs/ReportActionsUtils';
+import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReportAction} from '@libs/ReportUtils';
 
 import updateSplitTransactionsFromSplitExpensesFlow from '@pages/iou/updateSplitTransactionsFromSplitExpensesFlow';
@@ -764,7 +764,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow - report drafts', () => {
         return {selfDMReport, transactionThread, originalTransaction, trackIouAction};
     }
 
-    async function splitWithReportDrafts(reportDrafts: OnyxCollection<Report>, transactionThread: Report, trackIouAction: ReportAction) {
+    async function splitWithReportDrafts(reportDrafts: OnyxCollection<Report>, transactionThread: Report, trackIouAction: ReportAction, reportsOutsideOnyx: OnyxCollection<Report> = {}) {
         let allTransactions: OnyxCollection<Transaction>;
         let allReports: OnyxCollection<Report>;
 
@@ -789,7 +789,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow - report drafts', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
-            allReportsList: allReports,
+            allReportsList: {...allReports, ...reportsOutsideOnyx},
             reportDrafts,
             allReportActionsList: undefined,
             allReportNameValuePairsList: undefined,
@@ -855,6 +855,20 @@ describe('updateSplitTransactionsFromSplitExpensesFlow - report drafts', () => {
         // Then the parent chat resolves from that draft, so the split is treated as a selfDM split and both new
         // IOU actions land in the selfDM report instead of a freshly created expense report
         expect(newSplitIouActions).toHaveLength(2);
+    });
+
+    it('routes splits to a selfDM chat that only exists in the reports passed by the caller', async () => {
+        // Given a tracked expense whose selfDM parent chat is in neither Onyx nor the drafts, only in the reports the caller collected, like a Search-only report
+        const {selfDMReport, transactionThread, trackIouAction} = await setupDraftOnlySelfDMTrackedExpense();
+
+        // When the caller hands that report collection to the split flow
+        const newSplitIouActions = await splitWithReportDrafts({}, transactionThread, trackIouAction, {[`${ONYXKEYS.COLLECTION.REPORT}${DRAFT_ONLY_SELF_DM_ID}`]: selfDMReport});
+
+        // Then the parent chat resolves from it: both new IOU actions land in the selfDM report, and the original expense's action there is the one removed
+        expect(newSplitIouActions).toHaveLength(2);
+        const selfDMReportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DRAFT_ONLY_SELF_DM_ID}`);
+        const originalExpenseAction = selfDMReportActions?.[trackIouAction.reportActionID];
+        expect(isMoneyRequestAction(originalExpenseAction) ? getOriginalMessage(originalExpenseAction)?.IOUTransactionID : undefined).toBeFalsy();
     });
 
     it('does not fall back to the REPORT_DRAFT collection in Onyx when the caller passes no drafts', async () => {

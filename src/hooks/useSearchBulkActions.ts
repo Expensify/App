@@ -72,6 +72,7 @@ import {getConnectionCompanyID} from '@libs/CopyPolicySettingsUtils';
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import {getExpensifyCardStatementSelection} from '@libs/ExpensifyCardStatementUtils';
 import formatReportNamesAsBulletList from '@libs/formatReportNamesAsBulletList';
+import getPolicyFromSearchData from '@libs/getPolicyFromSearchData';
 import Log from '@libs/Log';
 import {getTransactionsAndReportsFromSearch} from '@libs/MergeTransactionUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -143,6 +144,7 @@ import {
     getOriginalTransactionWithSplitInfo,
     getSubmitBlockReason,
     getTransactionViolations,
+    hasAllSplitChildren,
     hasCustomUnitOutOfPolicyViolation,
     hasReceipt as hasReceiptTransactionUtils,
     hasTransactionBeenRejected,
@@ -205,6 +207,7 @@ import useHoldRejectEducationalModal from './useHoldRejectEducationalModal';
 import useHoldSubmitterEducationalModal from './useHoldSubmitterEducationalModal';
 import useIsVendorColumnAvailable from './useIsVendorColumnAvailable';
 import {useMemoizedLazyExpensifyIcons} from './useLazyAsset';
+import useLoadMissingSplitOriginal from './useLoadMissingSplitOriginal';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
@@ -846,13 +849,28 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const {exportExpensifyCardStatementPDF, exportExpensifyCardSettlementsCSV} = useExpensifyCardStatementExport({queryJSON, expensifyCardStatementSelection});
     const firstTransactionID = selectedTransactionsKeys.at(0);
     const firstTransaction = firstTransactionID ? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstTransactionID}`] : undefined;
+    const firstOriginalTransactionID = firstTransaction?.comment?.originalTransactionID;
+    const firstOriginalTransaction = firstOriginalTransactionID ? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstOriginalTransactionID}`] : undefined;
+    const isFirstTransactionSplitChild = selectedTransactionsKeys.length === 1 && firstTransaction?.comment?.source === CONST.IOU.TYPE.SPLIT;
+    const firstChildTransactions = isFirstTransactionSplitChild ? getChildTransactions(allTransactions, firstOriginalTransactionID) : [];
+    // Nothing is missing for an expense that was never split
+    const firstChildTransactionCount = firstChildTransactions.length;
+    const areAllFirstSplitsLoaded = !isFirstTransactionSplitChild || hasAllSplitChildren(firstOriginalTransaction, firstChildTransactions);
+    useLoadMissingSplitOriginal({
+        selectedTransaction: selectedTransactionsKeys.length === 1 ? firstTransaction : undefined,
+        originalTransaction: firstOriginalTransaction,
+        areAllSplitsLoaded: areAllFirstSplitsLoaded,
+        searchResultsData: currentSearchResults?.data,
+    });
     const [firstTransactionFetchedReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${firstTransaction?.reportID}`);
     const isFirstTransactionUnreported = firstTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
     const firstTransactionReport =
         firstTransactionFetchedReport ??
         currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${firstTransaction?.reportID}`] ??
         (isFirstTransactionUnreported ? selfDMReport : undefined);
-    const [firstTransactionPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${firstTransactionReport?.policyID}`);
+    const [firstTransactionLivePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${firstTransactionReport?.policyID}`);
+    // The billing restriction check below must also see a policy that only the search snapshot has
+    const firstTransactionPolicy = firstTransactionLivePolicy ?? getPolicyFromSearchData(currentSearchResults?.data, firstTransactionReport?.policyID);
     const splitEffectivePolicy = useSplitEffectivePolicy(firstTransactionReport, undefined, firstTransaction);
     const personalPolicy = usePersonalPolicy();
     const restrictedActionPolicyID = useRestrictedActionPolicyID(firstTransactionPolicy);
@@ -3604,12 +3622,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         );
 
         const isSplittable = !!firstTransactionMeta?.canSplit;
-        const canSplitTransaction = selectedTransactionsKeys.length === 1 && isSplittable;
-        const firstOriginalTransactionID = firstTransaction?.comment?.originalTransactionID;
-        const firstOriginalTransaction = firstOriginalTransactionID ? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstOriginalTransactionID}`] : undefined;
         const {isExpenseSplit: isFirstTransactionExpenseSplit, originalTransaction: firstSourceTransaction} = getOriginalTransactionWithSplitInfo(firstTransaction, firstOriginalTransaction);
         const isFirstTransactionPerDiemSplit = selectedTransactionsKeys.length === 1 && isFirstTransactionExpenseSplit && isPerDiemRequest(firstSourceTransaction);
-        const shouldShowSplitIndicator = canSplitTransaction && isFirstTransactionExpenseSplit && getChildTransactions(allTransactions, firstOriginalTransactionID).length > 1;
+
+        // An existing split can only be edited once all its children are known, otherwise the edit would open the wrong flow or drop a sibling
+        const canSplitTransaction = selectedTransactionsKeys.length === 1 && isSplittable && (!isFirstTransactionExpenseSplit || areAllFirstSplitsLoaded);
+        const shouldShowSplitIndicator = isFirstTransactionExpenseSplit && firstChildTransactionCount > 1;
 
         if (canSplitTransaction) {
             options.push({
@@ -3771,6 +3789,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         getCurrencySymbol,
         amountOwed,
         allTransactions,
+        firstChildTransactionCount,
+        areAllFirstSplitsLoaded,
+        firstOriginalTransaction,
         isBetaEnabled,
         defaultExpensePolicy,
         expensifyCardStatementSelection,

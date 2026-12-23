@@ -251,6 +251,9 @@ describe('DynamicSplitExpensePage', () => {
                     [`${ONYXKEYS.COLLECTION.TRANSACTION}${FROZEN_SPLIT_TRANSACTION_ID}`]: sibling,
                 }),
                 transactionData: expect.objectContaining({originalTransactionID: ORIGINAL_TRANSACTION_ID}),
+                // The report only the search snapshot has must reach the save flow as well, or it saves as if the report were missing.
+                transactionReport: expect.objectContaining({reportID: SELF_DM_REPORT_ID}),
+                allReportsList: expect.objectContaining({[`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`]: expect.objectContaining({reportID: SELF_DM_REPORT_ID})}),
             }),
         );
     });
