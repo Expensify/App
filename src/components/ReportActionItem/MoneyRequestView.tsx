@@ -42,6 +42,7 @@ import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import useNetwork from '@hooks/useNetwork';
 import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
+import useOutstandingReportManagersPersonalDetails from '@hooks/useOutstandingReportManagersPersonalDetails';
 import useOutstandingReportsByPolicyID from '@hooks/useOutstandingReportsByPolicyID';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail, usePersonalDetailsForLogins} from '@hooks/usePersonalDetails';
@@ -74,7 +75,6 @@ import {isBillableEnabledOnPolicy} from '@libs/MoneyRequestReportUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
 import Parser from '@libs/Parser';
-import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {
     arePolicyRulesEnabled,
     canCreateCategoryInSitu,
@@ -311,6 +311,7 @@ function MoneyRequestView({
     // Read once here and handed to every field that saves in place, rather than once per field.
     const updateParams = useMoneyRequestUpdateParams(transaction?.transactionID, transactionThreadReport);
     const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
+    const [outstandingReportManagersPersonalDetails] = useOutstandingReportManagersPersonalDetails(outstandingReportsByPolicyID);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const currentUserAccountIDParam = currentUserPersonalDetails.accountID;
@@ -555,9 +556,9 @@ function MoneyRequestView({
             fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
             isChatReportArchived,
             moveExpenseParams: {
-                reportManagerLogin: getLoginByAccountID(moneyRequestReport?.managerID, personalDetailsList),
+                reportManagerLogin: iouReportManagerLogin,
                 outstandingReportsByPolicyID,
-                outstandingReportManagersPersonalDetails: personalDetailsList,
+                outstandingReportManagersPersonalDetails,
             },
             reportNameValuePairs,
             transaction,
