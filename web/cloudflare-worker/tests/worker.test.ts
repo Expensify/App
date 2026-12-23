@@ -34,7 +34,7 @@ function assertSecurityHeaders(response: Response) {
     assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
     assert.equal(response.headers.get('Referrer-Policy'), 'origin-when-cross-origin');
     assert.equal(response.headers.get('Cross-Origin-Opener-Policy'), 'same-origin-allow-popups');
-    // `js-profiling` makes Chrome start its profiler with every page, which slows each open even when nothing is profiled
+    // With `js-profiling`, Chrome sets up its profiler for each page, which adds startup work even when no profile is recorded
     assert.equal(response.headers.get('Document-Policy'), null);
     assert.match(response.headers.get('Content-Security-Policy') ?? '', /^default-src 'self'/);
 }
