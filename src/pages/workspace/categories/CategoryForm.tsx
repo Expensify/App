@@ -31,6 +31,8 @@ type CategoryFormProps = {
 
     /** Whether to add bottom safe area padding to the form. Should be false when the parent wrapper already handles it. */
     addBottomSafeAreaPadding?: boolean;
+
+    /** Reports each edit so the page can detect unsaved changes */
     onValueChange?: FormProviderProps['onValueChange'];
 };
 

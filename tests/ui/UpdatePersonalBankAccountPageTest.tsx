@@ -17,8 +17,11 @@ import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@hooks/useSubPage', () => jest.fn());
+// The page renders outside a navigator here, and the discard guard has its own navigation tests
+jest.mock('@hooks/usePersonalBankAccountDiscardConfirmation', () => jest.fn());
 jest.mock('@userActions/BankAccounts', () => ({
     clearPersonalBankAccount: jest.fn(),
+    clearPersonalBankAccountFlow: jest.fn(),
     clearPersonalBankAccountErrors: jest.fn(),
     updatePersonalBankAccountInfo: jest.fn(),
 }));

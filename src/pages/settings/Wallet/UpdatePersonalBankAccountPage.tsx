@@ -23,8 +23,7 @@ import Address from '@pages/AddPersonalBankAccountPage/substeps/AddressStep';
 import LegalName from '@pages/AddPersonalBankAccountPage/substeps/LegalNameStep';
 import PhoneNumber from '@pages/AddPersonalBankAccountPage/substeps/PhoneNumberStep';
 
-import {clearPersonalBankAccount, clearPersonalBankAccountErrors, updatePersonalBankAccountInfo} from '@userActions/BankAccounts';
-import {clearDraftValues} from '@userActions/FormActions';
+import {clearPersonalBankAccountErrors, clearPersonalBankAccountFlow, updatePersonalBankAccountInfo} from '@userActions/BankAccounts';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -97,11 +96,6 @@ function getFirstPageName(bankAccount: OnyxEntry<BankAccount>): string {
     return firstPage ?? PAGE_NAME.LEGAL_NAME;
 }
 
-function clearBankAccountFlow() {
-    clearPersonalBankAccount();
-    clearDraftValues(ONYXKEYS.FORMS.HOME_ADDRESS_FORM);
-}
-
 function UpdatePersonalBankAccountPage() {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -113,7 +107,7 @@ function UpdatePersonalBankAccountPage() {
     const [bankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
 
     const hasCheckedBankAccount = useRef(false);
-    usePersonalBankAccountDiscardConfirmation({isUpdating: true, onDiscard: clearBankAccountFlow, onLeave: clearBankAccountFlow});
+    usePersonalBankAccountDiscardConfirmation({isUpdating: true, onDiscard: clearPersonalBankAccountFlow, onLeave: clearPersonalBankAccountFlow});
 
     useEffect(() => {
         if (hasCheckedBankAccount.current) {

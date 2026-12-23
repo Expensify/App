@@ -474,6 +474,12 @@ function clearPersonalBankAccount(preservedData?: Partial<PersonalBankAccount>) 
     clearPersonalBankAccountSetupType();
 }
 
+/** Clears everything the personal bank account flows keep while open, including the address draft their address step saves */
+function clearPersonalBankAccountFlow() {
+    clearPersonalBankAccount();
+    Onyx.set(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT, null);
+}
+
 /** Resets state and seeds drafts via Onyx.set to avoid set/merge races. */
 function resetPersonalBankAccountForUpdate(bankAccountID: number, personalBankAccountDraft?: Partial<PersonalBankAccountForm>, homeAddressDraft?: Record<string, string | undefined>) {
     clearPlaid();
@@ -2222,6 +2228,7 @@ export {
     addPersonalBankAccount,
     clearOnfidoToken,
     clearPersonalBankAccount,
+    clearPersonalBankAccountFlow,
     setPersonalBankAccountContinueKYCOnSuccess,
     resetPersonalBankAccountForUpdate,
     setPlaidEvent,

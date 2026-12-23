@@ -13,7 +13,7 @@ import type {AddPersonalBankAccountNavigatorParamList, RightModalNavigatorParamL
 
 import AddPersonalBankAccountPage from '@pages/AddPersonalBankAccountPage';
 
-import {addPersonalBankAccount, clearPersonalBankAccount, clearPersonalBankAccountErrors} from '@userActions/BankAccounts';
+import {addPersonalBankAccount, clearPersonalBankAccountErrors, clearPersonalBankAccountFlow} from '@userActions/BankAccounts';
 import {openReport} from '@userActions/Report';
 import {requestValidateCodeAction} from '@userActions/User';
 
@@ -47,6 +47,7 @@ jest.mock('react-native-plaid-link-sdk', () => ({
 jest.mock('@userActions/BankAccounts', () => ({
     addPersonalBankAccount: jest.fn(),
     clearPersonalBankAccount: jest.fn(),
+    clearPersonalBankAccountFlow: jest.fn(),
     clearPersonalBankAccountErrors: jest.fn(),
 }));
 
@@ -518,7 +519,7 @@ describe('AddPersonalBankAccountPage', () => {
 
         it.each([SUB_PAGE_NAMES.CONFIRMATION, SUB_PAGE_NAMES.VALIDATE_CODE])('leaves the flow when the user goes back from the success step to the step under it: %s', async (subPage) => {
             // Given a user on the confirmation step, or on the magic code step it opened, whose bank account was added
-            jest.mocked(clearPersonalBankAccount).mockImplementationOnce(() => {
+            jest.mocked(clearPersonalBankAccountFlow).mockImplementationOnce(() => {
                 Onyx.merge(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {shouldShowSuccess: null});
             });
             await act(async () => {
@@ -543,7 +544,7 @@ describe('AddPersonalBankAccountPage', () => {
             // Then the flow is left, like with the success step's back button, instead of moving on to the success step again
             expect(navigateSpy).toHaveBeenCalledTimes(1);
             expect(goBackSpy).toHaveBeenCalledWith(ROUTES.SETTINGS_WALLET);
-            expect(clearPersonalBankAccount).toHaveBeenCalledTimes(1);
+            expect(clearPersonalBankAccountFlow).toHaveBeenCalledTimes(1);
         });
 
         it('requests the magic code for updating personal details, the reason the backend verifies it against', async () => {

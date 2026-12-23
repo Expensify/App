@@ -98,6 +98,8 @@ type AddressFormProps<TFormID extends AddressFormID> = ForwardedFSClassProps & {
      * default), otherwise the inset is padded twice, visible as extra bottom padding on iOS.
      */
     addBottomSafeAreaPadding?: boolean;
+
+    /** Reports each edit, including fields that address search fills in, so the page can detect unsaved changes */
     onValueChange?: FormProviderProps['onValueChange'];
 };
 

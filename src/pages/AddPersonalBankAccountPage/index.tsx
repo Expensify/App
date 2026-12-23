@@ -22,8 +22,8 @@ import {getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
 
 import Navigation, {navigationRef} from '@navigation/Navigation';
 
-import {addPersonalBankAccount, clearPersonalBankAccount, clearPersonalBankAccountErrors} from '@userActions/BankAccounts';
-import {clearDraftValues, setDraftValues} from '@userActions/FormActions';
+import {addPersonalBankAccount, clearPersonalBankAccountErrors, clearPersonalBankAccountFlow} from '@userActions/BankAccounts';
+import {setDraftValues} from '@userActions/FormActions';
 import {continueSetup} from '@userActions/PaymentMethods';
 
 import CONST from '@src/CONST';
@@ -106,11 +106,7 @@ function AddPersonalBankAccountPage() {
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
 
     const shouldShowSuccess = fullPersonalBankAccount?.shouldShowSuccess ?? false;
-    const clearAbandonedBankAccount = () => {
-        clearPersonalBankAccount();
-        clearDraftValues(ONYXKEYS.FORMS.HOME_ADDRESS_FORM);
-    };
-    usePersonalBankAccountDiscardConfirmation({onDiscard: clearAbandonedBankAccount});
+    usePersonalBankAccountDiscardConfirmation({onDiscard: clearPersonalBankAccountFlow});
     const exitReportID = fullPersonalBankAccount?.exitReportID;
     const [hasExitReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(exitReportID)}`, {selector: Boolean});
     const [exitReportPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(exitReportID)}`, {selector: getReportPolicyID});
@@ -157,7 +153,7 @@ function AddPersonalBankAccountPage() {
         }
         // An exit request can be cancelled. Abandonment cleanup belongs to the guard's confirmation callback.
         if (shouldShowSuccess) {
-            clearAbandonedBankAccount();
+            clearPersonalBankAccountFlow();
         }
     };
 
