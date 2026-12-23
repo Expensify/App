@@ -26,7 +26,7 @@ function ViolationFixerPage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
-    const isViolationFixerEnabled = isBetaEnabled(CONST.BETAS.VIOLATION_FIXER);
+    const isViolationFixerEnabled = isBetaEnabled(CONST.BETAS.VIOLATIONS_FIXER);
     const {queue, currentIndex, skippedCount, advance, advanceSkipped} = useViolationFixerQueue(isViolationFixerEnabled);
     const currentExpense = queue?.at(currentIndex);
     const nextExpense = queue?.at(currentIndex + 1);

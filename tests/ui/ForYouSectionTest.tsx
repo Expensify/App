@@ -76,13 +76,13 @@ jest.mock('@hooks/useNavigateToTransactionThread', () => jest.fn(() => mockNavig
 // keep their real state.
 let mockIsViolationFixerBetaEnabled = false;
 jest.mock('@hooks/usePermissions', () => {
-    const {BETAS} = jest.requireActual<{default: {BETAS: {VIOLATION_FIXER: string}}}>('@src/CONST').default;
+    const {BETAS} = jest.requireActual<{default: {BETAS: {VIOLATIONS_FIXER: string}}}>('@src/CONST').default;
     const actualUsePermissions = jest.requireActual<{default: () => {isBetaEnabled: (beta: string) => boolean}}>('@hooks/usePermissions').default;
     return {
         __esModule: true,
         default: () => {
             const permissions = actualUsePermissions();
-            return {...permissions, isBetaEnabled: (beta: string) => (beta === BETAS.VIOLATION_FIXER ? mockIsViolationFixerBetaEnabled : permissions.isBetaEnabled(beta))};
+            return {...permissions, isBetaEnabled: (beta: string) => (beta === BETAS.VIOLATIONS_FIXER ? mockIsViolationFixerBetaEnabled : permissions.isBetaEnabled(beta))};
         },
     };
 });

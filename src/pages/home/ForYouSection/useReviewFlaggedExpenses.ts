@@ -248,7 +248,7 @@ function useReviewFlaggedExpenses(): ReviewFlaggedExpenses {
     const isFocused = useIsFocused();
     const flaggedExpenses = useFlaggedExpenses(isFocused);
     const {isBetaEnabled} = usePermissions();
-    const isViolationFixerEnabled = isBetaEnabled(CONST.BETAS.VIOLATION_FIXER);
+    const isViolationFixerEnabled = isBetaEnabled(CONST.BETAS.VIOLATIONS_FIXER);
 
     // Retain the count across blur via "adjust state during render". It's a primitive, so this guard can't loop
     // and doesn't depend on the scan being referentially stable.

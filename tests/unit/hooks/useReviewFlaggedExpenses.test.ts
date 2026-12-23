@@ -47,10 +47,10 @@ jest.mock('@hooks/useResponsiveLayout', () => ({
 // The row opens the violation fixer only with its beta, and the old review carousel without it.
 let mockIsViolationFixerBetaEnabled = false;
 jest.mock('@hooks/usePermissions', () => {
-    const {BETAS} = jest.requireActual<{default: {BETAS: {VIOLATION_FIXER: string}}}>('@src/CONST').default;
+    const {BETAS} = jest.requireActual<{default: {BETAS: {VIOLATIONS_FIXER: string}}}>('@src/CONST').default;
     return {
         __esModule: true,
-        default: () => ({isBetaEnabled: (beta: string) => beta === BETAS.VIOLATION_FIXER && mockIsViolationFixerBetaEnabled}),
+        default: () => ({isBetaEnabled: (beta: string) => beta === BETAS.VIOLATIONS_FIXER && mockIsViolationFixerBetaEnabled}),
     };
 });
 
