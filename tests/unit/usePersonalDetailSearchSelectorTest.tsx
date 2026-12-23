@@ -2,6 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import usePersonalDetailSearchSelectorBase from '@hooks/usePersonalDetailSearchSelector/base';
 
+import {createNameOnlyAttendeeOption} from '@libs/PersonalDetailOptionsListUtils';
 import type {OptionData} from '@libs/PersonalDetailOptionsListUtils/types';
 
 import CONST from '@src/CONST';
@@ -99,6 +100,51 @@ describe('usePersonalDetailSearchSelector selectedNonExistingOptions', () => {
         await act(async () => {
             await Onyx.clear();
         });
+    });
+
+    it.each([true, false])('selects and deselects a same-name member and guest independently (member first: %s)', async (isMemberFirst) => {
+        // Given a contact and a guest with the same display name
+        const guest = createNameOnlyAttendeeOption(EXISTING_CONTACT.text);
+        const onSelectionChange = jest.fn();
+        const {result, unmount} = renderHook(() =>
+            usePersonalDetailSearchSelectorBase({
+                selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
+                includeUserToInvite: true,
+                includeRecentReports: false,
+                shouldAllowNameOnlyOptions: true,
+                initialSearchPhrase: EXISTING_CONTACT.text,
+                onSelectionChange,
+            }),
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When selecting both identities in either order
+        for (const option of isMemberFirst ? [EXISTING_CONTACT, guest] : [guest, EXISTING_CONTACT]) {
+            act(() => result.current.toggleSelection(option));
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        // Then both are selected, with no duplicate guest suggestion
+        expect(result.current.selectedOptions.map((option) => option.accountID)).toEqual(expect.arrayContaining([EXISTING_CONTACT.accountID, guest.accountID]));
+        expect(result.current.selectedOptions).toHaveLength(2);
+        expect(result.current.availableOptions.userToInvite).toBeNull();
+
+        // When deselecting only the member
+        act(() => result.current.toggleSelection(EXISTING_CONTACT));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the guest stays selected and can be reconstructed after reopening
+        expect(result.current.selectedOptions).toEqual([{...guest, isSelected: true}]);
+        unmount();
+        const reopened = renderHook(() =>
+            usePersonalDetailSearchSelectorBase({
+                selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
+                initialSelected: new Set([String(guest.accountID)]),
+                initialExtraOptions: [{...createNameOnlyAttendeeOption(guest.text), isSelected: true}],
+            }),
+        );
+        await waitForBatchedUpdatesWithAct();
+        expect(reopened.result.current.selectedOptions).toEqual([{...guest, isSelected: true}]);
     });
 
     it('returns empty selectedNonExistingOptions when no extra options exist', async () => {

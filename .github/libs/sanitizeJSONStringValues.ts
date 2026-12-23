@@ -31,8 +31,8 @@ export default function sanitizeJSONStringValues(inputString: string): string {
             }
             if (obj && typeof obj === 'object') {
                 const result: Record<string, unknown> = {};
-                for (const key of Object.keys(obj)) {
-                    result[key] = sanitizeValues((obj as Record<string, unknown>)[key]);
+                for (const [key, value] of Object.entries(obj)) {
+                    result[key] = sanitizeValues(value);
                 }
                 return result;
             }
