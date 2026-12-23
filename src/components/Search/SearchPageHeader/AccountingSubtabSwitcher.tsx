@@ -17,7 +17,8 @@ import {setSearchContext} from '@libs/actions/Search';
 import getButtonState from '@libs/getButtonState';
 import {ACCOUNTING_SUBTAB_DEFINITIONS, getActiveAccountingSubtab} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import useAccountingSubtabs from '@libs/Navigation/FlatNav/useAccountingSubtabs';
-import {getValidLastQuery, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
+import {getCannedSearchParams} from '@libs/SearchNavigationUtils';
+import {normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 import {getLastSearchQuery} from '@libs/SearchUIUtils';
 
 import variables from '@styles/variables';
@@ -91,11 +92,11 @@ function AccountingSubtabSwitcher({fallbackTitle}: AccountingSubtabSwitcherProps
                 }
                 clearSelectedTransactions();
                 setSearchContext(false);
-                const query = normalizeDatePresetsInQuery(getValidLastQuery(getLastSearchQuery(searchFilters, firstItem.key), firstItem.searchQuery, firstItem.key));
+                const params = getCannedSearchParams(firstItem.key, firstItem.searchQuery, getLastSearchQuery(searchFilters, firstItem.key));
                 // Like the pills under it, the switch keeps the mounted Search page instead of pushing a second one.
                 navigation.dispatch({
                     type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS,
-                    payload: {params: {q: query, name: undefined, rawQuery: undefined, searchKey: firstItem.key}},
+                    payload: {params: {...params, q: normalizeDatePresetsInQuery(params.q), name: undefined, rawQuery: undefined}},
                 });
             },
         };

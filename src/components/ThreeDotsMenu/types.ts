@@ -72,7 +72,6 @@ type ThreeDotsMenuProps = WithRequiredSentryLabel & {
     isNested?: boolean;
 
     threeDotsMenuRef?: React.RefObject<ThreeDotsMenuHandle | null>;
-    isContainerFocused?: boolean;
 };
 
 type ThreeDotsMenuWithOptionalAnchorProps =

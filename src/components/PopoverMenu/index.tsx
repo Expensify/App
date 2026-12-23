@@ -31,6 +31,7 @@ import {isSafari} from '@libs/Browser';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import getPlatform from '@libs/getPlatform';
 import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/KeyboardShortcut/KeyDownPressListener';
+import {hasOwnKey} from '@libs/ObjectUtils';
 
 import variables from '@styles/variables';
 
@@ -651,7 +652,14 @@ function BasePopoverMenu({
         } = item;
         // Only an interactive item handles presses, and its type requires a label. Its own onPress wins over selecting it.
         const pressProps = interactive === false ? {} : {sentryLabel, onPress: onPress ?? ((event: PressEvent) => selectItem(menuIndex, event)), onSecondaryInteraction};
-        const icon = typeof item.icon === 'string' ? expensifyIcons[item.icon as keyof typeof expensifyIcons] : item.icon;
+        let icon: Exclude<PopoverMenuItem['icon'], string>;
+        if (typeof item.icon !== 'string') {
+            icon = item.icon;
+        } else if (hasOwnKey(expensifyIcons, item.icon)) {
+            icon = expensifyIcons[item.icon];
+        } else {
+            icon = undefined;
+        }
 
         const reactKey = shouldIgnoreKeyForRendering ? `${item.text}_${menuIndex}` : (key ?? `${item.text}_${menuIndex}`);
         // In radio-button mode, suppress visual focus highlight until the user starts keyboard navigation.

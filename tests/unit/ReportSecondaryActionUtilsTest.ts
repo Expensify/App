@@ -301,6 +301,39 @@ describe('getSecondaryAction', () => {
         ).toEqual(result);
     });
 
+    it.each([
+        [CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.TYPE.TEAM, true],
+        [CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.TYPE.SUBMIT, true],
+        [CONST.REPORT.TYPE.BILL, CONST.POLICY.TYPE.CORPORATE, true],
+        [CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.TYPE.PERSONAL, false],
+        [CONST.REPORT.TYPE.IOU, CONST.POLICY.TYPE.TEAM, false],
+    ])('offers REPORT_HISTORY for a %s report on a %s policy: %s', (reportType, policyType, expected) => {
+        // Given a report of that type on a policy of that type
+        const report = createMock<Report>({reportID: REPORT_ID, policyID: POLICY_ID, type: reportType});
+        const policy = createMock<Policy>({id: POLICY_ID, type: policyType});
+
+        // When the More menu actions are computed
+        const result = getSecondaryReportActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            submitterLogin: '',
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+        });
+
+        // Then Report history is offered only on the reports whose Next steps status bar also opens it
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.REPORT_HISTORY)).toBe(expected);
+    });
+
     it('includes DOWNLOAD_RECEIPTS when at least one transaction has a receipt', () => {
         const report = createMock<Report>({});
         const policy = createMock<Policy>({});
@@ -2730,6 +2763,54 @@ describe('getSecondaryAction', () => {
             policyApprovalRules: undefined,
             cardList: undefined,
         });
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(false);
+    });
+
+    it('does not include APPROVE option when policy approval mode is OPTIONAL even with duplicate violations', async () => {
+        // Given a submitted expense report with a duplicate violation on a policy that has approvals turned off
+        const TRANSACTION_ID = 'TRANSACTION_ID_OPTIONAL_APPROVAL';
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            managerID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        const policy = createMock<Policy>({
+            type: CONST.POLICY.TYPE.CORPORATE,
+            approver: EMPLOYEE_EMAIL,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+        });
+        const transaction = createMock<Transaction>({
+            transactionID: TRANSACTION_ID,
+        });
+        const violation = createMock<TransactionViolation>({
+            name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION,
+        });
+
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, transaction);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+
+        // When the manager opens the More menu
+        const result = getSecondaryReportActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            submitterLogin: '',
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [transaction],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${TRANSACTION_ID}`]: [violation]},
+            bankAccountList: {},
+            policy,
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+        });
+
+        // Then Approve is not shown because the policy does not use approvals
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(false);
     });
 

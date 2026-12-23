@@ -68,7 +68,6 @@ import type {
 } from '@src/types/onyx';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
 import type {ImportedSpreadsheetApprover} from '@src/types/onyx/ImportedSpreadsheetMemberData';
-import type {JoinWorkspaceResolution} from '@src/types/onyx/OriginalMessage';
 import type {ApprovalRule} from '@src/types/onyx/Policy';
 import type {NotificationPreference, Participant} from '@src/types/onyx/Report';
 import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
@@ -1722,7 +1721,7 @@ function acceptJoinRequest(reportID: string | undefined, reportAction: OnyxEntry
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
             value: {
                 [reportAction.reportActionID]: {
-                    originalMessage: {choice: '' as JoinWorkspaceResolution},
+                    originalMessage: {choice: ''},
                     pendingAction: null,
                 },
             },
@@ -1784,7 +1783,7 @@ function declineJoinRequest(reportID: string | undefined, reportAction: OnyxEntr
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
             value: {
                 [reportAction.reportActionID]: {
-                    originalMessage: {choice: '' as JoinWorkspaceResolution},
+                    originalMessage: {choice: ''},
                     pendingAction: null,
                 },
             },
