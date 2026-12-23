@@ -3210,6 +3210,7 @@ const CONST = {
             ATTRIBUTE_DURATION: 'app.vitals.start.value',
             ATTRIBUTE_TYPE: 'app.vitals.start.type',
             TYPE_COLD: 'cold',
+            STATUS_CUT_OFF: 'cancelled',
         },
         STARTUP_START_POINT: {
             PROCESS_START: 'process_start',
@@ -3353,6 +3354,7 @@ const CONST = {
         ATTRIBUTE_ROUTE_FROM: 'route_from',
         ATTRIBUTE_ROUTE_TO: 'route_to',
         ATTRIBUTE_FINISHED_MANUALLY: 'finished_manually',
+        ATTRIBUTE_IS_CLASSIC_TRANSITION: 'is_classic_transition',
         ATTRIBUTE_STARTUP_START_POINT: 'startup_start_point',
         ATTRIBUTE_FAILED: 'failed',
         ATTRIBUTE_IS_WARM: 'is_warm',

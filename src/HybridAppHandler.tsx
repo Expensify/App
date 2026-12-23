@@ -9,7 +9,7 @@ import {getHybridAppSettings} from './libs/actions/HybridApp';
 import {setupNewDotAfterTransitionFromOldDot} from './libs/actions/Session';
 import Log from './libs/Log';
 import {endSpan, startSpan} from './libs/telemetry/activeSpans';
-import {finishAppStart} from './libs/telemetry/appStart';
+import {finishAppStart, markAppStartAsClassicTransition} from './libs/telemetry/appStart';
 import {addBootsplashBreadcrumb} from './libs/telemetry/bootsplashTelemetry';
 import {scheduleInitialDatabaseSizeMeasurement} from './libs/telemetry/databaseSizeTracker';
 import ONYXKEYS from './ONYXKEYS';
@@ -66,6 +66,12 @@ function HybridAppHandler() {
                 setSplashScreenState(CONST.BOOT_SPLASH_STATE.HIDDEN);
             } else {
                 setSplashScreenState(CONST.BOOT_SPLASH_STATE.VISIBLE);
+            }
+
+            // Classic resets the native start time for the same entries, but Sentry's app start still counts from the original launch.
+            const {loggedOutFromOldDot, pressedTryNewExpensify, isSingleNewDotEntry} = hybridAppSettings.hybridApp;
+            if (loggedOutFromOldDot || pressedTryNewExpensify || isSingleNewDotEntry) {
+                markAppStartAsClassicTransition();
             }
 
             if (hybridAppSettings.hybridApp.loggedOutFromOldDot) {

@@ -10,7 +10,7 @@ This document lists all implemented telemetry metrics in the Expensify App.
 **Sentry Name**: `ManualAppStartup`
 **Threshold**: 3s (P90)
 **What's Measured**: Time from app initialization to splash screen hidden. On iOS and web this only measures JS thread time, not native thread time.
-**Android**: The span is a child of Sentry's own app start transaction (`app.start`) and has the same start and end, see [`src/libs/telemetry/appStart/index.android.ts`](https://github.com/Expensify/App/blob/main/src/libs/telemetry/appStart/index.android.ts). It starts when the process starts, or when the Activity is created if the process was already running. The `startup_start_point` attribute (`process_start` or `activity_create`) tells the two apart. Queries that filter on `is_transaction:true` don't match it.
+**Android**: The span is a child of Sentry's own app start transaction (`app.start`) and has the same start and end, see [`src/libs/telemetry/appStart/index.android.ts`](https://github.com/Expensify/App/blob/main/src/libs/telemetry/appStart/index.android.ts). It starts when the process starts, or when the Activity is created if the process was already running. The `startup_start_point` attribute (`process_start` or `activity_create`) tells the two apart. Queries that filter on `is_transaction:true` don't match it. Entries to NewDot from Classic are not recorded, see OD → ND Transition for those.
 **Start**: App initialization ([`src/setup/telemetry/index.ts`](https://github.com/Expensify/App/blob/8f123f449f1a4533830b18a1040c9a5f1949821d/src/setup/telemetry/index.ts#L29))
 **End**: Splash screen hidden ([`src/Expensify.tsx`](https://github.com/Expensify/App/blob/8f123f449f1a4533830b18a1040c9a5f1949821d/src/Expensify.tsx#L218))
 

@@ -1,3 +1,5 @@
+import CONST from '@src/CONST';
+
 /**
  * On Android the React host is preheated before NewDot is on screen, so AppState still reports "background" while telemetry
  * is set up and startSpan would skip ManualAppStartup. Sentry's native SDK already records when the app started and whether
@@ -33,8 +35,12 @@ const extendAppStart: AppStart['extendAppStart'] = () => {
     addPendingStages = undefined;
 };
 
+const markAppStartAsClassicTransition: AppStart['markAppStartAsClassicTransition'] = () => {
+    getAppStartSpan()?.setAttribute(CONST.TELEMETRY.ATTRIBUTE_IS_CLASSIC_TRANSITION, true);
+};
+
 const finishAppStart: AppStart['finishAppStart'] = () => {
     Sentry.finishExtendedAppStart();
 };
 
-export {isSentryAppStartEnabled, startAppStart, extendAppStart, getAppStartSpan, finishAppStart};
+export {isSentryAppStartEnabled, startAppStart, extendAppStart, markAppStartAsClassicTransition, getAppStartSpan, finishAppStart};

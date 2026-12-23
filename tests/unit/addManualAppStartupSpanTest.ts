@@ -88,6 +88,42 @@ describe('addManualAppStartupSpan', () => {
         expect(result).toBeNull();
     });
 
+    it('drops the app start when NewDot was opened from Classic', async () => {
+        // Given an app start marked as a switch from Classic, whose start is the original launch
+        const extendedSpan = {...buildBootsplashSpan({[CONST.TELEMETRY.ATTRIBUTE_IS_CLASSIC_TRANSITION]: true}), op: 'app.start.extended'};
+        const event = buildAppStart({
+            data: {[CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_DURATION]: 45000},
+            spans: [extendedSpan, buildBootsplashSpan()],
+        });
+
+        // When the transaction is about to be sent
+        const result = await addManualAppStartupSpan(event, {});
+
+        // Then nothing is sent, because the duration includes the time the user spent in Classic
+        expect(result).toBeNull();
+    });
+
+    it('drops the app start when the bootsplash span is missing', async () => {
+        // Given an app start without a bootsplash span, which Sentry ends at the first React render
+        const event = buildAppStart({data: {[CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_DURATION]: 1000}, spans: []});
+
+        // When the transaction is about to be sent
+        // Then nothing is sent, because it would look like a very fast startup
+        expect(await addManualAppStartupSpan(event, {})).toBeNull();
+    });
+
+    it('removes child spans that Sentry cut off', async () => {
+        // Given a network span that was still running when the app start was sent
+        const cutOffSpan = {...buildBootsplashSpan(), op: 'PusherInit', status: 'cancelled'};
+        const event = buildAppStart({data: {[CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_DURATION]: 5000}, spans: [buildBootsplashSpan(), cutOffSpan]});
+
+        // When the transaction is about to be sent
+        const result = await addManualAppStartupSpan(event, {});
+
+        // Then only finished spans are sent, because the cut-off one has a false duration
+        expect(result?.spans?.map((span) => span.op)).toEqual(['BootsplashVisible', 'ManualAppStartup']);
+    });
+
     it('adds nothing when Sentry gave up on measuring the app start', async () => {
         // Given an app start that hit Sentry's deadline, so it carries no duration
         const event = buildAppStart({data: {[CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_TYPE]: 'cold'}});

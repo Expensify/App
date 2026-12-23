@@ -40,11 +40,8 @@ const STARTUP_STAGE_SPAN_NAMES: Record<string, string> = {
  * Mobile-Expensify) into backdated child spans of ManualAppStartup, so the pre-JS native head
  * of the startup is visible in Sentry instead of being one opaque block.
  */
-function reportStartupMarkers(startupSpan: Span, nativeAppStartTimeMs: number, telemetrySetupTimeMs: number) {
+function reportStartupMarkers(startupSpan: Span, rawMarkers: Record<string, number>, nativeAppStartTimeMs: number, telemetrySetupTimeMs: number) {
     try {
-        // The getter only exists on binaries built with this native module version. A newer JS bundle
-        // on an older HybridApp binary (Metro dev, release skew) sees undefined at runtime — no markers.
-        const rawMarkers = (AppStartTimeNitroModule.appStartupMarkers as Record<string, number> | undefined) ?? {};
         const markers = Object.entries(rawMarkers)
             .filter(([, timestampMs]) => timestampMs >= nativeAppStartTimeMs)
             .sort(([, a], [, b]) => a - b);
@@ -86,6 +83,17 @@ function reportStartupMarkers(startupSpan: Span, nativeAppStartTimeMs: number, t
     }
 }
 
+function readStartupMarkers(): Record<string, number> {
+    try {
+        // The getter only exists on binaries built with this native module version. A newer JS bundle
+        // on an older HybridApp binary (Metro dev, release skew) sees undefined at runtime — no markers.
+        return AppStartTimeNitroModule.appStartupMarkers ?? {};
+    } catch (error) {
+        Log.warn('[Telemetry] Failed to read native startup markers', {error});
+        return {};
+    }
+}
+
 export default function (): void {
     setupSentry();
     startFrameDropMonitor();
@@ -108,6 +116,8 @@ export default function (): void {
     }
     setNativeAppStartTime(nativeAppStartTimeMs);
 
+    // addStages can run later, when native may have added markers. The JS init stage ends here, so it must not start from those.
+    const startupMarkers = readStartupMarkers();
     const telemetrySetupTimeMs = Date.now();
     startAppStart({
         startTime: nativeAppStartTimeMs,
@@ -115,7 +125,7 @@ export default function (): void {
             if (!nativeAppStartTimeMs) {
                 return;
             }
-            reportStartupMarkers(span, nativeAppStartTimeMs, telemetrySetupTimeMs);
+            reportStartupMarkers(span, startupMarkers, nativeAppStartTimeMs, telemetrySetupTimeMs);
         },
     });
 

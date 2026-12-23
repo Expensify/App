@@ -17,15 +17,19 @@ const addManualAppStartupSpan: TelemetryBeforeSend = (event) => {
         return event;
     }
 
-    const bootsplashSpan = event.spans?.find((span) => span.op === CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT);
-    // The user left during startup. The app start would end when they left, so it says nothing about how long startup takes.
-    if (bootsplashSpan?.data[CONST.TELEMETRY.ATTRIBUTE_CANCELED]) {
+    // Sentry closes spans that are still running when the app start is sent and marks them cancelled, so their end time is wrong.
+    const spans = event.spans?.filter((span) => span.status !== CONST.TELEMETRY.SENTRY_APP_START.STATUS_CUT_OFF) ?? [];
+    const isClassicTransition = spans.some((span) => span.data[CONST.TELEMETRY.ATTRIBUTE_IS_CLASSIC_TRANSITION]);
+    const bootsplashSpan = spans.find((span) => span.op === CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT);
+    // These app starts say nothing about how long startup takes: one that began in Classic includes the time spent there, one the
+    // user left ends when they left, and one without a finished bootsplash span ends before the splash screen was hidden.
+    if (isClassicTransition || !bootsplashSpan || bootsplashSpan.data[CONST.TELEMETRY.ATTRIBUTE_CANCELED]) {
         return null;
     }
 
     // Sentry leaves the duration out when the app start hits its 30 s deadline.
-    if (!bootsplashSpan || appStartData?.[CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_DURATION] === undefined || event.start_timestamp === undefined || event.timestamp === undefined) {
-        return event;
+    if (appStartData?.[CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_DURATION] === undefined || event.start_timestamp === undefined || event.timestamp === undefined) {
+        return {...event, spans};
     }
 
     const isColdStart = appStartData[CONST.TELEMETRY.SENTRY_APP_START.ATTRIBUTE_TYPE] === CONST.TELEMETRY.SENTRY_APP_START.TYPE_COLD;
@@ -34,7 +38,7 @@ const addManualAppStartupSpan: TelemetryBeforeSend = (event) => {
     return {
         ...event,
         spans: [
-            ...(event.spans ?? []),
+            ...spans,
             {
                 /* eslint-disable @typescript-eslint/naming-convention -- Sentry protocol field names */
                 span_id: generateSpanId(),
