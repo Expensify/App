@@ -1662,7 +1662,7 @@ describe('useSearchAutoRefetch', () => {
         it.each([
             {isBillPayBetaEnabled: false, expectedCalls: 0},
             {isBillPayBetaEnabled: true, expectedCalls: 1},
-        ])('refetches type:bill on transaction writes only when newDotBillPay is enabled ($isBillPayBetaEnabled)', async ({isBillPayBetaEnabled, expectedCalls}) => {
+        ])('fetches type:bill again on transaction writes only when newDotBillPay is enabled ($isBillPayBetaEnabled)', async ({isBillPayBetaEnabled, expectedCalls}) => {
             // Given a type:bill search showing a transaction with or without the newDotBillPay beta
             mockIsBillPayBetaEnabled = isBillPayBetaEnabled;
             expect(billQueryJSON).toBeDefined();
@@ -1683,7 +1683,7 @@ describe('useSearchAutoRefetch', () => {
         it.each([
             {isBillPayBetaEnabled: false, expectedCalls: 0},
             {isBillPayBetaEnabled: true, expectedCalls: 1},
-        ])('refetches type:bill after a Select all job finishes only when newDotBillPay is enabled ($isBillPayBetaEnabled)', async ({isBillPayBetaEnabled, expectedCalls}) => {
+        ])('fetches type:bill again after a Select all job finishes only when newDotBillPay is enabled ($isBillPayBetaEnabled)', async ({isBillPayBetaEnabled, expectedCalls}) => {
             // Given a type:bill search open while a Select all job runs, with or without the newDotBillPay beta
             mockIsBillPayBetaEnabled = isBillPayBetaEnabled;
             expect(billQueryJSON).toBeDefined();

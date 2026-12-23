@@ -147,7 +147,7 @@ describe('Bill Search', () => {
         expect(rows).toHaveLength(0);
     });
 
-    it('treats type:bill as invalid and unsavable when the newDotBillPay beta is off', () => {
+    it('treats type:bill as invalid and cannot be saved when the newDotBillPay beta is off', () => {
         // Given a parsed type:bill query
         const queryJSON = buildSearchQueryJSON('type:bill');
         expect(queryJSON).toBeDefined();
