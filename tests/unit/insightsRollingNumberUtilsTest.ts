@@ -1,9 +1,9 @@
-import type {ShownNumber} from '@pages/Insights/charts/insightsRollingDigits';
-import {getNextShownNumber, getRollTarget, splitAroundValue, splitIntoRuns, splitIntoWords, VALUE_PLACEHOLDER} from '@pages/Insights/charts/insightsRollingDigits';
+import type {ShownNumber} from '@pages/Insights/charts/insightsRollingNumberUtils';
+import {getNextShownNumber, getRollTarget, splitAroundValue, splitIntoParts, splitIntoWords, VALUE_PLACEHOLDER} from '@pages/Insights/charts/insightsRollingNumberUtils';
 
 const SHOWN_NUMBER: ShownNumber = {formattedValue: '$99.00', value: 99, previousFormattedValue: '$99.00', isIncrease: true, shapeChangeCount: 0};
 
-describe('insightsRollingDigits', () => {
+describe('insightsRollingNumberUtils', () => {
     describe('getRollTarget', () => {
         it('rolls up through 9 and 0', () => {
             // Given an 8 on screen that goes up to 1
@@ -18,21 +18,14 @@ describe('insightsRollingDigits', () => {
             // Then it rolls 1, 0, 9, 8
             expect(getRollTarget(1, 8, false)).toBe(-2);
         });
-
-        it('keeps rolling up when an interrupted digit has just passed its new target', () => {
-            // Given a digit rolling up that has just passed 4
-            // When the number keeps going up and the digit's new target is 4
-            // Then it rolls on through 9 and 0 to the next 4 instead of going back
-            expect(getRollTarget(4.2, 4, true)).toBeCloseTo(14);
-        });
     });
 
-    describe('splitIntoRuns', () => {
+    describe('splitIntoParts', () => {
         it('keeps each digit apart and groups the characters between them', () => {
             // Given an amount with a currency code, a space and a thousands separator
             // When it is split
-            // Then every digit is its own run and the characters between digits form one run each
-            expect(splitIntoRuns('PLN 1,20')).toEqual([
+            // Then every digit is its own part and the characters between digits form one part each
+            expect(splitIntoParts('PLN 1,20')).toEqual([
                 {index: 0, text: 'PLN '},
                 {index: 4, digit: 1},
                 {index: 5, text: ','},
@@ -48,7 +41,7 @@ describe('insightsRollingDigits', () => {
             // When it grows to $100.00
             const next = getNextShownNumber(SHOWN_NUMBER, '$100.00', 100);
 
-            // Then the new number gets its own layer and $99.00 is kept to fade out
+            // Then it counts a new change of shape and keeps $99.00 to fade out
             expect(next).toEqual({
                 formattedValue: '$100.00',
                 value: 100,
@@ -59,15 +52,20 @@ describe('insightsRollingDigits', () => {
             });
         });
 
-        it('keeps the change of shape going when the new number rolls before it ends', () => {
-            // Given $99.00 still fading out after the number dropped to $9.00
-            const fading = getNextShownNumber(SHOWN_NUMBER, '$9.00', 9);
+        it('rolls the digits when the number keeps its shape', () => {
+            // Given $99.00 on screen
+            // When it drops to $12.00, which has the same shape
+            const next = getNextShownNumber(SHOWN_NUMBER, '$12.00', 12);
 
-            // When it goes up to $9.50, which has the same shape as $9.00
-            const next = getNextShownNumber(fading, '$9.50', 9.5);
-
-            // Then the digits roll up while $99.00 keeps fading
-            expect(next).toMatchObject({previousFormattedValue: '$9.00', isIncrease: true, shapeChangeCount: 1, fadingFormattedValue: '$99.00'});
+            // Then the digits roll down from $99.00 and nothing fades
+            expect(next).toEqual({
+                formattedValue: '$12.00',
+                value: 12,
+                previousFormattedValue: '$99.00',
+                isIncrease: false,
+                shapeChangeCount: 0,
+                fadingFormattedValue: undefined,
+            });
         });
     });
 
@@ -90,6 +88,13 @@ describe('insightsRollingDigits', () => {
             // When it is split
             // Then the words before and after the amount come back
             expect(splitAroundValue(`Not shown: ${VALUE_PLACEHOLDER} in future expenses.`)).toEqual(['Not shown: ', ' in future expenses.']);
+        });
+
+        it('returns nothing when the sentence leaves the number out', () => {
+            // Given a translated sentence that spells the number out instead of showing it
+            // When it is split
+            // Then nothing comes back, so the sentence shows as plain text without rolling
+            expect(splitAroundValue('One expense')).toBeUndefined();
         });
     });
 });

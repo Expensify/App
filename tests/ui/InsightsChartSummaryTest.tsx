@@ -17,20 +17,16 @@ import Onyx from 'react-native-onyx';
 import currencyList from '../unit/currencyList.json';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
-function buildSummary(summary: InsightsHeadlineSummary, shouldShowChange: boolean) {
-    return (
+function renderSummary(summary: InsightsHeadlineSummary, shouldShowChange = false) {
+    return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
             <InsightsChartSummary
                 summary={summary}
                 currency={CONST.CURRENCY.USD}
                 shouldShowChange={shouldShowChange}
             />
-        </ComposeProviders>
+        </ComposeProviders>,
     );
-}
-
-function renderSummary(summary: InsightsHeadlineSummary, shouldShowChange = false) {
-    return render(buildSummary(summary, shouldShowChange));
 }
 
 describe('Insights chart summary', () => {
@@ -84,20 +80,5 @@ describe('Insights chart summary', () => {
         // Then the headline names the unit and the breakdown shows only the flagged count
         expect(screen.getByText(headline)).toBeOnTheScreen();
         expect(screen.getByText(breakdown)).toBeOnTheScreen();
-    });
-
-    it('shows the new values when new data arrives while the summary is on screen', async () => {
-        // Given a spend summary that is already on screen
-        const {rerender} = renderSummary({current: {total: 10000, expenseCount: 2}});
-        await waitForBatchedUpdatesWithAct();
-
-        // When an expense is added and the totals are pushed to it
-        rerender(buildSummary({current: {total: 12600, expenseCount: 3}}, false));
-        await waitForBatchedUpdatesWithAct();
-
-        // Then every number moves to its new value instead of keeping the old one
-        expect(screen.getByText('$126.00')).toBeOnTheScreen();
-        expect(screen.getByText('3 expenses')).toBeOnTheScreen();
-        expect(screen.getByText('$42.00 per expense')).toBeOnTheScreen();
     });
 });

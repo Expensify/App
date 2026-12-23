@@ -14,9 +14,9 @@ import {View} from 'react-native';
 import Animated, {Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
-import type {ShownNumber} from './insightsRollingDigits';
+import type {ShownNumber} from './insightsRollingNumberUtils';
 
-import {DIGIT_COUNT, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitIntoRuns} from './insightsRollingDigits';
+import {DIGIT_COUNT, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitIntoParts} from './insightsRollingNumberUtils';
 
 const ROLL_TIMING = {duration: 500, easing: Easing.inOut(Easing.ease)};
 
@@ -54,18 +54,19 @@ type InsightsDigitStripProps = {
 
     digitWidths: number[];
     stripLineHeight: number;
-    lineHeight: number;
     variant: TextVariant;
     color?: string;
 
     onRollEnd: () => void;
 };
 
-function InsightsDigitStrip({fromDigit, digit, isIncrease, delay, resizeDelay, digitWidths, stripLineHeight, lineHeight, variant, color, onRollEnd}: InsightsDigitStripProps) {
+function InsightsDigitStrip({fromDigit, digit, isIncrease, delay, resizeDelay, digitWidths, stripLineHeight, variant, color, onRollEnd}: InsightsDigitStripProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
+    const lineHeight = textVariants[variant].lineHeight;
+    // Roll position, which counts on past 9 and below 0, so the strip shows the digit at the position modulo 10
     const position = useSharedValue(fromDigit);
-    const width = useSharedValue(digitWidths.at(fromDigit) ?? 0);
+    const cellWidth = useSharedValue(digitWidths.at(fromDigit) ?? 0);
     const endRoll = useEffectEvent(() => onRollEnd());
 
     useEffect(() => {
@@ -80,10 +81,10 @@ function InsightsDigitStrip({fromDigit, digit, isIncrease, delay, resizeDelay, d
                 }),
             ),
         );
-        width.set(withDelay(resizeDelay, withTiming(digitWidths.at(digit) ?? 0, ROLL_TIMING)));
-    }, [digit, isIncrease, delay, resizeDelay, position, width, digitWidths]);
+        cellWidth.set(withDelay(resizeDelay, withTiming(digitWidths.at(digit) ?? 0, ROLL_TIMING)));
+    }, [digit, isIncrease, delay, resizeDelay, position, cellWidth, digitWidths]);
 
-    const cellStyle = useAnimatedStyle(() => ({width: width.get()}));
+    const cellStyle = useAnimatedStyle(() => ({width: cellWidth.get()}));
     const stripStyle = useAnimatedStyle(() => ({transform: [{translateY: -getShownDigit(position.get()) * stripLineHeight}]}));
 
     return (
@@ -104,13 +105,15 @@ function InsightsDigitStrip({fromDigit, digit, isIncrease, delay, resizeDelay, d
 type InsightsRollingDigitProps = Omit<InsightsDigitStripProps, 'fromDigit' | 'onRollEnd'>;
 
 /** Digit of a rolling number, which only mounts its strip of digits while it rolls */
-function InsightsRollingDigit({digit, isIncrease, delay, resizeDelay, digitWidths, stripLineHeight, lineHeight, variant, color}: InsightsRollingDigitProps) {
+function InsightsRollingDigit({digit, isIncrease, delay, resizeDelay, digitWidths, stripLineHeight, variant, color}: InsightsRollingDigitProps) {
     const [roll, setRoll] = useState<{digit: number; fromDigit?: number}>({digit});
     if (digit !== roll.digit) {
         setRoll({digit, fromDigit: roll.digit});
     }
 
-    if (roll.fromDigit === undefined) {
+    const {fromDigit} = roll;
+    const isRolling = fromDigit !== undefined;
+    if (!isRolling) {
         return (
             <Text
                 variant={variant}
@@ -123,14 +126,13 @@ function InsightsRollingDigit({digit, isIncrease, delay, resizeDelay, digitWidth
 
     return (
         <InsightsDigitStrip
-            fromDigit={roll.fromDigit}
+            fromDigit={fromDigit}
             digit={digit}
             isIncrease={isIncrease}
             delay={delay}
             resizeDelay={resizeDelay}
             digitWidths={digitWidths}
             stripLineHeight={stripLineHeight}
-            lineHeight={lineHeight}
             variant={variant}
             color={color}
             onRollEnd={() => setRoll({digit})}
@@ -155,7 +157,6 @@ type InsightsFadingLayerProps = {
 
 function InsightsFadingLayer({isEntering, isMovingDown, shouldAnimate, delay, lineHeight, style, onResize, onFadeEnd, children}: InsightsFadingLayerProps) {
     const progress = useSharedValue(shouldAnimate ? 0 : 1);
-    const hasLaidOutRef = useRef(false);
     const endFade = useEffectEvent(() => onFadeEnd?.());
     const hasFadeEnd = !!onFadeEnd;
 
@@ -185,15 +186,13 @@ function InsightsFadingLayer({isEntering, isMovingDown, shouldAnimate, delay, li
     });
 
     const reportWidth = (event: LayoutChangeEvent) => {
-        onResize?.(event.nativeEvent.layout.width, shouldAnimate && !hasLaidOutRef.current);
-        hasLaidOutRef.current = true;
+        onResize?.(event.nativeEvent.layout.width, shouldAnimate);
     };
 
     return (
         <Animated.View
             style={[style, animatedStyle]}
             onLayout={reportWidth}
-            aria-hidden
         >
             {children}
         </Animated.View>
@@ -203,7 +202,7 @@ function InsightsFadingLayer({isEntering, isMovingDown, shouldAnimate, delay, li
 type InsightsRollingNumberProps = {
     formattedValue: string;
 
-    /** The number `formattedValue` shows, which says whether the digits roll up or down */
+    /** The number `formattedValue` shows, compared with the previous one to roll the digits up or down */
     value: number;
 
     variant: TextVariant;
@@ -225,17 +224,17 @@ function InsightsRollingNumber({formattedValue, value, variant, color, delay = 0
     const {previousFormattedValue, isIncrease, shapeChangeCount, fadingFormattedValue} = shown;
     const lineHeight = textVariants[variant].lineHeight;
     const rollOrders = getRollOrders(previousFormattedValue, formattedValue);
-    const width = useSharedValue(0);
+    const numberWidth = useSharedValue(0);
     const isChangingShape = fadingFormattedValue !== undefined;
     // Stays attached once the change of shape ends, so its last width can't stay applied on native
-    const sizeStyle = useAnimatedStyle(() => (isChangingShape ? {width: width.get(), height: lineHeight} : {width: 'auto', height: 'auto'}));
+    const sizeStyle = useAnimatedStyle(() => (isChangingShape ? {width: numberWidth.get(), height: lineHeight} : {width: 'auto', height: 'auto'}));
 
     // Eases to the width of a number of a new shape, so the text beside it slides instead of jumping
     const resizeNumber = (layerWidth: number, shouldEase: boolean) => {
-        width.set(shouldEase ? withDelay(delay, withTiming(layerWidth, ROLL_TIMING)) : layerWidth);
+        numberWidth.set(shouldEase ? withDelay(delay, withTiming(layerWidth, ROLL_TIMING)) : layerWidth);
     };
 
-    const storeMeasuredMetrics = () => {
+    const applyMetricsOnceMeasured = () => {
         const stripHeight = measuredStripHeightRef.current;
         if (stripHeight === undefined || Object.keys(measuredWidthsRef.current).length !== DIGIT_COUNT) {
             return;
@@ -245,14 +244,14 @@ function InsightsRollingNumber({formattedValue, value, variant, color, delay = 0
         setDigitMetrics(metrics);
     };
 
-    const storeDigitWidth = (digit: number, event: LayoutChangeEvent) => {
+    const recordDigitWidth = (digit: number, event: LayoutChangeEvent) => {
         measuredWidthsRef.current[digit] = event.nativeEvent.layout.width;
-        storeMeasuredMetrics();
+        applyMetricsOnceMeasured();
     };
 
-    const storeStripHeight = (event: LayoutChangeEvent) => {
+    const recordStripHeight = (event: LayoutChangeEvent) => {
         measuredStripHeightRef.current = event.nativeEvent.layout.height;
-        storeMeasuredMetrics();
+        applyMetricsOnceMeasured();
     };
 
     const renderNumber = (numberText: string, orders: number[]) => {
@@ -268,29 +267,28 @@ function InsightsRollingNumber({formattedValue, value, variant, color, delay = 0
         }
         return (
             <View style={styles.flexRow}>
-                {splitIntoRuns(numberText).map((run) =>
-                    'digit' in run ? (
+                {splitIntoParts(numberText).map((part) =>
+                    'digit' in part ? (
                         <InsightsRollingDigit
-                            key={`digit-${run.index}`}
-                            digit={run.digit}
+                            key={`digit-${part.index}`}
+                            digit={part.digit}
                             isIncrease={isIncrease}
-                            delay={delay + (orders.at(run.index) ?? 0) * DIGIT_STAGGER}
+                            delay={delay + (orders.at(part.index) ?? 0) * DIGIT_STAGGER}
                             resizeDelay={delay}
                             digitWidths={digitMetrics.digitWidths}
                             stripLineHeight={digitMetrics.stripLineHeight}
-                            lineHeight={lineHeight}
                             variant={variant}
                             color={color}
                         />
                     ) : (
                         <Text
-                            key={`text-${run.index}`}
+                            key={`text-${part.index}`}
                             variant={variant}
                             color={color}
                             // A fading layer narrows with the number, which would wrap the text on web
                             style={styles.flexShrink0}
                         >
-                            {run.text}
+                            {part.text}
                         </Text>
                     ),
                 )}
@@ -302,8 +300,6 @@ function InsightsRollingNumber({formattedValue, value, variant, color, delay = 0
         <Animated.View
             style={sizeStyle}
             aria-hidden
-            importantForAccessibility="no-hide-descendants"
-            accessibilityElementsHidden
         >
             {isChangingShape && (
                 <InsightsFadingLayer
@@ -319,7 +315,7 @@ function InsightsRollingNumber({formattedValue, value, variant, color, delay = 0
                     {renderNumber(fadingFormattedValue, [])}
                 </InsightsFadingLayer>
             )}
-            {/* Numbers of one shape roll from one to the other, so a new shape replaces the number */}
+            {/* Stays mounted while the digits roll, and mounts again to fade in the number when its shape changes */}
             <InsightsFadingLayer
                 key={shapeChangeCount}
                 isEntering
@@ -332,23 +328,21 @@ function InsightsRollingNumber({formattedValue, value, variant, color, delay = 0
             >
                 {renderNumber(formattedValue, rollOrders)}
             </InsightsFadingLayer>
+            {/* Measures the variant's digit widths and strip line spacing once, until then the number shows as plain text */}
             {!digitMetrics && (
-                <View
-                    style={[styles.pAbsolute, styles.flexRow, styles.opacity0]}
-                    aria-hidden
-                >
+                <View style={[styles.pAbsolute, styles.flexRow, styles.opacity0]}>
                     {DIGITS.map((digit) => (
                         <Text
                             key={digit}
                             variant={variant}
-                            onLayout={(event) => storeDigitWidth(digit, event)}
+                            onLayout={(event) => recordDigitWidth(digit, event)}
                         >
                             {digit}
                         </Text>
                     ))}
                     <Text
                         variant={variant}
-                        onLayout={storeStripHeight}
+                        onLayout={recordStripHeight}
                     >
                         {DIGIT_STRIP}
                     </Text>

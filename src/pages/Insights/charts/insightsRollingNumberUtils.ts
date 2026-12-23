@@ -35,11 +35,11 @@ function getRollTarget(position: number, digit: number, isIncrease: boolean): nu
     return position + (isIncrease ? getShownDigit(digit - position) : -getShownDigit(position - digit));
 }
 
-/** A digit of a formatted number, or a run of the other characters between its digits */
-type NumberRun = {index: number; digit: number} | {index: number; text: string};
+/** A digit of a formatted number, or the other characters between its digits */
+type NumberPart = {index: number; digit: number} | {index: number; text: string};
 
-function splitIntoRuns(text: string): NumberRun[] {
-    return [...text.matchAll(/[0-9]|[^0-9]+/g)].map(({index, 0: run}) => (isNumeric(run) ? {index, digit: Number(run)} : {index, text: run}));
+function splitIntoParts(text: string): NumberPart[] {
+    return [...text.matchAll(/[0-9]|[^0-9]+/g)].map(({index, 0: part}) => (isNumeric(part) ? {index, digit: Number(part)} : {index, text: part}));
 }
 
 type ShownNumber = {
@@ -87,4 +87,4 @@ function splitAroundValue(sentence: string): [string, string] | undefined {
 }
 
 export type {ShownNumber};
-export {DIGIT_COUNT, VALUE_PLACEHOLDER, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitAroundValue, splitIntoRuns, splitIntoWords};
+export {DIGIT_COUNT, VALUE_PLACEHOLDER, getNextShownNumber, getRollOrders, getRollTarget, getShownDigit, splitAroundValue, splitIntoParts, splitIntoWords};

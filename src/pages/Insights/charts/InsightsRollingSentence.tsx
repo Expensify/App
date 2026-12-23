@@ -7,8 +7,8 @@ import type {TextVariant} from '@styles/typography';
 
 import React from 'react';
 
-import {splitAroundValue, splitIntoWords, VALUE_PLACEHOLDER} from './insightsRollingDigits';
 import InsightsRollingNumber from './InsightsRollingNumber';
+import {splitAroundValue, splitIntoWords, VALUE_PLACEHOLDER} from './insightsRollingNumberUtils';
 
 type InsightsRollingSentenceProps = {
     /** Function to build the translated sentence around the formatted number, which shows the number alone when left out */
@@ -16,7 +16,7 @@ type InsightsRollingSentenceProps = {
 
     formattedValue: string;
 
-    /** The number `formattedValue` shows, which says whether its digits roll up or down */
+    /** The number `formattedValue` shows, compared with the previous one to roll the digits up or down */
     value: number;
 
     variant: TextVariant;
@@ -25,7 +25,7 @@ type InsightsRollingSentenceProps = {
     /** How long after the number changes its first digit starts to move */
     delay?: number;
 
-    /** What screen readers read instead of the sentence */
+    /** What screen readers read instead of the sentence, when its meaning depends on something they skip, such as an arrow icon */
     accessibilityLabel?: string;
 };
 
@@ -50,8 +50,6 @@ function InsightsRollingSentence({getSentence = (formattedNumber) => formattedNu
                 variant={variant}
                 color={color}
                 aria-hidden
-                importantForAccessibility="no-hide-descendants"
-                accessibilityElementsHidden
             >
                 {word.text}
             </Text>

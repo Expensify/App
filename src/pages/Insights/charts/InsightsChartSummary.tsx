@@ -216,8 +216,6 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
                                 variant="label"
                                 color={theme.textSupporting}
                                 aria-hidden
-                                importantForAccessibility="no-hide-descendants"
-                                accessibilityElementsHidden
                             >
                                 {` ${CONST.DOT_SEPARATOR} `}
                             </Text>
