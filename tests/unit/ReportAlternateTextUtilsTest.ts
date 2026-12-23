@@ -7,6 +7,8 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from '@libs/AgentRuleChangeLogUtils';
 import DateUtils from '@libs/DateUtils';
+import type {BillPayHistoryParticipantInfo} from '@libs/getBillPayHistoryText';
+import {getBillPayHistoryParticipant} from '@libs/getBillPayHistoryText';
 import {translate} from '@libs/Localize';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Parser from '@libs/Parser';
@@ -137,6 +139,9 @@ type AlternateTextCase = {
     personalDetails?: PersonalDetailsList;
     policy?: Policy;
     reportAttributesDerived?: ReportNamesDerivedValue;
+    billProcessorAccountID?: number;
+    billParticipant?: BillPayHistoryParticipantInfo;
+    lastOriginalAction?: ReportAction;
 };
 
 function getAlternateText({
@@ -147,9 +152,14 @@ function getAlternateText({
     personalDetails = PERSONAL_DETAILS,
     policy,
     reportAttributesDerived,
+    billProcessorAccountID,
+    billParticipant,
+    lastOriginalAction,
 }: AlternateTextCase): string | undefined {
     return getReportAlternateText({
-        lastOriginalAction: undefined,
+        billProcessorAccountID,
+        billParticipant,
+        lastOriginalAction,
         report,
         lastAction,
         lastActionReport: undefined,
@@ -2310,6 +2320,71 @@ describe('ReportAlternateTextUtils', () => {
             expect(lastMessage).toBe(Parser.htmlToText(getMovedTransactionMessage({translate: translateLocal, fromReportID, toReportID})));
         });
         describe('SUBMITTED action', () => {
+            it('previews an emailed bill with Concierge and the receiver', () => {
+                // Given email intake stored the submission under the receiver's account, and its loaded creation action names no processor
+                const report: Report = {reportID: '100', type: CONST.REPORT.TYPE.BILL, ownerAccountID: 1};
+                const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED, {originalMessage: {submittedTo: 1}});
+
+                // When the inbox builds the preview before anyone comments, crediting Concierge as the bill's history does
+                const preview = getAlternateText({
+                    report,
+                    lastAction,
+                    lastMessageTextFromReport: '',
+                    billProcessorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+                    billParticipant: getBillPayHistoryParticipant(report, lastAction, undefined),
+                });
+
+                // Then both the author and the message should match the bill conversation
+                expect(preview).toBe('Concierge: sent this bill to Alice Aluminum');
+            });
+
+            it('previews a bill created in Classic with its processor and the bill message instead of submitted', () => {
+                // Given a bill created in Classic by a person, whose submission is a plain SUBMITTED action rather than SUBMITTED_AND_CLOSED
+                const report: Report = {reportID: '100', type: CONST.REPORT.TYPE.BILL, ownerAccountID: 1};
+                const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {originalMessage: {submittedTo: 1}});
+
+                // When the inbox builds the preview with the processor from the bill's creation action
+                const preview = getAlternateText({
+                    report,
+                    lastAction,
+                    lastMessageTextFromReport: '',
+                    billProcessorAccountID: 2,
+                    billParticipant: getBillPayHistoryParticipant(report, lastAction, undefined),
+                });
+
+                // Then it credits the processor and shows the same message as the bill's history row
+                expect(preview).toBe('Bob: sent this bill to Alice Aluminum');
+            });
+
+            it('keeps the generic preview when the caller has no bill participant', () => {
+                // Given a bill submission shown by a list that does not read the bill's creation action, so it cannot name the processor
+                const report: Report = {reportID: '100', type: CONST.REPORT.TYPE.BILL, ownerAccountID: 1};
+                const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {originalMessage: {submittedTo: 1}});
+
+                // When the preview is built without the bill participant
+                const preview = getAlternateText({report, lastAction, lastMessageTextFromReport: ''});
+
+                // Then it keeps the regular submission preview and its stored actor
+                expect(preview).toBe('Alice: submitted');
+            });
+
+            it('names the stored actor, not the processor, when a closed account archived the linked invoice', () => {
+                // Given an archived invoice linked to a bill whose last visible action is the submission and whose account was closed
+                const report: Report = {reportID: '100', type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: 1, managerID: 2};
+                const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {originalMessage: {submittedTo: 2}});
+                const lastOriginalAction = makeAction(CONST.REPORT.ACTIONS.TYPE.CLOSED, {
+                    reportActionID: '2',
+                    originalMessage: {policyName: '', reason: CONST.REPORT.ARCHIVE_REASON.ACCOUNT_CLOSED},
+                });
+                const archived = {report, lastAction, lastOriginalAction, lastMessageTextFromReport: '', isReportArchived: true};
+
+                // When the inbox builds the preview with the bill's processor
+                const preview = getAlternateText({...archived, billProcessorAccountID: 2, billParticipant: getBillPayHistoryParticipant(report, lastAction, undefined)});
+
+                // Then the archive reason names the same person as without Bill Pay attribution
+                expect(preview).toBe(getAlternateText(archived));
+            });
+
             it('should return automatic submitted message if submitted via harvesting', async () => {
                 const report: Report = createRandomReport(0, undefined);
                 const submittedAction: ReportAction = {

@@ -111,6 +111,28 @@ describe('ReportActionItemMessageWithExplain', () => {
         );
     });
 
+    it('explains the action when Enter is pressed on the Explain link', async () => {
+        // Given a message with an Explain link, which has no href, so the browser does not turn Enter into a press
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                <ReportActionItemMessageWithExplain
+                    message="Reimbursed via ACH"
+                    action={reimbursedAction}
+                    childReport={undefined}
+                    originalReport={originalReport}
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When a keyboard user presses Enter on it
+        fireEvent(screen.getByText('Explain'), 'keyDown', {key: 'Enter', preventDefault: jest.fn()});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it explains the action, because the link must work without a mouse
+        expect(explain).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
         ['passes the stored guided setup flag when the NVP has one', {hasCompletedGuidedSetupFlow: false}, false],
         ['passes no flag when the NVP has none, so openReport keeps its own fallback instead of treating the flow as finished', {selfTourViewed: true}, undefined],

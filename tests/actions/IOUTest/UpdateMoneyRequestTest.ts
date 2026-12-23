@@ -979,10 +979,16 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             expect(recentAttendees?.length).toBe(6);
         });
 
-        it('should keep displayName-only attendees in recent attendees', async () => {
+        it.each([undefined, ''])('should send an empty email for guests with email %p while keeping recents normalized', async (email) => {
+            // Given an expense with a member and a guest whose email may be omitted from stored data
             const transaction = createRandomTransaction(1);
+            const guest = {avatarUrl: 'https://example.com/QP.png', displayName: 'Quinn Park', email};
+            transaction.comment = {...transaction.comment, attendees: [{avatarUrl: '', displayName: 'Jordan Kim', email: 'jordan@example.com'}, guest]};
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Observing the outgoing payload while allowing optimistic recent attendees to update.
+            const writeSpy = jest.spyOn(API, 'write');
 
+            // When the member is removed and only the external guest remains
             updateMoneyRequestAttendees({
                 parentReportNameValuePairs: undefined,
                 translate: translateLocal,
@@ -994,7 +1000,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport: createRandomReport(2, 'policyExpenseChat'),
                 parentReport: undefined,
                 iouReportOwnerLogin: undefined,
-                attendees: [{avatarUrl: '', displayName: 'Display Name Only'}],
+                attendees: [guest],
                 policy: undefined,
                 policyTagList: undefined,
                 policyCategories: undefined,
@@ -1020,7 +1026,15 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 });
             });
 
-            expect(recentAttendees).toContainEqual({avatarUrl: '', displayName: 'Display Name Only'});
+            // Then the API receives the required email key without changing the guest's identity or internal recents
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_ATTENDEES,
+                expect.objectContaining({attendees: JSON.stringify([{...guest, email: ''}])}),
+                expect.anything(),
+            );
+            expect(recentAttendees).toContainEqual({avatarUrl: guest.avatarUrl, displayName: guest.displayName});
+            expect(guest.email).toBe(email);
+            writeSpy.mockRestore();
         });
 
         it('should preserve a formula report title when attendees change', async () => {

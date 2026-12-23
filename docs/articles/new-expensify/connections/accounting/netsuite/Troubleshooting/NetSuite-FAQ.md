@@ -168,7 +168,7 @@ Option 1:
 
 Option 2:
 
-- Manually update the employee’s approver under **Workspaces > [Workspace Name] > Members**.
+- When NetSuite manages approvals, update the employee’s approver in NetSuite instead of **Workspaces > [workspace name] > Members**.
 
 ---
 

@@ -176,6 +176,14 @@ type CreateDistanceRequestInformation = {
     /** Current "Reuse route" list value, so the just used route can be saved locally */
     reusableDistanceRoutes?: OnyxTypes.ReusableDistanceRoute[];
 
+    // Optional only because duplicating a distance expense (createExpenseByType in Duplicate.ts) doesn't pass them yet. That caller shares its
+    // params with requestMoney and is migrated with it in https://github.com/Expensify/App/issues/66522, after which these become required.
+    /** Report preview actions of the chat report of `report` */
+    parentChatReportPreviewActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
+    /** Report preview actions of the participant's existing chat, which is their workspace chat or the 1:1 chat found by `getChatByParticipants` */
+    participantChatReportPreviewActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
     /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
     currentUserPersonalDetails?: CurrentUserPersonalDetails;
 
@@ -2233,6 +2241,8 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
         personalDetailsByLogins,
         isVendorMatchingBetaEnabled,
         reusableDistanceRoutes,
+        parentChatReportPreviewActions,
+        participantChatReportPreviewActions,
         currentUserPersonalDetails,
         policyDraft,
         // Callers that don't pass the draft yet still read it from the deprecated Onyx.connect subscription, tracked in https://github.com/Expensify/App/issues/108339
@@ -2441,9 +2451,8 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             getCurrencyDecimals,
             rules,
             personalDetailsByLogins,
-            // Refactor this call site to pass real report actions instead of undefined in https://github.com/Expensify/App/issues/66522
-            parentChatReportActions: undefined,
-            participantChatReportActions: undefined,
+            parentChatReportActions: parentChatReportPreviewActions,
+            participantChatReportActions: participantChatReportPreviewActions,
             shouldDeferAutoSubmit,
             currentUserPersonalDetails,
         });

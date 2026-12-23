@@ -23,6 +23,7 @@ import type {Policy, Report, ReportAction, Transaction, TransactionViolation} fr
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import type {InvoiceTestData} from '../data/Invoice';
@@ -3655,5 +3656,53 @@ describe('isExportAction cash-basis card-only carve-out', () => {
         // When checking whether the exporter can export it without any transactions
         // Then export is still allowed, so the action does not flicker while the transactions load
         expect(isExportAction(report, CURRENT_USER_EMAIL, policy, [], {})).toBe(true);
+    });
+});
+
+describe('isExportAction with a COUNT cash-basis export method', () => {
+    const buildCountPolicy = (accountingMethod?: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>) =>
+        createMock<Policy>({
+            role: CONST.POLICY.ROLE.ADMIN,
+            connections: {
+                [CONST.POLICY.CONNECTIONS.NAME.COUNT]: {
+                    config: {
+                        autoSync: {enabled: false},
+                        export: {exporter: CURRENT_USER_EMAIL, accountingMethod},
+                    },
+                },
+            },
+        });
+
+    const approvedReport = createMock<Report>({
+        reportID: '1',
+        type: CONST.REPORT.TYPE.EXPENSE,
+        stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+        statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        isWaitingOnBankAccount: false,
+    });
+    const reportTransactions = [createMock<Transaction>({transactionID: 't1', reportID: '1', reimbursable: true})];
+
+    beforeEach(() => {
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.COUNT);
+    });
+
+    it('holds back an approved reimbursable report until it is paid when COUNT exports on cash', () => {
+        // Given an approved but unpaid reimbursable report on a workspace whose COUNT export method is Cash
+        const policy = buildCountPolicy(COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH);
+
+        // When checking whether the exporter can export it
+        // Then export is blocked, because a cash-basis export records the report only once it is paid
+        expect(isExportAction(approvedReport, CURRENT_USER_EMAIL, policy, [], {reportTransactions})).toBe(false);
+    });
+
+    it('offers an approved reimbursable report for export when COUNT exports on accrual, or no method is saved', () => {
+        // Given the same report on workspaces whose COUNT export method is Accrual, and not saved yet
+        const accrualPolicy = buildCountPolicy(COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL);
+        const unsetPolicy = buildCountPolicy();
+
+        // When checking whether the exporter can export it
+        // Then both offer it, since accrual exports on final approval and is what COUNT uses until an admin picks Cash
+        expect(isExportAction(approvedReport, CURRENT_USER_EMAIL, accrualPolicy, [], {reportTransactions})).toBe(true);
+        expect(isExportAction(approvedReport, CURRENT_USER_EMAIL, unsetPolicy, [], {reportTransactions})).toBe(true);
     });
 });

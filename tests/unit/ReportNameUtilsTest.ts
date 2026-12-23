@@ -658,6 +658,58 @@ describe('ReportNameUtils', () => {
             expect(name).toBe('see #mentioned-room');
         });
 
+        test('names a thread after the linked invoice submission', () => {
+            // Given a vendor replies to an invoice sent through email intake
+            const thread = createWorkspaceThread(50);
+            const parentID = String(thread.parentReportID);
+            const actionID = String(thread.parentReportActionID);
+            const action = createMock<ReportAction>({
+                reportActionID: actionID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED,
+                originalMessage: {to: 'receiver@example.com'},
+            });
+
+            // When the thread title is derived with the invoice link and no cross-company personal details
+            const name = computeReportName(
+                thread,
+                {[`${ONYXKEYS.COLLECTION.REPORT}${parentID}`]: {reportID: parentID, type: CONST.REPORT.TYPE.INVOICE}},
+                undefined,
+                undefined,
+                {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentID}`]: {billID: 9878}},
+                undefined,
+                {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentID}`]: {[actionID]: action}},
+            );
+
+            // Then the title identifies the same receiver as the invoice conversation
+            expect(name).toBe('sent this invoice to receiver@example.com');
+        });
+
+        test('names a thread after a bill submission created in Classic', () => {
+            // Given a reply in thread on a bill created in Classic, whose submission is a plain SUBMITTED action
+            const thread = createWorkspaceThread(50);
+            const parentID = String(thread.parentReportID);
+            const actionID = String(thread.parentReportActionID);
+            const action = createMock<ReportAction>({
+                reportActionID: actionID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+                originalMessage: {to: 'receiver@example.com'},
+            });
+
+            // When the thread title is derived
+            const name = computeReportName(
+                thread,
+                {[`${ONYXKEYS.COLLECTION.REPORT}${parentID}`]: {reportID: parentID, type: CONST.REPORT.TYPE.BILL}},
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentID}`]: {[actionID]: action}},
+            );
+
+            // Then the title is the bill message rather than "submitted"
+            expect(name).toBe('sent this bill to receiver@example.com');
+        });
+
         test('Submitted parent action', () => {
             const thread: Report = createWorkspaceThread(50);
             const parentAction = createMock<ReportAction>({

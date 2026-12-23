@@ -122,7 +122,7 @@ function getPersonalDetailForAccountID(accountID: number, personalDetails: OnyxI
         return undefined;
     }
 
-    const personalDetail: PersonalDetails = personalDetails[accountID] ?? ({} as PersonalDetails);
+    const personalDetail: PersonalDetails = personalDetails[accountID] ?? {accountID: cleanAccountID};
 
     if (cleanAccountID === CONST.ACCOUNT_ID.CONCIERGE) {
         personalDetail.avatar = CONST.CONCIERGE_ICON_URL;

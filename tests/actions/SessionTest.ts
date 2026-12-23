@@ -2835,6 +2835,46 @@ describe('Session', () => {
         });
     });
 
+    describe('unlinkLogin', () => {
+        test.each([
+            ['succeeds', CONST.JSON_CODE.SUCCESS],
+            ['fails', CONST.JSON_CODE.INCORRECT_VALIDATE_CODE],
+        ])('shows loading without sending the code again while an unlink with the same code is on its way, then settles when it %s', async (_case, jsonCode) => {
+            // Given an unlink with the code held on the wire, like the one the queue replays after a reload,
+            // with the xhr mock cleared so the send count below only sees this test's requests
+            jest.mocked(HttpUtils.xhr).mockClear();
+            let releaseUnlink: (value: {jsonCode: number}) => void = () => {};
+            jest.mocked(HttpUtils.xhr).mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        releaseUnlink = resolve;
+                    }),
+            );
+            SessionUtil.unlinkLogin(123, '112233');
+            await waitForBatchedUpdates();
+
+            // And the reloaded page's state, where the app start reset the loading flag
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {isLoading: false});
+
+            // When the unlink page sends its own unlink with the same code
+            SessionUtil.unlinkLogin(123, '112233');
+            await waitForBatchedUpdates();
+
+            // Then the page shows loading while the first request is on its way
+            expect((await getOnyxValue(ONYXKEYS.ACCOUNT))?.isLoading).toBe(true);
+
+            // When the first request answers
+            releaseUnlink({jsonCode});
+            await waitForBatchedUpdates();
+
+            // Then the code was sent once, since the queue would send a queued duplicate right after the first answer
+            expect(jest.mocked(HttpUtils.xhr).mock.calls.filter(([command]) => command === WRITE_COMMANDS.UNLINK_LOGIN)).toHaveLength(1);
+
+            // And the page leaves loading through the first request's success or failure data, since the dropped duplicate has none of its own
+            expect((await getOnyxValue(ONYXKEYS.ACCOUNT))?.isLoading).toBe(false);
+        });
+    });
+
     describe('signInWithValidateCode', () => {
         test.each([
             ['succeeds', CONST.JSON_CODE.SUCCESS, CONST.AUTO_AUTH_STATE.JUST_SIGNED_IN],
