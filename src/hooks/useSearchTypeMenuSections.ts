@@ -86,7 +86,7 @@ const currentUserLoginAndAccountIDSelector = (session: OnyxEntry<Session>) => ({
 const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false, shouldWatchApprovalsWhileUnfocused = false, shouldWatchBillsWhileUnfocused = false) => {
     const defaultExpensifyCard = useNonPersonalAndWorkspaceCardList(defaultExpensifyCardSelector);
 
-    const {defaultCardFeed, cardFeedsByPolicy, activeExpensifyCardFeedID} = useCardFeedsForDisplay();
+    const {defaultCardFeed, cardFeedsByPolicy} = useCardFeedsForDisplay();
 
     const {isOffline} = useNetwork();
     const [allPolicies] = useMappedPolicies(policyMapper);
@@ -143,12 +143,11 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
         currentUserEmail: currentUserLoginAndAccountID?.email,
         currentUserAccountID: currentUserLoginAndAccountID?.accountID,
         cardFeedsByPolicy,
-        defaultCardFeed: defaultCardFeed ?? defaultExpensifyCard,
+        defaultCardFeed,
         policies: allPolicies,
         savedSearches,
         isOffline,
         defaultExpensifyCard,
-        activeExpensifyCardFeedID,
         draftTransactionIDs,
         isTrackIntentUser: isTrackIntentUser ?? false,
         hasReportAwaitingApproval,

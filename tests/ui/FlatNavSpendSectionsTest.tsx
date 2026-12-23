@@ -675,10 +675,10 @@ describe('FlatNavSpendSections', () => {
             // When the Accounting row is pressed
             fireEvent.press(getRow(ACCOUNTING()));
 
-            // Then Accounting opens on Statements again instead of its first search, and the row links there too
+            // Then Accounting opens on Statements again and the link can resolve its Feed once Search data loads
             expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.STATEMENTS});
             expect(getRow(ACCOUNTING()).props.href).toBe(
-                `/${ROUTES.SEARCH_ROOT.getRoute({query: suggestedSearches[SEARCH_KEYS.STATEMENTS].searchQuery, searchKey: SEARCH_KEYS.STATEMENTS})}`,
+                `/${ROUTES.SEARCH_ROOT.getRoute({query: suggestedSearches[SEARCH_KEYS.STATEMENTS].searchQuery, searchKey: SEARCH_KEYS.STATEMENTS, resolveCardFeed: 'true'})}`,
             );
         });
 
