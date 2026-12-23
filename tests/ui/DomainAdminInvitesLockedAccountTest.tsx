@@ -64,7 +64,7 @@ jest.mock('@navigation/Navigation', () => ({__esModule: true, default: {navigate
 jest.mock('@pages/domain/DomainNotFoundPageWrapper', () => ({__esModule: true, default: ({children}: PropsWithChildren) => children}));
 jest.mock('@components/ScreenWrapper', () => ({__esModule: true, default: ({children}: PropsWithChildren) => children}));
 jest.mock('@components/Header/composed/HeaderCentralPane', () => ({__esModule: true, default: ({children}: PropsWithChildren) => children}));
-jest.mock('@components/HeaderWithBackButton', () => ({__esModule: true, default: () => null}));
+jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => ({__esModule: true, default: () => null}));
 jest.mock('@components/Tables/DomainAdminsTable', () => {
     const {Pressable, Text, View} = jest.requireActual<{Pressable: React.ComponentType<PressableProps>; Text: React.ComponentType<TextProps>; View: React.ComponentType<PropsWithChildren>}>(
         'react-native',

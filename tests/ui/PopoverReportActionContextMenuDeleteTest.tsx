@@ -108,8 +108,8 @@ describe('PopoverReportActionContextMenu delete confirmation', () => {
     });
 
     it('should delete the comment after the confirmation hides and then unmount the confirmation', async () => {
-        // Given a delete confirmation shown for a comment, with an onConfirm callback from the caller and stored visible report actions
-        await Onyx.set(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, VISIBLE_REPORT_ACTIONS);
+        // Given a delete confirmation shown for a comment, with an onConfirm callback from the caller and stored report actions
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[reportAction.reportActionID]: reportAction});
         const contextMenu = renderContextMenu();
         const onConfirm = jest.fn();
         act(() => contextMenu.showDeleteModal(REPORT_ID, reportAction, true, onConfirm));
@@ -131,25 +131,27 @@ describe('PopoverReportActionContextMenu delete confirmation', () => {
         act(() => getLatestConfirmModalProps().onModalHide?.());
         await waitForBatchedUpdatesWithAct();
 
-        // Then the comment is deleted once with the stored visible report actions, and the confirmation unmounts
+        // Then the comment is deleted once with the visible report actions computed from the stored report actions, and the confirmation unmounts
         expect(deleteReportComment).toHaveBeenCalledTimes(1);
         expect(jest.mocked(deleteReportComment).mock.calls.at(0)?.at(0)).toEqual(expect.objectContaining({reportAction, visibleReportActionsData: VISIBLE_REPORT_ACTIONS}));
         expect(screen.queryByTestId('DeleteReportActionConfirmModal')).toBeNull();
     });
 
     it('should delete the comment with the visible report actions read at the Delete press', async () => {
-        // Given a delete confirmation shown for a comment, with stored visible report actions
-        await Onyx.set(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, VISIBLE_REPORT_ACTIONS);
+        // Given a delete confirmation shown for a comment, with stored report actions
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[reportAction.reportActionID]: reportAction});
         const contextMenu = renderContextMenu();
         act(() => contextMenu.showDeleteModal(REPORT_ID, reportAction));
         await waitForBatchedUpdatesWithAct();
 
-        // When the user presses Delete and the stored visible report actions change before the confirmation hides
+        // When the user presses Delete and the comment becomes hidden before the confirmation hides
         await act(async () => {
             await getLatestConfirmModalProps().onConfirm?.();
         });
         await act(async () => {
-            await Onyx.set(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {[REPORT_ID]: {[reportAction.reportActionID]: false}});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                [reportAction.reportActionID]: {...reportAction, message: [{type: 'COMMENT', html: '', text: '', deleted: reportAction.created}]},
+            });
         });
         act(() => getLatestConfirmModalProps().onModalHide?.());
         await waitForBatchedUpdatesWithAct();

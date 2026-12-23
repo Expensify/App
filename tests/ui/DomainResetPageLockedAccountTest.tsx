@@ -39,7 +39,7 @@ jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({trans
 jest.mock('@userActions/Domain', () => ({resetDomain: jest.fn()}));
 jest.mock('@navigation/Navigation', () => ({__esModule: true, default: {navigate: jest.fn(), goBack: jest.fn()}}));
 jest.mock('@components/ScreenWrapper', () => ({__esModule: true, default: ({children}: PropsWithChildren) => children}));
-jest.mock('@components/HeaderWithBackButton', () => ({__esModule: true, default: () => null}));
+jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => ({__esModule: true, default: () => null}));
 jest.mock('@components/RenderHTML', () => ({__esModule: true, default: () => null}));
 jest.mock('@components/Form/InputWrapper', () => ({__esModule: true, default: () => null}));
 // The form's validation is covered elsewhere, so the mock submits directly to exercise only the submit handler.
