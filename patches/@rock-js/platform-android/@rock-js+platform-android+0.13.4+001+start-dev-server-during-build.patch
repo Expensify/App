@@ -1,0 +1,119 @@
+diff --git a/node_modules/@rock-js/platform-android/dist/src/lib/commands/runAndroid/runAndroid.js b/node_modules/@rock-js/platform-android/dist/src/lib/commands/runAndroid/runAndroid.js
+index d47e502..7178b73 100644
+--- a/node_modules/@rock-js/platform-android/dist/src/lib/commands/runAndroid/runAndroid.js
++++ b/node_modules/@rock-js/platform-android/dist/src/lib/commands/runAndroid/runAndroid.js
+@@ -17,7 +17,7 @@ export async function runAndroid(androidProject, args, projectRoot, remoteCacheP
+     const startDevServerHelper = () => {
+         if (args.devServer) {
+             logger.info('Starting dev server...');
+-            startDevServer({
++            return startDevServer({
+                 root: projectRoot,
+                 reactNativePath,
+                 reactNativeVersion,
+@@ -26,6 +26,9 @@ export async function runAndroid(androidProject, args, projectRoot, remoteCacheP
+                     interactive: isInteractive(),
+                     clientLogs: args.clientLogs ?? true,
+                     host: args.host,
++                    port: args.port,
++                    duringNativeBuild: true,
++                    warmupPlatform: 'android',
+                 },
+             });
+         }
+@@ -50,20 +53,27 @@ export async function runAndroid(androidProject, args, projectRoot, remoteCacheP
+         fingerprintOptions,
+         sourceDir: androidProject.sourceDir,
+     });
++    // Re.Pack sets compiler environment variables in this process. Keep them out of Gradle.
++    const buildEnv = args.devServer ? { ...process.env } : undefined;
+     if (device) {
+         if (!(await getDevices()).find((d) => d === device.deviceId)) {
+             // deviceId is undefined until it's launched, hence overwriting it here
+             device.deviceId = await tryLaunchEmulator(device.readableName);
+         }
+         if (device.deviceId) {
++            const devServer = await startDevServerHelper();
++            args.port = devServer?.port ?? args.port;
+             if (!binaryPath) {
+-                await runGradle({ tasks, androidProject, args, artifactName });
++                await runGradle({ tasks, androidProject, args, artifactName, env: buildEnv });
+             }
++            await devServer?.startupSettled;
+             await runOnDevice({ device, androidProject, args, tasks, binaryPath });
++            await devServer?.finishStartup();
+         }
+     }
+     else {
+-        if ((await getDevices()).length === 0) {
++        let connectedDevices = await getDevices();
++        if (connectedDevices.length === 0) {
+             if (isInteractive()) {
+                 await selectAndLaunchDevice();
+             }
+@@ -71,17 +81,23 @@ export async function runAndroid(androidProject, args, projectRoot, remoteCacheP
+                 logger.debug('No booted devices or emulators found. Launching first available emulator.');
+                 await tryLaunchEmulator();
+             }
++            connectedDevices = await getDevices();
+         }
++        const devServer = connectedDevices.length > 0 ? await startDevServerHelper() : undefined;
++        args.port = devServer?.port ?? args.port;
+         if (!binaryPath) {
+-            await runGradle({ tasks, androidProject, args, artifactName });
++            await runGradle({ tasks, androidProject, args, artifactName, env: buildEnv });
+         }
+-        for (const device of await listAndroidDevices()) {
+-            if (device.connected) {
+-                await runOnDevice({ device, androidProject, args, tasks, binaryPath });
+-            }
++        const connectedTargets = (await listAndroidDevices()).filter((target) => target.connected);
++        if (devServer && connectedTargets.length === 0) {
++            throw new RockError('No Android device is connected for installation and launch.');
++        }
++        await devServer?.startupSettled;
++        for (const target of connectedTargets) {
++            await runOnDevice({ device: target, androidProject, args, tasks, binaryPath });
+         }
++        await devServer?.finishStartup();
+     }
+-    startDevServerHelper();
+ }
+ async function selectAndLaunchDevice() {
+     const allDevices = await listAndroidDevices();
+@@ -198,11 +214,11 @@ export const runOptions = [
+     },
+     {
+         name: '--dev-server',
+-        description: 'Automatically start a dev server (bundler) after building the app.',
++        description: 'Automatically start a dev server (bundler) while building the app.',
+     },
+     {
+         name: '--host <string>',
+-        description: 'Specify a custom host for the dev server (bundler) after building the app.',
++        description: 'Specify a custom host for the dev server (bundler).',
+         default: '',
+     }
+ ];
+diff --git a/node_modules/@rock-js/platform-android/dist/src/lib/commands/runGradle.js b/node_modules/@rock-js/platform-android/dist/src/lib/commands/runGradle.js
+index 0ac455c..f553bab 100644
+--- a/node_modules/@rock-js/platform-android/dist/src/lib/commands/runGradle.js
++++ b/node_modules/@rock-js/platform-android/dist/src/lib/commands/runGradle.js
+@@ -8,7 +8,7 @@ const getCleanedErrorMessage = (error) => {
+         .join('\n')
+         .trim();
+ };
+-export async function runGradle({ tasks, androidProject, args, artifactName, }) {
++export async function runGradle({ tasks, androidProject, args, artifactName, env, }) {
+     const humanReadableTasks = tasks.join(', ');
+     const { appId, appIdSuffix } = args;
+     const { applicationId } = androidProject;
+@@ -40,7 +40,7 @@ Tasks     ${color.bold(humanReadableTasks)}`);
+     }
+     const gradleWrapper = getGradleWrapper();
+     try {
+-        await spawn(gradleWrapper, gradleArgs, { cwd: androidProject.sourceDir });
++        await spawn(gradleWrapper, gradleArgs, { cwd: androidProject.sourceDir, env });
+         loader.stop(`Built the app`);
+     }
+     catch (error) {

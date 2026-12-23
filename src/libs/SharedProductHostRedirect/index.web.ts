@@ -6,6 +6,7 @@ import {getCachedEnvironmentURL} from '@libs/Environment/Environment';
 import {getSharedProductOrigin, readExperienceCookie} from '@libs/ExperienceCookie';
 import getPlaidOAuthReceivedRedirectURI from '@libs/getPlaidOAuthReceivedRedirectURI';
 import Log from '@libs/Log';
+import {LOGIN_LINK_NAVIGATION_PATH} from '@libs/NavigationPaths';
 import {getAccountID, getAuthToken, getAuthTokenType, getCredentials, hasReadRequiredDataFromStorage} from '@libs/Network/NetworkStore';
 import {waitForIdle} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
@@ -156,7 +157,15 @@ function getShortLivedAuthTokenWithTimeout(checkedSession: Session): Promise<str
 }
 
 const shouldRedirectToSharedProductHost: ShouldRedirectToSharedProductHost = () => {
-    if (!isNewExpensifyOwnHost() || !readExperienceCookie()) {
+    const experience = readExperienceCookie();
+    if (!isNewExpensifyOwnHost() || !experience) {
+        return false;
+    }
+    const {pathname} = window.location;
+
+    // The shared host would open the link in Expensify Classic, which can't complete a link made for New Expensify
+    if (experience === CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC && LOGIN_LINK_NAVIGATION_PATH.test(pathname)) {
+        Log.info('[SharedProductHostRedirect] Staying on this host to open a login link in New Expensify');
         return false;
     }
 
@@ -167,7 +176,7 @@ const shouldRedirectToSharedProductHost: ShouldRedirectToSharedProductHost = () 
     }
 
     // A connection popup has no state to carry over, so moving it would only load the same page again on the shared host
-    if (CONNECTION_COMPLETE_PATHS.has(window.location.pathname)) {
+    if (CONNECTION_COMPLETE_PATHS.has(pathname)) {
         Log.info('[SharedProductHostRedirect] Staying on this host on a connection complete page');
         return false;
     }
