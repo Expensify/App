@@ -14,6 +14,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {getCompletedStepsForBankAccount} from '@libs/BankAccountUtils';
 import Log from '@libs/Log';
 import {formatE164PhoneNumber} from '@libs/LoginUtils';
+import {isRecord} from '@libs/ObjectUtils';
 import {getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
 
 import Navigation from '@navigation/Navigation';
@@ -39,15 +40,6 @@ import Onyx from 'react-native-onyx';
 const PAGE_NAME = CONST.UPDATE_PERSONAL_BANK_ACCOUNT.PAGE_NAME;
 
 const PAGE_NAMES: string[] = [PAGE_NAME.LEGAL_NAME, PAGE_NAME.ADDRESS, PAGE_NAME.PHONE_NUMBER];
-
-type SubmittedAddress = {
-    addressStreet: string;
-    addressStreet2: string;
-    addressCity: string;
-    addressState: string;
-    addressZipCode: string;
-    country: string | undefined;
-};
 
 function UpdateLegalName({isEditing, onNext, onMove}: SubPageProps) {
     return (
@@ -155,9 +147,6 @@ function UpdatePersonalBankAccountPage() {
             ONYXKEYS.COUNTRY_CODE,
         ]);
 
-        // AddressStep forwards its form values via finishData so prefilled fields (e.g. auto-filled zip) aren't lost.
-        const submittedAddress = finishData as SubmittedAddress | undefined;
-
         const existingData = bankAccount?.accountData?.additionalData;
         const currentAddress = getCurrentAddress(privatePersonalDetails);
 
@@ -171,12 +160,21 @@ function UpdatePersonalBankAccountPage() {
         let addressState: string;
         let addressZipCode: string;
 
-        if (submittedAddress?.addressStreet) {
-            addressStreet = submittedAddress.addressStreet;
-            addressStreet2 = submittedAddress.addressStreet2;
-            addressCity = submittedAddress.addressCity;
-            addressState = submittedAddress.addressState;
-            addressZipCode = submittedAddress.addressZipCode;
+        // AddressStep forwards its form values via finishData so prefilled fields (e.g. auto-filled zip) aren't lost.
+        if (
+            isRecord(finishData) &&
+            typeof finishData.addressStreet === 'string' &&
+            !!finishData.addressStreet &&
+            typeof finishData.addressStreet2 === 'string' &&
+            typeof finishData.addressCity === 'string' &&
+            typeof finishData.addressState === 'string' &&
+            typeof finishData.addressZipCode === 'string'
+        ) {
+            addressStreet = finishData.addressStreet;
+            addressStreet2 = finishData.addressStreet2;
+            addressCity = finishData.addressCity;
+            addressState = finishData.addressState;
+            addressZipCode = finishData.addressZipCode;
         } else if (homeAddressDraft?.addressLine1) {
             addressStreet = homeAddressDraft.addressLine1;
             addressStreet2 = homeAddressDraft.addressLine2 ?? '';

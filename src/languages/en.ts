@@ -49,7 +49,13 @@ const translations = {
         billSubmitted: ({receiver}: {receiver: string}) => `sent this bill to ${receiver}`,
         invoiceCreated: ({sender}: {sender: string}) => `created this invoice on behalf of ${sender}`,
         invoiceSubmitted: ({receiver}: {receiver: string}) => `sent this invoice to ${receiver}`,
+        bill: 'Bill',
+        bills: 'Bills',
+        markAsPaid: 'Mark as paid',
         paymentFailed: 'We couldn’t pay this bill. Please try again.',
+        createBill: 'Create bill',
+        vendorEmail: 'Vendor email',
+        createFailed: 'We couldn’t create this bill. Please try again.',
     },
     bulkActionBar: {
         label: 'Bulk actions',
@@ -84,6 +90,7 @@ const translations = {
             `@${billingOwnerEmail}, could you renew our Expensify subscription early? We'd get up to 2 months free. Claim it here: [subscription page](${subscriptionURL})`,
     },
     common: {
+        discard: 'Discard',
         durationDays: ({count}: {count: number}) => ({
             one: '1 day',
             other: `${count} days`,
@@ -106,6 +113,8 @@ const translations = {
         webAssemblyNotSupported: 'WebAssembly is unavailable in your browser. Try another browser to view charts.',
         // @context Shown below "Unable to display chart" when the chart renderer failed to load, e.g. after an app update while the page stayed open.
         chartFailedToLoad: 'The chart could not be loaded. Please refresh the page and try again.',
+        // @context Labels the date and time through which a chart's data is current. dateTime is already localized.
+        chartAsOf: ({dateTime}: {dateTime: string}) => `As of: ${dateTime}`,
         // @context Refers to closing or hiding a notification or message, not rejecting or ignoring something.
         dismiss: 'Dismiss',
         // @context Accessible name of the draggable edge between two table columns. "columnName" is the heading of the column to the left of the edge.
@@ -243,6 +252,7 @@ const translations = {
         // @context UI label indicating that an item is archived. Maintain capitalization consistency across similar status labels.
         archived: 'archived',
         contacts: 'Contacts',
+        external: 'External',
         recents: 'Recents',
         close: 'Close',
         comment: 'Comment',
@@ -476,8 +486,6 @@ const translations = {
         clear: 'Clear',
         // @context Screen reader label of the button that clears a text field. fieldName is the field's label, such as "Date" or "Merchant".
         clearField: (fieldName: string) => `Clear ${fieldName}`,
-        // @context Screen reader label of the button inside a date field that opens the calendar. fieldName is the field's label, such as "Date" or "Date of birth".
-        showCalendar: (fieldName: string) => `Show calendar for ${fieldName}`,
         type: 'Type',
         reportName: 'Report name',
         action: 'Action',
@@ -654,11 +662,6 @@ const translations = {
         reimbursableTotal: 'Reimbursable total',
         nonReimbursableTotal: 'Non-reimbursable total',
         opensInNewTab: 'Opens in a new tab',
-        dateSegments: {
-            year: 'Year',
-            month: 'Month',
-            day: 'Day',
-        },
         locked: 'Locked',
         month: 'Month',
         week: 'Week',
@@ -1486,6 +1489,9 @@ const translations = {
         parent: 'Parent',
         shareOfTotal: 'Share of total (%)',
         viewOnSpend: 'View on Spend',
+        copyChartImage: 'Copy as image',
+        chartImageCopied: 'Image copied',
+        copyChartImageError: 'Couldn’t copy the image. Please try again.',
         explain: 'Explain',
         explainChartPrompt: (chartTitle: string) => `Explain the data in ${chartTitle}.`,
         // @context Screen reader label of a chart's Explain button. chartTitle is the chart's name, such as "Spend over time".
@@ -1537,6 +1543,10 @@ const translations = {
         },
         biggestChanges: 'Biggest changes',
         noSpenderData: 'No spender data for this period.',
+        noViolationData: 'No violation data for this period.',
+        noSubmittersWithHistory: 'No submitters with 3 months of activity.',
+        noApproversWithHistory: 'No approvers with 3 months of activity.',
+        violationTypes: 'Violation types',
         compliance: 'Compliance',
         violationsOverTime: 'Violations over time',
         topViolations: 'Top violations',
@@ -1599,6 +1609,7 @@ const translations = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: "Choose submitters to exclude. Totals on other graphs don't change.",
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: "Choose approvers to exclude. Totals on other graphs don't change.",
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: "Choose payers to exclude. Totals on other graphs don't change.",
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: "Choose violation types to exclude. Totals on other graphs don't change.",
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: 'Excluding 1 spender', other: `Excluding ${count} spenders`}),
@@ -1608,6 +1619,7 @@ const translations = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: 'Excluding 1 submitter', other: `Excluding ${count} submitters`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: 'Excluding 1 approver', other: `Excluding ${count} approvers`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: 'Excluding 1 payer', other: `Excluding ${count} payers`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: 'Excluding 1 violation type', other: `Excluding ${count} violation types`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'All spenders are excluded',
@@ -1617,6 +1629,7 @@ const translations = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'All submitters are excluded',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'All approvers are excluded',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'All payers are excluded',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'All violation types are excluded',
             },
             removeAnExclusion: 'Remove an exclusion to see them here.',
             editExclusions: 'Edit exclusions',
@@ -1822,6 +1835,11 @@ const translations = {
         processingReceipt: 'Processing receipt...',
         receiptCaptured: 'Receipt captured',
         autoCaptureHoldStill: 'Hold still, capturing receipt',
+        autoCapturePointAtReceipt: 'Point the camera at a receipt',
+        autoCaptureMoveCloser: 'Move closer',
+        autoCaptureMoveBack: 'Move back to fit the whole receipt',
+        autoCaptureMoveAway: 'Move the camera away to scan again',
+        autoCaptureHoldSteady: 'Hold steady',
         shutter: 'Take photo',
         gallery: 'Gallery',
         deleteReceipt: 'Delete receipt',
@@ -2512,7 +2530,7 @@ const translations = {
             amountTooLargeError: 'The total amount is too large. Lower the hours or reduce the rate.',
         },
         correctRateError: 'Fix the rate error and try again.',
-        AskToExplain: `. <a href="${CONST.CONCIERGE_EXPLAIN_LINK_PATH}">Explain<sparkles-icon/></a>`,
+        AskToExplain: '. <explain-link>Explain<sparkles-icon/></explain-link>',
         conciergeAutoMatchedVendor: ({vendorName}: {vendorName: string}) => `Concierge matched this expense to <strong>${vendorName}</strong>`,
         conciergeAutoSelectedDistanceRates: ({policyName}: {policyName: string}) => `distance rates updated for the new workspace - ${policyName}`,
         rulesModifiedFields: {
@@ -3685,6 +3703,10 @@ const translations = {
                 heading: 'Approved to pay worldwide',
                 description: 'Pay members wherever they are.',
             },
+            unsupportedIndustry: {
+                heading: "This industry isn't supported",
+                description: "Our payments partner doesn't usually support this industry. Chat with Concierge and we'll ask if an exception is possible.",
+            },
             rejected: {
                 title: 'Bank account rejected',
                 heading: 'Our partner rejected your bank account',
@@ -4356,6 +4378,7 @@ const translations = {
             report: (value: string) => `add to a report named "${value}"`,
         },
         newRule: 'New rule',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `to automatically apply this change to your future ${merchant} expenses.`,
         addRule: {
             title: 'Add rule',
             expenseContains: 'If expense contains:',
@@ -6343,6 +6366,9 @@ const translations = {
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: 'Active connections',
@@ -6634,6 +6660,9 @@ const translations = {
                 createEntities: 'Auto-create entities',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Automatically create employees' vendor records in ${integrationName} if they don't exist already, and auto-create customers when exporting invoices.`,
+                createVendors: (integrationName = 'QuickBooks Online') => `Create ${integrationName} vendors`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Allow workspace admins to create new ${integrationName} vendors from Expensify. We'll sync them across right away.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Any time a report is paid using Expensify ACH, the corresponding bill payment will be created in the ${integrationName} account below.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} bill payment account`,
@@ -7962,6 +7991,31 @@ const translations = {
             defaultCompanyCardVendor: {
                 label: 'Default company card vendor',
             },
+            noJournalsFound: 'No bank journals found',
+            noJournalsFoundDescription: 'Please add a bank journal in Odoo and sync the connection again',
+            autoSyncDescription: 'Sync Odoo and Expensify automatically, every day. Reports sync in realtime.',
+            accountingMethods: {
+                label: 'Export method',
+                description: 'Choose when to export expenses.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Accrual',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Cash',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Out-of-pocket expenses will export when final approved',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Out-of-pocket expenses will export when paid',
+                },
+            },
+            syncReimbursedReports: 'Sync reimbursed reports',
+            syncReimbursedReportsDescription: 'When a report is paid via ACH, a bill payment will be registered in this journal.',
+            billPaymentJournal: {label: 'Bill payment journal', description: 'Choose the bank journal Odoo registers bill payments in when Expensify pays a report.'},
+            syncExpensifyCardSettlements: 'Sync Expensify Card settlements',
+            settlementJournal: {label: 'Expensify Card settlement journal', description: "Choose your settlement journal and we'll create the payment in Odoo."},
+            syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
+            travelBillingSettlementJournal: {label: 'Consolidated Travel Billing settlement journal', description: "Choose your settlement journal and we'll create the payment in Odoo."},
+            travelBillingPayableAccount: {
+                label: 'Consolidated Travel Billing payable account',
+            },
         },
         count: {
             workspace: 'Workspace',
@@ -8006,6 +8060,44 @@ const translations = {
             noAccountsFound: 'No accounts found',
             noAccountsFoundDescription: 'Please add bank or credit card accounts in COUNT and sync the connection again',
             cardFeedsWithBankFeed: 'Turn on the company card feeds that already have a bank feed in COUNT. Their expenses export as expense receipts, and the rest export as transactions.',
+            autoSyncDescription: 'Sync COUNT and Expensify automatically, every day. Reports sync in realtime.',
+            accountingMethods: {
+                label: 'Export method',
+                description: 'Choose when to export expenses.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Accrual',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Cash',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Out-of-pocket expenses will export when final approved',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Out-of-pocket expenses will export when paid',
+                },
+            },
+            syncReimbursedReports: 'Sync reimbursed reports',
+            syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a bill payment will be generated in this account.',
+            billPaymentAccount: {
+                label: 'Bill payment account',
+                description: "Choose where to pay bills from and we'll create the payment in COUNT.",
+            },
+            billPaymentAccountHasFeed: {
+                label: 'Has a bank feed in COUNT',
+                description: "Turn this on if the bill payment account already has a bank feed in COUNT. Payments then come in through the feed, so we won't create them.",
+            },
+            syncExpensifyCardSettlements: 'Sync Expensify Card settlements',
+            settlementAccount: {
+                label: 'Expensify Card settlement account',
+                description: "Choose your settlement account and we'll create the payment in COUNT.",
+            },
+            syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
+            travelBillingSettlementAccount: {
+                label: 'Consolidated Travel Billing settlement account',
+                description: "Choose your settlement account and we'll create the payment in COUNT.",
+            },
+            travelBillingPayableAccount: {
+                label: 'Consolidated Travel Billing payable account',
+            },
+            noBankAccountsFoundDescription: 'Please add bank accounts in COUNT and sync the connection again',
+            noPayableAccountsFoundDescription: 'Please add credit card or current liability accounts in COUNT and sync the connection again',
         },
         zohoBooks: {
             organization: 'Zoho Books organization',
@@ -9026,6 +9118,13 @@ const translations = {
             emptySubtitle: 'Vendors will appear here after your accounting sync completes.',
             findVendor: 'Find vendor',
             managedInAccountingSoftware: 'Vendors are managed in your',
+            addVendor: 'Add vendor',
+            createVendorFromSearch: (vendorName: string) => `Create “${vendorName}” vendor`,
+            disabledVendorSearchMessage: (vendorName: string) => `“${vendorName}” is disabled. Enable it on the Vendors page to use it.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `We'll create this vendor in ${integrationName}.`,
+            vendorNameRequiredError: 'Vendor name is required',
+            existingVendorError: 'A vendor with this name already exists',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `We couldn't create “${vendorName}” in ${integrationName}.`,
             enableVendor: 'Enable vendor',
             enableVendors: 'Enable vendors',
             disableVendor: 'Disable vendor',
@@ -9298,6 +9397,16 @@ const translations = {
                 title: 'Members must have at least one category',
                 description: 'Select at least one category this member can use.',
             },
+            tagVisibility: (tagListName: string) => `${tagListName} visibility`,
+            allTags: 'All tags',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 tag',
+                other: `${count} tags`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'Members must have at least one tag',
+                description: (tagListName: string) => `Select at least one ${tagListName} tag this member can use.`,
+            },
             changeOfficeLocation: 'Change office location',
             changeWorkArrangement: 'Change work arrangement',
             editCategoryVisibility: 'Edit category visibility',
@@ -9466,6 +9575,11 @@ const translations = {
                 deactivate: 'Deactivate',
                 deactivateCard: 'Deactivate card',
                 deactivateConfirmation: 'Deactivating this card will decline all future transactions and can’t be undone.',
+            },
+            deactivatedCard: {
+                title: 'Card deactivated',
+                heading: 'Card deactivated. Issue a new one?',
+                description: 'The card has been successfully deactivated. Do you want to issue a new card to this member?',
             },
         },
         accounting: {
@@ -9773,6 +9887,14 @@ const translations = {
                             return 'Syncing tax rates';
                         case 'odooSyncVendors':
                             return 'Syncing vendors';
+                        case 'odooSyncJournals':
+                            return 'Syncing journals';
+                        case 'odooSyncPayments':
+                            return 'Syncing vendor payments';
+                        case 'odooSyncCardSettlements':
+                            return 'Syncing card settlements';
+                        case 'odooSyncTravelSettlements':
+                            return 'Syncing travel settlements';
                         case 'odooSyncConnection':
                             return 'Initializing connection to Odoo';
                         case 'countSyncTitle':
@@ -11561,6 +11683,7 @@ const translations = {
             )})`;
         },
         addCategory: (categoryName: string) => `added the category "${categoryName}"`,
+        addVendor: (vendorName: string) => `added the vendor "${vendorName}"`,
         deleteCategory: (categoryName: string) => `removed the category "${categoryName}"`,
         updateCategory: (categoryName: string, oldValue: boolean) => `${oldValue ? 'disabled' : 'enabled'} the category "${categoryName}"`,
         updateCategoryPayrollCode: (categoryName: string, newValue?: string, oldValue?: string) => {
@@ -12534,6 +12657,7 @@ const translations = {
         filters: {
             requiredWithViolationFilter: 'Required with violation filter',
             notAvailableWithViolationFilter: 'Not available with violation filter',
+            excludedViolations: 'Exclude violations',
             date: {
                 before: (date?: string) => `Before ${date ?? ''}`,
                 after: (date?: string) => `After ${date ?? ''}`,
@@ -13004,6 +13128,9 @@ const translations = {
                     const amountAndMerchantText = [amount, merchant].filter((s) => !!s?.length).join(' ');
                     return `Open the Expensify mobile app to review your ${amountAndMerchantText ? `${amountAndMerchantText} ` : ''}transaction`;
                 },
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `A transaction${merchant ? ` from ${merchant}` : ''}${amount ? ` (${amount})` : ''} has been declined due to fraud suspicion.`;
+                },
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `there was a problem syncing with ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Please fix the issue in <a href="${workspaceAccountingLink}">workspace settings</a>.`,
                 integrationSyncFailedRecurrence: ({count}: {count: number}) => `(Repeated ${count} times.)`,
@@ -13109,6 +13236,7 @@ const translations = {
         reason: 'Reason',
         workingPercentage: 'Working percentage',
         dateRequired: 'Start date is required.',
+        workingPercentageRequired: 'Working percentage is required.',
         endDateBeforeStart: 'End date cannot be before start date.',
         invalidTimeFormat: 'Please enter a valid 24-hour time (e.g., 14:30).',
         enterANumber: 'Please enter a number.',
@@ -14350,6 +14478,12 @@ const translations = {
         markAllAsReadTouchScreen: '<tooltip>Long-press to <strong>mark all as read</strong>.</tooltip>',
         connectionsMoved: 'All your connections in one place',
     },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 expense updated`,
+            other: `${count} expenses updated`,
+        }),
+    },
     discardChangesConfirmation: {
         title: 'Discard changes?',
         body: 'Are you sure you want to discard the changes you made?',
@@ -14698,6 +14832,7 @@ const translations = {
         domainMembers: 'Domain members',
         members: {
             title: 'Members',
+            accountMergeRequestDenied: 'Account merge denied.',
             findMember: 'Find member',
             addMember: 'Add member',
             emptyMembers: {
@@ -14798,6 +14933,7 @@ const translations = {
             preferredWorkspaceDescription: (enabled: boolean) => `All new reports and expenses will be created on ${enabled ? 'selected preferred' : 'this'} workspace.`,
             preferredWorkspaceSelectDescription: 'All new expenses and reports will be created on this workspace.',
             noWorkspacesMessage: 'There are no workspaces on this domain. A workspace is required to enable this restriction.',
+            verifyDomainForPreferredWorkspaceMessage: 'Verify your domain to set a preferred workspace.',
             restrictDefaultLoginSelection: 'Restrict default login selection',
             restrictDefaultLoginSelectionDescription: 'Prevent members from changing their login email away from their company domain to avoid policy restrictions.',
             expensifyCardPreferredWorkspaceDisabledMessage:

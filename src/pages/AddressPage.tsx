@@ -2,7 +2,7 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import AddressForm from '@components/AddressForm';
 import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import type {FormProviderProps} from '@components/Form/FormProvider';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useLocalize from '@hooks/useLocalize';
@@ -21,6 +21,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/HomeAddressForm';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
+import type {ReactNode} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {useEffect, useState} from 'react';
@@ -41,10 +42,14 @@ type AddressPageProps = ForwardedFSClassProps & {
     shouldRequireZip?: boolean;
 
     defaultCountry?: Country;
+    /** Custom address inputs, rendered inside the form's address context and privacy mask. */
+    children?: ReactNode;
+
+    /** Reports address edits so callers can detect unsaved changes */
     onValueChange?: FormProviderProps['onValueChange'];
 } & BackToParams;
 
-function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo, defaultCountry, shouldRequireZip, forwardedFSClass, onValueChange}: AddressPageProps) {
+function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo, defaultCountry, shouldRequireZip, children, forwardedFSClass, onValueChange}: AddressPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
@@ -104,9 +109,8 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
             testID="AddressPage"
         >
             <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.DELEGATE]}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={title}
-                    shouldShowBackButton
                     onBackButtonPress={() => Navigation.goBack(backTo)}
                 />
                 {isLoadingApp ? (
@@ -128,7 +132,9 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
                         zip={zipcode}
                         shouldRequireZip={shouldRequireZip}
                         forwardedFSClass={forwardedFSClass}
-                    />
+                    >
+                        {children}
+                    </AddressForm>
                 )}
             </DelegateNoAccessWrapper>
         </ScreenWrapper>

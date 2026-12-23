@@ -27,7 +27,7 @@ import type * as MockUseConfirmModalUtil from '../utils/mockUseConfirmModal';
 import {MockModalActions, mockShowConfirmModal, resetMockConfirmModal, resolveShowConfirmModal} from '../utils/mockUseConfirmModal';
 
 jest.mock('@react-navigation/native', () => jest.requireActual<typeof ReactNavigation>('@react-navigation/native'));
-jest.mock('@hooks/useDiscardChangesConfirmation', () => jest.requireActual<typeof DiscardHookModule>('@hooks/useDiscardChangesConfirmation/index.ts'));
+jest.mock('@hooks/useDiscardChangesConfirmation', () => jest.requireActual<typeof DiscardHookModule>('@hooks/useDiscardChangesConfirmation/index.web.ts'));
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@libs/getIsNarrowLayout', () => jest.fn());
 jest.mock('@hooks/useConfirmModal', () => jest.requireActual<typeof MockUseConfirmModalUtil>('../utils/mockUseConfirmModal').default);

@@ -1,3 +1,6 @@
+import AddressForm from '@components/AddressForm';
+
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useFlowDiscardChangesConfirmation from '@hooks/useFlowDiscardChangesConfirmation';
 import useFormChanges from '@hooks/useFormChanges';
 import useLocalize from '@hooks/useLocalize';
@@ -17,7 +20,7 @@ import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
 import React from 'react';
 
-const SCREEN_NAMES = [SCREENS.SETTINGS.PROFILE.ADDRESS];
+const SCREEN_NAMES = [SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS];
 
 /**
  * Submit form to update user's first and last legal name
@@ -37,6 +40,7 @@ function updateAddress(values: FormOnyxValues<typeof ONYXKEYS.FORMS.HOME_ADDRESS
 
 function PersonalAddressPage() {
     const {translate} = useLocalize();
+    const {inputCallbackRef} = useAutoFocusInput();
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const [defaultCountry] = useOnyx(ONYXKEYS.COUNTRY);
@@ -69,7 +73,9 @@ function PersonalAddressPage() {
             }}
             title={translate('privatePersonalDetails.address')}
             forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-        />
+        >
+            <AddressForm.Fields ref={inputCallbackRef} />
+        </AddressPage>
     );
 }
 

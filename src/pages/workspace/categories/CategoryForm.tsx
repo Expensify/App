@@ -1,3 +1,4 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
 import type {FormProviderProps} from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
@@ -10,6 +11,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getCategoryNameError, getCategoryNameErrorMessage, getDecodedCategoryName} from '@libs/CategoryUtils';
 import {addErrorMessage} from '@libs/ErrorUtils';
+import StringUtils from '@libs/StringUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -35,7 +37,7 @@ type CategoryFormProps = {
 function CategoryForm({onSubmit, policyCategories, categoryName, validateEdit, addBottomSafeAreaPadding = true, onValueChange}: CategoryFormProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
 
     const decodedCategoryName = getDecodedCategoryName(categoryName ?? '');
 
@@ -50,6 +52,12 @@ function CategoryForm({onSubmit, policyCategories, categoryName, validateEdit, a
         return errors;
     };
 
+    // The category name is a single-line value, so validate and save it with any pasted line breaks turned into spaces.
+    const normalizeNameValues = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FORM>) => ({
+        ...values,
+        [INPUT_IDS.CATEGORY_NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.CATEGORY_NAME]),
+    });
+
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FORM>) => {
         Keyboard.dismiss();
         onSubmit(values);
@@ -57,25 +65,33 @@ function CategoryForm({onSubmit, policyCategories, categoryName, validateEdit, a
 
     return (
         <FormProvider
+            shouldConstrainWebContentHeight
+            submitFlexEnabled={false}
             formID={ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FORM}
-            onSubmit={submit}
+            onSubmit={(values) => submit(normalizeNameValues(values))}
             onValueChange={onValueChange}
             submitButtonText={translate('common.save')}
-            validate={validateEdit ?? validate}
+            validate={(values) => (validateEdit ?? validate)(normalizeNameValues(values))}
             style={[styles.mh5, styles.flex1]}
             enabledWhenOffline
             shouldHideFixErrorsAlert
             addBottomSafeAreaPadding={addBottomSafeAreaPadding}
         >
-            <InputWrapper
-                ref={inputCallbackRef}
-                InputComponent={TextInput}
-                defaultValue={decodedCategoryName}
-                label={translate('common.name')}
-                accessibilityLabel={translate('common.name')}
-                inputID={INPUT_IDS.CATEGORY_NAME}
-                role={CONST.ROLE.PRESENTATION}
-            />
+            <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                {(maxAutoGrowHeight) => (
+                    <InputWrapper
+                        ref={inputCallbackRef}
+                        InputComponent={TextInput}
+                        defaultValue={decodedCategoryName}
+                        label={translate('common.name')}
+                        accessibilityLabel={translate('common.name')}
+                        inputID={INPUT_IDS.CATEGORY_NAME}
+                        role={CONST.ROLE.PRESENTATION}
+                        maxAutoGrowHeight={maxAutoGrowHeight}
+                        autoGrowSingleLine
+                    />
+                )}
+            </AutoGrowHeightInputContainer>
         </FormProvider>
     );
 }

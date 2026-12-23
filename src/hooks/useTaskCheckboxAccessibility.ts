@@ -46,8 +46,7 @@ function useTaskCheckboxAccessibility(isCompletedFromOnyx: boolean, taskTitlePla
     // at the (masked) title instead, which only records an ID, so screen readers read the title as its description
     const taskTitleNativeID = useId();
     const taskCheckboxAccessibilityDescribedBy = isTitleMasked && !!taskTitlePlainText ? taskTitleNativeID : undefined;
-    // NativeGenericPressable falls back to accessibilityLabel when hint is undefined. Use an empty string to avoid
-    // duplicating the full task title as a hint on the title pressable, since its label already includes the title.
+    // The title pressable's label already includes the task title, so it gets no hint that would repeat it.
     const titlePressableAccessibilityHint = shouldSplitTaskAccessibilityTargets ? '' : undefined;
 
     const updateTaskCheckboxStateForAccessibility = (currentIsCompleted: boolean) => {
