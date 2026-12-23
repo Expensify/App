@@ -4,10 +4,13 @@ import type {FormOnyxValues} from '@components/Form/types';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
+import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useOnyx from '@hooks/useOnyx';
 import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 
 import {updateAgentPrompt} from '@libs/actions/Agent';
+import type {EventHandler} from '@libs/KeyboardShortcut';
+import type * as BindHandlerToKeydownEventWebModule from '@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -45,6 +48,11 @@ jest.mock('@hooks/useKeyboardDrivenScroll', () => jest.fn(() => mockScrollWithKe
 
 const mockResetScrollOnKeyboardReopen = jest.fn();
 jest.mock('@hooks/useScrollOnKeyboardReopen', () => jest.fn(() => mockResetScrollOnKeyboardReopen));
+
+jest.mock('@hooks/useKeyboardShortcut', () => jest.fn());
+
+// Jest resolves the native shortcut binder, which never prevents a default, so the web one is loaded by its file name.
+const {default: bindHandlerToKeydownEvent} = jest.requireActual<typeof BindHandlerToKeydownEventWebModule>('@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index.web.ts');
 
 jest.mock('@userActions/Agent', () => ({
     updateAgentPrompt: jest.fn(),
@@ -132,6 +140,28 @@ type EditPromptPageRoute = PlatformStackScreenProps<SettingsNavigatorParamList, 
 type EditPromptPageNavigation = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT_PROMPT>['navigation'];
 
 const mockRoute = createMock<EditPromptPageRoute>({params: {accountID: TEST_ACCOUNT_ID}});
+
+/** Presses Ctrl+Enter on the target and runs the page's shortcut through the web shortcut binder, as KeyboardShortcut does in the capture phase. */
+function pressCtrlEnter(target: HTMLElement): KeyboardEvent {
+    const [, callback, config] = jest.mocked(useKeyboardShortcut).mock.lastCall ?? [];
+    if (!callback) {
+        throw new Error('Ctrl+Enter shortcut not registered');
+    }
+    const handler: EventHandler = {
+        id: 'edit-prompt-ctrl-enter',
+        callback,
+        captureOnInputs: config?.captureOnInputs ?? true,
+        shouldPreventDefault: config?.shouldPreventDefault ?? true,
+        shouldBubble: false,
+        excludedNodes: [],
+        shouldStopPropagation: false,
+    };
+    const runShortcut = (event: KeyboardEvent) => bindHandlerToKeydownEvent((key: string) => key, {Enter: [handler]}, {input: 'Enter'}, event);
+    document.addEventListener('keydown', runShortcut, {capture: true, once: true});
+    const event = new KeyboardEvent('keydown', {key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true});
+    target.dispatchEvent(event);
+    return event;
+}
 const mockSetParams = jest.fn();
 const mockNavigation = createMock<EditPromptPageNavigation>({setParams: mockSetParams});
 
@@ -269,6 +299,51 @@ describe('EditPromptPage', () => {
 
         // Then the form keeps the default, so that fallback and hardware Tab to Save still work
         expect(mockShouldScrollChildToFocus).toBeUndefined();
+    });
+
+    it('leaves Ctrl+Enter to the browser when focus is outside the prompt editor on web', () => {
+        // Given the page on web, where Ctrl+Enter can be pressed while focus is on the page itself rather than in the editor
+        const platform = jest.replaceProperty(Platform, 'OS', 'web');
+        const onError = jest.fn();
+        window.addEventListener('error', onError);
+        render(
+            <EditPromptPage
+                route={mockRoute}
+                navigation={mockNavigation}
+            />,
+        );
+
+        // When Ctrl+Enter is pressed with nothing but the page body focused
+        const event = pressCtrlEnter(document.body);
+
+        // Then the shortcut neither fails nor takes the key from the browser, because there is no prompt to save
+        expect(onError).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBe(false);
+        window.removeEventListener('error', onError);
+        platform.restore();
+    });
+
+    it('handles Ctrl+Enter in the prompt editor on web', () => {
+        // Given the page on web, where the markdown prompt editor is a contenteditable element that keeps its text in `value`
+        const platform = jest.replaceProperty(Platform, 'OS', 'web');
+        render(
+            <EditPromptPage
+                route={mockRoute}
+                navigation={mockNavigation}
+            />,
+        );
+        const editor = document.createElement('div');
+        editor.contentEditable = 'true';
+        Object.assign(editor, {value: 'New prompt'});
+        document.body.appendChild(editor);
+
+        // When Ctrl+Enter is pressed in the editor
+        const event = pressCtrlEnter(editor);
+
+        // Then the page takes the key, so the browser does not also act on it
+        expect(event.defaultPrevented).toBe(true);
+        editor.remove();
+        platform.restore();
     });
 
     it('renders page title', () => {

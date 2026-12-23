@@ -50,6 +50,7 @@ import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/AddAgentForm';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
+import type {KeyboardEvent} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
 
 import React, {useEffect, useRef} from 'react';

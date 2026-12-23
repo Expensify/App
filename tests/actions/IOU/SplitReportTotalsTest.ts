@@ -40,6 +40,7 @@ jest.mock('@src/libs/Navigation/Navigation', () => ({
     dismissToPreviousRHP: jest.fn(),
     dismissToSuperWideRHP: jest.fn(),
     navigateBackToLastSuperWideRHPScreen: jest.fn(),
+    getTopmostSuperWideRHPReportID: jest.fn(),
     dismissModalWithReport: jest.fn(),
     goBack: jest.fn(),
     getTopmostReportId: jest.fn(() => topMostReportID),
@@ -945,6 +946,60 @@ describe('actions/IOU', () => {
             // Then the user stays on Search: the super-wide RHP is popped instead of dismissing to the expense report
             expect(jest.mocked(Navigation.navigateBackToLastSuperWideRHPScreen)).toHaveBeenCalled();
             expect(jest.mocked(Navigation.dismissModalWithReport)).not.toHaveBeenCalled();
+        });
+
+        describe('when saving from Search empties the report under the split', () => {
+            const childTx = {
+                transactionID: 'child-tx-search',
+                reportID: EXPENSE_REPORT_ID,
+                comment: {originalTransactionID: ORIGINAL_TX_ID, source: CONST.IOU.TYPE.SPLIT},
+            };
+
+            // The only split kept is on another report, so the expense report loses its last expense and is deleted
+            const buildEmptyingParams = () =>
+                buildBaseParams({
+                    allTransactionsList: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${childTx.transactionID}`]: childTx},
+                    transactionData: {
+                        reportID: EXPENSE_REPORT_ID,
+                        originalTransactionID: ORIGINAL_TX_ID,
+                        splitExpenses: [
+                            {transactionID: 'moved-tx-1', reportID: 'other-report-1', amount: 500, created: '2024-01-01'},
+                            {transactionID: 'moved-tx-2', reportID: 'other-report-1', amount: 500, created: '2024-01-01'},
+                        ],
+                        splitExpensesTotal: 1000,
+                    },
+                });
+
+            beforeEach(() => {
+                jest.mocked(isSearchTopmostFullScreenRoute).mockReturnValue(true);
+            });
+
+            it('closes the whole modal when that report is the one in the super wide RHP', async () => {
+                // Given the split was opened over the expense report shown in the super wide RHP, such as a
+                // single-expense table opened from Spend
+                jest.mocked(Navigation.getTopmostSuperWideRHPReportID).mockReturnValue(EXPENSE_REPORT_ID);
+
+                // When saving a split that leaves that report with no expenses
+                updateSplitTransactionsFromSplitExpensesFlow(buildEmptyingParams());
+                await waitForBatchedUpdates();
+
+                // Then the modal closes onto Search, instead of going back to the report the save deletes
+                expect(jest.mocked(Navigation.dismissModal)).toHaveBeenCalled();
+                expect(jest.mocked(Navigation.navigateBackToLastSuperWideRHPScreen)).not.toHaveBeenCalled();
+            });
+
+            it('goes back to the super wide RHP when it shows another report', async () => {
+                // Given the super wide RHP under the split shows a different report, which the save doesn't empty
+                jest.mocked(Navigation.getTopmostSuperWideRHPReportID).mockReturnValue('another-report');
+
+                // When saving a split that leaves the expense report with no expenses
+                updateSplitTransactionsFromSplitExpensesFlow(buildEmptyingParams());
+                await waitForBatchedUpdates();
+
+                // Then the app goes back to that report in the super wide RHP as before
+                expect(jest.mocked(Navigation.navigateBackToLastSuperWideRHPScreen)).toHaveBeenCalled();
+                expect(jest.mocked(Navigation.dismissModal)).not.toHaveBeenCalled();
+            });
         });
 
         it('writes pendingNewTransactionIDs into report metadata when splitting from the expense report', async () => {

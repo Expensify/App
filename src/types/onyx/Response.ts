@@ -48,13 +48,13 @@ type Response<TKey extends OnyxKey> = {
     /** Scoped GetRules snapshot, keyed by `rules_<ruleID>`. */
     rules?: Record<string, Rule>;
 
-    /** Pagination pages for the items in onyxData. They are applied after onyxData, and skipped whenever onyxData is skipped. */
-    paginationOnyxData?: Array<OnyxUpdate<TKey>>;
-
     /** ID of the request that triggered this response */
     requestID?: string;
 
     reportID?: string;
+
+    /** Names keyed by report ID from the permission-checked Get reportNames lookup. */
+    reportNames?: Record<string, string>;
 
     /** The actual reply destination and display decision, including when no Concierge job starts. */
     conciergeProcessingStatus?: ConciergeProcessingStatus;
@@ -169,6 +169,9 @@ type Response<TKey extends OnyxKey> = {
 
     /** Transactions pending fraud review returned from GetTransactionsPendingFraudReview */
     transactionsPendingFraudReview?: TransactionsPendingFraudReview;
+
+    /** Whether RecordFraudFeedback terminated the card instead of freezing it, after a repeated fraud report */
+    cardTerminated?: boolean;
 
     /** Cache key returned from GetExpensifyCardStatementPDF */
     statementKey?: string;

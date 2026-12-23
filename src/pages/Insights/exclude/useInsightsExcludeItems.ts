@@ -16,12 +16,14 @@ import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 
 import {getDecodedCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
 import DateUtils from '@libs/DateUtils';
+import {getViolationDisplayName} from '@libs/SearchQueryUtils';
 import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
 
 import type {InsightsChartSpec, InsightsRankedItems} from '@pages/Insights/dashboardSpecs';
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
 import {getExclusionItemKey} from '@pages/Insights/insightsExclusions';
 import {buildChartSnapshotQueryJSON} from '@pages/Insights/insightsQueries';
+import {countRankedRows, shouldListSlowestFirst} from '@pages/Insights/insightsSortOrders';
 import useInsightsExclusions from '@pages/Insights/useInsightsExclusions';
 import useInsightsFilters from '@pages/Insights/useInsightsFilters';
 
@@ -48,10 +50,13 @@ type UseInsightsExcludeItemsParams = {
     initialSelectedItemKeys: string[];
 };
 
-/** Whether the chart ranks people, whose rows show an avatar and whose keys are account IDs */
-function isPeopleChart(rankedItems: InsightsRankedItems): boolean {
-    return rankedItems !== CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS && rankedItems !== CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES && rankedItems !== CONST.INSIGHTS.RANKED_ITEMS.TAGS;
-}
+/** Charts that rank people, whose rows show an avatar and whose keys are account IDs */
+const PEOPLE_RANKED_ITEMS = new Set<InsightsRankedItems>([
+    CONST.INSIGHTS.RANKED_ITEMS.SPENDERS,
+    CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS,
+    CONST.INSIGHTS.RANKED_ITEMS.APPROVERS,
+    CONST.INSIGHTS.RANKED_ITEMS.PAYERS,
+]);
 
 function useInsightsExcludeItems({dashboardID, chart, selectedItemKeys, initialSelectedItemKeys}: UseInsightsExcludeItemsParams): InsightsExcludeListItem[] {
     const {translate, numberFormat} = useLocalize();
@@ -60,11 +65,24 @@ function useInsightsExcludeItems({dashboardID, chart, selectedItemKeys, initialS
     const savedExcludedItemKeys = useInsightsExclusions(chart.graphKey);
     const queryJSON = chart.groupBy ? buildChartSnapshotQueryJSON(dashboardID, chart, filters, undefined, savedExcludedItemKeys) : undefined;
     const [snapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON?.hash}`);
-    // Every item the snapshot holds, not only the ones the chart shows, so an item can be excluded before it moves up
-    const rankedItems = useGroupedItems(snapshot && {...snapshot, data: {...snapshot.data, ...snapshot.excludedGroups}}, queryJSON && {...queryJSON, limit: undefined});
-    const isPeople = isPeopleChart(chart.rankedItems);
+    // Counted from the data alone, since passing the query to a function would stop React Compiler caching it
+    const rankedRowCount = snapshot?.data ? countRankedRows(snapshot.data) : undefined;
+    // Every item the snapshot holds, so an item can be excluded before it moves up, listed in the order the chart shows
+    const listQueryJSON = queryJSON && {
+        ...queryJSON,
+        limit: undefined,
+        sortOrder: shouldListSlowestFirst(chart, rankedRowCount) ? CONST.SEARCH.SORT_ORDER.DESC : queryJSON.sortOrder,
+    };
+    const rankedItems = useGroupedItems(snapshot && {...snapshot, data: {...snapshot.data, ...snapshot.excludedGroups}}, listQueryJSON);
+    const isPeople = PEOPLE_RANKED_ITEMS.has(chart.rankedItems);
     const itemsWithData = (rankedItems ?? []).filter((item) => item.count > 0 && hasChartedValue(item, chart.metric));
     const keysWithData = new Set(itemsWithData.map(getExclusionItemKey));
+    // Excluded items and those past the chart's limit are left out, so the unit matches the one the chart picks
+    const savedExcludedKeys = new Set<string | undefined>(savedExcludedItemKeys);
+    const chartedItems = itemsWithData.filter((item) => !savedExcludedKeys.has(getExclusionItemKey(item))).slice(0, chart.limit);
+    // With every item excluded the chart plots nothing, so the unit comes from the whole list
+    const unitItems = chartedItems.length > 0 ? chartedItems : itemsWithData;
+    const maxDuration = Math.max(0, ...unitItems.map((item) => getAverageDuration(item) ?? 0));
     // An exclusion with no data stays listed after the user unchecks it, so it can be checked again before saving
     const excludedKeysWithoutData = [...new Set([...initialSelectedItemKeys, ...selectedItemKeys])].filter((key) => !keysWithData.has(key));
     const [personalDetails] = usePersonalDetailsByIDs(isPeople ? excludedKeysWithoutData.map(Number) : undefined);
@@ -76,7 +94,7 @@ function useInsightsExcludeItems({dashboardID, chart, selectedItemKeys, initialS
             return formatChartCount(item.count, countDimension, translate, numberFormat);
         }
         if (chart.metric === CONST.SEARCH.CHART_METRIC.DURATION) {
-            return DateUtils.formatAverageDuration(getAverageDuration(item) ?? 0, translate, numberFormat);
+            return DateUtils.formatDurationInHoursOrDays(getAverageDuration(item) ?? 0, maxDuration, translate, numberFormat);
         }
         return convertToDisplayString(item.total ?? 0, item.currency);
     };
@@ -111,6 +129,8 @@ function useInsightsExcludeItems({dashboardID, chart, selectedItemKeys, initialS
             text = translate('search.noMerchant');
         } else if (chart.rankedItems === CONST.INSIGHTS.RANKED_ITEMS.TAGS && getTagFilterValue(key) === CONST.SEARCH.TAG_EMPTY_VALUE) {
             text = translate('search.noTag');
+        } else if (chart.rankedItems === CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES) {
+            text = getViolationDisplayName(key, translate);
         }
         return {
             keyForList: key,

@@ -17,9 +17,8 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {Route} from '@src/ROUTES';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
-
-import type {GestureResponderEvent} from 'react-native';
 
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
@@ -37,7 +36,7 @@ type SearchTypeMenuItemProps = WithRequiredSentryLabel & {
     /** Whether the item is focused (keyboard nav) */
     focused?: boolean;
 
-    onPress: (event?: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+    onPress: (event?: PressEvent) => void | Promise<void>;
 
     /** Renders the row as a link to this route on web, so it can be opened in a new tab */
     linkRoute?: Route;
