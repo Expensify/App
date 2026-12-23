@@ -28,7 +28,7 @@ import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 import useTransactionThreadReport from '@hooks/useTransactionThreadReport';
 
-import {isBillReport} from '@libs/BillUtils';
+import {isBillReimbursementPending} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
 import {getSecondaryReportActions} from '@libs/ReportSecondaryActionUtils';
@@ -324,7 +324,8 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       rightIcon: expensifyIcons.ArrowRight,
                       backButtonText: translate('iou.settlePayment', totalAmount),
                       subMenuItems: paymentSubMenuItems,
-                      ...(isBillReport(moneyRequestReport) && !!moneyRequestReport?.pendingFields?.reimbursed ? {disabled: true} : {}),
+                      // Disable Pay while a bill payment or cancellation is already in flight.
+                      ...(isBillReimbursementPending(moneyRequestReport) ? {disabled: true} : {}),
                   },
               ]
             : []),

@@ -4,7 +4,7 @@ import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
-import {isBillReport} from '@libs/BillUtils';
+import {isBillReimbursementPending} from '@libs/BillUtils';
 import getHoldMenuAmounts from '@libs/HoldMenuUtils';
 import {
     getSelectedReportTransactionCountUpTo,
@@ -307,7 +307,8 @@ function useSelectionModeReportActions({
                 backButtonText: translate('iou.settlePayment', totalAmount),
                 subMenuItems: paymentSubMenuItems,
                 onSelected: () => {},
-                ...(isBillReport(report) && !!report?.pendingFields?.reimbursed ? {disabled: true} : {}),
+                // Disable Pay while a bill payment or cancellation is already in flight.
+                ...(isBillReimbursementPending(report) ? {disabled: true} : {}),
             };
         }
         if (hasUnapproveAction) {
