@@ -825,10 +825,6 @@ const staticStyles = (theme: ThemeColors) =>
             marginHorizontal: -variables.floatingTabBarSelectedOverhang,
         },
 
-        androidNativeTabBarSpacer: {
-            height: variables.androidNativeTabBarHeight,
-        },
-
         // The gap between the floating bar and the bottom edge of the screen.
         floatingTabBarBottomInset: {
             paddingBottom: variables.floatingTabBarBottomInset,
@@ -1577,6 +1573,12 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.appBG,
         },
 
+        /** An editor that table edit mode keeps open in every row, before it takes focus */
+        editableCellOpen: {
+            borderColor: theme.border,
+            backgroundColor: theme.appBG,
+        },
+
         /** Suppresses all visual styling on TextInput when rendered inside EditableCell */
         editableCellInputStyle: {
             padding: 0,
@@ -1908,6 +1910,13 @@ const staticStyles = (theme: ThemeColors) =>
             paddingTop: variables.inputPaddingTop,
             paddingBottom: variables.inputPaddingBottom,
             height: '100%',
+        },
+
+        // In a multi-line input the prefix sits on the first line. A full-height box would centre it in the whole input, and on native
+        // its paddings would leave no room for the text while the input is still one line tall.
+        textInputPrefixWrapperMultiline: {
+            alignItems: 'flex-start',
+            height: 'auto',
         },
 
         textInputSuffixWrapper: {
@@ -3706,7 +3715,7 @@ const staticStyles = (theme: ThemeColors) =>
             height: 22,
             borderRadius: 11,
             position: 'absolute',
-            left: 4,
+            left: 3,
             justifyContent: 'center',
             alignItems: 'center',
             backgroundColor: theme.appBG,
@@ -6572,6 +6581,7 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         travelBillingIcon: {
+            height: variables.componentSizeNormal,
             backgroundColor: colors.productLight700,
             borderRadius: variables.componentBorderRadiusNormal,
         },
@@ -7469,6 +7479,15 @@ const dynamicStyles = (theme: ThemeColors) =>
                 height: 0,
             }) satisfies ViewStyle,
 
+        // Lays the debug mode banner over the bottom of the screen, right above the native tab bar.
+        nativeTabBarDebugBanner: (bottom: number, left: number, right: number) =>
+            ({
+                position: 'absolute',
+                right,
+                bottom,
+                left,
+            }) satisfies ViewStyle,
+
         // Covers Material's bar and the gesture inset under it, and casts the shadow up over the screen content.
         androidNativeTabBarShadow: (bottomInset: number) =>
             ({
@@ -7512,9 +7531,13 @@ const dynamicStyles = (theme: ThemeColors) =>
                 minHeight,
             }) satisfies ViewStyle,
 
-        autoGrowHeightHiddenInput: (maxWidth: number, maxHeight?: number) =>
+        // The hidden copy is absolutely positioned. On native, a maxWidth there only clamps its box after the text is laid out against the
+        // wider parent, so long text wrapped into fewer lines than the input and the measured height cut off the last lines. Once the input's
+        // width is known, a fixed width wraps the copy like the input. Until then, or while it is 0, a fixed width would measure one character per line.
+        autoGrowHeightHiddenInput: (width: number | null, maxHeight?: number) =>
             ({
-                maxWidth,
+                maxWidth: width ?? 0,
+                ...(!!width && {width}),
                 maxHeight: maxHeight && maxHeight + 1,
                 overflow: 'hidden',
             }) satisfies TextStyle,
@@ -7534,10 +7557,11 @@ const dynamicStyles = (theme: ThemeColors) =>
             } satisfies TextStyle;
         },
 
-        /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. */
-        moreMenuArea: (bottom: number, left: number, right: number) =>
+        /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. The card keeps clear of the status bar. */
+        moreMenuArea: (topInset: number, bottom: number, left: number, right: number) =>
             ({
                 ...StyleSheet.absoluteFill,
+                paddingTop: topInset + variables.moreMenuCardGap,
                 bottom,
                 left,
                 right,

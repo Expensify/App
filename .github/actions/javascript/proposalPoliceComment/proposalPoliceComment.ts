@@ -208,6 +208,7 @@ async function run() {
         throw new Error('ProposalPolice™ only supports the issue_comment webhook event');
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- @actions/github types the payload loosely; the event check above proves GitHub sent an issue_comment payload, and checking every field would need a decoder
     const payload = context.payload as IssueCommentEvent;
 
     // Only new comments are checked, so a comment an employee unhides stays visible when its author edits it

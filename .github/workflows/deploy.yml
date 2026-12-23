@@ -706,6 +706,15 @@ jobs:
         with:
           ref: ${{ needs.prep.outputs.DEPLOY_SHA }}
 
+      - id: node-version
+        run: echo "version=$(cat "$GITHUB_WORKSPACE/.nvmrc")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Node from cache
+        uses: actions/cache/restore@v5.0.1
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node-version.outputs.version }}
+          key: ${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node-version.outputs.version }}
+
       - name: Setup Node
         # v6.1.0
         uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
