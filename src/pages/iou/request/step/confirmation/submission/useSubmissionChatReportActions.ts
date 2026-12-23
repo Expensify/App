@@ -1,3 +1,4 @@
+import useOneOnOneChatReportID from '@hooks/useOneOnOneChatReportID';
 import useOnyx from '@hooks/useOnyx';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -20,12 +21,9 @@ import type {OnyxEntry} from 'react-native-onyx';
 function useSubmissionChatReportActions(report: OnyxEntry<Report>, participant: Participant | undefined, currentUserAccountID: number) {
     // Same lookup the builders use for `parentChatReport`, so both read the same chat
     const parentChatReportID = getChatReportFromMoneyRequestReport(report)?.reportID;
-    const [participantOneOnOneChatReportID] = useOnyx(ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS, {
-        selector: (chatReportIDs) =>
-            participant && !participant.isPolicyExpenseChat
-                ? chatReportIDs?.reportIDs?.[getParticipantsChatKey([participant.accountID ?? CONST.DEFAULT_NUMBER_ID, currentUserAccountID])]
-                : undefined,
-    });
+    const participantOneOnOneChatReportID = useOneOnOneChatReportID(
+        participant && !participant.isPolicyExpenseChat ? getParticipantsChatKey([participant.accountID ?? CONST.DEFAULT_NUMBER_ID, currentUserAccountID]) : undefined,
+    );
     const participantChatReportID = participant?.isPolicyExpenseChat ? participant.reportID : participantOneOnOneChatReportID;
     const [parentChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(parentChatReportID)}`);
     const [participantChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(participantChatReportID)}`);

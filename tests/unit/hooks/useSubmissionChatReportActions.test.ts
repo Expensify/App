@@ -1,6 +1,6 @@
 import {renderHook} from '@testing-library/react-native';
 
-import {getParticipantsChatKey} from '@libs/ReportUtils';
+import {buildParticipantsFromAccountIDs} from '@libs/ReportUtils';
 
 import useSubmissionChatReportActions from '@pages/iou/request/step/confirmation/submission/useSubmissionChatReportActions';
 
@@ -31,10 +31,14 @@ describe('useSubmissionChatReportActions', () => {
         // Given a chat report and a participant who already has a 1:1 chat with the current user
         const oneOnOneChatReportID = 'one-on-one-chat-1';
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${oneOnOneChatReportID}`, participantChatActions);
-        await Onyx.merge(ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS, {
-            reportIDs: {[getParticipantsChatKey([OTHER_USER_PARTICIPANT.accountID ?? CONST.DEFAULT_NUMBER_ID, CURRENT_USER_ACCOUNT_ID])]: oneOnOneChatReportID},
-            accountID: CURRENT_USER_ACCOUNT_ID,
-        });
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID});
+        await Onyx.merge(
+            `${ONYXKEYS.COLLECTION.REPORT}${oneOnOneChatReportID}`,
+            buildChatReport({
+                reportID: oneOnOneChatReportID,
+                participants: buildParticipantsFromAccountIDs([CURRENT_USER_ACCOUNT_ID, OTHER_USER_PARTICIPANT.accountID ?? CONST.DEFAULT_NUMBER_ID]),
+            }),
+        );
 
         // When the hook reads the chats
         const {result} = renderHook(() => useSubmissionChatReportActions(buildChatReport(), OTHER_USER_PARTICIPANT, CURRENT_USER_ACCOUNT_ID));
