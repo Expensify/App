@@ -239,7 +239,6 @@ function MenuItemRoot({
                                             true,
                                         ),
                                     isDisabled && styles.buttonOpacityDisabled,
-                                    !group && isHovered && isInteractive && !isFocused && !isPressedBackground && styles.hoveredComponentBG,
                                 ] as StyleProp<ViewStyle>;
                             }}
                             disabled={isDisabled}
