@@ -8,11 +8,17 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
+import ReceiptGoBackLink from './ReceiptGoBackLink';
 import ReceiptStatusPill from './ReceiptStatusPill';
 
 const APPEAR_DELAY_MS = 300;
 
-function ReceiptProcessingToast() {
+type ReceiptProcessingToastProps = {
+    /** Drops the capture and returns to the live camera */
+    onGoBack: () => void;
+};
+
+function ReceiptProcessingToast({onGoBack}: ReceiptProcessingToastProps) {
     const theme = useTheme();
     const {translate} = useLocalize();
 
@@ -20,6 +26,7 @@ function ReceiptProcessingToast() {
         <ReceiptStatusPill
             message={translate('receipt.processingReceipt')}
             appearDelayMs={APPEAR_DELAY_MS}
+            action={<ReceiptGoBackLink onPress={onGoBack} />}
         >
             <ActivityIndicator
                 size={CONST.ACTIVITY_INDICATOR_SIZE.SMALL}

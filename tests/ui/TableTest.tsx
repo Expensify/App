@@ -334,7 +334,8 @@ jest.mock('@shopify/flash-list', () => {
 // Mock useLocalize hook
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
-        translate: jest.fn((key: string) => key),
+        // The Display count is appended so tests can read it from the Display label
+        translate: jest.fn((key: string, params?: {count?: number}) => (key === 'search.display.labelWithCount' && params?.count ? `${key} (${params.count})` : key)),
         numberFormat: jest.fn((num: number) => num.toString()),
         localeCompare: jest.fn((a: string, b: string) => a.localeCompare(b)),
     })),
@@ -378,6 +379,8 @@ jest.mock('@hooks/useThemeStyles', () =>
         colorMuted: {},
         getSelectionListPopoverHeight: jest.fn(() => ({})),
         searchBarWidth: jest.fn(() => ({})),
+        statusIndicatorColor: jest.fn(() => ({})),
+        searchActionsBar: jest.fn(() => ({})),
         ml3: {marginLeft: 12},
     })),
 );
@@ -657,6 +660,10 @@ function activateStickyHeadersAfterListLoad() {
 
 function getHostTableRows(): TestInstance[] {
     return screen.UNSAFE_getAllByProps({role: CONST.ROLE.ROW}).filter((row) => typeof row.type === 'string');
+}
+
+function getPageHeaderOwners(): TestInstance[] {
+    return screen.UNSAFE_root.findAll((node) => typeof node.type === 'string' && typeof node.props['aria-owns'] === 'string');
 }
 
 // A row's cells sit in one host view, whose style decides how the row lays them out.
@@ -1215,6 +1222,7 @@ describe('Table', () => {
         });
 
         it('should keep page-header rows in a persistent physical table ancestor', () => {
+            // Given page controls that scroll with the table but do not belong to a data row.
             const props = createDefaultProps();
             const renderItem = ({item, index}: ListRenderItemInfo<TestItem>) => (
                 <Table.Row
@@ -1234,6 +1242,7 @@ describe('Table', () => {
                 </Table.Row>
             );
 
+            // When the wide table renders its page header and rows in the same list.
             render(
                 <Table<TestItem, TestColumnKey>
                     data={props.data}
@@ -1254,11 +1263,85 @@ describe('Table', () => {
             const rows = getHostTableRows().filter((row) => row.props['aria-hidden'] !== true);
             const pageControls = screen.getByTestId('table-header-component');
 
+            // Then only the persistent page header is owned outside the table's accessibility subtree.
+            const owners = getPageHeaderOwners();
+            expect(owners).toHaveLength(1);
+            const semanticElements = screen.UNSAFE_root.findAll(
+                (node) => typeof node.type === 'string' && (node.props.role === CONST.ROLE.TABLE || typeof node.props['aria-owns'] === 'string'),
+            );
+            expect(semanticElements).toEqual([owners.at(0), table]);
+            const pageHeaderID: unknown = owners.at(0)?.props['aria-owns'];
+            expect(pageHeaderID).toEqual(expect.any(String));
+            const pageHeader = screen.UNSAFE_getAllByProps({id: pageHeaderID}).find((node) => typeof node.type === 'string');
+            expect(pageHeader).toBeDefined();
+            expect(pageHeader?.findAll((node) => node.props.testID === 'table-header-component')).toContain(pageControls);
+            expect(pageHeader?.findAll((node) => node.props.role === CONST.ROLE.ROW)).toHaveLength(0);
+            expect(table.findAll((node) => typeof node.props['aria-owns'] === 'string')).toHaveLength(0);
             expect(within(table).getByTestId('table-header-component')).toBe(pageControls);
             expect(within(table).queryByRole(CONST.ROLE.ROWGROUP)).toBeNull();
             expect(getHostTableRowsWithin(table).filter((row) => row.props['aria-hidden'] !== true)).toHaveLength(rows.length);
             expect(table.props['aria-rowcount']).toBe(props.data.length + 1);
             expect(table.props['aria-colcount']).toBe(props.columns.length);
+        });
+
+        it.each([
+            {hasPageHeader: true, shouldUseNarrowLayout: true},
+            {hasPageHeader: false, shouldUseNarrowLayout: false},
+        ])('does not add page-header ownership with %o', ({hasPageHeader, shouldUseNarrowLayout}) => {
+            // Given a layout without a semantic page-header table.
+            const props = createDefaultProps();
+            mockShouldUseNarrowLayout = shouldUseNarrowLayout;
+
+            // When its list renders.
+            render(
+                <Table {...props}>
+                    {hasPageHeader && (
+                        <Table.ListHeader>
+                            <Text>Page controls</Text>
+                        </Table.ListHeader>
+                    )}
+                    <Table.Header />
+                    <Table.Body />
+                </Table>,
+            );
+
+            // Then no accessibility owner is introduced for the page header.
+            expect(getPageHeaderOwners()).toHaveLength(0);
+        });
+
+        it('gives simultaneous page-header tables separate accessibility owners', () => {
+            // Given two tables on the same screen, each with its own page controls.
+            const props = createDefaultProps();
+
+            // When both headers render at once.
+            render(
+                <>
+                    <Table {...props}>
+                        <Table.ListHeader>
+                            <Text>First controls</Text>
+                        </Table.ListHeader>
+                        <Table.Body />
+                    </Table>
+                    <Table {...props}>
+                        <Table.ListHeader>
+                            <Text>Second controls</Text>
+                        </Table.ListHeader>
+                        <Table.Body />
+                    </Table>
+                </>,
+            );
+
+            // Then ownership cannot move one table's controls into the other's accessibility subtree.
+            const owners = getPageHeaderOwners();
+            expect(owners).toHaveLength(2);
+            const ownedIDs = owners.map((owner) => {
+                const ownedID: unknown = owner.props['aria-owns'];
+                return ownedID;
+            });
+            expect(new Set(ownedIDs).size).toBe(2);
+            for (const ownedID of ownedIDs) {
+                expect(screen.UNSAFE_getAllByProps({id: ownedID}).filter((node) => typeof node.type === 'string')).toHaveLength(1);
+            }
         });
 
         it('should expose only data rows when a page-header table has no active column header', () => {
@@ -2359,6 +2442,7 @@ describe('Table', () => {
         });
 
         it('should keep the focused search input mounted when a page-header table changes to no results', () => {
+            // Given a focused search inside a header owned separately from its data table.
             const props = createDefaultProps();
             const tableRef = React.createRef<TableHandle<TestItem, TestColumnKey>>();
             const onEndReached = jest.fn();
@@ -2389,6 +2473,9 @@ describe('Table', () => {
 
             const searchInput = screen.getByTestId('search-input');
             const searchInputNativeID: unknown = searchInput.props.nativeID;
+            const pageHeaderOwner = getPageHeaderOwners().at(0);
+            expect(pageHeaderOwner).toBeDefined();
+            const pageHeaderID: unknown = pageHeaderOwner?.props['aria-owns'];
             expect(tableRef.current?.getActiveSearchString()).toBe('');
             expect(mockFlashListMount).toHaveBeenCalledTimes(1);
             expect(mockFlashListUnmount).not.toHaveBeenCalled();
@@ -2398,8 +2485,12 @@ describe('Table', () => {
             expect(mockTextInputNativeFocus).toHaveBeenCalledTimes(1);
             expect(mockTextInputNativeBlur).not.toHaveBeenCalled();
             expect(mockTextInputFocus).not.toHaveBeenCalled();
+            // When the query removes every row and the table role disappears.
             fireEvent.changeText(searchInput, 'no-match-search');
 
+            // Then the input and its accessibility owner survive without remounting or changing targets.
+            expect(getPageHeaderOwners()).toEqual([pageHeaderOwner]);
+            expect(getPageHeaderOwners().at(0)?.props['aria-owns']).toBe(pageHeaderID);
             const flashList = screen.getByTestId('flash-list');
             expect(screen.getAllByTestId('generic-empty-state')).toHaveLength(1);
             expect(within(flashList).getByTestId('generic-empty-state')).toBeTruthy();
@@ -2433,6 +2524,8 @@ describe('Table', () => {
 
             fireEvent.changeText(searchInput, '');
 
+            expect(getPageHeaderOwners()).toEqual([pageHeaderOwner]);
+            expect(getPageHeaderOwners().at(0)?.props['aria-owns']).toBe(pageHeaderID);
             expect(screen.getByTestId('flash-list')).toBeTruthy();
             expect(screen.queryByTestId('generic-empty-state')).toBeNull();
             expect(screen.getByTestId('search-input').props.nativeID).toBe(searchInputNativeID);
@@ -3324,7 +3417,8 @@ describe('Table', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the accessible Display control is available even at medium-only widths
-            const displayButton = layout.shouldUseNarrowLayout || layout.isMediumScreenWidth ? screen.getByLabelText('search.display.label') : screen.getByText('search.display.label');
+            const displayButton =
+                layout.shouldUseNarrowLayout || layout.isMediumScreenWidth ? screen.getByLabelText('search.display.labelWithCount') : screen.getByText('search.display.labelWithCount');
             expect(displayButton).toBeOnTheScreen();
         });
 
@@ -3441,6 +3535,53 @@ describe('Table', () => {
             // Then the absent code cannot be selected, while the normal sorts remain available
             expect(screen.queryByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}taxCode`)).toBeNull();
             expect(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}name`)).toBeOnTheScreen();
+        });
+
+        it.each(layouts)('resets a changed sort from the Display popup on $name layouts', async (layout) => {
+            // Given a Taxes table with its initial sort
+            setLayout(layout);
+            render(<TaxesWithDisplaySettings />);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText('common.reset')).toBeNull();
+
+            // When the user sorts by Tax code and then presses Reset in the Display popup
+            fireEvent.press(screen.getByText('search.display.sortBy'), {});
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}taxCode`));
+            fireEvent.press(screen.getByText('common.apply'));
+            expect(screen.getAllByText(/^(Alpha|Bravo|Charlie)$/).map((node) => String(node.props.children))).toEqual(['Bravo', 'Charlie', 'Alpha']);
+            fireEvent.press(screen.getByText('common.reset'));
+
+            // Then the table goes back to its initial sort and hides the Reset button
+            expect(screen.getAllByText(/^(Alpha|Bravo|Charlie)$/).map((node) => String(node.props.children))).toEqual(['Alpha', 'Bravo', 'Charlie']);
+            expect(screen.getByText(`common.name ${CONST.DOT_SEPARATOR} search.filters.sortOrder.asc`)).toBeOnTheScreen();
+            expect(screen.queryByText('common.reset')).toBeNull();
+        });
+
+        it.each(layouts.slice(1))('marks the Display icon after the sort changes on $name layouts', async (layout) => {
+            // Given a Taxes table on a layout that shows Display as an icon
+            setLayout(layout);
+            render(<TaxesWithDisplaySettings />);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByTestId('DisplaySettingsChangedIndicator')).toBeNull();
+            expect(screen.getByLabelText('search.display.labelWithCount')).toBeOnTheScreen();
+
+            // When the user sorts by Tax code
+            fireEvent.press(screen.getByText('search.display.sortBy'), {});
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}taxCode`));
+            fireEvent.press(screen.getByText('common.apply'));
+
+            // Then the icon shows a dot, and screen readers hear the count in the button's name
+            expect(screen.getByTestId('DisplaySettingsChangedIndicator')).toBeOnTheScreen();
+            expect(screen.getByLabelText('search.display.labelWithCount (1)')).toBeOnTheScreen();
+
+            // When the user presses Reset in the Display popup
+            fireEvent.press(screen.getByText('common.reset'));
+
+            // Then the dot and the count go away
+            expect(screen.queryByTestId('DisplaySettingsChangedIndicator')).toBeNull();
+            expect(screen.getByLabelText('search.display.labelWithCount')).toBeOnTheScreen();
         });
     });
 

@@ -13,6 +13,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnchorPosition} from '@src/styles';
 import type {Report} from '@src/types/onyx';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef, RefObject} from 'react';
 import type {View} from 'react-native';
@@ -40,7 +41,7 @@ type AddPaymentMethodMenuProps = {
     anchorAlignment?: AnchorAlignment;
 
     /** Popover anchor ref */
-    anchorRef: RefObject<ComponentRef<typeof View> | HTMLDivElement | null>;
+    anchorRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
 
     shouldShowPersonalBankAccountOption?: boolean;
 };

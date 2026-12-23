@@ -71,6 +71,11 @@ function renderContextMenu() {
     return ref.current;
 }
 
+async function holdFromContextMenu(contextMenu: ReportActionContextMenu, performHold: () => void, chat: Report) {
+    const runHold = await contextMenu.handleHoldEducationalModal(performHold, chat);
+    act(() => runHold());
+}
+
 describe('PopoverReportActionContextMenu hold educational modal', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -80,6 +85,7 @@ describe('PopoverReportActionContextMenu hold educational modal', () => {
         jest.clearAllMocks();
         mockShouldSuppressPromotionalUI.value = false;
         await Onyx.clear();
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID});
     });
 
     it('should hold right away when the submitter already dismissed the hold explanation', async () => {
@@ -90,7 +96,7 @@ describe('PopoverReportActionContextMenu hold educational modal', () => {
         const performHold = jest.fn();
 
         // When they hold an expense from the context menu
-        act(() => contextMenu.handleHoldEducationalModal(performHold, submitterWorkspaceChat));
+        await holdFromContextMenu(contextMenu, performHold, submitterWorkspaceChat);
         await waitForBatchedUpdatesWithAct();
 
         // Then the hold runs without any educational modal
@@ -107,7 +113,7 @@ describe('PopoverReportActionContextMenu hold educational modal', () => {
         const performHold = jest.fn();
 
         // When an expense is held from the context menu
-        act(() => contextMenu.handleHoldEducationalModal(performHold, submitterWorkspaceChat));
+        await holdFromContextMenu(contextMenu, performHold, submitterWorkspaceChat);
         await waitForBatchedUpdatesWithAct();
 
         // Then the hold runs without any educational modal and without dismissing the explanation for the user
@@ -124,13 +130,29 @@ describe('PopoverReportActionContextMenu hold educational modal', () => {
         const performHold = jest.fn();
 
         // When they hold an expense from the context menu and close the modal
-        act(() => contextMenu.handleHoldEducationalModal(performHold, submitterWorkspaceChat));
+        await holdFromContextMenu(contextMenu, performHold, submitterWorkspaceChat);
         await waitForBatchedUpdatesWithAct();
 
         // Then the hold modal is shown with the workspace copy, the explanation is marked as dismissed and the hold runs
         expect(mockShowHoldSubmitterEducationalModal).toHaveBeenCalledWith({isDM: false});
         expect(mockShowHoldOrRejectEducationalModal).not.toHaveBeenCalled();
         expect(setNameValuePair).toHaveBeenCalledWith(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, true);
+        expect(performHold).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not retry saving the dismissed hold explanation when all requests are set to fail', async () => {
+        // Given a submitter who has not seen the hold explanation yet, while all requests are set to fail
+        await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: true});
+        const contextMenu = renderContextMenu();
+        await waitForBatchedUpdatesWithAct();
+        const performHold = jest.fn();
+
+        // When they hold an expense from the context menu and close the modal
+        await holdFromContextMenu(contextMenu, performHold, submitterWorkspaceChat);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the explanation is marked as dismissed without retrying the request, and the hold runs
+        expect(setNameValuePair).toHaveBeenCalledWith(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, false);
         expect(performHold).toHaveBeenCalledTimes(1);
     });
 
@@ -141,7 +163,7 @@ describe('PopoverReportActionContextMenu hold educational modal', () => {
         const performHold = jest.fn();
 
         // When they hold an expense in a DM from the context menu
-        act(() => contextMenu.handleHoldEducationalModal(performHold, dmChat));
+        await holdFromContextMenu(contextMenu, performHold, dmChat);
         await waitForBatchedUpdatesWithAct();
 
         // Then the hold modal is shown with the DM copy and the hold runs once it is dismissed
@@ -157,7 +179,7 @@ describe('PopoverReportActionContextMenu hold educational modal', () => {
         const performHold = jest.fn();
 
         // When they hold someone else's expense from the context menu and close the modal
-        act(() => contextMenu.handleHoldEducationalModal(performHold, approverWorkspaceChat));
+        await holdFromContextMenu(contextMenu, performHold, approverWorkspaceChat);
         await waitForBatchedUpdatesWithAct();
 
         // Then the reject modal is shown, the reject explanation is marked as dismissed and the hold runs
@@ -175,12 +197,45 @@ describe('PopoverReportActionContextMenu hold educational modal', () => {
         const performHold = jest.fn();
 
         // When they hold someone else's expense from the context menu
-        act(() => contextMenu.handleHoldEducationalModal(performHold, approverWorkspaceChat));
+        await holdFromContextMenu(contextMenu, performHold, approverWorkspaceChat);
         await waitForBatchedUpdatesWithAct();
 
         // Then the hold runs without any educational modal
         expect(performHold).toHaveBeenCalledTimes(1);
         expect(mockShowHoldOrRejectEducationalModal).not.toHaveBeenCalled();
         expect(mockShowHoldSubmitterEducationalModal).not.toHaveBeenCalled();
+    });
+
+    it('should use the dismissed hold explanation flag read when Hold is pressed, even if it changes before the menu finishes hiding', async () => {
+        // Given a submitter who has not dismissed the hold explanation when they press Hold
+        const contextMenu = renderContextMenu();
+        await waitForBatchedUpdatesWithAct();
+        const performHold = jest.fn();
+        const runHold = await contextMenu.handleHoldEducationalModal(performHold, submitterWorkspaceChat);
+
+        // When the explanation gets dismissed after the press but before the menu finished hiding
+        await Onyx.set(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true);
+        act(() => runHold());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the outcome still follows the value read at the press, so the educational modal is shown
+        expect(mockShowHoldSubmitterEducationalModal).toHaveBeenCalledWith({isDM: false});
+        expect(performHold).toHaveBeenCalledTimes(1);
+    });
+    it('should use the dismissed reject explanation flag read when Hold is pressed, even if it changes before the menu finishes hiding', async () => {
+        // Given an approver who has not dismissed the reject explanation when they press Hold
+        const contextMenu = renderContextMenu();
+        await waitForBatchedUpdatesWithAct();
+        const performHold = jest.fn();
+        const runHold = await contextMenu.handleHoldEducationalModal(performHold, approverWorkspaceChat);
+
+        // When the explanation gets dismissed after the press but before the menu finished hiding
+        await Onyx.set(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION, true);
+        act(() => runHold());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the outcome still follows the value read at the press, so the reject modal is shown
+        expect(mockShowHoldOrRejectEducationalModal).toHaveBeenCalledTimes(1);
+        expect(performHold).toHaveBeenCalledTimes(1);
     });
 });

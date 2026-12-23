@@ -40,6 +40,7 @@ import {isValidReportIDFromPath, shouldAutoFocusOnKeyPress} from '@libs/ReportUt
 import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 import willBlurTextInputOnTapOutsideFunc from '@libs/willBlurTextInputOnTapOutside';
 
+import {syncComposerTags} from '@pages/inbox/report/composerTags';
 import {useReportActionActiveEditActions} from '@pages/inbox/report/ReportActionEditMessageContext';
 import useDebouncedSaveDraft from '@pages/inbox/report/useDebouncedSaveDraft';
 import useDebouncedSaveReportActionDraft from '@pages/inbox/report/useDebouncedSaveReportActionDraft';
@@ -57,6 +58,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {FileObject} from '@src/types/utils/Attachment';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
+import type {Dimensions} from '@src/types/utils/Layout';
 
 import type {Ref, RefObject} from 'react';
 import type {BlurEvent, LayoutChangeEvent, MeasureInWindowOnSuccessCallback, TextInputContentSizeChangeEvent, TextInputKeyPressEvent} from 'react-native';
@@ -114,7 +116,7 @@ type ComposerWithSuggestionsProps = Partial<ChildrenProps> &
         onValueChange: (value: string) => void;
 
         /** Callback when the composer got cleared on the UI thread */
-        onClear?: (text: string) => void;
+        onClear?: (text: string) => void | Promise<void>;
 
         isComposerFullSize: boolean;
         setIsFullComposerAvailable: (isFullComposerAvailable: boolean) => void;
@@ -126,7 +128,7 @@ type ComposerWithSuggestionsProps = Partial<ChildrenProps> &
         disabled?: boolean;
 
         /** Function to handle sending a message */
-        onEnterKeyPress: () => void;
+        onEnterKeyPress: () => Promise<void>;
 
         measureParentContainer: (callback: MeasureInWindowOnSuccessCallback) => void;
 
@@ -375,6 +377,7 @@ function ComposerWithSuggestions({
 
     const [composerHeightAfterClear, setComposerHeightAfterClear] = useState<number | null>(null);
     const [isComposerFocused, setIsComposerFocused] = useState(false);
+    const [composerSize, setComposerSize] = useState<Dimensions>();
     const emptyComposerHeightRef = useRef<number | null>(null);
 
     const syncSelectionWithOnChangeTextRef = useRef<SyncSelection | null>(null);
@@ -394,6 +397,7 @@ function ComposerWithSuggestions({
     const setComposerRef = (el: ComposerRef) => {
         if (isFocused) {
             ReportActionComposeFocusManager.composerRef.current = el;
+            syncComposerTags();
         }
         composerRef.current = el;
         if (typeof animatedRef === 'function') {
@@ -735,6 +739,7 @@ function ComposerWithSuggestions({
         } else {
             ReportActionComposeFocusManager.sidePanelComposerRef.current = composerRef.current;
         }
+        syncComposerTags();
     };
 
     // handleSidePanelFocus only releases the claim when another composer receives focus, so a Side Panel that closes while holding it
@@ -819,6 +824,7 @@ function ComposerWithSuggestions({
             addKeyDownPressListener(focusComposerOnKeyPress);
             // The report isn't unmounted and can be focused again after going back from another report so we should update the composerRef again
             ReportActionComposeFocusManager.composerRef.current = composerRef.current;
+            syncComposerTags();
             setUpComposeFocusManager();
         });
         addKeyDownPressListener(focusComposerOnKeyPress);
@@ -954,7 +960,23 @@ function ComposerWithSuggestions({
     const handleFocus = () => {
         handleSidePanelFocus();
         setUpComposeFocusManager(!isInSidePanel);
+        // Suggestions are recalculated when the composer regains focus, so a menu that was reset on blur comes back. On Android
+        // a rotation can blur the composer and re-focus it right away without moving the cursor, which would otherwise lose the menu.
+        setIsComposerFocused(true);
         onFocus();
+    };
+
+    const handleBlur = (event: BlurEvent) => {
+        setIsComposerFocused(false);
+        onBlur(event);
+    };
+
+    const handleLayout = (event: LayoutChangeEvent) => {
+        // The suggestion menu is positioned against the composer, which can be resized after the window, e.g. when the
+        // safe area insets are applied after a rotation. Tracking its size lets the menu measure it again once it settles.
+        const {width, height} = event.nativeEvent.layout;
+        setComposerSize({width, height});
+        onLayout?.(event);
     };
 
     // When using the suggestions box (Suggestions) we need to imperatively
@@ -1004,7 +1026,7 @@ function ComposerWithSuggestions({
                     ]}
                     maxLines={maxComposerLines}
                     onFocus={handleFocus}
-                    onBlur={onBlur}
+                    onBlur={handleBlur}
                     onClick={setShouldBlockSuggestionCalcToFalse}
                     onPasteFile={(files) => {
                         composerRef.current?.blur();
@@ -1019,7 +1041,7 @@ function ComposerWithSuggestions({
                     value={text}
                     testID={CONST.COMPOSER.NATIVE_ID}
                     shouldCalculateCaretPosition
-                    onLayout={onLayout}
+                    onLayout={handleLayout}
                     onScroll={onSaveScrollAndHideSuggestionMenu}
                     shouldContainScroll={isMobileSafari()}
                     isGroupPolicyReport={isGroupPolicyReport}
@@ -1034,6 +1056,7 @@ function ComposerWithSuggestions({
                     isComposerFocused={isComposerFocused}
                     updateComment={updateComment}
                     measureParentContainerAndReportCursor={measureParentContainerAndReportCursor}
+                    parentContainerSize={composerSize}
                     isGroupPolicyReport={isGroupPolicyReport}
                     policyID={policyID}
                     // Input
