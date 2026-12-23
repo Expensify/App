@@ -96,7 +96,6 @@ type CategorySettingsPageProps =
 
 function CategorySettingsPage({route: {params, name}, navigation}: CategorySettingsPageProps) {
     const {policyID, categoryName} = params;
-    const backTo = 'backTo' in params && typeof params.backTo === 'string' ? params.backTo : undefined;
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();
@@ -249,10 +248,13 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
     const workflowApprovalsUnavailable = getWorkflowApprovalsUnavailable(policy);
     const approverDisabled = !policy?.areWorkflowsEnabled || workflowApprovalsUnavailable;
 
-    /** Collect sees this section but every destination is Control-only, so upgrade instead of hitting Not Found. */
-    const navigateToCategoryRule = (dynamicRouteSuffix: string) => {
+    /**
+     * Collect sees this section but every destination is Control-only, so upgrade instead of hitting Not Found. A rule that
+     * Control edits on these settings sets `isEditedInPlace`, so the upgrade comes back here instead of opening the rule's page.
+     */
+    const navigateToCategoryRule = (dynamicRouteSuffix: string, isEditedInPlace = false) => {
         const ruleRoute = buildDynamicRoute(dynamicRouteSuffix);
-        if (tryNavigateToControlPolicyUpgrade(policy, CONST.UPGRADE_FEATURE_INTRO_MAPPING.rules.alias, ruleRoute)) {
+        if (tryNavigateToControlPolicyUpgrade(policy, CONST.UPGRADE_FEATURE_INTRO_MAPPING.rules.alias, isEditedInPlace ? Navigation.getActiveRoute() : ruleRoute)) {
             return;
         }
         Navigation.navigate(ruleRoute);
@@ -263,9 +265,10 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
     }
 
     const isControl = isControlPolicy(policy);
-    const glCodeRoute = isQuickSettingsFlow
-        ? ROUTES.SETTINGS_CATEGORY_GL_CODE.getRoute(policyID, policyCategory.name, backTo)
-        : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_GL_CODE.path);
+    // After the upgrade the codes are edited on these settings, so the upgrade page comes back here instead of opening a code's page.
+    const navigateToCodesUpgrade = () => {
+        Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias, Navigation.getActiveRoute()));
+    };
     const enableWorkflowsHelpHTML = Parser.replace(translate('workspace.rules.categoryRules.enableWorkflows', `${environmentURL}/${ROUTES.WORKSPACE_MORE_FEATURES.getRoute(policyID)}`));
 
     // The category name is a single-line value, so it is validated and saved with any pasted line breaks turned into spaces.
@@ -470,11 +473,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                 <MenuItemField
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_GL_CODE}
                                     name={translate('workspace.categories.glCode')}
-                                    onPress={
-                                        canWriteCategories
-                                            ? () => Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias, glCodeRoute))
-                                            : undefined
-                                    }
+                                    onPress={canWriteCategories ? navigateToCodesUpgrade : undefined}
                                     value={policyCategory['GL Code']}
                                 />
                             </OfflineWithFeedback>
@@ -482,18 +481,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                 <MenuItemField
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_PAYROLL_CODE}
                                     name={translate('workspace.categories.payrollCode')}
-                                    onPress={
-                                        canWriteCategories
-                                            ? () =>
-                                                  Navigation.navigate(
-                                                      ROUTES.WORKSPACE_UPGRADE.getRoute(
-                                                          policyID,
-                                                          CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias,
-                                                          buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_PAYROLL_CODE.path),
-                                                      ),
-                                                  )
-                                            : undefined
-                                    }
+                                    onPress={canWriteCategories ? navigateToCodesUpgrade : undefined}
                                     value={policyCategory['Payroll Code']}
                                 />
                             </OfflineWithFeedback>
@@ -504,14 +492,14 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_DESCRIPTION_HINT}
                                             name={translate('workspace.rules.categoryRules.descriptionHint')}
                                             value={policyCategory?.commentHint}
-                                            onPress={canWriteCategories ? () => navigateToCategoryRule(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_DESCRIPTION_HINT.path) : undefined}
+                                            onPress={canWriteCategories ? () => navigateToCategoryRule(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_DESCRIPTION_HINT.path, true) : undefined}
                                         />
                                     </OfflineWithFeedback>
                                     <MenuItemField
                                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_APPROVER}
                                         name={translate('workspace.rules.categoryRules.approver')}
                                         value={approverText}
-                                        onPress={canWriteCategories ? () => navigateToCategoryRule(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_APPROVER.path) : undefined}
+                                        onPress={canWriteCategories ? () => navigateToCategoryRule(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_APPROVER.path, true) : undefined}
                                         isDisabled={approverDisabled}
                                     />
                                     {approverDisabled && <MenuItem.HelpTextHTML>{enableWorkflowsHelpHTML}</MenuItem.HelpTextHTML>}

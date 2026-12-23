@@ -11,6 +11,7 @@ import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
+import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
@@ -21,6 +22,7 @@ import * as CategoryActions from '@userActions/Policy/Category';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {PolicyCategories} from '@src/types/onyx';
 
@@ -270,6 +272,25 @@ describe('CategorySettingsPage inline fields', () => {
         expect(screen.getByRole('button', {name: new RegExp(`^${glCodeLabel}`)})).toBeOnTheScreen();
         expect(screen.getByRole('button', {name: new RegExp(`^${payrollCodeLabel}`)})).toBeOnTheScreen();
         expect(screen.queryByText(visibleToLabel)).not.toBeOnTheScreen();
+    });
+
+    it('comes back to the category settings after upgrading from the GL code or payroll code row', async () => {
+        // Given a category on a Collect workspace, opened at a known route
+        const categorySettingsRoute = 'workspaces/1/categories/Meals';
+        jest.spyOn(Navigation, 'getActiveRoute').mockReturnValue(categorySettingsRoute);
+        const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(jest.fn());
+        const {policy} = await openCategorySettings({isControl: false});
+
+        // When the GL code row and then the payroll code row are pressed
+        fireEvent.press(screen.getByRole('button', {name: new RegExp(`^${glCodeLabel}`)}), {nativeEvent: {}});
+        fireEvent.press(screen.getByRole('button', {name: new RegExp(`^${payrollCodeLabel}`)}), {nativeEvent: {}});
+
+        // Then each opens the upgrade page with the settings as the page to return to, because after the upgrade the
+        // codes are inputs on the settings and no longer have a page of their own to land on
+        const upgradeRoute = ROUTES.WORKSPACE_UPGRADE.getRoute(policy.id, CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias, categorySettingsRoute);
+        expect(navigate).toHaveBeenCalledTimes(2);
+        expect(navigate).toHaveBeenNthCalledWith(1, upgradeRoute);
+        expect(navigate).toHaveBeenNthCalledWith(2, upgradeRoute);
     });
 
     describe('dropdown fields', () => {
