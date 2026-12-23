@@ -1,5 +1,6 @@
 /** Decides whether a failed `ReplaceReceipt` can be retried and rebuilds the call from Onyx. */
 import {isLocalFile} from '@libs/fileDownload/FileUtils';
+import ReceiptStorage from '@libs/ReceiptStorage';
 
 import type {ReplaceReceipt, ReplaceReceiptRetryParams} from '@userActions/IOU/Receipt';
 
@@ -12,7 +13,6 @@ import type {ValueOf} from 'type-fest';
 import type {ReceiptRetryContext} from './types';
 
 import {parseRetryParams} from './buildRetryPayload';
-import isRetrySupported from './isRetrySupported';
 
 type StoredReplaceReceiptRetryParams = Pick<ReplaceReceiptRetryParams, 'transactionID' | 'state' | 'isSameReceipt' | 'receiptAddedReportActionID' | 'receiptRemovedReportActionID'>;
 
@@ -43,7 +43,7 @@ function getReplaceReceiptRetryParams(receiptError: ReceiptError): StoredReplace
 
 function canBuildReplaceReceiptRetryPayload(context: ReceiptRetryContext): boolean {
     const {transaction, receiptError} = context;
-    if (!isRetrySupported || !transaction?.transactionID || !isLocalFile(receiptError.source)) {
+    if (!ReceiptStorage.resolve(receiptError.source) || !transaction?.transactionID || !isLocalFile(receiptError.source)) {
         return false;
     }
 
