@@ -58,6 +58,7 @@ function renderCard({fixes = [categoryFix], draft = {category: 'Meals'}}: {fixes
         isIOUActionLoading: false,
         transactionThreadReportID: undefined,
         policy: undefined,
+        canComment: true,
         canEditField: () => true,
         ensureThread: () => undefined,
         fixes,

@@ -107,4 +107,32 @@ describe('useViolationFixerCardData', () => {
         // Then the hold row waits for it, rather than showing a hold the user placed as one only an admin can remove
         expect(result.current.fixes.map((fix) => fix.type)).toEqual([VIOLATION_FIX_TYPE.OPEN_EXPENSE]);
     });
+
+    it("doesn't re-render when its thread finishes loading but its fixes stay the same", async () => {
+        // Given an expense on hold whose hold action is already stored, while its thread is still loading
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${MOCK_THREAD_REPORT_ID}`, {
+                [HOLD_REPORT_ACTION_ID]: {reportActionID: HOLD_REPORT_ACTION_ID, actionName: CONST.REPORT.ACTIONS.TYPE.HOLD, created: '2026-01-01 00:00:00.000'},
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${MOCK_THREAD_REPORT_ID}`, {hasOnceLoadedReportActions: false});
+        });
+        let renderCount = 0;
+        const {result} = renderHook(() => {
+            renderCount++;
+            return useViolationFixerCardData(TRANSACTION_ID, REPORT_ID);
+        });
+        await waitForBatchedUpdatesWithAct();
+        const fixTypes = result.current.fixes.map((fix) => fix.type);
+        const renderCountBeforeLoad = renderCount;
+
+        // When the thread finishes loading
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${MOCK_THREAD_REPORT_ID}`, {hasOnceLoadedReportActions: true});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the card keeps its fixes without drawing again, since the stored hold action already decided them
+        expect(renderCount).toBe(renderCountBeforeLoad);
+        expect(result.current.fixes.map((fix) => fix.type)).toEqual(fixTypes);
+    });
 });

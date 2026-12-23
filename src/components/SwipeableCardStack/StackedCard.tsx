@@ -15,6 +15,7 @@ import Animated, {Extrapolation, interpolate, useAnimatedStyle} from 'react-nati
 
 import type {StackLayout} from './types';
 
+import StackedCardContent from './StackedCardContent';
 import {getStackedCardColors, getStackedCardStyle} from './utils';
 
 type StackedCardProps = StackLayout & {
@@ -96,7 +97,7 @@ function StackedCard({index, isTop, progress, cardHeights, translateX, stackWidt
                 style={contentStyle}
                 onLayout={saveContentHeight}
             >
-                {children}
+                <StackedCardContent inert={!isTop}>{children}</StackedCardContent>
             </Animated.View>
         </Animated.View>
     );

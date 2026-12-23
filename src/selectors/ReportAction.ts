@@ -3,7 +3,6 @@ import {getBillPayHistoryActorAccountID} from '@libs/BillPayReportActionUtils';
 import {filterObject} from '@libs/ObjectUtils';
 import {
     filterOutDeprecatedReportActions,
-    getExpenseCreationIOUActionForTransactionID,
     getIOUActionForTransactionID,
     getLatestConciergeFeedbackActionIDFromReportActions,
     getLinkedTransactionID,
@@ -61,12 +60,6 @@ function getReportActionByIDSelector(reportActions: OnyxEntry<ReportActions>, re
     }
     return reportActions[reportActionID];
 }
-
-const reportActionByIDSelector = (reportActionID: string | undefined) => (reportActions: OnyxEntry<ReportActions>) => getReportActionByIDSelector(reportActions, reportActionID);
-
-/** The action that created the expense, which its transaction thread hangs off */
-const expenseCreationIOUActionSelector = (transactionID: string | undefined) => (reportActions: OnyxEntry<ReportActions>) =>
-    transactionID ? getExpenseCreationIOUActionForTransactionID(Object.values(reportActions ?? {}), transactionID) : undefined;
 
 function getBillPayHistoryActorAccountIDSelector(reportActions: OnyxEntry<ReportActions>): number | undefined {
     return getBillPayHistoryActorAccountID(reportActions);
@@ -338,8 +331,6 @@ export {
     getNewestReportActionSelector,
     getReimbursedExpectedDateSelector,
     getReportActionByIDSelector,
-    reportActionByIDSelector,
-    expenseCreationIOUActionSelector,
     getReceiptScanFailedIOUActionDataSelector,
     moneyRequestActionsSelector,
     relatedReportActionsSelector,
