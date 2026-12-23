@@ -44,7 +44,4 @@ type ScenarioPayloadMapMismatchError =
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 type AssertScenarioPayloadMapKeys = AssertTypesEqual<keyof ScenarioPayloadMap, MultifactorAuthenticationScenario, ScenarioPayloadMapMismatchError>;
 
-/** Payload types for multifactor authentication scenarios, keyed by scenario name. */
-type Payloads = ScenarioPayloadMap;
-
-export type {Payloads, ScenarioPayloadMap};
+export default ScenarioPayloadMap;

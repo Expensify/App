@@ -2,6 +2,7 @@ import xstateInspector from '@libs/XStateInspector';
 
 import type {ActorOptions, AnyStateMachine} from 'xstate';
 
+// This wrapper needs the original hook to attach the inspector to each machine.
 // eslint-disable-next-line no-restricted-imports
 import {useMachine} from '@xstate/react';
 

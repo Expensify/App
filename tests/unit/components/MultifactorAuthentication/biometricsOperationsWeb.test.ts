@@ -223,7 +223,7 @@ describe('biometrics operations (web)', () => {
     describe('createCredential', () => {
         // Length must be a multiple of 4, so the decode/encode round trip below (used to inspect
         // `excludeCredentials`) is lossless — anything else can silently drop trailing bits.
-        const KNOWN_CREDENTIAL_ID = 'known-cred-idxxx';
+        const KNOWN_CREDENTIAL_ID = 'known-credential';
 
         beforeEach(() => {
             mockCreatePasskeyCredential.mockReset();

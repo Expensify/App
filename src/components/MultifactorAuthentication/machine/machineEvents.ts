@@ -24,4 +24,4 @@ type MfaInternalEvent = {type: 'xstate.init'} | {type: `xstate.after${string}`};
  */
 type MfaMachineEvent = MfaEvent | MfaActorDoneEvent | MfaActorErrorEvent | MfaInternalEvent;
 
-export type {MfaActorDoneEvent, MfaActorErrorEvent, MfaActorId, MfaActorOutput, MfaInternalEvent, MfaMachineEvent};
+export type {MfaActorDoneEvent, MfaActorId, MfaActorOutput, MfaInternalEvent, MfaMachineEvent};

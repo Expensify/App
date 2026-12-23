@@ -1,3 +1,4 @@
+/** Checks whether this device can use an authentication method allowed by the scenario. */
 import addMFABreadcrumb from '@components/MultifactorAuthentication/observability/breadcrumbs';
 
 import type {MFAResult} from '@libs/MultifactorAuthentication/shared/MFAResult';

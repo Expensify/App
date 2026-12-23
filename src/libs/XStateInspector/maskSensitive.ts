@@ -1,3 +1,4 @@
+/** Redacts sensitive event and state data before sending it to the XState inspector. */
 import {isRecord} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
