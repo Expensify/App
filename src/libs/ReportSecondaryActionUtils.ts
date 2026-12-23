@@ -1424,6 +1424,11 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW);
     }
 
+    // Field preferences apply to the expense details, so they're offered only when the report shows a single expense.
+    if (reportTransactions.length === 1 && isExpenseOrBillReportUtils(report)) {
+        options.push(CONST.REPORT.SECONDARY_ACTIONS.CUSTOMIZE_FIELDS);
+    }
+
     options.push(CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS);
 
     if (
@@ -1482,6 +1487,7 @@ function getSecondaryTransactionThreadActions({
     reportAction,
     originalTransaction,
     policy,
+    reportDetailsPolicy,
     transactionThreadReport,
     outstandingReportsByPolicyID,
     reportNameValuePairs,
@@ -1505,6 +1511,7 @@ function getSecondaryTransactionThreadActions({
     reportAction: ReportAction | undefined;
     originalTransaction: OnyxEntry<Transaction>;
     policy: OnyxEntry<Policy>;
+    reportDetailsPolicy?: OnyxEntry<Policy>;
     transactionThreadReport?: OnyxEntry<Report>;
     outstandingReportsByPolicyID?: OutstandingReportsByPolicyID;
     reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
@@ -1612,6 +1619,11 @@ function getSecondaryTransactionThreadActions({
         if (!isSelfDMExpenseSplit || hasWorkspaceToSubmitTo) {
             options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SEND_TO_EMPLOYER);
         }
+    }
+
+    // Expense and bill reports show the configured fields, and so do personal expenses that belong to a workspace.
+    if (isExpenseOrBillReportUtils(parentReport) || isExpenseOrBillReportUtils(transactionThreadReport) || (isSelfDMReportUtils(parentReport) && !!reportDetailsPolicy?.id)) {
+        options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.CUSTOMIZE_FIELDS);
     }
 
     options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.VIEW_DETAILS);

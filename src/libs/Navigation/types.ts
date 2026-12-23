@@ -175,6 +175,9 @@ type ReportSettingsNavigatorParamList = {
     };
     [SCREENS.REPORT_SETTINGS.COLUMNS]: {
         reportID: string;
+        isCustomizeFields?: string;
+        policyID?: string;
+        transactionID?: string;
     };
 };
 

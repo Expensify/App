@@ -68,6 +68,7 @@ import {getBrokenConnectionUrlToFixPersonalCard, getCommercialFeedCardDescriptio
 import {getCategoryDescriptionHint, getDecodedLeafCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {getConfiguredReportDetailsColumns, getExpenseFieldsVisibility} from '@libs/getReportDetailsColumns';
 import {insertTagIntoTransactionTagsString} from '@libs/IOUUtils';
 import {getRateFromMerchant} from '@libs/MergeTransactionUtils';
 import {isBillableEnabledOnPolicy} from '@libs/MoneyRequestReportUtils';
@@ -307,6 +308,7 @@ function MoneyRequestView({
     const [transactionBackup] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_BACKUP}${getNonEmptyStringOnyxID(linkedTransactionID)}`);
     const transactionViolations = useTransactionViolations(transaction?.transactionID, false, distanceOriginalPolicy ?? policy);
     const allTransactionViolations = useAllTransactionViolations(transaction?.transactionID);
+    const [reportDetailsColumns] = useOnyx(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS);
     // Read once here and handed to every field that saves in place, rather than once per field.
     const updateParams = useMoneyRequestUpdateParams(transaction?.transactionID, transactionThreadReport);
     const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
@@ -1419,6 +1421,12 @@ function MoneyRequestView({
     // receipt panel already shows it. Instances mounted on other screens (e.g. the central report pane behind
     // the RHP) must keep their inline receipt, so the check is scoped to this view's own route key.
     const isInWideRHP = wideRHPRouteKeys.includes(route.key);
+    // Merge and duplicate confirmations must keep the values the user selected visible until they are saved.
+    const expenseFieldsVisibility = getExpenseFieldsVisibility(
+        !!parentReport && (isExpenseOrBillReport(parentReport) || (isExpenseUnreported && !!policy?.id)) && !isFromReviewDuplicates && !isFromMergeTransaction
+            ? getConfiguredReportDetailsColumns(reportDetailsColumns, hasVendorFeature(policy, isBetaEnabled(CONST.BETAS.VENDOR_MATCHING)))
+            : [],
+    );
 
     const shouldShowReceipt = !isInWideRHP || isSmallScreenWidth || isFromReviewDuplicates || isFromMergeTransaction;
 
@@ -1454,7 +1462,7 @@ function MoneyRequestView({
 
     const toggleFields = (
         <>
-            {shouldShowReimbursable && (
+            {shouldShowReimbursable && expenseFieldsVisibility[CONST.SEARCH.TABLE_COLUMNS.REIMBURSABLE] && (
                 <OfflineWithFeedback
                     pendingAction={getPendingFieldAction('reimbursable')}
                     contentContainerStyle={[styles.flexRow, styles.optionRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.mh4]}
@@ -1495,7 +1503,7 @@ function MoneyRequestView({
                     />
                 </OfflineWithFeedback>
             )}
-            {shouldShowBillable && (
+            {shouldShowBillable && expenseFieldsVisibility[CONST.SEARCH.TABLE_COLUMNS.BILLABLE] && (
                 <OfflineWithFeedback
                     pendingAction={getPendingFieldAction('billable')}
                     contentContainerStyle={[styles.flexRow, styles.optionRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.mh4]}
@@ -1582,7 +1590,7 @@ function MoneyRequestView({
                     </ExpenseFieldContainer>
                 )}
             </OfflineWithFeedback>
-            {!shouldHideEmptyDescription && (
+            {!shouldHideEmptyDescription && expenseFieldsVisibility[CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION] && (
                 <OfflineWithFeedback pendingAction={getPendingFieldAction('comment')}>
                     {canEdit ? (
                         <DescriptionInputField
@@ -1661,7 +1669,7 @@ function MoneyRequestView({
                     </ExpenseFieldContainer>
                 )}
             </OfflineWithFeedback>
-            {!!shouldShowCategory && (
+            {!!shouldShowCategory && expenseFieldsVisibility[CONST.SEARCH.TABLE_COLUMNS.CATEGORY] && (
                 <OfflineWithFeedback pendingAction={getPendingFieldAction('category')}>
                     <ExpenseFieldContainer>
                         <DropdownField
@@ -1691,7 +1699,7 @@ function MoneyRequestView({
                     </ExpenseFieldContainer>
                 </OfflineWithFeedback>
             )}
-            {shouldShowVendor && (
+            {shouldShowVendor && expenseFieldsVisibility[CONST.SEARCH.TABLE_COLUMNS.VENDOR] && (
                 <OfflineWithFeedback pendingAction={getPendingFieldAction('vendor')}>
                     <ExpenseFieldContainer>
                         <DropdownFieldRow
@@ -1707,8 +1715,8 @@ function MoneyRequestView({
                     </ExpenseFieldContainer>
                 </OfflineWithFeedback>
             )}
-            {shouldShowTag && tagList}
-            {!!shouldShowCard && (
+            {!!shouldShowTag && expenseFieldsVisibility[CONST.SEARCH.TABLE_COLUMNS.TAG] && tagList}
+            {!!shouldShowCard && expenseFieldsVisibility[CONST.SEARCH.TABLE_COLUMNS.CARD] && (
                 <OfflineWithFeedback pendingAction={getPendingFieldAction('cardID')}>
                     <ExpenseFieldContainer>
                         <DropdownFieldRow
@@ -1722,7 +1730,7 @@ function MoneyRequestView({
                     </ExpenseFieldContainer>
                 </OfflineWithFeedback>
             )}
-            {shouldShowTax && (
+            {shouldShowTax && expenseFieldsVisibility[CONST.SEARCH.TABLE_COLUMNS.TAX_RATE] && (
                 <OfflineWithFeedback pendingAction={getPendingFieldAction('taxCode')}>
                     <ExpenseFieldContainer>
                         <DropdownField
@@ -1749,7 +1757,7 @@ function MoneyRequestView({
                     </ExpenseFieldContainer>
                 </OfflineWithFeedback>
             )}
-            {shouldShowTax && (
+            {shouldShowTax && expenseFieldsVisibility[CONST.SEARCH.TABLE_COLUMNS.TAX_AMOUNT] && (
                 <OfflineWithFeedback pendingAction={getPendingFieldAction('taxAmount')}>
                     {canEditTaxAmountInline ? (
                         <TaxAmountInputField
@@ -1775,7 +1783,7 @@ function MoneyRequestView({
                     )}
                 </OfflineWithFeedback>
             )}
-            {shouldShowAttendees && (
+            {shouldShowAttendees && expenseFieldsVisibility[CONST.SEARCH.TABLE_COLUMNS.ATTENDEES] && (
                 <OfflineWithFeedback pendingAction={getPendingFieldAction('attendees')}>
                     <ExpenseFieldContainer>
                         <DropdownField
@@ -1885,14 +1893,14 @@ function MoneyRequestView({
                 // Without a thread report the view is read-only, so no field opens a list and nothing reads the context.
                 fields
             )}
-            {!!parentReport && isExpenseOrBillReport(parentReport) && !isFromReviewDuplicates && !isFromMergeTransaction && (
+            {!!parentReport && (isExpenseOrBillReport(parentReport) || (isExpenseUnreported && !!policy?.id)) && !isFromReviewDuplicates && !isFromMergeTransaction && (
                 <MoneyRequestViewAdditionalFields
                     transaction={transaction}
                     report={parentReport}
                     reportActions={parentReportActions}
                     policy={policy}
                     policyCategories={policyCategories}
-                    policyTags={reportPolicyTags}
+                    policyTags={policyTagList}
                     visibleAttendeeCount={shouldShowAttendees ? transactionAttendees.length : 0}
                     isVendorColumnAvailable={hasVendorFeature(policy, isBetaEnabled(CONST.BETAS.VENDOR_MATCHING))}
                 />

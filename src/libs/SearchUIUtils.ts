@@ -5259,6 +5259,11 @@ function getRequiredReportDetailsColumns(): Set<SearchCustomColumnIds> {
     return new Set<SearchCustomColumnIds>([CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT]);
 }
 
+/** Columns the expense details always show, so the Customize fields picker can't deselect them. */
+function getRequiredExpenseFieldsColumns(): Set<SearchCustomColumnIds> {
+    return new Set<SearchCustomColumnIds>([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT]);
+}
+
 /** Which shown columns of a table users can hide from their menu, and the columns to save when they hide one. */
 type ColumnHiding = {
     hidableColumns: Set<SearchColumnType>;
@@ -9242,6 +9247,7 @@ export {
     getCustomColumnDefault,
     canEditSearchColumns,
     getRequiredReportDetailsColumns,
+    getRequiredExpenseFieldsColumns,
     getColumnHiding,
     filterValidHasValues,
     navigateToSearchRHP,
