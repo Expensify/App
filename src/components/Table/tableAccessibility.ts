@@ -29,6 +29,7 @@ type TableAccessibilityProps = {
     'aria-rowindex'?: number;
     'aria-colindex'?: number;
     'aria-sort'?: 'ascending' | 'descending' | 'none';
+    'aria-owns'?: string;
     /* eslint-enable @typescript-eslint/naming-convention */
 };
 
@@ -40,6 +41,12 @@ type VirtualizedRowTarget = 'Cell' | 'Measurement' | 'StickyHeader';
  */
 function shouldUseTableSemantics(shouldUseNarrowTableLayout: boolean): boolean {
     return isDOMPlatform && !shouldUseNarrowTableLayout;
+}
+
+/** Keeps page controls outside the table in the accessibility tree without moving them out of the scroller. */
+function getPageHeaderOwnerAccessibilityProps(pageHeaderID: string): TableAccessibilityProps {
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- ARIA attributes are kebab-case by spec.
+    return {'aria-owns': pageHeaderID};
 }
 
 /**
@@ -195,6 +202,7 @@ function assignCellColumnIndexes(node: React.ReactNode): React.ReactNode {
 
 export {
     shouldUseTableSemantics,
+    getPageHeaderOwnerAccessibilityProps,
     getTableContainerAccessibilityProps,
     getRowGroupAccessibilityProps,
     getRowAccessibilityProps,

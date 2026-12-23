@@ -33,8 +33,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
-import type {ImageSourcePropType} from 'react-native';
-
 import React, {useRef} from 'react';
 import {View} from 'react-native';
 
@@ -63,7 +61,7 @@ function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
     const url = policyID ? `${urlWithTrailingSlash}${ROUTES.WORKSPACE_JOIN_USER.getRoute(policyID, adminEmail)}` : '';
 
     const hasAvatar = !!policy?.avatarURL;
-    const logo = hasAvatar ? (policy?.avatarURL as ImageSourcePropType) : undefined;
+    const logo = policy?.avatarURL ? {uri: policy.avatarURL} : undefined;
 
     const defaultWorkspaceAvatar = getDefaultWorkspaceAvatar(policyName) || icons.FallbackAvatar;
     const defaultWorkspaceAvatarColors = policyID ? StyleUtils.getDefaultWorkspaceAvatarColor(policyID) : StyleUtils.getDefaultWorkspaceAvatarColor('');
