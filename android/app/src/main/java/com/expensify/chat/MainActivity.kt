@@ -7,7 +7,7 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
-import com.expensify.chat.bootsplash.BootSplash
+import com.expensify.bootsplash.BootSplash
 import com.expensify.chat.intenthandler.IntentHandlerFactory
 import com.expensify.reactnativekeycommand.KeyCommandModule
 import com.facebook.react.ReactActivity
@@ -44,7 +44,8 @@ class MainActivity : ReactActivity() {
             .edit()
             .putLong(APP_START_TIME_PREFERENCES, System.currentTimeMillis())
             .apply()
-        BootSplash.init(this)
+        setTheme(R.style.AppTheme)
+        BootSplash.init(this, R.style.BootTheme)
         super.onCreate(null)
 
         // Sets translucent status bar. This code is based on what the react-native StatusBar

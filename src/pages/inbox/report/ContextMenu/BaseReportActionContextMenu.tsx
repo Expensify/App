@@ -13,6 +13,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useEnvironment from '@hooks/useEnvironment';
 import useGetExpensifyCardFromReportAction from '@hooks/useGetExpensifyCardFromReportAction';
+import useIsAttachmentDownloading from '@hooks/useIsAttachmentDownloading';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -20,7 +21,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useParentReportAction from '@hooks/useParentReportAction';
 import useReportAction from '@hooks/useReportAction';
-import useReportAttributes, {useDerivedIsEmptyReport, useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import useReportAttributes, {useDerivedIsEmptyReport, useReportName} from '@hooks/useReportAttributes';
 import useReportIDToNameMap from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
@@ -48,7 +49,7 @@ import {
     chatIncludesChronosWithID,
     getHarvestOriginalReportID,
     getReportNameValuePairsCollection,
-    getSourceIDFromReportAction,
+    getAttachmentSourceURLFromReportAction,
     isArchivedNonExpenseReport,
     isArchivedReport,
     isHarvestCreatedExpenseReport,
@@ -228,9 +229,7 @@ function BaseReportActionContextMenu({
     const [movedFromReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(reportAction, CONST.REPORT.MOVE_TYPE.FROM)}`);
     const [movedToReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(reportAction, CONST.REPORT.MOVE_TYPE.TO)}`);
 
-    const sourceID = getSourceIDFromReportAction(reportAction);
-
-    const [download] = useOnyx(`${ONYXKEYS.COLLECTION.DOWNLOAD}${sourceID}`);
+    const isAttachmentDownloading = useIsAttachmentDownloading(getAttachmentSourceURLFromReportAction(reportAction));
 
     const [childReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportAction?.childReportID}`);
     const [childReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportAction?.childReportID}`);
@@ -304,7 +303,7 @@ function BaseReportActionContextMenu({
     const isHarvestReport = isHarvestCreatedExpenseReport(reportNameValuePairs?.origin, reportNameValuePairs?.originalID);
     const memberChangeLogReportActionMessage = isMemberChangeAction(reportAction) ? getOriginalMessage(reportAction) : undefined;
     const [memberChangeLogRoomReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(`${memberChangeLogReportActionMessage?.reportID}`)}`);
-    const derivedMemberChangeLogRoomReportName = useDerivedReportNameByReportID(memberChangeLogRoomReport?.reportID);
+    const derivedMemberChangeLogRoomReportName = useReportName(memberChangeLogRoomReport?.reportID);
     const memberChangeLogRoomReportName = getReportName(memberChangeLogRoomReport, derivedMemberChangeLogRoomReportName) || memberChangeLogReportActionMessage?.roomName;
 
     let filteredContextMenuActions = ContextMenuActions.filter(
@@ -375,7 +374,7 @@ function BaseReportActionContextMenu({
      * Checks if user is anonymous. If true and the action doesn't accept for anonymous user, hides the context menu and
      * shows the sign in modal. Else, executes the callback.
      */
-    const interceptAnonymousUser = (callback: () => void, isAnonymousAction = false) => {
+    const interceptAnonymousUser = (callback: () => void | Promise<void>, isAnonymousAction = false) => {
         if (isAnonymousUser(session) && !isAnonymousAction) {
             hideContextMenu(false, () => {
                 signOutAndRedirectToSignIn(session);
@@ -445,6 +444,7 @@ function BaseReportActionContextMenu({
                                 reportID,
                                 originalReportID,
                                 report,
+                                oneTransactionThreadReport: lhnOneTransactionThreadReport,
                                 reportParentAction,
                                 selection,
                                 close: () => setShouldKeepOpen(false),
@@ -536,8 +536,8 @@ function BaseReportActionContextMenu({
                                     shouldPreventDefaultFocusOnPress={contextAction.shouldPreventDefaultFocusOnPress}
                                     onFocus={() => setFocusedIndex(index)}
                                     onBlur={() => (index === filteredContextMenuActions.length - 1 || index === 1) && setFocusedIndex(-1)}
-                                    disabled={contextAction?.shouldDisable ? contextAction?.shouldDisable(download) : false}
-                                    shouldShowLoadingSpinnerIcon={contextAction?.shouldDisable ? contextAction?.shouldDisable(download) : false}
+                                    disabled={contextAction?.shouldDisable ? contextAction?.shouldDisable(isAttachmentDownloading) : false}
+                                    shouldShowLoadingSpinnerIcon={contextAction?.shouldDisable ? contextAction?.shouldDisable(isAttachmentDownloading) : false}
                                     sentryLabel={contextAction.sentryLabel}
                                 />
                             );

@@ -273,6 +273,62 @@ describe('actions/IOU/TrackExpense', () => {
             await mockFetch?.resume?.();
         });
 
+        it('builds the tracked expense from the given draft when no existing transaction is given', async () => {
+            // Given a Self DM and a distance draft, with no existing transaction
+            const selfDMReport: Report = {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.SELF_DM), type: CONST.REPORT.TYPE.CHAT};
+            const existingTransactionDraft = {...createRandomDistanceRequestTransaction(1, true), transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+            mockFetch?.pause?.();
+
+            // When the expense is tracked
+            const plan = planTrackExpense({
+                isDraftChatReport: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                conciergeChat: undefined,
+                report: selfDMReport,
+                isDraftPolicy: true,
+                action: CONST.IOU.ACTION.CREATE,
+                participantParams: {
+                    payeeEmail: RORY_EMAIL,
+                    payeeAccountID: RORY_ACCOUNT_ID,
+                    participant: {accountID: RORY_ACCOUNT_ID},
+                },
+                transactionParams: {
+                    amount: existingTransactionDraft.amount,
+                    currency: existingTransactionDraft.currency,
+                    created: format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
+                    merchant: existingTransactionDraft.merchant,
+                    billable: false,
+                    validWaypoints: getValidWaypoints(existingTransactionDraft.comment?.waypoints, true),
+                    customUnitRateID: CONST.CUSTOM_UNITS.FAKE_P2P_ID,
+                },
+                existingTransactionDraft,
+                isASAPSubmitBetaEnabled: false,
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                introSelected: undefined,
+                quickAction: undefined,
+                recentWaypoints: [],
+                isSelfTourViewed: false,
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                reportActionsList: undefined,
+                rules: undefined,
+                personalDetailsByLogins: {},
+            });
+            if (!plan) {
+                throw new Error('Expected the expense to be planned');
+            }
+            commitTrackExpense(plan);
+            await waitForBatchedUpdates();
+
+            // Then the tracked expense is a distance request like the draft
+            const trackedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${plan.transactionID}`);
+            expect(trackedTransaction?.iouRequestType).toBe(existingTransactionDraft.iouRequestType);
+            expect(trackedTransaction?.comment?.customUnit?.name).toBe(CONST.CUSTOM_UNITS.NAME_DISTANCE);
+
+            await mockFetch?.resume?.();
+        });
+
         it('category a distance expense of selfDM report', async () => {
             /*
              * This step simulates the following steps:
@@ -2959,6 +3015,7 @@ describe('actions/IOU/TrackExpense', () => {
                 hasReportActions: true,
                 reportID: thread.reportID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants,
                 personalDetails: allPersonalDetails,
                 newReportObject: thread,
@@ -3076,6 +3133,7 @@ describe('actions/IOU/TrackExpense', () => {
                 hasReportActions: true,
                 reportID: thread.reportID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants,
                 personalDetails: allPersonalDetails,
                 newReportObject: thread,
@@ -3303,8 +3361,8 @@ describe('actions/IOU/TrackExpense', () => {
 
         afterEach(PusherHelper.teardown);
 
-        it('should call API.write with delete money request onyx data for selfDM track expenses and return the parent report route in single transaction view', () => {
-            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+        it('should call API.writeWhenReady with delete money request onyx data for selfDM track expenses and return the parent report route in single transaction view', () => {
+            const writeSpy = jest.spyOn(API, 'writeWhenReady').mockImplementation(jest.fn());
 
             const result = deleteTrackExpense({
                 isArchivedIOUReport: false,
@@ -3342,6 +3400,7 @@ describe('actions/IOU/TrackExpense', () => {
                     successData: expect.any(Array),
                     failureData: expect.any(Array),
                 }),
+                expect.any(Function),
             );
 
             // Then: the passed thread is cleared on success and restored on failure, so a failed delete doesn't lose it
@@ -3353,8 +3412,8 @@ describe('actions/IOU/TrackExpense', () => {
         });
 
         it('should use the passed transaction thread for non-selfDM track expenses and return the IOU report route in single transaction view', () => {
-            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Each test spies on API.write once; the rule's ancestor scan combines sibling tests. The spy blocks requests and doesn't chain API calls.
-            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Each test spies on API.writeWhenReady once; the rule's ancestor scan combines sibling tests. The spy blocks requests and doesn't chain API calls.
+            const writeSpy = jest.spyOn(API, 'writeWhenReady').mockImplementation(jest.fn());
 
             // Given: a policy expense chat (not a self DM) with an expense report holding two expenses, so the report itself is kept.
             // The thread is only passed as a param, which is the branch where getNavigationUrlAfterTrackExpenseDelete used to look it up itself.
@@ -3404,6 +3463,56 @@ describe('actions/IOU/TrackExpense', () => {
             const threadKey = `${ONYXKEYS.COLLECTION.REPORT}${thread?.reportID}`;
             expect(onyxData?.successData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: null})]));
             expect(onyxData?.failureData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: thread})]));
+            writeSpy.mockRestore();
+        });
+
+        it('should make the delete of a non-selfDM track expense wait on the passed write barrier', () => {
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Each test spies on API.writeWhenReady once; the rule's ancestor scan combines sibling tests. The spy blocks requests and doesn't chain API calls.
+            const writeSpy = jest.spyOn(API, 'writeWhenReady').mockImplementation(jest.fn());
+
+            // Given: a track expense in a policy expense chat, which deleteTrackExpense deletes through deleteMoneyRequest
+            const policyExpenseChat: Report = {
+                ...createRandomReport(2, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                reportID: '30',
+            };
+            const expenseReport: Report = {
+                ...createRandomReport(3, undefined),
+                reportID: '31',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                chatReportID: policyExpenseChat.reportID,
+            };
+            const writeBarrier = () => Promise.resolve();
+
+            // When: it is deleted by a caller that passes a write barrier
+            deleteTrackExpense({
+                isArchivedIOUReport: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionThreadReport: thread,
+                transactionThreadReportActions: undefined,
+                chatReportID: policyExpenseChat.reportID,
+                chatReport: policyExpenseChat,
+                chatReportActions: undefined,
+                transactionID: transaction?.transactionID,
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                reportAction: iouReportAction!,
+                iouReport: expenseReport,
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                iouReportTransactions: [transaction!],
+                chatIOUReport: policyExpenseChat,
+                transactions: {},
+                violations: {},
+                isSingleTransactionView: false,
+                isChatReportArchived: false,
+                isChatIOUReportArchived: false,
+                allTransactionViolationsParam: {},
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                currentUserEmail: TEST_USER_LOGIN,
+                writeBarrier,
+            });
+
+            // Then: the request waits on that same barrier, because losing it on the way would send the delete right away
+            expect(writeSpy).toHaveBeenCalledTimes(1);
+            expect(writeSpy.mock.calls.at(0)?.at(3)).toBe(writeBarrier);
             writeSpy.mockRestore();
         });
     });

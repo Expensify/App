@@ -2,9 +2,30 @@ import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 
 import CONST from '@src/CONST';
-import {clearCountErrorField, getCountSetupLink, updateCountEnableNewCategories, updateCountFieldMapping} from '@src/libs/actions/connections/Count';
+import {
+    clearCountErrorField,
+    getCountSetupLink,
+    updateCountAccountingMethod,
+    updateCountAutoSync,
+    updateCountBillPaymentAccount,
+    updateCountBillPaymentAccountHasFeed,
+    updateCountCardHasFeed,
+    updateCountCreditCardAccount,
+    updateCountDefaultVendor,
+    updateCountEnableNewCategories,
+    updateCountExportDate,
+    updateCountExporter,
+    updateCountFieldMapping,
+    updateCountSettlementsAccount,
+    updateCountSyncExpensifyCardSettlements,
+    updateCountSyncReimbursedReports,
+    updateCountSyncTravelBillingSettlements,
+    updateCountTravelBillingPayableAccount,
+    updateCountTravelBillingSettlementsAccount,
+} from '@src/libs/actions/connections/Count';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../../utils/getOnyxValue';
@@ -174,6 +195,265 @@ describe('actions/connections/Count', () => {
                                 },
                             },
                         },
+                    },
+                ],
+            });
+        });
+    });
+    describe('export settings', () => {
+        it.each([
+            {
+                name: 'updateCountExporter',
+                update: () => updateCountExporter(MOCK_POLICY_ID, 'new@example.com', 'old@example.com'),
+                command: WRITE_COMMANDS.UPDATE_COUNT_EXPORTER,
+                parameters: {policyID: MOCK_POLICY_ID, email: 'new@example.com'},
+                settingName: CONST.COUNT_CONFIG.EXPORTER,
+                newValue: 'new@example.com',
+                oldValue: 'old@example.com',
+            },
+            {
+                name: 'updateCountExportDate',
+                update: () => updateCountExportDate(MOCK_POLICY_ID, CONST.COUNT_EXPORT_DATE.REPORT_SUBMITTED, CONST.COUNT_EXPORT_DATE.LAST_EXPENSE),
+                command: WRITE_COMMANDS.UPDATE_COUNT_EXPORT_DATE,
+                parameters: {policyID: MOCK_POLICY_ID, value: CONST.COUNT_EXPORT_DATE.REPORT_SUBMITTED},
+                settingName: CONST.COUNT_CONFIG.EXPORT_DATE,
+                newValue: CONST.COUNT_EXPORT_DATE.REPORT_SUBMITTED,
+                oldValue: CONST.COUNT_EXPORT_DATE.LAST_EXPENSE,
+            },
+            {
+                name: 'updateCountDefaultVendor',
+                update: () => updateCountDefaultVendor(MOCK_POLICY_ID, 'vendor-2', 'vendor-1'),
+                command: WRITE_COMMANDS.UPDATE_COUNT_DEFAULT_VENDOR,
+                parameters: {policyID: MOCK_POLICY_ID, vendorID: 'vendor-2'},
+                settingName: CONST.COUNT_CONFIG.DEFAULT_VENDORID,
+                newValue: 'vendor-2',
+                oldValue: 'vendor-1',
+            },
+            {
+                name: 'updateCountCreditCardAccount',
+                update: () => updateCountCreditCardAccount(MOCK_POLICY_ID, 'account-2', 'account-1'),
+                command: WRITE_COMMANDS.UPDATE_COUNT_CREDIT_CARD_ACCOUNT,
+                parameters: {policyID: MOCK_POLICY_ID, creditCardAccountID: 'account-2'},
+                settingName: CONST.COUNT_CONFIG.CREDIT_CARD_ACCOUNT_ID,
+                newValue: 'account-2',
+                oldValue: 'account-1',
+            },
+        ])('$name writes the export setting and rolls it back with an error when the server rejects it', ({update, command, parameters, settingName, newValue, oldValue}) => {
+            // Given an export setting that already has a value
+            // When the admin picks a new one on the COUNT Export page
+            update();
+
+            // Then the backend gets the new value
+            expect(writeSpy).toHaveBeenCalledWith(command, parameters, expect.anything());
+
+            // Then the row shows the new value right away with a pending indicator, and a failure puts the old value back with an error
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {
+                            connections: {
+                                count: {
+                                    config: {
+                                        export: {[settingName]: newValue},
+                                        pendingFields: {[settingName]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                                        errorFields: {[settingName]: null},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+                successData: [{key: POLICY_KEY, value: {connections: {count: {config: {pendingFields: {[settingName]: null}}}}}}],
+                failureData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {
+                            connections: {
+                                count: {
+                                    config: {
+                                        export: {[settingName]: oldValue},
+                                        pendingFields: {[settingName]: null},
+                                        errorFields: {[settingName]: ANY_VALUE},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+            });
+        });
+
+        it('saves whether a company card feed has a bank feed in COUNT, and turns it back off when the server rejects the first change', () => {
+            // Given a company card feed whose bank feed toggle was never changed
+            const feedKey = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA;
+            const feedbackKey = `${CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX}${feedKey}`;
+
+            // When the admin marks it as having a bank feed in COUNT
+            updateCountCardHasFeed(MOCK_POLICY_ID, feedKey, true);
+
+            // Then the backend gets the feed and the new value, so its expenses export as expense receipts
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_COUNT_CARD_HAS_FEED, {policyID: MOCK_POLICY_ID, feedKey, enabled: true}, expect.anything());
+
+            // Then the toggle turns on right away with a pending indicator, and a failure clears it back to off with an error
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {
+                            connections: {
+                                count: {
+                                    config: {
+                                        export: {cardHasFeed: {[feedKey]: true}},
+                                        pendingFields: {[feedbackKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+                failureData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {
+                            connections: {
+                                count: {
+                                    config: {
+                                        export: {cardHasFeed: {[feedKey]: null}},
+                                        pendingFields: {[feedbackKey]: null},
+                                        errorFields: {[feedbackKey]: ANY_VALUE},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+            });
+        });
+
+        it('clears a setting that had no value when the server rejects the first change', () => {
+            // Given a COUNT connection whose default vendor was never set
+            // When the admin picks one and the server rejects it
+            updateCountDefaultVendor(MOCK_POLICY_ID, 'vendor-1');
+
+            // Then the failure clears the optimistic value instead of keeping a vendor the server never saved
+            expect(getFirstWriteOnyxData()?.failureData).toMatchObject([{key: POLICY_KEY, value: {connections: {count: {config: {export: {[CONST.COUNT_CONFIG.DEFAULT_VENDORID]: null}}}}}}]);
+        });
+    });
+    describe('advanced settings', () => {
+        it.each([
+            {
+                name: 'updateCountAutoSync',
+                update: () => updateCountAutoSync(MOCK_POLICY_ID, true, false),
+                command: WRITE_COMMANDS.UPDATE_COUNT_AUTO_SYNC,
+                parameters: {policyID: MOCK_POLICY_ID, enabled: true},
+                settingName: CONST.COUNT_CONFIG.AUTO_SYNC,
+                newConfig: {autoSync: {enabled: true}},
+                oldConfig: {autoSync: {enabled: false}},
+            },
+            {
+                name: 'updateCountAccountingMethod',
+                update: () => updateCountAccountingMethod(MOCK_POLICY_ID, COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH, COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL),
+                command: WRITE_COMMANDS.UPDATE_COUNT_ACCOUNTING_METHOD,
+                parameters: {policyID: MOCK_POLICY_ID, accountingMethod: COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH},
+                settingName: CONST.COUNT_CONFIG.ACCOUNTING_METHOD,
+                newConfig: {export: {accountingMethod: COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH}},
+                oldConfig: {export: {accountingMethod: COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL}},
+            },
+            {
+                name: 'updateCountSyncReimbursedReports',
+                update: () => updateCountSyncReimbursedReports(MOCK_POLICY_ID, false, true),
+                command: WRITE_COMMANDS.UPDATE_COUNT_SYNC_REIMBURSED_REPORTS,
+                parameters: {policyID: MOCK_POLICY_ID, enabled: false},
+                settingName: CONST.COUNT_CONFIG.SYNC_REIMBURSED_REPORTS,
+                newConfig: {sync: {syncReimbursedReports: false}},
+                oldConfig: {sync: {syncReimbursedReports: true}},
+            },
+            {
+                name: 'updateCountBillPaymentAccount',
+                update: () => updateCountBillPaymentAccount(MOCK_POLICY_ID, 'bank-2', 'bank-1'),
+                command: WRITE_COMMANDS.UPDATE_COUNT_BILL_PAYMENT_ACCOUNT,
+                parameters: {policyID: MOCK_POLICY_ID, billPaymentAccountID: 'bank-2'},
+                settingName: CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
+                newConfig: {sync: {billPaymentAccountID: 'bank-2'}},
+                oldConfig: {sync: {billPaymentAccountID: 'bank-1'}},
+            },
+            {
+                name: 'updateCountBillPaymentAccountHasFeed',
+                update: () => updateCountBillPaymentAccountHasFeed(MOCK_POLICY_ID, true, false),
+                command: WRITE_COMMANDS.UPDATE_COUNT_BILL_PAYMENT_ACCOUNT_HAS_FEED,
+                parameters: {policyID: MOCK_POLICY_ID, enabled: true},
+                settingName: CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_HAS_FEED,
+                newConfig: {sync: {billPaymentAccountHasFeed: true}},
+                oldConfig: {sync: {billPaymentAccountHasFeed: false}},
+            },
+            {
+                name: 'updateCountSyncExpensifyCardSettlements',
+                update: () => updateCountSyncExpensifyCardSettlements(MOCK_POLICY_ID, false, true),
+                command: WRITE_COMMANDS.UPDATE_COUNT_SYNC_EXPENSIFY_CARD_SETTLEMENTS,
+                parameters: {policyID: MOCK_POLICY_ID, enabled: false},
+                settingName: CONST.COUNT_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
+                newConfig: {sync: {syncExpensifyCardSettlements: false}},
+                oldConfig: {sync: {syncExpensifyCardSettlements: true}},
+            },
+            {
+                name: 'updateCountSettlementsAccount',
+                update: () => updateCountSettlementsAccount(MOCK_POLICY_ID, 'bank-2', 'bank-1'),
+                command: WRITE_COMMANDS.UPDATE_COUNT_SETTLEMENTS_ACCOUNT,
+                parameters: {policyID: MOCK_POLICY_ID, settlementsBankAccountID: 'bank-2'},
+                settingName: CONST.COUNT_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID,
+                newConfig: {sync: {settlementsBankAccountID: 'bank-2'}},
+                oldConfig: {sync: {settlementsBankAccountID: 'bank-1'}},
+            },
+            {
+                name: 'updateCountSyncTravelBillingSettlements',
+                update: () => updateCountSyncTravelBillingSettlements(MOCK_POLICY_ID, false, true),
+                command: WRITE_COMMANDS.UPDATE_COUNT_SYNC_TRAVEL_BILLING_SETTLEMENTS,
+                parameters: {policyID: MOCK_POLICY_ID, enabled: false},
+                settingName: CONST.COUNT_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS,
+                newConfig: {sync: {syncTravelInvoicingSettlements: false}},
+                oldConfig: {sync: {syncTravelInvoicingSettlements: true}},
+            },
+            {
+                name: 'updateCountTravelBillingSettlementsAccount',
+                update: () => updateCountTravelBillingSettlementsAccount(MOCK_POLICY_ID, 'bank-2', 'bank-1'),
+                command: WRITE_COMMANDS.UPDATE_COUNT_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT,
+                parameters: {policyID: MOCK_POLICY_ID, travelBillingSettlementsBankAccountID: 'bank-2'},
+                settingName: CONST.COUNT_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
+                newConfig: {sync: {travelInvoicingSettlementsBankAccountID: 'bank-2'}},
+                oldConfig: {sync: {travelInvoicingSettlementsBankAccountID: 'bank-1'}},
+            },
+            {
+                name: 'updateCountTravelBillingPayableAccount',
+                update: () => updateCountTravelBillingPayableAccount(MOCK_POLICY_ID, 'liability-2', 'liability-1'),
+                command: WRITE_COMMANDS.UPDATE_COUNT_TRAVEL_BILLING_PAYABLE_ACCOUNT,
+                parameters: {policyID: MOCK_POLICY_ID, travelBillingPayableAccountID: 'liability-2'},
+                settingName: CONST.COUNT_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID,
+                newConfig: {export: {travelInvoicingPayableAccountID: 'liability-2'}},
+                oldConfig: {export: {travelInvoicingPayableAccountID: 'liability-1'}},
+            },
+        ])('$name writes the setting under its config key and rolls it back with an error when the server rejects it', ({update, command, parameters, settingName, newConfig, oldConfig}) => {
+            // Given an Advanced setting that already has a value
+            // When the admin changes it on the COUNT Advanced page
+            update();
+
+            // Then the backend gets the new value under the param names it expects, the same ones Campfire, Zoho Books and Digits
+            // send for the settings they share
+            expect(writeSpy).toHaveBeenCalledWith(command, parameters, expect.anything());
+
+            // Then the setting changes right away with a pending indicator, and a failure puts the old value back with an error
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {connections: {count: {config: {...newConfig, pendingFields: {[settingName]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}}}},
+                    },
+                ],
+                successData: [{key: POLICY_KEY, value: {connections: {count: {config: {pendingFields: {[settingName]: null}}}}}}],
+                failureData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {connections: {count: {config: {...oldConfig, pendingFields: {[settingName]: null}, errorFields: {[settingName]: ANY_VALUE}}}}},
                     },
                 ],
             });
