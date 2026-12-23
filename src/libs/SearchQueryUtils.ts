@@ -97,7 +97,7 @@ import {getCleanedTagName, getValidConnectedIntegration} from './PolicyUtils';
 import {getReportName} from './ReportNameUtils';
 import {parseAmountFilterValue, supportsAmountFilterCurrency} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
-import {EXPENSE_REPORT_TODO_SEARCH_KEYS} from './SearchKeyUtils';
+import {EXPENSE_REPORT_TODO_SEARCH_KEYS, SEARCH_KEY_STRICT_FILTER_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
 import {getExcludedViolationsSegment, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue} from './SearchQueryValueUtils';
@@ -3805,14 +3805,21 @@ function doesQueryMatchDefaultFilterKeysAndType(queryJSON: SearchQueryJSON | und
     return [...defaultQueryFilterKeys].every((value) => queryFilterKeys.has(value)) && queryJSON.type === defaultQueryJSON.type;
 }
 
-/** Whether both queries filter by exactly the same people in From, ignoring order. A query without a From filter matches none. */
+/** Whether both queries filter by the exact same positive values for `filterKey`, ignoring order. A query without that filter matches none. */
+function haveSamePositiveFilterValues(queryJSON: SearchQueryJSON | undefined, otherQueryJSON: SearchQueryJSON | undefined, filterKey: SearchFilterKey): boolean {
+    const getValues = (json: SearchQueryJSON | undefined) => {
+        const filters = json?.flatFilters.filter((filter) => filter.key === filterKey).flatMap((filter) => filter.filters);
+        return filters?.length && filters.every((filter) => filter.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO)
+            ? new Set(filters.map((filter) => filter.value.toString()))
+            : undefined;
+    };
+    const values = getValues(queryJSON);
+    const otherValues = getValues(otherQueryJSON);
+    return !!values && !!otherValues && values.size === otherValues.size && [...values].every((value) => otherValues.has(value));
+}
+
 function haveSameFromFilter(queryJSON: SearchQueryJSON | undefined, otherQueryJSON: SearchQueryJSON | undefined) {
-    const from = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
-    const otherFrom = getFilterFromQuery(otherQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
-    if (!from.value?.length || from.isNegated || otherFrom.isNegated || from.value.length !== otherFrom.value?.length) {
-        return false;
-    }
-    return from.value.every((value) => otherFrom.value?.includes(value));
+    return haveSamePositiveFilterValues(queryJSON, otherQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
 }
 
 function getActionFilters(searchQueryJSON: SearchQueryJSON) {
@@ -3827,13 +3834,12 @@ function getActionFilters(searchQueryJSON: SearchQueryJSON) {
  * Every other search keeps the stricter default-filter-keys check.
  */
 function doesQueryMatchSearchContext(queryJSON: SearchQueryJSON | undefined, defaultQueryJSON: SearchQueryJSON | undefined, searchKey?: SearchKey) {
-    // The From filter is what makes these searches the user's own, so another person in it is a different search.
-    if (searchKey === CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES || searchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS) {
-        return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON) && haveSameFromFilter(queryJSON, defaultQueryJSON);
-    }
-
     if (!searchKey || !EXPENSE_REPORT_TODO_SEARCH_KEYS.has(searchKey)) {
-        return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON);
+        const strictFilterKeys = searchKey ? SEARCH_KEY_STRICT_FILTER_KEYS[searchKey] : undefined;
+        return (
+            doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON) &&
+            (!strictFilterKeys || strictFilterKeys.every((filterKey) => haveSamePositiveFilterValues(queryJSON, defaultQueryJSON, filterKey)))
+        );
     }
 
     if (!queryJSON || !defaultQueryJSON || queryJSON.type !== defaultQueryJSON.type) {

@@ -8029,15 +8029,35 @@ describe('SearchQueryUtils', () => {
 
         it.each([
             [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve to:456'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve to:123,456'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve -to:123'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:pay to:123'],
             [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:pay'],
-        ])('requires the default filter keys for %s when clearing to: or payer:', (searchKey, billDefaultQuery, editedQuery) => {
-            // Given a bill to-do search whose user-scoped filter (to: or payer:) was cleared
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:pay payer:456'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:pay -payer:123'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:approve payer:123'],
+        ])('rejects %s when clearing or changing its action, to:, or payer: value (%s -> %s)', (searchKey, billDefaultQuery, editedQuery) => {
+            // Given a bill to-do search whose action or user-scoped filter (to: or payer:) was cleared or changed
             // When the edited query is validated against the bill to-do context
             const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(editedQuery), buildSearchQueryJSON(billDefaultQuery), searchKey);
 
-            // Then relaxed filter matching stays scoped to expense reports so clearing to: or payer: does not keep the bill to-do tab selected
+            // Then the query no longer belongs to that bill to-do tab, because its badge only counts the current user's bills
             expect(matches).toBe(false);
             expect(getValidLastQuery(editedQuery, billDefaultQuery, searchKey)).toBe(billDefaultQuery);
+        });
+
+        it.each([
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve to:123 policyID:456'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:pay payer:123 policyID:456'],
+        ])('keeps %s when extra filters are added without changing action, to:, or payer:', (searchKey, billDefaultQuery, editedQuery) => {
+            // Given a bill to-do search with an additional policy filter that keeps the same action and user filter
+            // When the edited query is validated against the bill to-do context
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(editedQuery), buildSearchQueryJSON(billDefaultQuery), searchKey);
+
+            // Then the query still belongs to that bill to-do tab
+            expect(matches).toBe(true);
+            expect(getValidLastQuery(editedQuery, billDefaultQuery, searchKey)).toBe(editedQuery);
         });
 
         it.each([

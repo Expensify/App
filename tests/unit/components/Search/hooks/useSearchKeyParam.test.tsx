@@ -430,6 +430,29 @@ describe('useSearchKeyParam', () => {
             expect(mockSetParams).not.toHaveBeenCalled();
         });
 
+        it.each([
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:999'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:999'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay'],
+        ])('falls back from %s to Bills when to: or payer: changes to %s', (searchKey, editedQuery) => {
+            // Given a bill to-do tab whose to: or payer: filter matches the current user (123)
+            const suggestedSearches = getSuggestedSearches(123);
+            const defaultQuery = suggestedSearches[searchKey].searchQuery;
+            mockSearchScreenFocused({searchKey});
+            const {result, rerender} = renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {
+                initialProps: defaultQuery,
+            });
+            expect(result.current.currentSearchKey).toBe(searchKey);
+            mockSetParams.mockClear();
+
+            // When the query updates to another approver or payer, or clears that filter
+            rerender(editedQuery);
+
+            // Then the hook does not keep the bill to-do tab selected or re-match it by similarSearchHash, falling back to Bills
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.BILLS);
+        });
+
         it.each(['type:expense-report', 'type:expense-report -action:approve', 'type:expense-report action:pay', 'type:expense action:approve'])(
             'does not retain a stale Approve key for %s',
             (query) => {

@@ -17,6 +17,18 @@ const EXPENSE_REPORT_TODO_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([
 
 const TODO_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([...EXPENSE_REPORT_TODO_SEARCH_KEYS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
 
+/**
+ * Filter keys whose positive values must stay equal to the search's defaults for a query to keep its search key.
+ * My Expenses and My Reports are scoped by From; bill to-do badges count only the current user's bills, so changing
+ * their action or user filter leaves the tab.
+ */
+const SEARCH_KEY_STRICT_FILTER_KEYS: Partial<Record<SearchKey, ReadonlyArray<ValueOf<typeof CONST.SEARCH.SYNTAX_FILTER_KEYS>>>> = {
+    [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: [CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM],
+    [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: [CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM],
+    [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: [CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION, CONST.SEARCH.SYNTAX_FILTER_KEYS.TO],
+    [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: [CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION, CONST.SEARCH.SYNTAX_FILTER_KEYS.PAYER],
+};
+
 /** Searches that exist only for the flatNav beta. My Expenses replaces the seeded saved search of the same name. */
 const FLAT_NAV_ONLY_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.INVOICES]);
 
@@ -78,6 +90,7 @@ export {
     isExistingSearchKey,
     isReportEntry,
     savedSearchIDToSearchKey,
+    SEARCH_KEY_STRICT_FILTER_KEYS,
     searchKeyToSavedSearchID,
     TODO_SEARCH_KEYS,
 };

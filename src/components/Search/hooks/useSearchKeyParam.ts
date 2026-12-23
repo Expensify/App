@@ -100,13 +100,24 @@ function useSearchKeyParam(
         return hasSameSimilarSearchHashAsSearch(searchKey, queryJSON) && haveSameFromFilter(queryJSON, ownSearch.searchQueryJSON);
     };
 
+    const doesSuggestedSearchMatchQuery = (searchKey: SearchKey, queryJSON: SearchQueryJSON | undefined) => {
+        if (isOwnSearchKey(searchKey) || !hasSameSimilarSearchHashAsSearch(searchKey, queryJSON)) {
+            return false;
+        }
+        // Bill to-do badges count only the current user's bills, so similarSearchHash alone must not match another approver's or payer's query.
+        if (searchKey === CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE || searchKey === CONST.SEARCH.SEARCH_KEYS.BILLS_PAY) {
+            return doesQueryMatchSearchContext(queryJSON, suggestedSearches[searchKey]?.searchQueryJSON, searchKey);
+        }
+        return true;
+    };
+
     const getSearchKeyForQuery = (queryJSON: SearchQueryJSON | undefined) => {
         const ownSearchKey = OWN_SEARCH_KEYS.find((searchKey) => isOwnSearchQuery(searchKey, queryJSON));
         if (ownSearchKey) {
             return ownSearchKey;
         }
 
-        const suggestedSearchKey = suggestedSearchKeys.find((searchKey) => !isOwnSearchKey(searchKey) && hasSameSimilarSearchHashAsSearch(searchKey, queryJSON));
+        const suggestedSearchKey = suggestedSearchKeys.find((searchKey) => doesSuggestedSearchMatchQuery(searchKey, queryJSON));
         if (suggestedSearchKey) {
             return suggestedSearchKey;
         }
