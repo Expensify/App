@@ -15,7 +15,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {PermissionStatus} from 'react-native-permissions';
 
-import {useState} from 'react';
+import {useDeferredValue, useState} from 'react';
 
 type SearchSelectorSelectionMode = (typeof CONST.SEARCH_SELECTOR)[keyof Pick<typeof CONST.SEARCH_SELECTOR, 'SELECTION_MODE_SINGLE' | 'SELECTION_MODE_MULTI'>];
 
@@ -107,6 +107,10 @@ type UseSearchSelectorReturn = {
     /** Current search term */
     searchTerm: string;
 
+    /** Search term the options are filtered by. It follows the input as soon as React is free, so it can trail fast typing. */
+    deferredSearchTerm: string;
+
+    /** Search term for server requests, which wait until the user stops typing */
     debouncedSearchTerm: string;
 
     /** Function to update search term */
@@ -216,6 +220,7 @@ function usePersonalDetailSearchSelectorBase({
     const [selectedAccountIDs, setSelectedAccountIDs] = useState<Set<string>>(initialSelected);
     const [extraOptions, setExtraOptions] = useState<OptionData[]>(initialExtraOptions);
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState(initialSearchPhrase);
+    const deferredSearchTerm = useDeferredValue(searchTerm);
     const currentUserEmail = currentUserPersonalDetails.email ?? '';
 
     const optionsWithContacts = (() => {
@@ -257,7 +262,7 @@ function usePersonalDetailSearchSelectorBase({
 
     // Trim before matching, otherwise a leading/trailing space makes Str.isValidEmail fail in getUserToInviteOption
     // and the "invite user" option disappears for logins that don't have an account yet.
-    const trimmedSearchTerm = debouncedSearchTerm.trim();
+    const trimmedSearchTerm = deferredSearchTerm.trim();
 
     const optionsList = !areOptionsInitialized
         ? defaultListOptions
@@ -279,7 +284,7 @@ function usePersonalDetailSearchSelectorBase({
 
     const currentUserSearchTerms = [translate('common.you'), translate('common.me')];
     const filteredCurrentUserOption = (() => {
-        const newOption = filterOption(currentOption, debouncedSearchTerm, currentUserSearchTerms);
+        const newOption = filterOption(currentOption, deferredSearchTerm, currentUserSearchTerms);
         if (newOption) {
             return {
                 ...newOption,
@@ -348,7 +353,7 @@ function usePersonalDetailSearchSelectorBase({
     const selectedNonExistingOptions = (() => {
         const filteredOptions: OptionData[] = [];
         for (const option of extraOptions) {
-            const filteredOption = filterOption(option, debouncedSearchTerm);
+            const filteredOption = filterOption(option, deferredSearchTerm);
             if (filteredOption) {
                 filteredOptions.push(filteredOption);
             }
@@ -358,6 +363,7 @@ function usePersonalDetailSearchSelectorBase({
 
     return {
         searchTerm,
+        deferredSearchTerm,
         debouncedSearchTerm,
         setSearchTerm,
         selectedOptions,
