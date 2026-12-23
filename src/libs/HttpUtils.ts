@@ -245,7 +245,7 @@ function attemptRequest<TKey extends OnyxKey>(
                 return {isCloudflareChallenged: true, status: response.status};
             }
 
-            if (isPrefetchedResponse && response.status === CONST.JSON_CODE.NOT_AUTHENTICATED) {
+            if (isPrefetchedResponse && response.status === CONST.HTTP_STATUS.PROXY_AUTHENTICATION_REQUIRED) {
                 endSpan(downloadSpanId);
                 return {isPrefetchUnauthorized: true};
             }

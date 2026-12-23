@@ -175,7 +175,7 @@ describe('HttpUtils', () => {
     });
 
     it.each([
-        ['an HTTP 407', {ok: false, status: CONST.JSON_CODE.NOT_AUTHENTICATED, json: () => Promise.reject(new Error('No body'))}],
+        ['an HTTP 407', {ok: false, status: CONST.HTTP_STATUS.PROXY_AUTHENTICATION_REQUIRED, json: () => Promise.reject(new Error('No body'))}],
         ['a jsonCode 407', {ok: true, status: 200, json: () => Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED})}],
     ])('retries a prefetched request that got %s without the prefetchKey', async (_description, failure) => {
         // Given a startup prefetch whose saved token is no longer valid, and a fresh request that the server accepts
