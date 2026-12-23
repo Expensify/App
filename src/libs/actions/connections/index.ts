@@ -418,44 +418,37 @@ const COPY_PENDING_FIELDS = {integration: CONST.RED_BRICK_ROAD_PENDING_ACTION.AD
  * Returns the connection a copy gives the target, the way the server builds it: the shared Linked Account and its provider catalogs, with no setup
  * chosen yet, so the Connections page shows it as needing setup.
  */
-function getCopiedMergeConnections(connectionName: MergeConnectionName, sourceConnections: Policy['connections']): NullishDeep<Connections> | undefined {
-    if (connectionName === CONST.POLICY.CONNECTIONS.NAME.MERGE_HR) {
-        const source = sourceConnections?.[connectionName];
-        if (!source?.config?.accountID) {
-            return undefined;
-        }
-        return {
-            [connectionName]: {
-                config: {
-                    integration: source.config.integration,
-                    accountID: source.config.accountID,
-                    approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC,
-                    finalApprover: '',
-                    pendingFields: COPY_PENDING_FIELDS,
-                },
-                lastSync: getCopiedMergeLastSync(source.lastSync),
-                data: {groups: source.data?.groups, allGroupIDs: source.data?.allGroupIDs},
-            },
-        };
-    }
-    const source = sourceConnections?.[connectionName];
+function getCopiedMergeSetup<TIntegration extends string>(source: {config?: {integration: TIntegration; accountID?: string}; lastSync?: MergeConnectionLastSync} | undefined) {
     if (!source?.config?.accountID) {
         return undefined;
     }
     return {
-        [connectionName]: {
-            config: {
-                integration: source.config.integration,
-                accountID: source.config.accountID,
-                approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC,
-                finalApprover: '',
-                approverField: null,
-                pendingFields: COPY_PENDING_FIELDS,
-            },
-            lastSync: getCopiedMergeLastSync(source.lastSync),
-            data: {tags: source.data?.tags, stages: source.data?.stages, offices: source.data?.offices},
+        config: {
+            integration: source.config.integration,
+            accountID: source.config.accountID,
+            approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC,
+            finalApprover: '',
+            pendingFields: COPY_PENDING_FIELDS,
         },
+        lastSync: getCopiedMergeLastSync(source.lastSync),
     };
+}
+
+function getCopiedMergeConnections(connectionName: MergeConnectionName, sourceConnections: Policy['connections']): NullishDeep<Connections> | undefined {
+    if (connectionName === CONST.POLICY.CONNECTIONS.NAME.MERGE_HR) {
+        const source = sourceConnections?.[connectionName];
+        const setup = getCopiedMergeSetup(source);
+        if (!setup) {
+            return undefined;
+        }
+        return {[connectionName]: {...setup, data: {groups: source?.data?.groups, allGroupIDs: source?.data?.allGroupIDs}}};
+    }
+    const source = sourceConnections?.[connectionName];
+    const setup = getCopiedMergeSetup(source);
+    if (!setup) {
+        return undefined;
+    }
+    return {[connectionName]: {...setup, config: {...setup.config, approverField: null}, data: {tags: source?.data?.tags, stages: source?.data?.stages, offices: source?.data?.offices}}};
 }
 
 function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID: string, connectionName: ConnectionName, sourceConnections?: Policy['connections']) {
