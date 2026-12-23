@@ -137,7 +137,7 @@ function getResizableColumnLayout({
 
     const uncappedColumnWidths = {...columnWidths};
 
-    // Before the leftover goes to the growable column, so the room the group gives up stays with the columns after it.
+    // Capped before the leftover is given out, so the last column gets the room the group gives up.
     if (cappedGroup) {
         Object.assign(columnWidths, getCappedColumnGroupWidths({...cappedGroup, columns, columnWidths, availableColumnsWidth}));
     }
