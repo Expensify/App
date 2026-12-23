@@ -129,7 +129,7 @@ function DynamicWorkspaceInvitePage({route}: WorkspaceInvitePageProps) {
         initialExtraOptions = newOptions;
     }
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, selectedNonExistingOptions, toggleSelection, areOptionsInitialized} =
+    const {searchTerm, deferredSearchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, selectedNonExistingOptions, toggleSelection, areOptionsInitialized} =
         usePersonalDetailSearchSelector({
             selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
             includeUserToInvite: true,
@@ -204,7 +204,7 @@ function DynamicWorkspaceInvitePage({route}: WorkspaceInvitePageProps) {
     if (sections.length > 0) {
         headerMessage = '';
     } else {
-        const searchValue = debouncedSearchTerm.trim().toLowerCase();
+        const searchValue = deferredSearchTerm.trim().toLowerCase();
         if (CONST.EXPENSIFY_EMAILS_OBJECT[searchValue]) {
             headerMessage = translate('messages.errorMessageInvalidEmail');
         } else if (

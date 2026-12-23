@@ -80,6 +80,7 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
 
     const {
         setSearchTerm: setSearchSelectorTerm,
+        deferredSearchTerm,
         debouncedSearchTerm,
         availableOptions,
         areOptionsInitialized,
@@ -138,7 +139,7 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
 
     // Like `Expenses from`, a search also finds people who aren't members yet, so they can be invited to the workspace
     const shouldFilterOutExpensifyTeam = shouldFilterExpensifyTeam(policy?.owner, currentUserLogin);
-    const searchedPeople = debouncedSearchTerm && areOptionsInitialized ? [availableOptions.userToInvite, ...availableOptions.personalDetails] : [];
+    const searchedPeople = deferredSearchTerm && areOptionsInitialized ? [availableOptions.userToInvite, ...availableOptions.personalDetails] : [];
     const listedLogins = new Set(memberItems.map((item) => normalizeLogin(item.login)));
     const searchedPeopleItems: MemberListItem[] = [];
     for (const person of searchedPeople) {

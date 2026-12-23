@@ -54,7 +54,7 @@ function DynamicReportDetailsShareReportPage({report, policy}: DynamicReportDeta
     const [didScreenTransitionEnd, setDidScreenTransitionEnd] = useState(false);
     const {isLoading, startWithLoading} = usePressLoading();
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, selectedOptions, availableOptions, toggleSelection, areOptionsInitialized} = usePersonalDetailSearchSelector({
+    const {searchTerm, deferredSearchTerm, debouncedSearchTerm, setSearchTerm, selectedOptions, availableOptions, toggleSelection, areOptionsInitialized} = usePersonalDetailSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
         includeUserToInvite: true,
         includeRecentReports: false,
@@ -111,7 +111,7 @@ function DynamicReportDetailsShareReportPage({report, policy}: DynamicReportDeta
         label: translate('selectionList.nameEmailOrPhoneNumber'),
         value: searchTerm,
         onChangeText: setSearchTerm,
-        headerMessage: sections.length > 0 ? '' : getHeaderMessage(translate, debouncedSearchTerm.trim().toLowerCase(), countryCode),
+        headerMessage: sections.length > 0 ? '' : getHeaderMessage(translate, deferredSearchTerm.trim().toLowerCase(), countryCode),
     };
 
     const footerContent = (

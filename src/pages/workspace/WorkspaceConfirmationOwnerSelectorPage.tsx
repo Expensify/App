@@ -47,7 +47,7 @@ function WorkspaceConfirmationOwnerSelectorPageContent({currentOwner}: Workspace
     const initialSelected = new Set(ownerAccountID ? [String(ownerAccountID)] : []);
     const initialExtraOptions = ownerExtraOption ? [{...ownerExtraOption, isSelected: true}] : [];
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, areOptionsInitialized} = usePersonalDetailSearchSelector({
+    const {searchTerm, deferredSearchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, areOptionsInitialized} = usePersonalDetailSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
         maxRecentReportsToShow: CONST.IOU.MAX_RECENT_REPORTS_TO_SHOW,
         excludeLogins: CONST.EXPENSIFY_EMAILS_OBJECT,
@@ -118,7 +118,7 @@ function WorkspaceConfirmationOwnerSelectorPageContent({currentOwner}: Workspace
         searchInServer(debouncedSearchTerm);
     }, [debouncedSearchTerm]);
 
-    const searchValue = debouncedSearchTerm.trim().toLowerCase();
+    const searchValue = deferredSearchTerm.trim().toLowerCase();
     const headerMessage = (() => {
         if (sections.length > 0) {
             return '';

@@ -104,7 +104,7 @@ function AssigneeStep({route}: AssigneeStepProps) {
 
     const {assignedGuideEmail, accountManagerLogin, exclusions: softExclusions} = getGuideAndAccountManagerInfo(policy, account?.accountManagerAccountID, personalDetails);
 
-    const {searchTerm, setSearchTerm, debouncedSearchTerm, availableOptions, areOptionsInitialized} = usePersonalDetailSearchSelector({
+    const {searchTerm, setSearchTerm, deferredSearchTerm, debouncedSearchTerm, availableOptions, areOptionsInitialized} = usePersonalDetailSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
         includeUserToInvite: canInviteMembers,
         excludeLogins: excludedUsers,
@@ -263,8 +263,8 @@ function AssigneeStep({route}: AssigneeStepProps) {
     // moveInitialSelectionToTop no-ops for lists under the search-box threshold.
     const orderedMembersDetails = moveInitialSelectionToTop(membersDetails, initialAssigneeEmail ? [initialAssigneeEmail] : []);
     let assignees: ListItem[] = filterGuideAndAccountManager(orderedMembersDetails, assignedGuideEmail, accountManagerLogin);
-    if (debouncedSearchTerm && areOptionsInitialized) {
-        const searchValueForOptions = getSearchValueForPhoneOrEmail(debouncedSearchTerm, countryCode).toLowerCase();
+    if (deferredSearchTerm && areOptionsInitialized) {
+        const searchValueForOptions = getSearchValueForPhoneOrEmail(deferredSearchTerm, countryCode).toLowerCase();
         const filteredMembers = filterGuideAndAccountManager(orderedMembersDetails, assignedGuideEmail, accountManagerLogin);
         const filteredOptions = tokenizedSearch(filteredMembers, searchValueForOptions, (option) => [option.text ?? '', option.alternateText ?? '']);
 
@@ -285,7 +285,7 @@ function AssigneeStep({route}: AssigneeStepProps) {
                 keyForList: option.keyForList ?? option.login ?? '',
                 isSelected: !!selectedAssignee?.login && selectedAssignee.login === option.login,
             }));
-    } else if (debouncedSearchTerm) {
+    } else if (deferredSearchTerm) {
         assignees = [];
     }
 
@@ -297,7 +297,7 @@ function AssigneeStep({route}: AssigneeStepProps) {
         searchUserInServer(debouncedSearchTerm);
     }, [canInviteMembers, debouncedSearchTerm]);
 
-    const searchValue = debouncedSearchTerm.trim().toLowerCase();
+    const searchValue = deferredSearchTerm.trim().toLowerCase();
     const headerMessage = (() => {
         if (assignees.length > 0) {
             return '';

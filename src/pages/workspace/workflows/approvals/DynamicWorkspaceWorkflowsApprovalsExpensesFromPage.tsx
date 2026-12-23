@@ -99,6 +99,7 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
 
     const {
         setSearchTerm: setSearchSelectorTerm,
+        deferredSearchTerm,
         debouncedSearchTerm,
         availableOptions,
         areOptionsInitialized,
@@ -240,7 +241,7 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
     allApprovers.push(...availableMembers);
 
     // Add search results for non-workspace members
-    if (debouncedSearchTerm && areOptionsInitialized) {
+    if (deferredSearchTerm && areOptionsInitialized) {
         // Add userToInvite if available
         if (availableOptions.userToInvite && !(shouldFilterOutExpensifyTeam && isExpensifyTeam(availableOptions.userToInvite.login))) {
             const userToInvite = availableOptions.userToInvite;
