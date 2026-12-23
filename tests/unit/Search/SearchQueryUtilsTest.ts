@@ -3594,7 +3594,7 @@ describe('SearchQueryUtils', () => {
                 throw new Error('Failed to parse query string');
             }
 
-            // Then Auth's supported-filter check accepts the query for the expense-report type
+            // Then the query passes validation, because the search does not run when validation returns an error
             expect(getSearchQueryError(queryJSON)).toBeUndefined();
 
             const result = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
@@ -3609,14 +3609,17 @@ describe('SearchQueryUtils', () => {
         });
 
         it('accepts the exportFailed filter on an expense search', () => {
-            // Given an expense search with a negated exportFailed:never filter, which Auth also supports for the expense type
+            // Given an expense search with an exportFailed filter, because Auth supports the filter for expenses and for reports
             const queryJSON = buildSearchQueryJSON(`type:expense -${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.NEVER}`);
             if (!queryJSON) {
                 throw new Error('Failed to parse query string');
             }
 
-            // Then Auth's supported-filter check accepts the query for the expense type
-            expect(getSearchQueryError(queryJSON)).toBeUndefined();
+            // When the query is validated
+            const queryError = getSearchQueryError(queryJSON);
+
+            // Then there is no error, because the search does not run when validation returns an error
+            expect(queryError).toBeUndefined();
         });
     });
 
