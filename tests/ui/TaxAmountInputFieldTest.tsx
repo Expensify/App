@@ -1,4 +1,4 @@
-/** Tests signed inline tax edits and the magnitude limit without making expense API writes. */
+/** Tests nonnegative inline tax edits and the tax limit without making expense API writes. */
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import TaxAmountInputField from '@components/ReportActionItem/MoneyRequestViewFields/TaxAmountInputField';
@@ -31,49 +31,63 @@ describe('TaxAmountInputField', () => {
                     transaction={createMock<Transaction>({transactionID: 'refund-tax', amount: 1000, taxAmount: 95})}
                     updateParams={createMock<MoneyRequestUpdateParams>({})}
                     policy={undefined}
-                    taxAmount={-95}
+                    taxAmount={95}
                     currency="USD"
                     label="Tax amount"
                 />
             </NavigationContainer>,
         );
 
-    it('does not save when an unchanged negative tax loses focus', () => {
-        // Given a refund whose saved tax is negative
+    it('does not save when an unchanged tax magnitude loses focus', () => {
+        // Given a refund whose saved tax is edited as a nonnegative magnitude
         renderField();
-        expect(screen.getByLabelText('Tax amount').props.value).toBe('-0.95');
+        expect(screen.getByLabelText('Tax amount').props.value).toBe('0.95');
 
         // When the input is focused and left without an edit
         fireEvent(screen.getByLabelText('Tax amount'), 'focus');
         fireEvent(screen.getByLabelText('Tax amount'), 'blur');
 
-        // Then its sign is preserved without an API write
+        // Then no API write changes the saved tax
         expect(mockUpdateTaxAmount).not.toHaveBeenCalled();
     });
 
-    it('saves a valid negative tax without losing its sign', () => {
+    it('saves a valid tax magnitude without changing its sign', () => {
         // Given an inline refund tax input
         renderField();
 
-        // When a smaller negative tax is entered and the input loses focus
+        // When a smaller nonnegative tax is entered and the input loses focus
         fireEvent(screen.getByLabelText('Tax amount'), 'focus');
-        fireEvent.changeText(screen.getByLabelText('Tax amount'), '-0.40');
+        fireEvent.changeText(screen.getByLabelText('Tax amount'), '0.40');
         fireEvent(screen.getByLabelText('Tax amount'), 'blur');
 
-        // Then the write receives the displayed negative amount
-        expect(mockUpdateTaxAmount).toHaveBeenCalledWith(-40);
+        // Then the write receives the nonnegative magnitude, as on the tax amount page
+        expect(mockUpdateTaxAmount).toHaveBeenCalledWith(40);
     });
 
-    it('rejects a negative tax whose magnitude exceeds the calculated tax', () => {
+    it.each(['-', '-0.40'])('rejects negative tax input %s', (typedAmount) => {
+        // Given a nonnegative tax input
+        renderField();
+
+        // When a minus sign or negative amount is typed or pasted
+        fireEvent(screen.getByLabelText('Tax amount'), 'focus');
+        fireEvent.changeText(screen.getByLabelText('Tax amount'), typedAmount);
+        fireEvent(screen.getByLabelText('Tax amount'), 'blur');
+
+        // Then the input retains its saved magnitude without a write
+        expect(screen.getByLabelText('Tax amount').props.value).toBe('0.95');
+        expect(mockUpdateTaxAmount).not.toHaveBeenCalled();
+    });
+
+    it('rejects a tax amount that exceeds the calculated tax', () => {
         // Given a tax rate that caps the magnitude at 0.95
         renderField();
 
-        // When a negative amount larger than that limit is entered
+        // When an amount larger than that limit is entered
         fireEvent(screen.getByLabelText('Tax amount'), 'focus');
-        fireEvent.changeText(screen.getByLabelText('Tax amount'), '-1.00');
+        fireEvent.changeText(screen.getByLabelText('Tax amount'), '1.00');
         fireEvent(screen.getByLabelText('Tax amount'), 'blur');
 
-        // Then validation blocks the save just as it would for an excessive positive amount
+        // Then validation blocks the save
         expect(mockUpdateTaxAmount).not.toHaveBeenCalled();
         expect(screen.getByText('iou.error.invalidTaxAmount')).toBeOnTheScreen();
     });

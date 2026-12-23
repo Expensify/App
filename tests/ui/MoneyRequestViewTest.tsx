@@ -1031,8 +1031,8 @@ describe('MoneyRequestView edit fields', () => {
 
     it.each([
         {amount: -950, taxAmount: -95, displayedTax: '0.95'},
-        {amount: 950, taxAmount: 95, displayedTax: '-0.95'},
-    ])('shows signed tax $displayedTax in the editable expense input', async ({amount, taxAmount, displayedTax}) => {
+        {amount: 950, taxAmount: 95, displayedTax: '0.95'},
+    ])('shows the tax magnitude for stored amount $amount in the editable expense input', async ({amount, taxAmount, displayedTax}) => {
         // Given an open expense with tax on a workspace that tracks tax
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
@@ -1049,10 +1049,31 @@ describe('MoneyRequestView edit fields', () => {
         renderMoneyRequestView(threadReport, {tax: {trackingEnabled: true}});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the tax amount is an input holding the saved amount, instead of a row that opens its page
+        // Then editing uses the tax magnitude, regardless of the expense's sign
         await waitFor(() => {
             expect(screen.getByLabelText(/^iou\.taxAmount/).props.value).toBe(displayedTax);
         });
+    });
+
+    it('keeps the negative tax sign on a read-only expense', async () => {
+        // Given a refund with stored positive tax on an expense report
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {amount: 950, taxCode: 'TAX_10', taxAmount: 95});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the expense is displayed without editing
+        renderMoneyRequestView(threadReport, {tax: {trackingEnabled: true}}, true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the displayed tax keeps its negative sign
+        expect(await screen.findByLabelText('iou.taxAmount, USD-95')).toBeOnTheScreen();
     });
 
     it('keeps the displayed tax sign on a negative merge preview', async () => {
