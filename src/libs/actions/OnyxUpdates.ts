@@ -1,5 +1,6 @@
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
+import {buildReadPaginationUpdates, isPaginatedRequest} from '@libs/Middleware/Pagination';
 import {isRecord} from '@libs/ObjectUtils';
 import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
@@ -12,7 +13,7 @@ import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnyOnyxUpdatesFromServer, OnyxUpdateEvent, OnyxUpdatesFromServer, Request} from '@src/types/onyx';
-import type {AnyOnyxUpdate, AnyRequest} from '@src/types/onyx/Request';
+import type {AnyOnyxUpdate, AnyRequest, PaginatedRequest} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -24,7 +25,7 @@ import Onyx from 'react-native-onyx';
 import {getResetSignInFlowUpdate, signOutFromOldDot} from './HybridApp';
 import notifySearchOfTransactionWrites from './notifySearchOfTransactionWrites';
 import {getAllIncludingOngoing} from './PersistedRequests';
-import {getCurrentFlushPromise, isEmpty as isQueuedOnyxUpdatesEmpty, queueOnyxUpdates} from './QueuedOnyxUpdates';
+import {getCurrentFlushPromise, isEmpty as isQueuedOnyxUpdatesEmpty, getOngoingFlushPromise, queueOnyxUpdates} from './QueuedOnyxUpdates';
 
 // This key needs to be separate from ONYXKEYS.ONYX_UPDATES_FROM_SERVER so that it can be updated without triggering the callback when the server IDs are updated. If that
 // callback were triggered it would lead to duplicate processing of server updates.
@@ -225,6 +226,32 @@ function isCatchUpRequest<TKey extends OnyxKey>(request: Request<TKey> | undefin
     return request?.command === SIDE_EFFECT_REQUEST_COMMANDS.GET_MISSING_ONYX_MESSAGES || (request?.command === SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP && !!request.data?.updateIDFrom);
 }
 
+// READs write their pages one after another, because each page list has to build on the previous one.
+let paginationUpdatesPromise: Promise<void> = Promise.resolve();
+
+async function writePaginationUpdates<TKey extends OnyxKey>(request: PaginatedRequest<TKey>, response: Response<TKey>): Promise<void> {
+    // The pages of a flush that is still being written are in neither the queue nor Onyx.
+    const ongoingFlushPromise = getOngoingFlushPromise();
+    if (ongoingFlushPromise) {
+        await ongoingFlushPromise;
+        // Another flush can have started in the meantime.
+        return writePaginationUpdates(request, response);
+    }
+
+    const {updates, queuedUpdates} = buildReadPaginationUpdates(request, response);
+    if (queuedUpdates) {
+        queueOnyxUpdates(queuedUpdates);
+    }
+    await Onyx.update(updates);
+}
+
+/** Writes a READ's pages. Call it only after the items are stored, because pages without their items would hide that the items are missing. */
+function applyPaginationUpdates<TKey extends OnyxKey>(request: PaginatedRequest<TKey>, response: Response<TKey>): Promise<void> {
+    const writePromise = paginationUpdatesPromise.then(() => writePaginationUpdates(request, response));
+    paginationUpdatesPromise = writePromise.catch(() => {});
+    return writePromise;
+}
+
 function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
     request: Request<TKey>,
     response: Response<TKey>,
@@ -251,7 +278,7 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
     const onyxData = serverUpdates && reconcileBulkArchiveUpdates(serverUpdates, isHistoryFallback);
 
     // Search, GetInsights and GetInsightsDetails write their results and their request's data to the same snapshots, so one update renders and stores them once
-    if (SINGLE_UPDATE_COMMANDS.has(request.command) && !onyxDataWithSignInFlowReset && !response.paginationOnyxData) {
+    if (SINGLE_UPDATE_COMMANDS.has(request.command) && !onyxDataWithSignInFlowReset) {
         return updateHandler([...(onyxData ?? []), ...getRequestUpdates(request, response)]).then(finishApplying);
     }
 
@@ -268,8 +295,9 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
     return onyxDataUpdatePromise
         .then(() => {
             // Onyx applies the updates of one batch concurrently, so pages sent together with their items could be written first.
-            if (response.paginationOnyxData) {
-                return updateHandler(response.paginationOnyxData);
+            // Pages are skipped whenever onyxData is, and a WRITE already carries them in its onyxData.
+            if (response.onyxData && !shouldQueueUpdates && isPaginatedRequest(request)) {
+                return applyPaginationUpdates(request, response);
             }
             return Promise.resolve();
         })
@@ -374,8 +402,7 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
             Log.info('[OnyxUpdateManager] Applying success or failure data from request without onyxData from response');
 
             // We use a spread here instead of delete because we don't want to change the response for other middlewares
-            // The pages describe the skipped onyxData, so writing them without it would mark items as loaded that were never stored.
-            const {onyxData, paginationOnyxData, ...responseWithoutOnyxData} = response;
+            const {onyxData, ...responseWithoutOnyxData} = response;
             return applyHTTPSOnyxUpdates(request, responseWithoutOnyxData, Number(lastUpdateID));
         }
 

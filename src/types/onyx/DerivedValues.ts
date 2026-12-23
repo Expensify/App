@@ -74,11 +74,6 @@ type ReportAttributesDerivedValue = {
 type ApprovalRulesByPolicyIDDerivedValue = Record<string, NonNullable<OnyxCollection<Rule>>>;
 
 /**
- * The derived value for visible report actions.
- */
-type VisibleReportActionsDerivedValue = Record<string, Record<string, boolean>>;
-
-/**
  * The errors of a card.
  */
 type CardErrors = {
@@ -197,23 +192,13 @@ type SpendDataSignatureDerivedValue = {
     cardExpenses: number;
 };
 
-/**
- * Maps a participant set to the reportID of its 1:1 (or system) chat, for the accountID it was built for.
- */
-type OneOnOneChatReportIDsDerivedValue = {
-    reportIDs: Record<string, string>;
-    accountID?: number;
-};
-
 export type {
     ReportAttributes,
     ReportAttributesDerivedValue,
     ReportNamesDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
-    VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
     SpendDataSignatureDerivedValue,
-    OneOnOneChatReportIDsDerivedValue,
     CardFeedErrorsObject,
     CardFeedErrorState,
     CardFeedErrors,

@@ -57,7 +57,10 @@ To customize your company’s travel rules — like flight class, hotel limits, 
 
 **Book travel** only appears once Expensify Travel setup is complete for the workspace. Turning on the **Travel** toggle in **More features** is the first step, not the last one.
 
-**Book travel** appears under the **➕ Create** button for members of any workspace with Expensify Travel set up, but members can only book when their default workspace has Expensify Travel enabled. To change the default workspace, in the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces**, select **More (⋮)** next to the workspace, then select **Set as default workspace**.
+**Book travel** appears under the **➕ Create** button for members of any workspace with Expensify Travel set up, but members can only book when their default workspace has Expensify Travel enabled. To change the default workspace, in the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces**.
+
+- On web: Select the workspace's checkbox, then select **Set as default** from the selection bar. If it isn't shown, select **More (⋮)** first.
+- On mobile: Long-press the workspace, select **Select**, then select **1 selected** and **Set as default**.
 
 ## Why are trip names being added to my expense descriptions?
 

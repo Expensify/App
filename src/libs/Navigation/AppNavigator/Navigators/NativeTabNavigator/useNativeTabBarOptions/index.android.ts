@@ -1,3 +1,6 @@
+import getTabAccessibilityLabel from '@components/Navigation/NavigationTabBar/getTabAccessibilityLabel';
+
+import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -39,6 +42,7 @@ const TAB_ICON_LAYOUT: TabIconLayout = {
 function useNativeTabBarOptions({dotColors, tabLabels}: NativeTabBarOptionsParams) {
     const theme = useTheme();
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
 
     // The tint only reaches the labels, since the icons arrive already recolored (react-native-screens patch 004).
     const screenOptions: NativeBottomTabNavigationOptions = {
@@ -63,6 +67,8 @@ function useNativeTabBarOptions({dotColors, tabLabels}: NativeTabBarOptionsParam
                 reservesAccessory,
             };
         }),
+        // The status dot is drawn into the icon, so TalkBack reads it from here.
+        tabBarAccessibilityLabel: getTabAccessibilityLabel(tabLabels[name], !!dotColors[name], translate),
     });
 
     return {screenOptions, getTabOptions};

@@ -88,6 +88,7 @@ import {
     isExpenseReport as isExpenseReportUtils,
     isExportInProgress,
     isExported as isExportedUtils,
+    isGroupPolicyExpenseOrBillReport,
     isHoldCreator,
     isInvoiceReport as isInvoiceReportUtils,
     isIOUReport as isIOUReportUtils,
@@ -359,6 +360,16 @@ function isApproveAction(
     policy?: Policy,
 ): boolean {
     if (isArchivedOrPendingDeletePolicy(policy)) {
+        return false;
+    }
+
+    // Bills never show Mark as cash or Review duplicates as primary actions, so Approve never moves into the More menu.
+    if (isBillReport(report)) {
+        return false;
+    }
+
+    // Submit policies keep Approve available for other users so approving routes through the upgrade flow.
+    if (isSubmitAndClose(policy) && !isSubmitPolicy(policy)) {
         return false;
     }
 
@@ -1422,6 +1433,11 @@ function getSecondaryReportActions({
 
     if (isSingleExpenseTableViewEnabled && canUseSingleExpenseTableView(report, reportTransactions, reportActions ?? [])) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW);
+    }
+
+    // Same reports whose Next steps status bar opens the report history
+    if (isGroupPolicyExpenseOrBillReport(report, policy?.type)) {
+        options.push(CONST.REPORT.SECONDARY_ACTIONS.REPORT_HISTORY);
     }
 
     options.push(CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS);
