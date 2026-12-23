@@ -1,5 +1,5 @@
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import InteractiveStepSubHeader from '@components/InteractiveStepSubHeader';
 import ScreenWrapper from '@components/ScreenWrapper';
 
@@ -163,8 +163,7 @@ function AddBankAccount() {
             shouldShowOfflineIndicator
             shouldShowOfflineIndicatorInWideScreen
         >
-            <HeaderWithBackButton
-                shouldShowBackButton
+            <HeaderWithBackButtonAndTitle
                 onBackButtonPress={handleBackButtonPress}
                 title={translate('bankAccount.addBankAccount')}
             />

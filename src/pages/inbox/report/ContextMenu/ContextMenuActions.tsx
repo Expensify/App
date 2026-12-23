@@ -16,7 +16,6 @@ import Clipboard from '@libs/Clipboard';
 import formatClipboardContent from '@libs/Clipboard/formatClipboardContent';
 import EmailUtils from '@libs/EmailUtils';
 import {getEnvironmentURL} from '@libs/Environment/Environment';
-import downloadAttachmentFile from '@libs/fileDownload/downloadAttachmentFile';
 import {getDownloadFileName} from '@libs/fileDownload/FileUtils';
 import getAttachmentDetails from '@libs/fileDownload/getAttachmentDetails';
 import getPlatform from '@libs/getPlatform';
@@ -30,7 +29,8 @@ import {canOpenWorkspaceConnections, getCleanedTagName, isPolicyAdmin} from '@li
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 import stripFollowupListFromHtml from '@libs/ReportActionFollowupUtils/stripFollowupListFromHtml';
 import {
-    getActionableCard3DSTransactionApprovalMessage,
+    getActionableCardTransactionApprovalMessage,
+    isActionableCardTransactionApprovalAction,
     getAgentPromptUpdatedMessage,
     getActionableCardFraudAlertMessage,
     getActionableMentionWhisperMessage,
@@ -39,6 +39,7 @@ import {
     getAddedCardFeedMessage,
     getAddedConnectionMessage,
     getAddedOfficeLocationMessage,
+    getAddedVendorMessage,
     getApprovalLimitUpdateMessage,
     getAssignedCompanyCardMessage,
     getAutoCategorizeNewExpensesMessage,
@@ -228,7 +229,7 @@ import {getAddExpensifyCardRuleMessage, getRemoveExpensifyCardRuleMessage, getUp
 import {getTaskCreatedMessage, getTaskReportActionMessage} from '@libs/TaskUtils';
 import {isExpenseSplit, isPerDiemRequest} from '@libs/TransactionUtils';
 
-import {setDownload} from '@userActions/Download';
+import {startAttachmentDownload} from '@userActions/Download';
 import toggleEmojiReaction from '@userActions/EmojiReactions';
 import {openOldDotLink} from '@userActions/Link';
 import {
@@ -251,7 +252,6 @@ import type {
     BankAccountList,
     CardList,
     Card,
-    Download as DownloadOnyx,
     IntroSelected,
     OnyxInputOrEntry,
     PersonalDetailsList,
@@ -267,6 +267,7 @@ import type {
     Transaction,
     TransactionViolations,
 } from '@src/types/onyx';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 import KeyboardUtils from '@src/utils/keyboard';
 
@@ -400,7 +401,7 @@ type ContextMenuActionPayload = {
     transitionActionSheetState: (params: {type: string; payload?: Record<string, unknown>}) => void;
     openContextMenu: () => void;
     interceptAnonymousUser: (callback: () => void, isAnonymousAction?: boolean) => void;
-    anchor?: RefObject<HTMLDivElement | ComponentRef<typeof View> | ComponentRef<typeof RNText> | null>;
+    anchor?: RefObject<WebElement<HTMLDivElement> | ComponentRef<typeof View> | ComponentRef<typeof RNText> | null>;
     checkIfContextMenuActive?: () => void;
     openOverflowMenu: (event: GestureResponderEvent | MouseEvent, anchorRef: RefObject<ComponentRef<typeof View> | null>) => void;
     event?: GestureResponderEvent | MouseEvent | KeyboardEvent;
@@ -520,7 +521,7 @@ type ContextMenuAction = (ContextMenuActionWithContent | ContextMenuActionWithIc
     isAnonymousAction: boolean;
     shouldShow: ShouldShow;
     shouldPreventDefaultFocusOnPress?: boolean;
-    shouldDisable?: (download: OnyxEntry<DownloadOnyx>) => boolean;
+    shouldDisable?: (isDownloading: boolean) => boolean;
 };
 
 // A list of all the context actions in this menu.
@@ -1684,6 +1685,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardMessage(getUpdatedMemberTravelAccessMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION)) {
                     setClipboardMessage(getAddedOfficeLocationMessage(translate, reportAction));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_VENDOR)) {
+                    setClipboardMessage(getAddedVendorMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION)) {
                     setClipboardMessage(getUpdatedOfficeLocationMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_OFFICE_LOCATION)) {
@@ -1721,8 +1724,10 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardMessage(getMovedActionMessage(translate, reportAction, originalReport));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT)) {
                     setClipboardMessage(getActionableCardFraudAlertMessage(translate, dateFnsLocale, reportAction, getLocalDateFromDatetime, convertToDisplayString));
-                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL)) {
-                    setClipboardMessage(getActionableCard3DSTransactionApprovalMessage(translate, reportAction, convertToDisplayString, convertToDisplayStringWithoutCurrency));
+                } else if (isActionableCardTransactionApprovalAction(reportAction)) {
+                    setClipboardText(
+                        Str.htmlDecode(getActionableCardTransactionApprovalMessage(translate, reportAction, convertToDisplayString, convertToDisplayStringWithoutCurrency) ?? ''),
+                    );
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.CHANGE_POLICY) {
                     const displayMessage = getPolicyChangeMessage(translate, reportAction);
                     setClipboardText(displayMessage);
@@ -1878,14 +1883,10 @@ const ContextMenuActions: ContextMenuAction[] = [
             const html = getActionHtml(reportAction);
             const {originalFileName, sourceURL} = getAttachmentDetails(html, reportAction?.reportActionID);
             const sourceURLWithAuth = addEncryptedAuthTokenToURL(sourceURL ?? '', encryptedAuthToken);
-            const sourceID = (sourceURL?.match(CONST.REGEX.ATTACHMENT.ATTACHMENT_SOURCE_ID) ?? [])[1];
-            setDownload(sourceID, true);
             const anchorRegex = CONST.REGEX_LINK_IN_ANCHOR;
             const isAnchorTag = anchorRegex.test(html);
             const startDownload = () =>
-                downloadAttachmentFile(translate, sourceURLWithAuth, getDownloadFileName(originalFileName ?? '', sourceURL ?? ''), undefined, isAnchorTag && isMobileSafari()).then(() =>
-                    setDownload(sourceID, false),
-                );
+                startAttachmentDownload(translate, sourceURLWithAuth, getDownloadFileName(originalFileName ?? '', sourceURL ?? ''), undefined, isAnchorTag && isMobileSafari());
             // The mini menu (web) has no popover to close
             if (!closePopover) {
                 startDownload();
@@ -1903,7 +1904,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             hideContextMenu(true, ReportActionComposeFocusManager.focus);
         },
         getDescription: () => {},
-        shouldDisable: (download) => download?.isDownloading ?? false,
+        shouldDisable: (isDownloading) => isDownloading,
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.DOWNLOAD,
     },
     {

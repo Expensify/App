@@ -14,11 +14,9 @@ import Animated from 'react-native-reanimated';
 // Convert the underlying TextInput into an Animated component so that we can take an animated ref and pass it to a worklet
 const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 
-type AnimatedTextInputRef = typeof AnimatedTextInput & ComponentRef<typeof TextInput> & HTMLInputElement;
-
 type RNMaskedTextInputWithRefProps = MaskedTextInputProps &
     ForwardedFSClassProps & {
-        ref?: ForwardedRef<AnimatedTextInputRef>;
+        ref?: ForwardedRef<ComponentRef<typeof MaskedTextInput>>;
     };
 
 function RNMaskedTextInputWithRef({ref, forwardedFSClass, ...props}: RNMaskedTextInputWithRefProps) {
@@ -37,7 +35,7 @@ function RNMaskedTextInputWithRef({ref, forwardedFSClass, ...props}: RNMaskedTex
                 if (typeof ref !== 'function') {
                     return;
                 }
-                ref(refHandle as AnimatedTextInputRef | null);
+                ref(refHandle);
             }}
             // eslint-disable-next-line react/forbid-component-props
             fsClass={fsClass}

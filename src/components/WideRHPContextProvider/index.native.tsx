@@ -4,7 +4,7 @@ import React, {createContext, useContext} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import {Animated} from 'react-native';
 
-import type {RHPWidthHint, WideRHPActionsContextType, WideRHPStateContextType} from './types';
+import type {GetRHPRouteWidth, SubscribeToRHPRouteKeys, WideRHPActionsContextType, WideRHPStateContextType} from './types';
 
 import {defaultWideRHPActionsContextValue, defaultWideRHPStateContextValue} from './default';
 
@@ -39,18 +39,17 @@ function useWideRHPActions() {
 }
 
 // Nothing is displayed wide on native. These only mirror the web exports.
-function subscribeToRHPRouteKeys(): () => void {
+const subscribeToRHPRouteKeys: SubscribeToRHPRouteKeys = () => {
     return () => {};
-}
+};
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- takes the route key like the web version, since Navigation asks it on every platform
-function getRHPRouteWidth(_routeKey: string | undefined): RHPWidthHint | undefined {
+const getRHPRouteWidth: GetRHPRouteWidth = () => {
     return undefined;
-}
+};
 
-function getDisplayedRHPRouteWidth(): RHPWidthHint | undefined {
+const getDisplayedRHPRouteWidth: GetRHPRouteWidth = () => {
     return undefined;
-}
+};
 
 export default WideRHPContextProvider;
 export {
@@ -70,3 +69,4 @@ export {
     getDisplayedRHPRouteWidth,
 };
 export type {WideRHPStateContextType, WideRHPActionsContextType};
+export type {RHPWidth} from './types';

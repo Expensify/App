@@ -1,7 +1,7 @@
 /** Exercises web CSS insertion against real DOM nodes, including the supported legacy stylesheet contribution. */
 import type * as WebDomUtils from '@libs/DomUtils';
 
-const {default: DomUtils} = jest.requireActual<typeof WebDomUtils>('../../src/libs/DomUtils/index.ts');
+const {default: DomUtils} = jest.requireActual<typeof WebDomUtils>('../../src/libs/DomUtils/index.web.ts');
 
 describe('web DomUtils', () => {
     afterEach(() => {
