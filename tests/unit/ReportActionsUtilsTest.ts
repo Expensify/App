@@ -1810,6 +1810,47 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it.each([CONST.EXPORT_LABELS.QBO, CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE])('opens mapped %s card expenses in their export thread', (label) => {
+            // Given split expenses sharing one QuickBooks record, with IDs beyond numeric precision
+            const urls = ['https://qbo.intuit.com/app/expense?txnId=1', 'https://qbo.intuit.com/app/expense?txnId=2'];
+            const action = buildExportedToIntegrationAction(label, urls);
+            Object.assign(action, {
+                originalMessage: {...getOriginalMessage(action), nonReimbursableTransactionIDs: [['1111111111111111111'], ['2222222222222222222', '3333333333333333333']]},
+            });
+
+            // When generating the displayed HTML and the clipboard HTML
+            const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action, undefined, true, undefined, true);
+            const clipboardHTML = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action);
+
+            // Then only the displayed link opens the thread, while mapped IDs keep the correct record URLs
+            expect(html).toContain(`href="https://qbo.intuit.com/app/expenses" ${CONST.EXPORT_INTEGRATION_THREAD_LINK_ATTRIBUTE}="true"`);
+            expect(clipboardHTML).toContain('href="https://qbo.intuit.com/app/expenses"');
+            expect(clipboardHTML).not.toContain(CONST.EXPORT_INTEGRATION_THREAD_LINK_ATTRIBUTE);
+            expect(ReportActionsUtils.getExportedCompanyCardExpenseLinks(action)).toEqual([
+                {transactionID: '1111111111111111111', url: urls[0]},
+                {transactionID: '2222222222222222222', url: urls[1]},
+                {transactionID: '3333333333333333333', url: urls[1]},
+            ]);
+        });
+
+        it.each([
+            {label: CONST.EXPORT_LABELS.QBO, urls: ['https://qbo.intuit.com/app/expense?txnId=1'], mapping: [['1']]},
+            {label: CONST.EXPORT_LABELS.QBO, urls: ['https://qbo.intuit.com/app/expense?txnId=1', 'https://qbo.intuit.com/app/expense?txnId=2'], mapping: []},
+            {label: CONST.EXPORT_LABELS.QBO, urls: ['invalid', 'http://invalid'], mapping: [['1'], ['2']]},
+            {label: CONST.EXPORT_LABELS.XERO, urls: ['https://example.com/1', 'https://example.com/2'], mapping: [['1'], ['2']]},
+        ])('preserves navigation for single, unusable, and non-QBO mappings: %j', ({label, urls, mapping}) => {
+            // Given an export that cannot use the QuickBooks breakdown
+            const action = buildExportedToIntegrationAction(label, urls);
+            Object.assign(action, {originalMessage: {...getOriginalMessage(action), nonReimbursableTransactionIDs: mapping}});
+
+            // When formatting the displayed message
+            const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action, undefined, false, undefined, true);
+
+            // Then it never opens an empty or unsupported thread
+            expect(ReportActionsUtils.shouldOpenExportedCompanyCardThread(action)).toBe(false);
+            expect(html).not.toContain(CONST.EXPORT_INTEGRATION_THREAD_LINK_ATTRIBUTE);
+        });
+
         it('links several Digits card transactions to their Digits ledger', () => {
             // Given a Digits export that created a ledger transaction for each of two company card expenses
             const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.DIGITS, [

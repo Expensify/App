@@ -3808,10 +3808,43 @@ function getExportIntegrationMessageHTML(
     integrationName?: string,
     shouldOmitTrailingPeriod = false,
     report?: OnyxEntry<Report>,
+    shouldUseThreadLinks = false,
 ): string {
     const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName, shouldOmitTrailingPeriod, report);
-    const htmlFragments = fragments.map(({text, url}) => (url ? `<a href="${Str.htmlEncode(url)}">${Str.htmlEncode(text)}</a>` : Str.htmlEncode(text)));
+    const htmlFragments = fragments.map((fragment) => {
+        // Keep a usable URL for the link context menu and copied HTML, even when a normal press opens the thread.
+        const threadAttribute = fragment.shouldOpenThread && shouldUseThreadLinks ? ` ${CONST.EXPORT_INTEGRATION_THREAD_LINK_ATTRIBUTE}="true"` : '';
+        return fragment.url ? `<a href="${Str.htmlEncode(fragment.url)}"${threadAttribute}>${Str.htmlEncode(fragment.text)}</a>` : Str.htmlEncode(fragment.text);
+    });
     return htmlFragments.join(' ');
+}
+
+/** Maps string transaction IDs to their exported QuickBooks records, including split expenses sharing one record. */
+function getExportedCompanyCardExpenseLinks(reportAction: OnyxEntry<ReportAction>): Array<{transactionID: string; url: string}> {
+    if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
+        return [];
+    }
+    const originalMessage = getOriginalMessage(reportAction);
+    return (originalMessage?.nonReimbursableTransactionIDs ?? []).flatMap((transactionIDs, index) => {
+        const url = originalMessage?.nonReimbursableUrls?.at(index);
+        if (!url?.startsWith('https://')) {
+            return [];
+        }
+        return transactionIDs.filter(Boolean).map((transactionID) => ({transactionID, url}));
+    });
+}
+
+/** Legacy exports and other integrations keep their external list links. */
+function shouldOpenExportedCompanyCardThread(reportAction: OnyxEntry<ReportAction>): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION> {
+    if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
+        return false;
+    }
+    const originalMessage = getOriginalMessage(reportAction);
+    return (
+        (originalMessage?.label === CONST.EXPORT_LABELS.QBO || originalMessage?.label === CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE) &&
+        (originalMessage.nonReimbursableUrls?.length ?? 0) > 1 &&
+        getExportedCompanyCardExpenseLinks(reportAction).length > 0
+    );
 }
 
 function getExportIntegrationActionFragments(
@@ -3820,7 +3853,7 @@ function getExportIntegrationActionFragments(
     integrationName?: string,
     shouldOmitTrailingPeriod = false,
     report?: OnyxEntry<Report>,
-): Array<{text: string; url: string}> {
+): Array<{text: string; url: string; shouldOpenThread?: boolean}> {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
         throw Error(`received wrong action type. actionName: ${reportAction?.actionName}`);
     }
@@ -3836,7 +3869,7 @@ function getExportIntegrationActionFragments(
     const wasExportedAfterBase62 = (reportAction?.created ?? '') > '2022-11-14';
     const base62ReportID = getBase62ReportID(Number(reportID));
 
-    const result: Array<{text: string; url: string}> = [];
+    const result: Array<{text: string; url: string; shouldOpenThread?: boolean}> = [];
     // A queued Mark as exported is pending too, but nothing is being exported, so it already reads as marked
     if (markedManually) {
         result.push({
@@ -3960,7 +3993,7 @@ function getExportIntegrationActionFragments(
             }
         }
 
-        result.push({text, url});
+        result.push(shouldOpenExportedCompanyCardThread(reportAction) ? {text, url, shouldOpenThread: true} : {text, url});
     }
 
     if (nonReimbursableUrls.length && travelBillingUrls.length) {
@@ -6895,6 +6928,8 @@ export {
     isActionableCardFraudAlert,
     isActionableWhisperRequiringWritePermission,
     getExportIntegrationActionFragments,
+    getExportedCompanyCardExpenseLinks,
+    shouldOpenExportedCompanyCardThread,
     getExportIntegrationLastMessageText,
     getExportIntegrationMessageHTML,
     getUpdateRoomDescriptionMessage,

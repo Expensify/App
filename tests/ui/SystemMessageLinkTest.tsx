@@ -13,6 +13,7 @@ import {PlaybackContextProvider} from '@components/VideoPlayerContexts/PlaybackC
 
 import useTheme from '@hooks/useTheme';
 
+import * as ReportActions from '@libs/actions/Report';
 import Navigation from '@libs/Navigation/Navigation';
 
 import PolicyChangeLogContent from '@pages/inbox/report/actionContents/PolicyChangeLogContent';
@@ -150,6 +151,38 @@ describe('Links in system messages', () => {
         // Then the whole name and the link after it are there, because a name read as HTML would cut the message off
         expect(screen.getByText(/exported to R&D <Q1 draft> and successfully created a record for/)).toBeOnTheScreen();
         expect(screen.getByText('out-of-pocket expenses.')).toBeOnTheScreen();
+    });
+
+    it.each([undefined, EXPORT_REASONING])('keeps a usable Copy URL destination for mapped company card exports with reasoning %s', async (reasoning) => {
+        // Given an export whose ordinary company-card link opens its expense breakdown thread
+        const openThread = jest.spyOn(ReportActions, 'navigateToAndOpenChildReport').mockImplementation(() => {});
+        const explain = jest.spyOn(ReportActions, 'explain');
+        await renderMessage(
+            <ExportIntegration
+                action={createExportAction({
+                    label: CONST.EXPORT_LABELS.QBO,
+                    reimbursableUrls: [],
+                    nonReimbursableUrls: ['https://qbo.intuit.com/app/expense?txnId=1', 'https://qbo.intuit.com/app/expense?txnId=2'],
+                    nonReimbursableTransactionIDs: [['1'], ['2']],
+                    reasoning,
+                })}
+                originalReport={{reportID: '10'}}
+            />,
+        );
+
+        // When the user long presses instead of opening the thread
+        fireEvent(screen.getByText('company card expenses'), 'longPress', {preventDefault: jest.fn()});
+
+        // Then Copy URL retains the real external fallback rather than a synthetic, invalid thread path
+        expect(showContextMenu).toHaveBeenCalledWith(expect.objectContaining({type: CONST.CONTEXT_MENU_TYPES.LINK, selection: 'https://qbo.intuit.com/app/expenses'}));
+
+        // When the same rendered anchor is pressed normally
+        fireEvent.press(screen.getByText('company card expenses'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then its HTML attribute selects thread navigation without starting an explanation
+        expect(openThread).toHaveBeenCalledTimes(1);
+        expect(explain).not.toHaveBeenCalled();
     });
 
     it('keeps accounting record IDs as plain text', async () => {

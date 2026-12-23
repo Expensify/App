@@ -754,6 +754,7 @@ const CONST = {
         ABA_FILE: 'abaFile',
     },
 
+    EXPORT_INTEGRATION_THREAD_LINK_ATTRIBUTE: 'data-export-integration-thread',
     EXPORT_LABELS: {
         NETSUITE: 'NetSuite',
         NETSUITE_QUICKSTART: 'NetSuite QuickStart',

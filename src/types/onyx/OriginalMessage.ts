@@ -1597,6 +1597,9 @@ type OriginalMessageExportIntegration = {
      */
     nonReimbursableUrls?: string[];
 
+    /** Transaction IDs grouped by the QuickBooks record at the same index in nonReimbursableUrls. Absent on older exports. */
+    nonReimbursableTransactionIDs?: string[][];
+
     /**
      * An list of URLs to the report in the integration for out of pocket expenses
      */

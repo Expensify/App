@@ -1,4 +1,5 @@
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import ExportedCompanyCardExpensesTable from '@components/ReportActionItem/ExportedCompanyCardExpensesTable';
 
 import useAncestors from '@hooks/useAncestors';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -8,7 +9,7 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import {getOriginalMessage, isMoneyRequestAction, replaceBaseURLInPolicyChangeLogAction} from '@libs/ReportActionsUtils';
+import {getOriginalMessage, isMoneyRequestAction, replaceBaseURLInPolicyChangeLogAction, shouldOpenExportedCompanyCardThread} from '@libs/ReportActionsUtils';
 import {shouldExcludeAncestorReportAction} from '@libs/ReportUtils';
 
 import type {ReportHierarchyInfo} from '@userActions/ClearReportActionErrors';
@@ -144,6 +145,13 @@ function ReportActionItemParentAction({
                     />
                 ))}
             </OfflineWithFeedback>
+            {shouldOpenExportedCompanyCardThread(parentReportAction) && report?.parentReportID && (
+                <ExportedCompanyCardExpensesTable
+                    key={parentReportAction.reportActionID}
+                    action={parentReportAction}
+                    reportID={report.parentReportID}
+                />
+            )}
             {shouldDisplayReplyDivider && <RepliesDivider shouldHideThreadDividerLine={shouldHideThreadDividerLine} />}
         </View>
     );
