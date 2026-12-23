@@ -16,6 +16,9 @@ const FLAT_NAV_ONLY_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.
 /** Searches that exist only for the flatNav and accountingWorkflows betas, because they live in an Accounting subtab */
 const ACCOUNTING_WORKFLOWS_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]);
 
+/** Searches that exist only for the newDotBillPay beta, because bills stay hidden without it */
+const BILLS_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
+
 const DATA_TYPE_TO_SEARCH_KEY: Partial<Record<SearchDataTypes, SearchKey>> = {
     [CONST.SEARCH.DATA_TYPES.EXPENSE]: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
     [CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT]: CONST.SEARCH.SEARCH_KEYS.REPORTS,
@@ -64,6 +67,7 @@ function isReportEntry(key: string): key is ReportKey {
 
 export {
     ACCOUNTING_WORKFLOWS_SEARCH_KEYS,
+    BILLS_SEARCH_KEYS,
     FLAT_NAV_ONLY_SEARCH_KEYS,
     getSearchColumnResizingID,
     getSearchKeyForDataType,

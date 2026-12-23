@@ -44,6 +44,16 @@ jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: mockIsOffline}))
 let mockIsInPreloadedTab = false;
 jest.mock('@hooks/useIsInPreloadedTab', () => jest.fn(() => mockIsInPreloadedTab));
 
+let mockIsBillPayBetaEnabled = false;
+const mockPermissions = {
+    isBetaEnabled: (beta: string) => beta === CONST.BETAS.NEW_DOT_BILL_PAY && mockIsBillPayBetaEnabled,
+    isBetaEnabledOrUnknown: (beta: string) => beta === CONST.BETAS.NEW_DOT_BILL_PAY && mockIsBillPayBetaEnabled,
+};
+jest.mock('@hooks/usePermissions', () => ({
+    __esModule: true,
+    default: () => mockPermissions,
+}));
+
 let mockIsSearchWriteHeld = false;
 let releaseMockSearchWrite: () => void = () => {};
 let mockSearchWriteRelease = Promise.resolve();
@@ -1633,6 +1643,63 @@ describe('useSearchAutoRefetch', () => {
 
             // Then the refetch goes out right away
             expect(search).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('bill search beta gating', () => {
+        const BULK_ACTION_KEY = `${ONYXKEYS.COLLECTION.BULK_ACTION}billJob1` as const;
+        const billQueryJSON = buildSearchQueryJSON('type:bill');
+
+        beforeEach(() => {
+            mockIsBillPayBetaEnabled = false;
+        });
+
+        afterEach(async () => {
+            mockIsBillPayBetaEnabled = false;
+            await Onyx.clear();
+        });
+
+        it.each([
+            {isBillPayBetaEnabled: false, expectedCalls: 0},
+            {isBillPayBetaEnabled: true, expectedCalls: 1},
+        ])('refetches type:bill on transaction writes only when newDotBillPay is enabled ($isBillPayBetaEnabled)', async ({isBillPayBetaEnabled, expectedCalls}) => {
+            // Given a type:bill search showing a transaction with or without the newDotBillPay beta
+            mockIsBillPayBetaEnabled = isBillPayBetaEnabled;
+            expect(billQueryJSON).toBeDefined();
+            if (!billQueryJSON) {
+                return;
+            }
+            const transaction = createMock<Transaction>({transactionID: '1', amount: 100});
+            const {rerender} = renderWithResults({transactions_1: row('1')}, {transactions_1: transaction}, {queryJSON: billQueryJSON});
+
+            // When that transaction is edited and the write succeeds
+            rerender({transactions: {transactions_1: createMock<Transaction>({transactionID: '1', amount: 250})}});
+            await signalTransactionWrite(['1']);
+
+            // Then auto-refetch runs only when the user has the newDotBillPay beta
+            expect(search).toHaveBeenCalledTimes(expectedCalls);
+        });
+
+        it.each([
+            {isBillPayBetaEnabled: false, expectedCalls: 0},
+            {isBillPayBetaEnabled: true, expectedCalls: 1},
+        ])('refetches type:bill after a Select all job finishes only when newDotBillPay is enabled ($isBillPayBetaEnabled)', async ({isBillPayBetaEnabled, expectedCalls}) => {
+            // Given a type:bill search open while a Select all job runs, with or without the newDotBillPay beta
+            mockIsBillPayBetaEnabled = isBillPayBetaEnabled;
+            expect(billQueryJSON).toBeDefined();
+            if (!billQueryJSON) {
+                return;
+            }
+            await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE});
+            renderHook(() => useSearchAutoRefetch({...baseProps, queryJSON: billQueryJSON}));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the Select all job finishes
+            await Onyx.merge(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.DONE, total: 1, failedReportIDs: []});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then auto-refetch runs only when the user has the newDotBillPay beta
+            expect(search).toHaveBeenCalledTimes(expectedCalls);
         });
     });
 });

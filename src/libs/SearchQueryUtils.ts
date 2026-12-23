@@ -81,6 +81,7 @@ import type {SearchKey} from './SearchKeyUtils';
 
 import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName, getExportedToPickerValue, getStandardExportTemplateDisplayName} from './AccountingUtils';
 import {getBankAccountSearchLabel, isBankAccountPartiallySetup} from './BankAccountUtils';
+import {shouldHideBillSearch} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
 import {getCardDescription} from './CardUtils';
 import getCollator from './CollatorUtils';
@@ -1450,6 +1451,7 @@ function getSearchQueryError(
     queryJSON: Readonly<SearchQueryJSON>,
     search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode' | 'errorTranslationKey'>,
     shouldReturnTripRooms = false,
+    isBillPayBetaEnabled = true,
 ): TranslationPaths | undefined {
     if (search?.hash === queryJSON.hash && search.responseJsonCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY) {
         return search.errorTranslationKey ?? 'errorPage.wrongTypeSubtitle';
@@ -1461,6 +1463,9 @@ function getSearchQueryError(
     }
 
     const type = queryJSON.type.toLowerCase();
+    if (shouldHideBillSearch(type, isBillPayBetaEnabled)) {
+        return 'errorPage.wrongTypeSubtitle';
+    }
     // Auth only groups expense, invoice and trip searches. Insights-only group-bys are skipped because the Search
     // action drops them from the request, so Auth never sees them.
     if (queryJSON.groupBy && isGroupBySupportedBySearch(queryJSON.groupBy) && !SEARCH_TYPES_SUPPORTING_GROUP_BY.has(type)) {

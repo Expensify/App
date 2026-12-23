@@ -131,7 +131,7 @@ import {startMoneyRequest} from './actions/IOU/MoneyRequest';
 import {createTransactionThreadReport} from './actions/Report';
 import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
 import {convertAttendeesToArray} from './AttendeeUtils';
-import {isBillReport} from './BillUtils';
+import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
 import {formatSearchFeedLabel, getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
@@ -357,6 +357,8 @@ type GetReportSectionsParams = {
     queryJSON?: SearchQueryJSON;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
     accountIDToName?: Record<string, string>;
+    /** Defaults to false, so bills stay hidden unless the caller has the newDotBillPay beta */
+    isBillPayBetaEnabled?: boolean;
 };
 
 type GetTransactionSectionsParams = {
@@ -781,6 +783,8 @@ type GetSectionsParams = {
     reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
     /** Whether a trip search returns trip rooms, which it only does with the TravelApproval beta */
     shouldReturnTripRooms?: boolean;
+    /** Defaults to false, so bills stay hidden unless the caller has the newDotBillPay beta */
+    isBillPayBetaEnabled?: boolean;
     accountIDToName?: Record<string, string>;
 };
 
@@ -3200,6 +3204,7 @@ function getReportSections({
     onyxPersonalDetailsList,
     convertToDisplayString,
     accountIDToName,
+    isBillPayBetaEnabled = false,
 }: GetReportSectionsParams): [TransactionGroupListItemType[], number, boolean] {
     const {
         transactionKeys,
@@ -3239,6 +3244,7 @@ function getReportSections({
         if (
             isReportEntry(key) &&
             !data[key].isHiddenForBillReceiver &&
+            !shouldHideBillReport(data[key].type, isBillPayBetaEnabled) &&
             (data[key].type === CONST.REPORT.TYPE.IOU ||
                 data[key].type === CONST.REPORT.TYPE.EXPENSE ||
                 data[key].type === CONST.REPORT.TYPE.INVOICE ||
@@ -4500,6 +4506,7 @@ function getSections({
     optimisticTransactionID,
     reportAttributes,
     shouldReturnTripRooms = false,
+    isBillPayBetaEnabled = false,
     accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
@@ -4532,6 +4539,7 @@ function getSections({
             onyxPersonalDetailsList,
             convertToDisplayString,
             accountIDToName,
+            isBillPayBetaEnabled,
         });
     }
 

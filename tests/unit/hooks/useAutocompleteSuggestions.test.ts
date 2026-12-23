@@ -434,6 +434,22 @@ describe('useAutocompleteSuggestions', () => {
         expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.TYPE);
     });
 
+    it('suggests bill as a type only when the newDotBillPay beta is enabled', () => {
+        // Given a user typing type:b in the search input
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, value: 'b'},
+            ranges: [],
+        });
+
+        // When autocomplete suggestions are built without and with the newDotBillPay beta
+        const {result: withoutBeta} = renderHook(() => useAutocompleteSuggestions({...defaultParams, isBillPayBetaEnabled: false, autocompleteQueryValue: 'type:b'}));
+        const {result: withBeta} = renderHook(() => useAutocompleteSuggestions({...defaultParams, isBillPayBetaEnabled: true, autocompleteQueryValue: 'type:b'}));
+
+        // Then bill is suggested only when the beta is enabled
+        expect(withoutBeta.current.map((item) => item.text)).not.toContain(CONST.SEARCH.DATA_TYPES.BILL);
+        expect(withBeta.current.map((item) => item.text)).toContain(CONST.SEARCH.DATA_TYPES.BILL);
+    });
+
     it('suggests travel types by name and searches on their stored values', () => {
         // Given someone typing a travel type the way it reads in the filter list
         parseForAutocomplete.mockReturnValue({

@@ -30,6 +30,11 @@ function shouldHideBillReport(reportType: string | undefined, isBillPayBetaEnabl
     return reportType === CONST.REPORT.TYPE.BILL && !isBillPayBetaEnabled;
 }
 
+/** Bill searches stay hidden from users without the newDotBillPay beta. */
+function shouldHideBillSearch(searchType: string | undefined, isBillPayBetaEnabled: boolean): boolean {
+    return searchType?.toLowerCase() === CONST.SEARCH.DATA_TYPES.BILL && !isBillPayBetaEnabled;
+}
+
 /**
  * Returns the technical contact of the user's email domain, who receives the bills that the user creates. Returns
  * undefined when the user can't create bills. As in Classic, only an admin of a Collect or Control policy on a private
@@ -53,4 +58,4 @@ function getRejectToStartAccountID(report: OnyxInputOrEntry<Report>): number | u
     return isBillReport(report) ? report?.billSenderAccountID : report?.ownerAccountID;
 }
 
-export {getBillReceiverEmail, getRejectToStartAccountID, isBillReport, shouldHideBillReport};
+export {getBillReceiverEmail, getRejectToStartAccountID, isBillReport, shouldHideBillReport, shouldHideBillSearch};

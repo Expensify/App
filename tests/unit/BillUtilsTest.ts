@@ -1,4 +1,4 @@
-import {getBillReceiverEmail, isBillReport, shouldHideBillReport} from '@libs/BillUtils';
+import {getBillReceiverEmail, isBillReport, shouldHideBillReport, shouldHideBillSearch} from '@libs/BillUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -56,6 +56,21 @@ describe('BillUtils', () => {
             // When the report screen checks whether to hide the report
             // Then only bills are hidden, and only from users without the beta
             expect(shouldHideBillReport(reportType, isBillPayBetaEnabled)).toBe(expected);
+        });
+    });
+
+    describe('shouldHideBillSearch', () => {
+        it.each([
+            {searchType: CONST.SEARCH.DATA_TYPES.BILL, isBillPayBetaEnabled: false, expected: true},
+            {searchType: 'BILL', isBillPayBetaEnabled: false, expected: true},
+            {searchType: CONST.SEARCH.DATA_TYPES.BILL, isBillPayBetaEnabled: true, expected: false},
+            {searchType: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, isBillPayBetaEnabled: false, expected: false},
+            {searchType: undefined, isBillPayBetaEnabled: false, expected: false},
+        ])('returns $expected for $searchType when isBillPayBetaEnabled is $isBillPayBetaEnabled', ({searchType, isBillPayBetaEnabled, expected}) => {
+            // Given a search type and the user's newDotBillPay beta state
+            // When Search checks whether to hide a bill query
+            // Then only bill searches are hidden, and only from users without the beta
+            expect(shouldHideBillSearch(searchType, isBillPayBetaEnabled)).toBe(expected);
         });
     });
 

@@ -1,6 +1,7 @@
 import {translate} from '@libs/Localize';
 import {navigationRef} from '@libs/Navigation/Navigation';
-import {buildSearchQueryJSON, isFilterSupported} from '@libs/SearchQueryUtils';
+import {isSearchQuerySavable} from '@libs/SearchDisplayUtils';
+import {buildSearchQueryJSON, getSearchQueryError, isFilterSupported} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 import {getDisplayValue, getSections, isTransactionReportGroupListItemType} from '@libs/SearchUIUtils';
 
@@ -68,7 +69,7 @@ function buildBillSearchData(reports: Report[], extraPersonalDetails: SearchResu
     return data;
 }
 
-function getBillRows(data: SearchResults['data']) {
+function getBillRows(data: SearchResults['data'], isBillPayBetaEnabled = true) {
     const [sections] = getSections({
         type: CONST.SEARCH.DATA_TYPES.BILL,
         data,
@@ -83,6 +84,7 @@ function getBillRows(data: SearchResults['data']) {
         conciergeReportID: undefined,
         dateFnsLocale: undefined,
         reportAttributes: undefined,
+        isBillPayBetaEnabled,
     });
     return sections.filter(isTransactionReportGroupListItemType);
 }
@@ -132,6 +134,30 @@ describe('Bill Search', () => {
         // Then From shows the vendor's email and avatar, To shows the approver's email, and the hidden invoice gets no row
         expect(rows).toHaveLength(1);
         expect(rows.at(0)).toMatchObject({reportID: bill.reportID, formattedFrom: vendorEmail, formattedTo: 'approver@receiver.com', from: {accountID: vendorAccountID}});
+    });
+
+    it('hides bill rows when the newDotBillPay beta is off', () => {
+        // Given a bill report in search results for a user without the newDotBillPay beta
+        const data = buildBillSearchData([bill]);
+
+        // When a type:bill search builds its rows without the beta
+        const rows = getBillRows(data, false);
+
+        // Then no bill rows are built, because bills stay hidden from users without the beta
+        expect(rows).toHaveLength(0);
+    });
+
+    it('treats type:bill as invalid and unsavable when the newDotBillPay beta is off', () => {
+        // Given a parsed type:bill query
+        const queryJSON = buildSearchQueryJSON('type:bill');
+        expect(queryJSON).toBeDefined();
+
+        // When validation and save checks run with and without the newDotBillPay beta
+        // Then type:bill is rejected without the beta and accepted with it
+        expect(queryJSON ? getSearchQueryError(queryJSON, undefined, false, false) : undefined).toBe('errorPage.wrongTypeSubtitle');
+        expect(queryJSON ? getSearchQueryError(queryJSON, undefined, false, true) : undefined).toBeUndefined();
+        expect(isSearchQuerySavable(queryJSON, undefined, undefined, false, false)).toBe(false);
+        expect(isSearchQuerySavable(queryJSON, undefined, undefined, false, true)).toBe(true);
     });
 
     it('shows Bill as the applied Type filter', () => {
