@@ -1298,7 +1298,7 @@ describe('actions/IOU/Receipt', () => {
             mockFetch.fail();
             await reconnect();
 
-            // Then the original unscanned receipt returns together with the warning that explains why it was not scanned
+            // Then the original receipt returns together with the warning that explains why it was not scanned
             const transaction = await getTransaction();
             expect(transaction?.receipt?.source).toBe(originalReceipt.source);
             expect(transaction?.errorFields?.scan).toEqual(scanError);
