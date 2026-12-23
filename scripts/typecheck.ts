@@ -43,6 +43,9 @@ const NATIVE_BASELINE_PATH = 'config/typescript/native-baseline.tsv';
 const UPDATE_FILES_COMMAND = 'TYPECHECK_BASELINE_UPDATE=<path>[,<path>...] npm run typecheck';
 const UPDATE_ALL_COMMAND = 'TYPECHECK_BASELINE_UPDATE=ALL npm run typecheck';
 
+/** Projects skipped because the mapped project checks all their files with the same options, so checking both would check them twice. */
+const COVERED_PROJECTS = new Map([['tsconfig.app.web.json', 'tsconfig.app.web.tests.json']]);
+
 type ProjectOutcome = {
     passed: boolean;
     output: string;
@@ -308,6 +311,44 @@ async function checkNativeDomLibraries(): Promise<ProjectOutcome> {
     };
 }
 
+/** A covered project is still checked on its own when its covering project isn't in the run. */
+function getSkippedProjects(projects: string[]): Array<{project: string; coveringProject: string}> {
+    const projectNames = new Set(projects.map((project) => path.normalize(project)));
+    return projects.flatMap((project) => {
+        const coveringProject = COVERED_PROJECTS.get(path.normalize(project));
+        return coveringProject && projectNames.has(coveringProject) ? [{project, coveringProject}] : [];
+    });
+}
+
+async function listProgramFiles(project: string): Promise<string[]> {
+    const result = await $`${tsc} -p ${project} --listFilesOnly`.cwd(projectRoot).quiet().nothrow();
+    if (result.exitCode !== 0) {
+        throw new Error(`Could not list the files in ${project}:\n${result.stdout.toString()}${result.stderr.toString()}`);
+    }
+    return result.stdout.toString().split('\n').filter(Boolean);
+}
+
+async function checkCoveredProject(project: string, coveringProject: string): Promise<ProjectOutcome> {
+    try {
+        const [files, coveringFiles] = await Promise.all([listProgramFiles(project), listProgramFiles(coveringProject)]);
+        const checkedFiles = new Set(coveringFiles);
+        const uncheckedFiles = files.filter((file) => !checkedFiles.has(file));
+        if (uncheckedFiles.length === 0) {
+            return {passed: true, output: ''};
+        }
+        return {
+            passed: false,
+            output: [
+                `${project} is type-checked through ${coveringProject}, but ${pluralize(uncheckedFiles.length, 'file')} of its program ${uncheckedFiles.length === 1 ? "isn't" : "aren't"} in ${coveringProject}, so nothing type-checks ${uncheckedFiles.length === 1 ? 'it' : 'them'}:`,
+                ...uncheckedFiles.map((file) => `    ${path.relative(projectRoot, file)}`),
+                `Add the missing paths to the \`include\` of ${coveringProject}.`,
+            ].join('\n'),
+        };
+    } catch (error) {
+        return {passed: false, output: error instanceof Error ? error.message : String(error)};
+    }
+}
+
 /** Type-check one project. Build mode doesn't check a project again when its build info file is current, and prints the errors recorded in that file. */
 async function typecheckProject(project: string): Promise<ProjectOutcome> {
     const result = await $`${tsc} --build ${project}`.cwd(projectRoot).quiet().nothrow();
@@ -329,12 +370,17 @@ const cli = new CLI({
     ],
 });
 
-const projects = cli.positionalArgs.projects.length > 0 ? cli.positionalArgs.projects : await getReferencedProjects();
+const requestedProjects = cli.positionalArgs.projects.length > 0 ? cli.positionalArgs.projects : await getReferencedProjects();
+const skippedProjects = getSkippedProjects(requestedProjects);
+const projects = requestedProjects.filter((project) => !skippedProjects.some((skipped) => skipped.project === project));
 
 // All projects are checked concurrently. Projects share source files but each writes its own build
 // info file (`tsBuildInfoFile`), so there is nothing for concurrent builds to race over.
 // `--noEmit` lives in the configs because build mode rejects it as a flag.
 const checks = projects.map(async (project) => ({name: project, outcome: await typecheckProject(project)}));
+for (const {project, coveringProject} of skippedProjects) {
+    checks.push(checkCoveredProject(project, coveringProject).then((outcome) => ({name: `${project} (through ${coveringProject})`, outcome})));
+}
 if (projects.some(isNativeProject)) {
     checks.push(checkNativeDomLibraries().then((outcome) => ({name: `${NATIVE_PROJECT} (DOM lib)`, outcome})));
 }

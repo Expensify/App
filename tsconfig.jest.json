@@ -1,9 +1,0 @@
-{
-    "$schema": "https://json.schemastore.org/tsconfig",
-    "extends": "./tsconfig.app.web.json",
-    "compilerOptions": {
-        "tsBuildInfoFile": "./tsconfig.jest.ts7.tsbuildinfo"
-    },
-    "include": ["tests", "jest", "__mocks__", "src/**/__mocks__/**/*", "src/types/**/*.d.ts", "types/env.d.ts", "src/types/modules/react-native-web-augmentation.ts"],
-    "exclude": ["**/node_modules/*", "**/dist/*", "tests/tooling", "modules/ExpensifyNitroUtils/**", "src/types/native/**"]
-}

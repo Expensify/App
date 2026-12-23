@@ -5,7 +5,9 @@
  */
 /* eslint-disable @typescript-eslint/naming-convention -- the rule names in this file are quoted object keys */
 /* eslint-disable import/extensions -- import/extensions forbids extensions, but Node ESM needs them on relative imports */
-import {buildOxlintConfig} from 'eslint-config-expensify/oxlint';
+import type {RuleSeverity} from 'eslint-config-expensify/oxlint';
+
+import {buildOxlintConfig, getPresetRuleEntry} from 'eslint-config-expensify/oxlint';
 
 // An oxlint override replaces a rule's options instead of merging them, so every block that sets
 // `no-restricted-imports` restates the full list, built from these.
@@ -174,6 +176,39 @@ const restrictedSyntax = [
     },
     {selector: 'LabeledStatement', message: 'Labels are a form of GOTO; using them makes code confusing and hard to maintain and understand.'},
     {selector: 'WithStatement', message: '`with` is disallowed in strict mode because it makes code impossible to predict and optimize. It is also deprecated.'},
+];
+
+// App code is type-checked with these Jest globals declared (see tsconfig.app.web.tests.json), so lint bans them there.
+const jestGlobalNames = [
+    'afterAll',
+    'afterEach',
+    'beforeAll',
+    'beforeEach',
+    'describe',
+    'expect',
+    'fail',
+    'fdescribe',
+    'fit',
+    'it',
+    'jasmine',
+    'jest',
+    'pending',
+    'setDocumentURL',
+    'spyOn',
+    'test',
+    'xdescribe',
+    'xit',
+    'xtest',
+];
+
+type RestrictedGlobal = string | {name: string; message?: string};
+
+// An override replaces the root list, so it restates the browser preset's globals.
+const [browserRestrictedGlobalsSeverity, ...browserRestrictedGlobals] = await getPresetRuleEntry<RestrictedGlobal[]>('browser', 'no-restricted-globals');
+const appRestrictedGlobals: [RuleSeverity, ...RestrictedGlobal[]] = [
+    browserRestrictedGlobalsSeverity,
+    ...browserRestrictedGlobals,
+    ...jestGlobalNames.map((name) => ({name, message: `\`${name}\` is a Jest global. It only exists in tests, so app code can't use it.`})),
 ];
 
 export default await buildOxlintConfig({
@@ -488,6 +523,12 @@ export default await buildOxlintConfig({
                 'testing-library/prefer-screen-queries': 'error',
             },
             jsPlugins: ['@dword-design/eslint-plugin-import-alias', 'eslint-plugin-testing-library'],
+        },
+        {
+            // The web app program's files.
+            files: ['src/**/*', 'assets/**/*', '.storybook/**/*', 'config/rsbuild/**/*', 'config/proxyConfig.ts', 'wdyr.ts', 'modules/bootsplash/src/index.ts'],
+            excludeFiles: ['src/**/__mocks__/**'],
+            rules: {'no-restricted-globals': appRestrictedGlobals},
         },
         {
             files: ['**/*.{ts,tsx}'],

@@ -1,0 +1,23 @@
+{
+    "$schema": "https://json.schemastore.org/tsconfig",
+    "extends": "./tsconfig.app.web.json",
+    "compilerOptions": {
+        "tsBuildInfoFile": "./tsconfig.app.web.tests.ts7.tsbuildinfo"
+    },
+    // `npm run typecheck` checks the web app through this project instead of `tsconfig.app.web.json`, so it repeats its `include`.
+    "include": ["src", "assets", ".storybook/**/*", "types/env.d.ts", "wdyr.ts", "config/proxyConfig.ts", "config/rsbuild", "modules/bootsplash/src/index.ts", "tests", "jest", "__mocks__"],
+    // The web project's exclusions, except `src/**/__mocks__/**`, which the tests need.
+    "exclude": [
+        "**/node_modules/*",
+        "**/dist/*",
+        "tests/tooling",
+        "src/types/native/**",
+        "src/**/*.native.ts",
+        "src/**/*.native.tsx",
+        "src/**/*.ios.ts",
+        "src/**/*.ios.tsx",
+        "src/**/*.android.ts",
+        "src/**/*.android.tsx",
+        "modules/ExpensifyNitroUtils/**"
+    ]
+}

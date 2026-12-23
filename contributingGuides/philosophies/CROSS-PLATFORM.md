@@ -49,6 +49,8 @@ If there is absolutely no other way to fix a bug, then the proper way of detecti
 
 Both include `src` without the other platform's files, so a shared file is checked once as web and once as native. A file with a `.native` sibling is still checked as native code too, until it's renamed `.web`, which takes it out of the native program.
 
+`npm run typecheck` checks the web side through `tsconfig.app.web.tests.json`, which adds the tests to `tsconfig.app.web.json`, so shared files aren't checked twice. When you add a path to the web project's `include`, add it there too, or `npm run typecheck` fails.
+
 ### - Platform-specific modules MUST share a contract
 Callers import `./foo`, and each platform resolves it to a different file, so nothing else checks that `foo.native.ts` exports what `foo.ts` does. Define the shared types in a `types.ts` next to the platform files and type each implementation with them, as described in [STYLE.md](../STYLE.md).
 
