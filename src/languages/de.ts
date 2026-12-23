@@ -5876,6 +5876,7 @@ ${amount} für ${merchant} – ${date}`,
             enabled: 'Aktiviert',
             disabled: 'Deaktiviert',
             everyone: 'Alle',
+            andMore: ({count}: {count: number}) => `und ${count} weitere`,
             delete: 'Arbeitsbereich löschen',
             settings: 'Einstellungen',
             categories: 'Kategorien',
@@ -7820,7 +7821,6 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                     one: '1 Mitglied hätte keine Kategorien mehr zur Auswahl. Aktualisieren Sie die Kategorien-Sichtbarkeit dieser Person und versuchen Sie es dann erneut:',
                     other: `${count} Mitgliedern blieben keine Kategorien zur Auswahl. Aktualisieren Sie deren Kategoriesichtbarkeit und versuchen Sie es dann erneut:`,
                 }),
-                andMore: ({count}: {count: number}) => `und ${count} weitere`,
             },
         },
         moreFeatures: {
@@ -8299,6 +8299,16 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             cannotDeleteOrDisableAllTags: {
                 title: 'Es können nicht alle Tags gelöscht oder deaktiviert werden',
                 description: `Mindestens ein Tag muss aktiviert bleiben, da in deinem Workspace Tags erforderlich sind.`,
+            },
+            cannotDisableTagForMembers: {
+                title: ({tagName}: {tagName: string}) => `${tagName} kann nicht deaktiviert werden`,
+                bulkTitle: 'Diese Tags können nicht deaktiviert werden',
+                removeAccessTitle: ({tagName}: {tagName: string}) => `Zugriff auf ${tagName} kann nicht entfernt werden`,
+                bulkRemoveAccessTitle: 'Zugriff auf diese Tags kann nicht entfernt werden',
+                description: ({count, tagListName}: {count: number; tagListName: string}) => ({
+                    one: `1 Mitglied hätte keine Tags aus ${tagListName} mehr zur Auswahl. Aktualisieren Sie die Tag-Sichtbarkeit dieser Person und versuchen Sie es dann erneut:`,
+                    other: `${count} Mitgliedern blieben keine Tags aus ${tagListName} zur Auswahl. Aktualisieren Sie deren Tag-Sichtbarkeit und versuchen Sie es dann erneut:`,
+                }),
             },
             cannotMakeAllTagsOptional: {
                 title: 'Nicht alle Tags können optional sein',

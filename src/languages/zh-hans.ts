@@ -5638,6 +5638,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             enabled: '已启用',
             disabled: '已禁用',
             everyone: '所有人',
+            andMore: ({count}: {count: number}) => `和另外 ${count} 个`,
             delete: '删除工作区',
             settings: '设置',
             categories: '类别',
@@ -7466,7 +7467,6 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                     one: '将会有 1 名成员没有可选择的类别。请先更新 TA 的类别可见性，然后再试一次：',
                     other: `将有 ${count} 名成员将没有可选择的类别。请先更新他们的类别可见性，然后重试：`,
                 }),
-                andMore: ({count}: {count: number}) => `和另外 ${count} 个`,
             },
         },
         moreFeatures: {
@@ -7920,6 +7920,16 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             cannotDeleteOrDisableAllTags: {
                 title: '无法删除或禁用所有标签',
                 description: `由于您的工作区需要使用标签，至少必须保留一个标签处于启用状态。`,
+            },
+            cannotDisableTagForMembers: {
+                title: ({tagName}: {tagName: string}) => `无法禁用 ${tagName}`,
+                bulkTitle: '无法禁用这些标签',
+                removeAccessTitle: ({tagName}: {tagName: string}) => `无法移除对 ${tagName} 的访问权限`,
+                bulkRemoveAccessTitle: '无法移除这些标签的访问权限',
+                description: ({count, tagListName}: {count: number; tagListName: string}) => ({
+                    one: `将会有 1 名成员没有可选择的${tagListName}标签。请先更新 TA 的标签可见性，然后再试一次：`,
+                    other: `将有 ${count} 名成员没有可选择的${tagListName}标签。请先更新他们的标签可见性，然后重试：`,
+                }),
             },
             cannotMakeAllTagsOptional: {
                 title: '无法将所有标签设为可选',

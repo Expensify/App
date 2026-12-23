@@ -12,6 +12,7 @@ import LoadPostDataForOpenOrReconnect from './LoadPostDataForOpenOrReconnect';
 import LoadTest from './LoadTest';
 import Logging from './Logging';
 import MembersNeedCategoryError from './MembersNeedCategoryError';
+import MembersNeedTagError from './MembersNeedTagError';
 import {Pagination} from './Pagination';
 import Reauthentication from './Reauthentication';
 import ReceiptTelemetry from './ReceiptTelemetry';
@@ -49,6 +50,7 @@ export {
     SupportalPermission,
     GlobalReimbursementPayError,
     MembersNeedCategoryError,
+    MembersNeedTagError,
     FraudMonitoring,
     LoadPostDataForOpenOrReconnect,
     SentryServerTiming,

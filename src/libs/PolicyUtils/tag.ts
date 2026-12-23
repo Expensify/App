@@ -2,7 +2,7 @@
  * Helpers for a policy's tags: tag-list lookup, parent-tag matching for dependent tags, tag names, and GL codes.
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
-import {getMemberVisibleNames, isVisibleToMember} from '@libs/MemberVisibilityUtils';
+import {getMembersWithoutVisibleItems, getMemberVisibleNames, isVisibleToMember} from '@libs/MemberVisibilityUtils';
 import getTagArrayFromName from '@libs/TransactionUtils/getTagArrayFromName';
 
 import CONST from '@src/CONST';
@@ -319,6 +319,15 @@ function getMemberVisibleTagNames(policyTagList: ValueOf<PolicyTagLists> | undef
 }
 
 /**
+ * Returns the members who can use at least one of the tags being disabled but no other enabled tag of the same list,
+ * so disabling them would leave these members with no tag to choose from there. Each list is checked on its own: a
+ * member who keeps a Project tag still needs a Department tag.
+ */
+function getMembersWithoutVisibleTags(policyTagList: ValueOf<PolicyTagLists> | undefined, tagNamesToDisable: string[], memberAccountIDs: number[]): number[] {
+    return getMembersWithoutVisibleItems(policyTagList?.tags, tagNamesToDisable, memberAccountIDs);
+}
+
+/**
  * Returns the tag lists whose visibility can be set per member, in orderWeight order. Visibility isn't supported for
  * dependent tags, so there are none then, and a list with no enabled tag has nothing to restrict.
  */
@@ -432,6 +441,7 @@ export {
     getCountOfEnabledTagsOfList,
     isTagVisibleToMember,
     getMemberVisibleTagNames,
+    getMembersWithoutVisibleTags,
     getTagVisibilityLists,
     getTagVisibilityFieldKey,
     getCountOfRequiredTagLists,

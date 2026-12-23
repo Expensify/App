@@ -1,5 +1,5 @@
-import {getMemberVisibilityPatches, getMemberVisibleNames, isVisibleToMember} from '@libs/MemberVisibilityUtils';
-import {getMemberVisibleTagNames, getTagVisibilityFieldKey, getTagVisibilityLists, isTagVisibleToMember} from '@libs/PolicyUtils';
+import {getMembersWithoutVisibleItems, getMemberVisibilityPatches, getMemberVisibleNames, isVisibleToMember} from '@libs/MemberVisibilityUtils';
+import {getMembersWithoutVisibleTags, getMemberVisibleTagNames, getTagVisibilityFieldKey, getTagVisibilityLists, isTagVisibleToMember} from '@libs/PolicyUtils';
 
 import type {Policy, PolicyTagLists} from '@src/types/onyx';
 
@@ -68,6 +68,23 @@ describe('MemberVisibilityUtils', () => {
             expect(patches).toEqual({Sales: {optimisticVisibleTo: buildVisibleTo(alice, carol), failureVisibleTo: null}});
         });
     });
+
+    describe('getMembersWithoutVisibleItems', () => {
+        it("doesn't count a disabled item as one the member keeps", () => {
+            // Given Bob can use Engineering and a disabled Legacy item
+            const items = {
+                Engineering: {name: 'Engineering', enabled: true, visibleTo: buildVisibleTo(alice, bob)},
+                Marketing: {name: 'Marketing', enabled: true, visibleTo: buildVisibleTo(alice)},
+                Legacy: {name: 'Legacy', enabled: false, visibleTo: buildVisibleTo(bob)},
+            };
+
+            // When Engineering is about to be disabled
+            const members = getMembersWithoutVisibleItems(items, ['Engineering'], [alice, bob]);
+
+            // Then Bob is blocked, since Legacy can't be picked, while Alice still has Marketing
+            expect(members).toEqual([bob]);
+        });
+    });
 });
 
 describe('tag visibility helpers', () => {
@@ -127,6 +144,22 @@ describe('tag visibility helpers', () => {
         // When the lists that get a visibility row are worked out
         // Then there are none, since visibility isn't supported for dependent tags
         expect(getTagVisibilityLists(policy, dependentTagLists)).toEqual([]);
+    });
+
+    it.each([
+        {disabled: 'Sales', tagListName: 'Department', tagNames: ['Sales'], expected: [carol]},
+        {disabled: 'Engineering', tagListName: 'Department', tagNames: ['Engineering'], expected: []},
+        {disabled: 'Marketing', tagListName: 'Department', tagNames: ['Marketing'], expected: []},
+        {disabled: 'Sales and Engineering', tagListName: 'Department', tagNames: ['Sales', 'Engineering'], expected: [bob, carol]},
+        {disabled: 'Apollo', tagListName: 'Project', tagNames: ['Apollo'], expected: []},
+    ])('finds $expected without a tag when $disabled is disabled', ({tagListName, tagNames, expected}) => {
+        // Given Bob can use Sales and Engineering, Carol only Sales, and nobody is restricted on Project
+        // When the tags are about to be disabled
+        const members = getMembersWithoutVisibleTags(policyTagLists[tagListName], tagNames, [alice, bob, carol]);
+
+        // Then only the members left with no tag in that list are blocked. A member who keeps Project tags still needs
+        // a Department tag, so each list is checked on its own.
+        expect(members).toEqual(expected);
     });
 
     it("keys each list's member field by the list's orderWeight", () => {

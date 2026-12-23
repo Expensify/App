@@ -7,6 +7,7 @@ import {KeyboardDismissibleFlatListContextProvider} from '@components/KeyboardDi
 import KYCWallContextProvider from '@components/KYCWall/KYCWallContext';
 import LockedAccountModalProvider from '@components/LockedAccountModalProvider';
 import MembersNeedCategoryModal from '@components/MembersNeedCategoryModal';
+import MembersNeedTagModal from '@components/MembersNeedTagModal';
 import {MultifactorAuthenticationContextProviders} from '@components/MultifactorAuthentication/Context';
 import OpenAppFailureModal from '@components/OpenAppFailureModal';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
@@ -441,6 +442,7 @@ function AuthScreens() {
                     <EnableGlobalReimbursementsPayModal />
                     <WiseQuoteRequiredPayModal />
                     <MembersNeedCategoryModal />
+                    <MembersNeedTagModal />
                     <PriorityModeController />
                 </ComposeProviders>
             </DelegatorConnectGuard>

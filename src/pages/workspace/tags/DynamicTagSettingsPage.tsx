@@ -15,6 +15,7 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useEnvironment from '@hooks/useEnvironment';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useMembersNeedTagModal from '@hooks/useMembersNeedTagModal';
 import usePermissions from '@hooks/usePermissions';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import usePolicyData from '@hooks/usePolicyData';
@@ -33,6 +34,7 @@ import {
     arePolicyRulesEnabled,
     findPolicyTagEntryByParentFilter,
     getCleanedTagName,
+    getMembersWithoutVisibleTags,
     getTagApproverRule,
     getTagListByOrderWeight,
     getWorkflowApprovalsUnavailable,
@@ -76,6 +78,7 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
     const policyData = usePolicyData(policyID);
     const {policy, tags: policyTags} = policyData;
     const {canWrite: canWriteTags, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAGS);
+    const {policyMemberAccountIDs, showMembersNeedTagModal} = useMembersNeedTagModal(policyID);
     const policyTag = getTagListByOrderWeight(policyTags, orderWeight);
     const {environmentURL} = useEnvironment();
     const hasAccountingConnections = hasAccountingConnectionsPolicyUtils(policy);
@@ -114,6 +117,16 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
             });
             return;
         }
+
+        // Only Control supports tag visibility per member, and enabling a tag never leaves anyone without one.
+        if (!value && isControlPolicy(policy)) {
+            const membersWithoutVisibleTags = getMembersWithoutVisibleTags(policyTag, [currentPolicyTag.name], policyMemberAccountIDs);
+            if (membersWithoutVisibleTags.length > 0) {
+                showMembersNeedTagModal(membersWithoutVisibleTags, [currentPolicyTag.name], policyTag.name);
+                return;
+            }
+        }
+
         setWorkspaceTagEnabled(
             policyData,
             {[currentPolicyTag.name]: {name: currentPolicyTag.name, enabled: value}},

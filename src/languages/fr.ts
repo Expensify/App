@@ -5878,6 +5878,7 @@ ${amount} pour ${merchant} - ${date}`,
             enabled: 'Activé',
             disabled: 'Désactivé',
             everyone: 'Tout le monde',
+            andMore: ({count}: {count: number}) => `et ${count} de plus`,
             delete: 'Supprimer l’espace de travail',
             settings: 'Paramètres',
             categories: 'Catégories',
@@ -7823,7 +7824,6 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                     one: '1 membre n’aurait plus aucune catégorie à sélectionner. Mettez à jour la visibilité de ses catégories, puis réessayez :',
                     other: `${count} membres se retrouveraient sans aucune catégorie à choisir. Mettez à jour la visibilité de leurs catégories, puis réessayez :`,
                 }),
-                andMore: ({count}: {count: number}) => `et ${count} de plus`,
             },
         },
         moreFeatures: {
@@ -8317,6 +8317,16 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             cannotDeleteOrDisableAllTags: {
                 title: 'Impossible de supprimer ou de désactiver tous les tags',
                 description: `Au moins un tag doit rester activé, car votre espace de travail requiert des tags.`,
+            },
+            cannotDisableTagForMembers: {
+                title: ({tagName}: {tagName: string}) => `Impossible de désactiver ${tagName}`,
+                bulkTitle: 'Impossible de désactiver ces tags',
+                removeAccessTitle: ({tagName}: {tagName: string}) => `Impossible de retirer l’accès à ${tagName}`,
+                bulkRemoveAccessTitle: 'Impossible de supprimer l’accès à ces tags',
+                description: ({count, tagListName}: {count: number; tagListName: string}) => ({
+                    one: `1 membre n’aurait plus aucun tag ${tagListName} à sélectionner. Mettez à jour la visibilité de ses tags, puis réessayez :`,
+                    other: `${count} membres se retrouveraient sans aucun tag ${tagListName} à choisir. Mettez à jour la visibilité de leurs tags, puis réessayez :`,
+                }),
             },
             cannotMakeAllTagsOptional: {
                 title: 'Impossible de rendre tous les tags facultatifs',
