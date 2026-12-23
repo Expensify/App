@@ -2,8 +2,6 @@ import OnyxUpdateManager from '@libs/actions/OnyxUpdateManager';
 import {startTestDrive} from '@libs/actions/Tour';
 import Navigation from '@libs/Navigation/Navigation';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import * as SequentialQueue from '@src/libs/Network/SequentialQueue';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
@@ -23,7 +21,6 @@ describe('actions/Tour', () => {
         Onyx.init({
             keys: ONYXKEYS,
         });
-        initOnyxDerivedValues();
         await waitForBatchedUpdates();
     });
 

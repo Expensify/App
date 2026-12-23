@@ -1,17 +1,6 @@
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {
-    BankAccountList,
-    PersonalDetailsList,
-    Policy,
-    Report,
-    ReportActions,
-    ReportMetadata,
-    ReportNameValuePairs,
-    Rule,
-    ApprovalRulesByPolicyIDDerivedValue,
-    Transaction,
-} from '@src/types/onyx';
+import type {BankAccountList, PersonalDetailsList, Policy, Report, ReportActions, ReportMetadata, ReportNameValuePairs, Rule, ApprovalRulesByPolicyID, Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -57,7 +46,7 @@ type CreateTodosReportsAndTransactionsParams = {
     areTransactionsLoaded: boolean;
 
     /** The workspace approval workflow rules grouped by policy ID - the submit predicate uses them to resolve rule-based approvers */
-    approvalRulesByPolicyID: OnyxEntry<ApprovalRulesByPolicyIDDerivedValue>;
+    approvalRulesByPolicyID: OnyxEntry<ApprovalRulesByPolicyID>;
 };
 
 /**

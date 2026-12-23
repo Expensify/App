@@ -1,6 +1,5 @@
 import type {AvatarIcon} from '@components/Avatar/types';
 
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {getIcons, isChatThread, isExpenseRequest, isTripRoom, shouldReportShowSubscript} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -152,8 +151,6 @@ describe('LHN Avatar Pipeline', () => {
         Onyx.init({
             keys: ONYXKEYS,
         });
-
-        initOnyxDerivedValues();
 
         await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'user1@test.com'});
         await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, PERSONAL_DETAILS);

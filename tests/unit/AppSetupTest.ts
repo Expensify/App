@@ -11,7 +11,6 @@ jest.mock('@libs/registerReportActionsPagination', () => ({
 }));
 jest.mock('@libs/IntlPolyfill', () => jest.fn());
 jest.mock('@userActions/Device', () => ({setDeviceID: jest.fn()}));
-jest.mock('@userActions/OnyxDerived', () => jest.fn());
 jest.mock('@src/setup/addUtilsToWindow', () => jest.fn());
 jest.mock('@src/setup/platformSetup', () => jest.fn());
 jest.mock('@src/setup/telemetry', () => jest.fn());

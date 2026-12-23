@@ -6,7 +6,6 @@ import useAccountTabIndicatorStatus from '@hooks/useAccountTabIndicatorStatus';
 import {defaultTheme} from '@styles/theme';
 
 import CONST from '@src/CONST';
-import initOnyxDerivedValues from '@src/libs/actions/OnyxDerived';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type IndicatorStatus from '@src/types/utils/IndicatorStatus';
 
@@ -216,7 +215,6 @@ describe('useAccountTabIndicatorStatus', () => {
         Onyx.init({
             keys: ONYXKEYS,
         });
-        initOnyxDerivedValues();
     });
 
     describe.each(Object.values(TEST_CASES))('$name', (testCase) => {

@@ -4,8 +4,6 @@
  */
 import computeReportAttributes, {REPORT_ATTRIBUTES_DEPENDENCIES} from '@libs/computeReportAttributes';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import type {OnyxKey} from '@src/ONYXKEYS';
@@ -186,7 +184,6 @@ describe('Onyx.update with one DM comment on an account with 10k reports', () =>
 
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS]});
-        initOnyxDerivedValues();
         await IntlStore.load(CONST.LOCALES.EN);
         await Onyx.multiSet(data);
         await waitForBatchedUpdates();

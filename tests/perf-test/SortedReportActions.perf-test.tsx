@@ -247,8 +247,6 @@ describe('Sorted report actions consumers', () => {
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT],
         });
         // Required lazily so the navigation mocks above are registered before the engine's imports load it
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access -- require() returns an untyped module
-        require('@userActions/OnyxDerived').default();
     });
 
     beforeEach(async () => {

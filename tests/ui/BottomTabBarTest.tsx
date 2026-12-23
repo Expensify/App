@@ -18,8 +18,6 @@ import navigationRef from '@libs/Navigation/navigationRef';
 
 import variables from '@styles/variables';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -100,7 +98,6 @@ const renderWithNavigation = (component: React.ReactElement) => {
 describe('DebugTabView', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
         Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
     });
     beforeEach(() => {

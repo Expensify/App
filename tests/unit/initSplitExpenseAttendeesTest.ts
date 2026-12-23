@@ -8,7 +8,6 @@ import {CurrencyListContextProvider} from '@components/CurrencyListContextProvid
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import initSplitExpense from '@libs/actions/SplitExpenses';
 
 import CONST from '@src/CONST';
@@ -62,7 +61,6 @@ let unmountCurrencyList: () => void;
 
 beforeAll(async () => {
     Onyx.init({keys: ONYXKEYS});
-    initOnyxDerivedValues();
     await IntlStore.load(CONST.LOCALES.EN);
     await waitForBatchedUpdates();
 });

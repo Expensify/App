@@ -8,7 +8,6 @@ import {
 } from '@libs/actions/OdometerTransactionUtils';
 import type {OdometerUnsavedChangesState} from '@libs/actions/OdometerTransactionUtils';
 import '@libs/actions/IOU/MoneyRequest';
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import getPlatform from '@libs/getPlatform';
 import {getOdometerImageIdentity} from '@libs/OdometerUtils';
 import type * as PolicyUtils from '@libs/PolicyUtils';
@@ -109,7 +108,6 @@ describe('actions/OdometerTransactionUtils', () => {
                 [ONYXKEYS.CURRENCY_LIST]: currencyList,
             },
         });
-        initOnyxDerivedValues();
         IntlStore.load(CONST.LOCALES.EN);
         return waitForBatchedUpdates();
     });

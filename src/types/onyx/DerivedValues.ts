@@ -1,12 +1,10 @@
 import type CONST from '@src/CONST';
 
-import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import type {Card} from '.';
 import type {CardFeedWithDomainID} from './CardFeeds';
 import type {Errors} from './OnyxCommon';
-import type Rule from './Rule';
 
 /**
  * The attributes of a report.
@@ -67,11 +65,6 @@ type ReportAttributesDerivedValue = {
 };
 
 /**
-
-/**
- * The workspace approval workflow rules, grouped by the policy ID they belong to.
- */
-type ApprovalRulesByPolicyIDDerivedValue = Record<string, NonNullable<OnyxCollection<Rule>>>;
 
 /**
  * The errors of a card.
@@ -180,14 +173,4 @@ type SpendDataSignatureDerivedValue = {
     cardExpenses: number;
 };
 
-export type {
-    ReportAttributes,
-    ReportAttributesDerivedValue,
-    ReportNamesDerivedValue,
-    ApprovalRulesByPolicyIDDerivedValue,
-    SpendDataSignatureDerivedValue,
-    CardFeedErrorsObject,
-    CardFeedErrorState,
-    CardFeedErrors,
-    CardErrors,
-};
+export type {ReportAttributes, ReportAttributesDerivedValue, ReportNamesDerivedValue, SpendDataSignatureDerivedValue, CardFeedErrorsObject, CardFeedErrorState, CardFeedErrors, CardErrors};

@@ -58,8 +58,6 @@ describe('SidebarLinks on single-key writes', () => {
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
         });
         // Required lazily so LHNTestUtils registers its @react-navigation/native mock before the engine's imports load it
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-        require('@userActions/OnyxDerived').default();
     });
 
     beforeEach(async () => {

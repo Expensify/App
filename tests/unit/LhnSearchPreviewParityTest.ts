@@ -11,8 +11,6 @@ import {getExpensifyCardFromReportAction} from '@libs/ReportAlternateTextUtils';
 import {canUserPerformWriteAction} from '@libs/ReportUtils';
 import SidebarUtils from '@libs/SidebarUtils';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -584,7 +582,6 @@ describe('LHN vs Search preview parity', () => {
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
         });
         IntlStore.load(CONST.LOCALES.EN);
-        initOnyxDerivedValues();
         await waitForBatchedUpdatesWithAct();
     });
 

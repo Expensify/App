@@ -13,8 +13,6 @@ import {buildParticipantsFromAccountIDs} from '@libs/ReportUtils';
 
 import DynamicReportDetailsPage from '@pages/DynamicReportDetailsPage';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
@@ -247,7 +245,6 @@ describe('DynamicReportDetailsPage', () => {
             keys: ONYXKEYS,
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
         });
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {

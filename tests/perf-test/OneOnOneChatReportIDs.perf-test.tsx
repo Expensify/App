@@ -253,8 +253,6 @@ async function writeUnrelatedReport(label: string) {
 describe('IOURequestStepConfirmation P2P chat lookup with a large report collection', () => {
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS]});
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access -- require() is untyped, and OnyxDerived has to start after Onyx.init
-        require('@userActions/OnyxDerived').default();
         await waitForBatchedUpdates();
     });
 

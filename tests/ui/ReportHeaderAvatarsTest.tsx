@@ -8,8 +8,6 @@ import ReportHeaderAvatars from '@components/ReportHeaderAvatars';
 
 import Navigation from '@navigation/Navigation';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -148,7 +146,6 @@ describe('ReportHeaderAvatars', () => {
             keys: ONYXKEYS,
             initialKeyStates: onyxState,
         });
-        initOnyxDerivedValues();
         await IntlStore.load(CONST.LOCALES.EN);
         await waitForBatchedUpdates();
     });

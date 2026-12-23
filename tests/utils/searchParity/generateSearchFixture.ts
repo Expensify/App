@@ -753,9 +753,9 @@ async function writeOnyxEntries(entries: OnyxMultiSetInput): Promise<SearchFixtu
     const sortedReportActions = getSortedReportActionsData(allReportActions, allReports, false);
     const visibleReportActions = getAllVisibleReportActions(allReportActions, allReports, allReportNameValuePairs, allPolicies, session?.accountID, session?.email);
 
-    // Without derived values every report would silently fall back to defaults the app never computed
+    // Without report attributes every report would silently fall back to defaults the app never computed
     if (!reportAttributes?.reports || !sortedReportActions) {
-        throw new Error('Onyx did not derive the report values; call initOnyxDerivedValues before writing the fixture');
+        throw new Error('The report attributes were not computed for the fixture');
     }
     return {
         reportAttributes: reportAttributes.reports,

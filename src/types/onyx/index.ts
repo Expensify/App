@@ -62,7 +62,7 @@ import type {CurrencyList} from './Currency';
 import type CustomStatusDraft from './CustomStatusDraft';
 import type DatabaseSizeMeasurement from './DatabaseSizeMeasurement';
 import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
-import type {SpendDataSignatureDerivedValue, ApprovalRulesByPolicyIDDerivedValue, ReportAttributesDerivedValue} from './DerivedValues';
+import type {SpendDataSignatureDerivedValue, ReportAttributesDerivedValue} from './DerivedValues';
 import type DeviceBiometrics from './DeviceBiometrics';
 import type DismissedProductTraining from './DismissedProductTraining';
 import type DismissedReferralBanners from './DismissedReferralBanners';
@@ -230,6 +230,7 @@ import type Response from './Response';
 import type ReusableDistanceRoute from './ReusableDistanceRoute';
 import type ReviewDuplicates from './ReviewDuplicates';
 import type Rule from './Rule';
+import type {ApprovalRulesByPolicyID} from './Rule';
 import type RuleMatchingTransaction from './RuleMatchingTransaction';
 import type {SaveSearch} from './SaveSearch';
 import type ScheduleCallDraft from './ScheduleCallDraft';
@@ -586,7 +587,7 @@ export type {
     LastPaymentMethodType,
     ReportAttributesDerivedValue,
     LastSearchParams,
-    ApprovalRulesByPolicyIDDerivedValue,
+    ApprovalRulesByPolicyID,
     VisibleReportActions,
     SpendDataSignatureDerivedValue,
     ScheduleCallDraft,

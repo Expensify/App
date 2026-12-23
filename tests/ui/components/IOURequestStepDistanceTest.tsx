@@ -4,8 +4,6 @@ import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersona
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
-
 import DynamicIOURequestStepDistanceWithFullTransactionOrNotFound from '@pages/iou/request/step/DynamicIOURequestStepDistance';
 
 import CONST from '@src/CONST';
@@ -162,7 +160,6 @@ describe('IOURequestStepDistance', () => {
             keys: ONYXKEYS,
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
         });
-        initOnyxDerivedValues();
         return waitForBatchedUpdates();
     });
 

@@ -10,7 +10,6 @@ import Text from '@components/Text';
 
 import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';
 
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import * as API from '@libs/API';
 import {READ_COMMANDS} from '@libs/API/types';
 import {setHasRadio} from '@libs/NetworkState';
@@ -255,7 +254,6 @@ describe('SearchAutocompleteList', () => {
             keys: ONYXKEYS,
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT],
         });
-        initOnyxDerivedValues();
     });
 
     beforeEach(() => {

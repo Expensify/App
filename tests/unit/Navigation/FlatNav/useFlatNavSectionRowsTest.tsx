@@ -62,8 +62,6 @@ const createPostedTransaction = (): Transaction => ({
 
 async function seed({approver, rememberedReportsSearchKey}: {approver: string; rememberedReportsSearchKey: SearchKey}) {
     await Onyx.set(ONYXKEYS.SESSION, {email: CURRENT_USER_EMAIL, accountID: CURRENT_USER_ACCOUNT_ID});
-    // The approval rules are loaded once the app has started, so a later write is a change and not a first load.
-    await Onyx.set(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID, {});
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, createPolicy(approver));
     await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${AWAITING_REPORT_ID}`, createReportAwaitingCurrentUser());
     await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}transaction1`, createPostedTransaction());

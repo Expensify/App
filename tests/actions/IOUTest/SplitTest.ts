@@ -9,7 +9,6 @@ import type {SearchGroupBy} from '@components/Search/types';
 import {putOnHold} from '@libs/actions/IOU/Hold';
 import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {createWorkspace, generatePolicyID, setWorkspaceApprovalMode} from '@libs/actions/Policy/Policy';
 import {addComment} from '@libs/actions/Report';
 import {notifyNewAction} from '@libs/actions/Report/reportActionSubscribers';
@@ -256,7 +255,6 @@ let currencyListProvider: RenderAPI;
 
 beforeAll(() => {
     Onyx.init({keys: ONYXKEYS});
-    initOnyxDerivedValues();
     IntlStore.load(CONST.LOCALES.EN);
     return waitForBatchedUpdates();
 });

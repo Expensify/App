@@ -18,8 +18,8 @@ import OnyxKeys from 'react-native-onyx/dist/OnyxKeys';
 
 import type {ReportAttributesComputeContext, ReportAttributesDependencyValues} from './computeReportAttributes';
 
-import dropUnchangedCollectionMembers from './actions/OnyxDerived/dropUnchangedCollectionMembers';
 import computeReportAttributes, {REPORT_ATTRIBUTES_DEPENDENCIES, resetReportAttributesComputeState} from './computeReportAttributes';
+import dropUnchangedCollectionMembers from './dropUnchangedCollectionMembers';
 import getCollectionDelta from './getCollectionDelta';
 import Log from './Log';
 
@@ -69,7 +69,7 @@ function areDependencyValuesUnchanged(values: ReportAttributesDependencyValues, 
     return true;
 }
 
-/** Builds the same delta the OnyxDerived engine hands a config: the changed members of each collection, and every changed key. */
+/** Builds what changed since the previous compute: the changed members of each collection, and every changed key. */
 function buildComputeContext(values: ReportAttributesDependencyValues, previousValues: ReportAttributesDependencyValues): ReportAttributesComputeContext {
     const triggeredKeys = new Set<OnyxKey>();
     const sourceValues: Record<string, unknown> = {};

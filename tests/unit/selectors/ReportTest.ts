@@ -2,7 +2,14 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
-import {isConciergeDescendantSelector, reportAvatarFieldsSelector, reportAvatarKindSelector, reportParentChainSelector, reportPolicyFieldsSelector} from '@selectors/Report';
+import {
+    hasSentInvoiceReportSelector,
+    isConciergeDescendantSelector,
+    reportAvatarFieldsSelector,
+    reportAvatarKindSelector,
+    reportParentChainSelector,
+    reportPolicyFieldsSelector,
+} from '@selectors/Report';
 
 const REPORT_ID = 'report123';
 const PARENT_REPORT_ID = 'parentReport123';
@@ -209,5 +216,45 @@ describe('isConciergeDescendantSelector', () => {
         // When the selector is applied
         // Then it stops and reports no match
         expect(isConciergeDescendantSelector(REPORT_ID, CONCIERGE_REPORT_ID)(reports)).toBe(false);
+    });
+});
+
+describe('hasSentInvoiceReportSelector', () => {
+    const currentUserAccountID = 1;
+    const otherAccountID = 2;
+    const sentInvoice = createReport({reportID: '1', type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: currentUserAccountID});
+    const receivedInvoice = createReport({reportID: '4', type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: otherAccountID});
+    const expenseReport = createReport({reportID: '2', type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: currentUserAccountID});
+    const invoiceRoom = createReport({reportID: '3', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.INVOICE});
+    const collection = (...reports: Report[]) => Object.fromEntries(reports.map((report) => [`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report]));
+
+    it('should be true when the user has sent an invoice', () => {
+        // Given an invoice the user sent, next to other reports
+        const reports = collection(expenseReport, invoiceRoom, sentInvoice);
+
+        // When the selector runs
+        const hasSentInvoiceReport = hasSentInvoiceReportSelector(reports, currentUserAccountID);
+
+        // Then it is true, so the type filter keeps the invoice option even after the user can no longer send invoices
+        expect(hasSentInvoiceReport).toBe(true);
+    });
+
+    it('should be false when the user has only received invoices', () => {
+        // Given an invoice another account sent to the user, and an invoice room, which is not an invoice itself
+        const reports = collection(expenseReport, invoiceRoom, receivedInvoice);
+
+        // When the selector runs
+        const hasSentInvoiceReport = hasSentInvoiceReportSelector(reports, currentUserAccountID);
+
+        // Then it is false, since a type:invoice search returns only invoices the user sent
+        expect(hasSentInvoiceReport).toBe(false);
+    });
+
+    it('should be false before reports or the session load', () => {
+        // Given no reports, or no accountID to tell the sender by
+        // When the selector runs
+        // Then it is false, so the invoice option is not offered for invoices that can't be attributed to the user
+        expect(hasSentInvoiceReportSelector(undefined, currentUserAccountID)).toBe(false);
+        expect(hasSentInvoiceReportSelector(collection(sentInvoice), undefined)).toBe(false);
     });
 });

@@ -8,7 +8,6 @@ import registerReportActionsPagination from '@libs/registerReportActionsPaginati
 
 import {setDeviceID} from '@userActions/Device';
 import {restoreHomeTodoReview} from '@userActions/HomeTodoReview';
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
 import {deferReportAttributesCompute} from '@userActions/ReportAttributesCompute';
 import {resetActiveTransactionIDsAfterReload} from '@userActions/TransactionThreadNavigation';
 
@@ -84,7 +83,6 @@ export default function () {
             ONYXKEYS.RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED,
             ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED,
             ONYXKEYS.RAM_ONLY_TRIAL_REMINDER_FIRST_SESSION_ACCOUNT_IDS,
-            ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID,
             ONYXKEYS.RAM_ONLY_IS_CHECKING_PUBLIC_ROOM,
             ONYXKEYS.RAM_ONLY_IS_CHECKING_PENDING_WALLET_APPROVAL,
             ONYXKEYS.RAM_ONLY_UPDATE_REQUIRED,
@@ -164,7 +162,6 @@ export default function () {
             ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_TAG_FILTERS_PAGINATION,
             ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE,
             ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS,
-            ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID,
             ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES,
             ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING,
             ONYXKEYS.RAM_ONLY_IS_CHECKING_PUBLIC_ROOM,
@@ -213,8 +210,6 @@ export default function () {
     finishCloudflareSignInFromURL();
 
     startMainQueue();
-
-    initOnyxDerivedValues();
 
     deferReportAttributesCompute();
 

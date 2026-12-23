@@ -4,8 +4,6 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useShouldAddOrReplaceReceipt from '@pages/inbox/report/ReportActionCompose/useShouldAddOrReplaceReceipt';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
@@ -85,7 +83,6 @@ async function renderForTransaction(transaction: Transaction) {
 describe('useShouldAddOrReplaceReceipt', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {
