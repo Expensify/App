@@ -22,12 +22,17 @@ async function cropOrRotateImageWithMaxSize(uri: string, actions: Action[], opti
             if (!image.uri || !Number.isFinite(image.size) || image.size <= 0) {
                 throw new Error('Cannot determine edited receipt size');
             }
+            const isOriginalFallback = 'isOriginalFallback' in image && !!image.isOriginalFallback;
+            // After a resize, an iOS fallback is the unedited original, so accepting it would silently drop the user's edit.
+            if (isOriginalFallback && attempt > 0) {
+                throw new Error('Edited receipt could not be resized');
+            }
             if (image.size <= maxSize) {
                 isAccepted = true;
                 return image;
             }
             // An iOS fallback is the untouched original, so resizing it again would fail the same way.
-            if (attempt === MAX_RESIZE_ATTEMPTS || ('isOriginalFallback' in image && image.isOriginalFallback)) {
+            if (attempt === MAX_RESIZE_ATTEMPTS || isOriginalFallback) {
                 throw new Error('Edited receipt exceeds upload limit');
             }
 

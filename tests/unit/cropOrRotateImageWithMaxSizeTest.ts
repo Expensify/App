@@ -107,6 +107,35 @@ describe('cropOrRotateImageWithMaxSize', () => {
         expect(cropOrRotateImage).toHaveBeenCalledTimes(1);
     });
 
+    it('rejects a native fallback to the original after a resize, without deleting the input', async () => {
+        // Given the first edit is oversized and native manipulation falls back to the smaller original on the resize attempt
+        jest.mocked(cropOrRotateImage)
+            .mockResolvedValueOnce(createImage(maxSize + 1, 'blob:first'))
+            .mockResolvedValueOnce({...createImage(maxSize - 1, inputUri), isOriginalFallback: true});
+
+        // When the resized edit cannot be produced
+        const result = cropOrRotateImageWithMaxSize(inputUri, rotate, options, maxSize);
+
+        // Then the unedited original is not returned as the edit, the rejected output is released and the input is kept
+        await expect(result).rejects.toThrow('Edited receipt could not be resized');
+        expect(cropOrRotateImage).toHaveBeenCalledTimes(2);
+        expect(discardImage).toHaveBeenCalledTimes(1);
+        expect(discardImage).toHaveBeenCalledWith('blob:first');
+    });
+
+    it('keeps accepting a native fallback on the first attempt when it fits', async () => {
+        // Given native manipulation falls back to an original that already fits, before any resize was requested
+        const fallback = {...createImage(maxSize - 1, inputUri), isOriginalFallback: true};
+        jest.mocked(cropOrRotateImage).mockResolvedValueOnce(fallback);
+
+        // When the user edits the receipt
+        const result = await cropOrRotateImageWithMaxSize(inputUri, rotate, options, maxSize);
+
+        // Then the existing fallback behavior is unchanged, so callers can still log it as before
+        expect(result).toBe(fallback);
+        expect(discardImage).not.toHaveBeenCalled();
+    });
+
     it('releases the candidate when its dimensions cannot be read', async () => {
         // Given an oversized output whose dimensions cannot be loaded
         jest.mocked(cropOrRotateImage).mockResolvedValue(createImage(maxSize + 1));
