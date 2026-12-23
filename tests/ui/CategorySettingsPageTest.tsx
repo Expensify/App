@@ -235,7 +235,7 @@ describe('CategorySettingsPage inline fields', () => {
         await openCategorySettings();
 
         // When the Meals category is renamed to Travel followed by a zero-width space, as a pasted name can be
-        await typeAndLeave(nameLabel, `${TRAVEL}​`);
+        await typeAndLeave(nameLabel, `${TRAVEL}\u200B`);
 
         // Then the invisible character is dropped before the check, so the name is caught as a duplicate instead of
         // saving a second category that looks the same
