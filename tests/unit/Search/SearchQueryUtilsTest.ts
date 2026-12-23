@@ -4,6 +4,7 @@ import {generatePolicyID} from '@libs/actions/Policy/Policy';
 import {clearPreservedNavigatorStates, setPreservedNavigatorState} from '@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import {getDisplayDefaultSort, getGroupCurrencyValue, isSearchQuerySavable, getChangedDisplayOptions, getChangedDisplayOptionsCount} from '@libs/SearchDisplayUtils';
 import {TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
+import isDefaultOwnQuery from '@libs/SearchOwnQueryUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -3539,6 +3540,68 @@ describe('SearchQueryUtils', () => {
 
             // Then anyApproval is stripped because Auth only supports it for type:expense
             expect(result).toBe(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}`);
+        });
+    });
+
+    describe('exportFailed date filter', () => {
+        const exportFailedFormKeys = [
+            FILTER_KEYS.EXPORT_FAILED_ON,
+            FILTER_KEYS.EXPORT_FAILED_AFTER,
+            FILTER_KEYS.EXPORT_FAILED_BEFORE,
+            FILTER_KEYS.EXPORT_FAILED_RANGE,
+            FILTER_KEYS.EXPORT_FAILED_NOT,
+        ] as const;
+
+        test.each([
+            {
+                modifier: 'range start',
+                formKey: FILTER_KEYS.EXPORT_FAILED_RANGE,
+                formValue: '2026-11-08',
+                expectedQuery: `type:expense-report ${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}>=2026-11-08`,
+            },
+            {
+                modifier: 'RANGE',
+                formKey: FILTER_KEYS.EXPORT_FAILED_RANGE,
+                formValue: '2026-11-08,2026-11-30',
+                expectedQuery: `type:expense-report ${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}>=2026-11-08 ${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}<=2026-11-30`,
+            },
+            {
+                modifier: 'never',
+                formKey: FILTER_KEYS.EXPORT_FAILED_ON,
+                formValue: CONST.SEARCH.DATE_PRESETS.NEVER,
+                expectedQuery: `type:expense-report ${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.NEVER}`,
+            },
+            {
+                modifier: 'negated never',
+                formKey: FILTER_KEYS.EXPORT_FAILED_NOT,
+                formValue: CONST.SEARCH.DATE_PRESETS.NEVER,
+                expectedQuery: `type:expense-report -${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.NEVER}`,
+            },
+        ])('round-trips the $modifier form on an expense-report search', ({formKey, formValue, expectedQuery}) => {
+            // Given an expense-report search with an exportFailed date filter
+            const filterValues: Partial<SearchAdvancedFiltersForm> = {
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+                [formKey]: formValue,
+            };
+
+            // When the form is converted to a query and back
+            const queryString = buildQueryStringFromFilterFormValues(filterValues);
+            expect(queryString).toBe(expectedQuery);
+
+            const queryJSON = buildSearchQueryJSON(queryString);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            const result = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+
+            // Then the original form key is preserved and the other exportFailed keys are empty
+            expect(result[formKey]).toBe(formValue);
+            for (const otherKey of exportFailedFormKeys) {
+                if (otherKey !== formKey) {
+                    expect(result[otherKey]).toBeUndefined();
+                }
+            }
         });
     });
 
@@ -7439,6 +7502,20 @@ describe('SearchQueryUtils', () => {
             // Then it should, because those actions change the report's approver and workflow dates without changing a transaction
             expect(shouldRefetch).toBe(true);
         });
+
+        test.each([
+            `${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.THIS_MONTH}`,
+            `-${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.NEVER}`,
+        ])('returns true for the %s filter', (filter) => {
+            // Given a query filtered by the export failure date, whose matches change when an export fails, succeeds or is reconciled
+            const queryJSON = buildSearchQueryJSON(`type:expense-report ${filter}`);
+
+            // When checking whether report actions should refetch it
+            const shouldRefetch = queryJSON && shouldRefetchSearchOnReportActionChange(queryJSON);
+
+            // Then it should, because each of those exports adds a report action and changes the report's export failure date
+            expect(shouldRefetch).toBe(true);
+        });
     });
 
     describe('queryHasViolationFilter', () => {
@@ -7778,6 +7855,46 @@ describe('SearchQueryUtils', () => {
             }
 
             expect(isDefaultExpensesQuery(queryJSON)).toBe(false);
+        });
+    });
+
+    describe('isDefaultOwnQuery', () => {
+        const ACCOUNT_ID = 18439984;
+        const parse = (query: string) => {
+            const queryJSON = buildSearchQueryJSON(query);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+            return queryJSON;
+        };
+
+        test('returns true for the own query of the given type, ignoring footer filters', () => {
+            // Given the My reports and My expenses queries of the current user, one with footer filters
+            const myReports = parse(`type:expense-report from:${ACCOUNT_ID}`);
+            const myExpenses = parse(`type:expense from:${ACCOUNT_ID} footer-total:billable footer-currency:EUR`);
+
+            // When checking them against their own type
+            // Then both are the bare own query
+            expect(isDefaultOwnQuery(myReports, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, ACCOUNT_ID)).toBe(true);
+            expect(isDefaultOwnQuery(myExpenses, CONST.SEARCH.DATA_TYPES.EXPENSE, ACCOUNT_ID)).toBe(true);
+        });
+
+        test.each([
+            ['another person in From', `type:expense-report from:${ACCOUNT_ID + 1}`],
+            ['several people in From', `type:expense-report from:${ACCOUNT_ID},${ACCOUNT_ID + 1}`],
+            ['a negated From', `type:expense-report -from:${ACCOUNT_ID}`],
+            ['the own From repeated as negated', `type:expense-report from:${ACCOUNT_ID} -from:${ACCOUNT_ID}`],
+            ['a second From with another person', `type:expense-report from:${ACCOUNT_ID} from:${ACCOUNT_ID + 1}`],
+            ['a negated From before the own From', `type:expense-report -from:${ACCOUNT_ID + 1} from:${ACCOUNT_ID}`],
+            ['no From', 'type:expense-report'],
+            ['an extra filter', `type:expense-report from:${ACCOUNT_ID} status:draft`],
+            ['a groupBy', `type:expense-report from:${ACCOUNT_ID} groupBy:from`],
+            ['another type', `type:expense from:${ACCOUNT_ID}`],
+        ])('returns false for a query with %s', (_name, query) => {
+            // Given a query that is not exactly the own expense reports search
+            // When checking it
+            // Then it is not the bare own query, so its empty state stays the generic one
+            expect(isDefaultOwnQuery(parse(query), CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, ACCOUNT_ID)).toBe(false);
         });
     });
 
