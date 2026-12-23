@@ -25,7 +25,7 @@ function useRankingTableValueColumn(secondaryMetric: SearchChartMetric): Ranking
                 const averageDuration = getAverageDuration(item);
                 return averageDuration === undefined
                     ? CONST.INSIGHTS.NO_CHANGE_PLACEHOLDER
-                    : DateUtils.formatDurationInHoursOrDays(averageDuration, averageDuration, translate, numberFormat);
+                    : DateUtils.formatDurationInHoursOrDays(Math.max(averageDuration, 1), averageDuration, translate, numberFormat);
             },
         };
     }
