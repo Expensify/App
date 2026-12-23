@@ -33,12 +33,24 @@ let latestStoredRequestIDs = new Set<number>();
 // When the counter is 0, any callback must be from a cross-tab storage event,
 // so it is safe to reconcile deletions from the leader tab.
 let pendingOnyxWrites = 0;
+// Guards against our own null write to PERSISTED_ONGOING_REQUESTS for non-persistable
+// in-memory requests so the synchronous Onyx echo does not clear ongoingRequest.
+let isClearingPersistedOngoingRequest = false;
 
 function trackOnyxWrite<T>(promise: Promise<T>): Promise<T> {
     pendingOnyxWrites++;
     return promise.finally(() => {
         pendingOnyxWrites--;
     });
+}
+
+function clearPersistedOngoingRequestOnDisk(writeFn: () => Promise<unknown>) {
+    isClearingPersistedOngoingRequest = true;
+    try {
+        trackOnyxWrite(writeFn());
+    } finally {
+        isClearingPersistedOngoingRequest = false;
+    }
 }
 
 function getClientRequestIndex(request: {requestIndex?: number; requestID?: number}): number | undefined {
@@ -212,6 +224,13 @@ Onyx.connectWithoutView({
 Onyx.connectWithoutView({
     key: ONYXKEYS.PERSISTED_ONGOING_REQUESTS,
     callback: (val) => {
+        if (val == null && isClearingPersistedOngoingRequest) {
+            Log.info('[PersistedRequests] Ignoring ongoingRequest null echo for non-persistable request', false, {
+                ongoingCommand: ongoingRequest?.command ?? 'null',
+            });
+            return;
+        }
+
         const requestIndex = val ? getClientRequestIndex(val) : undefined;
         if (requestIndex != null && knownOngoingRequestIDs.has(requestIndex)) {
             Log.info('[PersistedRequests] Ignoring ongoingRequest that is an own-write', false, {
@@ -439,9 +458,7 @@ function updateOngoingRequest<TKey extends OnyxKey>(newRequest: Request<TKey>) {
         return;
     }
 
-    trackOnyxWrite(Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null)).finally(() => {
-        ongoingRequest = newRequest as AnyRequest;
-    });
+    clearPersistedOngoingRequestOnDisk(() => Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null));
 }
 
 function processNextRequest(): AnyRequest | null {
@@ -497,14 +514,12 @@ function processNextRequest(): AnyRequest | null {
             }),
         );
     } else {
-        trackOnyxWrite(
+        clearPersistedOngoingRequestOnDisk(() =>
             Onyx.multiSet({
                 [ONYXKEYS.PERSISTED_REQUESTS]: persistedRequests,
                 [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: null,
             }),
-        ).finally(() => {
-            ongoingRequest = nextRequest;
-        });
+        );
     }
 
     // Return the local reference, not `ongoingRequest`. The Onyx.multiSet above
