@@ -42,7 +42,7 @@ import type {AnchorPosition} from '@src/styles';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 import type IconAsset from '@src/types/utils/IconAsset';
-import type {PressEvent, WebElement} from '@src/types/utils/PlatformTypes';
+import type {PressEvent, WebElement, WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 import type WithSentryLabel from '@src/types/utils/SentryLabel';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
@@ -537,7 +537,7 @@ function BasePopoverMenu({
         if (!isVisible || !isRadioButtonMode) {
             return;
         }
-        const handleKeyDown = (e: KeyboardEvent) => {
+        const handleKeyDown = (e: WebKeyboardEvent) => {
             // Native Tab focus must finish before a searchable menu updates its logical focus.
             // Otherwise, focus synchronization moves to the selected row first and the browser advances past it.
             if (isSearchEnabled && e.key === CONST.KEYBOARD_SHORTCUTS.TAB.shortcutKey) {

@@ -4,7 +4,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import usePrevious from '@hooks/usePrevious';
 
 // eslint-disable-next-line @dword-design/import-alias/prefer-alias
-import {doesReportContainRequestsFromMultipleUsers, getDisplayNameForParticipant, getReportOrDraftReport} from '@libs/ReportUtils';
+import {getDisplayNameForParticipant, getReportOrDraftReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -71,6 +71,7 @@ import {formatTaxRateName} from './PolicyUtils/tax';
 import stripFollowupListFromHtml from './ReportActionFollowupUtils/stripFollowupListFromHtml';
 import {getOriginalMessage, getReportActionHtml, getReportActionMessage, getReportActionText, getTextFromHtml} from './ReportActionMessageUtils';
 import {isActionOfType, isDynamicExternalWorkflowApproveFailedAction, isModifiedExpenseAction, isMoneyRequestAction} from './ReportActionTypeGuards';
+import {doesReportContainRequestsFromMultipleUsers} from './ReportTransactions';
 import StringUtils from './StringUtils';
 import {getAutoReportingOffsetDisplayName, parseAutoReportingOffset} from './SubmissionScheduleUtils';
 import {getWorkArrangementLabel} from './WorkArrangementUtils';
@@ -3432,8 +3433,7 @@ function hasRequestFromCurrentAccount(report: OnyxEntry<Report>, currentAccountI
     const reportActions = Object.values(getAllReportActions(reportID));
     if (reportActions.length === 0) {
         // In case the reportActions of the report have not been loaded, we will check based on the transactions.
-        const resolvedReport = getReportOrDraftReport({reportID, report});
-        return doesReportContainRequestsFromMultipleUsers(resolvedReport, true);
+        return doesReportContainRequestsFromMultipleUsers(report, true);
     }
 
     return reportActions.some((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.IOU && action.actorAccountID === currentAccountID && !isDeletedAction(action));
@@ -3827,7 +3827,7 @@ function getExportIntegrationActionFragments(
 
     const isPending = reportAction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
     const originalMessage = getOriginalMessage(reportAction);
-    const {label, markedManually, automaticAction} = originalMessage ?? {};
+    const {label, markedManually, automaticAction, didReuseExistingRecords} = originalMessage ?? {};
     const displayLabel = integrationName ?? label ?? '';
     const reimbursableUrls = originalMessage?.reimbursableUrls ?? [];
     const nonReimbursableUrls = originalMessage?.nonReimbursableUrls ?? [];
@@ -3883,7 +3883,9 @@ function getExportIntegrationActionFragments(
 
     if (reimbursableUrls.length || nonReimbursableUrls.length || travelBillingUrls.length) {
         result.push({
-            text: translate('report.actions.type.exportedToIntegration.automaticActionThree'),
+            text: translate(
+                didReuseExistingRecords ? 'report.actions.type.exportedToIntegration.automaticActionThreeExistingRecord' : 'report.actions.type.exportedToIntegration.automaticActionThree',
+            ),
             url: '',
         });
     }

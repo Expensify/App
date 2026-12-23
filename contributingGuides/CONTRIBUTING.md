@@ -69,6 +69,12 @@ Please be aware that compensation for any support in solving an issue is provide
 
 Contributors are eligible to be paid via Expensify 18 months after they were first assigned to a job. More details at [PAYMENT_VIA_EXPENSIFY.md](https://github.com/Expensify/App/blob/main/contributingGuides/PAYMENT_VIA_EXPENSIFY.md)
 
+### Job price
+- **Standard job price:** $175
+- **Help Wanted job price:** $250
+
+**Direct assignments pay the standard job price.** This applies if you are assigned to an issue without `Help Wanted`, even if the title later shows a higher price. The Help Wanted job price applies only if the label was added before a contributor was assigned. If the work is harder than described, the assigned C+ must request a price increase, and an Expensify employee must approve it.
+
 ### Lost access to your Upwork account
 If you lose access to your Upwork account for any reason, we cannot pay you until Upwork reactivates it. Reasons include a suspended account, a closed account or a failed identity check. We do not pay through any other method while the account is inactive. Contact Upwork Support to restore your account. When your account is active again, comment on the GitHub issue to ask for payment. 
 
