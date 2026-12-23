@@ -1214,6 +1214,35 @@ describe('reportAttributes compute — policy change code flow', () => {
             // Then the thread is recomputed with Bob's report, so it shows his new name
             expect(renamedReports).toEqual([bobReport, paymentThread]);
         });
+
+        it.each([
+            ['recomputes a task whose edited title mentions the account', mentionHTML(BOB_ACCOUNT_ID), true],
+            ['keeps a task whose title only mentions other accounts', mentionHTML(ALICE_ACCOUNT_ID), false],
+        ])('%s when that account is renamed', (_, taskTitle, isRecomputed) => {
+            // Given a task whose title was edited to mention a user. The parent action still holds the original
+            // title, so only the task's own reportName refers to the mentioned user.
+            const task = createMock<Report>({
+                reportID: 'child',
+                policyID: 'policy1',
+                type: CONST.REPORT.TYPE.TASK,
+                reportName: taskTitle,
+                parentReportID: 'alice',
+                parentReportActionID: 'action1',
+                participants: {},
+            });
+            const parentReportAction = createMock<ReportAction>({
+                reportActionID: 'action1',
+                actorAccountID: ALICE_ACCOUNT_ID,
+                message: [{type: 'COMMENT', text: 'Original title', html: 'Original title'}],
+            });
+            const reportActions: OnyxCollection<ReportActions> = {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}alice`]: {action1: parentReportAction}};
+
+            // When Bob is renamed
+            const renamedReports = getReportsRenamedBy(bobRenamed, task, reportActions);
+
+            // Then the task is recomputed only when its title mentions Bob, so it shows his new name
+            expect(renamedReports).toEqual(isRecomputed ? [bobReport, task] : [bobReport]);
+        });
     });
 
     describe('accountIDToName', () => {

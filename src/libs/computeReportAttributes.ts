@@ -198,13 +198,15 @@ const doesValueReferenceAccountIDs = (value: unknown, accountIDs: Set<number>): 
 };
 
 // A thread is named after its parent action, which can name its actor, users it mentions, accounts in its
-// originalMessage (like an approver), or, for payment actions, the parent report's submitter.
+// originalMessage (like an approver), or, for payment actions, the parent report's submitter. We also check the
+// thread's own name, because a task is named after its title, which can mention users and changes when edited.
 const doesThreadNameReferenceAccountIDs = (report: Report, accountIDs: Set<number>, reports: OnyxCollection<Report>, reportActions: OnyxCollection<ReportActions>): boolean => {
     const parentReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`];
     const parentReportAction = getParentReportAction(report, reportActions);
     const originalMessage: unknown = getOriginalMessage(parentReportAction);
     const originalMessageValues: unknown[] = originalMessage && typeof originalMessage === 'object' ? Object.values(originalMessage) : [];
     return [
+        report.reportName,
         parentReportAction?.actorAccountID,
         parentReportAction?.delegateAccountID,
         parentReport?.ownerAccountID,
