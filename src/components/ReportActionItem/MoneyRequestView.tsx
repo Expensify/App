@@ -1757,7 +1757,9 @@ function MoneyRequestView({
                             updateParams={updateParams}
                             policy={policy}
                             taxAmount={actualTaxAmount ?? 0}
-                            expenseAmount={actualAmount ?? 0}
+                            isFromExpenseReport={isExpenseOrBillReport(transactionReport)}
+                            isFromTrackedExpense={isExpenseUnreported}
+                            allowNegative={allowNegativeAmount}
                             currency={currency}
                             label={taxAmountDescription}
                         />

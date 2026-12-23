@@ -199,10 +199,18 @@ function getDistanceRateTaxUpdates(
  * Returns the maximum allowed tax amount (in the smallest currency units) for a transaction,
  * i.e. the tax computed from the selected tax rate (or the policy default) and the expense amount.
  * Used to validate manually entered tax amounts so they can't exceed the calculated tax.
- *
- * @param taxableAmount - Displayed expense amount in the smallest currency units. Defaults to the transaction's magnitude when display-sign context is unavailable.
+ * Uses the same display-sign context as getAmount; callers without that context retain the magnitude default.
  */
-function getCalculatedTaxAmount(policy: OnyxEntry<Policy>, transaction: OnyxEntry<Transaction>, currency: string, decimals: number, taxableAmount = getAmount(transaction)): number {
+function getCalculatedTaxAmount(
+    policy: OnyxEntry<Policy>,
+    transaction: OnyxEntry<Transaction>,
+    currency: string,
+    decimals: number,
+    isFromExpenseReport = false,
+    isFromTrackedExpense = false,
+    allowNegative = false,
+): number {
+    const taxableAmount = getAmount(transaction, isFromExpenseReport, isFromTrackedExpense, allowNegative);
     const taxCode = transaction?.taxCode ?? getDefaultTaxCode(policy, transaction, currency) ?? '';
     const taxPercentage = getTaxValue(policy, transaction, taxCode) ?? '';
     return convertToBackendAmount(calculateTaxAmount(taxPercentage, taxableAmount, decimals));

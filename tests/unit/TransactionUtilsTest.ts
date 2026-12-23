@@ -2552,22 +2552,27 @@ describe('TransactionUtils', () => {
 
     describe('getCalculatedTaxAmount', () => {
         it.each([
-            {amount: -10500, modifiedAmount: undefined, taxableAmount: undefined, expected: 500},
-            {amount: 10500, modifiedAmount: undefined, taxableAmount: undefined, expected: 500},
-            {amount: 10500, modifiedAmount: undefined, taxableAmount: -10500, expected: -500},
-            {amount: -10500, modifiedAmount: undefined, taxableAmount: 10500, expected: 500},
-            {amount: 10500, modifiedAmount: -21000, taxableAmount: undefined, expected: 1000},
-            {amount: -10500, modifiedAmount: 21000, taxableAmount: -21000, expected: -1000},
-            {amount: 10500, modifiedAmount: undefined, taxableAmount: 0, expected: 0},
-        ])('calculates the bound from the supplied display amount or defaults to a magnitude: %o', ({amount, modifiedAmount, taxableAmount, expected}) => {
-            // Given a transaction with 5% inclusive tax and an optional displayed amount
+            {amount: -10500, expected: 500},
+            {amount: 10500, expected: 500},
+            {amount: 10500, isFromExpenseReport: true, expected: -500},
+            {amount: -10500, isFromExpenseReport: true, expected: 500},
+            {amount: 10500, isFromTrackedExpense: true, expected: -500},
+            {amount: -10500, isFromTrackedExpense: true, expected: 500},
+            {amount: 10500, isFromExpenseReport: true, isFromTrackedExpense: true, expected: -500},
+            {amount: 10500, modifiedAmount: -21000, expected: 1000},
+            {amount: -10500, modifiedAmount: 21000, isFromExpenseReport: true, expected: -1000},
+            {amount: 10500, modifiedAmount: 0, isFromExpenseReport: true, expected: 0},
+            {amount: 0, isFromTrackedExpense: true, expected: 0},
+            {amount: 10500, allowNegative: true, expected: -500},
+        ])('calculates the bound from the transaction with display-sign context: %o', ({amount, modifiedAmount, isFromExpenseReport, isFromTrackedExpense, allowNegative, expected}) => {
+            // Given a stored transaction with 5% inclusive tax and its display-sign flags
             const policy = {...createRandomPolicy(1), taxRates: CONST.DEFAULT_TAX};
             const transaction = generateTransaction({amount, modifiedAmount, currency: CONST.CURRENCY.USD, taxCode: 'id_TAX_RATE_1'});
 
-            // When calculating the bound with or without display-sign context
-            const calculatedTax = TransactionUtils.getCalculatedTaxAmount(policy, transaction, CONST.CURRENCY.USD, 2, taxableAmount);
+            // When the helper reads the transaction amount with those flags
+            const calculatedTax = TransactionUtils.getCalculatedTaxAmount(policy, transaction, CONST.CURRENCY.USD, 2, isFromExpenseReport, isFromTrackedExpense, allowNegative);
 
-            // Then explicit amounts retain their sign and zero, while existing callers retain the magnitude default
+            // Then expense/tracked amounts use their displayed sign and modified value, while other callers retain the magnitude default
             expect(calculatedTax).toBe(expected);
         });
     });

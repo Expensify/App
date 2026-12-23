@@ -948,7 +948,7 @@ describe('saved expense inline fields', () => {
             outputCurrency: CONST.CURRENCY.USD,
             taxRates: {name: 'Tax', defaultExternalID: TAX_CODE, defaultValue: '10%', foreignTaxDefault: TAX_CODE, taxes: {[TAX_CODE]: {name: 'VAT', value: '10%'}}},
         };
-        const taxedTransaction: Transaction = {...transaction, amount: 5500, taxCode: TAX_CODE, taxAmount: 300};
+        const taxedTransaction: Transaction = {...transaction, amount: -5500, taxCode: TAX_CODE, taxAmount: -300};
         const renderTaxAmount = (taxCode: string = TAX_CODE) =>
             renderField(
                 <TaxAmountInputField
@@ -956,7 +956,8 @@ describe('saved expense inline fields', () => {
                     updateParams={updateParams}
                     policy={taxPolicy}
                     taxAmount={300}
-                    expenseAmount={5500}
+                    isFromExpenseReport
+                    isFromTrackedExpense={false}
                     currency={CONST.CURRENCY.USD}
                     label="Tax amount"
                 />,

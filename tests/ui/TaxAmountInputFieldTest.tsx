@@ -14,7 +14,7 @@ import React from 'react';
 import createMock from '../utils/createMock';
 
 const mockUpdateTaxAmount = jest.fn();
-const mockGetCalculatedTaxAmount = jest.fn((amount: number): number => (amount < 0 ? -95 : 95));
+const mockGetCalculatedTaxAmount = jest.fn((isNegative: boolean): number => (isNegative ? -95 : 95));
 const FOCUS_EVENT = {nativeEvent: {target: 1}};
 
 jest.mock('@hooks/useUpdateTransactionTaxAmount', () => () => ({updateTaxAmount: mockUpdateTaxAmount}));
@@ -28,16 +28,24 @@ jest.mock('@hooks/useCurrencyList', () => ({
     useCurrencyListActions: () => ({getCurrencyDecimals: () => 2, convertToDisplayString: (amount: number) => `${amount}`}),
 }));
 jest.mock('@libs/TransactionUtils', () => ({
-    getCalculatedTaxAmount: (_policy: unknown, _transaction: unknown, _currency: string, _decimals: number, amount: number) => mockGetCalculatedTaxAmount(amount),
+    getCalculatedTaxAmount: (
+        _policy: unknown,
+        transaction: Transaction,
+        _currency: string,
+        _decimals: number,
+        isFromExpenseReport: boolean,
+        isFromTrackedExpense: boolean,
+        allowNegative: boolean,
+    ) => mockGetCalculatedTaxAmount((isFromExpenseReport || isFromTrackedExpense || allowNegative) && transaction.amount > 0),
 }));
 
 describe('TaxAmountInputField', () => {
     beforeEach(() => {
         mockUpdateTaxAmount.mockClear();
-        mockGetCalculatedTaxAmount.mockImplementation((amount: number) => (amount < 0 ? -95 : 95));
+        mockGetCalculatedTaxAmount.mockImplementation((isNegative: boolean) => (isNegative ? -95 : 95));
     });
 
-    const renderField = ({taxAmount = -95, expenseAmount = -1000} = {}) =>
+    const renderField = ({taxAmount = -95, expenseAmount = -1000, isFromExpenseReport = true, isFromTrackedExpense = false} = {}) =>
         render(
             <NavigationContainer>
                 <TaxAmountInputField
@@ -45,7 +53,8 @@ describe('TaxAmountInputField', () => {
                     updateParams={createMock<MoneyRequestUpdateParams>({})}
                     policy={undefined}
                     taxAmount={taxAmount}
-                    expenseAmount={expenseAmount}
+                    isFromExpenseReport={isFromExpenseReport}
+                    isFromTrackedExpense={isFromTrackedExpense}
                     currency={CONST.CURRENCY.USD}
                     label="Tax amount"
                 />
@@ -136,6 +145,27 @@ describe('TaxAmountInputField', () => {
 
         // Then the signed tax is saved
         expect(mockUpdateTaxAmount).toHaveBeenCalledWith(expected);
+    });
+
+    it.each([
+        {typedAmount: '-0.40', shouldSave: true},
+        {typedAmount: '0.40', shouldSave: false},
+    ])('uses tracked-expense context to validate tax $typedAmount', ({typedAmount, shouldSave}) => {
+        // Given an unreported refund with no saved tax and no expense report
+        renderField({taxAmount: 0, expenseAmount: -1000, isFromExpenseReport: false, isFromTrackedExpense: true});
+
+        // When tax is entered and saved
+        fireEvent(screen.getByLabelText('Tax amount'), 'focus', FOCUS_EVENT);
+        fireEvent.changeText(screen.getByLabelText('Tax amount'), typedAmount);
+        fireEvent(screen.getByLabelText('Tax amount'), 'blur');
+
+        // Then tracked context supplies the negative limit without an explicit displayed amount
+        if (shouldSave) {
+            expect(mockUpdateTaxAmount).toHaveBeenCalledWith(-40);
+        } else {
+            expect(mockUpdateTaxAmount).not.toHaveBeenCalled();
+            expect(screen.getByText('iou.error.invalidTaxAmount: -95')).toBeOnTheScreen();
+        }
     });
 
     it.each(['-0.01', '0.01'])('rejects nonzero tax %s when the calculated limit is zero', (typedAmount) => {
