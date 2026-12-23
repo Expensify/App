@@ -620,6 +620,7 @@ describe('SearchActions', () => {
                           successData: [],
                           failureData: [],
                           parameters: {transactionID, reportID, comment: 'rejecting', rejectedActionReportActionID: 'rejectedAction1', rejectedCommentReportActionID: 'rejectedComment1'},
+                          urlToNavigateBack: undefined,
                       }
                     : undefined,
             );
