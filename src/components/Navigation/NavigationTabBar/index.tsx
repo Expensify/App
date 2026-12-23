@@ -24,6 +24,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
+import type {LayoutChangeEvent} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import React from 'react';
@@ -48,9 +49,12 @@ const WIDE_LAYOUT_ROW_COUNT = 7;
 type NavigationTabBarProps = {
     selectedTab: ValueOf<typeof NAVIGATION_TABS>;
     shouldShowFloatingButtons?: boolean;
+
+    /** Called with the layout of the narrow bar, which the More menu takes its width from */
+    onNarrowBarLayout?: (event: LayoutChangeEvent) => void;
 };
 
-function NavigationTabBar({selectedTab, shouldShowFloatingButtons = true}: NavigationTabBarProps) {
+function NavigationTabBar({selectedTab, shouldShowFloatingButtons = true, onNarrowBarLayout}: NavigationTabBarProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [isDebugModeEnabled] = useOnyx(ONYXKEYS.IS_DEBUG_MODE_ENABLED);
@@ -178,6 +182,7 @@ function NavigationTabBar({selectedTab, shouldShowFloatingButtons = true}: Navig
             {shouldShowDebugTabView && <DebugTabView selectedTab={selectedTab} />}
             <View
                 style={[styles.navigationTabBarContainer, isInLandscapeMode && styles.navigationTabBarContainerLandscape]}
+                onLayout={onNarrowBarLayout}
                 testID="NavigationTabBar"
             >
                 {isFlatNavEnabled ? (

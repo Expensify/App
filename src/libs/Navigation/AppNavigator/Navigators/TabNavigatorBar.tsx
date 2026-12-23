@@ -64,6 +64,7 @@ function TabNavigatorBar({state}: Pick<BottomTabBarProps, 'state'>) {
     const prevShouldHide = usePrevious(shouldHide);
     const stateKey = `${state.index}-${isAtRoot}`;
     const [animationDoneKey, setAnimationDoneKey] = useState(stateKey);
+    const [narrowBarWidth, setNarrowBarWidth] = useState<number>();
 
     const tabChanged = prevTabIndex !== state.index;
     const shouldApplyDelay = !tabChanged && prevShouldHide && !shouldHide;
@@ -110,6 +111,7 @@ function TabNavigatorBar({state}: Pick<BottomTabBarProps, 'state'>) {
                     <NavigationTabBar
                         selectedTab={selectedTab}
                         shouldShowFloatingButtons={!shouldHideNarrowBar}
+                        onNarrowBarLayout={(event) => setNarrowBarWidth(event.nativeEvent.layout.width)}
                     />
                 </View>
                 {/* A sibling of the bar rather than its child, so the menu is laid out over the whole tab navigator. */}
@@ -117,6 +119,8 @@ function TabNavigatorBar({state}: Pick<BottomTabBarProps, 'state'>) {
                     <TabNavigatorBarMoreMenu
                         focusedRouteKey={focusedRouteKey}
                         isFocusedTabAtRoot={isAtRoot}
+                        // The portrait bar spans the window like the card, so only the landscape bar, sized to its items, gives the card its width.
+                        tabBarWidth={isInLandscapeMode ? narrowBarWidth : undefined}
                     />
                 )}
             </>

@@ -82,6 +82,9 @@ type MoreMenuPopoverProps = {
 
     /** Width of the icon of each item in the tab bar, which the card takes its width from where the bar is sized to its items */
     tabBarItemIconWidths: number[];
+
+    /** Width of a bar sized to its items that starts at the left inset, as the JS bar of narrow web in landscape, which the card takes as its own */
+    tabBarWidth?: number;
 };
 
 const SENTRY_LABELS: Record<MoreMenuItem['id'], SentryLabel> = {
@@ -100,7 +103,7 @@ function getMoreMenuRowBackgroundColor(isActive: boolean, isPressed: boolean, th
     return isPressed ? theme.highlightBG : theme.componentBG;
 }
 
-function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedTabRouteName, tabBarItemIconWidths}: MoreMenuPopoverProps) {
+function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedTabRouteName, tabBarItemIconWidths, tabBarWidth}: MoreMenuPopoverProps) {
     const {translate} = useLocalize();
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -253,6 +256,7 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
                 <NativeDrivenAnimated.View
                     style={[
                         styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, tabBarHorizontalInset, cardLeftInset, cardRightInset, areaSideInsets.left, areaSideInsets.right),
+                        tabBarWidth !== undefined && StyleUtils.getWidthStyle(tabBarWidth),
                         styles.moreMenuCardTransformOrigin(isVerticalBarOnLeft(verticalBarEdge)),
                         styles.flexShrink1,
                         isFloatingButtonGlassAvailable && styles.moreMenuCardGlass,

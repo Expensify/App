@@ -17,12 +17,15 @@ type TabNavigatorBarMoreMenuProps = {
 
     /** Whether the focused tab shows its root screen, the only one with the bar under it */
     isFocusedTabAtRoot: boolean;
+
+    /** Width of the bar in landscape, where it is sized to its items rather than spanning the window */
+    tabBarWidth?: number;
 };
 
 /** Only a native bar sized to its items narrows the card by their icons, and the JS bar is not one. */
 const TAB_BAR_ITEM_ICON_WIDTHS: number[] = [];
 
-function TabNavigatorBarMoreMenu({focusedRouteKey, isFocusedTabAtRoot}: TabNavigatorBarMoreMenuProps) {
+function TabNavigatorBarMoreMenu({focusedRouteKey, isFocusedTabAtRoot, tabBarWidth}: TabNavigatorBarMoreMenuProps) {
     const {moreMenuState} = useMoreMenuState();
     const {closeMoreMenu} = useMoreMenuActions();
     const {currentSearchKey} = useSearchQueryContext();
@@ -47,7 +50,12 @@ function TabNavigatorBarMoreMenu({focusedRouteKey, isFocusedTabAtRoot}: TabNavig
     // drawn again without a press once the window is narrow again.
     useEffect(() => closeMoreMenu, [closeMoreMenu]);
 
-    return <MoreMenu tabBarItemIconWidths={TAB_BAR_ITEM_ICON_WIDTHS} />;
+    return (
+        <MoreMenu
+            tabBarItemIconWidths={TAB_BAR_ITEM_ICON_WIDTHS}
+            tabBarWidth={tabBarWidth}
+        />
+    );
 }
 
 export default TabNavigatorBarMoreMenu;
