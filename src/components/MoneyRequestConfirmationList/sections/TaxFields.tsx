@@ -5,6 +5,7 @@ import DropdownFieldRow from '@components/DropdownFieldRow';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
+import {recordFocusedConfirmationField, useRestoreConfirmationFieldFocus} from '@components/MoneyRequestConfirmationList/focusManager';
 import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
@@ -68,6 +69,7 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
     const {isEditingSplitBill, isDiscardModalVisible, setEmptyTaxAmountTransactionID, fieldViewRefs, onActiveFieldChange} = useConfirmationFields();
     const taxAmountFieldRef = useRef<AmountEditingRef>(null);
     const taxAmountInputRef = useRef<BaseTextInputRef | null>(null);
+    useRestoreConfirmationFieldFocus(transactionID, 'taxAmount', taxAmountInputRef);
 
     const taxSlice = useTransactionSelector(transactionID, taxSliceSelector);
     const {baseTransaction} = useSplitDraftBaseTransaction(transactionID);
@@ -263,7 +265,10 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
                             disabled={didConfirm}
                             // The input reads `readOnly` over `disabled`, so the confirmed lock has to be repeated here.
                             readOnly={didConfirm || isDiscardModalVisible}
-                            onFocus={() => onActiveFieldChange?.(taxAmountInputRef)}
+                            onFocus={() => {
+                                onActiveFieldChange?.(taxAmountInputRef);
+                                recordFocusedConfirmationField(transactionID, 'taxAmount');
+                            }}
                         />
                     </AmountFormField>
                 </View>

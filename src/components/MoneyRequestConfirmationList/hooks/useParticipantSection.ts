@@ -22,6 +22,7 @@ function useParticipantSection({
     isTypeSplit,
     isTypeInvoice,
     isTimeRequest,
+    shouldAllowParticipantEdit = false,
     shouldHideToSection,
     shouldShowReadOnlySplits,
     isDiscardModalVisible,
@@ -72,8 +73,8 @@ function useParticipantSection({
 
     // A per diem expense can move to another workspace with per diem: the picker only lists those, and the selection resets
     // the form to the new workspace's rates.
-    const isFromGlobalCreateAndCanEditParticipant = !!transaction?.isFromGlobalCreate && !isTimeRequest;
-    const canEditParticipant = isFromGlobalCreateAndCanEditParticipant && !isTestReceipt && (!isRestrictedToPreferredPolicy || isTypeInvoice);
+    const isAllowedToEditParticipant = (!!transaction?.isFromGlobalCreate || shouldAllowParticipantEdit) && !isTimeRequest;
+    const canEditParticipant = isAllowedToEditParticipant && !isTestReceipt && (!isRestrictedToPreferredPolicy || isTypeInvoice);
     const isManualRequest = transaction?.iouRequestType === CONST.IOU.REQUEST_TYPE.MANUAL;
     const shouldForceTopEmptySections = iouType === CONST.IOU.TYPE.CREATE || isManualRequest || isScanRequest;
 

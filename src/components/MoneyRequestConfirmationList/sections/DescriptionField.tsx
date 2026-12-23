@@ -3,6 +3,7 @@ import MentionReportContext from '@components/HTMLEngineProvider/HTMLRenderers/M
 import MenuItem from '@components/MenuItem';
 import MenuItemFieldHTML from '@components/MenuItem/presets/MenuItemFieldHTML';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
+import {recordFocusedConfirmationField, useRestoreConfirmationFieldFocus} from '@components/MoneyRequestConfirmationList/focusManager';
 import {ShowContextMenuActionsContext, ShowContextMenuStateContext} from '@components/ShowContextMenuContext';
 import TextInput from '@components/TextInput';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
@@ -74,6 +75,7 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = '', 
     // top border and label — into view rather than just the inner text area.
     const fieldContainerRef = useRef<ComponentRef<typeof View>>(null);
     const descriptionInputRef = useRef<BaseTextInputRef | null>(null);
+    const shouldRestoreDescriptionFocus = useRestoreConfirmationFieldFocus(transactionID, 'description', descriptionInputRef);
 
     const descriptionState = useTransactionSelector(transactionID, descriptionStateSelector);
     const rawDescription = descriptionState?.description ?? '';
@@ -178,6 +180,7 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = '', 
                                     sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.DESCRIPTION_FIELD}
                                     onChangeText={handleDescriptionInputChange}
                                     onFocus={() => {
+                                        recordFocusedConfirmationField(transactionID, 'description');
                                         scrollFocusedInputIntoView?.(fieldContainerRef.current);
                                         onActiveFieldChange?.(descriptionInputRef);
                                     }}
@@ -192,6 +195,7 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = '', 
                                     excludedMarkdownStyles={!policy ? ['mentionReport'] : []}
                                     hint={descriptionHint}
                                     shouldRenderHintAsHTML={!!descriptionHint}
+                                    shouldAllowFocusInLandscapeMode={shouldRestoreDescriptionFocus}
                                 />
                             </View>
                         ) : (

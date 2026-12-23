@@ -21,6 +21,9 @@ type MoneyRequestConfirmationListProps = {
     /** Opens the participant picker owned by the page. */
     onOpenParticipantPicker: () => void;
 
+    /** Whether the Share Submit flow can edit its participant without setting isFromGlobalCreate. */
+    shouldAllowParticipantEdit?: boolean;
+
     /** The payment method the SettlementButton chose. */
     onSendMoney?: (paymentMethod: PaymentMethodType | undefined) => Promise<void>;
 
