@@ -1,10 +1,11 @@
 /** Checks the native statement WebView's navigation and message boundaries. */
 import {fireEvent, render} from '@testing-library/react-native';
 
-import type * as NativeWalletStatementModal from '@components/WalletStatementModal/index.native';
+import type * as NativeWalletStatementModal from '@components/WalletStatementModal';
 import handleWalletStatementNavigation from '@components/WalletStatementModal/walletNavigationUtils';
 
 import CONST from '@src/CONST';
+import mockOnyxKeys from '@src/ONYXKEYS';
 
 import type {WebViewProps} from 'react-native-webview';
 import type {ShouldStartLoadRequestEvent, WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
@@ -16,7 +17,7 @@ import {WebView} from 'react-native-webview';
 
 import createMock from '../utils/createMock';
 
-const {default: WalletStatementModal} = jest.requireActual<typeof NativeWalletStatementModal>('../../src/components/WalletStatementModal/index.native');
+const {default: WalletStatementModal} = jest.requireActual<typeof NativeWalletStatementModal>('../../src/components/WalletStatementModal/index');
 const {createOnShouldStartLoadWithRequest} = jest.requireActual<typeof WebViewShared>('react-native-webview/src/WebViewShared');
 
 jest.mock('react-native-webview', () => ({
@@ -29,7 +30,7 @@ jest.mock('react-native-webview', () => ({
 }));
 jest.mock('@components/WalletStatementModal/walletNavigationUtils', () => jest.fn());
 jest.mock('@components/ActivityIndicator', () => () => null);
-jest.mock('@hooks/useOnyx', () => (key: string) => [key === 'session' ? {authToken: 'test-wallet-token', accountID: 123} : undefined, {status: 'loaded'}]);
+jest.mock('@hooks/useOnyx', () => (key: string) => [key === mockOnyxKeys.SESSION ? {authToken: 'test-wallet-token', accountID: 123} : undefined, {status: 'loaded'}]);
 jest.mock('@hooks/usePersonalDetails', () => ({usePersonalDetailsByIDs: () => [undefined, {status: 'loaded'}]}));
 jest.mock('@hooks/useDelegateAccountID', () => () => undefined);
 jest.mock('@hooks/useThemeStyles', () => () => ({fullScreenLoading: {}}));
@@ -123,7 +124,7 @@ describe('WalletStatementModal on native', () => {
         '[]',
         'true',
         '123',
-        '"STATEMENT_NAVIGATE"',
+        JSON.stringify(CONST.WALLET.WEB_MESSAGE_TYPE.STATEMENT),
         '{}',
         JSON.stringify({type: 'UNKNOWN', url: PAY_SOMEONE_MESSAGE.url}),
         JSON.stringify({type: CONST.WALLET.WEB_MESSAGE_TYPE.STATEMENT}),
@@ -199,7 +200,7 @@ describe('WalletStatementModal on native', () => {
         // When an invalid or non-HTTP statement URL reaches the component
         const {webView} = renderModal(statementPageURL);
 
-        // Then no WebView can load it with the user's authentication header
+        // Then the WebView does not send the user's session token to that URL.
         expect(webView).toBeNull();
     });
 

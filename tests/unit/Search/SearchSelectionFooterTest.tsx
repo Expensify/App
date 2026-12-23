@@ -523,6 +523,51 @@ describe('SearchSelectionFooter', () => {
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 1, total: 300, currency: CONST.CURRENCY.USD, isTotalLoading: false}));
         });
 
+        it('leaves out an expense unchecked out of a group checked while collapsed', async () => {
+            // Given Missing category, holding three expenses worth 500, checked while collapsed, and Y, worth 100, then unchecked out of it under another group
+            mockCurrentSearchResults.current = {
+                data: {[missingCategoryKey]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 3, total: 500, currency: CONST.CURRENCY.USD}},
+            };
+            mockSelectedTransactions.current = {
+                [missingCategoryKey]: {
+                    ...buildSelectedGroup(-500, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 500}),
+                    uncheckedRows: {Y: {...buildSelectedTransaction(CONST.CURRENCY.USD), transaction: createMock<Transaction>({transactionID: 'transactionY'})}},
+                },
+            };
+
+            // When the footer shows the selection
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 3, 500)} />);
+            await waitForBatchedUpdates();
+
+            // Then the group's own figures lose Y, which the group's entry no longer stands for
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 2, total: 400, currency: CONST.CURRENCY.USD}));
+        });
+
+        it('takes an expense unchecked out of a group checked while collapsed off the union of the groups', async () => {
+            // Given both groups checked while collapsed, Missing category holding X and Y and Receipt required holding X, and Y, worth 100, then unchecked
+            mockCurrentSearchResults.current = {
+                data: {
+                    [missingCategoryKey]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 2, total: 400, currency: CONST.CURRENCY.USD},
+                    [receiptRequiredKey]: {violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: 1, total: 300, currency: CONST.CURRENCY.USD},
+                },
+            };
+            mockSelectedTransactions.current = {
+                [missingCategoryKey]: {
+                    ...buildSelectedTransaction(CONST.CURRENCY.USD),
+                    uncheckedRows: {Y: {...buildSelectedTransaction(CONST.CURRENCY.USD), transaction: createMock<Transaction>({transactionID: 'transactionY'})}},
+                },
+                [receiptRequiredKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+            };
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 2, 400)} />);
+            await waitForBatchedUpdates();
+
+            // When the server answers for the union, which still holds Y, since the groups' query can't leave it out
+            await answerUnionRequest(2, 400);
+
+            // Then the footer takes Y off the union's figures, leaving X
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 1, total: 300, currency: CONST.CURRENCY.USD, isTotalLoading: false}));
+        });
+
         it('asks for the union again when a group gains an expense, even while the groups total stays the same', async () => {
             // Given both groups checked and their union asked for
             mockSelectedTransactions.current = {
@@ -1851,6 +1896,38 @@ describe('SearchSelectionFooter', () => {
             expect(mockCapturedFooterProps.current).toEqual(
                 expect.objectContaining({count: 87, countType: CONST.SEARCH.FOOTER_COUNT.REPORTS, defaultCountType: CONST.SEARCH.FOOTER_COUNT.REPORTS}),
             );
+        });
+
+        it('defaults a bill search to the report count', async () => {
+            // Given a bill search whose metadata carries both an expense count and a report count
+            setSearchQuery('type:bill');
+            mockSelectedTransactions.current = {};
+
+            // When the footer renders for the whole search
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 5, 8500, CONST.SEARCH.DATA_TYPES.BILL, 2)} />);
+            await waitForBatchedUpdates();
+
+            // Then it defaults to the report count instead of the expense count
+            expect(mockCapturedFooterProps.current).toEqual(
+                expect.objectContaining({count: 2, countType: CONST.SEARCH.FOOTER_COUNT.REPORTS, defaultCountType: CONST.SEARCH.FOOTER_COUNT.REPORTS}),
+            );
+        });
+
+        it('counts selected bill reports rather than their expenses', async () => {
+            // Given one selected bill report that holds two line items
+            setSearchQuery('type:bill');
+            mockSelectedTransactions.current = {
+                transaction1: buildSelectedTransaction(CONST.CURRENCY.USD, undefined, -4000, 'bill1'),
+                transaction2: buildSelectedTransaction(CONST.CURRENCY.USD, undefined, -3400, 'bill1'),
+            };
+            mockSelectedReports.current = [{...buildSelectedReport('bill1', -7400), type: CONST.REPORT.TYPE.BILL}];
+
+            // When the footer counts the selection
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 5, 8500, CONST.SEARCH.DATA_TYPES.BILL, 2)} />);
+            await waitForBatchedUpdates();
+
+            // Then it reports one selected report instead of two expenses
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 1, countType: CONST.SEARCH.FOOTER_COUNT.REPORTS, total: 7400, currency: CONST.CURRENCY.USD}));
         });
 
         it('defaults an expense search to the expense count', async () => {

@@ -2,6 +2,7 @@ import {beforeEach} from '@jest/globals';
 
 import Permissions from '@libs/Permissions';
 import {getTransactionViolations, hasWarningTypeViolation, isViolationDismissed} from '@libs/TransactionUtils';
+import {hasVisibleViolationsForUser} from '@libs/TransactionUtils/violations';
 import ViolationsUtils, {
     filterReceiptViolations,
     getIsViolationFixed,
@@ -3802,11 +3803,16 @@ describe('getViolationsOnyxData', () => {
             expect(result.value).not.toContainEqual(inactiveVendorViolation);
         });
 
-        it('removes an existing violation when the vendor feature is disabled (no accounting connection)', () => {
+        it('removes an existing violation when the vendor feature is disabled (QBO export type changed)', () => {
             policy = createMock<Policy>({
                 requiresTag: false,
                 requiresCategory: false,
-                connections: {},
+                connections: {
+                    [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                        config: {nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL},
+                        data: {vendors: [{id: 'vActive', name: 'Acme Co', currency: 'USD'}]},
+                    },
+                },
             });
             transaction.comment = {...transaction.comment, vendor: {externalID: 'vActive', wasManuallySet: true}};
             const result = ViolationsUtils.getViolationsOnyxData({
@@ -3973,7 +3979,7 @@ describe('getViolationsOnyxData', () => {
                 expect(result.value).not.toContainEqual(inactiveVendorViolation);
             });
 
-            it('keeps an existing violation when the Intacct export switches to Vendor Bill with the beta disabled', () => {
+            it('removes an existing violation when the Intacct export switches to Vendor Bill with the beta disabled', () => {
                 isBetaEnabledSpy.mockImplementation(() => false);
                 policy = policyWithIntacctVendorFeature(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL);
                 transaction.comment = {...transaction.comment, vendor: {externalID: 'iv-missing', wasManuallySet: true}};
@@ -3988,7 +3994,7 @@ describe('getViolationsOnyxData', () => {
                     hasDependentTags: false,
                     isInvoiceTransaction: false,
                 });
-                expect(result.value).toContainEqual(inactiveVendorViolation);
+                expect(result.value).not.toContainEqual(inactiveVendorViolation);
             });
         });
 
@@ -4193,17 +4199,19 @@ describe('getViolationsOnyxData', () => {
 
     // ViolationsUtils takes the resolved beta as a boolean from its caller. These tests go through
     // the real Permissions.isBetaEnabled so the override precedence that produces that boolean stays
-    // covered. Business Central is used because it is still gated behind the beta, unlike QBO which
-    // is generally available.
+    // covered. QuickBooks Desktop still requires the vendor matching beta.
     describe('vendorMatching beta overrides', () => {
-        const policyWithBusinessCentralVendorFeature = () =>
+        const policyWithQBDVendorFeature = () =>
             createMock<Policy>({
                 requiresTag: false,
                 requiresCategory: false,
                 connections: {
-                    [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: {
-                        config: {isConfigured: true},
-                        data: {vendors: [{id: 'bcActive', name: 'Contoso Supplies'}]},
+                    [CONST.POLICY.CONNECTIONS.NAME.QBD]: {
+                        config: createMock({
+                            apiProvider: CONST.QUICKBOOKS_DESKTOP_CONFIG.API_PROVIDER.CODAT,
+                            export: {nonReimbursable: CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD},
+                        }),
+                        data: {vendors: [{id: 'qbdActive', name: 'Contoso Supplies', currency: 'USD', email: ''}]},
                     },
                 },
             });
@@ -4215,9 +4223,9 @@ describe('getViolationsOnyxData', () => {
             ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled,
                 ownerLogin: undefined,
-                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'bcMissing', wasManuallySet: true}}},
+                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'qbdMissing', wasManuallySet: true}}},
                 transactionViolations,
-                policy: policyWithBusinessCentralVendorFeature(),
+                policy: policyWithQBDVendorFeature(),
                 policyTagList: policyTags,
                 policyCategories,
                 hasDependentTags: false,
@@ -4228,9 +4236,9 @@ describe('getViolationsOnyxData', () => {
             ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled,
                 ownerLogin: undefined,
-                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'bcMissing', wasManuallySet: true}}},
+                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'qbdMissing', wasManuallySet: true}}},
                 transactionViolations: [inactiveVendorViolation],
-                policy: policyWithBusinessCentralVendorFeature(),
+                policy: policyWithQBDVendorFeature(),
                 policyTagList: policyTags,
                 policyCategories,
                 hasDependentTags: false,
@@ -4255,8 +4263,8 @@ describe('getViolationsOnyxData', () => {
             expect(result.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
         });
 
-        it('applies the violation for Business Central even when the beta is pinned off locally', async () => {
-            // Given an account with the beta pinned off locally
+        it('skips the violation when the beta is on for the account but pinned off locally', async () => {
+            // Given an account with the beta that pinned it off locally
             await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.VENDOR_MATCHING]);
             await Onyx.set(ONYXKEYS.BETA_OVERRIDES, {[CONST.BETAS.VENDOR_MATCHING]: false});
             await waitForBatchedUpdates();
@@ -4264,18 +4272,22 @@ describe('getViolationsOnyxData', () => {
             // When violations are recomputed for a transaction whose vendor is missing
             const result = getViolationsForMissingVendor(resolveVendorMatchingBeta([CONST.BETAS.VENDOR_MATCHING], {[CONST.BETAS.VENDOR_MATCHING]: false}));
 
-            // Then the violation is still applied because workspace Vendors is available across accounting connections
-            expect(result.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
+            // Then the override wins and the violation is left out
+            expect(result.value).not.toEqual(expect.arrayContaining([expect.objectContaining({name: CONST.VIOLATIONS.INACTIVE_VENDOR})]));
         });
 
-        it('keeps an existing violation for Business Central while betas load and after they load with the beta off', () => {
+        it('leaves an existing violation alone while the account betas have not loaded yet, and clears it once they load with the beta off', () => {
             // Given a transaction that already carries a server-fired violation
-            // When violations are recomputed before and after betas load
+            // When violations are recomputed before the betas are known
             const beforeBetasLoad = getViolationsForExistingInactiveVendor(undefined);
+
+            // Then the violation survives, because treating an unknown beta as off would strip it
             expect(beforeBetasLoad.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
 
+            // And once the betas have loaded and the beta really is off, the same call clears it.
+            // Matching on the name alone, so that changing the violation's flags cannot pass for removing it
             const afterBetasLoad = getViolationsForExistingInactiveVendor(false);
-            expect(afterBetasLoad.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
+            expect(afterBetasLoad.value).not.toEqual(expect.arrayContaining([expect.objectContaining({name: CONST.VIOLATIONS.INACTIVE_VENDOR})]));
         });
     });
 
@@ -5202,12 +5214,12 @@ describe('hasVisibleViolationsForUser', () => {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [missingCategoryViolation],
         };
 
-        const result = ViolationsUtils.hasVisibleViolationsForUser(undefined, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+        const result = hasVisibleViolationsForUser(undefined, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
         expect(result).toBe(false);
     });
 
     it('should return false when violations is null', () => {
-        const result = ViolationsUtils.hasVisibleViolationsForUser(mockReport, undefined, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+        const result = hasVisibleViolationsForUser(mockReport, undefined, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
         expect(result).toBe(false);
     });
 
@@ -5216,30 +5228,32 @@ describe('hasVisibleViolationsForUser', () => {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [missingCategoryViolation],
         };
 
-        const result = ViolationsUtils.hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, []);
+        const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, []);
         expect(result).toBe(false);
     });
 
     it('should return false when no violations exist for transactions', () => {
         const violations = {};
 
-        const result = ViolationsUtils.hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+        const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
         expect(result).toBe(false);
     });
 
     it('should return true when violations are visible to submitter', () => {
+        // Given a missing category violation, which shouldShowViolation shows to everyone while the category isn't being analyzed
         const violations = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [missingCategoryViolation],
         };
 
-        // Mock shouldShowViolation to return true for missing category
-        jest.spyOn(require('@src/libs/TransactionUtils/violations'), 'shouldShowViolation').mockReturnValue(true);
+        // When checking visibility for the current user
+        const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
 
-        const result = ViolationsUtils.hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+        // Then it is visible
         expect(result).toBe(true);
     });
 
     it('should return false when violations are hidden from submitter', () => {
+        // Given only a RECEIPT_NOT_SMART_SCANNED notice, which shouldShowViolation shows to policy members only (the current user isn't in mockPolicy)
         const violations = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [
                 {
@@ -5249,19 +5263,15 @@ describe('hasVisibleViolationsForUser', () => {
             ],
         };
 
-        // Mock shouldShowViolation to return false for RECEIPT_NOT_SMART_SCANNED (hidden from submitter)
-        jest.spyOn(require('@src/libs/TransactionUtils/violations'), 'shouldShowViolation').mockImplementation((report, policy, violationName) => {
-            if (violationName === CONST.VIOLATIONS.RECEIPT_NOT_SMART_SCANNED) {
-                return false; // Hidden from submitter
-            }
-            return true;
-        });
+        // When checking visibility for the current user
+        const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
 
-        const result = ViolationsUtils.hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+        // Then nothing is visible
         expect(result).toBe(false);
     });
 
     it('should return true when at least one violation is visible', () => {
+        // Given a transaction with a hidden RECEIPT_NOT_SMART_SCANNED notice and a visible missing category violation
         const violations = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [
                 {
@@ -5272,21 +5282,15 @@ describe('hasVisibleViolationsForUser', () => {
             ],
         };
 
-        jest.spyOn(require('@src/libs/TransactionUtils/violations'), 'shouldShowViolation').mockImplementation((report, policy, violationName) => {
-            if (violationName === CONST.VIOLATIONS.RECEIPT_NOT_SMART_SCANNED) {
-                return false;
-            }
-            if (violationName === CONST.VIOLATIONS.MISSING_CATEGORY) {
-                return true;
-            }
-            return true;
-        });
+        // When checking visibility for the current user
+        const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
 
-        const result = ViolationsUtils.hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+        // Then the missing category violation makes the result true
         expect(result).toBe(true);
     });
 
     it('should handle multiple transactions correctly', () => {
+        // Given a hidden RECEIPT_NOT_SMART_SCANNED notice on the first transaction and a visible missing category violation on the second
         const secondTransactionID = 'test-transaction-456';
         const secondTransaction = createMock<Transaction>({
             transactionID: secondTransactionID,
@@ -5307,17 +5311,10 @@ describe('hasVisibleViolationsForUser', () => {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${secondTransactionID}`]: [missingCategoryViolation],
         };
 
-        jest.spyOn(require('@src/libs/TransactionUtils/violations'), 'shouldShowViolation').mockImplementation((report, policy, violationName) => {
-            if (violationName === CONST.VIOLATIONS.RECEIPT_NOT_SMART_SCANNED) {
-                return false;
-            }
-            if (violationName === CONST.VIOLATIONS.MISSING_CATEGORY) {
-                return true;
-            }
-            return true;
-        });
+        // When checking both transactions
+        const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction, secondTransaction]);
 
-        const result = ViolationsUtils.hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction, secondTransaction]);
+        // Then the second transaction's violation makes the result true
         expect(result).toBe(true);
     });
 });

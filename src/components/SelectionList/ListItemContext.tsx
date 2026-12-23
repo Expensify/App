@@ -44,8 +44,8 @@ const ListItemContext = createContext<ListItemContextValue>({
 const ListItemHoverContext = createContext<boolean>(false);
 
 /**
- * Whether a single-select row takes the option role. A SelectionListWithSections row gets it from the same prop that
- * decides whether the list is a listbox. Rows outside one get `true`, so they are options unless their own prop opts out.
+ * Whether a single-select row takes the option role. A list row gets it from the same prop that decides whether the
+ * list is a listbox. Rows rendered outside a list get `true`, so they are options unless their own prop opts out.
  */
 const ListItemOptionRoleContext = createContext<boolean>(true);
 

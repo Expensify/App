@@ -8,6 +8,7 @@ import type {
     DeleteMembersFromWorkspaceParams,
     OpenPolicyMemberProfilePageParams,
     OpenWorkspaceMembersPageParams,
+    QueueBulkExportPolicyMembersParams,
     QueueBulkTransferPolicyBillingOwnerParams,
     RequestWorkspaceOwnerChangeParams,
     UpdatePolicyMemberDisplayNameParams,
@@ -22,16 +23,26 @@ import * as ErrorUtils from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
+import {rand64} from '@libs/NumberUtils';
 import Parser from '@libs/Parser';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
 import type {PersonalDetailsOnyxUpdate} from '@libs/PersonalDetailsUtils';
 import * as PhoneNumber from '@libs/PhoneNumber';
-import {canRoleCreateExpenses, getDefaultApprover, getOwnerChangePayerSuccessData, hasDynamicExternalWorkflow, isControlPolicy, isPolicyAdmin, isSubmitPolicy} from '@libs/PolicyUtils';
+import {
+    canRoleCreateExpenses,
+    canRoleWriteAccounting,
+    getDefaultApprover,
+    getOwnerChangePayerSuccessData,
+    hasDynamicExternalWorkflow,
+    isControlPolicy,
+    isSubmitPolicy,
+} from '@libs/PolicyUtils';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import * as ReportUtils from '@libs/ReportUtils';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
 import {buildApproverChainFromRules, getApproverChainKey, getApproversFromImportedApprovers} from '@libs/WorkflowUtils';
 
+import {markExportInitiatedLocally} from '@userActions/Export';
 import * as FormActions from '@userActions/FormActions';
 import type {DisplayNamePersonalDetails} from '@userActions/PersonalDetails';
 import {buildOptimisticDisplayNameDetails} from '@userActions/PersonalDetails';
@@ -56,10 +67,9 @@ import type {
 } from '@src/types/onyx';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
 import type {ImportedSpreadsheetApprover} from '@src/types/onyx/ImportedSpreadsheetMemberData';
-import type {JoinWorkspaceResolution} from '@src/types/onyx/OriginalMessage';
 import type {ApprovalRule} from '@src/types/onyx/Policy';
 import type {NotificationPreference, Participant} from '@src/types/onyx/Report';
-import type {OnyxData} from '@src/types/onyx/Request';
+import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -105,6 +115,7 @@ function hasPolicyAdminsRoomsAccess(role: string | undefined): boolean {
         role === CONST.POLICY.ROLE.CARD_ADMIN ||
         role === CONST.POLICY.ROLE.PEOPLE_ADMIN ||
         role === CONST.POLICY.ROLE.PAYMENTS_ADMIN ||
+        role === CONST.POLICY.ROLE.INTEGRATION_ADMIN ||
         role === CONST.POLICY.ROLE.EDITOR
     );
 }
@@ -300,15 +311,30 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
     const owner = policy?.owner ?? ReportUtils.getPersonalDetailsForAccountID(policy?.ownerAccountID).login ?? '';
     const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
 
-    const adminLoginList = loginList.filter((login) => isPolicyAdmin(policy, login, false));
-    const connections = [CONST.POLICY.CONNECTIONS.NAME.XERO, CONST.POLICY.CONNECTIONS.NAME.QBO, CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, CONST.POLICY.CONNECTIONS.NAME.QBD];
+    const accountingWriterLoginList = loginList.filter((login) => canRoleWriteAccounting(policy?.employeeList?.[login]?.role));
+    const connections = [
+        CONST.POLICY.CONNECTIONS.NAME.XERO,
+        CONST.POLICY.CONNECTIONS.NAME.QBO,
+        CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
+        CONST.POLICY.CONNECTIONS.NAME.QBD,
+        CONST.POLICY.CONNECTIONS.NAME.RILLET,
+        CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
+        CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+        CONST.POLICY.CONNECTIONS.NAME.ODOO,
+        CONST.POLICY.CONNECTIONS.NAME.DIGITS,
+        CONST.POLICY.CONNECTIONS.NAME.COUNT,
+        CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
+        CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS,
+        CONST.POLICY.CONNECTIONS.NAME.CERTINIA,
+    ];
 
-    if (!adminLoginList.length) {
+    if (!accountingWriterLoginList.length) {
         return {optimisticData, successData, failureData};
     }
     for (const connection of connections) {
-        const exporter = policy?.connections?.[connection]?.config?.export?.exporter;
-        if (!exporter || !adminLoginList.includes(exporter)) {
+        const config = policy?.connections?.[connection]?.config;
+        const exporter = config && 'export' in config ? config.export?.exporter : undefined;
+        if (!exporter || !accountingWriterLoginList.includes(exporter)) {
             continue;
         }
 
@@ -351,7 +377,7 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
     }
 
     const exporter = policy?.connections?.netsuite?.options?.config?.exporter;
-    if (exporter && adminLoginList.includes(exporter)) {
+    if (exporter && accountingWriterLoginList.includes(exporter)) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: policyKey,
@@ -714,7 +740,7 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
         },
     ];
 
-    if (newRole !== CONST.POLICY.ROLE.ADMIN) {
+    if (!canRoleWriteAccounting(newRole)) {
         const preferredExporterOnyxData = resetAccountingPreferredExporter(
             policy,
             memberRoles.map((member) => member.email),
@@ -1560,7 +1586,9 @@ function openWorkspaceMembersPage(policyID: string, clientMemberEmails: string[]
         clientMemberEmails: JSON.stringify(clientMemberEmails),
     };
 
-    API.read(READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, params);
+    API.read(READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, params, {
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`, value: {hasOnceLoaded: true}}],
+    });
 }
 
 function openPolicyMemberProfilePage(policyID: string, accountID: number) {
@@ -1677,7 +1705,7 @@ function acceptJoinRequest(reportID: string | undefined, reportAction: OnyxEntry
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
             value: {
                 [reportAction.reportActionID]: {
-                    originalMessage: {choice: '' as JoinWorkspaceResolution},
+                    originalMessage: {choice: ''},
                     pendingAction: null,
                 },
             },
@@ -1739,7 +1767,7 @@ function declineJoinRequest(reportID: string | undefined, reportAction: OnyxEntr
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
             value: {
                 [reportAction.reportActionID]: {
-                    originalMessage: {choice: '' as JoinWorkspaceResolution},
+                    originalMessage: {choice: ''},
                     pendingAction: null,
                 },
             },
@@ -1778,6 +1806,44 @@ function downloadMembersCSV(policyID: string, shouldIncludeApprovers: boolean, o
     }
 
     fileDownload(translate, ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_MEMBERS_CSV}), fileName, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
+}
+
+function queueBulkExportPolicyMembers(policyIDs: string[]): string {
+    const exportID = rand64();
+    const onyxKey = `${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${exportID}` as const;
+
+    const optimisticData: AnyOnyxUpdate[] = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: onyxKey,
+            value: {
+                state: CONST.EXPORT_DOWNLOAD.STATE.PREPARING,
+                exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV,
+            },
+        },
+    ];
+
+    const failureData: AnyOnyxUpdate[] = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: onyxKey,
+            value: {
+                state: CONST.EXPORT_DOWNLOAD.STATE.FAILED,
+                exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV,
+            },
+        },
+    ];
+
+    const params: QueueBulkExportPolicyMembersParams = {
+        policyIDList: policyIDs.join(','),
+        exportID,
+    };
+
+    markExportInitiatedLocally(exportID);
+
+    API.write(WRITE_COMMANDS.QUEUE_BULK_EXPORT_POLICY_MEMBERS, params, {optimisticData, failureData});
+
+    return exportID;
 }
 
 function clearInviteDraft(policyID: string) {
@@ -1878,6 +1944,7 @@ export {
     declineJoinRequest,
     importPolicyMembers,
     downloadMembersCSV,
+    queueBulkExportPolicyMembers,
     clearInviteDraft,
     buildRoomMembersOnyxData,
     openPolicyMemberProfilePage,

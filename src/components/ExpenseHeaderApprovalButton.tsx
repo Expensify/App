@@ -34,7 +34,10 @@ type ExpenseHeaderApprovalButtonProps = {
     isDelegateAccessRestricted: boolean;
 
     /** Callback when approval is confirmed */
-    onApprove: (isFullApproval: boolean) => void;
+    onApprove: (isFullApproval: boolean, menuHidden?: Promise<void>) => void | Promise<void>;
+
+    /** Set it when onApprove reads Onyx, so the held expenses menu runs it at the press and passes menuHidden */
+    shouldPassMenuHidden?: boolean;
 
     /** The anchor alignment of the popover menu */
     anchorAlignment?: AnchorAlignment;
@@ -150,6 +153,7 @@ function ExpenseHeaderApprovalButton({
     isAnyTransactionOnHold,
     isDelegateAccessRestricted,
     onApprove,
+    shouldPassMenuHidden,
     anchorAlignment,
     moneyRequestReport,
     transactions,
@@ -174,8 +178,9 @@ function ExpenseHeaderApprovalButton({
     if (shouldShowDropdown) {
         const hasOnlyHeldExpenses = hasOnlyHeldExpensesReportUtils(transactions);
         const approvalOptions = getApprovalDropdownOptions({
-            onPartialApprove: () => onApprove(false),
-            onFullApprove: () => onApprove(true),
+            onPartialApprove: (menuHidden) => onApprove(false, menuHidden),
+            onFullApprove: (menuHidden) => onApprove(true, menuHidden),
+            shouldPassMenuHidden,
             translate,
             illustrations,
             moneyRequestReport,

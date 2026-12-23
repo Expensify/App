@@ -1,6 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
-import {SearchQueryContext} from '@components/Search/SearchContextDefinitions';
+import {SearchQueryActionsContext, SearchQueryContext} from '@components/Search/SearchContextDefinitions';
 import SearchQueryProvider from '@components/Search/SearchQueryProvider';
 
 import {setFlatNavSectionLastSearchKey} from '@libs/actions/FlatNav';
@@ -178,6 +178,51 @@ describe('SearchQueryProvider policy updates', () => {
         const reconciliationKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
         expect(result.current.suggestedSearches).not.toBe(firstSuggestedSearches);
         expect(result.current.suggestedSearches[reconciliationKey]?.searchQuery).toBe(getSuggestedSearches(mockAccountID, undefined, true)[reconciliationKey].searchQuery);
+    });
+});
+
+describe('SearchQueryProvider actions', () => {
+    beforeEach(() => {
+        mockAccountID = 1;
+        mockEmail = '';
+        mockIsFlatNavEnabled = false;
+        mockPolicies = undefined;
+        mockNavigationListeners.clear();
+        mockRootState = undefined;
+    });
+
+    it('keeps the same actions value when the user switches to another search, and reads the new search key from it', () => {
+        // Given the user is on the Expenses tab of Spend
+        const suggestedSearches = getSuggestedSearches(mockAccountID);
+        const {EXPENSES, REPORTS} = CONST.SEARCH.SEARCH_KEYS;
+        setSearchRoute(suggestedSearches[EXPENSES].searchQuery, undefined, EXPENSES);
+        const {result} = renderHook(() => ({actions: useContext(SearchQueryActionsContext), query: useContext(SearchQueryContext)}), {wrapper: SearchQueryProvider});
+        const firstActions = result.current.actions;
+        expect(firstActions.getCurrentSearchKey()).toBe(EXPENSES);
+
+        // When they switch to the Reports tab
+        setSearchRoute(suggestedSearches[REPORTS].searchQuery, undefined, REPORTS);
+        expect(result.current.query.currentSearchKey).toBe(REPORTS);
+
+        // Then the actions are the same object, so the charts mounted on hidden tabs don't render again, and the getter they already hold returns the new key
+        expect(result.current.actions).toBe(firstActions);
+        expect(firstActions.getCurrentSearchKey()).toBe(REPORTS);
+    });
+});
+
+describe('Search query actions without a provider', () => {
+    it('reports no search key, so a component rendered outside the provider can still call the actions', () => {
+        // Given a component that reads the actions outside SearchQueryProvider, where only the context default is available
+        const {result} = renderHook(() => useContext(SearchQueryActionsContext));
+
+        // When it asks for a search key and resets the query, as a chart press or a filter change does
+        const currentSearchKey = result.current.getCurrentSearchKey();
+        const searchKeyForQuery = result.current.getSearchKeyForQuery(buildSearchQueryJSON(buildSearchQueryString()));
+
+        // Then there is no key to add to a link, and nothing throws, because no search is current outside the provider
+        expect(currentSearchKey).toBeUndefined();
+        expect(searchKeyForQuery).toBeUndefined();
+        expect(() => result.current.setShouldResetSearchQuery(true)).not.toThrow();
     });
 });
 
@@ -489,7 +534,7 @@ describe('My expenses', () => {
     });
 });
 
-describe('Missing receipt', () => {
+describe('Missing receipt and Out of policy', () => {
     beforeEach(() => {
         mockEmail = '';
         mockIsFlatNavEnabled = false;
@@ -499,7 +544,7 @@ describe('Missing receipt', () => {
         mockPolicies = buildPolicies({});
     });
 
-    it('offers Missing receipt with the flatNav and accountingWorkflows betas', () => {
+    it('offers Missing receipt and Out of policy with the flatNav and accountingWorkflows betas', () => {
         // Given both betas
         mockIsFlatNavEnabled = true;
         mockIsAccountingWorkflowsEnabled = true;
@@ -507,34 +552,37 @@ describe('Missing receipt', () => {
         // When the provider builds the suggested searches
         const suggestedSearches = renderSuggestedSearches();
 
-        // Then Missing receipt is one of them, so its query resolves to its key and opens Exceptions
+        // Then both are among them, so their queries resolve to their keys and open Exceptions and Audit
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]).toBeDefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]).toBeDefined();
     });
 
     it.each([
         ['flatNav', true, false],
         ['accountingWorkflows', false, true],
-    ])('does not offer Missing receipt with only the %s beta', (_, isFlatNavEnabled, isAccountingWorkflowsEnabled) => {
-        // Given only one of the two betas Missing receipt needs
+    ])('does not offer Missing receipt or Out of policy with only the %s beta', (_, isFlatNavEnabled, isAccountingWorkflowsEnabled) => {
+        // Given only one of the two betas these searches need
         mockIsFlatNavEnabled = isFlatNavEnabled;
         mockIsAccountingWorkflowsEnabled = isAccountingWorkflowsEnabled;
 
         // When the provider builds the suggested searches
         const suggestedSearches = renderSuggestedSearches();
 
-        // Then Missing receipt is left out, so its query stays keyless instead of being stored under a search the user doesn't have
+        // Then both are left out, so their queries stay keyless instead of being stored under a search the user doesn't have
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]).toBeUndefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]).toBeUndefined();
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]).toBeDefined();
     });
 
-    it('offers Missing receipt while the betas are still loading', () => {
+    it('offers Missing receipt and Out of policy while the betas are still loading', () => {
         // Given betas that are not loaded yet
         mockIsFlatNavEnabled = undefined;
 
         // When the provider builds the suggested searches
         const suggestedSearches = renderSuggestedSearches();
 
-        // Then Missing receipt stays, so a link opened by then keeps its key instead of losing it for good
+        // Then both stay, so a link opened by then keeps its key instead of losing it for good
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]).toBeDefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]).toBeDefined();
     });
 });

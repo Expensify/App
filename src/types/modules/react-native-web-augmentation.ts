@@ -1,22 +1,21 @@
+import type {WebStyle} from '@src/types/utils/WebStyle';
+
 /**
  * Adds the DOM props and CSS properties that react-native-web accepts to React Native's types.
  *
- * @types/react-native-web used to merge its whole web type surface into React Native's types globally. That widened
- * properties React Native already declares (`display`, `position`, `fontSize`, ...), which the Strict TypeScript API
- * rejects. This adds back only the keys the app uses that React Native does not declare at all, with
- * react-native-web's own value types. Web values for keys React Native does declare go through `toViewStyle` or
+ * react-native-web's own global types merge its whole web type surface into React Native's types, widening properties
+ * React Native already declares (`display`, `position`, `fontSize`, ...), which the Strict TypeScript API rejects. So
+ * tsconfig doesn't load them, and this adds back only the keys the app uses that React Native does not declare at all, with
+ * the value types of `WebStyle` and react-native-web's props. Web values for keys React Native does declare go through `toViewStyle` or
  * `toTextStyle` from `@libs/WebOnlyStyleUtils` instead.
  *
  * This is a .ts file and not a .d.ts on purpose: skipLibCheck skips declaration files, which would hide a key that
  * conflicts with React Native's own declaration.
  */
-import type {
-    PressableStateCallbackType as WebPressableStateCallbackType,
-    TextInputProps as WebTextInputProps,
-    TextProps as WebTextProps,
-    ViewProps as WebViewProps,
-    WebStyle,
-} from 'react-native-web';
+import type {StateCallbackType as WebPressableStateCallbackType} from 'react-native-web/dist/exports/Pressable/index.js';
+import type {TextProps as WebTextProps} from 'react-native-web/dist/exports/Text/types.js';
+import type {TextInputProps as WebTextInputProps} from 'react-native-web/dist/exports/TextInput/types.js';
+import type {ViewProps as WebViewProps} from 'react-native-web/dist/exports/View/types.js';
 
 type WebOnlyStyleKey =
     | 'appearance'
@@ -50,7 +49,7 @@ type WebOnlyStyleKey =
     | 'willChange'
     | 'wordBreak';
 
-type WebOnlyViewPropKey = 'accessibilityControls' | 'accessibilityHasPopup' | 'dataSet' | 'href' | 'hrefAttrs' | 'lang' | 'onMouseDown' | 'onMouseMove' | 'onMouseUp' | 'onWheel';
+type WebOnlyViewPropKey = 'aria-controls' | 'aria-haspopup' | 'dataSet' | 'href' | 'hrefAttrs' | 'lang' | 'onMouseDown' | 'onMouseMove' | 'onMouseUp' | 'onWheel';
 
 /**
  * React Native declares these on View with its own event types, which conflict with react-native-web's DOM handler
