@@ -101,8 +101,8 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
         isSettled(moneyRequestReport);
     const wiseSandboxTransferState = canSimulateWiseEvents ? latestWiseSandboxTransferState : undefined;
 
-    // The More button stretches across a narrow header with no primary action, so a wrapper makes it share that width with the Wise sandbox button.
-    const shouldSecondaryActionsShareWidth = !!wiseSandboxTransferState && !shouldDisplayNarrowMoreButton && !narrowedPrimaryAction;
+    // With no primary action the More button can take the full width, even in a row it shares, which pushes the Wise sandbox button off screen.
+    const shouldSecondaryActionsShareWidth = !!wiseSandboxTransferState && !narrowedPrimaryAction;
 
     // A wide layout acts on the selection through the bulk action bar floating over the list instead, so the report's own
     // actions stay in the header but are disabled while a selection is being built up.
@@ -164,7 +164,7 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
                     )}
                 </View>
             )}
-            {shouldSecondaryActionsShareWidth ? <View style={[styles.flex1, styles.mnw0]}>{secondaryActions}</View> : secondaryActions}
+            {shouldSecondaryActionsShareWidth ? <View style={[styles.flexGrow1, styles.flexShrink1, styles.mnw0]}>{secondaryActions}</View> : secondaryActions}
             {!!wiseSandboxTransferState && !!reportID && (
                 <WiseSandboxButton
                     reportID={reportID}
