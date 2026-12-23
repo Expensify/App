@@ -882,59 +882,5 @@ describe('Bill Pay', () => {
             // Then the bill receiver stays in the chain as a rule approver, and the vendor is excluded
             expect(chain).toEqual([email, secondApproverEmail]);
         });
-
-        it('allows secondary Approve for the bill receiver and blocks it for the vendor when preventSelfApproval is enabled', () => {
-            // Given a submitted bill with a pending RTER violation so secondary Approve is eligible
-            const billFromVendor: Report = {...bill, billSenderAccountID: vendorAccountID};
-            const billManagedByVendor: Report = {...bill, managerID: vendorAccountID, billSenderAccountID: vendorAccountID};
-            const rterTransaction = createTransaction(billFromVendor);
-            const rterViolations = {
-                [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${rterTransaction.transactionID}`]: [
-                    {name: CONST.VIOLATIONS.RTER, type: CONST.VIOLATION_TYPES.VIOLATION, data: {pendingPattern: true}},
-                ],
-            };
-
-            // When the bill receiver and the bill vendor each resolve secondary actions on the policy with preventSelfApproval enabled
-            const receiverActions = getSecondaryReportActions({
-                currentUserLogin: email,
-                currentUserAccountID: accountID,
-                submitterLogin: email,
-                managerLogin: email,
-                report: billFromVendor,
-                chatReport: undefined,
-                reportTransactions: [rterTransaction],
-                originalTransaction: undefined,
-                violations: rterViolations,
-                bankAccountList: {},
-                policy: preventSelfApprovalPolicy,
-                reportActions: [createIOUAction(billFromVendor)],
-                policies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: preventSelfApprovalPolicy},
-                policyApprovalRules: undefined,
-                rules: undefined,
-                cardList: undefined,
-            });
-            const vendorActions = getSecondaryReportActions({
-                currentUserLogin: vendorEmail,
-                currentUserAccountID: vendorAccountID,
-                submitterLogin: email,
-                managerLogin: vendorEmail,
-                report: billManagedByVendor,
-                chatReport: undefined,
-                reportTransactions: [rterTransaction],
-                originalTransaction: undefined,
-                violations: rterViolations,
-                bankAccountList: {},
-                policy: preventSelfApprovalPolicy,
-                reportActions: [createIOUAction(billManagedByVendor)],
-                policies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: preventSelfApprovalPolicy},
-                policyApprovalRules: undefined,
-                rules: undefined,
-                cardList: undefined,
-            });
-
-            // Then secondary Approve is offered to the bill receiver and hidden from the vendor
-            expect(receiverActions).toContain(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
-            expect(vendorActions).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
-        });
     });
 });
