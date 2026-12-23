@@ -335,21 +335,21 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_1_ID}`, outstandingExpenseReport1);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_2_ID}`, outstandingExpenseReport2);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, expensePolicy);
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                // The move checks each report's manager against the personal details the caller passes in
+                const outstandingReportManagersPersonalDetails = {
                     [currentUserAccountID]: {
                         accountID: currentUserAccountID,
                         login: currentUserEmail,
                     },
-                });
+                };
+                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, outstandingReportManagersPersonalDetails);
                 await waitForBatchedUpdates();
-                // The move checks each report's manager against the personal details the caller passes in
-                const personalDetailsList = await Onyx.get(ONYXKEYS.PERSONAL_DETAILS_LIST);
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 // When the submitter tries to move an expense between reports
                 const canEditReportField = canEditFieldOfMoneyRequest({
                     report: expenseReport,
-                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails: personalDetailsList},
+                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -365,16 +365,16 @@ describe('canEditFieldOfMoneyRequest', () => {
                 // Given an outstanding report that the current user owns, with their personal details loaded as in the app, so the owner check alone decides that the expense can move
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, expenseReport);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, expensePolicy);
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[currentUserAccountID]: {accountID: currentUserAccountID, login: currentUserEmail}});
-                await waitForBatchedUpdates();
                 // The move checks each report's manager against the personal details the caller passes in
-                const personalDetailsList = await Onyx.get(ONYXKEYS.PERSONAL_DETAILS_LIST);
+                const outstandingReportManagersPersonalDetails = {[currentUserAccountID]: {accountID: currentUserAccountID, login: currentUserEmail}};
+                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, outstandingReportManagersPersonalDetails);
+                await waitForBatchedUpdates();
                 const getCurrentRouteSpy = jest.spyOn(navigationRef, 'getCurrentRoute');
 
                 // When the owner tries to move the expense to another report
                 const canEditReportField = canEditFieldOfMoneyRequest({
                     report: expenseReport,
-                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID: undefined, outstandingReportManagersPersonalDetails: personalDetailsList},
+                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID: undefined, outstandingReportManagersPersonalDetails},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -429,22 +429,22 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_1_ID}`, outstandingExpenseReport1);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_2_ID}`, outstandingExpenseReport2);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, expensePolicy);
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                // The move checks each report's manager against the personal details the caller passes in
+                const outstandingReportManagersPersonalDetails = {
                     [currentUserAccountID]: {
                         accountID: currentUserAccountID,
                         login: currentUserEmail,
                     },
-                });
+                };
+                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, outstandingReportManagersPersonalDetails);
                 await waitForBatchedUpdates();
-                // The move checks each report's manager against the personal details the caller passes in
-                const personalDetailsList = await Onyx.get(ONYXKEYS.PERSONAL_DETAILS_LIST);
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
                 const pendingCreateTransaction = {...moneyRequestTransaction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
 
                 // When the submitter tries to move it to another report
                 const canEditReportField = canEditFieldOfMoneyRequest({
                     report: expenseReport,
-                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails: personalDetailsList},
+                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -632,7 +632,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 };
                 await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, adminPolicy);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, employeeExpenseReport);
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                // The move checks each report's manager against the personal details the caller passes in
+                const outstandingReportManagersPersonalDetails = {
                     [employeeAccountID]: {
                         accountID: employeeAccountID,
                         login: employeeEmail,
@@ -641,16 +642,15 @@ describe('canEditFieldOfMoneyRequest', () => {
                         accountID: currentUserAccountID,
                         login: currentUserEmail,
                     },
-                });
+                };
+                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, outstandingReportManagersPersonalDetails);
                 await waitForBatchedUpdates();
-                // The move checks each report's manager against the personal details the caller passes in
-                const personalDetailsList = await Onyx.get(ONYXKEYS.PERSONAL_DETAILS_LIST);
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 // When checking if the admin can move the expense
                 const canEditReportField = canEditFieldOfMoneyRequest({
                     report: employeeExpenseReport,
-                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails: personalDetailsList},
+                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
