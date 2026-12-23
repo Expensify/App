@@ -14,6 +14,8 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card} from '@src/types/onyx';
 
+import Onyx from 'react-native-onyx';
+
 import createMock from '../../../utils/createMock';
 
 jest.mock('@libs/API');
@@ -46,6 +48,20 @@ function getCardUpdate(dataKey: 'optimisticData' | 'failureData'): unknown {
     return Object.entries(update.value)
         .find(([cardID]) => cardID === String(CARD_ID))
         ?.at(1);
+}
+
+function getCardStates(updates: Parameters<typeof Onyx.update>[0] | undefined): unknown[] {
+    return (updates ?? [])
+        .filter((update) => update.key === ONYXKEYS.CARD_LIST)
+        .map((update) => {
+            if (!('value' in update) || typeof update.value !== 'object' || update.value === null) {
+                return undefined;
+            }
+            const card = Object.entries(update.value)
+                .find(([cardID]) => cardID === String(CARD_ID))
+                ?.at(1);
+            return typeof card === 'object' && card !== null && 'state' in card ? card.state : undefined;
+        });
 }
 
 function getLocallyProcessedTimestamp(): unknown {
@@ -108,6 +124,44 @@ describe('fraud review actions', () => {
 
             // Then a rejected report, after which the server queues no freeze, puts the card back as it was
             expect(getCardUpdate('failureData')).toEqual({state: CONST.EXPENSIFY_CARD.STATE.OPEN, nameValuePairs: {frozen: null}});
+        });
+
+        it('swaps the local termination for a freeze when the server only froze the card', async () => {
+            // Given the flag said this report terminates the open card, but the server only freezes it
+            const updateSpy = jest.spyOn(Onyx, 'update').mockResolvedValue();
+            mockMakeRequestWithSideEffects.mockResolvedValue({jsonCode: 200, cardTerminated: false});
+
+            // When the cardholder reports the transaction made with that card
+            await reportFraudulentTransaction({transactionID: TRANSACTION_ID, card: buildCard(CONST.EXPENSIFY_CARD.STATE.OPEN), shouldTerminateCard: true});
+
+            // Then the card goes back to open and is frozen instead, so the frozen screen matches the card page
+            const cardStates = getCardStates(updateSpy.mock.calls.at(0)?.[0]);
+            expect(cardStates).toEqual([CONST.EXPENSIFY_CARD.STATE.OPEN, CONST.EXPENSIFY_CARD.STATE.STATE_SUSPENDED]);
+        });
+
+        it('swaps the local freeze for a termination when the server terminated the card', async () => {
+            // Given the flag was missing, but the server terminates the card
+            const updateSpy = jest.spyOn(Onyx, 'update').mockResolvedValue();
+            mockMakeRequestWithSideEffects.mockResolvedValue({jsonCode: 200, cardTerminated: true});
+
+            // When the cardholder reports the transaction made with that card
+            await reportFraudulentTransaction({transactionID: TRANSACTION_ID, card: buildCard(CONST.EXPENSIFY_CARD.STATE.OPEN)});
+
+            // Then the freeze is undone and the card is terminated locally, so the wallet drops it after the terminated screen
+            const cardStates = getCardStates(updateSpy.mock.calls.at(0)?.[0]);
+            expect(cardStates).toEqual([CONST.EXPENSIFY_CARD.STATE.OPEN, CONST.EXPENSIFY_CARD.STATE.STATE_DEACTIVATED]);
+        });
+
+        it('leaves the local card state alone when the server did what the flag said', async () => {
+            // Given the flag and the server agree that the card gets terminated
+            const updateSpy = jest.spyOn(Onyx, 'update').mockResolvedValue();
+            mockMakeRequestWithSideEffects.mockResolvedValue({jsonCode: 200, cardTerminated: true});
+
+            // When the cardholder reports the transaction made with that card
+            await reportFraudulentTransaction({transactionID: TRANSACTION_ID, card: buildCard(CONST.EXPENSIFY_CARD.STATE.OPEN), shouldTerminateCard: true});
+
+            // Then nothing is swapped, the optimistic termination already matches
+            expect(updateSpy).not.toHaveBeenCalled();
         });
 
         it('does not freeze a card that is not open', async () => {

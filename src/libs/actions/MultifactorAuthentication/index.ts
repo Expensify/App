@@ -500,6 +500,12 @@ async function reportFraudulentTransaction({transactionID, card, shouldTerminate
 
         const {jsonCode, message, cardTerminated} = response ?? {};
 
+        // The response has no card, so when the server froze or terminated against our guess, swap the local card state
+        if (card && jsonCode === CONST.JSON_CODE.SUCCESS && !!cardTerminated !== shouldTerminateCard) {
+            const actualCardOnyxData = cardTerminated ? getFraudReportTerminateOnyxData(card) : getFraudReportFreezeOnyxData(card);
+            Onyx.update([...(cardOnyxData?.failureData ?? []), ...actualCardOnyxData.optimisticData]);
+        }
+
         return {...parseHttpResponse(jsonCode, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.REPORT_FRAUDULENT_TRANSACTION, message), isCardTerminated: !!cardTerminated};
     } catch (error) {
         Log.hmmm('[MFA] Failed to report fraudulent transaction', {error});

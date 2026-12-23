@@ -187,7 +187,7 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         );
     }
 
-    const BackOutConfirmModal = transaction.willTerminateIfNotRecognized ? TerminateCardCancelConfirmModal : FreezeCardCancelConfirmModal;
+    const BackOutConfirmModal = shouldTerminateCard ? TerminateCardCancelConfirmModal : FreezeCardCancelConfirmModal;
 
     return (
         <ScreenWrapper testID={ReviewTransactionPage.displayName}>
