@@ -3296,6 +3296,7 @@ const CONST = {
             ROOT: 'BootsplashVisible',
             ONYX: 'BootsplashVisibleOnyx',
             ONYX_MIGRATIONS: 'BootsplashVisibleOnyxMigrations',
+            ONYX_READY: 'BootsplashVisibleOnyxReady',
             PUBLIC_ROOM_CHECK: 'BootsplashVisiblePublicRoomCheck',
             PUBLIC_ROOM_API: 'BootsplashVisiblePublicRoomAPI',
             NAVIGATION: 'BootsplashVisibleNavigation',
@@ -8289,12 +8290,6 @@ const CONST = {
         EXPENSIFY_LOGO_MARGIN_RATIO: 0.03,
     },
 
-    ACCESSIBILITY_LABELS: {
-        COLLAPSE: 'Collapse',
-        EXPAND: 'Expand',
-        ERROR: 'Error',
-    },
-
     /**
      * Acceptable values for the `role` attribute on react native components.
      *
@@ -10838,10 +10833,15 @@ const CONST = {
             UPDATE: 'update',
             REMOVE: 'remove',
         },
-        /** Which reports an approver after the first one gets */
+        /** Which reports a step's approver gets */
         APPROVER_CONDITION: {
             ALWAYS: 'always',
             OVER_AMOUNT: 'overAmount',
+        },
+        /** How the workflow editor shows the steps: Simple hides the report amount conditions, Advanced shows them */
+        EDITOR_MODE: {
+            SIMPLE: 'simple',
+            ADVANCED: 'advanced',
         },
     },
 

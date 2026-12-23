@@ -546,7 +546,6 @@ function Search({
             searchKey: currentSearchKey,
             offset: searchRequestOffset,
             shouldCalculateTotals,
-            prevReportsLength: filteredDataLength,
             isLoading: !!searchResults?.search?.isLoading,
             shouldSaveRecentSearch: searchRequestOffset === 0 && !shouldUseLiveData,
         });
@@ -574,10 +573,10 @@ function Search({
             searchKey: currentSearchKey,
             offset: searchRequestOffset,
             shouldCalculateTotals: true,
-            prevReportsLength: filteredDataLength,
             isLoading: false,
         });
     }, [
+        // Not read inside; kept so the totals retry still re-checks when the row count changes.
         filteredDataLength,
         handleSearch,
         shownQueryJSON,
@@ -860,7 +859,6 @@ function Search({
                     offset,
                     searchKey: currentSearchKey,
                     hasMoreResults: !!searchResults?.search?.hasMoreResults,
-                    allowPostSearchRecount: true,
                 });
 
                 const route = ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({
@@ -1440,7 +1438,6 @@ function Search({
                 searchKey: currentSearchKey,
                 offset: 0,
                 shouldCalculateTotals: shouldCalculateTotalsOnRetry,
-                prevReportsLength: filteredDataLength,
                 isLoading: !!searchResults?.search?.isLoading,
                 // Must match the page-level request this retry triggers, or search() re-sends the query as an upgrade.
                 shouldSaveRecentSearch: true,
