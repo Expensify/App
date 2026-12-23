@@ -68,7 +68,9 @@ Auto-sync refreshes accounting data daily and automatically exports reports. You
 ## How to automatically create vendors in Zoho Books
 
 1. In the Zoho Books configuration settings, select **Advanced**.
-2. Enable **Auto-create vendors** to automatically create a vendor in Zoho Books using the report submitter's name and email when no matching vendor exists during a reimbursable export. This setting is off by default.
+2. Enable **Auto-create vendors**.
+
+When enabled, Expensify automatically creates a vendor in Zoho Books using the report submitter's name and email when no matching vendor exists during a reimbursable export. This setting is off by default.
 
 ## How to sync reimbursed reports with Zoho Books
 
