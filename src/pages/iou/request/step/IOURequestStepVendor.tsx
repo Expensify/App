@@ -7,6 +7,7 @@ import type {ListItem} from '@components/SelectionList/types';
 
 import useCreateAndApplyVendor from '@hooks/useCreateAndApplyVendor';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
+import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -50,18 +51,20 @@ type VendorListItem = ListItem & {
     isCreateVendorRow?: boolean;
 };
 
-type IOURequestStepVendorProps = WithWritableReportOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.STEP_VENDOR> & WithFullTransactionOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.STEP_VENDOR>;
+type IOURequestStepVendorProps = WithWritableReportOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_VENDOR> &
+    WithFullTransactionOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_VENDOR>;
 
 function IOURequestStepVendor({
     report,
     route: {
-        params: {action, iouType, transactionID, reportID, reportActionID},
+        params: {action, iouType, transactionID, reportActionID},
     },
     transaction,
 }: IOURequestStepVendorProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate, localeCompare} = useLocalize();
+    const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR.path);
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Plus']);
     const [searchValue, setSearchValue] = useState('');
@@ -202,7 +205,7 @@ function IOURequestStepVendor({
     const data: VendorListItem[] = createVendorRow ? [...baseRows, createVendorRow] : baseRows;
 
     const navigateBack = () => {
-        Navigation.goBack();
+        Navigation.goBack(backPath);
     };
 
     const handleCreateAndApplyVendor = (vendorName: string) => {
@@ -277,17 +280,7 @@ function IOURequestStepVendor({
                   text: translate('workspace.vendors.addVendor'),
                   sentryLabel: CONST.SENTRY_LABEL.IOU_REQUEST_STEP.VENDOR_ADD_VENDOR,
                   onSelected: () => {
-                      Navigation.navigate(
-                          createDynamicRoute(
-                              DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.getRoute({
-                                  action,
-                                  iouType,
-                                  transactionID,
-                                  reportID: report?.reportID ?? reportID,
-                                  reportActionID,
-                              }),
-                          ),
-                      );
+                      Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.path));
                   },
               },
           ]

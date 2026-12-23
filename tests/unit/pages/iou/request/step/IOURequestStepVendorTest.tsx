@@ -47,6 +47,11 @@ jest.mock(
 
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
 
+jest.mock('@hooks/useDynamicBackPath', () => ({
+    __esModule: true,
+    default: () => 'r/1',
+}));
+
 jest.mock('@hooks/useLocalize', () => ({
     __esModule: true,
     default: () => ({translate: (key: string) => key, localeCompare: (a: string, b: string) => a.localeCompare(b)}),
@@ -277,15 +282,7 @@ describe('IOURequestStepVendor', () => {
         mockState.threeDotsMenuItems?.at(0)?.onSelected();
 
         // Then navigation pushes the dedicated Add vendor dynamic child route
-        expect(Navigation.navigate).toHaveBeenCalledWith(
-            `edit/submit/vendor/t1/r1/${DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.getRoute({
-                action: CONST.IOU.ACTION.EDIT,
-                iouType: CONST.IOU.TYPE.SUBMIT,
-                transactionID: 't1',
-                reportID: 'r1',
-                reportActionID: 'ra1',
-            })}`,
-        );
+        expect(Navigation.navigate).toHaveBeenCalledWith(`edit/submit/vendor/t1/r1/${DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.path}`);
     });
 
     it('shows Not Found for tracked and unreported self-DM expenses while allowing workspace expenses', () => {

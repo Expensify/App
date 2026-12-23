@@ -13,6 +13,8 @@ import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
 import useVendorStepAccess from '@hooks/useVendorStepAccess';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import findAllMatchingDynamicSuffixes from '@libs/Navigation/helpers/dynamicRoutesUtils/findAllMatchingDynamicSuffixes';
+import getPathWithoutDynamicSuffix from '@libs/Navigation/helpers/dynamicRoutesUtils/getPathWithoutDynamicSuffix';
 import Navigation from '@libs/Navigation/Navigation';
 import {isPerDiemRequest} from '@libs/TransactionUtils';
 
@@ -23,7 +25,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
-import {StackActions} from '@react-navigation/native';
 import React from 'react';
 
 import type {WithFullTransactionOrNotFoundProps} from './withFullTransactionOrNotFound';
@@ -37,7 +38,6 @@ type DynamicIOURequestStepVendorCreateProps = WithWritableReportOrNotFoundProps<
     WithFullTransactionOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_VENDOR_CREATE>;
 
 function DynamicIOURequestStepVendorCreate({
-    navigation,
     report,
     route: {
         params: {action, iouType, transactionID, reportActionID},
@@ -46,6 +46,8 @@ function DynamicIOURequestStepVendorCreate({
 }: DynamicIOURequestStepVendorCreateProps) {
     const {translate} = useLocalize();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.path);
+    const vendorSuffixMatch = findAllMatchingDynamicSuffixes(backPath).find((match) => match.pattern === DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR.path);
+    const basePath = vendorSuffixMatch ? getPathWithoutDynamicSuffix(vendorSuffixMatch.pathUsedForMatching, vendorSuffixMatch.actualSuffix, vendorSuffixMatch.pattern) : backPath;
     const delegateAccountID = useDelegateAccountID();
 
     const {policy} = usePolicyForTransaction({
@@ -90,19 +92,7 @@ function DynamicIOURequestStepVendorCreate({
         if (!createAndApplyVendor(values.vendorName)) {
             return;
         }
-
-        // Pop both Add vendor and Vendor picker when another screen sits underneath in the same stack.
-        // Otherwise pop the enclosing MoneyRequest stack from RightModalNavigator so an underlying Search expense RHP stays open.
-        if (navigation.getState().routes.length > 2) {
-            navigation.dispatch(StackActions.pop(2));
-        } else {
-            const parentNavigation = navigation.getParent();
-            if (parentNavigation?.canGoBack()) {
-                parentNavigation.goBack();
-            } else {
-                Navigation.dismissModal();
-            }
-        }
+        Navigation.goBack(basePath);
     };
 
     return (

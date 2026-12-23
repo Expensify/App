@@ -11,7 +11,6 @@ import type {Report, Transaction} from '@src/types/onyx';
 
 import type {ComponentType} from 'react';
 
-import {StackActions} from '@react-navigation/native';
 import React from 'react';
 
 import createMock from '../../../../../utils/createMock';
@@ -21,8 +20,10 @@ const mockState: {
     onSubmit?: (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_VENDOR_FORM>) => void;
     shouldShowNotFoundPage?: boolean;
     canCreateVendor: boolean;
+    backPath: string;
 } = {
     canCreateVendor: true,
+    backPath: 'r/1/vendor?action=edit&iouType=submit&transactionID=t1&reportID=r1',
 };
 
 jest.mock('@pages/iou/request/step/withWritableReportOrNotFound', () => (Component: ComponentType) => Component);
@@ -45,7 +46,7 @@ jest.mock('@pages/workspace/vendors/VendorForm', () => ({
 }));
 jest.mock('@hooks/useDynamicBackPath', () => ({
     __esModule: true,
-    default: () => 'edit/submit/vendor/t1/r1',
+    default: () => mockState.backPath,
 }));
 jest.mock('@hooks/useLocalize', () => ({
     __esModule: true,
@@ -84,16 +85,11 @@ jest.mock('@libs/actions/Policy/Vendor', () => ({
 }));
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
-    default: {goBack: jest.fn(), dismissModal: jest.fn()},
+    default: {goBack: jest.fn()},
 }));
 
 const DynamicIOURequestStepVendorCreate = require<{
     default: ComponentType<{
-        navigation: {
-            getState: () => {routes: Array<{key: string}>};
-            dispatch: jest.Mock;
-            getParent: () => {canGoBack: () => boolean; goBack: jest.Mock} | undefined;
-        };
         report: Report;
         route: {params: {action: string; iouType: string; transactionID: string; reportID: string; reportActionID?: string}};
         transaction?: Transaction;
@@ -107,19 +103,13 @@ describe('DynamicIOURequestStepVendorCreate', () => {
         mockState.onSubmit = undefined;
         mockState.shouldShowNotFoundPage = undefined;
         mockState.canCreateVendor = true;
+        mockState.backPath = 'r/1/vendor?action=edit&iouType=submit&transactionID=t1&reportID=r1';
     });
 
-    it('returns to the Vendor list using backPath on back press and pops the parent stack on save to preserve an underlying Search expense RHP', () => {
-        // Given Add vendor sits on top of Vendor picker inside MoneyRequest with SearchReport as a sibling in RightModalNavigator
-        const dispatch = jest.fn();
-        const parentGoBack = jest.fn();
+    it('returns to the Vendor list on back press and returns to the base expense route on save', () => {
+        // Given Add vendor was opened from the dynamic Vendor step on an expense route
         render(
             <DynamicIOURequestStepVendorCreate
-                navigation={{
-                    getState: () => ({routes: [{key: 'vendor'}, {key: 'add-vendor'}]}),
-                    dispatch,
-                    getParent: () => ({canGoBack: () => true, goBack: parentGoBack}),
-                }}
                 report={createMock<Report>({reportID: 'r1', policyID: '1'})}
                 route={{params: {action: CONST.IOU.ACTION.EDIT, iouType: CONST.IOU.TYPE.SUBMIT, transactionID: 't1', reportID: 'r1'}}}
                 transaction={createMock<Transaction>({transactionID: 't1', reportID: 'r1', reimbursable: false})}
@@ -129,29 +119,22 @@ describe('DynamicIOURequestStepVendorCreate', () => {
         // When the user presses header back
         mockState.onBackButtonPress?.();
 
-        // Then navigation pops back to the Vendor picker route even after refresh
-        expect(Navigation.goBack).toHaveBeenCalledWith('edit/submit/vendor/t1/r1');
+        // Then navigation returns to the Vendor picker route
+        expect(Navigation.goBack).toHaveBeenCalledWith('r/1/vendor?action=edit&iouType=submit&transactionID=t1&reportID=r1');
 
         // When the user submits a new vendor name
         mockState.onSubmit?.({vendorName: '  Test Courier  '});
 
-        // Then the vendor is created and the enclosing MoneyRequest stack is popped without dismissing the Search expense RHP
+        // Then the vendor is created and navigation returns directly to the originating expense route
         expect(createPolicyVendor).toHaveBeenCalledWith(expect.objectContaining({policyID: '1', vendorName: 'Test Courier', transactionID: 't1'}));
-        expect(parentGoBack).toHaveBeenCalledTimes(1);
-        expect(Navigation.dismissModal).not.toHaveBeenCalled();
-        expect(dispatch).not.toHaveBeenCalled();
+        expect(Navigation.goBack).toHaveBeenLastCalledWith('r/1');
     });
 
-    it('dismisses the modal on save when the parent navigator cannot go back', () => {
-        // Given Add vendor sits on top of Vendor picker with no sibling screen in the parent navigator
-        const dispatch = jest.fn();
+    it('preserves a Search expense RHP route on save', () => {
+        // Given Add vendor was opened from an expense inside Search RHP
+        mockState.backPath = 'search/r/1/vendor?action=edit&iouType=submit&transactionID=t1&reportID=r1';
         render(
             <DynamicIOURequestStepVendorCreate
-                navigation={{
-                    getState: () => ({routes: [{key: 'vendor'}, {key: 'add-vendor'}]}),
-                    dispatch,
-                    getParent: () => ({canGoBack: () => false, goBack: jest.fn()}),
-                }}
                 report={createMock<Report>({reportID: 'r1', policyID: '1'})}
                 route={{params: {action: CONST.IOU.ACTION.EDIT, iouType: CONST.IOU.TYPE.SUBMIT, transactionID: 't1', reportID: 'r1'}}}
                 transaction={createMock<Transaction>({transactionID: 't1', reportID: 'r1', reimbursable: false})}
@@ -161,44 +144,14 @@ describe('DynamicIOURequestStepVendorCreate', () => {
         // When the user submits a new vendor name
         mockState.onSubmit?.({vendorName: 'Test Courier'});
 
-        // Then the modal is dismissed back to the central pane expense
-        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
-        expect(dispatch).not.toHaveBeenCalled();
-    });
-
-    it('pops both Add vendor and Vendor picker when another screen sits underneath in the modal stack', () => {
-        // Given Add vendor sits above Vendor picker and an underlying confirmation screen in the same stack
-        const dispatch = jest.fn();
-        render(
-            <DynamicIOURequestStepVendorCreate
-                navigation={{
-                    getState: () => ({routes: [{key: 'confirmation'}, {key: 'vendor'}, {key: 'add-vendor'}]}),
-                    dispatch,
-                    getParent: () => ({canGoBack: () => true, goBack: jest.fn()}),
-                }}
-                report={createMock<Report>({reportID: 'r1', policyID: '1'})}
-                route={{params: {action: CONST.IOU.ACTION.EDIT, iouType: CONST.IOU.TYPE.SUBMIT, transactionID: 't1', reportID: 'r1'}}}
-                transaction={createMock<Transaction>({transactionID: 't1', reportID: 'r1', reimbursable: false})}
-            />,
-        );
-
-        // When the user submits a new vendor name
-        mockState.onSubmit?.({vendorName: 'Test Courier'});
-
-        // Then both Add vendor and Vendor picker are popped so the underlying screen remains open
-        expect(dispatch).toHaveBeenCalledWith(StackActions.pop(2));
-        expect(Navigation.dismissModal).not.toHaveBeenCalled();
+        // Then navigation strips both dynamic suffixes and returns to the Search expense RHP
+        expect(Navigation.goBack).toHaveBeenLastCalledWith('search/r/1');
     });
 
     it('shows Not Found for tracked self-DM expenses', () => {
         // Given an unreported self-DM expense
         render(
             <DynamicIOURequestStepVendorCreate
-                navigation={{
-                    getState: () => ({routes: [{key: 'add-vendor'}]}),
-                    dispatch: jest.fn(),
-                    getParent: () => undefined,
-                }}
                 report={createMock<Report>({reportID: 'self-dm-thread'})}
                 route={{params: {action: CONST.IOU.ACTION.EDIT, iouType: CONST.IOU.TYPE.TRACK, transactionID: 't1', reportID: 'self-dm-thread'}}}
                 transaction={createMock<Transaction>({transactionID: 't1', reportID: CONST.REPORT.UNREPORTED_REPORT_ID, reimbursable: false})}
