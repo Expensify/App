@@ -9405,7 +9405,7 @@ const translations = {
             }),
             tagVisibilityRequiredModal: {
                 title: 'Members must have at least one tag',
-                description: (tagListName: string) => `Select at least one ${tagListName} tag this member can use.`,
+                description: (tagListName: string) => `Select at least one ${tagListName} this member can use.`,
             },
             changeOfficeLocation: 'Change office location',
             changeWorkArrangement: 'Change work arrangement',

@@ -8675,7 +8675,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             }),
             tagVisibilityRequiredModal: {
                 title: 'Τα μέλη πρέπει να έχουν τουλάχιστον μία ετικέτα',
-                description: (tagListName: string) => `Επιλέξτε τουλάχιστον μία ετικέτα ${tagListName} που μπορεί να χρησιμοποιεί αυτό το μέλος.`,
+                description: (tagListName: string) => `Επιλέξτε τουλάχιστον 1 ${tagListName} που μπορεί να χρησιμοποιεί αυτό το μέλος.`,
             },
             changeOfficeLocation: 'Αλλαγή τοποθεσίας γραφείου',
             changeWorkArrangement: 'Αλλαγή ρύθμισης εργασίας',

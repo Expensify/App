@@ -8509,7 +8509,7 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
             }),
             tagVisibilityRequiredModal: {
                 title: 'Membros devem ter pelo menos uma tag',
-                description: (tagListName: string) => `Selecione pelo menos uma tag de ${tagListName} que este membro possa usar.`,
+                description: (tagListName: string) => `Selecione pelo menos 1 ${tagListName} que este membro possa usar.`,
             },
             changeOfficeLocation: 'Alterar local do escritório',
             changeWorkArrangement: 'Alterar regime de trabalho',

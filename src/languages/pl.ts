@@ -8593,7 +8593,7 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
             }),
             tagVisibilityRequiredModal: {
                 title: 'Członkowie muszą mieć co najmniej jeden tag',
-                description: (tagListName: string) => `Wybierz co najmniej jeden tag ${tagListName}, z którego ten członek może korzystać.`,
+                description: (tagListName: string) => `Ten członek musi mieć możliwość używania co najmniej 1 ${tagListName}.`,
             },
             changeOfficeLocation: 'Zmień lokalizację biura',
             changeWorkArrangement: 'Zmień tryb pracy',

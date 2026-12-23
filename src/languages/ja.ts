@@ -8400,7 +8400,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             }),
             tagVisibilityRequiredModal: {
                 title: 'メンバーには少なくとも 1 つのタグが必要です',
-                description: (tagListName: string) => `このメンバーが使用できる ${tagListName} タグを少なくとも 1 つ選択してください。`,
+                description: (tagListName: string) => `このメンバーが使用できる${tagListName}を少なくとも 1 つ選択してください。`,
             },
             changeOfficeLocation: 'オフィスの所在地を変更',
             changeWorkArrangement: '勤務形態を変更',
