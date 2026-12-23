@@ -860,6 +860,13 @@ const translations = {
             yourCardHasBeenFrozen: 'Your card has been frozen',
             weFrozeYourCard:
                 "We've frozen your card to prevent further charges. Please reach out to <concierge-link>Concierge</concierge-link> if you're concerned your card has been compromised.",
+            terminateCard: 'Terminate card',
+            ifYouDoNotReviewWeWillTerminateCard: "If you do not review this transaction, we'll terminate your card, and you'll need to request a replacement.",
+            cardTerminated: 'Card terminated',
+            yourCardHasBeenTerminated: 'Your card has been terminated',
+            weTerminatedYourCard:
+                "We've terminated your card to keep your account safe. You can request a replacement anytime, or <concierge-link>reach out to Concierge</concierge-link> if you think this was fraud.",
+            goToCardDetails: 'Go to card details',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Unsupported device',
@@ -1542,6 +1549,7 @@ const translations = {
         },
         biggestChanges: 'Biggest changes',
         noSpenderData: 'No spender data for this period.',
+        topSubmitters: 'Top submitters',
         noViolationData: 'No violation data for this period.',
         noSubmittersWithHistory: 'No submitters with 3 months of activity.',
         noApproversWithHistory: 'No approvers with 3 months of activity.',
@@ -1556,9 +1564,22 @@ const translations = {
         efficiency: 'Efficiency',
         workflowEfficiency: 'Workflow efficiency',
         averageProcessingTime: 'Average processing time',
-        longestToSubmit: 'Longest to submit',
-        slowestToApprove: 'Slowest to approve',
-        mostTimeToPay: 'Most time to pay',
+        // @context Title of a chart that ranks submitters by how long they take to submit reports. A duration label ("time taken to submit"), not "it's time to submit".
+        longestToSubmit: 'Time to submit',
+        // @context Title of a chart that ranks approvers by how long they take to approve reports. A duration label ("time taken to approve"), not "it's time to approve".
+        slowestToApprove: 'Time to approve',
+        // @context Title of a chart that ranks payers by how long they take to pay reports. A duration label ("time taken to pay"), not "it's time to pay".
+        mostTimeToPay: 'Time to pay',
+        sortOrder: {
+            slowest: 'Slowest',
+            fastest: 'Fastest',
+        },
+        fullyAutomated: {
+            title: 'Fully automated',
+            submitted: 'Every report in this range was submitted by rules or an AI agent.',
+            approved: 'Every report in this range was approved by rules or an AI agent.',
+            paid: 'Every report in this range was paid automatically.',
+        },
         averageDays: 'Average days',
         runningTotal: 'Running total',
         futureExpensesNotShown: (amount: string) => `Not shown: ${amount} in future expenses.`,
@@ -1596,6 +1617,7 @@ const translations = {
             setUp: 'Set up',
             create: 'Create',
             lessThanHours: (formattedHours: string) => `<${formattedHours} hours`,
+            lessThanDays: (formattedDays: string) => `<${formattedDays} days`,
         },
         exclude: {
             title: 'Exclude',
@@ -3690,6 +3712,8 @@ const translations = {
                 title: 'Authorize direct debit',
                 subtitle: 'Our payments partner needs your permission to debit this bank account when you pay global reimbursements. This should only take a minute.',
                 authorizationFailed: "We couldn't confirm that authorization for this bank account. Please try again.",
+                redirectingHeading: 'One more step',
+                redirectingDescription: "Next, you'll authorize our payments partner to debit this bank account when you pay global reimbursements.",
             },
             inReview: {
                 title: 'In review',
@@ -13068,9 +13092,11 @@ const translations = {
                     automaticActionTwo: 'accounting settings',
                     manual: (label: string) => `marked this report as manually exported to ${label}.`,
                     automaticActionThree: 'and successfully created a record for',
+                    automaticActionThreeExistingRecord: 'and found the existing record for',
                     reimburseableLink: 'out-of-pocket expenses',
                     nonReimbursableLink: 'company card expenses',
                     travelCardLink: 'travel card expenses',
+                    viewBill: 'View bill',
                     pending: (label: string) => `started exporting this report to ${label}...`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

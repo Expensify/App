@@ -277,13 +277,21 @@ const DYNAMIC_ROUTES = {
     WISE_KYC_REVIEW: {
         path: 'kyc-review',
         entryScreens: [SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS],
+        getRoute: (isDirectDebit: boolean) => getUrlWithParams('kyc-review', {isDirectDebit: isDirectDebit ? 'true' : undefined}),
+        queryParams: ['isDirectDebit'],
     },
     WISE_ONBOARDING_STATUS: {
         path: 'status',
         entryScreens: [SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_GLOBAL_REIMBURSEMENTS_INTRO],
-        // Wise's redirect after its hosted pages adds the outcome as `status`, and after the direct-debit page also the instrument's ID as `paymentInstrumentId`
-        getRoute: (embeddedFlowStatus: string, paymentInstrumentID?: string) => getUrlWithParams('status', {status: embeddedFlowStatus, paymentInstrumentId: paymentInstrumentID}),
-        queryParams: ['status', 'paymentInstrumentId'],
+        // Wise's redirect after its hosted pages adds the outcome as `status`, and after the direct-debit page also the instrument's ID as `paymentInstrumentId`. The server
+        // adds `continueToDirectDebit` to the KYC form's redirect when the direct-debit page comes next
+        getRoute: (embeddedFlowStatus: string, paymentInstrumentID?: string, shouldContinueToDirectDebit?: boolean) =>
+            getUrlWithParams('status', {
+                status: embeddedFlowStatus,
+                paymentInstrumentId: paymentInstrumentID,
+                continueToDirectDebit: shouldContinueToDirectDebit ? 'true' : undefined,
+            }),
+        queryParams: ['status', 'paymentInstrumentId', 'continueToDirectDebit'],
     },
     BANK_ACCOUNT_LINK_PLAID: {
         path: ':bankAccountID/link-plaid',
@@ -4069,6 +4077,15 @@ const ROUTES = {
                 Log.warn('Invalid policyID is used to build the WORKSPACE_CONNECTIONS_RECRUITING route');
             }
             return `workspaces/${policyID}/connections/recruiting` as const;
+        },
+    },
+    WORKSPACE_CONNECTIONS_MERGE_EXISTING: {
+        route: 'workspaces/:policyID/connections/merge-existing/:connectionName/:providerSlug',
+        getRoute: (policyID: string | undefined, connectionName: string, providerSlug: string) => {
+            if (!policyID) {
+                Log.warn('Invalid policyID is used to build the WORKSPACE_CONNECTIONS_MERGE_EXISTING route');
+            }
+            return `workspaces/${policyID}/connections/merge-existing/${connectionName}/${providerSlug}` as const;
         },
     },
     WORKSPACE_CONNECTIONS_RECEIPT_PARTNERS: {

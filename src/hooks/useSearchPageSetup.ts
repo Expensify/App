@@ -40,7 +40,7 @@ function dropPageRequestOnBlur() {
  * - Fires openSearch() on focus until its data has loaded in this session, and to clear a stale failure left on the snapshot
  * - Re-fires openSearch() when coming back online
  */
-function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
+function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined, isSearchMountedForQuery?: (query: SearchQueryJSON) => boolean) {
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const {isOffline} = useNetwork();
     const prevIsOffline = usePrevious(isOffline);
@@ -168,9 +168,9 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
             return;
         }
         requestedHashesRef.current.add(hash);
-        // Claim this query's first page so Search does not request it again when it mounts behind the skeleton.
-        // With data loaded Search is already mounted, so a token set here would never be read and would skip the next revisit.
-        if (!isSnapshotDataLoaded) {
+        // Claim a request for the upcoming mount. A wide expense table can already be mounted for an unloaded sort,
+        // and a claim left by that reused list would skip a later refresh.
+        if (!isSnapshotDataLoaded && !isSearchMountedForQuery?.(queryJSON)) {
             markPageRequestedSearch(hash, shouldCalculateTotals);
         }
         search({
@@ -197,6 +197,7 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
         shouldReturnTripRooms,
         isInPreloadedTab,
         isLoadingApp,
+        isSearchMountedForQuery,
     ]);
 
     useFocusEffect(dropPageRequestOnBlur);
