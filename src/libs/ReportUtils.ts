@@ -3553,10 +3553,12 @@ function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<P
     const isFinallyApproved =
         report.stateNum === CONST.REPORT.STATE_NUM.APPROVED && (report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
 
-    // Canceling a payment on a policy with approvals turned off leaves the bill submitted and closed, and it can be paid again.
-    const isCanceledWithoutApproval =
-        report.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED && policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL;
-    if (!isFinallyApproved && !isCanceledWithoutApproval) {
+    // When approvals are turned off on the policy, a submitted bill and a bill whose payment was canceled can be paid without approval.
+    const isPayableWithoutApproval =
+        policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL &&
+        report.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED &&
+        (report.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
+    if (!isFinallyApproved && !isPayableWithoutApproval) {
         return false;
     }
 
