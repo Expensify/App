@@ -1030,7 +1030,7 @@ describe('ReportAlternateTextUtils', () => {
                 reportID: ticket.reportID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER,
                 created: '2026-12-23 10:00:00.000',
-                message: [{type: 'COMMENT', html: 'took over this ticket', text: 'took over this ticket'}],
+                message: [],
                 originalMessage: {html: 'took over this ticket', previousAssigneeAccountID: 222, assigneeAccountID: 111},
             });
 

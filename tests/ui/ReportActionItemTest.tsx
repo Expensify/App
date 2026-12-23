@@ -2368,11 +2368,15 @@ describe('ReportActionItem', () => {
                     [previousRepAccountID]: {accountID: previousRepAccountID, displayName: 'Bob Lee', login: 'bob@expensify.com'},
                 });
             });
-            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER, {
-                html: 'took over this ticket',
-                previousAssigneeAccountID: previousRepAccountID,
-                assigneeAccountID: ACTOR_ACCOUNT_ID,
-            });
+            // Auth sends the takeover with no message fragments, only its originalMessage
+            const action = {
+                ...createReportAction(CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER, {
+                    html: 'took over this ticket',
+                    previousAssigneeAccountID: previousRepAccountID,
+                    assigneeAccountID: ACTOR_ACCOUNT_ID,
+                }),
+                message: [],
+            };
 
             // When the takeover action renders in the ticket
             renderItemWithAction(action);
@@ -2391,11 +2395,15 @@ describe('ReportActionItem', () => {
                     [previousRepAccountID]: {accountID: previousRepAccountID, displayName: 'carol@expensify.com', login: 'carol@expensify.com'},
                 });
             });
-            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER, {
-                html: 'took over this ticket',
-                previousAssigneeAccountID: previousRepAccountID,
-                assigneeAccountID: ACTOR_ACCOUNT_ID,
-            });
+            // Auth sends the takeover with no message fragments, only its originalMessage
+            const action = {
+                ...createReportAction(CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER, {
+                    html: 'took over this ticket',
+                    previousAssigneeAccountID: previousRepAccountID,
+                    assigneeAccountID: ACTOR_ACCOUNT_ID,
+                }),
+                message: [],
+            };
 
             // When the takeover action renders in the ticket
             renderItemWithAction(action);

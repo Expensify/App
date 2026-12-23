@@ -154,7 +154,7 @@ describe('ContextMenuActions support tickets', () => {
                     reportID: 'supportTicketReportID',
                     actorAccountID: SUPPORT_MANAGER_ACCOUNT_ID,
                     actionName: CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER,
-                    message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'took over this ticket', text: 'took over this ticket'}],
+                    message: [],
                     originalMessage: {html: 'took over this ticket', previousAssigneeAccountID: PREVIOUS_REP_ACCOUNT_ID, assigneeAccountID: SUPPORT_MANAGER_ACCOUNT_ID},
                 }),
             );

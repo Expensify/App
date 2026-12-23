@@ -4915,6 +4915,26 @@ describe('ReportActionsUtils', () => {
             expect(isVisible).toBe(true);
         });
 
+        it('should keep a support ticket takeover with an empty message visible', () => {
+            // Given the takeover action Auth sends, which carries its data in originalMessage and no message fragments
+            const action = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER>>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER,
+                reportActionID: '8209505534846496160',
+                actorAccountID: 158,
+                created: '2026-12-23 07:06:43.867',
+                message: [],
+                originalMessage: {html: 'took over this ticket', previousAssigneeAccountID: 157, assigneeAccountID: 158},
+            });
+
+            // When checking whether the action is deleted and whether it is visible
+            const isDeleted = ReportActionsUtils.isDeletedAction(action);
+            const isVisible = ReportActionsUtils.shouldReportActionBeVisible(action, action.reportActionID, true);
+
+            // Then it is not mistaken for a deleted comment, so the customer sees the takeover in the ticket and the LHN
+            expect(isDeleted).toBe(false);
+            expect(isVisible).toBe(true);
+        });
+
         it('should return false if the action is a hold or unhold action', () => {
             const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.HOLD | typeof CONST.REPORT.ACTIONS.TYPE.UNHOLD> = {
                 ...createRandomReportAction(0),

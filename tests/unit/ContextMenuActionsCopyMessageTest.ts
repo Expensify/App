@@ -232,7 +232,7 @@ describe('ContextMenuActions copy message', () => {
             ...createReportActionPayload(
                 createMock<CopyMessagePayload['reportAction']>({
                     actionName: CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER,
-                    message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'took over this ticket', text: 'took over this ticket'}],
+                    message: [],
                     originalMessage: {html: 'took over this ticket', previousAssigneeAccountID: PREVIOUS_REP_ACCOUNT_ID, assigneeAccountID: 111},
                 }),
             ),
