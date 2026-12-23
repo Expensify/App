@@ -594,4 +594,119 @@ describe('CreateBillPage', () => {
         // Then the button does not stay disabled
         expect(screen.getByRole('button', {name: 'Create bill'})).toBeEnabled();
     });
+
+    it.each([
+        CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+        ` ${CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT} `,
+        CONST.TRANSACTION.DEFAULT_MERCHANT,
+        ` ${CONST.TRANSACTION.DEFAULT_MERCHANT} `,
+    ])('rejects reserved merchant value "%s" without creating a bill or navigating', async (invalidMerchant) => {
+        jest.mocked(createBill).mockReturnValueOnce('bill-report-1');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+
+        try {
+            // Given the Create bill page with valid amount and vendor email and a reserved merchant value
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            fireEvent.changeText(screen.getByLabelText('Merchant'), invalidMerchant);
+
+            // When the user submits the form
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the merchant field shows the invalid merchant error and submission is blocked
+            expect(screen.getByText('Please enter a valid merchant')).toBeOnTheScreen();
+            expect(createBill).not.toHaveBeenCalled();
+            expect(dismissModalSpy).not.toHaveBeenCalled();
+        } finally {
+            dismissModalSpy.mockRestore();
+        }
+    });
+
+    it('rejects a merchant longer than the maximum byte limit without creating a bill', async () => {
+        jest.mocked(createBill).mockReturnValueOnce('bill-report-1');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+
+        try {
+            // Given the Create bill page with valid amount and vendor email and an overlong merchant
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const overlongMerchant = 'a'.repeat(CONST.MERCHANT_NAME_MAX_BYTES + 1);
+            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            fireEvent.changeText(screen.getByLabelText('Merchant'), overlongMerchant);
+
+            // When the user submits the form
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the merchant field shows the length limit error and submission is blocked
+            expect(screen.getByText(`Character limit exceeded (${CONST.MERCHANT_NAME_MAX_BYTES + 1}/${CONST.MERCHANT_NAME_MAX_BYTES})`)).toBeOnTheScreen();
+            expect(createBill).not.toHaveBeenCalled();
+            expect(dismissModalSpy).not.toHaveBeenCalled();
+        } finally {
+            dismissModalSpy.mockRestore();
+        }
+    });
+
+    it('rejects a merchant with HTML tags without creating a bill', async () => {
+        jest.mocked(createBill).mockReturnValueOnce('bill-report-1');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+
+        try {
+            // Given the Create bill page with valid amount and vendor email and a merchant containing HTML tags
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            fireEvent.changeText(screen.getByLabelText('Merchant'), '<✓>');
+
+            // When the user submits the form
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the merchant field shows the invalid character error and submission is blocked
+            expect(screen.getByText('Invalid character')).toBeOnTheScreen();
+            expect(createBill).not.toHaveBeenCalled();
+            expect(dismissModalSpy).not.toHaveBeenCalled();
+        } finally {
+            dismissModalSpy.mockRestore();
+        }
+    });
+
+    it('creates a bill and navigates when a valid merchant is entered', async () => {
+        jest.mocked(createBill).mockReturnValueOnce('bill-report-1');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+
+        try {
+            // Given the Create bill page with valid amount, vendor email, and an ordinary merchant surrounded by whitespace
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            fireEvent.changeText(screen.getByLabelText('Merchant'), '  Acme Supplies  ');
+
+            // When the user submits the form
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then createBill runs with the trimmed merchant and the modal dismisses to the new bill report
+            expect(createBill).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    merchant: 'Acme Supplies',
+                    submitterEmail: 'vendor@example.com',
+                    amount: 2500,
+                }),
+            );
+            expect(dismissModalSpy).toHaveBeenCalledWith({reportID: 'bill-report-1'});
+        } finally {
+            dismissModalSpy.mockRestore();
+        }
+    });
 });

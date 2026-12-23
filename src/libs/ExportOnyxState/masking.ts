@@ -49,6 +49,8 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
     ONYXKEYS.LEGACY_REPORT_ATTRIBUTES,
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
+    ONYXKEYS.LEGACY_ONE_ON_ONE_CHAT_REPORT_IDS,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
     ONYXKEYS.LEGACY_VISIBLE_REPORT_ACTIONS,
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
     ONYXKEYS.LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST,

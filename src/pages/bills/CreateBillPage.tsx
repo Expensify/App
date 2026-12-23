@@ -33,7 +33,7 @@ import {getFileValidationErrorText} from '@libs/fileDownload/FileUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import validateAttachmentFile from '@libs/validateAttachmentFile';
-import {isValidDate, isValidEmailWithTLD} from '@libs/ValidationUtils';
+import {getMerchantError, getMerchantErrorMessage, isValidDate, isValidEmailWithTLD} from '@libs/ValidationUtils';
 
 import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepCurrencyModal';
 
@@ -169,8 +169,9 @@ function CreateBillPage() {
             errors.vendorEmail = translate('common.error.email');
         }
 
-        if (!values.merchant.trim()) {
-            errors.merchant = translate('common.error.fieldRequired');
+        const merchantError = getMerchantError(values.merchant, true);
+        if (merchantError) {
+            errors.merchant = getMerchantErrorMessage(translate, merchantError);
         }
 
         if (!values.date.trim()) {
@@ -220,6 +221,7 @@ function CreateBillPage() {
                     submitButtonText={translate('billPay.createBill')}
                     isSubmitDisabled={isValidatingAttachment}
                     enabledWhenOffline
+                    shouldUseStrictHtmlTagValidation
                 >
                     <View style={styles.mhn5}>
                         <Text style={[styles.ph5, styles.pv1, styles.textLabelSupporting]}>{translate('common.to')}</Text>
