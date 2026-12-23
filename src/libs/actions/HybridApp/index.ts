@@ -124,7 +124,7 @@ function closeReactNativeApp({shouldSetNVP, isTrackingGPS, shouldIgnoreTryNewDot
         // Telemetry must not block the handover to OldDot
     }
 
-    // eslint-disable-next-line no-restricted-properties
+    // eslint-disable-next-line no-restricted-properties -- this is the wrapper the rule tells other code to use
     HybridAppModule.closeReactNativeApp({shouldSetNVP});
 }
 
