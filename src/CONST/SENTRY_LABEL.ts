@@ -490,6 +490,7 @@ const SENTRY_LABEL = {
         CONCIERGE_LINK: 'HTMLRenderer-ConciergeLink',
         ACCOUNT_MANAGER_LINK: 'HTMLRenderer-AccountManagerLink',
         TRANSACTION_HISTORY_LINK: 'HTMLRenderer-TransactionHistoryLink',
+        EXPLAIN_LINK: 'HTMLRenderer-ExplainLink',
     },
     RECEIPT: {
         IMAGE: 'Receipt-Image',
@@ -1067,6 +1068,9 @@ const SENTRY_LABEL = {
         FILTERS: 'Table-Filters',
         SETTINGS: 'Table-Settings',
         EDITABLE_CELL: 'Table-EditableCell',
+        EDIT_MODE_START: 'Table-EditModeStart',
+        EDIT_MODE_DISCARD: 'Table-EditModeDiscard',
+        EDIT_MODE_SAVE: 'Table-EditModeSave',
         SELECTION_MODE_MENU_ITEM: 'Table-SelectionModeMenuItem',
         FILTER_POPUP_APPLY: 'Table-FilterPopupApply',
         FILTER_POPUP_RESET: 'Table-FilterPopupReset',
@@ -1097,6 +1101,10 @@ const SENTRY_LABEL = {
         SAVE_BUTTON: 'DateFilter-SaveButton',
         CUSTOM_DATE_ITEM: 'DateFilter-CustomDateItem',
         CUSTOM_RANGE_ITEM: 'DateFilter-CustomRangeItem',
+        RANGE_FROM_INPUT: 'DateFilter-RangeFromInput',
+        RANGE_TO_INPUT: 'DateFilter-RangeToInput',
+        RANGE_FROM_CLEAR_BUTTON: 'DateFilter-RangeFromClearButton',
+        RANGE_TO_CLEAR_BUTTON: 'DateFilter-RangeToClearButton',
     },
     REPORT: {
         FLOATING_MESSAGE_COUNTER: 'Report-FloatingMessageCounter',
@@ -2608,6 +2616,16 @@ const SENTRY_LABEL = {
                 DEFAULT_COMPANY_CARD_VENDOR: 'WorkspaceAccountingCount-DefaultCompanyCardVendor',
                 COMPANY_CARD_ACCOUNT: 'WorkspaceAccountingCount-CompanyCardAccount',
                 CARD_HAS_FEED_SWITCH: 'WorkspaceAccountingCount-CardHasFeedSwitch',
+                AUTO_SYNC_SWITCH: 'WorkspaceAccountingCount-AutoSyncSwitch',
+                ACCOUNTING_METHOD: 'WorkspaceAccountingCount-AccountingMethod',
+                SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingCount-SyncReimbursedReportsSwitch',
+                BILL_PAYMENT_ACCOUNT: 'WorkspaceAccountingCount-BillPaymentAccount',
+                BILL_PAYMENT_ACCOUNT_HAS_FEED_SWITCH: 'WorkspaceAccountingCount-BillPaymentAccountHasFeedSwitch',
+                SYNC_EXPENSIFY_CARD_SETTLEMENTS_SWITCH: 'WorkspaceAccountingCount-SyncExpensifyCardSettlementsSwitch',
+                SETTLEMENT_ACCOUNT: 'WorkspaceAccountingCount-SettlementAccount',
+                SYNC_TRAVEL_BILLING_SETTLEMENTS_SWITCH: 'WorkspaceAccountingCount-SyncTravelBillingSettlementsSwitch',
+                TRAVEL_BILLING_SETTLEMENT_ACCOUNT: 'WorkspaceAccountingCount-TravelBillingSettlementAccount',
+                TRAVEL_BILLING_PAYABLE_ACCOUNT: 'WorkspaceAccountingCount-TravelBillingPayableAccount',
             },
             DIGITS: {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-AccountsSwitch',
@@ -4018,6 +4036,7 @@ const SENTRY_LABEL = {
         VERIFIED_CONFIRM: {
             SAML: 'DomainVerified-Confirm-Saml',
             MEMBERS: 'DomainVerified-Confirm-Members',
+            GROUPS: 'DomainVerified-Confirm-Groups',
             WORKSPACES: 'DomainVerified-Confirm-Workspaces',
         },
         VERIFY_SUBMIT: 'DomainVerify-Submit',
@@ -4223,9 +4242,6 @@ const SENTRY_LABEL = {
     },
     PATRIOT_ACT_LINK: {
         HELP_LINK: 'PatriotActLink-HelpLink',
-    },
-    EXPORT_INTEGRATION: {
-        MESSAGE_LINK: 'ExportIntegration-MessageLink',
     },
     COUNTRY_FULL_STEP: {
         SETTINGS_LINK: 'CountryFullStep-SettingsLink',

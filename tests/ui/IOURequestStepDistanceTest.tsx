@@ -311,7 +311,7 @@ describe('IOURequestStepDistance - draft transactions coverage', () => {
         // Component rendered successfully with draftTransactionIDs loaded from Onyx
         // When isCreatingNewRequest is true, StepScreenWrapper doesn't use ScreenWrapper so testID isn't set
         // Verify component rendered by checking for waypoint content
-        expect(screen.getByAccessibilityHint(/123 Main St/)).toBeTruthy();
+        expect(screen.getByLabelText(/123 Main St/)).toBeTruthy();
     });
 
     it('should render with multiple draft transactions in Onyx', async () => {
@@ -341,7 +341,7 @@ describe('IOURequestStepDistance - draft transactions coverage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Component rendered with multiple draft transaction IDs available
-        expect(screen.getByAccessibilityHint(/123 Main St/)).toBeTruthy();
+        expect(screen.getByLabelText(/123 Main St/)).toBeTruthy();
     });
 });
 
@@ -388,7 +388,7 @@ describe('IOURequestStepDistance - submitManualDistance', () => {
 
         // Then the waypoints and the distance field are both there, because the user can now correct the mileage
         // before the expense exists rather than only after creating it
-        expect(screen.getByAccessibilityHint(/123 Main St/)).toBeTruthy();
+        expect(screen.getByLabelText(/123 Main St/)).toBeTruthy();
         expect(screen.getAllByLabelText(/common\.distance/).some((element) => 'value' in element.props)).toBe(true);
     });
 
@@ -416,7 +416,7 @@ describe('IOURequestStepDistance - submitManualDistance', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then only the waypoints render, because a draft that never had a route has nothing to override
-        expect(screen.getByAccessibilityHint(/123 Main St/)).toBeTruthy();
+        expect(screen.getByLabelText(/123 Main St/)).toBeTruthy();
         expect(screen.queryAllByLabelText(/common\.distance/).some((element) => 'value' in element.props)).toBe(false);
     });
 
@@ -449,7 +449,7 @@ describe('IOURequestStepDistance - submitManualDistance', () => {
 
         // Then the Manual tab is gone, matching the rule the Distance start page already applies: a typed distance
         // cannot honor the commute deduction, so the server would flag the amount as differing from the calculated one
-        expect(screen.getByAccessibilityHint(/123 Main St/)).toBeTruthy();
+        expect(screen.getByLabelText(/123 Main St/)).toBeTruthy();
         expect(screen.queryAllByLabelText(/common\.distance/).some((element) => 'value' in element.props)).toBe(false);
     });
 
@@ -479,7 +479,7 @@ describe('IOURequestStepDistance - submitManualDistance', () => {
 
         // Then the Manual tab is gone, because the start page already hides it for this setting and a typed distance
         // here would get around the rule
-        expect(screen.getByAccessibilityHint(/123 Main St/)).toBeTruthy();
+        expect(screen.getByLabelText(/123 Main St/)).toBeTruthy();
         expect(screen.queryAllByLabelText(/common\.distance/).some((element) => 'value' in element.props)).toBe(false);
     });
 
@@ -770,8 +770,8 @@ describe('IOURequestStepDistance - submitManualDistance', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Map tab content: waypoint addresses should be visible
-        expect(screen.getByAccessibilityHint(/123 Main St/)).toBeTruthy();
-        expect(screen.getByAccessibilityHint(/456 Oak Ave/)).toBeTruthy();
+        expect(screen.getByLabelText(/123 Main St/)).toBeTruthy();
+        expect(screen.getByLabelText(/456 Oak Ave/)).toBeTruthy();
 
         // Manual tab content: distance input and Save button should be present
         const distanceInputs = screen.getAllByLabelText(/common\.distance/);
@@ -812,7 +812,7 @@ describe('IOURequestStepDistance - navigateToWaypointEditPage backTo (GH #90037)
         renderEditMode();
         await waitForBatchedUpdatesWithAct();
 
-        const startWaypoint = screen.getByAccessibilityHint(/123 Main St/);
+        const startWaypoint = screen.getByLabelText(/123 Main St/);
         fireEvent.press(startWaypoint, {nativeEvent: {}, type: 'press', target: startWaypoint, currentTarget: startWaypoint});
 
         expect(Navigation.navigate).toHaveBeenCalledWith(
@@ -847,7 +847,7 @@ describe('IOURequestStepDistance - navigateToWaypointEditPage backTo (GH #90037)
         );
         await waitForBatchedUpdatesWithAct();
 
-        const startWaypoint = screen.getByAccessibilityHint(/123 Main St/);
+        const startWaypoint = screen.getByLabelText(/123 Main St/);
         fireEvent.press(startWaypoint, {nativeEvent: {}, type: 'press', target: startWaypoint, currentTarget: startWaypoint});
 
         expect(Navigation.navigate).toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_WAYPOINT.getRoute(0), activeRoute));
@@ -876,7 +876,7 @@ describe('IOURequestStepDistance - navigateToWaypointEditPage backTo (GH #90037)
         await waitForBatchedUpdatesWithAct();
 
         // When a waypoint is pressed
-        const startWaypoint = screen.getByAccessibilityHint(/123 Main St/);
+        const startWaypoint = screen.getByLabelText(/123 Main St/);
         fireEvent.press(startWaypoint, {nativeEvent: {}, type: 'press', target: startWaypoint, currentTarget: startWaypoint});
 
         // Then backTo is built explicitly instead of read from the active route, because the active route carries the
