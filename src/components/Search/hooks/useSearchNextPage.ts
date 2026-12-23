@@ -1,7 +1,7 @@
 import type {LoadNextPageOptions, LoadNextPageResult, SearchNextPageState, SearchQueryJSON} from '@components/Search/types';
 
 import useNetwork from '@hooks/useNetwork';
-import usePermissions from '@hooks/usePermissions';
+import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
 import {search} from '@libs/actions/Search';
 import type {SearchKey} from '@libs/SearchKeyUtils';
@@ -33,8 +33,7 @@ type SearchNextPage = {
 
 function useSearchNextPage({queryJSON, searchKey, searchResults, shouldUseLiveData}: UseSearchNextPageParams): SearchNextPage {
     const {isOffline} = useNetwork();
-    const {isBetaEnabled} = usePermissions();
-    const shouldReturnTripRooms = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
+    const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON?.type);
 
     const hash = queryJSON?.hash;
     const snapshotOffset = searchResults?.search?.offset;
