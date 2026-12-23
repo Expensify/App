@@ -2410,7 +2410,7 @@ const translations: TranslationDeepObject<typeof en> = {
             amountTooLargeError: 'Το συνολικό ποσό είναι πολύ μεγάλο. Μειώστε τις ώρες ή μειώστε την τιμή.',
         },
         correctRateError: 'Διορθώστε το σφάλμα στο συντελεστή και δοκιμάστε ξανά.',
-        AskToExplain: `. <a href="${CONST.CONCIERGE_EXPLAIN_LINK_PATH}">Εξήγηση<sparkles-icon/></a>`,
+        AskToExplain: '. <explain-link>Εξήγηση<sparkles-icon/></explain-link>',
         conciergeAutoMatchedVendor: ({vendorName}: {vendorName: string}) => `Το Concierge αντιστοίχισε αυτή την δαπάνη στο <strong>${vendorName}</strong>`,
         rulesModifiedFields: {
             reimbursable: (value: boolean) => (value ? 'σήμανε την δαπάνη ως «επιστρεπτέα»' : 'σήμανε την δαπάνη ως «μη αποζημιώσιμη»'),
