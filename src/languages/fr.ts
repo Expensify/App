@@ -12669,10 +12669,12 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     automaticActionTwo: 'paramètres comptables',
                     manual: (label: string) => `a marqué cette note de frais comme exportée manuellement vers ${label}.`,
                     automaticActionThree: 'et a créé avec succès un enregistrement pour',
+                    automaticActionThreeExistingRecord: 'et a trouvé l’enregistrement existant pour',
                     reimburseableLink: 'dépenses personnelles',
                     nonReimbursableLink: 'Dépenses de carte d’entreprise',
                     pending: (label: string) => `a commencé à exporter cette note de frais vers ${label}...`,
                     travelCardLink: 'dépenses par carte de voyage',
+                    viewBill: 'Afficher la facture à payer',
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `échec de l’exportation de cette note de frais vers ${label} (« ${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''} »)`,

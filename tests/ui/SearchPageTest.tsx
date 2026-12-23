@@ -8,6 +8,7 @@ import type * as ExpenseReportSearchViewModule from '@components/Search/ExpenseR
 import SearchChartView from '@components/Search/SearchChartView';
 import type * as SearchContext from '@components/Search/SearchContext';
 import {SearchContextProvider} from '@components/Search/SearchContextProvider';
+import type BaseSearchListProps from '@components/Search/SearchList/BaseSearchList/types';
 import type {SearchListItem, TransactionListItemType, TransactionReportGroupListItemType, TripListItemType} from '@components/Search/SearchList/ListItem/types';
 import SearchLoadingSkeleton from '@components/Search/SearchLoadingSkeleton';
 import SearchPageHeaderNarrow from '@components/Search/SearchPageHeader/SearchPageHeaderNarrow';
@@ -27,8 +28,10 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import {clearPageRequestedSearch, consumePageRequestedSearch, markPageRequestedSearch, search} from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
 import {trackSearchSnapshotAccess} from '@libs/actions/SearchSnapshotCache';
+import {CAROUSEL_SOURCE, clearActiveTransactionIDs, getActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import registerMiddlewares from '@libs/Middleware/register';
 import createRootStackNavigator from '@libs/Navigation/AppNavigator/createRootStackNavigator';
+import * as isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
@@ -124,6 +127,7 @@ jest.mock('@react-navigation/core', () => ({
 }));
 
 type ListProps = {
+    ref?: BaseSearchListProps['ref'];
     onEndReached?: () => void;
     onViewableItemsChanged?: () => void;
     onSelectRow?: (item: SearchListItem, shouldSetOptimisticPreviewData?: boolean, event?: ModifiedMouseEvent) => void;
@@ -152,6 +156,7 @@ const listProps: ListProps = {};
 jest.mock('@components/Search/SearchList/BaseSearchList', () => ({
     __esModule: true,
     default: (props: ListProps) => {
+        listProps.ref = props.ref;
         listProps.onEndReached = props.onEndReached;
         listProps.onViewableItemsChanged = props.onViewableItemsChanged;
         listProps.onSelectRow = props.onSelectRow;
@@ -770,6 +775,182 @@ describe('SearchPageNarrow', () => {
 
         // Then no search goes out, because pins only reorder the columns already loaded
         expect(mockSearch).not.toHaveBeenCalled();
+    });
+
+    it('restarts wide expense pagination when sorting a table with multiple loaded pages', async () => {
+        // Given a wide table with a loaded second page
+        const {rerender} = await renderPinnedExpenseTable();
+        await act(async () => {
+            listProps.onEndReached?.();
+        });
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, {
+                data: expenseSecondPageData,
+                search: {offset: CONST.SEARCH.RESULTS_PAGE_SIZE},
+            });
+            jest.runAllTimers();
+        });
+        const scrollToOffset = jest.fn();
+        if (!listProps.ref) {
+            throw new Error('Expected the mounted expense list and its scroll ref');
+        }
+        listProps.ref.current = createMock<NonNullable<BaseSearchListProps['ref']['current']>>({scrollToOffset, getAbsoluteLastScrollOffset: () => 500});
+
+        // When the user changes the sort and scrolls to the end of the previous results before the response
+        await act(async () => {
+            getTableHeaderProps(mockRenderExpenseFlatSearchView.mock.lastCall?.[0])?.onSortPress(CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.SORT_ORDER.ASC);
+        });
+        const sortedQuery = mockNavigationSetParams.mock.lastCall?.[0].q ?? '';
+        const sortedQueryJSON = SearchQueryUtils.buildSearchQueryJSON(sortedQuery);
+        expect(sortedQueryJSON?.hash).not.toBe(expenseQueryJSON?.hash);
+        mockSearch.mockClear();
+        mockSearchQueryParam.mockReturnValue(sortedQuery);
+        await act(async () => {
+            navigationRef.dispatch({...CommonActions.setParams({q: sortedQuery}), source: navigationRef.getCurrentRoute()?.key});
+        });
+        rerender(getSearchPage(sortedQuery));
+        await act(async () => {
+            jest.runAllTimers();
+        });
+        await act(async () => {
+            listProps.onEndReached?.();
+        });
+
+        // Then only page one of the new sort is requested while the old rows are still displayed
+        const sortedCalls = () => mockSearch.mock.calls.filter(([params]) => params?.queryJSON?.hash === sortedQueryJSON?.hash);
+        expect(sortedCalls().length).toBeGreaterThan(0);
+        expect(sortedCalls().every(([params]) => params?.offset === 0)).toBe(true);
+
+        scrollToOffset.mockClear();
+
+        // When page one of the new sort arrives, scrolling can request its next page
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${sortedQueryJSON?.hash}`, {
+                ...getExpenseSnapshot(false),
+                search: {
+                    ...getExpenseSnapshot(false).search,
+                    hash: sortedQueryJSON?.hash,
+                    sortBy: sortedQueryJSON?.sortBy,
+                    sortOrder: sortedQueryJSON?.sortOrder,
+                },
+            });
+            jest.runAllTimers();
+        });
+        expect(scrollToOffset).toHaveBeenCalledWith({offset: 0, animated: false});
+        expect(sortedCalls().every(([params]) => params?.offset === 0)).toBe(true);
+        await act(async () => {
+            listProps.onEndReached?.();
+        });
+
+        // Then the next request uses the new query and its page-one cursor
+        expect(sortedCalls().some(([params]) => params?.offset === CONST.SEARCH.RESULTS_PAGE_SIZE)).toBe(true);
+    });
+
+    it.each(['revisit', 'reconnect'] as const)('refreshes the reused wide expense table on %s after sorting', async (refresh) => {
+        // Given a mounted table that visits two previously uncached tax-rate sorts
+        const {rerender} = await renderPinnedExpenseTable();
+        const sortByTax = async (order: SortOrder, loadResults = false) => {
+            await act(async () => {
+                getTableHeaderProps(mockRenderExpenseFlatSearchView.mock.lastCall?.[0])?.onSortPress(CONST.SEARCH.TABLE_COLUMNS.TAX_RATE, order);
+            });
+            const query = mockNavigationSetParams.mock.lastCall?.[0].q ?? '';
+            const queryJSON = SearchQueryUtils.buildSearchQueryJSON(query);
+            if (!queryJSON) {
+                throw new Error('Expected a tax-rate sort query');
+            }
+            mockSearchQueryParam.mockReturnValue(query);
+            await act(async () => {
+                navigationRef.dispatch({...CommonActions.setParams({q: query}), source: navigationRef.getCurrentRoute()?.key});
+            });
+            rerender(getSearchPage(query));
+            await act(async () => {
+                jest.runAllTimers();
+            });
+            if (loadResults) {
+                const snapshot = getExpenseSnapshot(false);
+                await act(async () => {
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}`, {
+                        ...snapshot,
+                        search: {...snapshot.search, hash: queryJSON.hash, sortBy: queryJSON.sortBy, sortOrder: queryJSON.sortOrder},
+                    });
+                    jest.runAllTimers();
+                });
+            }
+            return {query, queryJSON};
+        };
+        await sortByTax(CONST.SEARCH.SORT_ORDER.DESC, true);
+        const {query, queryJSON} = await sortByTax(CONST.SEARCH.SORT_ORDER.ASC, true);
+
+        // When the user returns to the cached sort or reconnects while viewing it
+        if (refresh === 'revisit') {
+            await sortByTax(CONST.SEARCH.SORT_ORDER.DESC);
+            mockSearch.mockClear();
+            await sortByTax(CONST.SEARCH.SORT_ORDER.ASC);
+        } else {
+            mockUseNetwork.mockReturnValue({isOffline: true});
+            rerender(getSearchPage(query));
+            mockSearch.mockClear();
+            mockUseNetwork.mockReturnValue({isOffline: false});
+            rerender(getSearchPage(query));
+            await act(async () => {
+                jest.runAllTimers();
+            });
+        }
+
+        // Then a stale page-mount claim cannot swallow the first-page refresh
+        expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({queryJSON: expect.objectContaining({hash: queryJSON.hash}), offset: 0}));
+    });
+
+    it('keeps the open expense carousel available and transfers it to the sorted results', async () => {
+        const topmostRoute = jest.spyOn(isSearchTopmostFullScreenRoute, 'default').mockReturnValue(true);
+        try {
+            // Given a wide expense table with its carousel active while an expense detail pane is open
+            await act(async () => clearActiveTransactionIDs());
+            const {rerender} = await renderPinnedExpenseTable();
+            const original = getActiveTransactionIDs();
+            expect(original.ids).toHaveLength(CONST.SEARCH.RESULTS_PAGE_SIZE);
+            mockIsFocused.mockReturnValue(false);
+            rerender(getSearchPage(PINNED_EXPENSE_QUERY));
+
+            // When the sort changes and the currently displayed results still belong to the old query
+            await act(async () => {
+                getTableHeaderProps(mockRenderExpenseFlatSearchView.mock.lastCall?.[0])?.onSortPress(CONST.SEARCH.TABLE_COLUMNS.TAX_RATE, CONST.SEARCH.SORT_ORDER.ASC);
+            });
+            const query = mockNavigationSetParams.mock.lastCall?.[0].q ?? '';
+            const queryJSON = SearchQueryUtils.buildSearchQueryJSON(query);
+            if (!queryJSON) {
+                throw new Error('Expected a sorted expense query');
+            }
+            mockSearchQueryParam.mockReturnValue(query);
+            await act(async () => {
+                navigationRef.dispatch({...CommonActions.setParams({q: query}), source: navigationRef.getCurrentRoute()?.key});
+            });
+            rerender(getSearchPage(query));
+            await act(async () => {
+                jest.runAllTimers();
+            });
+
+            // Then the previous expense's carousel remains available until the new page arrives
+            expect(getActiveTransactionIDs().ids).toEqual(original.ids);
+
+            const snapshot = getExpenseSnapshot(false);
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}`, {
+                    ...snapshot,
+                    data: buildExpenseSnapshotData(26),
+                    search: {...snapshot.search, hash: queryJSON.hash, sortBy: queryJSON.sortBy, sortOrder: queryJSON.sortOrder},
+                });
+                jest.runAllTimers();
+            });
+
+            // Then the new query owns the carousel and its IDs match the sorted table
+            const sortedIDs = mockRenderExpenseFlatSearchView.mock.lastCall?.[0].data.map((row) => row.keyForList);
+            expect(getActiveTransactionIDs()).toEqual(expect.objectContaining({ids: sortedIDs, source: CAROUSEL_SOURCE.search(queryJSON.hash), snapshotHash: queryJSON.hash}));
+            expect(sortedIDs).not.toEqual(original.ids);
+        } finally {
+            topmostRoute.mockRestore();
+            await act(async () => clearActiveTransactionIDs());
+        }
     });
 
     it('keeps a pinned column pinned while a filter refinement loads', async () => {

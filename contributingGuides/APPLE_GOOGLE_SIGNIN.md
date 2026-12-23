@@ -196,8 +196,5 @@ Unlike with Apple, to test Google Sign-In we don't need to set up any http/ssh t
     -                    cert: path.join(dirname, 'certificate.pem'),
     -                },
     +                host: 'localhost',
-                    headers: {
-                        'Document-Policy': 'js-profiling',
-                    },
     ```
 

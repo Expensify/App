@@ -87,6 +87,7 @@ import type {Report} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {Receipt} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
 import KeyboardUtils from '@src/utils/keyboard';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -602,11 +603,11 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
 
     const {validateFiles, PDFValidationComponent} = useFilesValidation(setReceiptOnDrop);
 
-    const handleDroppingReceipt = (e: DragEvent) => {
+    const handleDroppingReceipt = (e: WebDragEvent) => {
         const file = e?.dataTransfer?.files[0];
         if (file) {
             file.uri = URL.createObjectURL(file);
-            validateFiles([file], Array.from(e.dataTransfer?.items));
+            validateFiles([file], Array.from(e.dataTransfer?.items ?? []));
         }
     };
 

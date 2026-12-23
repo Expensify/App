@@ -12639,10 +12639,12 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     automaticActionTwo: 'Buchhaltungseinstellungen',
                     manual: (label: string) => `hat diesen Bericht als manuell nach ${label} exportiert markiert.`,
                     automaticActionThree: 'und erfolgreich einen Datensatz erstellt für',
+                    automaticActionThreeExistingRecord: 'und den vorhandenen Datensatz gefunden für',
                     reimburseableLink: 'Auslagen',
                     nonReimbursableLink: 'Firmenkarten-Ausgaben',
                     pending: (label: string) => `hat begonnen, diesen Bericht nach ${label} zu exportieren...`,
                     travelCardLink: 'Reisespesen mit Firmenkarte',
+                    viewBill: 'Eingangsrechnung anzeigen',
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `Fehler beim Exportieren dieses Berichts nach ${label} („${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}“)`,
