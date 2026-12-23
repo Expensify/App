@@ -1155,6 +1155,7 @@ function submitReport({
                           managerID,
                           stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                           statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                          approvedAccountIDs: [],
                           nextStep: optimisticNextStep,
                           pendingFields: {
                               nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
@@ -1265,6 +1266,7 @@ function submitReport({
                 ...(isDEWPolicy
                     ? {}
                     : {
+                          approvedAccountIDs: expenseReport.approvedAccountIDs ?? null,
                           nextStep: expenseReport.nextStep ?? null,
                           pendingFields: {
                               nextStep: null,

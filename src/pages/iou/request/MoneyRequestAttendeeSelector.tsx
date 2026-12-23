@@ -1,7 +1,12 @@
+import AvatarTooltip from '@components/Avatar/tooltips/AvatarTooltip';
+import {AvatarTooltipsProvider} from '@components/Avatar/tooltips/AvatarTooltipContext';
+import UserAvatar from '@components/Avatar/UserAvatar';
 import Button from '@components/Button';
 import EmptySelectionListContent from '@components/EmptySelectionListContent';
 import FormHelpMessage from '@components/FormHelpMessage';
 import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
+import type {ListItemProps} from '@components/SelectionList/ListItem/types';
+import ListItemComposed from '@components/SelectionList/ListItemComposed';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {Section} from '@components/SelectionList/SelectionListWithSections/types';
 
@@ -16,8 +21,9 @@ import useScreenWrapperTransitionStatus from '@hooks/useScreenWrapperTransitionS
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {searchUserInServer} from '@libs/actions/Report';
+import {isNameOnlyAttendee} from '@libs/AttendeeUtils';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
-import {getFilteredRecentAttendees, getHeaderMessage} from '@libs/PersonalDetailOptionsListUtils';
+import {createNameOnlyAttendeeOption, getFilteredRecentAttendees, getHeaderMessage} from '@libs/PersonalDetailOptionsListUtils';
 import type {OptionData} from '@libs/PersonalDetailOptionsListUtils';
 import {generateAccountID} from '@libs/UserUtils';
 
@@ -31,6 +37,7 @@ import type {ValueOf} from 'type-fest';
 
 import {SafeString} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
+import {View} from 'react-native';
 
 type MoneyRequestAttendeesSelectorProps = {
     /** Callback to request parent modal to go to next step, which should be split */
@@ -58,6 +65,50 @@ type MoneyRequestAttendeesSelectorProps = {
     confirmButtonSize?: ValueOf<typeof CONST.BUTTON_SIZE>;
 };
 
+function MoneyRequestAttendeeListItem(props: ListItemProps<OptionData>) {
+    const styles = useThemeStyles();
+    const {item} = props;
+    if (!item.isNameOnlyAttendee) {
+        return <InviteMemberListItem {...props} />;
+    }
+
+    return (
+        <ListItemComposed
+            {...props}
+            shouldShowTooltip={props.showTooltip}
+        >
+            <ListItemComposed.Row testID="MoneyRequestNameOnlyAttendeeRow">
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.flex1]}>
+                    <AvatarTooltipsProvider isEnabled={!!props.showTooltip}>
+                        <AvatarTooltip
+                            avatar={item.icons?.[0]}
+                            style={styles.mr3}
+                        >
+                            <UserAvatar
+                                source={item.icons?.[0]?.source}
+                                accountID={item.accountID}
+                                containerStyles={styles.actionAvatar}
+                            />
+                        </AvatarTooltip>
+                    </AvatarTooltipsProvider>
+                    <ListItemComposed.TextColumn style={styles.optionRow}>
+                        <ListItemComposed.Title
+                            text={item.text}
+                            numberOfLines={props.titleNumberOfLines ?? 1}
+                        />
+                    </ListItemComposed.TextColumn>
+                </View>
+                <ListItemComposed.SelectionButton
+                    testID="MoneyRequestNameOnlyAttendeeSelectionButton"
+                    item={item}
+                    onPress={props.onSelectionButtonPress ?? props.onSelectRow}
+                    canSelectMultiple={props.canSelectMultiple}
+                />
+            </ListItemComposed.Row>
+        </ListItemComposed>
+    );
+}
+
 function MoneyRequestAttendeeSelector({
     attendees = [],
     onFinish,
@@ -81,14 +132,17 @@ function MoneyRequestAttendeeSelector({
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const currentUserEmail = currentUserPersonalDetails.email ?? '';
     const recentAttendeeLogins = getFilteredRecentAttendees(attendees, recentAttendees ?? [], currentUserEmail);
-    const attendeesPersonalDetails = usePersonalDetailsByLogins(attendees.map((attendee) => attendee.email));
+    const attendeesPersonalDetails = usePersonalDetailsByLogins(attendees.filter((attendee) => !isNameOnlyAttendee(attendee)).map((attendee) => attendee.email));
 
     // Build the initial selection. Attendees that aren't in the personal details list (name-only or unknown emails) get a stable dummy
     // accountID derived from their login (generateAccountID is deterministic), so they can be tracked by accountID like everyone else.
     const initialSelectedOptions = attendees.map((attendee) => {
-        // Use || to fall back to displayName for name-only attendees (empty email)
-        const login = attendee.email || attendee.displayName;
-        const personalDetail = attendeesPersonalDetails[attendee.email ?? ''];
+        if (isNameOnlyAttendee(attendee)) {
+            const externalOption = createNameOnlyAttendeeOption(attendee.displayName, attendee.avatarUrl);
+            return {attendee, login: externalOption.login ?? '', accountID: externalOption.accountID, externalOption};
+        }
+        const login = attendee.email ?? '';
+        const personalDetail = attendeesPersonalDetails[login];
         const accountID = personalDetail?.accountID ?? generateAccountID(login);
         return {attendee, login, personalDetail, accountID};
     });
@@ -98,22 +152,26 @@ function MoneyRequestAttendeeSelector({
     // Seed optimistic options for attendees that don't exist in the personal details list so they survive a round-trip through the hook
     const initialExtraOptions: OptionData[] = initialSelectedOptions
         .filter((option) => !option.personalDetail)
-        .map((option) => ({
-            text: option.attendee.displayName || option.login,
-            alternateText: option.login || option.attendee.displayName,
-            login: option.login,
-            accountID: option.accountID,
-            keyForList: option.login,
-            isSelected: true,
-            icons: [
-                {
-                    source: option.attendee.avatarUrl || icons.FallbackAvatar,
-                    name: option.login,
-                    type: CONST.ICON_TYPE_AVATAR,
-                    id: option.accountID,
-                },
-            ],
-        }));
+        .map((option) =>
+            option.externalOption
+                ? {...option.externalOption, isSelected: true}
+                : {
+                      text: option.attendee.displayName || option.login,
+                      alternateText: option.login || option.attendee.displayName,
+                      login: option.login,
+                      accountID: option.accountID,
+                      keyForList: option.login,
+                      isSelected: true,
+                      icons: [
+                          {
+                              source: option.attendee.avatarUrl || icons.FallbackAvatar,
+                              name: option.login,
+                              type: CONST.ICON_TYPE_AVATAR,
+                              id: option.accountID,
+                          },
+                      ],
+                  },
+        );
 
     const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, toggleSelection, areOptionsInitialized} = usePersonalDetailSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
@@ -133,7 +191,7 @@ function MoneyRequestAttendeeSelector({
                 const iconSource = option.icons?.[0]?.source;
                 const icon = typeof iconSource === 'function' ? '' : SafeString(iconSource);
                 return {
-                    email: option.login ?? '',
+                    email: option.isNameOnlyAttendee ? '' : (option.login ?? ''),
                     // Use || to fall back for name-only attendees
                     displayName: option.text || option.login || '',
                     avatarUrl: icon,
@@ -202,16 +260,26 @@ function MoneyRequestAttendeeSelector({
         header = '';
     } else {
         const newSections: Array<Section<OptionData>> = [];
-        const cleanSearchTerm = searchTerm.trim().toLowerCase();
+        // The options come from the debounced search term, so the sections have to follow it too. Using the live term
+        // regroups the old results before the new ones arrive and briefly shows the empty state.
+        const cleanSearchTerm = debouncedSearchTerm.trim().toLowerCase();
 
-        if (availableOptions.selectedOptions.length > 0) {
+        const isSearching = debouncedSearchTerm.trim().length > 0;
+        const selectedContacts = availableOptions.selectedOptions.filter((option) => !option.isNameOnlyAttendee);
+        const recentContacts = availableOptions.recentOptions.filter((option) => !option.isNameOnlyAttendee);
+        const externalOptions = [...availableOptions.selectedOptions, ...availableOptions.recentOptions].filter((option) => option.isNameOnlyAttendee);
+        if (availableOptions.userToInvite?.isNameOnlyAttendee) {
+            externalOptions.push(availableOptions.userToInvite);
+        }
+
+        if (!isSearching && availableOptions.selectedOptions.length > 0) {
             newSections.push({
                 data: availableOptions.selectedOptions,
                 sectionIndex: 0,
             });
         }
 
-        if (availableOptions.recentOptions.length > 0) {
+        if (!isSearching && availableOptions.recentOptions.length > 0) {
             newSections.push({
                 title: translate('common.recents'),
                 data: availableOptions.recentOptions,
@@ -219,19 +287,28 @@ function MoneyRequestAttendeeSelector({
             });
         }
 
-        if (availableOptions.personalDetails.length > 0) {
+        const contacts = isSearching ? [...selectedContacts, ...recentContacts, ...availableOptions.personalDetails] : availableOptions.personalDetails;
+        if (contacts.length > 0) {
             newSections.push({
                 title: translate('common.contacts'),
-                data: availableOptions.personalDetails,
+                data: contacts,
                 sectionIndex: 2,
             });
         }
 
-        if (availableOptions.userToInvite) {
+        if (isSearching && externalOptions.length > 0) {
+            newSections.push({
+                title: translate('common.external'),
+                data: externalOptions,
+                sectionIndex: 3,
+            });
+        }
+
+        if (availableOptions.userToInvite && !availableOptions.userToInvite.isNameOnlyAttendee) {
             newSections.push({
                 title: undefined,
                 data: [availableOptions.userToInvite],
-                sectionIndex: 3,
+                sectionIndex: 4,
             });
         }
 
@@ -255,7 +332,7 @@ function MoneyRequestAttendeeSelector({
     return (
         <SelectionListWithSections
             sections={areOptionsInitialized ? sections : getEmptyArray<Section<OptionData>>()}
-            ListItem={InviteMemberListItem}
+            ListItem={MoneyRequestAttendeeListItem}
             onSelectRow={toggleSelection}
             textInputOptions={textInputOptions}
             confirmButtonOptions={{

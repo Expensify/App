@@ -53,7 +53,7 @@ import type {
     TransactionViolation,
     TransactionViolations,
     ViolationName,
-    VisibleReportActionsDerivedValue,
+    VisibleReportActions,
     ReportTransactionsAndViolations,
 } from '@src/types/onyx';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
@@ -6521,6 +6521,29 @@ function resolveCanEditMoneyRequest(
     };
 }
 
+/**
+ * Returns the accountID of the first approver in the chain, other than the current user, who isn't in approvedAccountIDs,
+ * the way Auth picks the next receiver of a submitted report. Returns undefined when the current user is the final approver.
+ */
+function getFirstPendingApproverAccountID(
+    approvalChain: string[],
+    approvedAccountIDs: number[],
+    currentUserLogin: string,
+    personalDetailsByLogins: PersonalDetailsByLogin | undefined,
+): number | undefined {
+    const allPersonalDetails = getAllPersonalDetails();
+    const approvedLogins = new Set(approvedAccountIDs.map((accountID) => getLoginByAccountID(accountID, allPersonalDetails)?.toLowerCase()));
+    const normalizedCurrentUserLogin = currentUserLogin.toLowerCase();
+    const nextApproverLogin = approvalChain.find((login) => {
+        const normalizedLogin = login.toLowerCase();
+        return normalizedLogin !== normalizedCurrentUserLogin && !approvedLogins.has(normalizedLogin);
+    });
+    if (!nextApproverLogin) {
+        return undefined;
+    }
+    return getAccountIDsByLogins([nextApproverLogin], personalDetailsByLogins).at(0);
+}
+
 // TODO: currentUserEmail will be required eventually so this becomes a pure function. Subscribe the data via useOnyx and pass it from the component. Refactor issue: https://github.com/Expensify/App/issues/66412
 function getNextApproverAccountID(
     report: OnyxEntry<Report>,
@@ -6556,6 +6579,14 @@ function getNextApproverAccountID(
         return submitToAccountID;
     }
 
+    // The chain can put an approver who hasn't approved yet ahead of the current user, such as a category rule
+    // approver added after the report was submitted. Auth's list of who is done with the report covers that, even
+    // when the report actions showing those approvals aren't loaded.
+    if (isProcessingReport(report) && Array.isArray(report?.approvedAccountIDs)) {
+        return getFirstPendingApproverAccountID(approvalChain, report.approvedAccountIDs, currentUserLogin, personalDetailsByLogins);
+    }
+
+    // Without Auth's list, approvers ahead of the current user in the chain are assumed to have approved already
     const currentUserIndex = approvalChain.indexOf(currentUserLogin);
     const nextApproverEmail = currentUserIndex === -1 ? approvalChain.at(0) : approvalChain.at(currentUserIndex + 1);
 
@@ -11737,7 +11768,7 @@ function shouldHideReport(
     currentReportId: string | undefined,
     isReportArchived: boolean | undefined,
     currentUserAccountID: number,
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: VisibleReportActions,
 ): boolean {
     const currentReport = getReportOrDraftReport({reportID: currentReportId});
     const parentReport = getParentReport(!isEmptyObject(currentReport) ? currentReport : undefined);
@@ -12456,7 +12487,7 @@ function shouldReportBeInOptionList(params: ShouldReportBeInOptionListParams) {
 }
 
 /**
- * Stable key for a participant set, used by the `ONE_ON_ONE_CHAT_REPORT_IDS` derived value.
+ * Stable key for a participant set, used by the 1:1 chat lookup (`getOneOnOneChatReportID`).
  *
  * Sorting uses the default comparator to match `getChatByParticipants`, which compares `.sort()`ed number arrays.
  * That sort is lexicographic: [2, 10] becomes [10, 2]. A numeric sort here would stop matching.
@@ -13123,7 +13154,7 @@ function navigateToLinkedReportAction(
     isInNarrowPaneModal: boolean,
     canUserPerformWrite: boolean | undefined,
     currentUserAccountID: number,
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: VisibleReportActions,
 ) {
     if (isInNarrowPaneModal) {
         const rootState = navigationRef.current?.getRootState();
