@@ -3647,6 +3647,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 subtitle:
                     'Notre partenaire de paiement a besoin de votre autorisation pour débiter ce compte bancaire lorsque vous effectuez des remboursements internationaux. Cela ne devrait prendre qu’une minute.',
                 authorizationFailed: 'Nous n’avons pas pu confirmer l’autorisation pour ce compte bancaire. Veuillez réessayer.',
+                redirectingHeading: 'Encore une étape',
+                redirectingDescription: 'Ensuite, vous autoriserez notre partenaire de paiement à débiter ce compte bancaire lorsque vous paierez des remboursements internationaux.',
             },
         },
         wiseSetupRow: {

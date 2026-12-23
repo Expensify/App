@@ -3647,6 +3647,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: 'Lastschrift einrichten',
                 subtitle: 'Unser Zahlungsanbieter benötigt Ihre Zustimmung, dieses Bankkonto zu belasten, wenn Sie globale Rückerstattungen bezahlen. Das sollte nur eine Minute dauern.',
                 authorizationFailed: 'Wir konnten die Autorisierung für dieses Bankkonto nicht bestätigen. Bitte versuchen Sie es erneut.',
+                redirectingHeading: 'Noch ein Schritt',
+                redirectingDescription: 'Als Nächstes autorisieren Sie unseren Zahlungspartner, dieses Bankkonto zu belasten, wenn Sie globale Rückerstattungen bezahlen.',
             },
         },
         wiseSetupRow: {

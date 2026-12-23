@@ -3627,6 +3627,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: 'Autorizar débito automático',
                 subtitle: 'Nosso parceiro de pagamentos precisa da sua permissão para debitar esta conta bancária quando você fizer reembolsos globais. Isso deve levar só um minuto.',
                 authorizationFailed: 'Não foi possível confirmar a autorização desta conta bancária. Tente novamente.',
+                redirectingHeading: 'Mais um passo',
+                redirectingDescription: 'Em seguida, você vai autorizar nosso parceiro de pagamentos a debitar desta conta bancária quando pagar reembolsos globais.',
             },
         },
         wiseSetupRow: {

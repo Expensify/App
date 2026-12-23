@@ -3623,6 +3623,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 subtitle:
                     'Il nostro partner per i pagamenti ha bisogno della tua autorizzazione per addebitare questo conto bancario quando rimborsi a livello globale. Ci vorrà solo un minuto.',
                 authorizationFailed: "Non siamo riusciti a confermare l'autorizzazione per questo conto bancario. Riprova.",
+                redirectingHeading: 'Un altro passaggio',
+                redirectingDescription: 'Successivamente autorizzerai il nostro partner per i pagamenti ad addebitare questo conto bancario quando paghi i rimborsi internazionali.',
             },
         },
         wiseSetupRow: {

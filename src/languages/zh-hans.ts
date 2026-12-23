@@ -3498,6 +3498,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: '授权直接借记',
                 subtitle: '我们的支付合作伙伴需要您授权在支付全球报销时从此银行账户扣款。这只需要一分钟左右。',
                 authorizationFailed: '我们无法确认该银行账户的授权。请重试。',
+                redirectingHeading: '还差一步',
+                redirectingDescription: '接下来，您将授权我们的支付合作伙伴在您进行全球报销付款时从此银行账户扣款。',
             },
         },
         wiseSetupRow: {

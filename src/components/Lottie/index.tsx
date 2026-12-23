@@ -14,10 +14,10 @@ import {useSplashScreenState} from '@src/SplashScreenStateContext';
 
 import {NavigationContainerRefContext, NavigationContext} from '@react-navigation/native';
 import React, {useContext, useEffect, useRef, useState} from 'react';
-import {View} from 'react-native';
 
 import type {LottieViewProps, LottieViewRef} from './LottieView/types';
 
+import LottiePlaceholder from './LottiePlaceholder';
 import LottieView from './LottieView';
 
 type Props = {
@@ -58,6 +58,8 @@ function Lottie({ref, source, webStyle, shouldLoadAfterInteractions, ...props}: 
     }, []);
 
     const aspectRatioStyle = styles.aspectRatioLottie(source);
+    const animationStyle = [aspectRatioStyle, props.style];
+    const animationWebStyle = {...aspectRatioStyle, ...webStyle};
 
     const browser = getBrowser();
     const [hasNavigatedAway, setHasNavigatedAway] = React.useState(false);
@@ -113,9 +115,9 @@ function Lottie({ref, source, webStyle, shouldLoadAfterInteractions, ...props}: 
         (!isInteractionComplete && shouldLoadAfterInteractions)
     ) {
         return (
-            <View
-                style={[aspectRatioStyle, props.style]}
-                testID={CONST.LOTTIE_VIEW_TEST_ID}
+            <LottiePlaceholder
+                style={animationStyle}
+                webStyle={animationWebStyle}
             />
         );
     }
@@ -136,8 +138,8 @@ function Lottie({ref, source, webStyle, shouldLoadAfterInteractions, ...props}: 
                 }
             }}
             autoPlay={props.autoPlay && !isReduceMotionEnabled}
-            style={[aspectRatioStyle, props.style]}
-            webStyle={{...aspectRatioStyle, ...webStyle}}
+            style={animationStyle}
+            webStyle={animationWebStyle}
             onAnimationFailure={() => setIsError(true)}
             testID={CONST.LOTTIE_VIEW_TEST_ID}
         />

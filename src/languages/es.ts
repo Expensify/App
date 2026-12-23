@@ -3614,6 +3614,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: 'Autorizar la domiciliación bancaria',
                 subtitle: 'Nuestro socio de pagos necesita tu permiso para adeudar esta cuenta bancaria cuando pagues reembolsos globales. Esto solo debería llevar un minuto.',
                 authorizationFailed: 'No hemos podido confirmar la autorización de esta cuenta bancaria. Por favor, inténtalo de nuevo.',
+                redirectingHeading: 'Un paso más',
+                redirectingDescription: 'A continuación, autorizarás a nuestro socio de pagos a cargar en esta cuenta bancaria cuando pagues reembolsos globales.',
             },
         },
         wiseSetupRow: {

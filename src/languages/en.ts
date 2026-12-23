@@ -3705,6 +3705,8 @@ const translations = {
                 title: 'Authorize direct debit',
                 subtitle: 'Our payments partner needs your permission to debit this bank account when you pay global reimbursements. This should only take a minute.',
                 authorizationFailed: "We couldn't confirm that authorization for this bank account. Please try again.",
+                redirectingHeading: 'One more step',
+                redirectingDescription: "Next, you'll authorize our payments partner to debit this bank account when you pay global reimbursements.",
             },
             inReview: {
                 title: 'In review',

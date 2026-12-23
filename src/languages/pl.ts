@@ -3721,6 +3721,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: 'Autoryzuj polecenie zapłaty',
                 subtitle: 'Nasz partner płatniczy potrzebuje twojej zgody na obciążanie tego konta bankowego, gdy wypłacasz globalne zwroty. To powinno zająć tylko minutę.',
                 authorizationFailed: 'Nie udało się potwierdzić autoryzacji tego konta bankowego. Spróbuj ponownie.',
+                redirectingHeading: 'Jeszcze jeden krok',
+                redirectingDescription: 'Następnie autoryzujesz naszego partnera płatniczego do obciążania tego konta bankowego, gdy będziesz wypłacać globalne zwroty.',
             },
         },
         wiseSetupRow: {
