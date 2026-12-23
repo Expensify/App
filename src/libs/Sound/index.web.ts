@@ -1,263 +1,82 @@
-import {isMobile} from '@libs/Browser';
 import Log from '@libs/Log';
 
+import type {AudioPlayer} from 'expo-audio';
 import type {ValueOf} from 'type-fest';
 
-import {Howl, Howler} from 'howler';
+import {clearPreloadedSource, createAudioPlayer} from 'expo-audio';
 
 import {getIsMuted, SOUNDS, withMinimalExecutionTime} from './BaseSound';
 
-const config = {prefix: '/sounds/'};
+// One loaded player per sound. Chromium doesn't load the first audio of a page while its tab is hidden, so it has to be ready before the user leaves the tab.
+const readyPlayers = new Map<ValueOf<typeof SOUNDS>, AudioPlayer>();
 
-const isDesktopChromium = !isMobile() && navigator.userAgent.includes('Chrome/');
-
-// One load per sound. Its Howl is reused for every later play, so the file is read and decoded only once.
-const soundLoads = new Map<ValueOf<typeof SOUNDS>, Promise<Howl | undefined>>();
-const activeBlobUrls = new Map<ValueOf<typeof SOUNDS>, string>();
-let cacheGeneration = 0;
-
-// Blob URLs of the sounds that are played through an audio element instead of Howler.
-const soundUrls = new Map<ValueOf<typeof SOUNDS>, Promise<string>>();
-
-function getErrorMessage(error: unknown) {
-    if (error !== null && (typeof error === 'object' || typeof error === 'function') && 'message' in error) {
-        return error.message;
-    }
-    return undefined;
+function getSoundPath(soundFile: ValueOf<typeof SOUNDS>) {
+    return `/sounds/${soundFile}.mp3`;
 }
 
-function revokeSoundBlobUrl(soundFile: ValueOf<typeof SOUNDS>, blobUrl?: string) {
-    if (!blobUrl || activeBlobUrls.get(soundFile) !== blobUrl) {
+function createPlayer(soundFile: ValueOf<typeof SOUNDS>) {
+    // Our Content-Security-Policy doesn't let audio elements load a file by its path. With downloadFirst they get a downloaded copy instead, which is shared by all players of the sound.
+    return createAudioPlayer(getSoundPath(soundFile), {downloadFirst: true});
+}
+
+/**
+ * By default iPhones treat an audio element as music, so it stops the user's own music and ignores the silent switch.
+ * The transient type marks our sounds as short notification sounds. It applies to the whole page, so it's not set while a video is playing.
+ */
+function markAsNotificationSound() {
+    if (!navigator.audioSession) {
         return;
     }
-
-    activeBlobUrls.delete(soundFile);
-    URL.revokeObjectURL(blobUrl);
-}
-
-function cacheSoundAssets() {
-    // Exit early if the Cache API is not available in the current browser.
-    if (!('caches' in window)) {
+    const isVideoPlaying = Array.from(document.querySelectorAll('video')).some((video) => !video.paused);
+    if (isVideoPlaying) {
         return;
     }
-
-    caches.open('sound-assets').then((cache) => {
-        const soundFiles = Object.values(SOUNDS).map((sound) => `${config.prefix}${sound}.mp3`);
-
-        // Cache each sound file if it's not already cached.
-        const cachePromises = soundFiles.map((soundFile) => {
-            return cache.match(soundFile).then((response) => {
-                if (response) {
-                    return;
-                }
-                return cache.add(soundFile);
-            });
-        });
-
-        return Promise.all(cachePromises);
-    });
+    navigator.audioSession.type = 'transient';
 }
 
-function createSound(soundFile: ValueOf<typeof SOUNDS>, src: string, generation: number, blobUrl?: string): Howl {
-    if (blobUrl) {
-        activeBlobUrls.set(soundFile, blobUrl);
-    }
-
-    const sound: Howl = new Howl({
-        src: [src],
-        format: ['mp3'],
-        onload: () => {
-            // In Web Audio mode, Howler has already decoded and stored the AudioBuffer before onload fires.
-            if (!Howler.usingWebAudio) {
-                return;
-            }
-            revokeSoundBlobUrl(soundFile, blobUrl);
-        },
-        onloaderror: (_id: number, error: unknown) => {
-            Log.alert('[sound] Load error:', {message: getErrorMessage(error)});
-            revokeSoundBlobUrl(soundFile, blobUrl);
-
-            // Forget the failed load so the next play retries, unless the cache was cleared since it started.
-            if (generation === cacheGeneration) {
-                soundLoads.delete(soundFile);
-            }
-            sound.unload();
-        },
-        onplayerror: (_id: number, error: unknown) => {
-            Log.alert('[sound] Play error:', {message: getErrorMessage(error)});
-        },
-    });
-    return sound;
-}
-
-async function readCachedSound(soundSrc: string): Promise<Blob | undefined> {
-    try {
-        const cache = await caches.open('sound-assets');
-        const response = await cache.match(soundSrc);
-        return response ? await response.blob() : undefined;
-    } catch {
-        // If the Cache API read fails, the caller loads the sound from the network instead.
-        return undefined;
-    }
-}
-
-async function loadSound(soundFile: ValueOf<typeof SOUNDS>, generation: number): Promise<Howl | undefined> {
-    const soundSrc = `${config.prefix}${soundFile}.mp3`;
-
-    // Fallback to fetching from network if the Cache API is not available
-    if (!('caches' in window)) {
-        return createSound(soundFile, soundSrc, generation);
-    }
-
-    const soundBlob = await readCachedSound(soundSrc);
-
-    if (generation !== cacheGeneration) {
-        return undefined;
-    }
-
-    if (soundBlob) {
-        const soundUrl = URL.createObjectURL(soundBlob);
-        return createSound(soundFile, soundUrl, generation, soundUrl);
-    }
-
-    return createSound(soundFile, soundSrc, generation);
-}
-
-async function unloadSound(soundLoad: Promise<Howl | undefined>) {
-    const sound = await soundLoad;
-    sound?.unload();
-}
-
-async function loadSoundUrl(soundFile: ValueOf<typeof SOUNDS>): Promise<string> {
-    const soundSrc = `${config.prefix}${soundFile}.mp3`;
-    const cachedSound = await readCachedSound(soundSrc);
-    if (cachedSound) {
-        return URL.createObjectURL(cachedSound);
-    }
-
-    // Our Content-Security-Policy only lets audio elements load blob URLs, so the file can't be passed to them by its path.
-    const response = await fetch(soundSrc);
-    if (!response.ok) {
-        throw new Error(`Failed to download the sound, status ${response.status}`);
-    }
-    return URL.createObjectURL(await response.blob());
-}
-
-async function revokeSoundUrl(soundUrlLoad: Promise<string>) {
-    try {
-        URL.revokeObjectURL(await soundUrlLoad);
-    } catch {
-        // The sound never loaded, so there is no URL to revoke. The play that waited for it logs the error.
-    }
-}
-
-/** Lets the next play load the sound again, unless the cache was cleared since this load started. */
-function forgetSoundUrl(soundFile: ValueOf<typeof SOUNDS>, soundUrlLoad: Promise<string>) {
-    if (soundUrls.get(soundFile) !== soundUrlLoad) {
+function resetAudioSessionType() {
+    if (!navigator.audioSession) {
         return;
     }
-    soundUrls.delete(soundFile);
-    revokeSoundUrl(soundUrlLoad);
+    navigator.audioSession.type = 'auto';
 }
 
-async function playWithAudioElement(soundFile: ValueOf<typeof SOUNDS>) {
-    let soundUrlLoad = soundUrls.get(soundFile);
-    if (!soundUrlLoad) {
-        soundUrlLoad = loadSoundUrl(soundFile);
-        soundUrls.set(soundFile, soundUrlLoad);
-    }
-
-    let soundUrl: string;
-    try {
-        soundUrl = await soundUrlLoad;
-    } catch (error) {
-        Log.alert('[sound] Load error:', {message: getErrorMessage(error)});
-        forgetSoundUrl(soundFile, soundUrlLoad);
-        return;
-    }
-
-    // Skip the play if sounds were muted or cleared while we waited for the file.
-    if (getIsMuted() || soundUrls.get(soundFile) !== soundUrlLoad) {
-        return;
-    }
-
-    try {
-        await new Audio(soundUrl).play();
-    } catch (error) {
-        // Browsers refuse to play sounds until the user interacts with the page, for example when a message arrives right after a reload.
-        if (error instanceof DOMException && error.name === 'NotAllowedError') {
-            return;
-        }
-        Log.alert('[sound] Play error:', {message: getErrorMessage(error)});
-        forgetSoundUrl(soundFile, soundUrlLoad);
-    }
-}
-
-const playSound = async (soundFile: ValueOf<typeof SOUNDS>) => {
+function playSound(soundFile: ValueOf<typeof SOUNDS>) {
     if (getIsMuted()) {
         return;
     }
 
-    // Howler creates an AudioContext with the first sound, and desktop Chromium freezes the page until its audio process has started. Audio elements don't wait for it.
-    // Hidden tabs keep using Howler because Chromium may not load an audio element until the tab is visible, and nobody notices a freeze there.
-    if (isDesktopChromium && !document.hidden) {
-        await playWithAudioElement(soundFile);
-        return;
-    }
+    const player = readyPlayers.get(soundFile) ?? createPlayer(soundFile);
+    readyPlayers.delete(soundFile);
 
-    let soundLoad = soundLoads.get(soundFile);
-    if (!soundLoad) {
-        soundLoad = loadSound(soundFile, cacheGeneration);
-        soundLoads.set(soundFile, soundLoad);
-    }
+    const subscription = player.addListener('playbackStatusUpdate', (status) => {
+        if (!status.didJustFinish && !status.error) {
+            return;
+        }
 
-    const sound = await soundLoad;
+        subscription.remove();
+        player.remove();
 
-    // Skip the play if sounds were muted, or the load failed or was cleared while we waited for it.
-    if (!sound || getIsMuted() || soundLoads.get(soundFile) !== soundLoad) {
-        return;
-    }
-    sound.play();
-};
+        // Browsers refuse to play sounds until the user interacts with the page, so an error here is expected. It can also mean the file is broken, so the next player downloads it again.
+        if (status.error) {
+            Log.info('[sound] Play error:', false, {message: status.error});
+            clearPreloadedSource(getSoundPath(soundFile));
+        }
 
-function clearSoundAssetsCache() {
-    cacheGeneration++;
-
-    for (const soundLoad of soundLoads.values()) {
-        unloadSound(soundLoad);
-    }
-    soundLoads.clear();
-
-    for (const blobUrl of activeBlobUrls.values()) {
-        URL.revokeObjectURL(blobUrl);
-    }
-    activeBlobUrls.clear();
-
-    for (const soundUrlLoad of soundUrls.values()) {
-        revokeSoundUrl(soundUrlLoad);
-    }
-    soundUrls.clear();
-
-    // Exit early if the Cache API is not available in the current browser.
-    if (!('caches' in window)) {
-        return;
-    }
-
-    caches
-        .delete('sound-assets')
-        .then((success) => {
-            if (success) {
-                return;
-            }
-            Log.alert('[sound] Failed to clear sound assets cache.');
-        })
-        .catch((error) => {
-            Log.alert('[sound] Error clearing sound assets cache:', {message: getErrorMessage(error)});
-        });
+        if (!readyPlayers.has(soundFile)) {
+            readyPlayers.set(soundFile, createPlayer(soundFile));
+        }
+    });
+    markAsNotificationSound();
+    player.play();
 }
 
-// Cache sound assets on load
-cacheSoundAssets();
+for (const soundFile of Object.values(SOUNDS)) {
+    readyPlayers.set(soundFile, createPlayer(soundFile));
+}
 
-export {SOUNDS, clearSoundAssetsCache};
+// Videos should still be heard when the silent switch is on. Our own sounds don't end up here because their audio elements are not in the document.
+document.addEventListener('play', resetAudioSessionType, {capture: true});
+
+export {SOUNDS};
 export default withMinimalExecutionTime(playSound, 300);
