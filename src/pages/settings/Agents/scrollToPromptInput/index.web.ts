@@ -8,7 +8,9 @@ import isInLandscapeMode, {isMobilePhoneWeb} from '@libs/isInLandscapeMode';
  * page shrinks for the keyboard. In landscape the browser pans the page to the input itself.
  */
 function scrollToPromptInput(scrollWithKeyboard: ScrollWithKeyboard, promptTopOffset: number) {
-    if (!isMobilePhoneWeb || !isMobileWebKit() || isInLandscapeMode()) {
+    // Right after a rotation the prompt's layout can change before the viewport width that isInLandscapeMode() reads by
+    // default, so the layout viewport width (window.innerWidth) is passed instead
+    if (!isMobilePhoneWeb || !isMobileWebKit() || isInLandscapeMode(window.innerWidth)) {
         return;
     }
     scrollWithKeyboard(promptTopOffset);
