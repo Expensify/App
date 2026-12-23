@@ -336,7 +336,6 @@
 "../../src/hooks/useCancellationType.ts"	"react-hooks/refs"	2
 "../../src/hooks/useCancellationType.ts"	"react-hooks/set-state-in-effect"	1
 "../../src/hooks/useCardFeedsForActivePolicies.ts"	"no-restricted-imports"	1
-"../../src/hooks/useCardFeedsForDisplay.ts"	"no-restricted-imports"	1
 "../../src/hooks/useChangeTransactionsReportReports.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/hooks/useDebounce.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/hooks/useDebounceNonReactive.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
@@ -658,17 +657,8 @@
 "../../src/pages/iou/MoneyRequestAmountForm.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolFormRef"	1
 "../../src/pages/iou/MoneyRequestAmountForm.tsx"	"no-restricted-imports"	1
 "../../src/pages/iou/MoneyRequestAmountForm.tsx"	"react-hooks/set-state-in-effect"	1
-"../../src/pages/iou/request/step/DistanceManualTabContent.tsx"	"@typescript-eslint/no-deprecated/CONST.TEXT_INPUT_SYMBOL_POSITION.SUFFIX"	1
-"../../src/pages/iou/request/step/DistanceManualTabContent.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	1
-"../../src/pages/iou/request/step/DistanceManualTabContent.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolFormRef"	1
-"../../src/pages/iou/request/step/DistanceManualTabContent.tsx"	"no-restricted-imports"	1
 "../../src/pages/iou/request/step/DynamicIOURequestEditReport.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/pages/iou/request/step/DynamicIOURequestStepDistance.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolFormRef"	1
 "../../src/pages/iou/request/step/DynamicIOURequestStepDistance.tsx"	"react-hooks/set-state-in-effect"	1
-"../../src/pages/iou/request/step/DynamicIOURequestStepDistanceManual.tsx"	"@typescript-eslint/no-deprecated/CONST.TEXT_INPUT_SYMBOL_POSITION.SUFFIX"	1
-"../../src/pages/iou/request/step/DynamicIOURequestStepDistanceManual.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	1
-"../../src/pages/iou/request/step/DynamicIOURequestStepDistanceManual.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolFormRef"	1
-"../../src/pages/iou/request/step/DynamicIOURequestStepDistanceManual.tsx"	"no-restricted-imports"	1
 "../../src/pages/iou/request/step/DynamicIOURequestStepSubrate.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/pages/iou/request/step/DynamicIOURequestStepUpgrade.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/iou/request/step/IOURequestStepAmount.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
@@ -1083,7 +1073,6 @@
 "../../tests/unit/FlaggedExpensesTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../tests/unit/FormulaTest.ts"	"no-restricted-imports"	1
 "../../tests/unit/getCentralPaneReportIDTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
-"../../tests/unit/getDefaultCardFeedTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../tests/unit/getSendMessageListWeightTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/GlobalReimbursementPayErrorTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
 "../../tests/unit/goBackFromWorkspaceSettingPagesTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	5
