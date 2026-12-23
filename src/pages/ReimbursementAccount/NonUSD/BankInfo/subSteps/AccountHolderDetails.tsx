@@ -80,6 +80,10 @@ function AccountHolderDetails({onNext, isEditing, corpayFields, accountHolderCou
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM> => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM> = {};
 
+        if (corpayFields?.isLoading) {
+            return errors;
+        }
+
         if (accountHolderDetailsFields) {
             for (const field of accountHolderDetailsFields) {
                 const fieldID = inputKeys[field.id];
@@ -182,6 +186,7 @@ function AccountHolderDetails({onNext, isEditing, corpayFields, accountHolderCou
             formID={ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM}
             submitButtonText={translate(isEditing ? 'common.confirm' : 'common.next')}
             validate={validate}
+            validationKey={corpayFields?.isLoading ? undefined : corpayFields?.formFields}
             onSubmit={handleSubmit}
             style={[styles.mh5, styles.flexGrow1]}
             shouldHideFixErrorsAlert={(accountHolderDetailsFields?.length ?? 0) <= 1}
