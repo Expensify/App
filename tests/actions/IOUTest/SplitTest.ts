@@ -3357,7 +3357,10 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         {redistributeAmounts: false, shouldFail: false},
         {redistributeAmounts: false, shouldFail: true},
         {redistributeAmounts: false, shouldFail: false, holdSurvivor: true},
-    ])('should preserve report counts and financial totals when splits are removed while offline (%j)', async ({redistributeAmounts, shouldFail, holdSurvivor = false}) => {
+        {redistributeAmounts: false, shouldFail: false, foreignCurrency: true},
+        {redistributeAmounts: false, shouldFail: true, foreignCurrency: true},
+    ])('should preserve report counts and financial totals when splits are removed while offline (%j)', async (testCase) => {
+        const {redistributeAmounts, shouldFail, holdSurvivor = false, foreignCurrency = false} = testCase;
         // Given a workspace expense report that holds one expense
         let expenseReport: OnyxEntry<Report>;
         let chatReport: OnyxEntry<Report>;
@@ -3481,6 +3484,20 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             }
         };
         let totalBeforeRemoval: number | undefined;
+        let releaseSecondResponse: (() => void) | undefined;
+        const expectTotalPending = async (isPending: boolean) => {
+            const reportStates = [await getOnyxValue(expenseReportKey)];
+            for (const snapshotKey of snapshotKeys) {
+                reportStates.push((await getOnyxValue(snapshotKey))?.data?.[expenseReportKey]);
+            }
+            for (const reportState of reportStates) {
+                if (isPending) {
+                    expect(reportState?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                } else {
+                    expect(reportState?.pendingFields?.total).toBeFalsy();
+                }
+            }
+        };
         const getTransactionCount = async () => (await getOnyxValue(expenseReportKey))?.transactionCount;
         const getReportRowCounts = async () => {
             let reportRows: Array<OnyxEntry<Transaction>> = [];
@@ -3630,9 +3647,19 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
                 });
                 await waitForBatchedUpdates();
             }
-            if (shouldFail) {
+            if (shouldFail || foreignCurrency) {
                 await mockFetch?.resume?.();
                 mockFetch?.pause?.();
+            }
+            if (foreignCurrency) {
+                // The server must convert these amounts; each queued deletion makes the USD report total pending.
+                for (const child of await getActiveSplits()) {
+                    if (child) {
+                        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${child.transactionID}`, {currency: CONST.CURRENCY.EUR});
+                    }
+                }
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`, {currency: CONST.CURRENCY.EUR});
+                await waitForBatchedUpdates();
             }
             const snapshotData: NullishDeep<SearchResults['data']> = {};
             snapshotData[expenseReportKey] = (await getOnyxValue(expenseReportKey)) ?? null;
@@ -3649,13 +3676,17 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             expect(await getActiveSplits()).toHaveLength(2);
             expect(await getReportRowCounts()).toEqual({rowCount: 3, pendingDeleteRowCount: 1});
             expect(await getTransactionCount()).toBe(3);
-            await expectFinancialTotals(redistributeAmounts ? 12000 : 8000);
+            await expectFinancialTotals(foreignCurrency || redistributeAmounts ? 12000 : 8000);
+            if (foreignCurrency) {
+                await expectTotalPending(true);
+            }
             if (shouldFail) {
                 // A rejected deletion restores both the live report and its embedded search totals.
                 mockFetch?.fail?.();
                 await mockFetch?.resume?.();
                 await waitForBatchedUpdates();
                 await expectFinancialTotals(12000);
+                await expectTotalPending(false);
                 return;
             }
 
@@ -3666,9 +3697,33 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             // A count above those rows would keep a reopened report table from ever seeing all of its expenses, so it would miss the next one added.
             expect(await getReportRowCounts()).toEqual({rowCount: 3, pendingDeleteRowCount: 2});
             expect(await getTransactionCount()).toBe(3);
-            await expectFinancialTotals(redistributeAmounts ? 12000 : 4000);
+            await expectFinancialTotals(foreignCurrency || redistributeAmounts ? 12000 : 4000);
+            if (foreignCurrency) {
+                await expectTotalPending(true);
+                const snapshotPendingData: NullishDeep<SearchResults['data']> = {};
+                snapshotPendingData[expenseReportKey] = {pendingFields: {isPinned: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
+                for (const snapshotKey of snapshotKeys) {
+                    await Onyx.merge(snapshotKey, {data: snapshotPendingData});
+                }
+                const secondResponse = new Promise<Response>((resolve) => {
+                    releaseSecondResponse = () => resolve(createMock<Response>({ok: true, json: () => Promise.resolve({jsonCode: 200})}));
+                });
+                mockFetch?.mockImplementationOnce(() => secondResponse);
+                await mockFetch?.resume?.();
+                await waitForBatchedUpdates();
+                // A completed first request must not clear the marker while the second request is still pending.
+                await expectTotalPending(true);
+                releaseSecondResponse?.();
+                await waitForBatchedUpdates();
+                // The final success clears the marker rather than restoring the first request's optimistic marker.
+                await expectTotalPending(false);
+                for (const snapshotKey of snapshotKeys) {
+                    expect((await getOnyxValue(snapshotKey))?.data?.[expenseReportKey]?.pendingFields?.isPinned).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                }
+            }
         } finally {
             // Resume the paused requests even when an assertion fails, so they don't block the request queue for later tests
+            releaseSecondResponse?.();
             await mockFetch?.resume?.();
             await waitForBatchedUpdates();
         }

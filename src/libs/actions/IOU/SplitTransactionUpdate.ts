@@ -2519,7 +2519,7 @@ function updateSplitTransactions({
                 ...(!previousReport && updatedReport.transactionCount !== undefined && {transactionCount: updatedReport.transactionCount}),
             };
             const successSnapshotData: NullishDeep<SearchResultDataType> = {};
-            successSnapshotData[reportKey] = {pendingFields: {total: previousReport?.pendingFields?.total ?? null}};
+            successSnapshotData[reportKey] = {pendingFields: {total: null}};
             const failureSnapshotData: NullishDeep<SearchResultDataType> = {};
             failureSnapshotData[reportKey] = previousReport ? getSplitReportSnapshotUpdate(previousReport) : null;
             onyxData.optimisticData?.push({
@@ -2542,11 +2542,11 @@ function updateSplitTransactions({
 
     for (const [reportID, reportToRestore] of reportsToRestoreOnFailure) {
         const isEditingReportOnly = optimisticReportsByID.has(reportID) && !reportsWithMembershipChanges.has(reportID);
-        // Later siblings may have received a pending total or a formula title from an earlier edit.
-        // Cleanup and rollback must use the original report, not that intermediate optimistic state.
-        const accumulatedReportCleanup = optimisticReportsByID.has(reportID) ? {pendingFields: {total: reportToRestore.pendingFields?.total ?? null}} : {};
+        // Rollback restores the original state, but success must clear the marker: the captured value
+        // may belong to an earlier queued request that has also completed by the time cleanup is applied.
+        const accumulatedReportFailureCleanup = optimisticReportsByID.has(reportID) ? {pendingFields: {total: reportToRestore.pendingFields?.total ?? null}} : {};
         if (optimisticReportsByID.has(reportID)) {
-            onyxData.successData?.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: accumulatedReportCleanup});
+            onyxData.successData?.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: {pendingFields: {total: null}}});
         }
         onyxData.failureData?.push({
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2558,7 +2558,7 @@ function updateSplitTransactions({
                           ownerAccountID: reportToRestore.ownerAccountID ?? null,
                           managerID: reportToRestore.managerID ?? null,
                           ...(!isEditingReportOnly && {lastReadTime: reportToRestore.lastReadTime ?? null}),
-                          ...accumulatedReportCleanup,
+                          ...accumulatedReportFailureCleanup,
                       }
                     : {}),
                 total: reportToRestore.total ?? null,
