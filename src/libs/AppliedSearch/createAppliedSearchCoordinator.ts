@@ -1,0 +1,163 @@
+/** Orders applied queries independently of route acknowledgements and editable panel drafts. */
+import Log from '@libs/Log';
+
+import type {AppliedSearchCommit, AppliedSearchQuery} from './types';
+
+import AppliedSearchStorage from './AppliedSearchStorage';
+
+type SearchDestination = {
+    accountID: number;
+    scope: string;
+    routeKey: string;
+    navigatorKey: string;
+};
+
+type SearchProjection = {
+    operationID: number;
+    generation: number;
+    viewGeneration: number;
+    target: SearchDestination;
+    commit: AppliedSearchCommit;
+};
+
+type AppliedSearchTransport = Pick<typeof AppliedSearchStorage, 'read' | 'write' | 'subscribe' | 'clear'>;
+
+function createAppliedSearchCoordinator(storage: AppliedSearchTransport = AppliedSearchStorage) {
+    const listeners = new Set<() => void>();
+    const accepted = new Map<string, AppliedSearchCommit>();
+    const pendingOperations = new Map<string, number>();
+    let destination: SearchDestination | undefined;
+    let generation = 0;
+    let viewGeneration = 0;
+    let operation = 0;
+
+    function notify() {
+        for (const listener of listeners) {
+            listener();
+        }
+    }
+
+    function accept(commit: AppliedSearchCommit) {
+        if (!destination || !commit.scope.startsWith(`${destination.accountID}:`) || commit.revision <= (accepted.get(commit.scope)?.revision ?? 0)) {
+            return;
+        }
+        accepted.set(commit.scope, commit);
+        notify();
+    }
+
+    function subscribe(listener: () => void) {
+        listeners.add(listener);
+        return () => {
+            listeners.delete(listener);
+        };
+    }
+
+    function getCommit(scope: string) {
+        const commit = accepted.get(scope);
+        return commit?.isDeleted ? undefined : commit;
+    }
+
+    async function refresh(scope: string) {
+        const capturedGeneration = generation;
+        try {
+            const commit = await storage.read(scope);
+            if (commit && capturedGeneration === generation) {
+                accept(commit);
+            }
+        } catch (error) {
+            Log.warn('Unable to restore applied Search query', {error: String(error)});
+        }
+    }
+
+    function setDestination(next: SearchDestination | undefined) {
+        const hasAccountChanged = destination?.accountID !== next?.accountID;
+        if (destination?.scope !== next?.scope || destination?.routeKey !== next?.routeKey || destination?.navigatorKey !== next?.navigatorKey || hasAccountChanged) {
+            viewGeneration++;
+        }
+        destination = next;
+        if (!hasAccountChanged) {
+            return;
+        }
+        generation++;
+        pendingOperations.clear();
+        accepted.clear();
+        notify();
+    }
+
+    function isProjectionCurrent(projection: SearchProjection) {
+        return (
+            projection.generation === generation &&
+            projection.viewGeneration === viewGeneration &&
+            destination?.accountID === projection.target.accountID &&
+            destination.scope === projection.target.scope &&
+            destination.routeKey === projection.target.routeKey &&
+            destination.navigatorKey === projection.target.navigatorKey &&
+            pendingOperations.get(projection.target.scope) === projection.operationID &&
+            accepted.get(projection.target.scope)?.revision === projection.commit.revision
+        );
+    }
+
+    /** An old navigation completion must not consume the acknowledgement of a newer, even identical, query. */
+    function acknowledge(projection: SearchProjection) {
+        if (!isProjectionCurrent(projection)) {
+            return false;
+        }
+        pendingOperations.delete(projection.target.scope);
+        return true;
+    }
+
+    /** Call at Apply time, before awaiting dismissal. Validate the returned projection again before dispatch. */
+    async function apply(query: AppliedSearchQuery): Promise<SearchProjection | undefined> {
+        const target = destination ? {...destination} : undefined;
+        const capturedGeneration = generation;
+        const capturedViewGeneration = viewGeneration;
+        const operationID = ++operation;
+        if (!target) {
+            return undefined;
+        }
+        pendingOperations.set(target.scope, operationID);
+        try {
+            const commit = await storage.write(target.scope, {...query});
+            if (capturedGeneration !== generation) {
+                return undefined;
+            }
+            accept(commit);
+            const projection = {operationID, generation: capturedGeneration, viewGeneration: capturedViewGeneration, target, commit};
+            return isProjectionCurrent(projection) ? projection : undefined;
+        } catch (error) {
+            if (pendingOperations.get(target.scope) === operationID) {
+                pendingOperations.delete(target.scope);
+            }
+            Log.warn('Unable to synchronize applied Search query', {error: String(error)});
+            return undefined;
+        }
+    }
+
+    function listen() {
+        return storage.subscribe((scope) => {
+            if (!destination) {
+                return;
+            }
+            const scopes = scope ? [scope] : new Set([...accepted.keys(), destination.scope]);
+            for (const scopeToRefresh of scopes) {
+                if (!scopeToRefresh.startsWith(`${destination.accountID}:`)) {
+                    continue;
+                }
+                refresh(scopeToRefresh);
+            }
+        });
+    }
+
+    async function clear() {
+        generation++;
+        pendingOperations.clear();
+        accepted.clear();
+        notify();
+        await storage.clear();
+    }
+
+    return {subscribe, getCommit, refresh, setDestination, apply, isProjectionCurrent, acknowledge, listen, clear};
+}
+
+export default createAppliedSearchCoordinator;
+export type {SearchDestination, SearchProjection, AppliedSearchTransport};
