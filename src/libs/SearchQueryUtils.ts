@@ -81,7 +81,6 @@ import type {SearchKey} from './SearchKeyUtils';
 
 import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName, getExportedToPickerValue, getStandardExportTemplateDisplayName} from './AccountingUtils';
 import {getBankAccountSearchLabel, isBankAccountPartiallySetup} from './BankAccountUtils';
-import {shouldHideBillSearch} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
 import {getCardDescription} from './CardUtils';
 import getCollator from './CollatorUtils';
@@ -1468,13 +1467,9 @@ function getSearchQueryError(
         return search.errorTranslationKey ?? 'errorPage.wrongTypeSubtitle';
     }
 
-    // The parser can return an array for `type:expense,invoice`, but Auth requires one search type.
-    if (typeof queryJSON.type !== 'string') {
-        return 'errorPage.wrongTypeSubtitle';
-    }
-
-    const type = queryJSON.type.toLowerCase();
-    if (shouldHideBillSearch(type, isBillPayBetaEnabled)) {
+    // The parser can return an array for `type:expense,invoice`, but Auth requires one search type. Bill searches are invalid without the newDotBillPay beta.
+    const type = typeof queryJSON.type === 'string' ? queryJSON.type.toLowerCase() : undefined;
+    if (!type || (type === CONST.SEARCH.DATA_TYPES.BILL && !isBillPayBetaEnabled)) {
         return 'errorPage.wrongTypeSubtitle';
     }
     // Auth only groups expense, invoice and trip searches. Insights-only group-bys are skipped because the Search
