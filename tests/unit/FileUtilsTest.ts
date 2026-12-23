@@ -287,8 +287,9 @@ describe('FileUtils', () => {
 
     describe('canvasFallback', () => {
         const mockCloseImageBitmap = jest.fn<ReturnType<ImageBitmap['close']>, Parameters<ImageBitmap['close']>>();
+        const mockDrawImage = jest.fn();
         const mockCtx = createMock<CanvasRenderingContext2D>({
-            drawImage: jest.fn(),
+            drawImage: mockDrawImage,
         });
         let mockCanvas2DContext: CanvasRenderingContext2D | null;
         function mockCanvasGetContext(contextId: '2d', options?: CanvasRenderingContext2DSettings): CanvasRenderingContext2D | null;
@@ -377,7 +378,7 @@ describe('FileUtils', () => {
 
             await canvasFallback(blob, 'test.heic');
 
-            expect(mockCtx.drawImage).toHaveBeenCalledWith(mockImageBitmap, 0, 0, 4096, 2000);
+            expect(mockDrawImage).toHaveBeenCalledWith(mockImageBitmap, 0, 0, 4096, 2000);
         });
 
         it('should keep the full size and free the decoded photo when asked not to reduce the size', async () => {
@@ -392,7 +393,7 @@ describe('FileUtils', () => {
             await canvasFallback(blob, 'test.heic', false);
 
             // Then the JPEG keeps every pixel, and the decoded photo and the canvas are released so a full-size photo doesn't stay in memory
-            expect(mockCtx.drawImage).toHaveBeenCalledWith(mockImageBitmap, 0, 0, 8192, 4000);
+            expect(mockDrawImage).toHaveBeenCalledWith(mockImageBitmap, 0, 0, 8192, 4000);
             expect(mockCloseImageBitmap).toHaveBeenCalledTimes(1);
             expect(mockCanvas.width).toBe(0);
             expect(mockCanvas.height).toBe(0);
