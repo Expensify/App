@@ -14,8 +14,13 @@ import type * as Reanimated from 'react-native-reanimated';
 import React from 'react';
 import {ErrorBoundary} from 'react-error-boundary';
 import {PixelRatio, View} from 'react-native';
+import {SensorType} from 'react-native-reanimated';
 
-type MockSensorReading = {x: number; y: number; z: number; interfaceOrientation: number};
+type MockGyroscopeReading = {x: number; y: number; z: number; interfaceOrientation: number};
+
+type MockRotationReading = {qw: number; qx: number; qy: number; qz: number; interfaceOrientation: number};
+
+type MockSensorReading = MockGyroscopeReading | MockRotationReading;
 
 type MockReaction = {
     prepare: () => MockSensorReading;
@@ -35,9 +40,17 @@ let mockSensorListenerCount = 0;
 const mockRegisterSensor = jest.fn();
 const mockLogWarn = jest.fn();
 const mockReactions = new Set<MockReaction>();
-let mockSensorReading: MockSensorReading = {x: 0, y: 0, z: 0, interfaceOrientation: 0};
+const mockStartingReading: MockSensorReading = {x: 0, y: 0, z: 0, interfaceOrientation: 0};
+let mockSensorReading: MockSensorReading = mockStartingReading;
 let mockStyleUpdater: (() => {transform?: MockTransform}) | undefined;
 let mockIsReducedMotionEnabled = false;
+
+// Whether the background prefers the rotation sensor, as it does on Android, and whether the device has one
+let mockShouldPreferRotationSensor = false;
+let mockHasRotationSensor = true;
+
+// The sensors with a mounted listener
+const mockListenedSensors: Reanimated.SensorType[] = [];
 
 // Whether the background counts the frames between readings, as it does on web, where Chrome reads the gyroscope less often than once per frame
 let mockShouldCountElapsedFrames = false;
@@ -47,13 +60,14 @@ let mockShouldCountElapsedFrames = false;
 // once on mount with the sensor's starting value, and a shared value keeps its value across renders.
 jest.mock('react-native-reanimated', () => {
     const {useEffect, useState} = jest.requireActual<typeof React>('react');
+    const reanimatedMock = jest.requireActual<typeof Reanimated>('react-native-reanimated/mock');
 
     function isUpdater<Value>(nextValue: Value | MockSharedValueUpdater<Value>): nextValue is MockSharedValueUpdater<Value> {
         return typeof nextValue === 'function';
     }
 
     return {
-        ...jest.requireActual<typeof Reanimated>('react-native-reanimated/mock'),
+        ...reanimatedMock,
         clamp: (value: number, lowerBound: number, upperBound: number) => Math.min(Math.max(value, lowerBound), upperBound),
         useReducedMotion: () => mockIsReducedMotionEnabled,
         useSharedValue: <Value,>(initialValue: Value) => {
@@ -68,21 +82,27 @@ jest.mock('react-native-reanimated', () => {
             });
             return sharedValue;
         },
-        useAnimatedSensor: () => {
+        useAnimatedSensor: (sensorType: Reanimated.SensorType) => {
+            const isAvailable = sensorType !== reanimatedMock.SensorType.ROTATION || mockHasRotationSensor;
             useEffect(() => {
                 mockRegisterSensor();
+                // Like the real hook, a sensor the device does not have gets no listener and throws no error
+                if (!isAvailable) {
+                    return;
+                }
                 mockSensorListenerCount++;
+                mockListenedSensors.push(sensorType);
                 return () => {
                     mockSensorListenerCount--;
+                    mockListenedSensors.splice(mockListenedSensors.indexOf(sensorType), 1);
                 };
-            }, []);
-            return {sensor: {get: () => mockSensorReading}, unregister: () => {}, isAvailable: true};
+            }, [isAvailable, sensorType]);
+            return {sensor: {get: () => (isAvailable ? mockSensorReading : mockStartingReading)}, unregister: () => {}, isAvailable};
         },
         useAnimatedReaction: (prepare: MockReaction['prepare'], react: MockReaction['react']) => {
             useEffect(() => {
-                const startingReading = {x: 0, y: 0, z: 0, interfaceOrientation: 0};
-                react(startingReading, null);
-                const reaction = {prepare, react, previousReading: startingReading};
+                react(mockStartingReading, null);
+                const reaction = {prepare, react, previousReading: mockStartingReading};
                 mockReactions.add(reaction);
                 return () => {
                     mockReactions.delete(reaction);
@@ -102,6 +122,9 @@ jest.mock('@pages/inbox/report/gyroscopeSettings', () => ({
         sensorConfig: {},
         get shouldCountElapsedFrames() {
             return mockShouldCountElapsedFrames;
+        },
+        get shouldPreferRotationSensor() {
+            return mockShouldPreferRotationSensor;
         },
     },
 }));
@@ -150,9 +173,24 @@ function renderBackground(isScreenVisible = true) {
 
 /** Delivers one gyroscope reading and runs what Reanimated runs on the next frame. Returns the image's transform. */
 function receiveReading(x: number, y: number): MockTransform | undefined {
-    mockSensorReading = {x, y, z: 0, interfaceOrientation: 0};
+    return receiveSensorReading({x, y, z: 0, interfaceOrientation: 0});
+}
+
+/** Delivers the rotation reading of a phone that is turned by an angle, in radians, around the axis across (x) or the axis along (y) the screen */
+function receiveRotation(axis: 'x' | 'y', angle: number, interfaceOrientation = 0): MockTransform | undefined {
+    const sine = Math.sin(angle / 2);
+    // Reanimated reports Android's y axis as -z
+    return receiveSensorReading({qw: Math.cos(angle / 2), qx: axis === 'x' ? sine : 0, qy: 0, qz: axis === 'y' ? -sine : 0, interfaceOrientation});
+}
+
+function receiveSensorReading(nextReading: MockSensorReading): MockTransform | undefined {
+    mockSensorReading = nextReading;
     for (const reaction of mockReactions) {
         const reading = reaction.prepare();
+        // Like the real hook, a reaction does not run for a sensor that gave no new reading
+        if (reading === reaction.previousReading) {
+            continue;
+        }
         reaction.react(reading, reaction.previousReading);
         reaction.previousReading = reading;
     }
@@ -162,6 +200,11 @@ function receiveReading(x: number, y: number): MockTransform | undefined {
 /** The gyroscope reading that moves the image by the given shift, in the units of the style */
 function getReadingForShift(shift: number) {
     return shift / CONST.ANIMATION_GYROSCOPE_VALUE;
+}
+
+/** The turn, in radians, that moves the image by the given shift: the gyroscope adds its value up on each of the 60 frames of a second */
+function getTurnForShift(shift: number) {
+    return shift / CONST.ANIMATION_GYROSCOPE_VALUE / 60;
 }
 
 describe('AnimatedEmptyStateBackground', () => {
@@ -174,6 +217,9 @@ describe('AnimatedEmptyStateBackground', () => {
         mockStyleUpdater = undefined;
         mockIsReducedMotionEnabled = false;
         mockShouldCountElapsedFrames = false;
+        mockShouldPreferRotationSensor = false;
+        mockHasRotationSensor = true;
+        mockListenedSensors.length = 0;
         mockLayout(true);
     });
 
@@ -454,5 +500,125 @@ describe('AnimatedEmptyStateBackground', () => {
 
         // Then it counts for no more than 12 frames, so the pause does not throw the image to its limit
         expect(transform?.at(0)?.translateX).toBeCloseTo(25 * ONE_PIXEL);
+    });
+
+    describe('on Android, where the rotation sensor is preferred', () => {
+        beforeEach(() => {
+            mockShouldPreferRotationSensor = true;
+        });
+
+        it('listens to the rotation sensor and not to the gyroscope', () => {
+            // Given a device with a rotation sensor
+
+            // When the screen with the image is the one in front
+            renderBackground();
+
+            // Then only the rotation sensor is read, because the gyroscope would wake the app at the fastest rate any listener in the app asks for
+            expect(mockListenedSensors).toEqual([SensorType.ROTATION]);
+        });
+
+        it('listens to the gyroscope on a device without a rotation sensor and moves the image with it', () => {
+            // Given a device without a rotation sensor
+            mockHasRotationSensor = false;
+
+            // When the screen with the image is the one in front and the phone turns
+            const {unmount} = renderBackground();
+            const reading = getReadingForShift(5 * ONE_PIXEL);
+            expect(mockListenedSensors).toEqual([SensorType.GYROSCOPE]);
+            const transform = receiveReading(-reading, reading);
+
+            // Then the image follows the gyroscope as before
+            expect(transform?.at(0)?.translateX).toBeCloseTo(5 * ONE_PIXEL);
+            expect(transform?.at(1)?.translateY).toBeCloseTo(5 * ONE_PIXEL);
+
+            // When the report background is removed
+            unmount();
+
+            // Then the gyroscope is released
+            expect(mockSensorListenerCount).toBe(0);
+        });
+
+        it('starts from the position the phone is in and moves the image by the turns after that', () => {
+            // Given a phone that is already turned when the screen opens
+            renderBackground();
+            const start = 1;
+
+            // When the first reading arrives
+            let transform = receiveRotation('y', start);
+
+            // Then the image stays in the middle, because the first reading only says where the phone is
+            expect(transform?.at(0)?.translateX).toBe(0);
+
+            // When the phone turns
+            transform = receiveRotation('y', start + getTurnForShift(5 * ONE_PIXEL));
+
+            // Then the image moves as far as the gyroscope would have moved it
+            expect(transform?.at(0)?.translateX).toBeCloseTo(5 * ONE_PIXEL);
+            expect(transform?.at(1)?.translateY).toBeCloseTo(0);
+        });
+
+        it('moves the image up and down for turns around the axis across the screen', () => {
+            // Given a phone whose position is known
+            renderBackground();
+            receiveRotation('x', 0);
+
+            // When the phone turns around the axis across its screen
+            const transform = receiveRotation('x', getTurnForShift(-5 * ONE_PIXEL));
+
+            // Then the image moves up or down only, in the same direction as with the gyroscope
+            expect(transform?.at(0)?.translateX).toBeCloseTo(0);
+            expect(transform?.at(1)?.translateY).toBeCloseTo(5 * ONE_PIXEL);
+        });
+
+        it('follows the axes of the screen when its content is rotated', () => {
+            // Given a phone held sideways, so the screen's content is rotated by 90 degrees
+            renderBackground();
+            receiveRotation('x', 0, 90);
+
+            // When the phone turns around the axis that is now along the screen
+            const transform = receiveRotation('x', getTurnForShift(5 * ONE_PIXEL), 90);
+
+            // Then the image moves sideways, as it does for a turn around that axis in portrait
+            expect(transform?.at(0)?.translateX).toBeCloseTo(5 * ONE_PIXEL);
+            expect(transform?.at(1)?.translateY).toBeCloseTo(0);
+        });
+
+        it('does not catch up on turns made during a pause in the readings', () => {
+            // Given a phone whose position is known, and a clock the test controls
+            let now = 1000;
+            jest.spyOn(performance, 'now').mockImplementation(() => now);
+            renderBackground();
+            receiveRotation('y', 0);
+
+            // When the app was in the background for a minute and the phone is in another position afterwards
+            now += 60000;
+            let transform = receiveRotation('y', 1);
+
+            // Then the image stays where it was, so it does not jump
+            expect(transform?.at(0)?.translateX).toBe(0);
+
+            // When the phone turns after that
+            now += 100;
+            transform = receiveRotation('y', 1 + getTurnForShift(5 * ONE_PIXEL));
+
+            // Then the image follows again
+            expect(transform?.at(0)?.translateX).toBeCloseTo(5 * ONE_PIXEL);
+        });
+
+        it('contains a sensor that cannot be registered without removing the background', () => {
+            // Given a device that refuses to register the sensor
+            mockRegisterSensor.mockImplementation(() => {
+                throw new Error('Access to the sensor is denied');
+            });
+            jest.spyOn(console, 'error').mockImplementation(() => {});
+
+            // When the screen with the image is the one in front
+            renderBackground();
+
+            // Then only the decorative motion is disabled
+            expect(screen.getByTestId('background-image')).toBeOnTheScreen();
+            expect(mockSensorListenerCount).toBe(0);
+            expect(mockLogWarn).toHaveBeenCalledTimes(1);
+        });
     });
 });
