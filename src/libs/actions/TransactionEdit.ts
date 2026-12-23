@@ -25,7 +25,11 @@ function getRestoredTransaction(backupTransaction: OnyxEntry<Transaction>, curre
         pendingFields.reportID = currentTransaction.pendingFields.reportID;
     }
 
-    return {...backupTransaction, reportID: currentTransaction.reportID, pendingFields};
+    return {
+        ...backupTransaction,
+        reportID: currentTransaction.reportID,
+        ...(backupTransaction.pendingFields || currentTransaction.pendingFields?.reportID ? {pendingFields} : {}),
+    };
 }
 
 /**

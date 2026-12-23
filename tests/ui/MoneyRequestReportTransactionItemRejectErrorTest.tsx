@@ -1,7 +1,9 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import MoneyRequestReportListFooter from '@components/MoneyRequestReportView/MoneyRequestReportListFooter';
 import MoneyRequestReportTransactionItem from '@components/MoneyRequestReportView/MoneyRequestReportTransactionItem';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -11,6 +13,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import type * as CopyableTextRowPress from '@hooks/useCopyableTextRowPress';
 
 import canUseTouchScreen from '@libs/DeviceCapabilities/canUseTouchScreen';
+import {getTransactionPendingAction} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -21,6 +24,7 @@ import type Transaction from '@src/types/onyx/Transaction';
 import type {ViewStyle} from 'react-native';
 
 import {PortalProvider} from '@gorhom/portal';
+import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
@@ -192,6 +196,64 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         };
         expect(countOpacityLayers(movedTransaction.merchant)).toBe(1);
         expect(countOpacityLayers(existingTransaction.merchant)).toBe(hasReportFeedback ? 1 : 0);
+    });
+
+    it.each([
+        {hasPendingRename: false, hasPendingTotal: false},
+        {hasPendingRename: true, hasPendingTotal: false},
+        {hasPendingRename: true, hasPendingTotal: true},
+    ])('dims a moved report total once with rename=$hasPendingRename and total=$hasPendingTotal', async ({hasPendingRename, hasPendingTotal}) => {
+        // Given an existing expense and a same-currency expense moved offline into a possibly renamed report
+        const transactions = [
+            buildTransaction({billable: false, pendingAction: null, pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}),
+            buildTransaction({transactionID: 'existing', amount: 2000, billable: false, pendingAction: null, pendingFields: {}}),
+        ];
+        const renderedReport: Report = {
+            ...report,
+            total: -3000,
+            pendingFields: {
+                ...(hasPendingRename && {reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
+                ...(hasPendingTotal && {total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
+            },
+        };
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        });
+
+        // When the real footer renders under the report body's effective pending feedback
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
+                <NavigationContainer>
+                    <OfflineWithFeedback pendingAction={renderedReport.pendingFields?.reportName}>
+                        <ReportPendingOpacityProvider pendingAction={renderedReport.pendingFields?.reportName}>
+                            <MoneyRequestReportListFooter
+                                report={renderedReport}
+                                policy={undefined}
+                                transactions={transactions}
+                                hasPendingAction={transactions.some(getTransactionPendingAction)}
+                                showPendingExpensePlaceholder={false}
+                            />
+                        </ReportPendingOpacityProvider>
+                    </OfflineWithFeedback>
+                </NavigationContainer>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the amount's own Text and its native ancestors apply pending opacity exactly once
+        let node: ReturnType<typeof screen.getByText> | null = screen.getByText('$30.00');
+        let opacityLayers = 0;
+        while (node) {
+            if (typeof node.type === 'string') {
+                // React Test Renderer leaves native styles untyped.
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+                if (StyleSheet.flatten<ViewStyle>(node.props.style)?.opacity === 0.5) {
+                    opacityLayers += 1;
+                }
+            }
+            node = node.parent;
+        }
+        expect(opacityLayers).toBe(1);
     });
 
     it('should show the translated copy instead of the English message the server sent', async () => {
