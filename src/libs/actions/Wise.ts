@@ -16,6 +16,8 @@ import type {OnyxData} from '@src/types/onyx/Request';
 
 import Onyx from 'react-native-onyx';
 
+import {getAllIncludingOngoing} from './PersistedRequests';
+
 type WiseEmbeddedLinkKey = typeof ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK | typeof ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK;
 
 /** Builds the loading state and the error of a fetch of a link to one of Wise's hosted pages. The server puts the link itself in the key. */
@@ -206,6 +208,11 @@ function setOptimisticWiseOnboardingInReview(bankAccountID: number) {
 
 /** The new transfer state reaches the report later, through Wise's webhooks */
 function simulateWiseEvent(reportID: string, simulationEvent: SimulateWiseEventParams['simulationEvent']) {
+    // The buttons disable only after a rerender, so a second quick press is refused here
+    if (getAllIncludingOngoing().some((request) => request.command === WRITE_COMMANDS.SIMULATE_WISE_EVENT && request.data?.reportID === reportID)) {
+        return;
+    }
+
     const parameters: SimulateWiseEventParams = {reportID, simulationEvent};
     const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
     const metadataKey = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}` as const;
@@ -234,6 +241,10 @@ function simulateWiseEvent(reportID: string, simulationEvent: SimulateWiseEventP
 
 /** The new onboarding status reaches the bank account later, through Wise's webhooks */
 function simulateWiseOnboardingEvent(bankAccountID: number, simulationEvent: SimulateWiseOnboardingEventParams['simulationEvent']) {
+    if (getAllIncludingOngoing().some((request) => request.command === WRITE_COMMANDS.SIMULATE_WISE_ONBOARDING_EVENT && request.data?.bankAccountID === bankAccountID)) {
+        return;
+    }
+
     const parameters: SimulateWiseOnboardingEventParams = {
         bankAccountID,
         simulationEvent,
