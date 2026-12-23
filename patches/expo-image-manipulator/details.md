@@ -52,6 +52,6 @@
     URL instead of a `blob:` one, because a getter can't wait for `toBlob()`.
     ```
 
-- Upstream PR/issue: 🛑, upstream PR to be opened.
+- Upstream PR/issue: https://github.com/expo/expo/issues/55971
 - E/App issue: https://github.com/Expensify/App/issues/111090
 - PR introducing patch: https://github.com/Expensify/App/pull/111091
