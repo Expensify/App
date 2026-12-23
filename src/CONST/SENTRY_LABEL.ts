@@ -490,6 +490,7 @@ const SENTRY_LABEL = {
         CONCIERGE_LINK: 'HTMLRenderer-ConciergeLink',
         ACCOUNT_MANAGER_LINK: 'HTMLRenderer-AccountManagerLink',
         TRANSACTION_HISTORY_LINK: 'HTMLRenderer-TransactionHistoryLink',
+        EXPLAIN_LINK: 'HTMLRenderer-ExplainLink',
     },
     RECEIPT: {
         IMAGE: 'Receipt-Image',
@@ -1099,6 +1100,10 @@ const SENTRY_LABEL = {
         SAVE_BUTTON: 'DateFilter-SaveButton',
         CUSTOM_DATE_ITEM: 'DateFilter-CustomDateItem',
         CUSTOM_RANGE_ITEM: 'DateFilter-CustomRangeItem',
+        RANGE_FROM_INPUT: 'DateFilter-RangeFromInput',
+        RANGE_TO_INPUT: 'DateFilter-RangeToInput',
+        RANGE_FROM_CLEAR_BUTTON: 'DateFilter-RangeFromClearButton',
+        RANGE_TO_CLEAR_BUTTON: 'DateFilter-RangeToClearButton',
     },
     REPORT: {
         FLOATING_MESSAGE_COUNTER: 'Report-FloatingMessageCounter',
@@ -4236,9 +4241,6 @@ const SENTRY_LABEL = {
     },
     PATRIOT_ACT_LINK: {
         HELP_LINK: 'PatriotActLink-HelpLink',
-    },
-    EXPORT_INTEGRATION: {
-        MESSAGE_LINK: 'ExportIntegration-MessageLink',
     },
     COUNTRY_FULL_STEP: {
         SETTINGS_LINK: 'CountryFullStep-SettingsLink',
