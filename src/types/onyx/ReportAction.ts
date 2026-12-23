@@ -299,6 +299,9 @@ type SortedReportActionsData = {
     transactionThreadIDs: Record<string, string | undefined>;
 };
 
+/** Whether each cached action of a report is visible, keyed by reportID and then by reportActionID. */
+type VisibleReportActions = Record<string, Record<string, boolean>>;
+
 /** Collection of mock report actions, indexed by reportActions_${reportID} */
 type ReportActionsCollectionDataSet = CollectionDataSet<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>;
 
@@ -324,4 +327,13 @@ type PolicyChangeLogCopyReportActionNames =
     | typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.COPY_TRAVEL;
 
 export default ReportAction;
-export type {ReportActions, SortedReportActionsData, Message, OriginalMessage, ReportActionsCollectionDataSet, OldDotReportAction, PolicyChangeLogCopyReportActionNames};
+export type {
+    ReportActions,
+    SortedReportActionsData,
+    VisibleReportActions,
+    Message,
+    OriginalMessage,
+    ReportActionsCollectionDataSet,
+    OldDotReportAction,
+    PolicyChangeLogCopyReportActionNames,
+};

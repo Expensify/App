@@ -62,16 +62,7 @@ import type {CurrencyList} from './Currency';
 import type CustomStatusDraft from './CustomStatusDraft';
 import type DatabaseSizeMeasurement from './DatabaseSizeMeasurement';
 import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
-import type {
-    CardFeedErrorsDerivedValue,
-    SpendDataSignatureDerivedValue,
-    OneOnOneChatReportIDsDerivedValue,
-    OutstandingReportsByPolicyIDDerivedValue,
-    ApprovalRulesByPolicyIDDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
-    ReportAttributesDerivedValue,
-    VisibleReportActionsDerivedValue,
-} from './DerivedValues';
+import type {SpendDataSignatureDerivedValue, ApprovalRulesByPolicyIDDerivedValue, ReportAttributesDerivedValue} from './DerivedValues';
 import type DeviceBiometrics from './DeviceBiometrics';
 import type DismissedProductTraining from './DismissedProductTraining';
 import type DismissedReferralBanners from './DismissedReferralBanners';
@@ -110,6 +101,7 @@ import type {
 import type EarlyRenewalOfferEligibility from './EarlyRenewalOfferEligibility';
 import type EnableGlobalReimbursementsModal from './EnableGlobalReimbursementsModal';
 import type ExpenseRule from './ExpenseRule';
+import type ExpenseTableEdit from './ExpenseTableEdit';
 import type ExpensifyCardBankAccountMetadata from './ExpensifyCardBankAccountMetadata';
 import type ExpensifyCardLoadingState from './ExpensifyCardLoadingState';
 import type ExpensifyCardSettings from './ExpensifyCardSettings';
@@ -217,7 +209,7 @@ import type {RecentSearchItem} from './RecentSearch';
 import type RecentWaypoint from './RecentWaypoint';
 import type ReimbursementAccount from './ReimbursementAccount';
 import type Report from './Report';
-import type {ReportActions, SortedReportActionsData} from './ReportAction';
+import type {ReportActions, SortedReportActionsData, VisibleReportActions} from './ReportAction';
 import type ReportAction from './ReportAction';
 import type ReportActionReactions from './ReportActionReactions';
 import type ReportActionsDrafts from './ReportActionsDrafts';
@@ -485,6 +477,7 @@ export type {
     WorkspaceTravelSettings,
     WorkspaceMembersSelectedForBulkEdit,
     WorkspaceCategoriesSelectedForBulkEdit,
+    ExpenseTableEdit,
     UserLocation,
     UserMetadata,
     UserWallet,
@@ -593,13 +586,9 @@ export type {
     LastPaymentMethodType,
     ReportAttributesDerivedValue,
     LastSearchParams,
-    OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
-    VisibleReportActionsDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
-    CardFeedErrorsDerivedValue,
+    VisibleReportActions,
     SpendDataSignatureDerivedValue,
-    OneOnOneChatReportIDsDerivedValue,
     ScheduleCallDraft,
     ValidateUserAndGetAccessiblePolicies,
     VacationDelegate,

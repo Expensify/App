@@ -10,9 +10,9 @@ jest.mock('@sentry/react-native', () => ({captureMessage: jest.fn()}));
 
 const captureMessage = jest.mocked(Sentry.captureMessage);
 
-const DERIVED_KEY = ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS;
+const DERIVED_KEY = ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT;
 
-function recompute(times: number, triggeredKey: OnyxKey = ONYXKEYS.COLLECTION.REPORT_ACTIONS) {
+function recompute(times: number, triggeredKey: OnyxKey = ONYXKEYS.COLLECTION.REPORT) {
     for (let i = 0; i < times; i++) {
         detectOnyxDerivedLoop(DERIVED_KEY, new Set([triggeredKey]));
     }
@@ -45,7 +45,7 @@ describe('detectOnyxDerivedLoop', () => {
             expect.stringContaining(DERIVED_KEY),
             expect.objectContaining({
                 fingerprint: ['onyx-derived-loop', DERIVED_KEY],
-                extra: expect.objectContaining({dependencyCounts: {[ONYXKEYS.COLLECTION.REPORT_ACTIONS]: RECOMPUTE_THRESHOLD}}),
+                extra: expect.objectContaining({dependencyCounts: {[ONYXKEYS.COLLECTION.REPORT]: RECOMPUTE_THRESHOLD}}),
             }),
         );
     });
