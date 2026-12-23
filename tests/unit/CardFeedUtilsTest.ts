@@ -14,7 +14,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, CardFeeds, CardList, CompanyCardFeed, Domain, Policy} from '@src/types/onyx';
 import type {CardFeedWithNumber, CustomCardFeedData, FeedReimbursable} from '@src/types/onyx/CardFeeds';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import type {OnyxCollection} from 'react-native-onyx';
 
 import createMock from '../utils/createMock';

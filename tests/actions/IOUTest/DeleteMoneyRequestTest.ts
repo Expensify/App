@@ -2193,7 +2193,6 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
         const TEST_USER_ACCOUNT_ID = 1;
         const TEST_USER_LOGIN = 'test@email.com';
 
-        // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This is a spy type, not an API command call.
         let writeSpy: jest.SpiedFunction<typeof API.writeWhenReady> | undefined;
 
         afterEach(() => {
@@ -2556,7 +2555,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${txn.transactionID}`, txn);
             }
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`, actions);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport.reportID}`, {expensify_text_title: titleField});
             await waitForBatchedUpdates();
 

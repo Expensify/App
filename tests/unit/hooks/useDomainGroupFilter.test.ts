@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {renderHook, waitFor} from '@testing-library/react-native';
 
 import type {DomainMemberRowData} from '@components/Tables/DomainMembersTable';

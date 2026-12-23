@@ -17,7 +17,7 @@ const REQUESTER_B = 3;
 // Builds a domain the current user administers, optionally carrying pending adminship requesters.
 const createDomain = (accountID: number, options: {requesters?: Record<number, unknown>; isAdmin?: boolean} = {}): Domain => {
     const {requesters, isAdmin = true} = options;
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     const domain: Domain = {accountID, validated: true, email: `domain${accountID}@example.com`, domain_defaultSecurityGroupID: '0'};
     if (isAdmin) {
         Reflect.set(domain, `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}0`, CURRENT_USER_ACCOUNT_ID);
@@ -31,7 +31,7 @@ const createDomain = (accountID: number, options: {requesters?: Record<number, u
 // A domain error entry with a top-level error, which is enough for hasDomainErrors to flag the domain.
 const createDomainErrors = (): DomainErrors => ({
     errors: {
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         '1700000000': 'Something went wrong',
     },
 });
@@ -175,7 +175,7 @@ describe('useDomainsTabBadge', () => {
 
         // When that last request is resolved, which tombstones the requester entry and drops it from the count
         await act(async () => {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}10`, {domain_adminRequesters: {[REQUESTER_A]: null}});
             await waitForBatchedUpdates();
         });

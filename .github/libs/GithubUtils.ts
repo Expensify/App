@@ -3,7 +3,7 @@ import type {graphql} from '@octokit/graphql/types';
 import type {PaginateInterface} from '@octokit/plugin-paginate-rest';
 import type {Api, RestEndpointMethodTypes} from '@octokit/plugin-rest-endpoint-methods';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import * as core from '@actions/core';
 import {getOctokitOptions, GitHub} from '@actions/github/lib/utils';
 import {paginateRest} from '@octokit/plugin-paginate-rest';

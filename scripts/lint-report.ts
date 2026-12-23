@@ -618,7 +618,7 @@ const runReport = async (): Promise<void> => {
     const seatbeltDir = path.dirname(seatbeltPath);
 
     /* CLI argv uses kebab-case for flags documented in help */
-    /* eslint-disable @typescript-eslint/naming-convention */
+    /* eslint-disable hosted/naming-convention */
     const cli = new CLI({
         namedArgs: {
             output: {
@@ -642,7 +642,7 @@ const runReport = async (): Promise<void> => {
             },
         },
     });
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
 
     const output = cli.namedArgs.output;
     const gitLimit = cli.namedArgs['git-limit'];

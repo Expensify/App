@@ -23,7 +23,7 @@ const BENCHMARK_COMMANDS = [...PLATFORM_NAMES, RESULTS_COMMAND] as const;
 
 async function main(rootDirectory: string): Promise<void> {
     // The CLI framework requires kebab-case named argument keys, which the naming-convention rule cannot express.
-    /* eslint-disable @typescript-eslint/naming-convention */
+    /* eslint-disable hosted/naming-convention */
     const cli = new CLI({
         positionalArgs: [
             {
@@ -115,7 +115,7 @@ async function main(rootDirectory: string): Promise<void> {
             },
         },
     });
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
 
     const command = parseChoice(String(cli.positionalArgs.command), BENCHMARK_COMMANDS, 'Command');
     const inputFiles = cli.namedArgs['input-files'];

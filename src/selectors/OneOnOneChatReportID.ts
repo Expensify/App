@@ -66,5 +66,5 @@ function getOneOnOneChatReportID(reports: OnyxCollection<Report>, currentUserAcc
     return reportID;
 }
 
-// eslint-disable-next-line import/prefer-default-export -- additional selectors may be added here
+// eslint-disable-next-line hosted/prefer-default-export -- additional selectors may be added here
 export {getOneOnOneChatReportID};

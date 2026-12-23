@@ -78,5 +78,5 @@ function updateMergeATSFilters(policyID: string, filters: MergeATSFilters, curre
     write(WRITE_COMMANDS.UPDATE_MERGE_ATS_FILTERS, {policyID, filters: JSON.stringify(filters)}, {optimisticData, successData, failureData});
 }
 
-// eslint-disable-next-line import/prefer-default-export
+// eslint-disable-next-line hosted/prefer-default-export
 export {updateMergeATSFilters};

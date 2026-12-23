@@ -69,7 +69,7 @@ const mergeOnyxData = (key: string, value: unknown) => {
 jest.mock('@hooks/useOnyx', () => (key: string, options?: {selector?: (value: unknown) => unknown}) => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- require() inside jest.mock returns an untyped module
     const {useSyncExternalStore} = require('react');
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call -- useSyncExternalStore comes from the untyped require() above
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- useSyncExternalStore comes from the untyped require() above
     const value: unknown = useSyncExternalStore(mockSubscribeToOnyxData, () => mockOnyxData[key]);
     return [options?.selector ? options.selector(value) : value, {status: 'loaded'}];
 });

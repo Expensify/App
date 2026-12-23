@@ -21,7 +21,7 @@ jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: moc
 jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
 jest.mock('@pages/Search/SearchTypeMenuWide', () => {
     // The factory is hoisted above the imports, so it loads what it renders itself.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {Text: MockText} = require('react-native');
     return () => <MockText>Spend menu</MockText>;
 });

@@ -315,7 +315,7 @@ function buildTaxActionValue(taxKey: string | undefined, policy: Policy | undefi
 
     return {
         // field_id_TAX is the name the rules engine gives this key, so it can't follow our casing convention
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         field_id_TAX: {
             externalID,
             ...(tax ? {value: tax.value, name: tax.name} : {}),

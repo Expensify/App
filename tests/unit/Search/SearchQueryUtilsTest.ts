@@ -80,7 +80,7 @@ import type {MerchantMatchType} from '@src/types/form/SearchAdvancedFiltersForm'
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Connections} from '@src/types/onyx/Policy';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 // we need "dirty" object key names in these tests
 import type {NavigationState} from '@react-navigation/native';
 import type {OnyxCollection} from 'react-native-onyx';

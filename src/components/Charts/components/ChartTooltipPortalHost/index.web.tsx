@@ -28,7 +28,6 @@ function ChartTooltipPortalHost({children, enabled = true, style}: ChartTooltipP
     };
 
     // React Compiler memoizes context values, so manual useMemo is omitted here
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
     const contextValue = enabled
         ? {
               hostName,

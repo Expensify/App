@@ -705,7 +705,7 @@ describe('oxlint sharding', () => {
         expect(jsPluginName('@scope/eslint-plugin')).toBe('@scope');
     });
 
-    /* eslint-disable @typescript-eslint/naming-convention */
+    /* eslint-disable hosted/naming-convention */
     it('splits the config into a JS-plugin leg without type information and a type-aware leg without JS plugins', () => {
         const config: OxlintConfig = {
             plugins: ['typescript', 'import'],
@@ -754,7 +754,7 @@ describe('oxlint sharding', () => {
         expect(config.jsPlugins).toHaveLength(2);
         expect(config.options).toEqual({typeAware: true});
     });
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
 
     it('drops a finding a later leg repeats for the same file, but keeps one a single leg reports twice', () => {
         const native = makeMessage({ruleID: 'no-console', line: 3, column: 4});

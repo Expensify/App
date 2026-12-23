@@ -242,7 +242,7 @@ function createCallSites(sourceFixture: SearchFixture) {
     // Adds a matching contact to team exclusions to verify that excluded contacts are filtered out
     const excludedFromSuggestions = {
         ...getExpensifyTeamExclusions(sourceFixture.personalDetails, sourceFixture.policies, CURRENT_USER_EMAIL),
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- a login is not a camelCase identifier
+        // eslint-disable-next-line hosted/naming-convention -- a login is not a camelCase identifier
         'alex.smith2@example.com': true,
     };
 

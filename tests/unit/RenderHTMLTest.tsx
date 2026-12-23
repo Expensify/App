@@ -13,7 +13,7 @@ const mockInheritedDefaultTextProps = {selectable: false, textBreakStrategy: 'si
 const mockInheritedDefaultViewProps = {testID: 'html-view'};
 const mockInheritedRenderersProps = {
     a: {onPress: jest.fn(), enableCache: false},
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- HTML tag names require hyphens.
+    // eslint-disable-next-line hosted/naming-convention -- HTML tag names require hyphens.
     'concierge-link': {onPress: jest.fn()},
 };
 let mockConfigProps:
@@ -166,7 +166,7 @@ describe('RenderHTML', () => {
         // Given an inherited registry and anchor handler that other HTML consumers still need
         const registry = {
             a: () => null,
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- HTML tag names require hyphens.
+            // eslint-disable-next-line hosted/naming-convention -- HTML tag names require hyphens.
             'mention-user': () => null,
         };
         const onConciergeLinkPress = jest.fn();

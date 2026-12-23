@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 // we need "dirty" object key names in these tests
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 

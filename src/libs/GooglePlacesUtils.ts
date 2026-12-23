@@ -1,9 +1,9 @@
 import {Str} from 'expensify-common';
 
 type AddressComponent = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     long_name: string;
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     short_name: string;
     types: string[];
 };

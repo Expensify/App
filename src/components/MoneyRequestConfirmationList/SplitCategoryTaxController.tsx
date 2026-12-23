@@ -78,7 +78,6 @@ function SplitCategoryTaxController({transactionID, transaction, policy, policyC
         // up rather than replacing it. Picking the category again is what asks for it to be resolved afresh.
         const hasTaxBeenPickedSince = !hasCategoryChanged && resolvedCategory.pendingReplay?.taxCode !== transaction?.taxCode;
         if (hasTaxBeenPickedSince || !transaction) {
-            // eslint-disable-next-line react-hooks/set-state-in-effect -- whether a replay is still owed is history, so it cannot be derived from the current render
             setResolvedCategory({value: category, pendingReplay: undefined});
             return;
         }
@@ -91,7 +90,6 @@ function SplitCategoryTaxController({transactionID, transaction, policy, policyC
         // one a retry will find unless the user picks another. Recording it here rather than reading it back off
         // the draft keeps this from racing the write, at the cost of skipping the retry in the narrow window where
         // a reconnect has cleared the fetched flag but the previous response's rules are still in the collection.
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- which category has been resolved is history, so it cannot be derived from the current render
         setResolvedCategory({value: category, pendingReplay: haveRulesLoaded ? undefined : {taxCode: transaction.taxCode}});
     }, [areRulesLoading, haveRulesLoaded, resolvedCategory, category, isEditingSplitBill, transactionID, transaction, policy, rules, getCurrencyDecimals, getCurrencySymbol, translate]);
 

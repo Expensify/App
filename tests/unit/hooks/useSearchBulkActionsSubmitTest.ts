@@ -192,7 +192,7 @@ const mockClearSelectedTransactions = jest.fn();
 const mockSelectAllMatchingItems = jest.fn();
 let mockSelectedReports: SelectedReports[] = [];
 let mockSelectedTransactions: SelectedTransactions = {};
-// eslint-disable-next-line @typescript-eslint/naming-convention -- The backend names this name value pair
+// eslint-disable-next-line hosted/naming-convention -- The backend names this name value pair
 let mockCurrentSearchResults: {data: Record<string, {reportName?: string; expensify_statementCardID?: number}>; search: {type: string}} | undefined;
 
 jest.mock('@components/Search/SearchContext', () => ({
@@ -397,7 +397,7 @@ describe('useSearchBulkActions - bulk submit with blocked reports', () => {
         mockSelectedReports = [makeSelectedReport(REPORT_A_ID), makeSelectedReport(REPORT_B_ID)];
         mockCurrentSearchResults = {
             search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- The backend names this name value pair
+            // eslint-disable-next-line hosted/naming-convention -- The backend names this name value pair
             data: {...mockCurrentSearchResults?.data, [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_A_ID}`]: {expensify_statementCardID: 1234}},
         };
         await mergeTransaction('txHeldCard', REPORT_A_ID, {managedCard: true, comment: {hold: 'holdReportAction1'}});

@@ -309,7 +309,7 @@ describe('actions/IOU', () => {
                     undefined,
                     transactionChanges,
                     {},
-                    // eslint-disable-next-line @typescript-eslint/naming-convention -- RNVP uses the server's field name.
+                    // eslint-disable-next-line hosted/naming-convention -- RNVP uses the server's field name.
                     {expensify_text_title: titleField},
                 );
 
@@ -341,7 +341,7 @@ describe('actions/IOU', () => {
                 undefined,
                 changes,
                 {},
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- RNVP uses the server's field name.
+                // eslint-disable-next-line hosted/naming-convention -- RNVP uses the server's field name.
                 {expensify_text_title: titleField},
             );
 

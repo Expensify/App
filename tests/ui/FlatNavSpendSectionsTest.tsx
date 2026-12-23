@@ -76,7 +76,7 @@ jest.mock('@hooks/useShareSavedSearch', () => () => ({
 }));
 jest.mock('@pages/Search/SavedSearchItemThreeDotMenu', () => {
     // The factory is hoisted above the imports, so it loads what it renders itself.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {Text: MockText} = require('react-native');
     return ({menuItems}: {menuItems: PopoverMenuItem[]}) => menuItems.map((menuItem) => <MockText key={menuItem.text}>{`menu:${menuItem.text}`}</MockText>);
 });

@@ -60,10 +60,10 @@ class MockXMLHttpRequest {
 function buildPredictions(descriptions: string[]) {
     return JSON.stringify({
         predictions: descriptions.map((description, index) => ({
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- mirrors the Google Places API response shape
+            // eslint-disable-next-line hosted/naming-convention -- mirrors the Google Places API response shape
             place_id: `place-${index}`,
             description,
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- mirrors the Google Places API response shape
+            // eslint-disable-next-line hosted/naming-convention -- mirrors the Google Places API response shape
             structured_formatting: {main_text: description, secondary_text: 'secondary'},
         })),
     });

@@ -23,7 +23,6 @@ declare global {
 
     // Hermes also has `mark` and `measure`, but the App only reads the clock.
     // Declared with `var` so it's also a property of `globalThis`, which is what types `window.performance`.
-    // eslint-disable-next-line no-var
     var performance: {
         now: () => number;
     };
@@ -49,14 +48,12 @@ declare global {
 
     // On native, `window` is the global object itself and has no `document`, so only the debug fields the App sets are added.
     // Declared with `var` so it's also a property of `globalThis`, as it is at runtime.
-    // eslint-disable-next-line no-var
     var window: typeof globalThis & {
         getPusherInstance?: () => MobilePusher | null;
     };
 
     // React Native sets `navigator` to `{product: 'ReactNative'}` and nothing else.
     // Declared with `var` so it's also a property of `globalThis`, which is what types `window.navigator`.
-    // eslint-disable-next-line no-var
     var navigator: {
         readonly product: 'ReactNative';
     };

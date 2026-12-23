@@ -7,7 +7,7 @@ import GitUtils from '@github/libs/GitUtils';
 import type {MergedPR, SubmoduleUpdate} from '@github/libs/GitUtils';
 import {getPackageJsonVersion} from '@github/libs/versionUpdater';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import * as core from '@actions/core';
 import {format} from 'date-fns/format';
 import fs from 'fs';

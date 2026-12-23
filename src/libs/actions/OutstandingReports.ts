@@ -30,5 +30,5 @@ function fetchOutstandingReports(ownerAccountID: number, policyID: string | unde
     read(READ_COMMANDS.GET_OUTSTANDING_REPORTS, {ownerAccountID, policyID, offset}, {optimisticData, finallyData});
 }
 
-// eslint-disable-next-line import/prefer-default-export
+// eslint-disable-next-line hosted/prefer-default-export
 export {fetchOutstandingReports};

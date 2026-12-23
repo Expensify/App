@@ -155,7 +155,6 @@ test('[Workflows] typing in Find workflow', async () => {
         for (let index = 1; index <= typedText.length; index++) {
             fireEvent.changeText(input, typedText.slice(0, index));
             // Lets the search debounce apply the filter after every key, like typing at a normal speed
-            // eslint-disable-next-line no-await-in-loop
             await act(async () => {
                 await new Promise((resolve) => {
                     setTimeout(resolve, CONST.TIMING.SEARCH_OPTION_LIST_DEBOUNCE_TIME + 50);

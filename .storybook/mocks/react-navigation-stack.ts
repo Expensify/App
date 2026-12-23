@@ -4,7 +4,7 @@ import {Animated} from 'react-native';
 
 // The alias points the package name at this file, so the real module has to be reached by path, which has no declaration
 // @ts-expect-error -- see above
-// eslint-disable-next-line import/no-relative-packages
+// eslint-disable-next-line hosted/no-relative-packages
 export * from '../../node_modules/@react-navigation/stack/lib/module/index.js';
 
 const presented = new Animated.Value(1);

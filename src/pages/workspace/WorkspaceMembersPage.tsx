@@ -593,7 +593,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                 {!isEmptyObject(invitedPrimaryToSecondaryLogins) && (
                     <MessagesRow
                         type="success"
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         messages={{0: translate('workspace.people.addedWithPrimary')}}
                         containerStyles={[styles.pb5, styles.ph5]}
                         onDismiss={() => dismissAddedWithPrimaryLoginMessages(policyID)}

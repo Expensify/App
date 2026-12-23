@@ -16,7 +16,6 @@ const pullRequestNumber = getJSONInput('PULL_REQUEST_NUMBER', {required: false},
 const user = core.getInput('USER', {required: true});
 
 if (pullRequestNumber) {
-    // eslint-disable-next-line @typescript-eslint/no-base-to-string, @typescript-eslint/restrict-template-expressions
     console.log(`Looking for pull request w/ number: ${pullRequestNumber}`);
 }
 
@@ -49,7 +48,7 @@ function outputForkedRepoUrl(PR: PullRequest) {
 GithubUtils.octokit.pulls
     .get({
         ...DEFAULT_PAYLOAD,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         pull_number: pullRequestNumber as number,
     })
     .then(({data: PR}) => {

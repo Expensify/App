@@ -20,7 +20,7 @@ type AccountManagerLinkRendererConfig = {
 
 type AccountManagerLinkRenderersProps = RenderersProps & {
     // Custom HTML renderer keys must use hyphenated tag names per @native-html/render API
-    /* eslint-disable @typescript-eslint/naming-convention */
+    /* eslint-disable hosted/naming-convention */
     'account-manager-link': AccountManagerLinkRendererConfig;
 };
 

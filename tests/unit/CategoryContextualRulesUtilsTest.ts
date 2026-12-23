@@ -148,7 +148,7 @@ describe('getCategoryContextualRules', () => {
                 scopeID: policy.id,
                 triggers: toIndexMap([CONST.RULES.TRIGGERS.CREATE_TRANSACTION]),
                 filters: {left: CONST.RULES.EXPENSE_DEFAULT.FIELD.CATEGORY, operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, right: ['Travel']},
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- matches the rules engine's tax value shape
+                // eslint-disable-next-line hosted/naming-convention -- matches the rules engine's tax value shape
                 actions: toIndexMap([{name: CONST.RULES.ACTIONS.SET, field: CONST.RULES.EXPENSE_DEFAULT.FIELD.TAX, value: {field_id_TAX: {externalID: 'TAX_VAT'}}}]),
             },
         };
@@ -305,7 +305,7 @@ describe('getCategoryContextualRules', () => {
                     triggers: toIndexMap([CONST.RULES.TRIGGERS.CREATE_TRANSACTION]),
                     filters: {left: CONST.RULES.EXPENSE_DEFAULT.FIELD.CATEGORY, operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, right: ['Travel']},
                     actions: toIndexMap([
-                        // eslint-disable-next-line @typescript-eslint/naming-convention -- matches the rules engine's tax value shape
+                        // eslint-disable-next-line hosted/naming-convention -- matches the rules engine's tax value shape
                         {name: CONST.RULES.ACTIONS.SET, field: CONST.RULES.EXPENSE_DEFAULT.FIELD.TAX, value: {field_id_TAX: {externalID: 'TAX_VAT'}}},
                         {name: CONST.RULES.ACTIONS.SET, field: CONST.RULES.EXPENSE_DEFAULT.FIELD.AMOUNT, value: -1000},
                     ]),

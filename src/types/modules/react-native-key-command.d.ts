@@ -1,8 +1,8 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 declare module 'react-native-key-command' {
     import type {KeyboardShortcutEvent} from '@src/types/utils/PlatformTypes';
 
-    // eslint-disable-next-line no-restricted-syntax
+    // eslint-disable-next-line core/no-restricted-syntax
     enum constants {
         keyInputDownArrow = 'keyInputDownArrow',
         keyInputEscape = 'keyInputEscape',

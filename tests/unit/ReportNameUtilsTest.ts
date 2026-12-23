@@ -343,7 +343,7 @@ describe('ReportNameUtils', () => {
             id: 'billPolicy',
             name: 'Receiver Policy',
             fieldList: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 text_title: {
                     defaultValue: '{report:type} {report:startdate}',
                     deletable: false,
@@ -2618,7 +2618,7 @@ describe('ReportNameUtils', () => {
                 ...createRandomPolicy(201, CONST.POLICY.TYPE.TEAM),
                 id: '201',
                 fieldList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     text_title: {
                         defaultValue: '{report:type} {report:startdate}',
                         deletable: false,
@@ -2675,7 +2675,7 @@ describe('ReportNameUtils', () => {
                 ...createRandomPolicy(202, CONST.POLICY.TYPE.TEAM),
                 id: '202',
                 fieldList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     text_title: {
                         defaultValue: '{report:type} {report:startdate}',
                         deletable: false,
@@ -2737,7 +2737,7 @@ describe('ReportNameUtils', () => {
                 id: '203',
                 name: '',
                 fieldList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     text_title: {
                         defaultValue: '{report:type} {report:startdate}',
                         deletable: false,

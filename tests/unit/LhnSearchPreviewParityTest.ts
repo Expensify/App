@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {act} from '@testing-library/react-native';
 
 import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';

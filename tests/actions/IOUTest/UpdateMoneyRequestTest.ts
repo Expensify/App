@@ -200,7 +200,7 @@ async function setUpFormulaTitleExpense() {
         parentReport,
         transactionThreadReport,
         transaction,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         parentReportNameValuePairs: {expensify_text_title: titleField},
     };
 }
@@ -4278,7 +4278,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             created: '2025-01-10',
             merchant: 'Old merchant',
         };
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         const parentReportNameValuePairs = {expensify_text_title: titleField};
 
         const sharedParams = {

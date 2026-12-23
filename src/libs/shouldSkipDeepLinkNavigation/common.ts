@@ -9,5 +9,5 @@ function isTestToolsRoute(route: string) {
     return route.includes(ROUTES.TEST_TOOLS_MODAL.route);
 }
 
-// eslint-disable-next-line import/prefer-default-export
+// eslint-disable-next-line hosted/prefer-default-export
 export {isTestToolsRoute};

@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import FSClassView from '@components/FSClassView';

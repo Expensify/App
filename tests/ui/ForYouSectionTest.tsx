@@ -192,7 +192,7 @@ async function seedDomainAdmin(domainAccountID: number, requesterAccountIDs: num
         validated: true,
         accountID: domainAccountID,
         email: `domain${domainAccountID}@example.com`,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         domain_defaultSecurityGroupID: '',
         [DOMAIN_ADMIN_REQUESTERS_KEY]: Object.fromEntries(requesterAccountIDs.map((requesterAccountID) => [requesterAccountID, 'read' as const])),
     };

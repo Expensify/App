@@ -18,7 +18,7 @@ jest.mock('react-native-google-places-autocomplete', () => ({
     },
 }));
 
-/* eslint-disable @typescript-eslint/naming-convention -- mirrors the Google Places API response shape */
+/* eslint-disable hosted/naming-convention -- mirrors the Google Places API response shape */
 const SYDNEY_DATA: PartialDeep<GooglePlaceData> = {description: '1 George St, Sydney NSW, Australia', terms: []};
 const SYDNEY_DETAILS: PartialDeep<GooglePlaceDetail, {recurseIntoArrays: true}> = {
     name: '1 George St',
@@ -57,7 +57,7 @@ const HONG_KONG_DETAILS: PartialDeep<GooglePlaceDetail, {recurseIntoArrays: true
         {long_name: 'Hong Kong', short_name: 'HK', types: ['country', 'political']},
     ],
 };
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 describe('AddressSearch', () => {
     it.each([

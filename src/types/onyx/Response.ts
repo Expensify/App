@@ -127,7 +127,7 @@ type Response<TKey extends OnyxKey> = {
     auth?: string;
 
     /** Base64 key to decrypt messages from Pusher encrypted channels */
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     shared_secret?: string;
 
     setupUrl?: string;

@@ -26542,7 +26542,7 @@ function reopenIssueWithComment() {
   return GithubUtils_default.octokit.issues.update({
     owner: CONST_default.GITHUB_OWNER,
     repo: CONST_default.APP_REPO,
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     issue_number: issueNumber,
     state: "open"
   }).then(() => {
@@ -26550,7 +26550,7 @@ function reopenIssueWithComment() {
     return GithubUtils_default.octokit.issues.createComment({
       owner: CONST_default.GITHUB_OWNER,
       repo: CONST_default.APP_REPO,
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       issue_number: issueNumber,
       body: comment
     });

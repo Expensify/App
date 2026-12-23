@@ -333,9 +333,9 @@ describe('useWorkspacesTabIndicatorStatus', () => {
                 validated: true,
                 accountID: 1,
                 email: 'domain.com',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_defaultSecurityGroupID: '',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[requesterAccountID]: 'read'},
             };
             Reflect.set(domainWithAdmin, `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}${domainAdminAccountID}`, domainAdminAccountID);
@@ -375,9 +375,9 @@ describe('useWorkspacesTabIndicatorStatus', () => {
                 validated: true,
                 accountID: 1,
                 email: 'domain.com',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_defaultSecurityGroupID: '',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[requesterAccountID]: 'read'},
             };
             Reflect.set(domainWithAdmin, `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}${domainAdminAccountID}`, domainAdminAccountID);

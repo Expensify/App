@@ -4066,7 +4066,7 @@ const translations = {
             lastSaturdayOfMonth: 'Last Saturday',
             lastSundayOfMonth: 'Last Sunday',
             ordinals: {
-                /* eslint-disable @typescript-eslint/naming-convention */
+                /* eslint-disable hosted/naming-convention */
                 '1': 'First',
                 '2': 'Second',
                 '3': 'Third',
@@ -4077,7 +4077,7 @@ const translations = {
                 '8': 'Eighth',
                 '9': 'Ninth',
                 '10': 'Tenth',
-                /* eslint-enable @typescript-eslint/naming-convention */
+                /* eslint-enable hosted/naming-convention */
             },
         },
         approverInMultipleWorkflows: 'This member already belongs to another approval workflow. Any updates here will reflect there too.',
@@ -11634,7 +11634,7 @@ const translations = {
         restrictedDescription: 'People in your workspace can find this room',
         privateDescription: 'People invited to this room can find it',
         publicDescription: 'Anyone can find this room',
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         public_announceDescription: 'Anyone can find this room',
         createRoom: 'Create room',
         roomAlreadyExistsError: 'A room with this name already exists',
@@ -11654,7 +11654,7 @@ const translations = {
             restricted: 'Workspace', // the translation for "restricted" visibility is actually workspace. This is so we can display restricted visibility rooms as "workspace" without having to change what's stored.
             private: 'Private',
             public: 'Public',
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             public_announce: 'Public Announce',
         },
     },

@@ -292,7 +292,7 @@ const oAuthAccountDetails = {
 };
 
 const directFeedCardsSingleList: WorkspaceCardsList = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     '21570652': {
         accountID: 18439984,
         bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE,
@@ -310,7 +310,7 @@ const directFeedCardsSingleList: WorkspaceCardsList = {
 };
 
 const directFeedCardsMultipleList: WorkspaceCardsList = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     '21570655': {
         accountID: 18439984,
         bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CAPITAL_ONE,
@@ -325,7 +325,7 @@ const directFeedCardsMultipleList: WorkspaceCardsList = {
         scrapeMinDate: '2024-08-27',
         state: 3,
     },
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     '21570656': {
         accountID: 18439984,
         bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CAPITAL_ONE,
@@ -342,7 +342,7 @@ const directFeedCardsMultipleList: WorkspaceCardsList = {
     },
 };
 const customFeedCardsList: WorkspaceCardsList = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     '21310091': {
         accountID: 18439984,
         bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
@@ -358,11 +358,11 @@ const customFeedCardsList: WorkspaceCardsList = {
     },
 };
 customFeedCardsList.cardList = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     '480801XXXXXX2111': 'ENCRYPTED_CARD_NUMBER',
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     '480801XXXXXX2554': 'ENCRYPTED_CARD_NUMBER',
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     '480801XXXXXX2566': 'ENCRYPTED_CARD_NUMBER',
 };
 const customFeedName = 'Custom feed name';
@@ -462,7 +462,7 @@ const cardFeedsCollection: Record<string, CardFeeds> = {
     },
 };
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 const allCardsList = createMock<OnyxCollection<WorkspaceCardsList>>({
     [`cards_11111111_${CONST.COMPANY_CARD.FEED_BANK_NAME.CAPITAL_ONE}`]: directFeedCardsMultipleList,
     [`cards_11111111_${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}1`]: customFeedCardsList,
@@ -1584,7 +1584,6 @@ describe('CardUtils', () => {
 
         it('Should prefer a nickname over a special commercial feed default', () => {
             // Given a special commercial feed with a nickname from the admin
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Special backend feed keys are not all represented in the frontend feed union.
             const feed = 'cdfaoc2' as Parameters<typeof getCustomOrFormattedFeedName>[1];
             // When its title is formatted with and without the cards suffix
             const withSuffix = getCustomOrFormattedFeedName(translateLocal, feed, customFeedName);

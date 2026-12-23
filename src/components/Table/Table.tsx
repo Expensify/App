@@ -404,7 +404,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
         });
     };
 
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const contextValue: TableContextValue<DataType, ColumnKey, FilterKey> = {
         title,
         listHeaderElement,

@@ -59,7 +59,7 @@ describe('useDebugTabViewHeight', () => {
         await Onyx.multiSet({
             [ONYXKEYS.IS_DEBUG_MODE_ENABLED]: true,
             [ONYXKEYS.LOGINS]: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '1_foo@bar.com': {
                     partnerID: 1,
                     partnerUserID: 'foo@bar.com',
@@ -82,7 +82,7 @@ describe('useDebugTabViewHeight', () => {
         await Onyx.multiSet({
             [ONYXKEYS.IS_DEBUG_MODE_ENABLED]: false,
             [ONYXKEYS.LOGINS]: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '1_foo@bar.com': {
                     partnerID: 1,
                     partnerUserID: 'foo@bar.com',
@@ -111,7 +111,7 @@ describe('useDebugTabViewHeight', () => {
         await Onyx.multiSet({
             [ONYXKEYS.IS_DEBUG_MODE_ENABLED]: true,
             [ONYXKEYS.LOGINS]: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '1_foo@bar.com': {
                     partnerID: 1,
                     partnerUserID: 'foo@bar.com',

@@ -4,5 +4,5 @@ const provider = {
     bindUIUpdatesToController: jest.fn(() => ({remove: jest.fn()})),
 };
 
-// eslint-disable-next-line import/prefer-default-export -- mirrors the package, which exports `provider` by name
+// eslint-disable-next-line hosted/prefer-default-export -- mirrors the package, which exports `provider` by name
 export {provider};

@@ -16,11 +16,11 @@ let mockPeekSurface: PeekSurfaceContextValue | undefined;
 // Reads the peek surface from the same context a saved search's menu does.
 jest.mock('@pages/Search/SearchTypeMenuWide', () => () => {
     // The factory is hoisted above the imports, so it loads what it needs itself.
-    /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
+    /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
     const {useContext} = require('react');
     const PeekSurfaceContext = require('@components/Navigation/PeekSurfaceContext').default;
     mockPeekSurface = useContext(PeekSurfaceContext);
-    /* eslint-enable */
+    /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
     return null;
 });
 jest.mock(

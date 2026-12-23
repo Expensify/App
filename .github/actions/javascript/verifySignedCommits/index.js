@@ -26544,9 +26544,9 @@ GithubUtils_default.paginate(
   {
     owner: CONST_default.GITHUB_OWNER,
     repo: CONST_default.APP_REPO,
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     pull_number: PR_NUMBER ?? 0,
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     per_page: 100
   },
   (response) => response.data

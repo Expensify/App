@@ -43,7 +43,7 @@ function Wrapper({children}: {children: React.ReactNode}) {
 
 function SelectableHTMLMenuItem({isTitleSelectable = false}: {isTitleSelectable?: boolean}) {
     return (
-        // eslint-disable-next-line @typescript-eslint/no-deprecated -- This test file verifies behavior that remains supported by the legacy MenuItem implementation.
+        // eslint-disable-next-line hosted/no-deprecated-self-closing-jsx -- This test file verifies behavior that remains supported by the legacy MenuItem implementation.
         <MenuItem
             title="<strong>Formatted description</strong>"
             shouldRenderAsHTML

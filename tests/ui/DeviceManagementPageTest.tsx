@@ -93,7 +93,7 @@ describe('Device management sign out on all devices', () => {
                     deviceName: 'Chrome',
                     os: 'macOS',
                     osVersion: '15',
-                    // eslint-disable-next-line @typescript-eslint/naming-convention -- Device metadata uses the server's field name.
+                    // eslint-disable-next-line hosted/naming-convention -- Device metadata uses the server's field name.
                     app_version: '1',
                     timestamp: '2026-11-01 12:00:00',
                 },

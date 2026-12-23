@@ -28,7 +28,6 @@ import {transactionR14932} from '../../__mocks__/reportData/transactions';
 import {receiptErrorsR14932, violationsR14932} from '../../__mocks__/reportData/violations';
 
 // The preview cards read the submitter and approver from Onyx
-// eslint-disable-next-line rulesdir/prefer-actions-set-data -- stories seed Onyx directly
 Onyx.update([buildPersonalDetailsUpdate(personalDetails)]);
 
 /**

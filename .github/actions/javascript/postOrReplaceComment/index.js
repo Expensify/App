@@ -26620,9 +26620,9 @@ async function hidePreviousComment(repo, issueNumber, commentPrefix) {
     {
       owner: CONST_default.GITHUB_OWNER,
       repo,
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       issue_number: issueNumber,
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       per_page: 100
     },
     (response) => response.data

@@ -95,7 +95,6 @@ function getSignerDetailsAndSignerFilesForSignerInfo(reimbursementAccountDraft: 
             continue;
         }
 
-        // eslint-disable-next-line rulesdir/prefer-at
         signerFiles[fieldName] = reimbursementAccountDraft?.[fieldName][0];
     }
 

@@ -1225,7 +1225,7 @@ type PolicyRulesModifiedFields = {
     reimbursable?: boolean;
     tax?: {
         /** The tax rate being used  */
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         field_id_TAX: PolicyRuleTaxRate;
     };
 
@@ -1261,7 +1261,7 @@ type PersonalRulesModifiedFields = {
     reimbursable?: boolean;
     tax?: {
         /** The tax rate being used  */
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         field_id_TAX: PolicyRuleTaxRate;
     };
 
@@ -1975,7 +1975,7 @@ type OriginalMessageAgentPromptUpdated = {
 };
 
 /** The map type of original message */
-/* eslint-disable jsdoc/require-jsdoc */
+/* eslint-disable hosted/require-jsdoc */
 type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_ADD_PAYMENT_CARD]: OriginalMessageAddPaymentCard;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL]: OriginalMessageActionableCard3DSTransactionApproval;

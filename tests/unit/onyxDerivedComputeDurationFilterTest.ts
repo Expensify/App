@@ -10,11 +10,11 @@ type ChildSpan = NonNullable<TransactionEvent['spans']>[number];
 
 function buildChildSpan(op: string, durationMs: number | undefined, derivedKey?: string): ChildSpan {
     return {
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- Sentry protocol field names
+        // eslint-disable-next-line hosted/naming-convention -- Sentry protocol field names
         span_id: 'c',
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- Sentry protocol field names
+        // eslint-disable-next-line hosted/naming-convention -- Sentry protocol field names
         trace_id: 'b',
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- Sentry protocol field names
+        // eslint-disable-next-line hosted/naming-convention -- Sentry protocol field names
         start_timestamp: 100,
         // Sentry timestamps are in seconds, so a millisecond duration is a fraction of a second.
         timestamp: durationMs === undefined ? undefined : 100 + durationMs / 1000,
@@ -24,7 +24,7 @@ function buildChildSpan(op: string, durationMs: number | undefined, derivedKey?:
 }
 
 function buildTransaction(spans?: ChildSpan[]): TransactionEvent {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Sentry protocol field names
+    // eslint-disable-next-line hosted/naming-convention -- Sentry protocol field names
     return {type: 'transaction', contexts: {trace: {span_id: 'a', trace_id: 'b', op: 'ManualAppStartup'}}, spans};
 }
 

@@ -265,7 +265,7 @@ async function seed(cards: ReturnType<typeof buildCards>) {
         [`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}` as const]: policy,
         [`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}` as const]: expenseReport,
         [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${EXPENSE_REPORT_ID}` as const]: {
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- report action IDs in this fixture use snake_case
+            // eslint-disable-next-line hosted/naming-convention -- report action IDs in this fixture use snake_case
             parent_action: {
                 ...LHNTestUtils.getFakeReportAction(),
                 reportActionID: 'parent_action',

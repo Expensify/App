@@ -8,7 +8,6 @@ export default function installTransformedChildren(parent: Document | Element, c
     for (const [index, child] of children.entries()) {
         child.parent = parent;
         // Negative indices wrap to the last child, but the first child must have no predecessor.
-        // eslint-disable-next-line rulesdir/prefer-at
         child.prev = children[index - 1] ?? null;
         child.next = children.at(index + 1) ?? null;
     }

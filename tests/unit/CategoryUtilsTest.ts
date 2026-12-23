@@ -311,7 +311,7 @@ describe('hasAnyCategoryRules', () => {
 
     it('returns false when category has only metadata and no rule fields', () => {
         const categories: PolicyCategories = {
-            Advertising: createCategory({name: 'Advertising', 'GL Code': '1234'}), // eslint-disable-line @typescript-eslint/naming-convention
+            Advertising: createCategory({name: 'Advertising', 'GL Code': '1234'}), // eslint-disable-line hosted/naming-convention
         };
         expect(hasAnyCategoryRules(categories)).toBe(false);
     });
@@ -403,7 +403,7 @@ describe('hasAnyCategoryRules', () => {
 
     it('returns true when only the second category has a rule field', () => {
         const categories: PolicyCategories = {
-            Advertising: createCategory({name: 'Advertising', 'GL Code': '1234'}), // eslint-disable-line @typescript-eslint/naming-convention
+            Advertising: createCategory({name: 'Advertising', 'GL Code': '1234'}), // eslint-disable-line hosted/naming-convention
             Travel: createCategory({name: 'Travel', maxAmountNoReceipt: 0}),
         };
         expect(hasAnyCategoryRules(categories)).toBe(true);
@@ -411,7 +411,7 @@ describe('hasAnyCategoryRules', () => {
 
     it('returns false when multiple categories have no rule fields', () => {
         const categories: PolicyCategories = {
-            Advertising: createCategory({name: 'Advertising', 'GL Code': '1234'}), // eslint-disable-line @typescript-eslint/naming-convention
+            Advertising: createCategory({name: 'Advertising', 'GL Code': '1234'}), // eslint-disable-line hosted/naming-convention
             Meals: createCategory({name: 'Meals', enabled: true}),
         };
         expect(hasAnyCategoryRules(categories)).toBe(false);
@@ -449,7 +449,7 @@ describe('getCategoryGLCode', () => {
                 enabled: true,
                 name: 'Meals',
                 pendingAction: null,
-                'GL Code': '1200', // eslint-disable-line @typescript-eslint/naming-convention
+                'GL Code': '1200', // eslint-disable-line hosted/naming-convention
             },
         };
         expect(getCategoryGLCode(categories, 'Meals')).toBe('1200');
@@ -462,7 +462,7 @@ describe('getCategoryGLCode', () => {
                 name: 'Meals',
                 pendingAction: null,
                 // @ts-expect-error - Defensively handles malformed Onyx data that violates the string type.
-                'GL Code': 1200, // eslint-disable-line @typescript-eslint/naming-convention
+                'GL Code': 1200, // eslint-disable-line hosted/naming-convention
             },
         };
         expect(getCategoryGLCode(categories, 'Meals')).toBe('1200');
@@ -474,7 +474,7 @@ describe('getCategoryGLCode', () => {
                 enabled: true,
                 name: 'Meals',
                 pendingAction: null,
-                'GL Code': '"1200"', // eslint-disable-line @typescript-eslint/naming-convention
+                'GL Code': '"1200"', // eslint-disable-line hosted/naming-convention
             },
         };
         expect(getCategoryGLCode(categories, 'Meals')).toBe('1200');
@@ -493,9 +493,9 @@ describe('hasAnyCategoryGLCode', () => {
         // Given categories whose GL codes are missing, empty, whitespace or only quotes
         const categories: PolicyCategories = {
             Meals: {enabled: true, name: 'Meals', pendingAction: null},
-            Travel: {enabled: true, name: 'Travel', pendingAction: null, 'GL Code': ''}, // eslint-disable-line @typescript-eslint/naming-convention
-            Fuel: {enabled: true, name: 'Fuel', pendingAction: null, 'GL Code': '   '}, // eslint-disable-line @typescript-eslint/naming-convention
-            Rent: {enabled: true, name: 'Rent', pendingAction: null, 'GL Code': '""'}, // eslint-disable-line @typescript-eslint/naming-convention
+            Travel: {enabled: true, name: 'Travel', pendingAction: null, 'GL Code': ''}, // eslint-disable-line hosted/naming-convention
+            Fuel: {enabled: true, name: 'Fuel', pendingAction: null, 'GL Code': '   '}, // eslint-disable-line hosted/naming-convention
+            Rent: {enabled: true, name: 'Rent', pendingAction: null, 'GL Code': '""'}, // eslint-disable-line hosted/naming-convention
         };
 
         // When / Then a blank code does not count as a GL code
@@ -506,7 +506,7 @@ describe('hasAnyCategoryGLCode', () => {
         // Given a mix of categories with and without a GL code
         const categories: PolicyCategories = {
             Meals: {enabled: true, name: 'Meals', pendingAction: null},
-            Travel: {enabled: true, name: 'Travel', pendingAction: null, 'GL Code': '1200'}, // eslint-disable-line @typescript-eslint/naming-convention
+            Travel: {enabled: true, name: 'Travel', pendingAction: null, 'GL Code': '1200'}, // eslint-disable-line hosted/naming-convention
         };
 
         // When / Then one code is enough to keep the cell editable
@@ -517,8 +517,8 @@ describe('hasAnyCategoryGLCode', () => {
         // Given GL codes only on categories the category picker won't let the user select
         const categories: PolicyCategories = {
             Meals: {enabled: true, name: 'Meals', pendingAction: null},
-            Travel: {enabled: false, name: 'Travel', pendingAction: null, 'GL Code': '1200'}, // eslint-disable-line @typescript-eslint/naming-convention
-            Fuel: {enabled: true, name: 'Fuel', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, 'GL Code': '1300'}, // eslint-disable-line @typescript-eslint/naming-convention
+            Travel: {enabled: false, name: 'Travel', pendingAction: null, 'GL Code': '1200'}, // eslint-disable-line hosted/naming-convention
+            Fuel: {enabled: true, name: 'Fuel', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, 'GL Code': '1300'}, // eslint-disable-line hosted/naming-convention
         };
 
         // When / Then the cell stays read-only, because the picker would offer no GL code to pick

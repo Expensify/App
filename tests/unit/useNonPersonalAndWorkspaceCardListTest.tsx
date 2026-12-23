@@ -9,7 +9,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardList} from '@src/types/onyx';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
-/* eslint-disable @typescript-eslint/naming-convention -- card lists are keyed by numeric card IDs */
+/* eslint-disable hosted/naming-convention -- card lists are keyed by numeric card IDs */
 import React, {use, useMemo} from 'react';
 import Onyx from 'react-native-onyx';
 

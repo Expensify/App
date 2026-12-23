@@ -3,8 +3,7 @@
  * eslint-config-expensify presets listed below; the rest is the App's own env, globals, settings, plugins, ignores and
  * overrides.
  */
-/* eslint-disable @typescript-eslint/naming-convention -- the rule names in this file are quoted object keys */
-/* eslint-disable import/extensions -- import/extensions forbids extensions, but Node ESM needs them on relative imports */
+/* eslint-disable hosted/naming-convention -- the rule names in this file are quoted object keys */
 import {buildOxlintConfig} from 'eslint-config-expensify/oxlint';
 
 // An oxlint override replaces a rule's options instead of merging them, so every block that sets

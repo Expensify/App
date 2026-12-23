@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention -- ARIA attributes are kebab-case by spec. */
+/* eslint-disable hosted/naming-convention -- ARIA attributes are kebab-case by spec. */
 import type * as tableAccessibilityModule from '@components/Table/tableAccessibility';
 
 import CONST from '@src/CONST';

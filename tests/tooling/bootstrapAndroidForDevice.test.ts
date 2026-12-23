@@ -16,7 +16,7 @@ import {
     validateAndroidApplicationID,
 } from '../../scripts/bootstrapForDevice';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 const registeredClient = (packageName: string, appID: string) => ({
     client_info: {
         mobilesdk_app_id: appID,
@@ -46,7 +46,7 @@ const googleServicesFixture = {
         registeredClient('org.me.mobiexpensifyg.appTestFork', 'test-fork-app-id'),
     ],
 };
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 describe('bootstrapAndroidForDevice', () => {
     test('selects both platforms by default and only the explicitly selected platform otherwise', () => {
@@ -131,7 +131,7 @@ describe('bootstrapAndroidForDevice', () => {
         const syntheticRelease = clients.find((client) => JSON.stringify(client).includes(identifiers.release));
 
         expect(clients).toHaveLength(5);
-        /* eslint-disable @typescript-eslint/naming-convention */
+        /* eslint-disable hosted/naming-convention */
         const expectedClient = {
             client_info: {
                 mobilesdk_app_id: 'release-app-id',
@@ -140,7 +140,7 @@ describe('bootstrapAndroidForDevice', () => {
             oauth_client: [],
             api_key: [{current_key: 'api-key'}],
         };
-        /* eslint-enable @typescript-eslint/naming-convention */
+        /* eslint-enable hosted/naming-convention */
         expect(syntheticRelease).toMatchObject(expectedClient);
         expect(patchGoogleServicesConfig(patched, identifiers)).toEqual(patched);
     });

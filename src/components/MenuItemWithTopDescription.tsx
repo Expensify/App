@@ -7,7 +7,7 @@ import MenuItem from './MenuItem';
 /** @deprecated Use `MenuItemField` from `@components/MenuItem/presets/MenuItemField` for new usages. */
 function MenuItemWithTopDescription({ref, ...props}: MenuItemProps) {
     return (
-        // eslint-disable-next-line @typescript-eslint/no-deprecated -- The deprecated wrapper itself must render legacy MenuItem.
+        // eslint-disable-next-line hosted/no-deprecated-self-closing-jsx -- The deprecated wrapper itself must render legacy MenuItem.
         <MenuItem
             {...props}
             ref={ref}

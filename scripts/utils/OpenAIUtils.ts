@@ -54,9 +54,9 @@ class OpenAIUtils {
                     instructions,
                     conversation,
                     ...(textFormat ? {text: {format: textFormat}} : {}),
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     prompt_cache_key: promptCacheKey,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     prompt_cache_retention: '24h',
                 }),
             {isRetryable: (err) => OpenAIUtils.isRetryableError(err)},
@@ -106,7 +106,7 @@ class OpenAIUtils {
      * Remove a single item from a Conversation.
      */
     public async deleteConversationItem(conversationID: string, itemID: string): Promise<void> {
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- matches OpenAI's API field name
+        // eslint-disable-next-line hosted/naming-convention -- matches OpenAI's API field name
         await retryWithBackoff(() => this.client.conversations.items.delete(itemID, {conversation_id: conversationID}), {isRetryable: (err) => OpenAIUtils.isRetryableError(err)});
     }
 

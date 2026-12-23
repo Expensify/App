@@ -20,7 +20,7 @@ type SidePanelReportProps = Pick<ExtraContentProps, 'navigation'> & {
 function SidePanelReport({navigation, reportID, reportActionID}: SidePanelReportProps) {
     // A failed optimistic question removes its reply. Never leave this synthetic route anchored to that missing action.
     const [hasAnchor] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {selector: (actions) => !!reportActionID && !!actions?.[reportActionID]});
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const route = {name: SCREENS.REPORT, params: {reportID, reportActionID: hasAnchor ? reportActionID : undefined}, key: `Report-SidePanel-${reportID}`} as const;
 
     return (

@@ -169,13 +169,13 @@ function getLocalHermesVersion(newDotRoot: string): string {
 
 /** Published versions of the package that were built from the given react-native version. Requires `initGithubClient`. */
 async function getArtifactsCandidates(packageName: string, artifactId: string, rnVersion: string): Promise<string[]> {
-    /* eslint-disable @typescript-eslint/naming-convention -- GitHub REST API params are snake_case */
+    /* eslint-disable hosted/naming-convention -- GitHub REST API params are snake_case */
     const versions = await GithubUtils.paginate(GithubUtils.octokit.packages.getAllPackageVersionsForPackageOwnedByOrg, {
         package_type: 'maven',
         org: CONST.GITHUB_OWNER,
         package_name: `com.expensify.${packageName}.${artifactId}`,
         per_page: 100,
-    }); /* eslint-enable @typescript-eslint/naming-convention */
+    }); /* eslint-enable hosted/naming-convention */
     return versions.map((version) => version.name).filter((name) => name.startsWith(rnVersion));
 }
 

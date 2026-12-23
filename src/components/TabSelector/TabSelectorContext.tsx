@@ -124,11 +124,11 @@ function TabSelectorContextProvider({children, activeTabKey}: TabSelectorContext
     }, [activeTabKey]);
 
     // Because of the React Compiler we don't need to memoize it manually
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const stateValue: TabSelectorStateContextType = {containerRef};
 
     // Because of the React Compiler we don't need to memoize it manually
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const actionsValue: TabSelectorActionsContextType = {onContainerLayout, onContainerScroll, scrollToTab, onTabLayout, getContainerX: () => containerLayoutRef.current.containerX};
 
     return (

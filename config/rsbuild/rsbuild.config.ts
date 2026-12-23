@@ -11,10 +11,10 @@ import type Environment from './types.ts';
 
 // The Worker is a separately installed package that the App does not depend on, so it can only be reached by path.
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
-// eslint-disable-next-line import/no-relative-packages
+// eslint-disable-next-line hosted/no-relative-packages
 import {API_PROXY_PATHS, API_PROXY_PORT} from '../../web/cloudflare-worker/src/developmentAPIProxy.ts';
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
-// eslint-disable-next-line import/no-relative-packages
+// eslint-disable-next-line hosted/no-relative-packages
 import NONCE_PLACEHOLDER from '../../web/cloudflare-worker/src/noncePlaceholder.ts';
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
 import getDevServerSettings from './getDevServerSettings.ts';
@@ -76,7 +76,7 @@ export default defineConfig(async ({command}) => {
             define: {
                 ...common.source?.define,
                 // CONFIG.DEV_PORT builds browser-facing links, so it must not use the private Rsbuild port.
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 'process.env.PORT': publicPort,
             },
         },
@@ -94,7 +94,7 @@ export default defineConfig(async ({command}) => {
                   },
             headers: {
                 // HTTP header names aren't valid camelCase identifiers.
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 'Document-Policy': 'js-profiling',
             },
         },
