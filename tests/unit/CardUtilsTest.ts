@@ -80,7 +80,6 @@ import {
     shouldShowExpensifyCardFixedLimitType,
     isBrokenConnectionPastDismissThreshold,
     isCardAlreadyAssigned,
-    isCompanyCardFeedLinkedToPolicy,
     isCardConnectionBroken,
     isCardFrozen,
     isLastScrapePastDismissThreshold,
@@ -93,6 +92,7 @@ import {
     isCardPendingDigitalWalletApproval,
     isExpensifyCard,
     isExpensifyCardFullySetUp,
+    isExpensifyCardLimitType,
     isExpensifyCardPending,
     isExpiredCard,
     isMatchingCard,
@@ -1517,63 +1517,6 @@ describe('CardUtils', () => {
         });
     });
 
-    describe('isCompanyCardFeedLinkedToPolicy', () => {
-        const policyID = 'AC219997F3A68E22';
-
-        it('Should be true when the policy is one of the linked policies', () => {
-            // Given a feed linked to another policy and to this one
-            const feedData = {linkedPolicyIDs: ['963D181914ADD963', policyID]};
-
-            // When checking whether the feed is linked to this policy
-            const isLinked = isCompanyCardFeedLinkedToPolicy(feedData, policyID);
-
-            // Then it is, so the server will let this policy assign cards from it
-            expect(isLinked).toBe(true);
-        });
-
-        it('Should be true when a linked policy differs only in case', () => {
-            // Given a feed whose linked policy ID was saved in lower case, which the server still matches
-            const feedData = {linkedPolicyIDs: [policyID.toLowerCase()]};
-
-            // When checking whether the feed is linked to this policy
-            const isLinked = isCompanyCardFeedLinkedToPolicy(feedData, policyID);
-
-            // Then it is, matching the server's case-insensitive check
-            expect(isLinked).toBe(true);
-        });
-
-        it('Should be true when the policy is only the preferred policy', () => {
-            // Given a feed with no linked policies whose preferred policy is this one, which the server also accepts
-            const feedData = {preferredPolicy: policyID};
-
-            // When checking whether the feed is linked to this policy
-            const isLinked = isCompanyCardFeedLinkedToPolicy(feedData, policyID);
-
-            // Then it is
-            expect(isLinked).toBe(true);
-        });
-
-        it('Should be false when the feed names neither a linked nor a preferred policy for it', () => {
-            // Given a feed with an empty preferred policy and no linked policies, like a commercial feed added to a domain
-            const feedData = {preferredPolicy: '', linkedPolicyIDs: ['']};
-
-            // When checking whether the feed is linked to this policy
-            const isLinked = isCompanyCardFeedLinkedToPolicy(feedData, policyID);
-
-            // Then it isn't, so the server would refuse to assign cards from it to this policy
-            expect(isLinked).toBe(false);
-        });
-
-        it('Should be false when there is no feed data', () => {
-            // Given no feed data, such as before the feeds load
-            // When checking whether the feed is linked to this policy
-            const isLinked = isCompanyCardFeedLinkedToPolicy(undefined, policyID);
-
-            // Then it isn't
-            expect(isLinked).toBe(false);
-        });
-    });
-
     describe('getCustomOrFormattedFeedName', () => {
         beforeAll(() => {
             IntlStore.load(CONST.LOCALES.EN);
@@ -2315,6 +2258,24 @@ describe('CardUtils', () => {
     });
 
     describe('getAllCardsForWorkspace', () => {
+        it.each([0, 9999])('includes only the matching linked domain feed at workspace account ID %s', (workspaceAccountID) => {
+            // Given a linked domain feed and unrelated card lists with overlapping identifiers
+            const feed = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA;
+            const card = createMock<Card>({cardID: 1, state: CONST.EXPENSIFY_CARD.STATE.OPEN});
+            const cardFeeds = {[getCardFeedWithDomainID(feed, 123)]: {domainID: 123, feed}};
+            const cardLists: OnyxCollection<WorkspaceCardsList> = {
+                [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}123_${feed}`]: {'1': card},
+                [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}1234_${feed}`]: {'2': {...card, cardID: 2}},
+                [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}123_${feed}2`]: {'3': {...card, cardID: 3}},
+            };
+
+            // When collecting the workspace's assigned cards
+            const result = getAllCardsForWorkspace(workspaceAccountID, cardLists, cardFeeds);
+
+            // Then combined feed keys resolve to the exact domain card collection
+            expect(result).toEqual({'1': card});
+        });
+
         it('should return all cards for a given workspace', () => {
             const workspaceAccountID = 11111111;
             expect(getAllCardsForWorkspace(workspaceAccountID, allCardsList)).toEqual({
@@ -2496,6 +2457,26 @@ describe('CardUtils', () => {
 
             // Then Monthly is shown, rather than the Smart limit that getTranslationKeyForLimitType falls back to for a missing type
             expect(displayedLimitType).toBe(CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY);
+        });
+    });
+
+    describe('isExpensifyCardLimitType', () => {
+        it.each(Object.values(CONST.EXPENSIFY_CARD.LIMIT_TYPES))('accepts the limit type %s', (limitType) => {
+            // Given a limit type that a row of the card limit type picker can hold
+            // When the limit type pages check the picked value before storing it
+            const isLimitType = isExpensifyCardLimitType(limitType);
+
+            // Then the value is accepted, so the page stores the picked limit type
+            expect(isLimitType).toBe(true);
+        });
+
+        it.each(['annual', '', 1, undefined])('rejects %p, which is not a limit type', (value) => {
+            // Given a value that no row of the card limit type picker holds
+            // When the limit type pages check the picked value before storing it
+            const isLimitType = isExpensifyCardLimitType(value);
+
+            // Then the value is rejected, so the page keeps the limit type it already shows
+            expect(isLimitType).toBe(false);
         });
     });
 
