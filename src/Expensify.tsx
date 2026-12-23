@@ -38,7 +38,8 @@ import Navigation from './libs/Navigation/Navigation';
 import NavigationRoot from './libs/Navigation/NavigationRoot';
 import PushNotification from './libs/Notification/PushNotification';
 import {shouldRedirectToSharedProductHost} from './libs/SharedProductHostRedirect';
-import {endSpan, getSpan, startSpan} from './libs/telemetry/activeSpans';
+import {endSpan, startSpan} from './libs/telemetry/activeSpans';
+import {finishAppStart, getAppStartSpan} from './libs/telemetry/appStart';
 import {startBootsplashMonitor} from './libs/telemetry/bootsplashTelemetry';
 import {scheduleInitialDatabaseSizeMeasurement} from './libs/telemetry/databaseSizeTracker';
 import reportFullyDrawn from './libs/telemetry/reportFullyDrawn';
@@ -97,7 +98,7 @@ function Expensify() {
             startSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT, {
                 name: CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT,
                 op: CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT,
-                parentSpan: getSpan(CONST.TELEMETRY.SPAN_APP_STARTUP),
+                parentSpan: getAppStartSpan(),
             }) ?? null;
 
         startSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ONYX, {
@@ -222,6 +223,7 @@ function Expensify() {
         reportFullyDrawn();
         endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT);
         endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.SPLASH_HIDER);
+        finishAppStart();
         scheduleInitialDatabaseSizeMeasurement();
     }, [setSplashScreenState]);
 

@@ -9,6 +9,7 @@ import {getHybridAppSettings} from './libs/actions/HybridApp';
 import {setupNewDotAfterTransitionFromOldDot} from './libs/actions/Session';
 import Log from './libs/Log';
 import {endSpan, startSpan} from './libs/telemetry/activeSpans';
+import {finishAppStart} from './libs/telemetry/appStart';
 import {addBootsplashBreadcrumb} from './libs/telemetry/bootsplashTelemetry';
 import {scheduleInitialDatabaseSizeMeasurement} from './libs/telemetry/databaseSizeTracker';
 import ONYXKEYS from './ONYXKEYS';
@@ -31,6 +32,7 @@ function HybridAppHandler() {
             if (loggedOutFromOldDot) {
                 endSpan(CONST.TELEMETRY.SPAN_APP_STARTUP);
                 endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT);
+                finishAppStart();
                 endSpan(CONST.TELEMETRY.SPAN_OD_ND_TRANSITION_LOGGED_OUT);
                 scheduleInitialDatabaseSizeMeasurement();
             } else {
