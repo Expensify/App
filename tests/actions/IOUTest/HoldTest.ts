@@ -1430,7 +1430,7 @@ describe('actions/IOU/Hold', () => {
         test.each(['ordinary IOU', 'general action', 'missing original message', 'legacy original message'])(
             'selects only IOU actions and restores %s through real Onyx',
             async (scenario) => {
-                // Given an ordinary action or a stored action associated with the allowed transaction_undefined key.
+                // Given an ordinary IOU action, or an action with no IOUTransactionID next to a passed-in transaction stored under the transaction_undefined key.
                 const report = buildOptimisticIOUReport(1, 2, 100, '99', 'USD', getCurrencyDecimalsLocal);
                 const transaction = buildHeldTransaction(report.reportID, 100);
                 if (scenario !== 'ordinary IOU') {
@@ -1476,8 +1476,8 @@ describe('actions/IOU/Hold', () => {
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     rules: undefined,
                 });
-                if (scenario === 'general action') {
-                    // Then a general action cannot be copied through an unrelated transaction_undefined entry.
+                if (scenario !== 'ordinary IOU') {
+                    // Then an action without an IOUTransactionID is not matched to the transaction_undefined entry, so nothing is copied or moved.
                     expect(result.optimisticHoldReportExpenseActionIDs).toEqual([]);
                     await Onyx.update(result.optimisticData);
                     expect(await getOnyxValue(actionsKey)).toEqual({[action.reportActionID]: action});
@@ -1494,11 +1494,7 @@ describe('actions/IOU/Hold', () => {
                     throw new Error('Expected the copied hold action ID');
                 }
                 expect(copied?.[copiedID]).toMatchObject({actionName: action.actionName, reportID: result.optimisticHoldReportID});
-                if (scenario === 'missing original message' || scenario === 'legacy original message') {
-                    expect(copied?.[copiedID]).not.toHaveProperty('originalMessage');
-                } else {
-                    expect(getOriginalMessage(copied?.[copiedID])).toEqual(getOriginalMessage(action));
-                }
+                expect(getOriginalMessage(copied?.[copiedID])).toEqual(getOriginalMessage(action));
                 await Onyx.update(result.failureData);
                 const restored = await getOnyxValue(actionsKey);
                 expect(restored?.[action.reportActionID]).toEqual(action);
