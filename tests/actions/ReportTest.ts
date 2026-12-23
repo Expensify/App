@@ -4933,6 +4933,43 @@ describe('actions/Report', () => {
         });
     });
 
+    it('should add the new report to the given additional snapshots', async () => {
+        // Given a search whose cached results the user is sent to after creating the report, while the current Search page lists expenses
+        jest.spyOn(require('@src/libs/SearchQueryUtils'), 'getCurrentSearchQueryJSON').mockImplementationOnce(() =>
+            createMock<SearchQueryJSON>({
+                hash: currentHash,
+                inputQuery: 'test',
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                flatFilters: [],
+            }),
+        );
+        const additionalSnapshotHash = 98765;
+        const accountID = 1234;
+        const policyID = '5678';
+        const policy = {...createRandomPolicy(Number(policyID)), type: CONST.POLICY.TYPE.TEAM};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+        // When the report is created with that search's hash
+        const {reportID} = Report.createNewReport({
+            ownerPersonalDetails: {accountID},
+            hasViolations: false,
+            isASAPSubmitBetaEnabled: false,
+            policy,
+            isTrackIntentUser: false,
+            getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+            rules: undefined,
+            personalDetailsByLogins: {},
+            additionalSnapshotHashes: [additionalSnapshotHash],
+        });
+        await waitForBatchedUpdates();
+
+        // Then that search's results include the report, so they show it before the next request, and the expenses search does not get it
+        const additionalSnapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${additionalSnapshotHash}`);
+        const currentSnapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${currentHash}`);
+        expect(additionalSnapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]).toBeTruthy();
+        expect(currentSnapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]).toBeUndefined();
+    });
+
     describe('completeOnboarding', () => {
         const TEST_USER_LOGIN = 'test@gmail.com';
         const TEST_USER_ACCOUNT_ID = 1;
