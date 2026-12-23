@@ -292,6 +292,10 @@ In modules with platform-specific implementations, create `types.ts` to define s
 
 > Why? To encourage consistent API across platform-specific implementations. If you're migrating module that doesn't have a default implementation (i.e. `index.ts`, e.g. `getPlatform`), refer to [Migration Guidelines](#migration-guidelines) for further information.
 
+The [`rulesdir/require-platform-contract`](../eslint-plugin-local-rules/require-platform-contract.js) lint rule enforces this in `src`. The contract is `types.ts` for an `index` module, or `<name>.types.ts` for a module named after its file (`useWebCamera.native.ts` uses `useWebCamera.types.ts`).
+
+Use contract types as they are. A type built from one, like `Omit<Props, 'onPress'>`, lets one platform take a different shape, so the rule doesn't accept it.
+
 Utility module example
 
 ```ts
