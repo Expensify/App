@@ -84,6 +84,18 @@ describe('MemberVisibilityUtils', () => {
             // Then Bob is blocked, since Legacy can't be picked, while Alice still has Marketing
             expect(members).toEqual([bob]);
         });
+
+        it('returns nobody when every item is disabled but none is restricted', () => {
+            // Given two items open to everyone, as before any admin sets a restriction
+            const items = {Sales: {name: 'Sales', enabled: true, visibleTo: null}, Engineering: {name: 'Engineering', enabled: true}};
+
+            // When both are about to be disabled
+            const members = getMembersWithoutVisibleItems(items, ['Sales', 'Engineering'], [alice, bob]);
+
+            // Then nobody is blocked, since there's no visibility to update and the required-field checks decide
+            // whether the last items can go
+            expect(members).toEqual([]);
+        });
     });
 });
 
@@ -152,6 +164,8 @@ describe('tag visibility helpers', () => {
         {disabled: 'Marketing', tagListName: 'Department', tagNames: ['Marketing'], expected: []},
         {disabled: 'Sales and Engineering', tagListName: 'Department', tagNames: ['Sales', 'Engineering'], expected: [bob, carol]},
         {disabled: 'Apollo', tagListName: 'Project', tagNames: ['Apollo'], expected: []},
+        {disabled: 'every Department tag', tagListName: 'Department', tagNames: ['Sales', 'Engineering', 'Marketing'], expected: [alice, bob, carol]},
+        {disabled: 'every Project tag', tagListName: 'Project', tagNames: ['Apollo', 'Gemini'], expected: []},
     ])('finds $expected without a tag when $disabled is disabled', ({tagListName, tagNames, expected}) => {
         // Given Bob can use Sales and Engineering, Carol only Sales, and nobody is restricted on Project
         // When the tags are about to be disabled

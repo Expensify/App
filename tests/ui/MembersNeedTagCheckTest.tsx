@@ -140,11 +140,12 @@ describe('Disabling tags members can only use', () => {
     describe.each(entryPoints)('through $entryPoint', ({isMultiLevel, isBulk, isSettings}) => {
         // Collect has no tag visibility, so it always lets the tags be disabled, even with a leftover restriction.
         it.each([
-            {description: 'blocks the disable on Control when a member would be left with no tag in the list', type: CONST.POLICY.TYPE.CORPORATE, shouldBlock: true},
-            {description: 'lets Collect disable the tags', type: CONST.POLICY.TYPE.TEAM, shouldBlock: false},
-        ])('$description', async ({type, shouldBlock}) => {
-            // Given optional Department tags that the member is the only one who can use, and a Project list they can
-            // use freely, which doesn't help them pick a Department tag
+            {description: 'blocks the disable on Control when a member would be left with no tag in the list', type: CONST.POLICY.TYPE.CORPORATE, isRestricted: true, shouldBlock: true},
+            {description: 'lets Collect disable the tags', type: CONST.POLICY.TYPE.TEAM, isRestricted: true, shouldBlock: false},
+            {description: 'lets Control disable every tag of an optional list when nobody is restricted', type: CONST.POLICY.TYPE.CORPORATE, isRestricted: false, shouldBlock: false},
+        ])('$description', async ({type, isRestricted, shouldBlock}) => {
+            // Given optional Department tags that, when restricted, only the member can use, and a Project list they
+            // can use freely, which doesn't help them pick a Department tag
             await TestHelper.signInWithTestUser();
             const policy = {...LHNTestUtils.getFakePolicy(), type, role: CONST.POLICY.ROLE.ADMIN, areTagsEnabled: true, hasMultipleTagLists: isMultiLevel};
             // The bulk menu disables the selected tags in the table's alphabetical order
@@ -154,7 +155,7 @@ describe('Disabling tags members can only use', () => {
                     name: TAG_LIST_NAME,
                     orderWeight: 0,
                     required: false,
-                    tags: Object.fromEntries(tagNames.map((name) => [name, {name, enabled: true, visibleTo: {[MEMBER_ACCOUNT_ID]: true}}])),
+                    tags: Object.fromEntries(tagNames.map((name) => [name, {name, enabled: true, visibleTo: isRestricted ? {[MEMBER_ACCOUNT_ID]: true} : null}])),
                 },
                 ...(isMultiLevel ? {Project: {name: 'Project', orderWeight: 1, required: false, tags: {Apollo: {name: 'Apollo', enabled: true}}}} : {}),
             };
@@ -206,7 +207,8 @@ describe('Disabling tags members can only use', () => {
             }
             await waitForBatchedUpdatesWithAct();
 
-            // Then Control names the member and the list and keeps the tags enabled, while Collect disables them
+            // Then a restriction on Control names the member and the list and keeps the tags enabled. Collect, or a
+            // Control list nobody is restricted on, disables them, since there's no visibility to update.
             if (shouldBlock) {
                 expect(showMembersNeedTagModal).toHaveBeenCalledWith([MEMBER_ACCOUNT_ID], tagNames, TAG_LIST_NAME);
                 expect(setWorkspaceTagEnabled).not.toHaveBeenCalled();

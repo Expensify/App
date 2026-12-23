@@ -82,7 +82,9 @@ function getMemberVisibilityPatches(
 
 /**
  * Returns the members who can use at least one of the items being disabled but no other enabled item, so disabling
- * them would leave these members with nothing to choose from.
+ * them would leave these members with nothing to choose from. Without any restriction there's no visibility to
+ * update, so nobody is returned even when every item is being disabled; whether that's allowed is up to the
+ * required-field checks.
  */
 function getMembersWithoutVisibleItems(items: Record<string, VisibilityItem> | undefined, namesToDisable: string[], memberAccountIDs: number[]): number[] {
     const itemsToDisable = new Set(namesToDisable);
@@ -91,6 +93,7 @@ function getMembersWithoutVisibleItems(items: Record<string, VisibilityItem> | u
     const membersKeepingAnItem = new Set<string>();
     const membersLosingAnItem = new Set<string>();
     let isEveryoneLosingAnItem = false;
+    let hasRestrictedItem = false;
 
     for (const item of Object.values(items ?? {})) {
         if (!item.enabled) {
@@ -104,12 +107,17 @@ function getMembersWithoutVisibleItems(items: Record<string, VisibilityItem> | u
             isEveryoneLosingAnItem = true;
             continue;
         }
+        hasRestrictedItem = true;
         const members = isBeingDisabled ? membersLosingAnItem : membersKeepingAnItem;
         for (const [accountID, isVisible] of Object.entries(item.visibleTo)) {
             if (isVisible) {
                 members.add(accountID);
             }
         }
+    }
+
+    if (!hasRestrictedItem) {
+        return [];
     }
 
     return memberAccountIDs.filter((accountID) => {
