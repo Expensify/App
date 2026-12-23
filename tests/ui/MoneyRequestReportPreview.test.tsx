@@ -424,6 +424,38 @@ describe('MoneyRequestReportPreview', () => {
         expect(screen.getByLabelText(totalText, {exact: false})).toBe(screen.getByHintText(TestHelper.translateLocal('iou.viewDetails')));
     });
 
+    it.each([
+        ['a distance expense whose route is still loading', {...mockTransaction, comment: {}, routes: undefined, pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}}],
+        [
+            'a scan that failed',
+            {
+                ...mockTransaction,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+                amount: 0,
+                modifiedAmount: undefined,
+                isAmountSet: false,
+            },
+        ],
+    ] as Array<[string, Transaction]>)('does not read the report total in the card name for %s', async (_, transaction) => {
+        // Given: A report preview whose only expense shows no amount in its own preview
+        setReportPreviewData({transactions: [transaction]});
+
+        // When: The card renders
+        renderPage({});
+        await waitForBatchedUpdatesWithAct();
+        setCurrentWidth();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            await waitForBatchedUpdatesWithAct();
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then: The card name has no total, so a screen reader doesn't announce an amount the preview itself doesn't show
+        const card = screen.getByHintText(TestHelper.translateLocal('iou.viewDetails'));
+        expect(card.props.accessibilityLabel).not.toContain(TestHelper.translateLocal('common.total'));
+    });
+
     it('renders RBR for every transaction with violations', async () => {
         renderPage({});
         await waitForBatchedUpdatesWithAct();

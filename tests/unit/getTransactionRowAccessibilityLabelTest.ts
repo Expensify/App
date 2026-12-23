@@ -92,4 +92,28 @@ describe('getTransactionRowAccessibilityLabel', () => {
         expect(label).not.toContain(CONST.SEARCH.CATEGORY_EMPTY_VALUE);
         expect(label).toBe(`Audit Cafe, ${convertToDisplayString(1234, 'PLN')}, ${date}, ${translateLocal('iou.cash')}`);
     });
+    it('ends with the violation text the row shows, since the row name replaces what is inside it', () => {
+        // Given a cash expense with a missing category violation, which the row shows as red text under it
+        const transaction = buildTransaction({category: ''});
+        const violations = [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true}];
+
+        // When its row label is built
+        const label = getTransactionRowAccessibilityLabel(transaction, undefined, undefined, undefined, {...deps, violations});
+
+        // Then the violation is read last, so a screen reader user hears why the row needs attention
+        expect(label).toBe(`Audit Cafe, ${convertToDisplayString(1234, 'PLN')}, ${date}, ${translateLocal('iou.cash')}, ${translateLocal('violations.missingCategory')}.`);
+    });
+
+    it('leaves the violation text out once the report is paid, like the row does', () => {
+        // Given a paid report and an expense that still carries a violation
+        const transaction = buildTransaction({category: ''});
+        const violations = [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true}];
+        const paidReport = {reportID: '1', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
+
+        // When its row label is built
+        const label = getTransactionRowAccessibilityLabel(transaction, paidReport, undefined, undefined, {...deps, violations});
+
+        // Then nothing is said about the violation, because the row hides it too
+        expect(label).not.toContain(translateLocal('violations.missingCategory'));
+    });
 });

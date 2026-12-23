@@ -298,7 +298,13 @@ function MoneyRequestReportTransactionItemBody({
         queueMicrotask(() => setShouldDisableHoverStyle(true));
     }, [wasRecentlyEditingCell]);
 
-    const transactionAccessibilityLabel = getTransactionRowAccessibilityLabel(transaction, report, policy, card, {translate, dateFnsLocale, convertToDisplayString});
+    const transactionAccessibilityLabel = getTransactionRowAccessibilityLabel(transaction, report, policy, card, {
+        translate,
+        dateFnsLocale,
+        convertToDisplayString,
+        violations,
+        policyTagLists,
+    });
     // Web has no accessibility hint, so "View details" is read at the end of the row's name there
     const {accessibilityLabel: rowAccessibilityLabel, accessibilityHint: rowAccessibilityHint} = getContextMenuAccessibilityProps({
         accessibilityLabel: transactionAccessibilityLabel || translate('iou.viewDetails'),

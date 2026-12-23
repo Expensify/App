@@ -3,7 +3,8 @@ import useLocalize from '@hooks/useLocalize';
 import {useReportName} from '@hooks/useReportAttributes';
 
 import Parser from '@libs/Parser';
-import {getMoneyRequestSpendBreakdown, getReportStatusTranslation} from '@libs/ReportUtils';
+import {getMoneyRequestSpendBreakdown, getReportStatusTranslation, isSettled} from '@libs/ReportUtils';
+import {hasLocallyKnownDistance, isFailedScanAmountPlaceholder, isFetchingWaypointsFromServer} from '@libs/TransactionUtils';
 
 import {useReportPreviewData, useReportPreviewUIState} from './MoneyRequestReportPreviewContext';
 
@@ -42,8 +43,14 @@ function useReportPreviewSummary() {
 
     const shouldShowTotal = transactions.length > 1 && !shouldShowAccessPlaceHolder;
     // A single expense shows its amount in its own preview instead of a total, but VoiceOver reads the card as one element and never
-    // reaches that preview, so the card reads the total itself. A scanning receipt has no amount yet, so there is nothing to read.
-    const shouldReadTotal = shouldShowTotal || (transactions.length === 1 && !shouldShowAccessPlaceHolder && !isScanning);
+    // reaches that preview, so the card reads the total itself. The preview shows no amount while a receipt scans, a distance route
+    // loads or after a scan fails, so the card reads no total in those cases either.
+    const singleTransaction = transactions.length === 1 ? transactions.at(0) : undefined;
+    const isSingleAmountUnknown =
+        isScanning ||
+        (isFetchingWaypointsFromServer(singleTransaction) && !hasLocallyKnownDistance(singleTransaction)) ||
+        isFailedScanAmountPlaceholder(singleTransaction, isSettled(iouReport));
+    const shouldReadTotal = shouldShowTotal || (!!singleTransaction && !shouldShowAccessPlaceHolder && !isSingleAmountUnknown);
     const totalAmount = shouldReadTotal ? convertToDisplayString(getMoneyRequestSpendBreakdown(iouReport).totalDisplaySpend, iouReport?.currency) : '';
 
     return {

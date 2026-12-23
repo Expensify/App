@@ -18,6 +18,7 @@ import type {Report} from '@src/types/onyx';
 import type Transaction from '@src/types/onyx/Transaction';
 
 import {PortalProvider} from '@gorhom/portal';
+import escapeRegExp from 'lodash/escapeRegExp';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -172,7 +173,7 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
 
         // Then: The row is named after the merchant followed by the other values it shows, and "View details" says what pressing it does
         const amount = convertToDisplayString(-1000, CONST.CURRENCY.USD);
-        expect(screen.getByLabelText(`Test Merchant, ${amount}, Jan 15, 2024, Food, `, {exact: false})).toBe(screen.getByHintText('View details'));
+        expect(screen.getByLabelText(new RegExp(`^${escapeRegExp(`Test Merchant, ${amount}, Jan 15, 2024, Food, `)}`))).toBe(screen.getByHintText('View details'));
     });
 
     it('names a row without a merchant or description after the values it shows, not only "View details"', async () => {
@@ -184,7 +185,7 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
 
         // Then: The row is named after its amount, date and category, so it can still be told apart, and "View details" stays the hint
         const amount = convertToDisplayString(-1000, CONST.CURRENCY.USD);
-        expect(screen.getByLabelText(`${amount}, Jan 15, 2024, Food, `, {exact: false})).toBe(screen.getByHintText('View details'));
+        expect(screen.getByLabelText(new RegExp(`^${escapeRegExp(`${amount}, Jan 15, 2024, Food, `)}`))).toBe(screen.getByHintText('View details'));
     });
 
     it('should show an edit error once, not again inside the row', async () => {
