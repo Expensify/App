@@ -1,4 +1,5 @@
 /** Number whose changed digits roll to their new values like an odometer. A new value with other characters or another length slides in as the old one slides out instead. */
+import {useIsCapturingChart} from '@components/Charts/context/ChartCaptureContext';
 import Text from '@components/Text';
 
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -214,6 +215,7 @@ type InsightsRollingNumberProps = {
 
 function InsightsRollingNumber({formattedValue, value, variant, color, delay = 0}: InsightsRollingNumberProps) {
     const styles = useThemeStyles();
+    const isCapturing = useIsCapturingChart();
     const [digitMetrics, setDigitMetrics] = useState(() => measuredDigitMetrics.get(variant));
     const measuredWidthsRef = useRef<number[]>([]);
     const measuredStripHeightRef = useRef<number>(undefined);
@@ -295,6 +297,18 @@ function InsightsRollingNumber({formattedValue, value, variant, color, delay = 0
             </View>
         );
     };
+
+    // An exported image shows the final value, not a roll or fade caught midway
+    if (isCapturing) {
+        return (
+            <Text
+                variant={variant}
+                color={color}
+            >
+                {formattedValue}
+            </Text>
+        );
+    }
 
     return (
         <Animated.View
